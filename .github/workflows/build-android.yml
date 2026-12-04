@@ -30,22 +30,22 @@ jobs:
 
     steps:
       - name: Check out private project
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Install Go 1.25
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version: '1.25.0'
           cache: false
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
@@ -89,9 +89,9 @@ jobs:
           python3 -m py_compile tools/apk_rescheck.py tools/apk_classcheck.py tools/dex_regcheck.py
 
       - name: Cache Gradle dependencies
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-home-cache-cleanup: true
+          cache-cleanup: true
 
       - name: Fetch pinned Telegram source and apply overlay
         run: bash tools/bootstrap.sh
@@ -123,7 +123,7 @@ jobs:
         run: bash tools/build_apk.sh --native
 
       - name: Upload signed APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: iosgram-33e-candidate-arm64
           path: builds/*.apk

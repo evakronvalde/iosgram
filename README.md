@@ -4,7 +4,7 @@ This is the private build workspace for reconstructing an installable iOSgram bu
 
 ## Source status
 
-- Upstream target: Telegram Android 13.4.0, commit `378037ad3c81fe838d8e16fb3af0b4b58e9f0df`.
+- Upstream target: Telegram Android 13.4.0, commit `378037ad3c81fe838d8e16fbf3af0b4b58e9f0df`.
 - `overlay/` is currently the later 33h8 overlay used as the recovery donor and local compile base. It is **not yet an exact 33e source tree**.
 - `recovery-33e-partial/` contains APK-decompilation evidence, 19 later-source donors, and the verified 9-tab/launcher-alias recovery material. Donor files are references, not proven byte-for-byte 33e sources.
 - The 33e APK and 32d source archive remain local inputs and are not committed to this repository.
