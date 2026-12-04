@@ -14,8 +14,8 @@ index b6d49f6..090a0e8 100644
  //    implementation 'com.google.mlkit:translate:17.0.3'
  
      implementation 'com.google.android.recaptcha:recaptcha:18.7.1'
-+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
-+    implementation('com.alphacephei:vosk-android:0.3.47') {
++    implementation 'net.java.dev.jna:jna:5.18.1@aar'
++    implementation('com.alphacephei:vosk-android:0.3.75') {
 +        exclude group: 'net.java.dev.jna', module: 'jna'
 +    }
  

@@ -142,11 +142,13 @@ echo "testOnly: OK"
 # 33h-fix2: «ворота» перед выдачей — обе ошибки первой сборки 33h ловятся здесь
 #   apk_rescheck  — ID ресурсов из кода есть в resources.arsc (NotFoundException при старте)
 #   dex_regcheck  — нет чтения неинициализированных регистров (VerifyError от ART)
-#   apk_classcheck — классы манифеста не выкинуты R8; плюс сверка числа строк с порогом
+#   apk_classcheck — enabled manifest classes are present in DEX
+#   apk_native_pagecheck — every packaged ELF PT_LOAD supports 16-KB pages
 NSTR=$($BT/aapt2 dump resources $OUT | grep -o "type string id=[0-9a-f]* entryCount=[0-9]*" | grep -o "[0-9]*$")
 echo "strings in arsc: $NSTR"; [ "${NSTR:-0}" -ge 12000 ] || { echo "GATE FAIL: strings $NSTR < 12000"; exit 3; }
 python3 "$T/tools/apk_rescheck.py" "$OUT"
 python3 "$T/tools/dex_regcheck.py" "$OUT" > /tmp/regcheck.log || { tail -20 /tmp/regcheck.log; echo "GATE FAIL: unverifiable dex"; exit 3; }
 tail -1 /tmp/regcheck.log
 python3 "$T/tools/apk_classcheck.py" "$OUT"
+python3 "$T/tools/apk_native_pagecheck.py" "$OUT"
 echo GATES_OK

@@ -21,7 +21,7 @@ A build from the current overlay must not be labelled an exact 33e rebuild. The 
 
 ## Build pipeline
 
-`.github/workflows/build-android.yml` provisions JDK 17, Android SDK 36, NDK 27.2, CMake 3.22.1, and Go 1.25; it fetches the pinned Telegram base, applies the overlay, builds native code in Release mode, runs R8 full mode, checks the APK, and uploads the signed arm64 APK as a private Actions artifact.
+`.github/workflows/build-android.yml` provisions JDK 17, Android SDK 36, NDK 27.2, CMake 3.22.1, and Go 1.25; it fetches the pinned Telegram base, applies the overlay, builds native code in Release mode, runs R8 full mode, checks the APK, and uploads the signed arm64 APK as a private Actions artifact. Vosk is pinned to 0.3.75 with JNA 5.18.1 so its native library supports 16-KB pages; the APK gate checks every packaged ELF `PT_LOAD` segment for 16-KB alignment.
 
 The workflow requires these repository Actions Secrets; Firebase build configuration and signing material are deliberately excluded from Git:
 

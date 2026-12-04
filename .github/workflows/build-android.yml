@@ -86,7 +86,7 @@ jobs:
           printf 'export GRADLE_USER_HOME=%q ANDROID_USER_HOME=%q\n' "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
           printf 'export PATH=%q\n' "$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
           bash -n tools/bootstrap.sh tools/apply_overlay.sh tools/build_apk.sh tools/build_wsproxy.sh
-          python3 -m py_compile tools/apk_rescheck.py tools/apk_classcheck.py tools/dex_regcheck.py
+          python3 -m py_compile tools/apk_rescheck.py tools/apk_classcheck.py tools/dex_regcheck.py tools/apk_native_pagecheck.py
 
       - name: Cache Gradle dependencies
         uses: gradle/actions/setup-gradle@v6
@@ -100,7 +100,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/iosgram-native
-          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('overlay/patches/**', 'tools/build_apk.sh', 'tools/build_wsproxy.sh') }}
+          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_apk.sh', 'tools/build_wsproxy.sh') }}
+          restore-keys: |
+            iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
       - name: Install signing material from repository secrets
         shell: bash
