@@ -12,7 +12,17 @@
 | iOSgram class inventory | 19 top-level classes absent from 32d are present | 33h8 has donors for those classes | Donor source is useful for restoration, but is not proven byte-for-byte identical to 33e |
 | Later-only classes | No `IosgramBotTerminalView` or `IosgramMusicTitles` | Both appear in later source/DEX | They are not missing 33e functionality. The active Mini App fallback was changed back to the 33e message state rather than opening the later terminal |
 
-The 33e stage report also records its 12 fixes over 33d: profile V2 layout/heat reduction, font tracking, music-bot search, news-feed UI, Mini App direct WebView opening, capsule controls, phone-country context action, converter parsing, search crash/padding, screenshot export, round-video upload, and immediate unblur after photo download. The 33h8 report identifies later title-handling and chat-header blur refinements; those are tracked separately from 33e feature restoration.
+The 19 new 33e top-level classes identified against 32d are: `IosgramAdBlock`, `IosgramComposerQuickPopup`, `IosgramDeletedFilterActivity`, `IosgramMiniAppTabFragment`, `IosgramMiniAppTabSheet`, `IosgramMusicSourcesActivity`, `IosgramPhoneCountry`, `IosgramProfileV2Activity`, `IosgramProfileV2Effects`, `IosgramProfileV2Views`, `IosgramSafetyGuard`, `IosgramSavedTabFragment`, `IosgramScreenshotSheet`, `IosgramSearchTags`, `IosgramSharedMediaFilters`, `IosgramTabGlyph`, `IosgramVpnProxyGuard`, `IosgramWalReadPool`, and `IosgramWrappedSheet`. All 19 are present in the 33e DEX; the available readable donors are from 33h8 and therefore still need method-level validation.
+
+The 33e stage report also records its 12 fixes over 33d: profile V2 layout/heat reduction, font tracking, music-bot search, news-feed UI, Mini App direct WebView opening, capsule controls, phone-country context action, converter parsing, search crash/padding, screenshot export, round-video upload, and immediate unblur after photo download.
+
+### Method-level findings reviewed
+
+- **Mini App:** the 33e APK decomp uses `TL_inputPeerSelf` for app/main WebView requests, a direct `WebView` with `TelegramWebviewProxy`, and a setup/message card when a bot has no WebApp. The later source adds `BotWebViewContainer`, `IosgramBotTerminalView`, a terminal-to-WebApp overlay, and bot-peer requests. The candidate restores the 33e request peer and active direct-WebView/no-WebApp path. Dead terminal helper methods remain in source for now; the final R8 DEX check must prove they are removed.
+- **Music titles:** the 33e DEX has no `IosgramMusicTitles` class; later source centralizes title selection there and preserves numeric-only track titles. This is a later behavior fix, not a 33e feature that was missing. It remains in the donor source and is not being counted as 33e parity.
+- **Chats header:** 33h8 changes the header blur/fade values. This is a visual refinement, not a new 33e function; it is tracked separately from feature restoration.
+- **R8/Dex:** 33e's nine-Dex layout and 33h8's four-Dex layout are not directly comparable method-for-method. Inline, merge, and tree-shake changes explain many signature/class differences; the decompiler also fails on some methods. For that reason, the reviewed delta treats explicit APK behavior/class inventory as evidence and does not classify every raw method-token delta as a lost feature.
+
 
 ## Security/build checklist fixes in the working overlay
 
