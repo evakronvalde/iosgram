@@ -23,7 +23,7 @@ if [ "${1:-}" = "--native" ] || [ ! -f $NATIVE/arm64-v8a/libtmessages.49.so ]; t
   $CMAKE_BIN/cmake -S "$REPO/TMessagesProj/jni" -B "$CXX_REL" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DANDROID_ABI=arm64-v8a \
-    -DANDROID_PLATFORM=android-21 \
+    -DANDROID_PLATFORM=android-23 \
     -DANDROID_NDK="$ANDROID_NDK_HOME" \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
     -DANDROID_STL=c++_static \

@@ -96,6 +96,12 @@ jobs:
       - name: Fetch pinned Telegram source and apply overlay
         run: bash tools/bootstrap.sh
 
+      - name: Cache native arm64 libraries
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/iosgram-native
+          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('overlay/patches/**', 'tools/build_apk.sh', 'tools/build_wsproxy.sh') }}
+
       - name: Install signing material from repository secrets
         shell: bash
         env:
@@ -120,7 +126,18 @@ jobs:
           chmod 600 "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json" "$IOSGRAM_PROJECT_DIR/release.keystore" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password" "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
 
       - name: Build optimized arm64 APK
-        run: bash tools/build_apk.sh --native
+        shell: bash
+        run: |
+          set -euo pipefail
+          native_dir="$IOSGRAM_NATIVE_DIR/arm64-v8a"
+          if [ -s "$native_dir/libtmessages.49.so" ] \
+            && [ -s "$native_dir/libtwidget.so" ] \
+            && [ -s "$native_dir/libtgwsproxy.so" ] \
+            && [ -s "$native_dir/libiosgramws.so" ]; then
+            bash tools/build_apk.sh
+          else
+            bash tools/build_apk.sh --native
+          fi
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v7
