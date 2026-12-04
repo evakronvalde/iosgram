@@ -1,0 +1,149 @@
+SettingsNotifications	Mitteilungen und Töne
+SettingsChat	Darstellung
+SettingsFolders	Chat-Ordner
+SettingsPrivacySecurity	Privatsphäre und Sicherheit
+SettingsPowerSaving	Energiesparmodus
+TelegramStars	Meine Sterne
+YourPasswordRememberNo	Lass es mich probieren
+YourPasswordRememberYes	Ja, ich kenne es noch
+SwipeUnmute	Stumm aus
+Mute	Stummschalten
+Unmute	Nicht mehr stumm
+ChatsMute	Stummschalten
+ChatsUnmute	Nicht mehr stumm
+UnpinFromTop	Nicht mehr anheften
+RecentlyViewed	Letzte
+NoChats	Du hast noch keine Chats
+NoChatsHelp	Beginne Telegram zu nutzen, indem du eine neue Nachricht erstellst (rechts oben) oder deine Kontaktliste öffnest.
+ClearSearch	Wirklich den Suchverlauf leeren?
+SlideToCancel2	Abbrechen
+NoMessages	Noch keine Nachrichten …
+TextCopied	Text in Zwischenablage kopiert.
+LinkCopied	Link in Zwischenablage kopiert.
+GroupJoinNoCaps	Gruppe beitreten
+SwipeToReplyHint	Wischen, um zu antworten
+SwipeToReplyHintMessage	Wische Nachrichten nach links, um zu antworten.
+EncryptionProcessing	Tausche Schlüssel aus ...
+ProfileActionsStop	Blockieren
+AddShortcut	Auf Homescreen speichern
+BirthdayCopied	Geburtstag in Zwischenablage kopiert.
+TerminateAllSessions	Alle anderen Geräte abmelden
+SortedByName	Sortierung: Name
+SortedByLastSeen	Sortierung: Zuletzt gesehen
+VoipUseLessData	Weniger Daten für Anrufe
+InAppVibrate	In-App Vibrieren
+ClearOtherSessionsHelp	Meldet alle Geräte außer diesem ab.
+AutoNightLocation	Autom. bei Sonnenuntergang
+DeleteAllCalls	Alles löschen
+MakeYourFirstCall	Deine kürzlich geführten Anrufe findest du hier
+NoPlacesFound	Keine bekannten Plätze in der Umgebung. \nVersuche einen anderen Standort.
+AddAnOption	Option hinzufügen
+PrivacySettings	Privatsphäre & Sicherheit
+ChatBackground	Hintergrundbild ändern
+NotificationsGroups	Gruppenchats
+InAppSounds	In-App Töne
+InAppPreview	In-App Vorschau
+ResetAllNotifications	Einstellungen zurücksetzen
+NotificationsPermissionAlertTitle	Schalte Mitteilungen EIN
+SessionsTitle	Aktive Sitzungen
+LinkDesktopDevice	Gerät hinzfügen
+SaveToGallerySettings	In Fotos speichern
+UseProxySettings	Proxy benutzen
+TextSizeHeader	Textgröße
+LargeEmoji	Große Emojis
+FilterInclude	Chats einbeziehen
+FilterExclude	Chats ausschließen
+NoResult	Kein Ergebnis
+SaveToGallery	In Fotos speichern
+SaveToDownloads	In Dateien speichern
+ClearHistoryCache	Aus Cache löschen
+DeleteChat	Löschen und Verlassen
+BlockContact	Blockieren
+BlockUser	Blockieren
+AddToContacts	Kontakt hinzufügen
+AddCaption	Bildunterschrift hinzufügen...
+ChooseFromSearch	Web durchsuchen
+EnableAutoDelete	Auto-Löschen einschalten
+ChannelJoin	Beitreten
+LinkInvalid	Der Name ist ungültig.
+VoipEndCall	Beenden
+VoipSpeaker	Lautsprecher
+CallAgain	Erneut Anrufen
+ChannelBlacklist	Gesperrt
+ChatHistory	Chatverlauf
+SelectFromGallery	Aus Galerie wählen
+AttachGif	GIFs
+RecentStickers	Kürzlich
+FeaturedStickers	Angesagt
+AnonymousPoll	Anonyme Stimmabgabe
+PollMultiple	Mehrere Antworten
+@Profile.Username	Benutzername
+@Profile.About	Bio
+@Profile.BotInfo	Info
+@Channel.Info.Description	Beschreibung
+@Channel.LinkItem	Link teilen
+@PeerInfo.Notes	Notizen
+@UserInfo.Birthday	Geburtstag
+@UserInfo.BirthdayToday	Heute Geburtstag
+@PeerInfo.BusinessHours.Label	Geschäftszeiten
+@Common.Edit	Bearbeiten
+@DialogList.SearchLabel	Chats suchen
+@Contacts.SearchLabel	Name oder Benutzername
+@Share.Title	Teilen
+@PeerInfo.ButtonMore	Mehr
+@PeerInfo.ButtonSearch	Suchen
+@PeerInfo.ButtonAddMember	Hinzufügen
+@Calls.All	Alle
+@Calls.Missed	Verpasst
+@Calls.NoCallsPlaceholder	Deine kürzlich geführten Anrufe findest du hier
+@CallList.RecentCallsHeader	LETZTE ANRUFE
+@Contacts.SortBy	Sortieren nach:
+@Contacts.SortByName	Name
+@Contacts.SortByPresence	Zuletzt gesehen
+@Contacts.Sort.ByName	nach Name
+@Contacts.Sort.ByLastSeen	nach zuletzt gesehen
+@Contacts.Sort	Sortierung
+@Contacts.AddPeopleNearby	Leute in der Nähe finden
+@Contacts.TopSection	KONTAKTE
+@ChatList.ReadAll	Alle gelesen
+@ChatList.Read	Gelesen
+@Calls.NoMissedCallsPlacehoder	Du hast noch keine versäumte Anrufe
+@ChatList.HideAction	Verstecken
+@ChatList.UnhideAction	Anheften
+@Attachment.SelectFromGallery	Aus Galerie wählen
+@Attachment.SelectFromFiles	Aus Dateien wählen
+@Notifications.PermissionsTitle	Schalte Mitteilungen EIN
+@Notifications.PermissionsText	Verpasse keine wichtigen Nachrichten von Freunden und Arbeitskollegen.
+@Notifications.PermissionsAllowInSettings	EINSCHALTEN in den Einstellungen
+@Notifications.PermissionsOpenSettings	Einstellungen öffnen
+@Notifications.PermissionsAllow	Schalte Mitteilungen EIN
+@Notifications.PermissionsSuppressWarningTitle	Mitteilungen deaktiviert lassen?
+@Notifications.PermissionsSuppressWarningText	Du könntest aufgrund deiner Einstellungen wichtige Nachrichten bei Telegram verpassen.\n\nDu kannst einfach Mitteilungen und Banner aktivieren und stattdessen bestimmte Chats bei Telegram direkt stummschalten.
+@Notifications.PermissionsKeepDisabled	Deaktiviert lassen
+@Notifications.PermissionsEnable	Aktivieren
+@Conversation.ClearAll	Chat leeren
+@Conversation.ClearChannel	Kanal leeren
+@Conversation.ClearCache	Cache leeren
+@ShareMenu.Send	Senden
+@AuthSessions.View.AcceptTitle	Auf diesem Gerät akzeptieren
+@AuthSessions.View.Application	Applikation
+@AuthSessions.View.Location	Standort
+@AuthSessions.View.IP	IP-Addresse
+@AuthSessions.View.AcceptSecretChats	Neue Geheime Chats
+@AuthSessions.View.AcceptIncomingCalls	Eingehende Anrufe
+@Attachment.Camera	Kamera
+@ChatList.EditFolders	Ordner bearbeiten
+@ChatList.Tabs.All	Alle
+@Common.Next	Weiter
+@MediaPlayer.SavedMusic.AddToProfile	Zum Profil hinzufügen
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Aus Profil entfernen
+@StoryFeed.MyStory	Meine Story
+@InviteLink.CopyShort	Kopieren
+@InviteLink.ShareShort	Teilen
+@ChatList.Tabs.AllChats	Alle Chats
+@PeerInfo.Gifts.SendGift	Geschenk senden
+@PeerInfo.Gifts.Send	Sende Geschenke an Freunde
+@PeerInfo.Gifts.AddGiftsButton	Geschenke hinzufügen
+@Attachment.LocationAccessTitle	Greife auf deinen Standort zu
+@AccessDenied.Title	Bitte Zugriff erlauben
+@Common.NotNow	Jetzt nicht

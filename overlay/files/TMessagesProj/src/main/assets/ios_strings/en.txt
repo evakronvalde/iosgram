@@ -1,0 +1,184 @@
+SettingsNotifications	Notifications and Sounds
+SettingsChat	Appearance
+SettingsPrivacySecurity	Privacy and Security
+RecentCalls	Recent Calls
+TelegramStars	My Stars
+LogOut	Log Out
+YourPasswordHeader	Your Password
+YourPasswordRememberNo	Not sure, let me try
+ProfileUsernameSet	Set Username
+MarkAsRead	Mark as Read
+MarkAsUnread	Mark as Unread
+MarkAllAsRead	Mark All as Read
+PinToTop	Pin
+UnpinFromTop	Unpin
+FilterAddTo	Add to Folder
+FilterRemoveFrom	Remove from Folder
+FilterEditAll	Edit Folders
+FilterEdit	Edit Folder
+FilterEditItem	Edit Folder
+RecentlyViewed	Recent
+GlobalSearch	Global Search
+NoChats	You have no conversations yet
+NoChatsHelp	Start messaging by tapping the pencil button in the top right corner or go to the Contacts section.
+ClearSearch	Do you want to clear your search history?
+CancelSending	Cancel Sending
+AccDescrCancelEdit	Cancel Editing
+TextCopied	Text copied to clipboard.
+LinkCopied	Link copied to clipboard.
+CardNumberCopied	Card number copied to clipboard.
+Unblock	Unblock User
+GroupJoinNoCaps	Join Group
+SwipeToReplyHint	Swipe To Reply
+EditMessageError	Sorry, you can't edit this message.
+ShareYouPhoneNumberTitle	Share Your Phone Number?
+ProfileActionsVoiceChat	Video Chat
+ProfileActionsStop	Block
+PhoneMobile	mobile
+ShareContact	Share Contact
+AddShortcut	Add to Home Screen
+ProfileHoursCopy	Copy Hours
+ProfileHoursEdit	Edit Hours
+TerminateAllSessions	Terminate all other sessions
+SortedByName	Sorted by Name
+SortedByLastSeen	Sorted by Last Seen Time
+AccActionCancelDownload	Cancel Download
+NextMediaTap	Tap to Show Next Media
+VoipUseLessData	Use Less Data for Calls
+SendInHighQuality	Send in High Quality
+DeleteAllCalls	Delete All
+MakeYourFirstCall	Your recent calls will appear here
+SendLocation	Send My Current Location
+SendSelectedLocation	Send This Location
+NoPlacesFound	There are no known places nearby.\nTry a different location.
+AddAnOption	Add an Option
+ContactsPermissionAlertNotNow	Not Now
+StickersName	Stickers and Emoji
+EditProfileBirthdayTitle	Birthday
+AddAnotherAccount	Add Another Account
+ChangePhoneNumber	Change Number
+ChatBackground	Chat Wallpaper
+NotificationsGroups	Group Chats
+NotificationsPermissionAlertTitle	Turn ON Notifications
+PrivacyProfilePhoto	Profile Photos
+PrivacyBirthday	Birthday
+SessionsTitle	Active Sessions
+LinkDesktopDevice	Add Device
+DeleteAccountIfAwayFor3	If Away For
+ResetPassword	Reset Password
+ResetAccount	Reset Account
+WhenUsingMobileData	Using Cellular
+WhenConnectedOnWiFi	Using Wi-Fi
+SaveToGallerySettings	Save to Photos
+TextSizeHeader	Text Size
+BubbleRadius	Message Corners
+CreateNewTheme	Create New Theme
+ShowTranslateChatButton	Translate Entire Chats
+FilterInclude	Include Chats
+FilterExclude	Exclude Chats
+FilterNameHint	Folder Name
+FilterNonContacts	Non-Contacts
+SearchChats	Search chats
+NoResult	No Results
+SaveToGallery	Save to Photos
+SaveToDownloads	Save to Files
+ClearHistory	Clear History
+ClearHistoryCache	Delete from Cache
+DeleteChat	Delete and Exit
+BlockContact	Block User
+BlockUser	Block User
+AddToContacts	Add to Contacts
+ViewInChat	View in Chat
+RestartTopic	Reopen Topic
+EnablePhotoSpoiler	Hide With Spoiler
+PaidMediaButton	Make This Content Paid
+PaidMediaPriceButton	Edit Price
+ChooseFromSearch	Search Web
+DiscardChanges	Discard Changes
+AudioUnknownArtist	Unknown Artist
+ChannelJoin	Join
+LinkInvalid	Sorry, this name is invalid.
+VoipEndCall	end
+VoipMute	mute
+VoipSpeaker	speaker
+VoipFlip	flip
+ChannelBlacklist	Banned
+AddMember	Add Members
+ChatHistory	Chat History For New Members
+SelectFromGallery	Select from Gallery
+AttachGif	GIFs
+AttachSticker	Stickers
+FavoriteStickers	Favorite Stickers
+RecentStickers	Recent
+FeaturedStickers	Trending
+AnonymousPoll	Anonymous Voting
+@Profile.Username	username
+@Profile.About	bio
+@Profile.BotInfo	about
+@Channel.Info.Description	description
+@Channel.LinkItem	share link
+@PeerInfo.Notes	notes
+@UserInfo.Birthday	birthday
+@UserInfo.BirthdayToday	birthday today
+@PeerInfo.BusinessHours.Label	business hours
+@Common.Edit	Edit
+@DialogList.SearchLabel	Search chats
+@Contacts.SearchLabel	Search for contacts or usernames
+@Share.Title	Share
+@PeerInfo.ButtonMore	More
+@PeerInfo.ButtonSearch	Search
+@PeerInfo.ButtonAddMember	Add Members
+@Calls.All	All
+@Calls.Missed	Missed
+@Calls.NoCallsPlaceholder	Your recent calls will appear here
+@CallList.RecentCallsHeader	RECENT CALLS
+@Contacts.SortBy	Sort by:
+@Contacts.SortByName	Name
+@Contacts.SortByPresence	Last Seen Time
+@Contacts.Sort.ByName	by Name
+@Contacts.Sort.ByLastSeen	by Last Seen
+@Contacts.Sort	Sort
+@Contacts.AddPeopleNearby	Find People Nearby
+@Contacts.TopSection	CONTACTS
+@ChatList.ReadAll	Read All
+@ChatList.Read	Read
+@Calls.NoMissedCallsPlacehoder	You have no missed calls
+@ChatList.HideAction	Hide
+@ChatList.UnhideAction	Pin
+@Attachment.SelectFromGallery	Select from Gallery
+@Attachment.SelectFromFiles	Select from Files
+@Notifications.PermissionsTitle	Turn ON Notifications
+@Notifications.PermissionsText	Don't miss important messages from your friends and coworkers.
+@Notifications.PermissionsAllowInSettings	Turn ON in Settings
+@Notifications.PermissionsOpenSettings	Open Settings
+@Notifications.PermissionsAllow	Turn Notifications ON
+@Notifications.PermissionsSuppressWarningTitle	Keep notifications disabled?
+@Notifications.PermissionsSuppressWarningText	You may miss important messages on Telegram due to your current settings.\n\nFor better results, enable alerts or banners and try muting certain chats or chat types in Telegram settings.
+@Notifications.PermissionsKeepDisabled	Keep Disabled
+@Notifications.PermissionsEnable	Enable
+@Conversation.ClearAll	Clear Chat
+@Conversation.ClearChannel	Clear Channel
+@Conversation.ClearCache	Clear Cache
+@ShareMenu.Send	Send
+@AuthSessions.View.AcceptTitle	Accept on This Device
+@AuthSessions.View.Application	Application
+@AuthSessions.View.Location	Location
+@AuthSessions.View.IP	IP Address
+@AuthSessions.View.AcceptSecretChats	New Secret Chats
+@AuthSessions.View.AcceptIncomingCalls	Incoming Calls
+@Attachment.Camera	Camera
+@ChatList.EditFolders	Edit Folders
+@ChatList.Tabs.All	All
+@Common.Next	Next
+@MediaPlayer.SavedMusic.AddToProfile	Add to Profile
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Remove from Profile
+@StoryFeed.MyStory	My Story
+@InviteLink.CopyShort	Copy
+@InviteLink.ShareShort	Share
+@ChatList.Tabs.AllChats	All Chats
+@PeerInfo.Gifts.SendGift	Send Gift
+@PeerInfo.Gifts.Send	Send Gifts to Friends
+@PeerInfo.Gifts.AddGiftsButton	Add Gifts
+@Attachment.LocationAccessTitle	Access Your Location
+@AccessDenied.Title	Please Allow Access
+@Common.NotNow	Not Now

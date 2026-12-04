@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 33h5: SF Symbol list.bullet (обычная) — кнопка «Далее» в «Сейчас играет», как в Apple Music iOS 18 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M3.25,6.2a1.35,1.35 0 1,0 2.70,0a1.35,1.35 0 1,0 -2.70,0Z" android:fillColor="#FF000000"/>
+    <path android:pathData="M3.25,12a1.35,1.35 0 1,0 2.70,0a1.35,1.35 0 1,0 -2.70,0Z" android:fillColor="#FF000000"/>
+    <path android:pathData="M3.25,17.8a1.35,1.35 0 1,0 2.70,0a1.35,1.35 0 1,0 -2.70,0Z" android:fillColor="#FF000000"/>
+    <path android:pathData="M9.3,6.2H20.2M9.3,12H20.2M9.3,17.8H20.2" android:strokeColor="#FF000000"
+        android:strokeWidth="1.75" android:strokeLineCap="round"/>
+</vector>

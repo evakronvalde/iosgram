@@ -1,0 +1,7 @@
+allprojects {
+    tasks.withType(JavaCompile).configureEach {
+        // -XDshould-stop.ifError=FLOW: keep running flow analysis on all classes even after errors,
+        // so "might not have been initialized"/"effectively final" errors are reported in one pass.
+        options.compilerArgs += ['-Xmaxerrs', '5000', '-XDshould-stop.ifError=FLOW']
+    }
+}

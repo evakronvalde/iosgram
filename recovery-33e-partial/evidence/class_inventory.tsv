@@ -1,0 +1,20 @@
+class	32d source	33e DEX definition	33h8 source donor	notes
+IosgramAdBlock	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramComposerQuickPopup	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramDeletedFilterActivity	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramMiniAppTabFragment	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramMiniAppTabSheet	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramMusicSourcesActivity	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramPhoneCountry	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramProfileV2Activity	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramProfileV2Effects	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramProfileV2Views	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramSafetyGuard	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramSavedTabFragment	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramScreenshotSheet	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramSearchTags	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramSharedMediaFilters	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramTabGlyph	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramVpnProxyGuard	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramWalReadPool	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven
+IosgramWrappedSheet	no	yes	yes	new top-level iOSgram class in APK; source donor is later 33h8, not byte-for-byte proven

@@ -1,0 +1,185 @@
+SettingsNotifications	Bildirimler ve Sesler
+SettingsChat	Görünüm
+RecentCalls	Son Aramalar
+TelegramStars	Yıldızlarım
+PhoneNumberChange2	Numarayı değiştir
+YourPasswordRememberNo	Emin değilim, deneyeyim
+SetProfilePhoto	Profil Fotoğrafı Ayarla
+ProfileUsernameSet	Kullanıcı Adı Ayarla
+SwipeMute	Sessize al
+SwipeUnmute	Sesi aç
+SwipeUnpin	Sabitleme
+SwipeMarkAsRead	Okunmuş
+MarkAllAsRead	Tümünü Okundu Olarak İşaretle
+Mute	Sessize al
+PinToTop	Sabitle
+UnpinFromTop	Sabitlemeyi kaldır
+FilterAddTo	Klasöre Ekle
+FilterRemoveFrom	Klasörden Kaldır
+FilterEditAll	Klasörleri Düzenle
+FilterEdit	Klasörü Düzenle
+FilterEditItem	Klasörü Düzenle
+RecentlyViewed	En son
+GlobalSearch	Genel Arama
+NoChats	Henüz sohbetiniz yok
+NoChatsHelp	Sağ üst köşedeki kalem düğmesine dokunarak veya Kişiler bölümüne giderek mesajlaşmaya başlayın.
+ClearSearch	Arama geçmişinizi temizlemek istiyor musunuz?
+Quote	Alıntıla
+AccDescrCancelEdit	Düzenlemeyi İptal Et
+CopyLink	Bağlantıyı Kopyala
+HoldToAudio	Ses kaydı için basılı tutun. Videoya geçmek için dokunun.
+HoldToVideo	Video kaydı için basılı tutun.\nSese geçmek için dokunun.
+Unblock	Kullanıcı Engelini Kaldır
+GroupJoinNoCaps	Gruba Katıl
+ChannelMuteNoCaps	Sessize Al
+SwipeToReplyHint	Yanıtlamak için kaydır
+SwipeToReplyHintMessage	Yanıtlamak için herhangi bir mesaj üzerinde sola kaydırın.
+TapHereGifs	Kayıtlı GIF'lere erişmek için buraya dokunun
+ShareYouPhoneNumberTitle	Telefon Numaranızı Paylaşın?
+ProfileActionsStop	Engelle
+PhoneMobile	mobil
+ShareContact	Kişiyi Paylaş
+ProfileHoursCopy	Saatleri Kopyala
+ProfileHoursEdit	Saatleri Düzenle
+ProfileLocationMaps	Haritada Aç
+TerminateAllSessions	Diğer tüm oturumları sonlandır
+SortedByLastSeen	Son Görülme Zamanına göre sıralandı
+AccActionCancelDownload	İndirmeyi İptal Et
+NextMediaTap	Sıradaki Medya için Dokun
+KeepMedia	Medya Dosyalarını Sakla
+ClearOtherSessionsHelp	Bunun haricindeki tüm cihazlarda oturum kapatılır.
+SendInHighQuality	Yüksek Kalitede Gönder
+PrivacyPaymentsPaymentShippingCleared	Ödeme ve gönderim bilgileri temizlendi.
+DeleteAllCalls	Tümünü Sil
+MakeYourFirstCall	Son aramalarınız burada görünecek
+SendLocation	Geçerli Konumumu Gönder
+SendSelectedLocation	Bu Konumu Gönder
+NoPlacesFound	Yakınlarda bilinen bir yer yok.\nFarklı bir konum deneyin.
+AddAnOption	Bir Seçenek Ekle
+EditProfileBirthdayTitle	Doğum Günü
+AddAnotherAccount	Başka Hesap Ekle
+ChangePhoneNumber	Numarayı değiştir
+NotificationsGroups	Grup Sohbetleri
+NotificationsPermissionAlertTitle	Bildirimleri AÇ
+PrivacyBirthday	Doğum Tarihi
+SessionsTitle	Etkin Oturumlar
+DeleteAccountIfAwayFor3	Bu Kadar Süre Yoksam
+ResetPassword	Parolayı Sıfırla
+ResetAccount	Hesabı Sıfırla
+ClearCache	Önbelleği Temizle
+WhenUsingMobileData	Hücresel Kullanımı
+WhenConnectedOnWiFi	Kablosuz Kullanımı
+SaveToGallerySettings	Fotoğraflara Kaydet
+TextSizeHeader	Yazı Boyutu
+BubbleRadius	Mesaj Köşeleri
+FilterInclude	Sohbetleri Dahil Et
+FilterExclude	Sohbetleri Hariç Tut
+FilterAddChats	Sohbet Ekle
+FilterNameHint	Klasör Adı
+FilterNonContacts	Kişilerde Olmayan
+SearchChats	Sohbet ara
+SelectChats	Sohbetleri Seçin
+NoResult	Sonuç Yok
+SaveToGallery	Fotoğraflara Kaydet
+SaveToDownloads	Dosyalara Kaydet
+ClearHistory	Geçmişi Temizle
+ClearHistoryCache	Önbellekten Sil
+DeleteChat	Sil ve Çık
+BlockContact	Kullanıcıyı Engelle
+BlockUser	Kullanıcıyı Engelle
+AddToContacts	Kişilere Ekle
+ViewInChat	Sohbeti Görüntüle
+RestartTopic	Konuyu Yeniden Aç
+AddCaption	Bir altyazı ekleyin...
+EnablePhotoSpoiler	Spoiler ile Gizle
+PaidMediaButton	Bu İçeriği Ücretli Yapın
+PaidMediaPriceButton	Fiyatı Düzenle
+ChooseFromSearch	Web'de Ara
+DiscardChanges	Değişikliklerden Vazgeç
+AudioUnknownArtist	Bilinmeyen Sanatçı
+ChannelJoin	Katıl
+LinkInvalid	Üzgünüz, bu ad geçersiz.
+CallInviteViaLinkTitle	Bağlantı ile Davet Et
+DeselectAll	Tümünün Seçimini Kaldır
+VoipEndCall	sonlandır
+VoipMute	sessiz
+VoipSpeaker	hoparlör
+VoipFlip	çevir
+ChannelBlacklist	Yasaklı
+ChatHistory	Yeni Üyeler İçin Sohbet Geçmişi
+SelectFromGallery	Galeriden seçin
+AttachSticker	Çıkartmalar
+FavoriteStickers	Favori Çıkartmalar
+RecentStickers	En Son
+FeaturedStickers	Popüler
+AnonymousPoll	Anonim Oylama
+@Profile.Username	kullanıcı adı
+@Profile.About	hakkında
+@Profile.BotInfo	hakkında
+@Channel.Info.Description	açıklama
+@Channel.LinkItem	paylaşım bağlantısı
+@PeerInfo.Notes	notlar
+@UserInfo.Birthday	doğum günü
+@UserInfo.BirthdayToday	bugün doğum günü
+@PeerInfo.BusinessHours.Label	çalışma saatleri
+@Common.Edit	Düzenle
+@DialogList.SearchLabel	Sohbet ara
+@Contacts.SearchLabel	Kişileri veya kullanıcı adlarını bul
+@Share.Title	Paylaş
+@PeerInfo.ButtonMore	Daha Fazla
+@PeerInfo.ButtonSearch	Bul
+@PeerInfo.ButtonAddMember	Üye Ekle
+@Calls.All	Tümü
+@Calls.Missed	Cevapsız
+@Calls.NoCallsPlaceholder	Son aramalarınız burada görünecek
+@CallList.RecentCallsHeader	SON ARAMALAR
+@Contacts.SortBy	Sıralama şekli:
+@Contacts.SortByName	Ad
+@Contacts.SortByPresence	Son Görülme Zamanı
+@Contacts.Sort.ByName	İsme göre
+@Contacts.Sort.ByLastSeen	Son görülmeye göre
+@Contacts.Sort	Sırala
+@Contacts.AddPeopleNearby	Yakındaki Kişileri Bul
+@Contacts.TopSection	KİŞİLER
+@ChatList.ReadAll	Tümünü Oku
+@ChatList.Read	Oku
+@Calls.NoMissedCallsPlacehoder	Cevapsız aramanız yok
+@ChatList.HideAction	Gizle
+@ChatList.UnhideAction	Sabitle
+@Attachment.SelectFromGallery	Galeriden seçin
+@Attachment.SelectFromFiles	Dosyalardan seçin
+@Notifications.PermissionsTitle	Bildirimleri AÇ
+@Notifications.PermissionsText	Arkadaşlarınızdan ve iş arkadaşlarınızdan gelen önemli mesajları kaçırmayın.
+@Notifications.PermissionsAllowInSettings	Ayarlar'da AÇ
+@Notifications.PermissionsOpenSettings	Ayarları Aç
+@Notifications.PermissionsAllow	Bildirimleri AÇ
+@Notifications.PermissionsSuppressWarningTitle	Bildirimler devre dışı bırakılsın mı?
+@Notifications.PermissionsSuppressWarningText	Mevcut ayarlarınız nedeniyle Telegram'da önemli mesajları kaçırıyor olabilirsiniz.\n\nDaha iyi sonuçlar almak için, uyarıları veya afişleri etkinleştirin ve Telegram ayarlarından belirli sohbetleri veya sohbet türlerini sessize almayı deneyin.
+@Notifications.PermissionsKeepDisabled	Devre Dışı Bırak
+@Notifications.PermissionsEnable	Etkinleştir
+@Conversation.ClearAll	Sohbeti Temizle
+@Conversation.ClearChannel	Kanalı Temizle
+@Conversation.ClearCache	Önbelleği Temizle
+@ShareMenu.Send	Gönder
+@AuthSessions.View.AcceptTitle	Bu Cihazda Kabul Et
+@AuthSessions.View.Application	Uygulama
+@AuthSessions.View.Location	Konum
+@AuthSessions.View.IP	IP Adresi
+@AuthSessions.View.AcceptSecretChats	Yeni Gizli Sohbetler
+@AuthSessions.View.AcceptIncomingCalls	Gelen Aramalar
+@Attachment.Camera	Kamera
+@ChatList.EditFolders	Klasörleri Düzenle
+@ChatList.Tabs.All	Tümü
+@Common.Next	İleri
+@MediaPlayer.SavedMusic.AddToProfile	Profile Ekle
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Profilden Kaldır
+@StoryFeed.MyStory	Hikayem
+@InviteLink.CopyShort	Kopyala
+@InviteLink.ShareShort	Paylaş
+@ChatList.Tabs.AllChats	Tüm Sohbetler
+@PeerInfo.Gifts.SendGift	Hediye Gönder
+@PeerInfo.Gifts.Send	Arkadaşlarınıza Hediye Gönderin
+@PeerInfo.Gifts.AddGiftsButton	Hediyelere Ekle
+@Attachment.LocationAccessTitle	Konumunuza Erişim
+@AccessDenied.Title	Lütfen Erişime İzin Verin
+@Common.NotNow	Şimdi Değil

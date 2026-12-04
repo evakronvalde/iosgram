@@ -1,0 +1,30 @@
+[jadx_classes8.log]
+ERROR - JadxRuntimeException in pass: RegionMakerVisitor in method: org.telegram.ui.iosgram.IosgramMarkdown.blocks(java.util.ArrayList<java.lang.String>, java.lang.StringBuilder):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - JadxRuntimeException in pass: RegionMakerVisitor in method: org.telegram.ui.iosgram.IosgramMarkdown.blocks(java.util.ArrayList<java.lang.String>, java.lang.StringBuilder):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramProfileV2Effects.HeaderBackdropView.onDraw(android.graphics.Canvas):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramProfileV2Effects.HeaderBackdropView.onDraw(android.graphics.Canvas):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramExportWriters.pdfBubble(org.telegram.ui.iosgram.IosgramExport$Entry, boolean):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramExportSheet.buildOptions():void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramExportWriters.pdfBubble(org.telegram.ui.iosgram.IosgramExport$Entry, boolean):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - JadxRuntimeException in pass: RegionMakerVisitor in method: org.telegram.ui.iosgram.IosgramNowPlaying.show():void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - JadxRuntimeException in pass: RegionMakerVisitor in method: org.telegram.ui.iosgram.IosgramNowPlaying.show():void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR -   Method: org.telegram.ui.iosgram.IosgramExportSheet.buildOptions():void
+ERROR -   Method: org.telegram.ui.iosgram.IosgramExportWriters.pdfBubble(org.telegram.ui.iosgram.IosgramExport$Entry, boolean):void
+ERROR -   Method: org.telegram.ui.iosgram.IosgramMarkdown.blocks(java.util.ArrayList<java.lang.String>, java.lang.StringBuilder):void
+ERROR -   Method: org.telegram.ui.iosgram.IosgramNowPlaying.show():void
+ERROR -   Method: org.telegram.ui.iosgram.IosgramProfileV2Effects.HeaderBackdropView.onDraw(android.graphics.Canvas):void
+ERROR - finished with errors, count: 51
+
+[jadx_classes8_simple.log]
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramProfileV2Effects.HeaderBackdropView.onDraw(android.graphics.Canvas):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Simple mode code generation failed in method: org.telegram.ui.iosgram.IosgramProfileV2Effects.HeaderBackdropView.onDraw(android.graphics.Canvas):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramProfileV2Effects.HeaderBackdropView.onDraw(android.graphics.Canvas):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramExportWriters.pdfBubble(org.telegram.ui.iosgram.IosgramExport$Entry, boolean):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Simple mode code generation failed in method: org.telegram.ui.iosgram.IosgramExportWriters.pdfBubble(org.telegram.ui.iosgram.IosgramExport$Entry, boolean):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramExportSheet.buildOptions():void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Types fix failed in method: org.telegram.ui.iosgram.IosgramExportWriters.pdfBubble(org.telegram.ui.iosgram.IosgramExport$Entry, boolean):void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR - Simple mode code generation failed in method: org.telegram.ui.iosgram.IosgramExportSheet.buildOptions():void, file: /home/user/workspace/r8_recovery_33e_dex/classes8.dex
+ERROR -   Method: org.telegram.ui.iosgram.IosgramExportSheet.buildOptions():void
+ERROR -   Method: org.telegram.ui.iosgram.IosgramExportWriters.pdfBubble(org.telegram.ui.iosgram.IosgramExport$Entry, boolean):void
+ERROR -   Method: org.telegram.ui.iosgram.IosgramProfileV2Effects.HeaderBackdropView.onDraw(android.graphics.Canvas):void
+ERROR - finished with errors, count: 68

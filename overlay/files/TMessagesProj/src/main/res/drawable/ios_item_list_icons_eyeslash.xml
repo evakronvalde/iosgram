@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOSgram F2: «eye.slash.fill»-like white glyph for coloured-square list icons (30 × 30, like ios_item_list_icons_*). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp" android:height="30dp"
+    android:viewportWidth="30" android:viewportHeight="30">
+    <group>
+        <clip-path android:pathData="M3.2,0 L30,0 L30,26.8 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M4,15 C7,9.6 11,8 15,8 C19,8 23,9.6 26,15 C23,20.4 19,22 15,22 C11,22 7,20.4 4,15 Z M10.4,15 A4.6,4.6 0 1,0 19.6,15 A4.6,4.6 0 1,0 10.4,15 Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M12.6,15 A2.4,2.4 0 1,0 17.4,15 A2.4,2.4 0 1,0 12.6,15 Z" />
+    </group>
+    <group>
+        <clip-path android:pathData="M0,3.2 L0,30 L26.8,30 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M4,15 C7,9.6 11,8 15,8 C19,8 23,9.6 26,15 C23,20.4 19,22 15,22 C11,22 7,20.4 4,15 Z M10.4,15 A4.6,4.6 0 1,0 19.6,15 A4.6,4.6 0 1,0 10.4,15 Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M12.6,15 A2.4,2.4 0 1,0 17.4,15 A2.4,2.4 0 1,0 12.6,15 Z" />
+    </group>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M5.79,7.21 A1,1 0 0,1 7.21,5.79 L24.21,22.79 A1,1 0 0,1 22.79,24.21 Z" />
+</vector>

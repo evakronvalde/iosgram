@@ -1,0 +1,163 @@
+SettingsNotifications	Notifications et sons
+SettingsChat	Apparence
+TelegramStars	Mes étoiles
+YourPasswordRememberNo	Je ne suis pas sûr, laissez-moi essayer
+SetProfilePhoto	Définir une photo de profil
+ProfileUsernameSet	Définir un nom d'utilisateur
+SwipeUnpin	Détacher
+MarkAllAsRead	Tout marquer comme lu
+Mute	Désactiver notifications
+Unmute	Réactiver les alertes
+ChatsUnmute	Réactiver les alertes
+UnpinFromTop	Détacher
+RecentlyViewed	Récents
+NoChats	Aucun échange pour l'instant
+NoChatsHelp	Commencez à discuter en appuyant sur le bouton en haut à droite ou en allant dans vos contacts.
+ClearSearch	Voulez-vous effacer l'historique de vos recherches ?
+SharedMediaTab2	Média
+AccDescrCancelEdit	Annuler l'édition
+SlideToCancel2	Glisser pour annuler
+HoldToAudio	Maintenir pour un vocal. Toucher pour filmer.
+NoMessages	Aucun message ici pour l'instant...
+LinkCopied	Lien copié dans le presse-papier.
+UsernameCopied	Nom d'utilisateur copié dans le presse-papiers.
+GroupJoinNoCaps	Rejoindre le groupe
+ChannelUnmuteNoCaps	Activer les notifications
+ChannelMuteNoCaps	Désactiver les notifications
+SwipeToReplyHintMessage	Balayez un message vers la gauche pour y répondre.
+TapHereGifs	Touchez pour accéder aux GIF
+EditMessageError	Vous ne pouvez modifier ce message.
+GettingLinkInfo	Obtention des informations…
+EncryptionProcessing	Échange des clés de chiffrement...
+ProfileActionsDiscuss	Discussion
+ProfileActionsCall	Audio
+ProfileActionsStop	Bloquer
+ProfileButtonMute	Muet
+ProfileActionsEditPhoto2	Définir une photo
+PhoneMobile	mobile
+CallViaTelegram	Appel Telegram
+AddShortcut	Ajouter à l'écran d'accueil
+ProfileHoursCopy	Copier l'horaire
+ProfileHoursEdit	Modifier l'horaire
+NextMediaTap	Tapez pour afficher le média suivant
+VoipUseLessData	Réduire données lors des appels
+ShowTranslateButton	Afficher bouton "Traduire"
+InAppVibrate	Vibrations
+AutoNightLocation	Lever et coucher de soleil
+PrivacyPaymentsPaymentShippingCleared	Les infos de paiement et de livraison ont été effacés.
+DeleteAllCalls	Supprimer tout
+MakeYourFirstCall	Vos appels récents apparaîtront ici
+SendSelectedLocation	Envoyer cette position
+NoPlacesFound	Il n'y a pas de lieux connus à proximité.\nEssayez un autre emplacement.
+AddAnOption	Ajouter une option
+PrivacySettings	Confidentialité et sécurité
+InAppSounds	Sons
+InAppPreview	Aperçus
+BadgeNumberMutedChats	Échanges avec notifications désactivées
+PrivacyLastSeen	Présence
+Passcode	Verrouillage par code d'accès
+SessionsTitle	Appareils actifs
+AlwaysShareWith	Toujours partager avec
+NeverShareWith	Ne jamais partager avec
+AutoDownloadMedia	Télécharger automatiquement
+WhenUsingMobileData	En cellulaire
+SaveToGallerySettings	Enregistrer dans les photos
+TextSizeHeader	Taille du texte
+FilterInclude	Inclure des échanges
+FilterExclude	Exclure les échanges
+SearchChats	Rechercher
+SelectChats	Sélectionner des échanges
+OpenGroup2	Ouvrir le groupe
+SaveToGallery	Enregistrer dans les photos
+SaveToDownloads	Enregistrer dans les fichiers
+BlockContact	Bloquer
+BlockUser	Bloquer
+ChooseFromSearch	Recherche web
+DiscardChanges	Effacer les changements
+EnableAutoDelete	Autosuppression
+ChannelJoin	Rejoindre
+LinkInvalid	Ce nom est invalide.
+DeselectAll	Tout déselectionner
+VoipEndCall	terminer
+VoipMute	muet
+VoipSpeaker	haut-parleur
+VoipFlip	retourner
+ChannelBlacklist	Bannis
+ChatHistory	Visibilité de l’historique
+SlowmodeOff	Non
+SelectFromGallery	Sélectionner depuis la galerie
+AttachSticker	Autocollants
+FavoriteStickers	Autocollants favoris
+RecentStickers	Récent
+FeaturedStickers	Populaire
+AnonymousPoll	Vote anonyme
+@Profile.Username	nom d'utilisateur
+@Profile.About	bio
+@Profile.BotInfo	à propos
+@Channel.Info.Description	description
+@Channel.LinkItem	partager
+@PeerInfo.Notes	notes
+@UserInfo.Birthday	date de naissance
+@UserInfo.BirthdayToday	Anniversaire aujourd’hui
+@PeerInfo.BusinessHours.Label	heures d’ouverture
+@Common.Edit	Modifier
+@DialogList.SearchLabel	Rechercher
+@Contacts.SearchLabel	Contacts ou noms d'utilisateur
+@Share.Title	Partager
+@PeerInfo.ButtonMore	Plus
+@PeerInfo.ButtonSearch	Recherche
+@PeerInfo.ButtonAddMember	Ajouter
+@Calls.All	Tous
+@Calls.Missed	Manqués
+@Calls.NoCallsPlaceholder	Vos appels récents apparaîtront ici
+@CallList.RecentCallsHeader	APPELS RÉCENTS
+@Contacts.SortBy	Trier par :
+@Contacts.SortByName	Nom
+@Contacts.SortByPresence	Heure de connexion
+@Contacts.Sort.ByName	par nom
+@Contacts.Sort.ByLastSeen	par heure de connexion
+@Contacts.Sort	Trier
+@Contacts.AddPeopleNearby	Personnes à proximité
+@Contacts.TopSection	CONTACTS
+@ChatList.ReadAll	Lire tout
+@ChatList.Read	Lire
+@Calls.NoMissedCallsPlacehoder	Vous n'avez pas d'appels manqués
+@ChatList.HideAction	Masquer
+@ChatList.UnhideAction	Épingler
+@Attachment.SelectFromGallery	Sélectionner depuis la galerie
+@Attachment.SelectFromFiles	Sélectionner depuis Fichiers
+@Notifications.PermissionsTitle	Activer les notifications
+@Notifications.PermissionsText	Ne ratez pas les messages importants de vos amis et collègues.
+@Notifications.PermissionsAllowInSettings	Activer dans les paramètres
+@Notifications.PermissionsOpenSettings	Ouvrir les paramètres
+@Notifications.PermissionsAllow	Activer les notifications
+@Notifications.PermissionsSuppressWarningTitle	Laisser les notifications désactivées ?
+@Notifications.PermissionsSuppressWarningText	Vous pouvez manquer des messages importants sur Telegram à cause de vos paramètres actuels.\n\nPour de meilleurs résultats, activez les alertes ou les bannières et désactivez les notifications de certains échanges ou types d'échanges depuis les paramètres de Telegram.
+@Notifications.PermissionsKeepDisabled	Laisser désactivées
+@Notifications.PermissionsEnable	Activer
+@Conversation.ClearAll	Effacer l’échange
+@Conversation.ClearChannel	Effacer le canal
+@Conversation.ClearCache	Effacer le cache
+@ShareMenu.Send	Envoyer
+@AuthSessions.View.AcceptTitle	Accepter sur cet appareil
+@AuthSessions.View.Application	Application
+@AuthSessions.View.Location	Position
+@AuthSessions.View.IP	Adresse IP
+@AuthSessions.View.AcceptSecretChats	Nouveaux échanges secrets
+@AuthSessions.View.AcceptIncomingCalls	Appels entrants
+@Attachment.Camera	Caméra
+@ChatList.EditFolders	Modifier les dossiers
+@ChatList.Tabs.All	Tous
+@Common.Next	Suivant
+@MediaPlayer.SavedMusic.AddToProfile	Ajouter au profil
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Supprimer du profil
+@StoryFeed.MyStory	Ma story
+@InviteLink.CopyShort	Copier
+@InviteLink.ShareShort	Partager
+@ChatList.Tabs.AllChats	Tous
+@PeerInfo.Gifts.SendGift	Envoyer un cadeau
+@PeerInfo.Gifts.Send	Envoyer des cadeaux à des amis
+@PeerInfo.Gifts.AddGiftsButton	Ajouter les cadeaux
+@Attachment.LocationAccessTitle	Accès à votre position
+@AccessDenied.Title	Accès requis
+@Common.NotNow	Pas maintenant

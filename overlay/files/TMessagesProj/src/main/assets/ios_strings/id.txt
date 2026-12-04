@@ -1,0 +1,178 @@
+SettingsNotifications	Notifikasi dan Suara
+SettingsChat	Tampilan
+SettingsPrivacySecurity	Privasi dan Keamanan
+RecentCalls	Panggilan Terakhir
+TelegramStars	Stars Saya
+LogOut	Logout
+PhoneNumberChange2	Ganti Nomor
+YourPasswordRememberNo	Tidak yakin, biar aku coba
+YourPasswordRememberYes	Ya, tentu saja
+ProfileUsernameSet	Atur Username
+SwipeUnmute	Bunyikan
+SwipePin	Sematkan
+SwipeUnpin	Lepas sematan
+MarkAsRead	Tandai sebagai terbaca
+Mute	Senyapkan
+ChatsMute	Senyapkan
+PinToTop	Sematkan
+FilterAddTo	Tambah ke Folder
+FilterEditAll	Edit Folder
+RecentlyViewed	Terkini
+NoChats	Anda tidak memiliki percakapan
+NoChatsHelp	Mulai obrolan dengan menekan lambang pensil di pojok kanan bawah atau ke bagian Kontak.
+ClearSearch	Apakah Anda ingin membersihkan riwayat pencarian?
+ReportChat	Lapor
+CancelSending	Batal Kirim
+AccDescrCancelEdit	Batal Edit
+SlideToCancel2	Geser untuk membatalkan
+DiscardVoiceMessageTitle	Hapus Pesan Video
+Unblock	Buka Blokir Pengguna
+GroupJoinNoCaps	Masuk Grup
+ChannelMuteNoCaps	Senyap
+SwipeToReplyHint	Geser untuk membalas
+SwipeToReplyHintMessage	Geser ke kiri pada semua pesan untuk membalas
+GettingLinkInfo	Memperoleh Info tautan
+ShareYouPhoneNumberTitle	Bagikan Nomor Ponsel Anda?
+ProfileActionsStop	Blokir
+PhoneMobile	ponsel
+ShareContact	Berbagi Kontak
+ProfileHoursCopy	Salin Jam
+ProfileHoursEdit	Ubah Jam
+TerminateAllSessions	Hentikan semua sesi lain
+SortedByLastSeen	Urutan berdasarkan Waktu Terlihat
+DeleteCallsForEveryone	Hapus untuk setiap anggota
+AccActionCancelDownload	Batalkan Unduhan
+NextMediaTap	Ketuk utk Lihat Media Berikut
+VoipUseLessData	Gunakan Sedikit Data untuk Panggilan
+KeepMedia	Menyimpan Media
+ShowTranslateButton	Tampilkan Tombol Terjemahan
+LiteOptionsEmoji	Emoji Beranimasi
+InAppVibrate	Getaran Dalam Apl
+SendInHighQuality	Kirim Kualitas Tinggi
+DeleteAllCalls	Hapus Semua
+MakeYourFirstCall	Panggilan terakhir Anda akan tampil disini
+SendLocation	Kirim Lokasi Saya Terkini
+SendSelectedLocation	Kirim Lokasi ini
+NoPlacesFound	Tidak ada tempat yang dikenal di dekat sini.\nCoba lokasi lainnya.
+AddAnOption	Tambah Jawaban
+ContactsPermissionAlertNotNow	Tidak Sekarang
+AddAnotherAccount	Tambah Akun Lain
+ChangePhoneNumber	Ganti Nomor
+NotificationsGroups	Obrolan Grup
+InAppSounds	Suara Dalam Apl
+InAppPreview	Pratinjau Dalam Apl
+ResetAllNotifications	Atur Ulang Semua Notifikasi
+NotificationsPermissionAlertTitle	Nyalakan Notifikasi
+PrivacyLastSeen	Waktu Aktif & Terlihat
+SessionsTitle	Sesi Aktif
+DeleteAccountIfAwayFor3	Non Aktif Selama
+AlwaysShareWith	Selalu Bagikan Dengan
+ResetPassword	Reset Kata Sandi
+ResetAccount	Reset
+ChangePasscode	Ganti Kunci Aplikasi
+WhenUsingMobileData	Data Seluler
+WhenConnectedOnWiFi	Wi-Fi
+SaveToGallerySettings	Simpan ke Foto
+UseProxySettings	Gunakan Proxy
+TextSizeHeader	Ukuran Teks
+FilterInclude	Obrolan Yang Termasuk
+SearchChats	Cari obrolan
+SaveToGallery	Simpan ke Foto
+SaveToDownloads	Simpan ke Berkas
+ClearHistory	Hapus Riwayat
+ClearHistoryCache	Hapus dari Cache
+DeleteChat	Hapus dan Keluar
+BlockContact	Blokir Pengguna
+BlockUser	Blokir Pengguna
+AddToContacts	Tambah ke Kontak
+ViewInChat	Lihat di Obrolan
+RestartTopic	Buka Kembali Topik
+EnablePhotoSpoiler	Sembunyikan Dengan Spoiler
+PaidMediaButton	Jadikan Konten Ini Berbayar
+PaidMediaPriceButton	Ubah Harga
+ChooseFromSearch	Cari Web
+DiscardChanges	Buang Perubahan
+EnableAutoDelete	Aktifkan Hapus Otomatis
+ChannelJoin	Gabung
+LinkInvalid	Maaf, nama ini tidak valid.
+DeselectAll	Batalkan Semua
+VoipEndCall	selesai
+VoipMute	senyap
+VoipSpeaker	speaker
+ChannelBlacklist	Larang
+SelectFromGallery	Pilih dari Galeri
+FavoriteStickers	Stiker Favorit
+RecentStickers	Terkini
+FeaturedStickers	Trending
+AnonymousPoll	Pemilihan Anonim
+PollMultiple	Pilihan Berganda
+@Profile.Username	username
+@Profile.About	bio
+@Profile.BotInfo	Tentang
+@Channel.Info.Description	deskripsi
+@Channel.LinkItem	Bagikan Tautan
+@PeerInfo.Notes	catatan
+@UserInfo.Birthday	tanggal lahir
+@UserInfo.BirthdayToday	berulang tahun hari ini
+@PeerInfo.BusinessHours.Label	jam operasional
+@Common.Edit	Edit
+@DialogList.SearchLabel	Cari obrolan
+@Contacts.SearchLabel	Cari kontak atau username
+@Share.Title	Bagikan
+@PeerInfo.ButtonMore	Lainnya
+@PeerInfo.ButtonSearch	Cari
+@PeerInfo.ButtonAddMember	Tambah Anggota
+@Calls.All	Semua
+@Calls.Missed	Tidak terjawab
+@Calls.NoCallsPlaceholder	Panggilan terakhir Anda akan tampil disini
+@CallList.RecentCallsHeader	PANGGILAN TERKINI
+@Contacts.SortBy	Urutkan berdasarkan
+@Contacts.SortByName	Nama
+@Contacts.SortByPresence	Waktu Terlihat
+@Contacts.Sort.ByName	Nama
+@Contacts.Sort.ByLastSeen	Waktu Terlihat
+@Contacts.Sort	Urutkan
+@Contacts.AddPeopleNearby	Cari Pengguna Sekitar
+@Contacts.TopSection	Kontak
+@ChatList.ReadAll	Baca Semua
+@ChatList.Read	Baca
+@Calls.NoMissedCallsPlacehoder	Anda tidak memiliki panggilan takterjawab
+@ChatList.HideAction	Sembunyikan
+@ChatList.UnhideAction	Semat
+@Attachment.SelectFromGallery	Pilih dari Galeri
+@Attachment.SelectFromFiles	Pilih dari Berkas
+@Notifications.PermissionsTitle	Nyalakan Notifikasi
+@Notifications.PermissionsText	Tidak melewatkan pesan penting dari teman dan kerabat.
+@Notifications.PermissionsAllowInSettings	Nyalakan di Pengaturan
+@Notifications.PermissionsOpenSettings	Buka Pengaturan
+@Notifications.PermissionsAllow	Nyalakan Notifikasi
+@Notifications.PermissionsSuppressWarningTitle	Notifikasi tetap non aktif?
+@Notifications.PermissionsSuppressWarningText	Anda mungkin kehilangan pesan penting di Telegram karena pengaturan Anda saat ini.\n\nUntuk hasil yang lebih baik, aktifkan peringatan dan coba non aktifkan obrolan atau beberapa percakapan dalam pengaturan Telegram.
+@Notifications.PermissionsKeepDisabled	Tetap Non Aktif
+@Notifications.PermissionsEnable	Izinkan
+@Conversation.ClearAll	Hapus Riwayat
+@Conversation.ClearChannel	Bersihkan Channel
+@Conversation.ClearCache	Bersihkan Cache
+@ShareMenu.Send	Kirim
+@AuthSessions.View.AcceptTitle	Izinkan di Perangkat Ini
+@AuthSessions.View.Application	Aplikasi
+@AuthSessions.View.Location	Lokasi
+@AuthSessions.View.IP	Alamat IP
+@AuthSessions.View.AcceptSecretChats	Secret Chat Baru
+@AuthSessions.View.AcceptIncomingCalls	Panggilan Masuk
+@Attachment.Camera	Kamera
+@ChatList.EditFolders	Edit Folder
+@ChatList.Tabs.All	Semua
+@Common.Next	Selanjutnya
+@MediaPlayer.SavedMusic.AddToProfile	Tambah ke Profil
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Hapus dari Profil
+@StoryFeed.MyStory	Cerita Saya
+@InviteLink.CopyShort	Salin
+@InviteLink.ShareShort	Bagikan
+@ChatList.Tabs.AllChats	Semua Obrolan
+@PeerInfo.Gifts.SendGift	Kirim Hadiah
+@PeerInfo.Gifts.Send	Kirim Hadiah ke Teman
+@PeerInfo.Gifts.AddGiftsButton	Tambah Hadiah
+@Attachment.LocationAccessTitle	Akses Lokasi Anda
+@AccessDenied.Title	Silakan Izinkan Akses
+@Common.NotNow	Tidak Sekarang

@@ -1,0 +1,130 @@
+SettingsNotifications	Сповіщення та звуки
+SettingsChat	Вигляд
+TelegramStars	Мої зірки
+SwipeSettingsArchive	В архів
+Archive	В архів
+MarkAsRead	Позначити прочитаним
+MarkAsUnread	Позначити непрочитаним
+ChatsMute	Не сповіщати
+ChatsUnmute	Сповіщати
+PinToTop	Прикріпити
+RecentlyViewed	Недавні
+NoChats	Ви ще не маєте чатів
+NoChatsHelp	Почніть спілкування, натиснувши на кнопку з олівцем у правому верхньому кутку, або перейдіть до розділу Контакти.
+ClearSearch	Ви хочете очистити історію пошуку?
+Unblock	Розблокувати користувача
+GroupJoinNoCaps	Приєднатися до групи
+OpenInExternalApp	Відкрити в...
+ShareYouPhoneNumberTitle	Поділитися вашим номером телефону?
+ProfileActionsDiscuss	Група
+ProfileActionsStop	Блокувати
+PhoneMobile	мобільний
+AddShortcut	Додати на Домашній екран
+InviteFriends	Запросити
+ShowTranslateButton	Кнопка «Перекласти»
+LiteOptionsEmoji	Анімовані емоджі
+ClearOtherSessionsHelp	Завершує сеанси на всіх пристроях, крім поточного.
+DeleteAllCalls	Видалити всі
+MakeYourFirstCall	Недавні виклики зʼявлятимуться тут
+NoPlacesFound	Відомі місця відсутні.\nСпробуйте іншу місцевість.
+AddAnOption	Додати інший варіант
+ChangePhoneNumber	Змінити номер
+NotificationsGroups	Групові чати
+SessionsTitle	Активні сеанси
+WhenUsingMobileData	Через мобільну мережу
+WhenConnectedOnWiFi	Через Wi-Fi
+SaveToGallerySettings	Зберегти у Фотографії
+TextSizeHeader	Розмір тексту
+FilterInclude	Включати чати
+FilterExclude	Виключити чати
+NoResult	Немає результатів
+NewMessageTitle	Написати
+SaveToGallery	Зберегти у Фотографії
+SaveToDownloads	Зберегти у Файли
+DeleteChat	Видалити й вийти
+ChooseFromSearch	Пошук в інтернеті
+EnableAutoDelete	Увімк. автовидалення
+ChannelJoin	Приєднатися
+LinkInvalid	Ця назва недопустима.
+VoipEndCall	завершити
+VoipMute	мікрофон
+VoipSpeaker	динамік
+VoipFlip	обернути
+CallAgain	Перетелефонувати
+ChannelBlacklist	Заблоковані
+SelectFromGallery	Вибрати з Галереї
+AttachSticker	Наліпки
+FavoriteStickers	Улюблені наліпки
+RecentStickers	Недавні
+FeaturedStickers	Популярні
+AnonymousPoll	Анонімне голосування
+@Profile.Username	імʼя користувача
+@Profile.About	про себе
+@Profile.BotInfo	опис
+@Channel.Info.Description	опис
+@Channel.LinkItem	поділитися посиланням
+@PeerInfo.Notes	примітки
+@UserInfo.Birthday	день народження
+@UserInfo.BirthdayToday	день народження сьогодні
+@PeerInfo.BusinessHours.Label	години роботи
+@Common.Edit	Змінити
+@DialogList.SearchLabel	Пошук чатів
+@Contacts.SearchLabel	Пошук контактів і користувачів
+@Share.Title	Поділитися
+@PeerInfo.ButtonMore	Більше
+@PeerInfo.ButtonSearch	Пошук
+@PeerInfo.ButtonAddMember	Додати
+@Calls.All	Усі
+@Calls.Missed	Пропущені
+@Calls.NoCallsPlaceholder	Недавні виклики зʼявлятимуться тут
+@CallList.RecentCallsHeader	НЕДАВНІ ВИКЛИКИ
+@Contacts.SortBy	Порядок контактів:
+@Contacts.SortByName	За імʼям
+@Contacts.SortByPresence	За часом активності
+@Contacts.Sort.ByName	за імʼям
+@Contacts.Sort.ByLastSeen	за часом активності
+@Contacts.Sort	Сортувати
+@Contacts.AddPeopleNearby	Знайти людей поблизу
+@Contacts.TopSection	КОНТАКТИ
+@ChatList.ReadAll	Прочитати всі
+@ChatList.Read	Прочитати
+@Calls.NoMissedCallsPlacehoder	Пропущених викликів немає
+@ChatList.HideAction	Приховати
+@ChatList.UnhideAction	Прикріпити
+@Attachment.SelectFromGallery	Вибрати з Галереї
+@Attachment.SelectFromFiles	Вибрати з Файлів
+@Notifications.PermissionsTitle	Увімкніть сповіщення
+@Notifications.PermissionsText	Не пропускайте важливих повідомлень від друзів і колег.
+@Notifications.PermissionsAllowInSettings	Увімкнути в Параметрах
+@Notifications.PermissionsOpenSettings	Відкрити Параметри
+@Notifications.PermissionsAllow	Увімкнути сповіщення
+@Notifications.PermissionsSuppressWarningTitle	Залишити сповіщення вимкненими?
+@Notifications.PermissionsSuppressWarningText	Через поточні налаштування Telegram ви можете пропустити важливі повідомлення.\n\nМи радимо увімкнути сповіщення у системних Параметрах. Вимкнути сповіщення для деяких чатів можна у налаштуваннях Telegram.
+@Notifications.PermissionsKeepDisabled	Залишити вимкненими
+@Notifications.PermissionsEnable	Увімкнути
+@Conversation.ClearAll	Очистити чат
+@Conversation.ClearChannel	Видалити все
+@Conversation.ClearCache	Очистити
+@ShareMenu.Send	Надіслати
+@AuthSessions.View.AcceptTitle	Приймати на цьому пристрої
+@AuthSessions.View.Application	Застосунок
+@AuthSessions.View.Location	Геолокація
+@AuthSessions.View.IP	IP-адреса
+@AuthSessions.View.AcceptSecretChats	Нові секретні чати
+@AuthSessions.View.AcceptIncomingCalls	Вхідні виклики
+@Attachment.Camera	Камера
+@ChatList.EditFolders	Налаштувати папки
+@ChatList.Tabs.All	Усі
+@Common.Next	Далі
+@MediaPlayer.SavedMusic.AddToProfile	Додати до профілю
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Прибрати з профілю
+@StoryFeed.MyStory	Моя історія
+@InviteLink.CopyShort	Копіювати
+@InviteLink.ShareShort	Поділитися
+@ChatList.Tabs.AllChats	Усі чати
+@PeerInfo.Gifts.SendGift	Надіслати подарунок
+@PeerInfo.Gifts.Send	Надіслати подарунок
+@PeerInfo.Gifts.AddGiftsButton	Додати подарунки
+@Attachment.LocationAccessTitle	Доступ до місцезнаходження
+@AccessDenied.Title	Дозвольте доступ
+@Common.NotNow	Не зараз

@@ -1,0 +1,149 @@
+SettingsNotifications	الإشعارات والأصوات
+SettingsChat	المظهر
+RecentCalls	أحدث المكالمات
+TelegramStars	نجومي
+YourPasswordRememberNo	أشك في ذلك، دعني أحاول
+SwipeUnpin	إلغاء التثبيت
+SwipeMarkAsRead	قراءة
+PinToTop	تثبيت
+FilterEditAll	تحرير المجلدات
+FilterEdit	تحرير المجلّد
+FilterEditItem	تحرير المجلّد
+SearchAllChatsShort	المحادثات
+RecentlyViewed	الأخيرة
+NoChats	لا توجد محادثات بعد
+NoChatsHelp	ابدأ المراسلة عبر الضغط على زر القلم في الزاوية العلوية أو اذهب لقائمة جهات الاتصال.
+ClearSearch	هل أردت مسح سجل البحث؟
+SharedMusicTab2	ملفات صوتية
+SlideToCancel2	اسحب للإلغاء
+NoMessages	لا توجد رسائل هنا بعد...
+HashtagCopied	تم نسخ الوسم إلى الحافظة.
+GroupJoinNoCaps	الانضمام للمجموعة
+ChannelUnmuteNoCaps	إلغاء الكتم
+ChannelMuteNoCaps	كتم
+OpenInExternalApp	فتح في...
+EditMessageError	عذرًا، لا يمكنك تحرير هذه الرسالة.
+ChatGallery	الصور
+ChatLocation	الموقع
+ProfileActionsVoiceChat	محادثة مرئية
+ProfileActionsStop	حظر
+ProfileButtonUnmute	إلغاء الكتم
+PhoneMobile	الجوال
+ProfileHoursEdit	تحرير الساعات
+DeleteCallsForEveryone	حذف من عند الكل
+AccActionCancelDownload	إلغاء التنزيل
+VoipUseLessData	استخدام بيانات أقل للمكالمات
+LiteOptionsEmoji	رموز تعبيرية متحركة
+ClearOtherSessionsHelp	يتم تسجيل الخروج من جميع الأجهزة باستثناء هذا الجهاز.
+EditCurrentTheme	تحرير النمط الحالي
+DeleteAllCalls	حذف الكل
+MakeYourFirstCall	مكالماتك الحديثة ستظهر هنا
+SendSelectedLocation	إرسال هذا الموقع
+NoPlacesFound	لا توجد أماكن معروفة قريبة.\nيمكنك تجربة موقع مختلف.
+AddAnOption	إضافة خيار
+StickersName	الملصقات والرموز
+ChangePhoneNumber	تغيير الرقم
+InAppSounds	الأصوات داخل التطبيق
+InAppPreview	المعاينة داخل التطبيق
+NotificationsPermissionAlertTitle	الإشعارات معطّلة
+PrivacyLastSeen	آخر ظهور ومتصل
+SessionsTitle	الجلسات النشطة
+DeleteAccountIfAwayFor3	إن غبت لمدة
+AlwaysShareWith	‎المشاركة دائمًا مع
+WhenUsingMobileData	عند استخدام البيانات الخلوية
+WhenConnectedOnWiFi	عند استخدام Wi-Fi
+SaveToGallerySettings	حفظ في الصور
+TextSizeHeader	حجم الخط
+FilterInclude	تضمين محادثات
+FilterExclude	استثناء محادثات
+SearchChats	بحث في المحادثات
+NoResult	ما من نتائج
+SaveToGallery	حفظ في الصور
+SaveToDownloads	حفظ في الملفات
+ClearHistoryCache	حذف من الذاكرة المؤقتة
+DeleteChat	حذف وخروج
+AddCaption	إضافة تعليق…\n
+PaidMediaPriceButton	تحرير السعر
+LinkInvalid	المعذرة، الاسم غير مقبول.
+CallInviteViaLinkTitle	الدعوة عبر رابط خاص
+VoipEndCall	إنهاء
+ChannelBlacklist	محظور
+ChannelEdit	تحرير 
+AddMember	إضافة أعضاء
+SlowmodeOff	لا تعمل
+SelectFromGallery	الاختيار من الصور
+AttachGif	GIFs
+AttachSticker	الملصقات
+FavoriteStickers	الملصقات المفضلة
+RecentStickers	الأخيرة
+FeaturedStickers	الشائعة
+@Profile.Username	اسم المستخدم
+@Profile.About	النبذة
+@Profile.BotInfo	حول
+@Channel.Info.Description	الوصف
+@Channel.LinkItem	مشاركة الرابط
+@PeerInfo.Notes	الملاحظات
+@UserInfo.Birthday	يوم الميلاد
+@UserInfo.BirthdayToday	عيد الميلاد اليوم
+@PeerInfo.BusinessHours.Label	ساعات العمل
+@Common.Edit	تحرير 
+@DialogList.SearchLabel	بحث في المحادثات
+@Contacts.SearchLabel	بحث جهات الاتصال أو أسماء المستخدمين
+@Share.Title	مشاركة
+@PeerInfo.ButtonMore	المزيد
+@PeerInfo.ButtonSearch	بحث
+@PeerInfo.ButtonAddMember	إضافة أعضاء
+@Calls.All	الكل
+@Calls.Missed	الفائتة
+@Calls.NoCallsPlaceholder	مكالماتك الحديثة ستظهر هنا
+@CallList.RecentCallsHeader	المكالمات الحديثة
+@Contacts.SortBy	ترتيب حسب:
+@Contacts.SortByName	الاسم
+@Contacts.SortByPresence	وقت «آخر ظهور»
+@Contacts.Sort.ByName	حسب الاسم
+@Contacts.Sort.ByLastSeen	حسب آخر ظهور
+@Contacts.Sort	فرز
+@Contacts.AddPeopleNearby	البحث عن الأشخاص القريبين
+@Contacts.TopSection	جهات الاتصال
+@ChatList.ReadAll	قراءة الكل
+@ChatList.Read	اعتبارها مقروءة
+@Calls.NoMissedCallsPlacehoder	لا توجد لديك مكالمات فائتة
+@ChatList.HideAction	إخفاء
+@ChatList.UnhideAction	تثبيت
+@Attachment.SelectFromGallery	الاختيار من الصور
+@Attachment.SelectFromFiles	الاختيار من الملفات
+@Notifications.PermissionsTitle	الإشعارات معطّلة
+@Notifications.PermissionsText	لن تصلك إشعارات بالرسائل المهمة من الأهل والأصدقاء.
+@Notifications.PermissionsAllowInSettings	تشغيلها من الإعدادات
+@Notifications.PermissionsOpenSettings	فتح الإعدادات
+@Notifications.PermissionsAllow	تشغيل الإشعارات
+@Notifications.PermissionsSuppressWarningTitle	ترك الإشعارات معطَّلة؟
+@Notifications.PermissionsSuppressWarningText	قد تفوتك بعض الرسائل المهمة من تيليجرام نظرًا لإعداداتك الحالية. \n\nلتجربةٍ أفضل؛ يمكنك تفعيل التنبيهات أو الشعارات وكتم محادثات محددة أو أنواع محددة من المحادثات من إعدادات تيليجرام.
+@Notifications.PermissionsKeepDisabled	تركها معطَّلة
+@Notifications.PermissionsEnable	تفعيل
+@Conversation.ClearAll	مسح المحادثة
+@Conversation.ClearChannel	حذف
+@Conversation.ClearCache	مسح الذاكرة المؤقتة
+@ShareMenu.Send	إرسال
+@AuthSessions.View.AcceptTitle	استلام على هذا الجهاز
+@AuthSessions.View.Application	التطبيق
+@AuthSessions.View.Location	الموقع
+@AuthSessions.View.IP	عنوان الـ IP
+@AuthSessions.View.AcceptSecretChats	المحادثات السرية الجديدة
+@AuthSessions.View.AcceptIncomingCalls	المكالمات الواردة
+@Attachment.Camera	الكاميرا
+@ChatList.EditFolders	تحرير المجلدات
+@ChatList.Tabs.All	الكل
+@Common.Next	التالي
+@MediaPlayer.SavedMusic.AddToProfile	إضافة إلى ملفي الشخصي
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	إزالة من الملف الشخصي
+@StoryFeed.MyStory	قصتي
+@InviteLink.CopyShort	نسخ
+@InviteLink.ShareShort	مشاركة
+@ChatList.Tabs.AllChats	كل المحادثات
+@PeerInfo.Gifts.SendGift	إرسال هدية
+@PeerInfo.Gifts.Send	إرسال هدايا للأصدقاء
+@PeerInfo.Gifts.AddGiftsButton	إضافة هدايا
+@Attachment.LocationAccessTitle	الوصول إلى موقعك
+@AccessDenied.Title	يرجى إعطاء الإذن
+@Common.NotNow	ليس الآن

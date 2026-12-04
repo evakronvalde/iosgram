@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS port: theme layer of IosFonts. Empty below API 26 (no XML fonts in the framework there). -->
+    <style name="IosFontOverlay" />
+    <style name="IosFontOverlayBold" />
+</resources>

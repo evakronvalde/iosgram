@@ -1,0 +1,140 @@
+package org.telegram.ui.ios;
+
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
+
+import androidx.annotation.NonNull;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.SimpleTextView;
+
+/**
+ * #87: the iOS activity indicator shown left of «Соединение…» / «Обновление…» / «Ожидание сети…» in the chat-list title
+ * (ChatListTitleView: ActivityIndicator(.custom(navigationBar.primaryTextColor, 22, 1.5, false), speed: .slow) →
+ * system UIActivityIndicatorView: 8 rounded spokes, the bright one stepping round, tinted with the title colour).
+ * The title and the indicator are centred together, the gap is 4 pt (SimpleTextView drawable padding).
+ */
+public class IosActivityIndicatorDrawable extends Drawable {
+
+    private static final int SPOKES = 8;
+    private static final long PERIOD_MS = 800; // one revolution (stepwise, like UIActivityIndicatorView)
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final SimpleTextView colorSource;
+    private final int size;
+    private int customColor = 0;
+    private int alpha = 255;
+    private final long start = SystemClock.elapsedRealtime();
+
+    public IosActivityIndicatorDrawable(SimpleTextView colorSource) {
+        this.colorSource = colorSource;
+        size = AndroidUtilities.dp(20);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(AndroidUtilities.dpf2(2.2f));
+    }
+
+    public IosActivityIndicatorDrawable(int sizePx) {
+        this.colorSource = null;
+        this.size = Math.max(AndroidUtilities.dp(16), sizePx);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(Math.max(AndroidUtilities.dpf2(2f), this.size * 0.095f));
+    }
+
+    public void setColor(int color) {
+        if (this.customColor != color) {
+            this.customColor = color;
+            invalidateSelf();
+        }
+    }
+
+    @Override
+    public void draw(@NonNull Canvas canvas) {
+        final android.graphics.Rect b = getBounds();
+        final float cx = b.exactCenterX(), cy = b.exactCenterY();
+        final float r = Math.min(b.width(), b.height()) / 2f - paint.getStrokeWidth() / 2f;
+        final float inner = r * 0.48f;
+        final android.view.View host = host();
+        final int color = customColor != 0 ? customColor : (host instanceof SimpleTextView ? ((SimpleTextView) host).getTextColor() : colorSource != null ? colorSource.getTextColor() : 0xff8e8e93);
+        final long t = (SystemClock.elapsedRealtime() - start) % PERIOD_MS;
+        final int head = (int) (t * SPOKES / PERIOD_MS);
+        for (int i = 0; i < SPOKES; i++) {
+            // the spoke at «head» is the brightest, the trail fades over the following spokes
+            final int age = (head - i + SPOKES) % SPOKES;
+            final float a = 1f - age * (0.75f / (SPOKES - 1));
+            paint.setColor(color);
+            paint.setAlpha((int) (Color_alpha(color) * a * alpha / 255f));
+            final double ang = Math.PI * 2 * i / SPOKES - Math.PI / 2;
+            final float cos = (float) Math.cos(ang), sin = (float) Math.sin(ang);
+            canvas.drawLine(cx + cos * inner, cy + sin * inner, cx + cos * r, cy + sin * r, paint);
+        }
+        // next step of the spinner
+        // (View.scheduleDrawable ignores drawables it does not «verify», so ask the host view directly)
+        // #97: the title is drawn inside the header container (glass bar) — invalidating only the text view did not
+        // always re-record the parent, so the spinner stood still. Invalidate the view and its parent on the next step.
+        // #100: tick the view that is drawing us right now — the ActionBar swaps / recreates its title views (animated
+        // title change), so the view given to the constructor could be a hidden old one and the spinner stood still
+        if (tickHost != null && tickHost != host) tickHost.removeCallbacks(tick);
+        if (host != null && host.isAttachedToWindow()) {
+            tickHost = host;
+            host.removeCallbacks(tick);
+            host.postOnAnimationDelayed(tick, PERIOD_MS / SPOKES - (t % (PERIOD_MS / SPOKES)));
+        }
+    }
+
+    private android.view.View tickHost;
+
+    private android.view.View host() {
+        final Callback cb = getCallback();
+        if (cb instanceof android.view.View) return (android.view.View) cb;
+        return colorSource;
+    }
+
+    private final Runnable tick = this::onTick;
+
+    private void onTick() {
+        final android.view.View h = host();
+        if (h == null || !h.isAttachedToWindow()) return;
+        h.invalidate();
+        android.view.ViewParent p = h.getParent();
+        if (p instanceof android.view.View) ((android.view.View) p).invalidate();
+    }
+
+    private static int Color_alpha(int c) {
+        return c >>> 24;
+    }
+
+    @Override
+    public int getIntrinsicWidth() {
+        return size;
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+        return size;
+    }
+
+    @Override
+    public void setAlpha(int alpha) {
+        if (this.alpha != alpha) {
+            this.alpha = alpha;
+            invalidateSelf();
+        }
+    }
+
+    @Override
+    public void setColorFilter(ColorFilter colorFilter) {
+        paint.setColorFilter(colorFilter);
+        invalidateSelf();
+    }
+
+    @Override
+    public int getOpacity() {
+        return PixelFormat.TRANSLUCENT;
+    }
+}

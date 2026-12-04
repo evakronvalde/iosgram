@@ -1,0 +1,193 @@
+SettingsNotifications	Notifikasi dan Bunyi
+SettingsChat	Penampilan
+SettingsPrivacySecurity	Privasi dan Sekuriti
+SettingsPowerSaving	Jimat Tenaga
+RecentCalls	Panggilan Terbaru
+TelegramFAQ	Soalan Lazim Telegram 
+TelegramStars	Star Saya
+YourPasswordHeader	Kata Laluan Anda
+YourPasswordRememberNo	Tak pasti, biar saya cuba
+YourPasswordRememberYes	Ya, pasti
+ProfileUsernameSet	Set Nama Samaran
+SwipeUnpin	Turunkan 
+SwipeMarkAsRead	Baca
+SwipeMarkAsUnread	Belum dibaca
+MarkAsRead	Tanda Dibaca
+MarkAsUnread	Tanda Belum Dibaca
+MarkAllAsRead	Tanda Semua Dibaca
+Mute	Senyapkan
+PinToTop	Semat
+UnpinFromTop	Turunkan
+FilterAddTo	Tambah ke Folder
+FilterEditAll	Sunting Folder
+FilterEdit	Sunting Folder
+FilterEditItem	Sunting Folder
+RecentlyViewed	Terbaru
+GlobalSearch	Carian Global
+NoChats	Anda belum ada perbualan lagi
+NoChatsHelp	Mula bermesej dengan menekan butang pensil di sudut kanan atau terus ke seksyen Kenalan.
+ClearSearch	Anda ingin hapus sejarah carian anda?
+CancelSending	Batal Kiriman
+AccDescrCancelEdit	Batal Sunting
+HoldToAudio	Tahan untuk merakam audio. Tekan untuk menukar video.
+HoldToVideo	Tekan lama untuk merakam video. Tekan untuk menukar ke audio.
+HashtagCopied	Hashtag disalin ke papan klip
+Unblock	Bebas Pengguna
+GroupJoinNoCaps	Sertai Grup
+ChannelUnmuteNoCaps	Bunyikan
+ChannelMuteNoCaps	Senyapkan
+SwipeToReplyHint	Leret Untuk Balas
+GettingLinkInfo	Mencari Info Link...
+ShareYouPhoneNumberTitle	Kongsi Nombor Fon Anda? 
+ProfileActionsLeave	Keluar
+ProfileActionsStop	Sekat
+ProfileButtonMute	Senyapkan
+PhoneMobile	mobil
+ShareContact	Kongsi Kenalan
+AddShortcut	Tambah ke Skrin Utama
+ProfileHoursCopy	Salin Waktu Pejabat
+ProfileHoursEdit	Sunting Waktu Pejabat
+TerminateAllSessions	Tamatkan semua sesi
+SortedByName	Susun mengikut Nama
+SortedByLastSeen	Disusun ikut Masa Dilihat
+DeleteCallsForEveryone	Hapus untuk semua
+AccActionCancelDownload	Batal Muat Turun
+NextMediaTap	Tekan untuk tunjuk Media Berikut
+VoipUseLessData	Data rendah untuk Panggilan
+InAppVibrate	Getaran Dalam-Aplikasi
+SendInHighQuality	Kirim dengan Kualiti Tinggi
+PrivacyPaymentsPaymentShippingCleared	Info bayaran dan hantaran dihapus.
+DeleteAllCalls	Hapus Semua
+MakeYourFirstCall	Panggilan terbaru anda akan dipaparkan di sini
+SendLocation	Hantar lokasi terkini saya
+SendSelectedLocation	Hantar lokasi ini
+NoPlacesFound	Tiada tempat berdekatan yang dikenali .\nCuba lokasi lain.
+AddAnOption	Tambah Opsyen
+AddAnotherAccount	Tambah Satu Lagi Akaun
+ChangePhoneNumber	Tukar Nombor
+NotificationsGroups	Grup Bual
+InAppSounds	Bunyi Dalam-Aplikasi
+InAppPreview	Pratonton Dalam-Aplikasi
+BadgeNumberMutedChats	Termasuk Bual Disunyikan
+NotificationsPermissionAlertTitle	ON Notifikasi
+Passcode	Kunci Kod laluan
+TwoStepVerification	Verifikasi 2-Langkah
+SessionsTitle	Sesi Aktif
+DeleteAccountIfAwayFor3	Tidak Aktif Selama
+AlwaysShareWith	Sentiasa Kongsi Dengan
+NeverShareWith	Jangan Kongsi Dengan
+ResetPassword	Set Semula Kata Laluan
+ResetAccount	Set Semula Akaun
+ChangePasscode	Tukar Kod laluan
+WhenUsingMobileData	Guna Fon Mobil
+WhenConnectedOnWiFi	Guna Wi-Fi
+SaveToGallerySettings	Simpan ke Foto
+MenuProxyConnected	Disambung
+TextSizeHeader	Saiz Teks 
+BubbleRadius	Penjuru Mesej
+FilterInclude	Masukkan Bual
+FilterExclude	Sisih Bual
+FilterAddChats	Tanbah Bual
+FilterNameHint	Nama Folder
+SearchChats	Cari bual
+NoResult	Tiada Keputusan
+SaveToGallery	Simpan ke Foto
+SaveToDownloads	Simpan ke Fail
+ClearHistoryCache	Hapus dari Kac
+DeleteChat	Hapus dan Keluar
+LeaveMega	Keluar Grup
+BlockContact	Sekat
+BlockUser	Sekat
+AddToContacts	Tambah ke Kenalan
+ViewInChat	Lihat di Bual
+RestartTopic	Buka Semula Topik
+AddCaption	Tambah kapsyen...
+EnablePhotoSpoiler	Sembunyi Dengan Spoiler
+PaidMediaButton	Jadikan Konten Ini Berbayar
+PaidMediaPriceButton	Sunting Harga
+ChooseFromSearch	Cari Web
+DiscardChanges	Buang Pertukaran
+AudioUnknownArtist	ArtisTak Diketahui
+EnableAutoDelete	Daya Hapus Auto
+ChannelJoin	Sertai
+LinkInvalid	Maaf, nama ini tidak sah.
+CallInviteViaLinkTitle	Jemput dengan Link
+VoipEndCall	tamat
+VoipMute	senyapkan
+VoipSpeaker	spiker
+VoipFlip	tukar
+ChannelBlacklist	Dilarang 
+ChatHistory	Sejarah Bual Ahli Baru
+FavoriteStickers	Stiker Kegemaran
+RecentStickers	Terbaru
+FeaturedStickers	Bertren
+@Profile.Username	Nama Samaran
+@Profile.About	Bio
+@Profile.BotInfo	mengenai
+@Channel.Info.Description	Keterangan 
+@Channel.LinkItem	kongsi link
+@PeerInfo.Notes	nota
+@UserInfo.Birthday	tarikh lahir
+@UserInfo.BirthdayToday	hari lahir hari ini
+@PeerInfo.BusinessHours.Label	waktu bisnes
+@Common.Edit	Sunting
+@DialogList.SearchLabel	Cari bual
+@Contacts.SearchLabel	Cari kenalan atau nama samaran
+@Share.Title	Kongsi
+@PeerInfo.ButtonMore	Lagi
+@PeerInfo.ButtonSearch	Cari
+@PeerInfo.ButtonAddMember	Tambah Ahli
+@Calls.All	Semua
+@Calls.Missed	Terlepas
+@Calls.NoCallsPlaceholder	Panggilan terbaru anda akan dipaparkan di sini
+@CallList.RecentCallsHeader	PANGGILAN TERBARU
+@Contacts.SortBy	Susun ikut:
+@Contacts.SortByName	Nama
+@Contacts.SortByPresence	Masa Dilihat
+@Contacts.Sort.ByName	ikut Nama
+@Contacts.Sort.ByLastSeen	ikut Dilihat
+@Contacts.Sort	Asingkan
+@Contacts.AddPeopleNearby	Cari Orang Berdekatan
+@Contacts.TopSection	KENALAN
+@ChatList.ReadAll	Baca Semua 
+@ChatList.Read	Baca
+@Calls.NoMissedCallsPlacehoder	Anda tiada panggilan terlepas
+@ChatList.HideAction	Sembunyi
+@ChatList.UnhideAction	Semat
+@Attachment.SelectFromGallery	Pilih dari Galeri
+@Attachment.SelectFromFiles	Pilih dari Fail
+@Notifications.PermissionsTitle	ON Notifikasi
+@Notifications.PermissionsText	Jangan terlepas mesej penting dari sahabat dan rakan kerja anda.
+@Notifications.PermissionsAllowInSettings	ON di Tetapan
+@Notifications.PermissionsOpenSettings	Buka Tetapan
+@Notifications.PermissionsAllow	ON Notifikasi 
+@Notifications.PermissionsSuppressWarningTitle	Biar notifikasi nyahdaya?
+@Notifications.PermissionsSuppressWarningText	Anda mungkin terlepas dari mesej mustahak di Telegram disebabkan oleh tetapan anda.\n\nUntuk keputusan yang lebih baik, dayakan amaran atau banting dan cuba senyapkan bual tertentu atau jenis bual di tetapan Telegram.
+@Notifications.PermissionsKeepDisabled	Biar Nyahdaya
+@Notifications.PermissionsEnable	Dayakan
+@Conversation.ClearAll	Hapus Bual
+@Conversation.ClearChannel	Padam Saluran
+@Conversation.ClearCache	Padam Kac
+@ShareMenu.Send	Kirim
+@AuthSessions.View.AcceptTitle	Terima di Peranti Ini
+@AuthSessions.View.Application	Aplikasi
+@AuthSessions.View.Location	Lokasi
+@AuthSessions.View.IP	Alamat IP
+@AuthSessions.View.AcceptSecretChats	Bual Rahsia Baru
+@AuthSessions.View.AcceptIncomingCalls	Panggilan Masuk
+@Attachment.Camera	Kamera
+@ChatList.EditFolders	Sunting Folder
+@ChatList.Tabs.All	Semua
+@Common.Next	Berikut
+@MediaPlayer.SavedMusic.AddToProfile	Tambah ke Profil
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Keluarkan dari Profil
+@StoryFeed.MyStory	Stori Saya
+@InviteLink.CopyShort	Salin
+@InviteLink.ShareShort	Kongsi
+@ChatList.Tabs.AllChats	Semua Bual
+@PeerInfo.Gifts.SendGift	Kirim Hadiah
+@PeerInfo.Gifts.Send	Kirim Hadiah kepada Rakan
+@PeerInfo.Gifts.AddGiftsButton	Tambah Hadiah
+@Attachment.LocationAccessTitle	Akses Lokasi Anda
+@AccessDenied.Title	Tolong Benarkan Akses
+@Common.NotNow	Bukan sekarang

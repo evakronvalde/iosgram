@@ -1,0 +1,211 @@
+package org.telegram.ui.iosgram;
+
+import android.os.SystemClock;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.ConnectionsManager;
+
+/**
+ * #87: restarts the local proxy core by itself when it stops passing data — what the user otherwise does by hand by
+ * switching the proxy off and on (typically WARP after a network change or a silent tunnel stall).
+ *
+ * Signals (checked every 3 s while the proxy runs):
+ *  A. Telegram stays in «connecting» / «connecting to proxy» for 15 s while the device is online and the app is open;
+ *  B. MTProto frontend: bytes go up but nothing comes back for 12 s (the tunnel accepts but no longer delivers);
+ *  C. WARP: the network changed (Wi-Fi ⇄ mobile) — the tunnel's UDP socket is bound to the old one, so restart at once.
+ * Restarts back off 15 → 30 → 60 → 120 s and the back-off resets as soon as data flows again.
+ */
+public final class IosgramWsProxyWatchdog {
+
+    private static final long TICK_MS = 3000;
+    private static final long CONNECTING_STALL_MS = 15_000;
+    private static final long DOWN_STALL_MS = 12_000;
+    private static final long MIN_BACKOFF_MS = 15_000;
+    private static final long MAX_BACKOFF_MS = 120_000;
+
+    private static boolean scheduled;
+    private static long connectingSince;
+    private static long lastUp = -1, lastDown = -1;
+    private static long upGrowingSince;
+    private static long lastRestartAt;
+    private static long backoffMs = MIN_BACKOFF_MS;
+    private static int lastNetworkKey = Integer.MIN_VALUE;
+    private static boolean restarting;
+
+    public static int restartCount;
+    public static long lastRestartWallTime;
+    public static String lastRestartReason;
+
+    private IosgramWsProxyWatchdog() {}
+
+    /** #88: always on — nobody needs a proxy that stays dead (the user asked to drop the switch). */
+    public static boolean enabled() {
+        return true;
+    }
+
+    private static final Runnable TICK_RUNNABLE = IosgramWsProxyWatchdog::tick;
+
+    public static void start() {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (scheduled || !enabled()) return;
+            scheduled = true;
+            resetState();
+            AndroidUtilities.cancelRunOnUIThread(TICK_RUNNABLE);
+            AndroidUtilities.runOnUIThread(TICK_RUNNABLE, TICK_MS);
+        });
+    }
+
+    public static void stop() {
+        AndroidUtilities.runOnUIThread(() -> {
+            scheduled = false;
+            AndroidUtilities.cancelRunOnUIThread(TICK_RUNNABLE);
+        });
+    }
+
+    private static void resetState() {
+        connectingSince = 0;
+        lastUp = lastDown = -1;
+        upGrowingSince = 0;
+        lastNetworkKey = networkKey();
+    }
+
+    private static int networkKey() {
+        try {
+            return (ApplicationLoader.isConnectedToWiFi() ? 1 : 0) | (ApplicationLoader.isNetworkOnline() ? 2 : 0);
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    private static boolean pausedTick;
+
+    private static void tick() {
+        if (!scheduled) return;
+        // 33e (restored in 33h5): no proxy checks while the screen is off or the app is in the background — they woke
+        // the CPU every tick for nothing; the counters restart from scratch on return so the pause is not read as a stall
+        final boolean paused = !ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused;
+        if (paused) {
+            pausedTick = true;
+        } else {
+            if (pausedTick) {
+                pausedTick = false;
+                resetState();
+            }
+            try {
+                check();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
+        if (scheduled) {
+            AndroidUtilities.runOnUIThread(TICK_RUNNABLE, paused ? Math.max(TICK_MS, 10_000L) : TICK_MS);
+        }
+    }
+
+    private static void check() {
+        if (!enabled() || !IosgramWsProxy.enabled()) {
+            scheduled = false;
+            return;
+        }
+        if (restarting || !IosgramWsProxy.isRunning()) return;
+        // #97: switched off from Telegram's proxy screen — do not bring it back, stop the core and keep it off
+        if (IosgramWsProxy.turnedOffInTelegram()) {
+            scheduled = false;
+            IosgramWsProxy.stop(null);
+            return;
+        }
+        final long now = SystemClock.elapsedRealtime();
+        final boolean online = ApplicationLoader.isNetworkOnline();
+        final boolean warp = IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode()) && IosgramWsProxy.hasWarpProfile();
+
+        // C. network switch under WARP
+        final int key = networkKey();
+        if (key != lastNetworkKey) {
+            lastNetworkKey = key;
+            if (warp && online) {
+                restart(IosgramConfig.t("сменилась сеть", "network changed"), true);
+                return;
+            }
+        }
+        if (!online) {
+            connectingSince = 0;
+            upGrowingSince = 0;
+            return;
+        }
+
+        // A. stuck in «connecting»
+        final int state = ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState();
+        final boolean connecting = state == ConnectionsManager.ConnectionStateConnecting
+            || state == ConnectionsManager.ConnectionStateConnectingToProxy;
+        if (connecting && !ApplicationLoader.mainInterfacePaused) {
+            if (connectingSince == 0) connectingSince = now;
+        } else {
+            connectingSince = 0;
+        }
+
+        // B. data goes up, nothing comes down
+        final String st = IosgramWsProxy.stats();
+        if (st != null && st.startsWith("mt;")) {
+            final long up = field(st, "bytes_up="), down = field(st, "bytes_down=");
+            if (up >= 0 && down >= 0) {
+                if (lastDown >= 0 && down != lastDown) {
+                    upGrowingSince = 0;
+                    backoffMs = MIN_BACKOFF_MS; // data flows again
+                } else if (lastUp >= 0 && up > lastUp && upGrowingSince == 0) {
+                    upGrowingSince = now;
+                }
+                lastUp = up;
+                lastDown = down;
+            }
+        }
+
+        if (connectingSince != 0 && now - connectingSince >= CONNECTING_STALL_MS) {
+            restart(IosgramConfig.t("долго нет соединения", "stuck connecting"), false);
+        } else if (upGrowingSince != 0 && now - upGrowingSince >= DOWN_STALL_MS) {
+            restart(IosgramConfig.t("данные не приходят", "no incoming data"), false);
+        }
+    }
+
+    private static long field(String s, String name) {
+        final int i = s.indexOf(name);
+        if (i < 0) return -1;
+        int j = i + name.length(), e = j;
+        while (e < s.length() && Character.isDigit(s.charAt(e))) e++;
+        if (e == j) return -1;
+        try {
+            return Long.parseLong(s.substring(j, e));
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
+    }
+
+    private static void restart(String reason, boolean immediate) {
+        final long now = SystemClock.elapsedRealtime();
+        if (!immediate && lastRestartAt != 0 && now - lastRestartAt < backoffMs) {
+            return;
+        }
+        if (!immediate) {
+            backoffMs = lastRestartAt != 0 && now - lastRestartAt < backoffMs * 3 ? Math.min(MAX_BACKOFF_MS, backoffMs * 2) : MIN_BACKOFF_MS;
+        }
+        lastRestartAt = now;
+        restarting = true;
+        restartCount++;
+        lastRestartWallTime = System.currentTimeMillis();
+        lastRestartReason = reason;
+        FileLog.d("iosgram ws-proxy watchdog: restart (" + reason + ")");
+        IosgramWsProxy.start((ok, err) -> {
+            restarting = false;
+            resetState();
+        });
+    }
+
+    /** One line for the proxy screen footer, or null. */
+    public static String statusLine() {
+        if (restartCount == 0 || lastRestartReason == null) return null;
+        final String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date(lastRestartWallTime));
+        return IosgramConfig.t("Автоперезапуск: ", "Auto-restart: ") + restartCount + " · " + time + " · " + lastRestartReason;
+    }
+}

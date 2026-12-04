@@ -1,0 +1,128 @@
+SettingsNotifications	Notificações e Sons
+SettingsChat	Aparência
+RecentCalls	Chamadas Recentes
+TelegramStars	Minhas Estrelas
+PhoneNumberChange2	Alterar o Número
+YourPasswordHeader	Sua Senha
+YourPasswordRememberNo	Não tenho certeza, quero tentar
+AddAccount	Adicionar Conta
+SetProfilePhoto	Definir Foto de Perfil
+ProfileUsernameSet	Definir Nome de Usuário
+SwipeUnmute	Ativar Som
+MarkAsRead	Marcar Como Lido
+MarkAsUnread	Marcar como Não Lido
+MarkAllAsRead	Marcar Tudo Como Lido
+Unmute	Restaurar Som
+ChatsUnmute	Restaurar Som
+PinToTop	Fixar
+UnpinFromTop	Desafixar
+FilterAddTo	Adicionar à Pasta
+FilterRemoveFrom	Remover da Pasta
+FilterEditAll	Editar Pastas
+FilterEdit	Editar Pasta
+FilterEditItem	Editar Pasta
+RecentlyViewed	Recente
+GlobalSearch	Busca Global
+NoChats	Você ainda não tem conversas
+NoChatsHelp	Comece a conversar tocando o botão lápis no canto superior direito ou vá para a seção Contatos.
+ClearSearch	Deseja limpar o seu histórico de busca?
+CancelSending	Cancelar Envio
+AccDescrCancelEdit	Cancelar Edição
+NoMessages	Nenhuma mensagem ainda...
+Unblock	Desbloquear Usuário
+GroupJoinNoCaps	Entrar no Grupo
+ChannelUnmuteNoCaps	Ativar Som
+SwipeToReplyHint	Deslize para Responder
+ShareYouPhoneNumberTitle	Compartilhar Seu Número de Telefone?
+EncryptionProcessing	Trocando chaves criptográficas...
+ProfileActionsMessage	Conversar
+ProfileActionsLiveStream	Ao Vivo
+ProfileActionsStop	Bloquear
+ProfileButtonUnmute	Desativado
+PhoneMobile	celular
+ShareContact	Compartilhar Contato
+SharedMediaTabFull2	Todos os Arquivos
+ProfileHoursCopy	Copiar Horário
+ProfileHoursEdit	Editar Horário
+InviteFriends	Convidar
+AccActionCancelDownload	Cancelar Download
+NextMediaTap	Próxima Mídia ao Tocar
+VoipUseLessData	Menos Dados em Chamadas
+SendInHighQuality	Enviar em Alta Qualidade
+AutoNightLocation	Nascer e Pôr do Sol
+DeleteAllCalls	Apagar Tudo
+MakeYourFirstCall	Suas chamadas recentes aparecerão aqui
+SendLocation	Enviar minha localização atual
+SendSelectedLocation	Enviar essa localização
+NoPlacesFound	Não há lugares conhecidos por perto.\nTente um local diferente.
+AddAnOption	Adicionar uma Opção
+@Profile.Username	nome de usuário
+@Profile.About	bio
+@Profile.BotInfo	sobre
+@Channel.Info.Description	descrição
+@Channel.LinkItem	compartilhar link
+@PeerInfo.Notes	notas
+@UserInfo.Birthday	aniversário
+@UserInfo.BirthdayToday	aniversário hoje
+@PeerInfo.BusinessHours.Label	horário de atendimento
+@Common.Edit	Editar
+@DialogList.SearchLabel	Buscar conversas
+@Contacts.SearchLabel	Contato ou nome de usuário
+@Share.Title	Compartilhar
+@PeerInfo.ButtonMore	Mais
+@PeerInfo.ButtonSearch	Buscar
+@PeerInfo.ButtonAddMember	Adicionar
+@Calls.All	Todas
+@Calls.Missed	Perdidas
+@Calls.NoCallsPlaceholder	Suas chamadas recentes aparecerão aqui
+@CallList.RecentCallsHeader	CHAMADAS RECENTES
+@Contacts.SortBy	Listar por:
+@Contacts.SortByName	Nome
+@Contacts.SortByPresence	Visto por Último
+@Contacts.Sort.ByName	por Nome
+@Contacts.Sort.ByLastSeen	por Visto por Último
+@Contacts.Sort	Ordenar
+@Contacts.AddPeopleNearby	Encontrar Pessoas Próximas
+@Contacts.TopSection	CONTATOS
+@ChatList.ReadAll	Ler Todos
+@ChatList.Read	Lido
+@Calls.NoMissedCallsPlacehoder	Você não possui chamadas perdidas
+@ChatList.HideAction	Ocultar
+@ChatList.UnhideAction	Fixar
+@Attachment.SelectFromGallery	Selecionar da Galeria
+@Attachment.SelectFromFiles	Selecionar dos Arquivos
+@Notifications.PermissionsTitle	Ativar Notificações
+@Notifications.PermissionsText	Não perca mensagens importantes dos seus amigos e colegas de trabalho.
+@Notifications.PermissionsAllowInSettings	Ativar nos Ajustes
+@Notifications.PermissionsOpenSettings	Abrir Ajustes
+@Notifications.PermissionsAllow	Ativar Notificações
+@Notifications.PermissionsSuppressWarningTitle	Manter notificações desativadas?
+@Notifications.PermissionsSuppressWarningText	Você pode perder mensagens importantes no Telegram devido às suas configurações atuais.\n\nPara melhores resultados, ative alertas ou banners e tente silenciar alguns chats ou tipos de chats nas configurações do Telegram.
+@Notifications.PermissionsKeepDisabled	Manter Desativado
+@Notifications.PermissionsEnable	Ativar
+@Conversation.ClearAll	Limpar Chat
+@Conversation.ClearChannel	Limpar Canal
+@Conversation.ClearCache	Limpar Cache
+@ShareMenu.Send	Enviar
+@AuthSessions.View.AcceptTitle	Aceitar Neste Dispositivo
+@AuthSessions.View.Application	Aplicativo
+@AuthSessions.View.Location	Localização
+@AuthSessions.View.IP	Endereço IP
+@AuthSessions.View.AcceptSecretChats	Novos Chats Secretos
+@AuthSessions.View.AcceptIncomingCalls	Chamadas Recebidas
+@Attachment.Camera	Câmera
+@ChatList.EditFolders	Editar Pastas
+@ChatList.Tabs.All	Todos
+@Common.Next	Próximo
+@MediaPlayer.SavedMusic.AddToProfile	Colocar no Perfil
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Remover do Perfil
+@StoryFeed.MyStory	Meu Story
+@InviteLink.CopyShort	Copiar
+@InviteLink.ShareShort	Compartilhar
+@ChatList.Tabs.AllChats	Todos os Chats
+@PeerInfo.Gifts.SendGift	Enviar Presente
+@PeerInfo.Gifts.Send	Presentear Amigos
+@PeerInfo.Gifts.AddGiftsButton	Adicionar Presentes
+@Attachment.LocationAccessTitle	Acessar Sua Localização
+@AccessDenied.Title	Liberar Acesso
+@Common.NotNow	Agora Não

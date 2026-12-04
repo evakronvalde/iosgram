@@ -1,0 +1,11 @@
+# 32d PERF-03: App module Baseline Profile HRF rules
+HSPLorg/telegram/messenger/ApplicationLoader;->**(**)**
+HSPLorg/telegram/ui/LaunchActivity;->**(**)**
+HSPLorg/telegram/ui/MainTabsActivity;->**(**)**
+HSPLorg/telegram/ui/DialogsActivity;->**(**)**
+HSPLorg/telegram/ui/ChatActivity;->**(**)**
+HSPLorg/telegram/ui/Cells/DialogCell;->**(**)**
+HSPLorg/telegram/ui/Cells/ChatMessageCell;->**(**)**
+HSPLorg/telegram/ui/ios/IosFonts;->**(**)**
+HSPLorg/telegram/ui/ios/IosColors;->**(**)**
+HSPLorg/telegram/ui/iosgram/IosgramConfig;->**(**)**

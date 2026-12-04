@@ -1,0 +1,149 @@
+SettingsNotifications	알림 및 소리
+SettingsChat	외관
+SettingsFolders	대화방 폴더
+SettingsData	데이터 및 저장 공간
+SettingsPrivacySecurity	개인 정보 및 보안
+RecentCalls	최근 통화
+TelegramStars	내 스타
+PhoneNumberChange2	번호 변경
+YourPasswordHeader	현재 비밀번호
+YourPasswordRememberNo	글쎄요, 한번 시도해볼게요
+SwipeMute	알림 끄기
+SwipeUnpin	고정 해제
+Unarchive	보관 취소
+Mute	알림 끄기
+Unmute	알림 켜기
+PinToTop	고정
+UnpinFromTop	고정 해제
+Draft	임시저장
+RecentlyViewed	최근
+NoChats	주고받은 대화가 없습니다
+NoChatsHelp	오른쪽 상단의 연필 버튼을 탭해 대화를 시작하거나 연락처 섹션으로 이동하세요.
+ClearSearch	검색 기록을 비우시겠습니까?
+AccDescrCancelEdit	수정 취소
+DiscardVoiceMessageTitle	음성 메시지 폐기
+TextCopied	텍스트가 클립보드에 복사되었습니다.
+LinkCopied	링크가 클립보드에 복사되었습니다.
+HashtagCopied	해시태그가 클립보드에 복사되었습니다.
+UsernameCopied	사용자명이 클립보드에 복사되었습니다.
+ChannelJoinNoCaps	들어가기
+GroupJoinNoCaps	그룹 입장
+SwipeToReplyHint	쓸어넘겨서 답장
+TapHereGifs	저장한 GIF를 보려면 탭하세요
+OpenInExternalApp	다음으로 열기...
+ShareYouPhoneNumberTitle	회원님의 전화번호를 공유할까요?
+Poll	투표
+ProfileActionsStop	차단
+ClearOtherSessionsHelp	본 기기 밖의 모든 기기에서 로그아웃합니다.
+ColorPickerMainColor	강조 색상
+DeleteAllCalls	모두 삭제
+MakeYourFirstCall	여기에 최근 통화가 표시됩니다
+SendSelectedLocation	이 위치 보내기
+NoPlacesFound	주변에 알려진 장소가 없습니다.\n다른 위치에서 시도해 보세요.
+AddAnOption	선택지를 추가합니다
+ChangePhoneNumber	번호 변경
+NotificationsGroups	그룹 대화
+ResetAllNotifications	모든 알림 설정 재설정
+NotificationsPermissionAlertTitle	알림을 켜 주세요
+PrivacyBio	자기소개
+SessionsTitle	활성 세션
+DeleteAccountIfAwayFor3	자동 회원 탈퇴
+AlwaysShareWith	다음과 항상 공유
+NeverShareWith	다음과 절대 공유 안함
+ResetPassword	비밀번호 재설정
+ClearCache	캐시 정리
+WhenUsingMobileData	셀룰러 데이터 사용 시
+WhenConnectedOnWiFi	Wi-Fi 사용 시
+ResetAutomaticMediaDownload	자동 다운로드 설정 재설정
+SaveToGallerySettings	사진에 저장
+TextSizeHeader	텍스트 크기
+FilterInclude	대화방 포함
+FilterExclude	대화방 제외
+SelectChats	대화 선택
+ChatArchived	대화방 보관됨
+ChatsArchived	대화방 보관됨
+NewMessageTitle	새로운 메시지
+SaveToGallery	사진에 저장
+SaveToDownloads	파일로 저장
+LinkInvalid	올바른 이름을 입력하세요.
+VoipEndCall	종료
+CallAgain	다시 전화하기
+ChannelBlacklist	차단된 사용자
+ChannelEdit	편집
+SlowmodeOff	끔
+SelectFromGallery	갤러리에서 선택
+AttachGif	GIFs
+FavoriteStickers	즐겨찾기 스티커
+RecentStickers	최근
+FeaturedStickers	인기
+AnonymousPoll	익명 투표
+@Profile.Username	사용자명
+@Profile.About	자기소개 
+@Profile.BotInfo	정보
+@Channel.Info.Description	안내
+@Channel.LinkItem	링크 공유
+@PeerInfo.Notes	노트
+@UserInfo.Birthday	생일
+@UserInfo.BirthdayToday	오늘 생일
+@PeerInfo.BusinessHours.Label	영업시간
+@Common.Edit	편집
+@DialogList.SearchLabel	대화 검색
+@Contacts.SearchLabel	연락처나 사용자명 검색
+@Share.Title	공유
+@PeerInfo.ButtonMore	더 보기
+@PeerInfo.ButtonSearch	검색
+@PeerInfo.ButtonAddMember	참가자 추가
+@Calls.All	전체
+@Calls.Missed	부재중 전화
+@Calls.NoCallsPlaceholder	여기에 최근 통화가 표시됩니다
+@CallList.RecentCallsHeader	최근 통화
+@Contacts.SortBy	정렬 기준:
+@Contacts.SortByName	이름
+@Contacts.SortByPresence	마지막 접속 시간
+@Contacts.Sort.ByName	이름순으로
+@Contacts.Sort.ByLastSeen	마지막 접속순으로
+@Contacts.Sort	정렬
+@Contacts.AddPeopleNearby	주변 사람 찾기
+@Contacts.TopSection	연락처
+@ChatList.ReadAll	모두 읽음
+@ChatList.Read	읽음
+@Calls.NoMissedCallsPlacehoder	부재중 전화가 없습니다.
+@ChatList.HideAction	가리기
+@ChatList.UnhideAction	고정
+@Attachment.SelectFromGallery	갤러리에서 선택
+@Attachment.SelectFromFiles	파일에서 선택
+@Notifications.PermissionsTitle	알림을 켜 주세요
+@Notifications.PermissionsText	친구나 직장 동료가 보내는 중요한 메시지를 놓치지 마세요.
+@Notifications.PermissionsAllowInSettings	설정에서 켜기
+@Notifications.PermissionsOpenSettings	설정 열기
+@Notifications.PermissionsAllow	알림 켜기
+@Notifications.PermissionsSuppressWarningTitle	알림을 계속 끌까요?
+@Notifications.PermissionsSuppressWarningText	현재 설정으로 인해 중요한 텔레그램 메시지를 놓치실 수 있습니다.\n\n원활한 이용을 위해, 텔레그램 설정에서 알림이나 배너는 켜 둔 채로 특정 대화방이나 대화방 유형의 알림을 별도로 끄시는 것이 좋습니다.
+@Notifications.PermissionsKeepDisabled	계속 끄기
+@Notifications.PermissionsEnable	켜기
+@Conversation.ClearAll	대화 비우기
+@Conversation.ClearChannel	채널 비우기
+@Conversation.ClearCache	캐시 비우기
+@ShareMenu.Send	보내기
+@AuthSessions.View.AcceptTitle	이 기기에서 허용
+@AuthSessions.View.Application	앱
+@AuthSessions.View.Location	위치
+@AuthSessions.View.IP	IP 주소
+@AuthSessions.View.AcceptSecretChats	새 비밀 대화
+@AuthSessions.View.AcceptIncomingCalls	수신 전화
+@Attachment.Camera	카메라
+@ChatList.EditFolders	폴더 편집
+@ChatList.Tabs.All	모두
+@Common.Next	다음
+@MediaPlayer.SavedMusic.AddToProfile	프로필에 추가
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	프로필에서 제거
+@StoryFeed.MyStory	내 스토리
+@InviteLink.CopyShort	복사
+@InviteLink.ShareShort	공유
+@ChatList.Tabs.AllChats	모든 대화방
+@PeerInfo.Gifts.SendGift	선물 보내기
+@PeerInfo.Gifts.Send	친구에게 선물 보내기
+@PeerInfo.Gifts.AddGiftsButton	선물 추가
+@Attachment.LocationAccessTitle	내 위치 접근
+@AccessDenied.Title	접근을 허용해 주세요
+@Common.NotNow	지금 안 함

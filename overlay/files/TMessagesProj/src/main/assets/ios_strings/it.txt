@@ -1,0 +1,119 @@
+SettingsNotifications	Notifiche e suoni
+SettingsChat	Aspetto
+TelegramStars	Le mie stelle
+YourPasswordRememberNo	Ho un dubbio, fammi provare
+PinToTop	Fissa
+UnpinFromTop	Togli
+RecentlyViewed	Recenti
+NoChats	Non hai ancora alcuna chat
+NoChatsHelp	Inizia a messaggiare toccando il pulsante con la matita nell'angolo in alto a destra o vai nella sezione Contatti.
+ClearSearch	Vuoi cancellare la tua cronologia di ricerca?
+GroupJoinNoCaps	Unisciti al gruppo
+ProfileActionsLiveStream	Diretta
+PhoneMobile	cellulare
+AddShortcut	Aggiungi alla schermata Home
+TerminateAllSessions	Termina tutte le altre sessioni
+AutoNightTheme	Modalità notte automatica
+VoipUseLessData	Usa meno dati per le chiamate
+DeleteAllCalls	Elimina tutto
+MakeYourFirstCall	Le tue chiamate recenti appariranno qui
+SendSelectedLocation	Invia questa posizione
+NoPlacesFound	Non ci sono luoghi noti nelle vicinanze.\nProva una posizione diversa.
+AddAnOption	Aggiungi un'opzione
+ChangePhoneNumber	Cambia numero
+SessionsTitle	Sessioni attive
+ResetAccount	Ripristina account
+WhenUsingMobileData	Con la rete cellulare
+WhenConnectedOnWiFi	Con il Wi-Fi
+SaveToGallerySettings	Salva su Foto
+TextSizeHeader	Dimensione testo
+CreateNewTheme	Crea nuovo tema
+FilterInclude	Includi chat
+FilterExclude	Escludi chat
+NoResult	Nessun risultato
+SaveToGallery	Salva su Foto
+SaveToDownloads	Salva su File
+DeleteChat	Elimina ed esci
+DiscardChanges	Scarta modifiche
+ChannelJoin	Unisciti
+LinkInvalid	Spiacenti, questo nome non è valido.
+DeselectAll	Deseleziona tutti
+VoipEndCall	termina
+VoipMute	muto
+VoipSpeaker	vivavoce
+VoipFlip	inverti
+ChannelBlacklist	Bannati
+FavoriteStickers	Sticker preferiti
+RecentStickers	Recenti
+FeaturedStickers	In tendenza
+AnonymousPoll	Voto anonimo
+@Profile.Username	username
+@Profile.About	bio
+@Profile.BotInfo	info
+@Channel.Info.Description	descrizione
+@Channel.LinkItem	condividi link
+@PeerInfo.Notes	note
+@UserInfo.Birthday	compleanno
+@UserInfo.BirthdayToday	compleanno oggi
+@PeerInfo.BusinessHours.Label	orari di apertura
+@Common.Edit	Modifica
+@DialogList.SearchLabel	Cerca chat
+@Contacts.SearchLabel	Cerca contatti o username
+@Share.Title	Condividi
+@PeerInfo.ButtonMore	Altro
+@PeerInfo.ButtonSearch	Cerca
+@PeerInfo.ButtonAddMember	Aggiungi
+@Calls.All	Tutte
+@Calls.Missed	Perse
+@Calls.NoCallsPlaceholder	Le tue chiamate recenti appariranno qui
+@CallList.RecentCallsHeader	CHIAMATE RECENTI
+@Contacts.SortBy	Ordina per:
+@Contacts.SortByName	Nome
+@Contacts.SortByPresence	Ultimo accesso
+@Contacts.Sort.ByName	per nome
+@Contacts.Sort.ByLastSeen	per ultimo accesso
+@Contacts.Sort	Ordina
+@Contacts.AddPeopleNearby	Trova persone vicine
+@Contacts.TopSection	CONTATTI
+@ChatList.ReadAll	Leggi tutto
+@ChatList.Read	Leggi
+@Calls.NoMissedCallsPlacehoder	Non hai chiamate perse
+@ChatList.HideAction	Nascondi
+@ChatList.UnhideAction	Fissa
+@Attachment.SelectFromGallery	Seleziona dalla galleria
+@Attachment.SelectFromFiles	Seleziona dai file
+@Notifications.PermissionsTitle	Attiva le notifiche
+@Notifications.PermissionsText	Non perdere i messaggi importanti dai tuoi amici e colleghi.
+@Notifications.PermissionsAllowInSettings	Attiva in Impostazioni
+@Notifications.PermissionsOpenSettings	Apri Impostazioni
+@Notifications.PermissionsAllow	Attiva le notifiche
+@Notifications.PermissionsSuppressWarningTitle	Tenere le notifiche disattivate?
+@Notifications.PermissionsSuppressWarningText	Potresti perdere messaggi importanti su Telegram a causa delle tue attuali impostazioni.\n\nPer risultati migliori, abilita gli avvisi o i banner e prova a silenziare certe chat o tipi di chat nelle impostazioni di Telegram.
+@Notifications.PermissionsKeepDisabled	Tieni disattivate
+@Notifications.PermissionsEnable	Attiva
+@Conversation.ClearAll	Cancella chat
+@Conversation.ClearChannel	Cancella canale
+@Conversation.ClearCache	Cancella la cache
+@ShareMenu.Send	Invia
+@AuthSessions.View.AcceptTitle	Accetta su questo dispositivo
+@AuthSessions.View.Application	Applicazione
+@AuthSessions.View.Location	Posizione
+@AuthSessions.View.IP	Indirizzo IP
+@AuthSessions.View.AcceptSecretChats	Nuove chat segrete
+@AuthSessions.View.AcceptIncomingCalls	Chiamate in entrata
+@Attachment.Camera	Fotocamera
+@ChatList.EditFolders	Modifica cartelle
+@ChatList.Tabs.All	Tutte
+@Common.Next	Avanti
+@MediaPlayer.SavedMusic.AddToProfile	Aggiungi al profilo
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Rimuovi dal profilo
+@StoryFeed.MyStory	La mia storia
+@InviteLink.CopyShort	Copia
+@InviteLink.ShareShort	Condividi
+@ChatList.Tabs.AllChats	Tutte le chat
+@PeerInfo.Gifts.SendGift	Invia regalo
+@PeerInfo.Gifts.Send	Invia regali agli amici
+@PeerInfo.Gifts.AddGiftsButton	Aggiungi regali
+@Attachment.LocationAccessTitle	Accedi alla tua posizione
+@AccessDenied.Title	Per favore consenti l'accesso
+@Common.NotNow	Non ora

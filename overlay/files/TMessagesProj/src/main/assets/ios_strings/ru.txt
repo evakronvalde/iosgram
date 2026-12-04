@@ -1,0 +1,210 @@
+SettingsNotifications	Уведомления и звуки
+SettingsChat	Оформление
+AskAQuestion	Помощь
+TelegramStars	Мои звёзды
+LogOut	Выйти
+PhoneNumberChange2	Изменить номер
+YourPasswordHeader	Ваш пароль
+SetProfilePhoto	Выбрать фотографию
+ProfileUsernameSet	Выбрать имя пользователя
+SwipeMute	Убрать звук
+SwipeMarkAsRead	Прочитать
+SwipeMarkAsUnread	Не прочитан
+SwipeSettingsArchive	В архив
+Unarchive	Вернуть из архива
+MarkAsRead	Пометить как прочитанное
+MarkAsUnread	Пометить как новое
+Mute	Выключить уведомления
+Unmute	Включить уведомления
+ChatsMute	Выключить уведомления
+ChatsUnmute	Включить уведомления
+NoChats	У Вас пока нет сообщений
+NoChatsHelp	Чтобы написать кому-нибудь сообщение, нажмите на иконку карандаша в правом верхнем углу или зайдите в «Контакты».
+Copy	Скопировать
+AccDescrCancelEdit	Отменить редактирование
+SlideToCancel2	Влево — отмена
+HoldToAudio	Звук — удерживайте. Видео — нажмите.
+HoldToVideo	Видео — удерживайте. Звук — нажмите.
+DiscardVoiceMessageTitle	Отменить запись голоса
+NoMessages	Сообщений пока нет...
+TextCopied	Текст скопирован.
+LinkCopied	Ссылка скопирована.
+HashtagCopied	Хештег скопирован.
+UsernameCopied	Текст скопирован.
+CardNumberCopied	Номер карты скопирован.
+Unblock	Разблокировать пользователя
+ChannelJoinNoCaps	Подписаться
+GroupJoinNoCaps	Вступить в группу
+ChannelUnmuteNoCaps	Вкл. звук
+SwipeToReplyHint	Проведите для ответа
+SwipeToReplyHintMessage	Проведите по сообщению влево, чтобы ответить на него.
+TapForReplyOptions	Нажмите для вызова меню ответа
+TapHereGifs	Нажмите для доступа к своим GIF
+OpenInExternalApp	Открыть в…
+EditMessageError	К сожалению, Вы не можете изменить это сообщение.
+GettingLinkInfo	Получение информации…
+ShareYouPhoneNumberTitle	Отправить Ваш номер телефона?
+EncryptionProcessing	Обмен ключами шифрования…
+ALongTimeAgo	был(а) очень давно
+ProfileActionsDiscuss	Чат
+ProfileActionsStop	Блокировать
+ProfileActionsEditPhoto2	Выбрать фотографию
+PhoneMobile	мобильный
+ShareContact	Отправить этот контакт
+CallViaTelegram	Позвонить через Telegram
+AddToFavorites	Добавить в избранные
+AddShortcut	Добавить на экран «Домой»
+BirthdayCopied	Дата рождения скопирована.
+ProfileHoursCopy	Копировать часы
+ProfileHoursEdit	Изменить часы
+ProfileLocationMaps	Показать на карте
+TerminateAllSessions	Завершить другие сеансы
+InviteFriends	Пригласить
+SortedByName	Сортировка по имени
+SortedByLastSeen	Сортировка по времени захода
+DeleteCallsForEveryone	Удалить у всех
+PhotoWillBeSentInHD	Фотография будет отправлена в высоком разрешении.
+PhotoWillBeSentInSD	Фотография будет отправлена в обычном разрешении.
+AccActionCancelDownload	Отменить загрузку
+AutoNightTheme	Ночная тема
+NextMediaTap	Листать медиа по нажатию
+RaiseToListen	Поднять, чтобы слушать
+VoipUseLessData	Сократить трафик звонков
+KeepMedia	Хранить файлы
+ShowTranslateButton	Показать кнопку «Перевести»
+PrivacyPaymentsClear	Удалить платежные данные
+LiteOptionsEmoji	Анимированные эмодзи
+InAppVibrate	Вибрация
+ClearOtherSessionsHelp	Выйти на всех устройствах, кроме текущего.
+EditCurrentTheme	Изменить текущую тему
+SendInHighQuality	Отправить в высоком качестве
+AutoNightLocation	От заката до восхода солнца
+ColorPickerMainColor	Акцентный цвет
+PrivacyPaymentsPaymentShippingCleared	Информация о платежах и доставке удалена.
+DeleteAllCalls	Удалить все
+MakeYourFirstCall	Здесь будут Ваши недавние звонки
+SendLocation	Отправить геопозицию
+SendSelectedLocation	Отправить геопозицию
+NoPlacesFound	Не найдено мест поблизости.\nПопробуйте задать другую геопозицию.
+AddAnOption	Добавить ответ
+OK	ОК
+PrivacyBio	Раздел «О себе»
+SessionsTitle	Активные сеансы
+NeverShareWith	Никогда не показывать
+ResetAccount	Сбросить аккаунт
+ChangePasscode	Изменить код-пароль
+ChangePassword	Изменить пароль
+WhenConnectedOnWiFi	Через Wi-Fi
+SaveToGallerySettings	Сохранить в галерею
+MenuProxyConnected	Подключён
+TextSizeHeader	Размер текста
+FilterInclude	Чаты в папке
+FilterExclude	Чаты не в папке
+SearchChats	Поиск по чатам
+SelectChats	Выбрать чаты
+ChatArchived	Чат перенесён в архив.
+ChatsArchived	Чаты перенесены в архив.
+OpenChannel2	Перейти в канал
+OpenGroup2	Перейти в группу
+NewMessageTitle	Написать сообщение
+SaveToDownloads	Сохранить в Файлы
+DeleteChat	Удалить и выйти
+LeaveMega	Выход из группы
+LeaveMegaMenu	Выход из группы
+ViewInChat	Просмотреть в чате
+AddCaption	Подпись...
+PaidMediaButton	Сделать платным
+ChooseFromSearch	Поиск в интернете
+DiscardChanges	Отменить изменения
+EnableAutoDelete	Автоудаление
+ChannelJoin	Подписаться
+LinkInvalid	Некорректное имя.
+CallInviteViaLinkTitle	Пригласить по ссылке
+DeselectAll	Сбросить
+VoipEndCall	завершить
+VoipMute	убрать звук
+VoipSpeaker	динамик
+VoipFlip	повернуть
+ChannelEdit	Изм.
+ChatHistory	История для новых участников
+SlowmodeOff	Выкл.
+SelectFromGallery	Выбрать из Галереи
+AttachSticker	Стикеры
+FavoriteStickers	Избранные стикеры
+FeaturedStickers	Популярные
+AnonymousPoll	Анонимное голосование
+@Profile.Username	имя пользователя
+@Profile.About	о себе
+@Profile.BotInfo	описание
+@Channel.Info.Description	описание
+@Channel.LinkItem	ссылка
+@PeerInfo.Notes	заметка
+@UserInfo.Birthday	день рождения
+@UserInfo.BirthdayToday	день рождения сегодня
+@PeerInfo.BusinessHours.Label	часы работы
+@Common.Edit	Изм.
+@DialogList.SearchLabel	Поиск по чатам
+@Contacts.SearchLabel	Поиск контактов или пользователей
+@Share.Title	Поделиться
+@PeerInfo.ButtonMore	Ещё
+@PeerInfo.ButtonSearch	Поиск
+@PeerInfo.ButtonAddMember	Пригласить
+@Calls.All	Все
+@Calls.Missed	Пропущ.
+@Calls.NoCallsPlaceholder	Здесь будут Ваши недавние звонки
+@CallList.RecentCallsHeader	НЕДАВНИЕ ЗВОНКИ
+@Contacts.SortBy	Сортировать:
+@Contacts.SortByName	По имени
+@Contacts.SortByPresence	По времени захода
+@Contacts.Sort.ByName	по имени
+@Contacts.Sort.ByLastSeen	по времени захода
+@Contacts.Sort	Сортировка
+@Contacts.AddPeopleNearby	Найти людей рядом
+@Contacts.TopSection	КОНТАКТЫ
+@ChatList.ReadAll	Прочитать все
+@ChatList.Read	Прочитать
+@Calls.NoMissedCallsPlacehoder	Нет пропущенных звонков
+@ChatList.HideAction	Скрыть
+@ChatList.UnhideAction	Закрепить
+@Attachment.SelectFromGallery	Выбрать из Галереи
+@Attachment.SelectFromFiles	Выбрать из файлов
+@Notifications.PermissionsTitle	Включите уведомления
+@Notifications.PermissionsText	Уведомления помогут не пропускать важные сообщения от друзей или коллег.
+@Notifications.PermissionsAllowInSettings	Включить в настройках
+@Notifications.PermissionsOpenSettings	Перейти в настройки
+@Notifications.PermissionsAllow	Включите уведомления
+@Notifications.PermissionsSuppressWarningTitle	Оставить уведомления выключенными?
+@Notifications.PermissionsSuppressWarningText	С выбранными настройками Вы можете пропустить важные сообщения в Telegram.\n\nРекомендуем включить уведомления в системных настройках. Отключить их для отдельных чатов или категории чатов можно в настройках Telegram.
+@Notifications.PermissionsKeepDisabled	Не включать
+@Notifications.PermissionsEnable	Включить
+@Conversation.ClearAll	Удалить чат
+@Conversation.ClearChannel	Очистить канал
+@Conversation.ClearCache	Очистить кэш
+@ShareMenu.Send	Отправить
+@AuthSessions.View.AcceptTitle	Принимать на этом устройстве
+@AuthSessions.View.Application	Приложение
+@AuthSessions.View.Location	Геопозиция
+@AuthSessions.View.IP	IP-адрес
+@AuthSessions.View.AcceptSecretChats	Новые секретные чаты
+@AuthSessions.View.AcceptIncomingCalls	Входящие звонки
+@Attachment.Camera	Камера
+@ChatList.EditFolders	Настроить папки
+@ChatList.Tabs.All	Все
+@Common.Next	Далее
+@MediaPlayer.SavedMusic.AddToProfile	Добавить в профиль
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Удалить из профиля
+@StoryFeed.MyStory	Моя история
+@InviteLink.CopyShort	Копировать
+@InviteLink.ShareShort	Поделиться
+@ChatList.Tabs.AllChats	Все чаты
+@PeerInfo.Gifts.SendGift	Отправить подарок
+@PeerInfo.Gifts.Send	Отправить подарки друзьям
+@PeerInfo.Gifts.AddGiftsButton	Добавить подарки
+@Attachment.LocationAccessTitle	Доступ к геопозиции
+@AccessDenied.Title	Разрешите доступ
+@Common.NotNow	Не сейчас
+ChannelAddToNews	В ленту новостей
+ChannelAddedToNews	Добавлен в новости
+ChannelAddedToChats	Добавлен в чаты
+ChannelAddedToNewsBulletin	**%1$s** добавлен в **Новости**.
+ChannelAddedToChatsBulletin	**%1$s** добавлен в **Чаты**.

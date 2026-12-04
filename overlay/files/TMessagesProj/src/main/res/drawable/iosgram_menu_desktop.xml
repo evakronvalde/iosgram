@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOSgram #68 H3.4: SF Symbol desktopcomputer for «Версия для ПК». -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="30" android:viewportHeight="30">
+    <path android:pathData="M7.2,6.4L22.8,6.4C24.4,6.4 25.4,7.4 25.4,9L25.4,18.6C25.4,20.2 24.4,21.2 22.8,21.2L7.2,21.2C5.6,21.2 4.6,20.2 4.6,18.6L4.6,9C4.6,7.4 5.6,6.4 7.2,6.4Z"
+        android:strokeColor="#FF000000" android:strokeWidth="1.66" android:strokeLineJoin="round"/>
+    <path android:pathData="M13.2,21.4L12.6,24.6M16.8,21.4L17.4,24.6M10.6,24.8L19.4,24.8"
+        android:strokeColor="#FF000000" android:strokeWidth="1.66" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

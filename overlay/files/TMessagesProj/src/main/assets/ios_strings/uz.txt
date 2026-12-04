@@ -1,0 +1,143 @@
+SettingsNotifications	Bildirishnomalar va ovozlar
+SettingsChat	Koʻrinish
+TelegramStars	Yulduzlarim
+PinToTop	Qadash
+UnpinFromTop	Olib tashlash
+RecentlyViewed	Oxirgi
+NoChats	Sizda hali suhbatlar yoʻq
+NoChatsHelp	Yuqori oʻng burchakdagi qalam tugmasini bosib suhbatlashishni boshlang yoki Kontaktlar boʻlimiga oʻting.
+ClearSearch	Qidiruv tarixingizni tozalab tashlamoqchimisiz?
+SharedMusicTab2	Musiqa
+SharedVoiceTab2	Ovoz
+Copy	Nusxalash
+Quote	Iqtibos olish
+CopyLink	Havolani nusxalash
+NoMessages	Bu yerda hozircha xabarlar yoʻq...
+TextCopied	Matndan vaqtincha xotiraga nusxa olindi.
+Unblock	Foydalanuvchini blokdan chiqarish
+GroupJoinNoCaps	Guruhga qoʻshilish
+TapHereGifs	Saqlangan GIFlardan foydalanish uchun bu yerni bosing
+OpenInExternalApp	Quyidagi orqali ochish...
+ShareYouPhoneNumberTitle	Telefon raqamingizni ulashasizmi?
+ProfileActionsStop	Bloklash
+ProfileButtonUnmute	Sukutdan chiqarish
+PhoneMobile	mobil
+AddShortcut	Asosiy ekranga chiqarish
+VoipUseLessData	Chaqiruvlar uchun trafik tejash
+PrivacyPaymentsPaymentShippingCleared	Toʻlov va yetkazib berish axboroti tozalab tashlandi.
+DeleteAllCalls	Hammasini oʻchirish
+MakeYourFirstCall	Oxirgi chaqiruvlaringiz shu yerda chiqadi
+SendSelectedLocation	Bu joylashuvni yuborish
+NoPlacesFound	Yaqin-atrofda joylar topilmadi.\nBoshqa manzilni kiritib koʻring.
+AddAnOption	Variant qoʻshish
+NotificationsAndSounds	Bildirishnomalar va ovozlar
+ChangePhoneNumber	Raqamni almashtirish
+NotificationsGroups	Guruh chatlari
+InAppPreview	Razm solish
+NotificationsPermissionAlertTitle	Bildirishnomalarni yoqing
+PrivacyLastSeen	Oxirgi faollik
+SessionsTitle	Faol seanslar
+DeleteAccountIfAwayFor3	Hisobimga kirmasam
+WhenUsingMobileData	Mobil internet orqali
+WhenConnectedOnWiFi	Wi-Fi orqali
+SaveToGallerySettings	Suratlarga saqlandi
+TextSizeHeader	Matn oʻlchami
+FilterInclude	Jilddagi chatlar
+FilterExclude	Chatlarni istisno qilish
+FilterNonContacts	Kontakt emaslar
+SearchChats	Chatlar ichidan qidirish
+SelectChats	Chatlarni tanlash
+ChatsArchived	Chat arxivlandi.
+NoResult	Natijalar topilmadi
+SaveToGallery	Suratlarga saqlandi
+SaveToDownloads	Fayllarga saqlash
+ClearHistoryCache	Keshdan oʻchirish
+DeleteChat	Oʻchirish va chiqish
+LeaveMega	Guruhni tak etish
+LeaveMegaMenu	Guruhni tak etish
+BlockContact	Foydalanuvchini bloklash
+DiscardChanges	Oʻzgarishlarni bekor qilish
+ChannelJoin	Qoʻshilish
+LinkInvalid	Kechirasiz, bu nom xato.
+DeselectAll	Barcha tanlanganlarni bekor qilish
+VoipEndCall	tugatish
+VoipMute	sukut qilish
+VoipSpeaker	karnay
+VoipFlip	almashtirish
+CallAgain	Qayta qoʻngʻiroq qilish
+ChannelEdit	Tahrir
+AttachSticker	Stikerlar
+FavoriteStickers	Saralangan stikerlar
+RecentStickers	Oxirgilar
+FeaturedStickers	Ommabop
+AnonymousPoll	Anonim ovoz berish
+@Profile.Username	foydalanuvchi nomi
+@Profile.About	tarjimayi hol
+@Profile.BotInfo	haqida
+@Channel.Info.Description	tavsif
+@Channel.LinkItem	havolani ulashish
+@PeerInfo.Notes	qaydlar
+@UserInfo.Birthday	tugʻilgan kun
+@UserInfo.BirthdayToday	bugun tugʻilgan kuni
+@PeerInfo.BusinessHours.Label	ish vaqti
+@Common.Edit	Tahrir
+@DialogList.SearchLabel	Chatlar ichidan qidirish
+@Contacts.SearchLabel	Kontaktlar yoki foydalanuvchi nomlarini qidirish
+@Share.Title	Ulashish
+@PeerInfo.ButtonMore	Yana
+@PeerInfo.ButtonSearch	Qidiruv
+@PeerInfo.ButtonAddMember	Aʼzo qoʻshish
+@Calls.All	Barchasi
+@Calls.Missed	Javobsiz
+@Calls.NoCallsPlaceholder	Oxirgi chaqiruvlaringiz shu yerda chiqadi
+@CallList.RecentCallsHeader	OXIRGI CHAQIRUVLAR
+@Contacts.SortBy	Saralash:
+@Contacts.SortByName	Ismi
+@Contacts.SortByPresence	Oxirgi faollik vaqti
+@Contacts.Sort.ByName	Ism asosida
+@Contacts.Sort.ByLastSeen	Oxirgi faollik asosida
+@Contacts.Sort	Saralash
+@Contacts.AddPeopleNearby	Yaqin-atrofdagi odamlarni topish
+@Contacts.TopSection	KONTAKTLAR
+@ChatList.ReadAll	Hammasini oʻqish
+@ChatList.Read	Oʻqish
+@Calls.NoMissedCallsPlacehoder	Hech qanday javobsiz chaqiruv topilmadi
+@ChatList.HideAction	Berkitish
+@ChatList.UnhideAction	Qadash
+@Attachment.SelectFromGallery	Galereyadan tanlash
+@Attachment.SelectFromFiles	Fayllar orasidan tanlash
+@Notifications.PermissionsTitle	Bildirishnomalarni yoqing
+@Notifications.PermissionsText	Doʻstlaringiz va hamkasblaringizdan muhim xabarlarni oʻtkazib yubormang.
+@Notifications.PermissionsAllowInSettings	Sozlamalarda yoqish
+@Notifications.PermissionsOpenSettings	Sozlamalarni ochish
+@Notifications.PermissionsAllow	Bildirishnomalarni yoqing
+@Notifications.PermissionsSuppressWarningTitle	Bildirishnomalar oʻchiq qolsinmi?
+@Notifications.PermissionsSuppressWarningText	Joriy sozlamalaringiz sababli Telegamda muhim xabarlarni oʻtkazib yuborishingiz mumkin.\n\nTizim sozlamalaridan bildirishnomalarni yoqishingizni tavsiya etamiz. Ularni alohida chatlar yoki chat turlari uchun Telegram sozlamalarida oʻchirish mumkin.
+@Notifications.PermissionsKeepDisabled	Oʻchiq qoldirish
+@Notifications.PermissionsEnable	Yoqish
+@Conversation.ClearAll	Chatni tozalash
+@Conversation.ClearChannel	Kanalni tozalash
+@Conversation.ClearCache	Keshni tozalash
+@ShareMenu.Send	Yuborish
+@AuthSessions.View.AcceptTitle	Bu qurilmada qabul qilish
+@AuthSessions.View.Application	Ilova
+@AuthSessions.View.Location	Joylashuv
+@AuthSessions.View.IP	IP manzil
+@AuthSessions.View.AcceptSecretChats	Yangi maxfiy chatlar
+@AuthSessions.View.AcceptIncomingCalls	Kiruvchi chaqiruvlar
+@Attachment.Camera	Kamera
+@ChatList.EditFolders	Jildlarni tahrirlash
+@ChatList.Tabs.All	Barchasi
+@Common.Next	Keyingisi
+@MediaPlayer.SavedMusic.AddToProfile	Profilga qoʻshish
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Profildan olib tashlash
+@StoryFeed.MyStory	Hikoyam
+@InviteLink.CopyShort	Nusxa olish
+@InviteLink.ShareShort	Ulashish
+@ChatList.Tabs.AllChats	Barcha chatlar
+@PeerInfo.Gifts.SendGift	Hadya yuborish
+@PeerInfo.Gifts.Send	Doʻstlarga hadyalar yuborish
+@PeerInfo.Gifts.AddGiftsButton	Hadyalarni kiritish
+@Attachment.LocationAccessTitle	Joylashuv ruxsatini olish
+@AccessDenied.Title	Foydalanishga ruxsat bering
+@Common.NotNow	Hozir emas

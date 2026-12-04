@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Apple Music SF Symbol heart.fill for Favourite Songs -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,20.45C11.68,20.45 11.38,20.33 11.1,20.11C6.42,16.51 3.1,13.19 3.1,9.28C3.1,6.18 5.44,3.95 8.27,3.95C10.03,3.95 11.28,4.82 12,6.05C12.72,4.82 13.97,3.95 15.73,3.95C18.56,3.95 20.9,6.18 20.9,9.28C20.9,13.19 17.58,16.51 12.9,20.11C12.62,20.33 12.32,20.45 12,20.45Z"/>
+</vector>

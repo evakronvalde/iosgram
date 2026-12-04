@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- #54: iOS PresentationResourcesItemList.itemListCloseIconImage — крестик 12×12 для ChatListNoticeItem -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp"
+    android:height="12dp"
+    android:viewportWidth="12"
+    android:viewportHeight="12">
+    <path
+        android:pathData="M1.5,1.5L10.5,10.5M10.5,1.5L1.5,10.5"
+        android:strokeWidth="1.66"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>

@@ -1,0 +1,11 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramConfig.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramConfig.java
+@@ -20,7 +20,7 @@
+     /** The app's own name (F0.4). */
+     public static final String APP_NAME = "iOSgram";
+     /** #72 M4: the build stage, compared with the «version» of an update manifest. Bump with every stage. */
+-    public static final String STAGE = "32d";
++    public static final String STAGE = "33e";
+ 
+     private static final String PREFS = "iosgram";
+     private static final int SCHEMA = 1;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="IosFontOverlay">
+        <item name="android:fontFamily">@font/ios_sf_text</item>
+    </style>
+    <style name="IosFontOverlayBold">
+        <item name="android:fontFamily">@font/ios_sf_text_boldtext</item>
+    </style>
+</resources>

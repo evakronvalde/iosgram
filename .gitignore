@@ -1,0 +1,20 @@
+# Signing material and generated build output
+/keys/
+/release.keystore
+*.jks
+*.keystore
+*.password
+*lineage.bin
+/builds/
+*.apk
+*.idsig
+__pycache__/
+*.pyc
+
+# Local Android / Gradle state
+local.properties
+.gradle/
+**/build/
+
+# Local source reports and preflight copy
+/README-upstream-33h8.md

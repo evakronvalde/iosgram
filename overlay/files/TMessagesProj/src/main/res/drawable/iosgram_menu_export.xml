@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOSgram F5: SF Symbol square.and.arrow.down for «Скачать диалог». -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="30" android:viewportHeight="30">
+    <path android:pathData="M10.6,11.2L9.2,11.2C7.6,11.2 6.6,12.2 6.6,13.8L6.6,23.1C6.6,24.7 7.6,25.7 9.2,25.7L20.8,25.7C22.4,25.7 23.4,24.7 23.4,23.1L23.4,13.8C23.4,12.2 22.4,11.2 20.8,11.2L19.4,11.2"
+        android:strokeColor="#FF000000" android:strokeWidth="1.66" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M15,3.6L15,18.6M10.9,14.6L15,18.7L19.1,14.6"
+        android:strokeColor="#FF000000" android:strokeWidth="1.66" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

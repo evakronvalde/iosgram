@@ -1,0 +1,122 @@
+SettingsNotifications	اعلان‌ها و صداها
+SettingsChat	ظاهر
+TelegramStars	ستاره‌های من
+YourPasswordRememberNo	مطمئن نیستم، بگذارید امتحان کنم
+SwipeMarkAsRead	خوانده شدن
+SwipeMarkAsUnread	خوانده نشدن
+Mute	بی‌صدا کردن
+Unmute	صدادار کردن
+PinToTop	سنجاق کردن
+UnpinFromTop	برداشتن سنجاق
+RecentlyViewed	اخیراً
+NoChats	شما هنوز مکالمه‌ای ندارید
+NoChatsHelp	با زدن دکمه مداد در گوشه بالا سمت راست یا مراجعه به قسمت مخاطبین پیام‌رسانی را شروع کنید.
+ClearSearch	آیا می‌خواهید تاریخچه گفتگوی خود را پاک کنید؟
+SharedVoiceTab2	صدا
+HoldToVideo	برای ضبط ویدیو نگه دارید. برای تغییر به صدا، بزنید.
+GroupJoinNoCaps	پیوستن به گروه
+SwipeToReplyHintMessage	برای پاسخ به یک پیام، بر روی آن به سمت چپ بکشید.
+EncryptionProcessing	در حال تبادل کلیدهای رمزنگاری...
+ProfileActionsStop	مسدود کردن
+PhoneMobile	تلفن همراه
+InAppVibrate	لرزش درون‌برنامه‌
+DeleteAllCalls	حذف همه
+MakeYourFirstCall	تماس‌های اخیر شما در اینجا نمایش داده خواهند شد
+SendSelectedLocation	ارسال این موقعیت مکانی
+NoPlacesFound	مکان شناخته‌شده‌ای در این نزدیکی وجود ندارد.\nموقعیت مکانی دیگری را امتحان کنید.
+AddAnOption	افزودن گزینه
+StickersName	استیکرها و اموجی‌ها
+NotificationsGroups	گفتگوهای گروهی
+InAppSounds	صداهای درون‌برنامه‌
+InAppPreview	پیش‌نمایش درون‌برنامه‌
+SessionsTitle	نشست‌های فعال
+WhenUsingMobileData	استفاده از داده تلفن همراه
+WhenConnectedOnWiFi	استفاده از وای‌فای
+SaveToGallerySettings	ذخیره در Photos
+MenuProxyConnected	متصل
+TextSizeHeader	اندازه متن
+FilterInclude	شامل شدن گفتگوها
+FilterExclude	شامل نشدن گفتگوها
+OpenGroup2	باز کردن گروه
+SaveToGallery	ذخیره در Photos
+SaveToDownloads	ذخیره در فایل‌ها
+DeleteChat	حذف و خروج
+LinkInvalid	متأسفانه این نام نامعتبر است.
+VoipEndCall	پایان
+ChannelBlacklist	محروم شدگان
+AttachGif	گیف‌ها
+AttachSticker	استیکر‌ها
+FavoriteStickers	استیکرهای مورد علاقه
+RecentStickers	اخیراً
+FeaturedStickers	پرطرفدار
+AnonymousPoll	رأی دادن به صورت ناشناس
+@Profile.Username	نام کاربری
+@Profile.About	بیوگرافی
+@Profile.BotInfo	درباره
+@Channel.Info.Description	توضیحات
+@Channel.LinkItem	لینک اشتراک
+@PeerInfo.Notes	یادداشت‌ها
+@UserInfo.Birthday	تاریخ تولد
+@UserInfo.BirthdayToday	امروز تولد اوست
+@PeerInfo.BusinessHours.Label	ساعات کاری
+@Common.Edit	ویرایش
+@DialogList.SearchLabel	جستجوی گفتگوها
+@Contacts.SearchLabel	جستجوی مخاطبین یا نام‌های کاربری
+@Share.Title	به اشتراک گذاشتن
+@PeerInfo.ButtonMore	بیشتر
+@PeerInfo.ButtonSearch	جستجو
+@PeerInfo.ButtonAddMember	افزودن اعضا
+@Calls.All	همه
+@Calls.Missed	ناموفق
+@Calls.NoCallsPlaceholder	تماس‌های اخیر شما در اینجا نمایش داده خواهند شد
+@CallList.RecentCallsHeader	تماس‌های اخیر
+@Contacts.SortBy	مرتب‌سازی بر اساس:
+@Contacts.SortByName	نام
+@Contacts.SortByPresence	آخرین زمان بازدید
+@Contacts.Sort.ByName	بر اساس نام
+@Contacts.Sort.ByLastSeen	بر اساس آخرین بازدید
+@Contacts.Sort	مرتب‌سازی
+@Contacts.AddPeopleNearby	پیدا کردن افراد نزدیک
+@Contacts.TopSection	مخاطبین
+@ChatList.ReadAll	خواندن همه
+@ChatList.Read	خوانده شدن
+@Calls.NoMissedCallsPlacehoder	شما تماس ناموفقی ندارید
+@ChatList.HideAction	پنهان کردن
+@ChatList.UnhideAction	سنجاق کردن
+@Attachment.SelectFromGallery	انتخاب از گالری
+@Attachment.SelectFromFiles	انتخاب از Files
+@Notifications.PermissionsTitle	فعال کردن اعلان‌ها
+@Notifications.PermissionsText	پیام‌های مهم دوستان و همکاران\nخود را از دست ندهید.
+@Notifications.PermissionsAllowInSettings	فعال کردن در تنظیمات
+@Notifications.PermissionsOpenSettings	باز کردن تنظیمات
+@Notifications.PermissionsAllow	فعال کردن اعلان‌ها
+@Notifications.PermissionsSuppressWarningTitle	اعلان‌ها غیرفعال بمانند؟
+@Notifications.PermissionsSuppressWarningText	شما ممکن است به دلیل تنظیمات فعلی خود پیام‌های مهمی را در تلگرام از دست بدهید.\n\nبرای نتایج بهتر، اعلان‌ها و بنرها را فعال کرده و گفتگوها یا انواع گفتگوهای مشخصی را بی‌صدا کنید.
+@Notifications.PermissionsKeepDisabled	غیرفعال ماندن
+@Notifications.PermissionsEnable	فعال کردن
+@Conversation.ClearAll	پاک کردن گفتگو
+@Conversation.ClearChannel	پاک کردن کانال
+@Conversation.ClearCache	پاک کردن حافظه کش
+@ShareMenu.Send	ارسال
+@AuthSessions.View.AcceptTitle	قبول کردن بر روی این دستگاه
+@AuthSessions.View.Application	برنامه
+@AuthSessions.View.Location	موقعیت مکانی
+@AuthSessions.View.IP	آدرس IP
+@AuthSessions.View.AcceptSecretChats	گفتگوهای محرمانه جدید
+@AuthSessions.View.AcceptIncomingCalls	تماس‌های دریافتی
+@Attachment.Camera	دوربین
+@ChatList.EditFolders	ویرایش پوشه‌ها
+@ChatList.Tabs.All	همه
+@Common.Next	ادامه
+@MediaPlayer.SavedMusic.AddToProfile	افزودن به پروفایل
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	حذف از پروفایل
+@StoryFeed.MyStory	استوری من
+@InviteLink.CopyShort	کپی
+@InviteLink.ShareShort	به اشتراک گذاری
+@ChatList.Tabs.AllChats	تمامی گفتگوها
+@PeerInfo.Gifts.SendGift	ارسال هدیه
+@PeerInfo.Gifts.Send	ارسال هدیه‌ها به دوستان
+@PeerInfo.Gifts.AddGiftsButton	افزودن هدیه
+@Attachment.LocationAccessTitle	دسترسی به موقعیت مکانی شما
+@AccessDenied.Title	لطفاً اجازه دسترسی دهید
+@Common.NotNow	الان نه

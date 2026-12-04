@@ -1,0 +1,136 @@
+SettingsNotifications	Powiadomienia i dźwięki
+SettingsChat	Wygląd
+TelegramStars	Moje Gwiazdki
+YourPasswordRememberNo	Nie wiem, spróbuję
+MarkAllAsRead	Oznacz wszystkie jako przeczytane
+Mute	Wyłącz powiadomienia
+PinToTop	Przypnij
+UnpinFromTop	Odepnij
+RecentlyViewed	Ostatnie
+NoChats	Nie masz jeszcze żadnych rozmów
+NoChatsHelp	Rozpocznij wysyłanie wiadomości, dotykając w prawym górnym rogu ikony ołówka lub przejdź do sekcji Kontakty.
+ClearSearch	Czy chcesz wyczyścić historię wyszukiwania?
+HoldToAudio	Przytrzymaj, aby nagrać audio. Stuknij – wideo.
+HoldToVideo	Przytrzymaj, aby nagrać wideo. Stuknij – audio.
+HashtagCopied	Hashtag został skopiowany do schowka.
+CardNumberCopied	Numer karty skopiowano do schowka.
+GroupJoinNoCaps	Dołącz do grupy
+TapForReplyOptions	Stuknij ➝ opcje odpowiedzi
+TapHereGifs	Stuknij tutaj, aby uzyskać dostęp do zapisanych GIFów
+ProfileActionsStop	zablokuj
+PhoneMobile	telefon
+AddShortcut	Dodaj do ekranu głównego
+NextMediaTap	Pokaż następne media po stuknięciu
+RaiseToListen	Unieś i słuchaj
+VoipUseLessData	Użyj mniej danych dla połączeń
+PrivacyPaymentsClear	Wyczyść info o płatności i dostawie
+InAppVibrate	Wibracje w aplikacji
+AutoNightLocation	Lokalny czasu zach. i wsch. słońca
+DeleteAllCalls	Usuń wszystkie
+MakeYourFirstCall	Tutaj pojawią się twoje ostatnie połączenia
+SendSelectedLocation	Wyślij tę lokalizację
+NoPlacesFound	W pobliżu nie ma znanych miejsc.\nSprawdź inną lokalizację.
+AddAnOption	Dodaj opcję
+PollTapToSelect	Stuknij, aby wybrać poprawną odpowiedź
+PrivacySettings	Prywatność
+EditProfileBirthdayTitle	Urodziny
+ChangePhoneNumber	Zmień numer
+NotificationsGroups	Czaty grupowe
+InAppSounds	Dźwięki w aplikacji
+InAppPreview	Podgląd w aplikacji
+StorageUsage	Wykorzystanie pamięci
+WhenUsingMobileData	Przy użyciu sieci komórkowej
+WhenConnectedOnWiFi	Przy użyciu Wi-Fi
+SaveToGallerySettings	Zapisz do Zdjęć
+TextSizeHeader	Rozmiar tekstu
+FilterInclude	Dołącz czaty
+FilterExclude	Wyklucz czaty
+SaveToGallery	Zapisz do Zdjęć
+SaveToDownloads	Zapisz do plików
+DeleteChat	Usuń i wyjdź
+DiscardChanges	Odrzucić zmiany
+ChannelJoin	Dołącz
+LinkInvalid	Ta nazwa jest nieprawidłowa.
+DeselectAll	Odznacz
+VoipEndCall	zakończ
+VoipMute	wycisz
+VoipSpeaker	głośnik
+VoipFlip	przełącz
+ChannelBlacklist	Zablokowani
+ChatHistory	Historia dla nowych członków
+AttachGif	GIFy
+AttachSticker	Naklejki
+FavoriteStickers	Ulubione naklejki
+RecentStickers	Ostatnie
+FeaturedStickers	Popularne
+AnonymousPoll	Anonimowe głosowanie
+@Profile.Username	nazwa użytkownika
+@Profile.About	biografia
+@Profile.BotInfo	o…
+@Channel.Info.Description	opis
+@Channel.LinkItem	udostępnij link
+@PeerInfo.Notes	notatki
+@UserInfo.Birthday	urodziny
+@UserInfo.BirthdayToday	dzisiaj ma urodziny
+@PeerInfo.BusinessHours.Label	godziny pracy
+@Common.Edit	Edytuj
+@DialogList.SearchLabel	Szukaj czatów
+@Contacts.SearchLabel	Szukaj kontaktów lub nazw użytkowników
+@Share.Title	Udostępnij
+@PeerInfo.ButtonMore	Więcej
+@PeerInfo.ButtonSearch	Szukaj
+@PeerInfo.ButtonAddMember	Dodaj
+@Calls.All	Wszyst.
+@Calls.Missed	Nieodeb.
+@Calls.NoCallsPlaceholder	Tutaj pojawią się twoje ostatnie połączenia
+@CallList.RecentCallsHeader	OSTATNIE POŁĄCZENIA
+@Contacts.SortBy	Sortuj według:
+@Contacts.SortByName	Nazwy
+@Contacts.SortByPresence	Czasu ostatniej widoczności
+@Contacts.Sort.ByName	według nazwy
+@Contacts.Sort.ByLastSeen	wg ostatniej widoczności
+@Contacts.Sort	Sortuj
+@Contacts.AddPeopleNearby	Znajdź ludzi w pobliżu
+@Contacts.TopSection	KONTAKTY
+@ChatList.ReadAll	Wszyst. przeczyt.
+@ChatList.Read	Przeczytane
+@Calls.NoMissedCallsPlacehoder	Nie masz nieodebranych połączeń
+@ChatList.HideAction	Ukryj
+@ChatList.UnhideAction	Przypnij
+@Attachment.SelectFromGallery	Wybierz z galerii
+@Attachment.SelectFromFiles	Wybierz z plików
+@Notifications.PermissionsTitle	Włącz powiadomienia
+@Notifications.PermissionsText	Nie przegap ważnych wiadomości od znajomych i współpracowników.
+@Notifications.PermissionsAllowInSettings	Włącz w Ustawieniach
+@Notifications.PermissionsOpenSettings	Otwórz Ustawienia
+@Notifications.PermissionsAllow	Włącz powiadomienia
+@Notifications.PermissionsSuppressWarningTitle	Pozostawić powiadomienia wyłączone?
+@Notifications.PermissionsSuppressWarningText	Ze względu na bieżące ustawienia możesz przegapić ważne wiadomości w Telegramie.\n\nAby uzyskać lepsze rezultaty, włącz alerty lub banery i spróbuj wyciszyć niektóre czaty, lub typy czatów w ustawieniach Telegrama.
+@Notifications.PermissionsKeepDisabled	Zostaw wyłączone
+@Notifications.PermissionsEnable	Włącz
+@Conversation.ClearAll	Czyść czat
+@Conversation.ClearChannel	Czyść kanał
+@Conversation.ClearCache	Wyczyść pamięć
+@ShareMenu.Send	Wyślij
+@AuthSessions.View.AcceptTitle	Akceptuj na tym urządzeniu
+@AuthSessions.View.Application	Aplikacja
+@AuthSessions.View.Location	Lokalizacja
+@AuthSessions.View.IP	Adres IP
+@AuthSessions.View.AcceptSecretChats	Nowe sekretne czaty
+@AuthSessions.View.AcceptIncomingCalls	Połączenia przychodzące
+@Attachment.Camera	Aparat
+@ChatList.EditFolders	Edytuj foldery
+@ChatList.Tabs.All	Wszystkie
+@Common.Next	Dalej
+@MediaPlayer.SavedMusic.AddToProfile	Dodaj do profilu
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Usuń z profilu
+@StoryFeed.MyStory	Moja relacja
+@InviteLink.CopyShort	Kopiuj
+@InviteLink.ShareShort	Udostępnij
+@ChatList.Tabs.AllChats	Wszystkie czaty
+@PeerInfo.Gifts.SendGift	Wyślij prezent
+@PeerInfo.Gifts.Send	Wyślij prezenty znajomym
+@PeerInfo.Gifts.AddGiftsButton	Dodaj prezenty
+@Attachment.LocationAccessTitle	Dostęp do twojej lokalizacji
+@AccessDenied.Title	Zezwól na dostęp
+@Common.NotNow	Nie teraz

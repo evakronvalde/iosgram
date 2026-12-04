@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 33f/33g R8 shrinkResources: resources looked up by name at runtime (IosIcons "ios_" + asset, IosListIcons
+     "ios_item_list_icons_" + glyph, IosStrings / LocaleController string keys) must survive resource shrinking. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:shrinkMode="safe"
+    tools:keep="@drawable/ios_*,@drawable/iosgram_*,@raw/ios_*,@raw/iosgram_*,@string/*,@plurals/*" />

@@ -1,0 +1,126 @@
+SettingsNotifications	Notificaciones y sonidos
+SettingsChat	Apariencia
+TelegramStars	Mis estrellas
+YourPasswordRememberNo	No lo sé, déjame intentarlo
+PinToTop	Fijar
+UnpinFromTop	Desfijar
+RecentlyViewed	Recientes
+NoChats	Aún no tienes chats
+NoChatsHelp	Envía mensajes tocando el botón del lápiz, en la esquina superior derecha, o ve a Contactos.
+ClearSearch	¿Quieres borrar tu historial de búsquedas recientes?
+SlideToCancel2	Cancelar
+GroupJoinNoCaps	Unirme al grupo
+OpenInExternalApp	Abrir en...
+ProfileActionsStop	Bloquear
+PhoneMobile	móvil
+CallViaTelegram	Llamada Telegram
+SharedMediaTabFull2	Multimedia compartida
+VoipUseLessData	Usar menos datos en llamadas
+AutoNightLocation	Anochecer y amanecer local
+PrivacyPaymentsPaymentShippingCleared	Datos de pago y envío eliminados.
+DeleteAllCalls	Borrar todo
+MakeYourFirstCall	Tus llamadas recientes aparecerán aquí.
+SendSelectedLocation	Enviar esta ubicación
+NoPlacesFound	No hay lugares conocidos cerca.\nPrueba una ubicación diferente.
+AddAnOption	Añade una opción
+ChangePhoneNumber	Cambiar número
+NotificationsPermissionAlertTitle	Activa las notificaciones
+SessionsTitle	Sesiones activas
+ClearCache	Borrar caché
+AutoDownloadMedia	Autodescarga de multimedia
+ResetAutomaticMediaDownload	Restablecer autodescarga
+SaveToGallerySettings	Guardar en Fotos
+TextSizeHeader	Tamaño del texto
+CreateNewTheme	Crear nuevo tema
+FilterInclude	Incluir chats
+FilterExclude	Excluir chats
+SelectChats	Seleccionar chats
+SaveToGallery	Guardar en Fotos
+SaveToDownloads	Guardar en Archivos
+AddCaption	Añade una descripción…
+DiscardChanges	No guardar cambios
+EnableAutoDelete	Autoeliminación
+ChannelJoin	Unirme
+LinkInvalid	Este nombre no es válido.
+DeselectAll	Desmarcar
+VoipEndCall	finalizar
+VoipMute	silenciar
+VoipSpeaker	altavoz
+VoipFlip	voltear
+ChannelBlacklist	Expulsados
+ChatHistory	Historial nuevos miembros
+SelectFromGallery	Seleccionar desde Fotos
+AttachSticker	Stickers
+FavoriteStickers	Stickers favoritos
+FeaturedStickers	Destacados
+AnonymousPoll	Voto anónimo
+@Profile.Username	nombre de usuario
+@Profile.About	biografía
+@Profile.BotInfo	acerca de
+@Channel.Info.Description	descripción
+@Channel.LinkItem	compartir enlace
+@PeerInfo.Notes	notas
+@UserInfo.Birthday	cumpleaños
+@UserInfo.BirthdayToday	cumple años hoy
+@PeerInfo.BusinessHours.Label	horario comercial
+@Common.Edit	Editar
+@DialogList.SearchLabel	Buscar chats
+@Contacts.SearchLabel	Buscar contactos o usuarios
+@Share.Title	Compartir
+@PeerInfo.ButtonMore	Más
+@PeerInfo.ButtonSearch	Buscar
+@PeerInfo.ButtonAddMember	Añadir
+@Calls.All	Todas
+@Calls.Missed	Perdidas
+@Calls.NoCallsPlaceholder	Tus llamadas recientes aparecerán aquí.
+@CallList.RecentCallsHeader	LLAMADAS RECIENTES
+@Contacts.SortBy	Ordernar por:
+@Contacts.SortByName	Nombre
+@Contacts.SortByPresence	Última vez
+@Contacts.Sort.ByName	por nombre
+@Contacts.Sort.ByLastSeen	por últ. vez
+@Contacts.Sort	Ordenar
+@Contacts.AddPeopleNearby	Encontrar personas cerca
+@Contacts.TopSection	CONTACTOS
+@ChatList.ReadAll	Leer todo
+@ChatList.Read	Leer
+@Calls.NoMissedCallsPlacehoder	No tienes llamadas perdidas
+@ChatList.HideAction	Ocultar
+@ChatList.UnhideAction	Fijar
+@Attachment.SelectFromGallery	Seleccionar desde Fotos
+@Attachment.SelectFromFiles	Seleccionar desde Archivos
+@Notifications.PermissionsTitle	Activa las notificaciones
+@Notifications.PermissionsText	No te pierdas mensajes importantes de amigos y compañeros de trabajo.
+@Notifications.PermissionsAllowInSettings	Activar en Ajustes
+@Notifications.PermissionsOpenSettings	Abrir ajustes
+@Notifications.PermissionsAllow	Activar notificaciones
+@Notifications.PermissionsSuppressWarningTitle	¿Mantener desactivadas las notificaciones?
+@Notifications.PermissionsSuppressWarningText	Es probable que pierdas mensajes importantes en Telegram debido a tus ajustes actuales.\n\nPara tener mejores resultados, activa alertas o tiras y prueba silenciando determinados chats o tipos de chat en los ajustes de Telegram.
+@Notifications.PermissionsKeepDisabled	Mantener desactivadas
+@Notifications.PermissionsEnable	Activar
+@Conversation.ClearAll	Vaciar chat
+@Conversation.ClearChannel	Vaciar canal
+@Conversation.ClearCache	Borrar caché
+@ShareMenu.Send	Enviar
+@AuthSessions.View.AcceptTitle	Aceptar en este dispositivo
+@AuthSessions.View.Application	App
+@AuthSessions.View.Location	Ubicación
+@AuthSessions.View.IP	Dirección IP
+@AuthSessions.View.AcceptSecretChats	Nuevos chats secretos
+@AuthSessions.View.AcceptIncomingCalls	Llamadas entrantes
+@Attachment.Camera	Cámara
+@ChatList.EditFolders	Editar carpetas
+@ChatList.Tabs.All	Todos
+@Common.Next	Siguiente
+@MediaPlayer.SavedMusic.AddToProfile	Añadir al perfil
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Quitar del perfil
+@StoryFeed.MyStory	Mi historia
+@InviteLink.CopyShort	Copiar
+@InviteLink.ShareShort	Compartir
+@ChatList.Tabs.AllChats	Todos
+@PeerInfo.Gifts.SendGift	Enviar regalo
+@PeerInfo.Gifts.Send	Enviar regalos a amigos
+@PeerInfo.Gifts.AddGiftsButton	Añadir regalos
+@Attachment.LocationAccessTitle	Acceso a tu ubicación
+@AccessDenied.Title	Por favor, permite el acceso
+@Common.NotNow	Ahora no

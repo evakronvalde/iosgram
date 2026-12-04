@@ -1,0 +1,2932 @@
+AIEditorStyleSharedToManyChats_few	Ссылка на стиль отправлена в **%1$d чата**.
+AIEditorStyleSharedToManyChats_many	Ссылка на стиль отправлена в **%1$d чатов**.
+AIEditorStyleSharedToManyChats_one	Ссылка на стиль отправлена в **%1$d чат**.
+AIEditorStyleSharedToManyChats_other	Ссылка на стиль отправлена в **%1$d чатов**.
+AIEditorUsedBy_few	Используют %d человека.
+AIEditorUsedBy_many	Используют %d человек.
+AIEditorUsedBy_one	Использует %d человек.
+AIEditorUsedBy_other	Используют %d человек.
+AccDescrMentionCount_few	%1$d упоминания
+AccDescrMentionCount_many	%1$d упоминаний
+AccDescrMentionCount_one	%1$d упоминание
+AccDescrMentionCount_other	%1$d упоминания
+AccDescrNumberOfPeopleReactions_few	%1$d человека отправили реакцию %2$s
+AccDescrNumberOfPeopleReactions_many	%1$d человек отправили реакцию %2$s
+AccDescrNumberOfPeopleReactions_one	%1$d человек отправил реакцию %2$s
+AccDescrNumberOfPeopleReactions_other	%1$d человека отправили реакцию %2$s
+AccDescrNumberOfReplies_few	Получено %1$d ответа
+AccDescrNumberOfReplies_many	Получено %1$d ответов
+AccDescrNumberOfReplies_one	Получен %1$d ответ
+AccDescrNumberOfReplies_other	Получено %1$d ответа
+AccDescrNumberOfViews_few	%1$d просмотра
+AccDescrNumberOfViews_many	%1$d просмотров
+AccDescrNumberOfViews_one	%1$d просмотр
+AccDescrNumberOfViews_other	%1$d просмотра
+AccDescrSendAudio_few	Отправить %1$d аудиофайла
+AccDescrSendAudio_many	Отправить %1$d аудиофайлов
+AccDescrSendAudio_one	Отправить %1$d аудиофайл
+AccDescrSendAudio_other	Отправить %1$d аудиофайла
+AccDescrSendFiles_few	Отправить %1$d файла
+AccDescrSendFiles_many	Отправить %1$d файлов
+AccDescrSendFiles_one	Отправить %1$d файл
+AccDescrSendFiles_other	Отправить %1$d файла
+AccDescrSendPhotos_few	Отправить %1$d фотографии
+AccDescrSendPhotos_many	Отправить %1$d фотографий
+AccDescrSendPhotos_one	Отправить %1$d фотографию
+AccDescrSendPhotos_other	Отправить %1$d фотографии
+AccDescrShareInChats_few	Отправить в %1$d чата
+AccDescrShareInChats_many	Отправить в %1$d чатов
+AccDescrShareInChats_one	Отправить в %1$d чат
+AccDescrShareInChats_other	Отправить в %1$d чата
+AccDescrUnreadCount_few	%1$d непрочитанных чата
+AccDescrUnreadCount_many	\n%1$d непрочитанных чатов
+AccDescrUnreadCount_one	%1$d непрочитанный чат
+AccDescrUnreadCount_other	%1$d непрочитанных чата
+ActionGiftChannel_few	**un1** отправил(а) подарок для **un2** за %d звезды
+ActionGiftChannel_many	**un1** отправил(а) подарок для **un2** за %d звёзд
+ActionGiftChannel_one	**un1** отправил(а) подарок для **un2** за %d звезду
+ActionGiftChannel_other	**un1** отправил(а) подарок для **un2** за %d звезды
+ActionGiftPremiumTitle2_few	Premium на %d месяца
+ActionGiftPremiumTitle2_many	Premium на %d месяцев
+ActionGiftPremiumTitle2_one	Premium на %d месяц
+ActionGiftPremiumTitle2_other	Premium на %d месяца
+ActionGiftPremiumTitle2Days_few	Premium на %d дня
+ActionGiftPremiumTitle2Days_many	Premium на %d дней
+ActionGiftPremiumTitle2Days_one	Premium на %d день
+ActionGiftPremiumTitle2Days_other	Premium на %d дня
+ActionGiftStarsTitle_few	%d звезды
+ActionGiftStarsTitle_many	%d звёзд
+ActionGiftStarsTitle_one	%d звезда
+ActionGiftStarsTitle_other	%d звезды
+ActionRequestedPeerChannelPlural_few	Вы отправили каналы боту un2
+ActionRequestedPeerChannelPlural_many	Вы отправили каналы боту un2
+ActionRequestedPeerChannelPlural_one	Вы отправили канал боту un2
+ActionRequestedPeerChannelPlural_other	Вы отправили каналы боту un2
+ActionRequestedPeerChatPlural_few	Вы отправили чаты боту un2
+ActionRequestedPeerChatPlural_many	Вы отправили чаты боту un2
+ActionRequestedPeerChatPlural_one	Вы отправили чат боту un2
+ActionRequestedPeerChatPlural_other	Вы отправили чаты боту un2
+ActionRequestedPeerUserPlural_few	Вы отправили аккаунты боту un2
+ActionRequestedPeerUserPlural_many	Вы отправили аккаунты боту un2
+ActionRequestedPeerUserPlural_one	Вы отправили аккаунт боту un2
+ActionRequestedPeerUserPlural_other	Вы отправили аккаунты боту un2
+ActionStarGiveawayPrize_few	Вы выиграли приз в розыгрыше, организованном **un1**.\n\nВаш приз — **%d звезды**.
+ActionStarGiveawayPrize_many	Вы выиграли приз в розыгрыше, организованном **un1**.\n\nВаш приз — **%d звёзд**.
+ActionStarGiveawayPrize_one	Вы выиграли приз в розыгрыше, организованном **un1**.\n\nВаш приз — **%d звезда**.
+ActionStarGiveawayPrize_other	Вы выиграли приз в розыгрыше, организованном **un1**.\n\nВаш приз — **%d звезды**.
+ActionUniqueGiftResaleInbound_few	**un1** купил(а) для Вас подарок за %d звезды!
+ActionUniqueGiftResaleInbound_many	**un1** купил(а) для Вас подарок за %d звёзд!
+ActionUniqueGiftResaleInbound_one	**un1** купил(а) для Вас подарок за %d звезду!
+ActionUniqueGiftResaleInbound_other	**un1** купил(а) для Вас подарок за %d звёзд!
+ActionUniqueGiftResaleOutbound_few	Вы купили подарок за %d звезды
+ActionUniqueGiftResaleOutbound_many	Вы купили подарок за %d звёзд
+ActionUniqueGiftResaleOutbound_one	Вы купили подарок за %d звезду
+ActionUniqueGiftResaleOutbound_other	Вы купили подарок за %d звёзд
+ActionUniqueGiftResaleService_few	**un1** отправил(а) **un2** подарок стоимостью %d звезды!
+ActionUniqueGiftResaleService_many	**un1** отправил(а) **un2** подарок стоимостью %d звёзд!
+ActionUniqueGiftResaleService_one	**un1** отправил(а) **un2** подарок стоимостью %d звезда!
+ActionUniqueGiftResaleService_other	**un1** отправил(а) **un2** подарок стоимостью %d звезды!
+ActionUniqueGiftResaleSoldOutbound_few	Вы продали этот подарок за %d звезды
+ActionUniqueGiftResaleSoldOutbound_many	Вы продали этот подарок за %d звёзд
+ActionUniqueGiftResaleSoldOutbound_one	Вы продали этот подарок за %d звезду
+ActionUniqueGiftResaleSoldOutbound_other	Вы продали этот подарок за %d звезды
+AddAccountInfo1_few	Вы можете подключить до %d дополнительных аккаунтов.
+AddAccountInfo1_many	Вы можете подключить до %d дополнительных аккаунтов.
+AddAccountInfo1_one	Вы можете подключить %d дополнительный аккаунт.
+AddAccountInfo1_other	Вы можете подключить до %d дополнительных аккаунтов.
+AddAccountInfo2_few	С **Telegram Premium** можно подключить до %d аккаунтов.
+AddAccountInfo2_many	С **Telegram Premium** можно подключить до %d аккаунтов.
+AddAccountInfo2_one	С **Telegram Premium** можно подключить %d аккаунт.
+AddAccountInfo2_other	С **Telegram Premium** можно подключить до %d аккаунтов.
+AddEmojiMultipleInstalledInfo_few	%1$d набора добавлены в Ваши эмодзи.
+AddEmojiMultipleInstalledInfo_many	%1$d наборов добавлены в Ваши эмодзи.
+AddEmojiMultipleInstalledInfo_one	%1$d набор добавлен в Ваши эмодзи.
+AddEmojiMultipleInstalledInfo_other	%1$d набора добавлено в Ваши эмодзи.
+AddManyEmojiCount_few	Добавить %1$d эмодзи
+AddManyEmojiCount_many	Добавить %1$d эмодзи
+AddManyEmojiCount_one	Добавить %1$d эмодзи
+AddManyEmojiCount_other	Добавить %1$d эмодзи
+AddManyEmojiPacksCount_few	Добавить %1$d набора эмодзи
+AddManyEmojiPacksCount_many	Добавить %1$d наборов эмодзи
+AddManyEmojiPacksCount_one	Добавить %1$d набор эмодзи
+AddManyEmojiPacksCount_other	Добавить %1$d набора эмодзи
+AddManyMasksCount_few	Добавить %1$d маски
+AddManyMasksCount_many	Добавить %1$d масок
+AddManyMasksCount_one	Добавить %1$d маску
+AddManyMasksCount_other	Добавить %1$d маски
+AddManyMembersAlertNamesText_few	Вы уверены? В **%2$s** будут добавлены %1$d участника.
+AddManyMembersAlertNamesText_many	Вы уверены? В **%2$s** будут добавлены %1$d участников.
+AddManyMembersAlertNamesText_one	Вы уверены? В **%2$s** будет добавлен %1$d участник.
+AddManyMembersAlertNamesText_other	Вы уверены? В **%2$s** будут добавлены %1$d участника.
+AddManyMembersAlertTitle_few	Добавить %1$d участников
+AddManyMembersAlertTitle_many	Добавить %1$d участников
+AddManyMembersAlertTitle_one	Добавить %1$d участника
+AddManyMembersAlertTitle_other	Добавить %1$d участника
+AddManyStickersCount_few	Добавить %1$d стикера
+AddManyStickersCount_many	Добавить %1$d стикеров
+AddManyStickersCount_one	Добавить %1$d стикер
+AddManyStickersCount_other	Добавить %1$d стикера
+AddedMembersToGroup_few	**%d участника** приняты в группу
+AddedMembersToGroup_many	**%d участников** приняты в группу
+AddedMembersToGroup_one	**%d участник** принят в группу
+AddedMembersToGroup_other	**%d участника** принято в группу
+AddedSubscribersToChannel_few	**%d подписчика** добавлены в канал
+AddedSubscribersToChannel_many	**%d подписчиков** добавлены в канал
+AddedSubscribersToChannel_one	**%d подписчик** добавлен в канал
+AddedSubscribersToChannel_other	**%d подписчика** добавлено в канал
+AllNMedia_few	%1$d медиа
+AllNMedia_many	Все %1$d медиа
+AllNMedia_one	%1$d медиа
+AllNMedia_other	Все %1$d медиа
+AllNPhotos_few	Все %1$d фото
+AllNPhotos_many	Все %1$d фото
+AllNPhotos_one	%1$d фото
+AllNPhotos_other	Все %1$d фото
+AmongWinners_few	поровну для %d победителей
+AmongWinners_many	поровну для %d победителей
+AmongWinners_one	для %d победителя
+AmongWinners_other	поровну для %d победителей
+AndMoreTyping_few	и ещё %1$d печатают
+AndMoreTyping_many	и ещё %1$d печатают
+AndMoreTyping_one	и ещё %1$d печатают
+AndMoreTyping_other	и ещё %1$d печатают
+AndMoreTypingGroup_few	%1$s и ещё %2$d печатают
+AndMoreTypingGroup_many	%1$s и ещё %2$d печатают
+AndMoreTypingGroup_one	%1$s и ещё %2$d печатает
+AndMoreTypingGroup_other	%1$s и ещё %2$d печатают
+AndOther_few	и ещё %1$d
+AndOther_many	и ещё %1$d
+AndOther_one	и ещё %1$d
+AndOther_other	и ещё %1$d
+Answer_few	%1$d ответа
+Answer_many	%1$d ответов
+Answer_one	%1$d ответ
+Answer_other	%1$d ответов
+ApproveNewMembersDisableForLinks_few	Хотите также отключить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на эту группу?
+ApproveNewMembersDisableForLinks_many	Хотите также отключить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на эту группу?
+ApproveNewMembersDisableForLinks_one	Хотите также отключить **заявки на вступление** для **%1$d действующей пригласительной ссылки** на эту группу?
+ApproveNewMembersDisableForLinks_other	Хотите также отключить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на эту группу?
+ApproveNewMembersDisableForLinksChannel_few	Хотите также отключить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на этот канал?
+ApproveNewMembersDisableForLinksChannel_many	Хотите также отключить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на этот канал?
+ApproveNewMembersDisableForLinksChannel_one	Хотите также отключить **заявки на вступление** для **%1$d действующей пригласительной ссылки** на этот канал?
+ApproveNewMembersDisableForLinksChannel_other	Хотите также отключить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на этот канал?
+ApproveNewMembersEnableForLinks_few	Хотите также включить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на эту группу?
+ApproveNewMembersEnableForLinks_many	Хотите также включить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на эту группу?
+ApproveNewMembersEnableForLinks_one	Хотите также включить **заявки на вступление** для **%1$d действующей пригласительной ссылки** на эту группу?
+ApproveNewMembersEnableForLinks_other	Хотите также включить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на эту группу?
+ApproveNewMembersEnableForLinksChannel_few	Хотите также включить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на этот канал?
+ApproveNewMembersEnableForLinksChannel_many	Хотите также включить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на этот канал?
+ApproveNewMembersEnableForLinksChannel_one	Хотите также включить **заявки на вступление** для **%1$d действующей пригласительной ссылки** на этот канал?
+ApproveNewMembersEnableForLinksChannel_other	Хотите также включить **заявки на вступление** для **%1$d действующих пригласительных ссылок** на этот канал?
+ArchiveStories_few	Переместить в архив
+ArchiveStories_many	Переместить в архив
+ArchiveStories_one	Переместить в архив
+ArchiveStories_other	Переместить в архив
+AudiosSavedHint_few	%1$d файла сохранено в музыку.
+AudiosSavedHint_many	%1$d файлов сохранено в музыку.
+AudiosSavedHint_one	%1$d файл сохранён в музыку.
+AudiosSavedHint_other	%1$d файла сохранено в музыку.
+AutoException_few	%1$d автоматических исключения
+AutoException_many	%1$d автоматических исключений
+AutoException_one	%1$d автоматическое исключение
+AutoException_other	%1$d автоматических исключений
+Bans_few	%1$d ограничения
+Bans_many	%1$d ограничений
+Bans_one	%1$d ограничение
+Bans_other	%1$d ограничений
+BirthdayTodayMultipleTitle_few	У %d контактов **день рождения**! 🎂
+BirthdayTodayMultipleTitle_many	У %d контактов **день рождения**! 🎂
+BirthdayTodayMultipleTitle_one	У %d контакта **день рождения**! 🎂
+BirthdayTodayMultipleTitle_other	У %d контактов **день рождения**! 🎂
+BlockedUsersCount_few	%1$d заблокированных пользователя
+BlockedUsersCount_many	%1$d заблокированных пользователей
+BlockedUsersCount_one	%1$d заблокированный пользователь
+BlockedUsersCount_other	%1$d заблокированных пользователей
+BoldMonths_few	**%1$d** месяца
+BoldMonths_many	**%1$d** месяцев
+BoldMonths_one	**%1$d** месяц
+BoldMonths_other	**%1$d** месяцев
+BoldYears_few	**%1$d** года
+BoldYears_many	**%1$d** лет
+BoldYears_one	**%1$d** год
+BoldYears_other	**%1$d** лет
+BoostFeatureBackground_few	%d обоев для канала
+BoostFeatureBackground_many	%d обоев для канала
+BoostFeatureBackground_one	%d обои для канала
+BoostFeatureBackground_other	%d обоев для канала
+BoostFeatureBackgroundGroup_few	%d обоев для группы
+BoostFeatureBackgroundGroup_many	%d обоев для группы
+BoostFeatureBackgroundGroup_one	%d обои для группы
+BoostFeatureBackgroundGroup_other	%d обоев для группы
+BoostFeatureCustomReaction_few	%d нестандартных реакции
+BoostFeatureCustomReaction_many	%d нестандартных реакций
+BoostFeatureCustomReaction_one	%d нестандартная реакция
+BoostFeatureCustomReaction_other	%d нестандартных реакций
+BoostFeatureNameColor_few	%d цвета для названия канала
+BoostFeatureNameColor_many	%d цветов для названия канала
+BoostFeatureNameColor_one	%d цвет для названия канала
+BoostFeatureNameColor_other	%d цветов для названия канала
+BoostFeatureNameColorGroup_few	%d цвета для названия группы
+BoostFeatureNameColorGroup_many	%d цветов для названия группы
+BoostFeatureNameColorGroup_one	%d цвет для названия группы
+BoostFeatureNameColorGroup_other	%d цветов для названия группы
+BoostFeatureProfileColor_few	%d цвета для обложки канала
+BoostFeatureProfileColor_many	%d цветов для обложки канала
+BoostFeatureProfileColor_one	%d цвет для обложки канала
+BoostFeatureProfileColor_other	%d цветов для обложки канала
+BoostFeatureProfileColorGroup_few	%d цвета для обложки группы
+BoostFeatureProfileColorGroup_many	%d цветов для обложки группы
+BoostFeatureProfileColorGroup_one	%d цвет для обложки группы
+BoostFeatureProfileColorGroup_other	%d цветов для обложки группы
+BoostFeatureReplyColor_few	%d стиля оформления ссылок и цитат
+BoostFeatureReplyColor_many	%d стилей оформления ссылок и цитат
+BoostFeatureReplyColor_one	%d стиль оформления ссылок и цитат
+BoostFeatureReplyColor_other	%d стилей оформления ссылок и цитат
+BoostFeatureStoriesPerDay_few	%d истории в день
+BoostFeatureStoriesPerDay_many	%d историй в день
+BoostFeatureStoriesPerDay_one	%d история в день
+BoostFeatureStoriesPerDay_other	%d историй в день
+BoostLevel_few	Уровень %d
+BoostLevel_many	Уровень %d
+BoostLevel_one	Уровень %d
+BoostLevel_other	Уровень %d
+BoostLevelPlus_few	Уровень %d+
+BoostLevelPlus_many	Уровень %d+
+BoostLevelPlus_one	Уровень %d+
+BoostLevelPlus_other	Уровень %d+
+BoostLevelRequired_few	Необходим уровень %1$d
+BoostLevelRequired_many	Необходим уровень %1$d
+BoostLevelRequired_one	Необходим уровень %1$d
+BoostLevelRequired_other	Необходим уровень %1$d
+BoostLevelUnlocks_few	На уровне %d доступны:
+BoostLevelUnlocks_many	На уровне %d доступны:
+BoostLevelUnlocks_one	На уровне %d доступны:
+BoostLevelUnlocks_other	На уровне %d доступны:
+BoostStars_few	%d звезды
+BoostStars_many	%d звёзд
+BoostStars_one	%d звезда
+BoostStars_other	%d звезды
+BoostStories_few	**%d** истории
+BoostStories_many	**%d** историй
+BoostStories_one	**%d** историю
+BoostStories_other	**%d** историй
+BoostingBoostStars_few	%d звезды
+BoostingBoostStars_many	%d звёзд
+BoostingBoostStars_one	%d звезда
+BoostingBoostStars_other	%d звезды
+BoostingBoostsChannelByUserServiceMsgCount_few	Канал получил %1$d голоса от: %2$s
+BoostingBoostsChannelByUserServiceMsgCount_many	Канал получил %1$d голосов от: %2$s
+BoostingBoostsChannelByUserServiceMsgCount_one	Канал получил %1$d голос от: %2$s
+BoostingBoostsChannelByUserServiceMsgCount_other	Канал получил %1$d голосов от: %2$s
+BoostingBoostsChannelByYouServiceMsgCount_few	Вы проголосовали за канал %1$d раза
+BoostingBoostsChannelByYouServiceMsgCount_many	Вы проголосовали за канал %1$d раз
+BoostingBoostsChannelByYouServiceMsgCount_one	Вы проголосовали за канал %1$d раз
+BoostingBoostsChannelByYouServiceMsgCount_other	Вы проголосовали за канал %1$d раз
+BoostingBoostsCount_few	%1$d голоса
+BoostingBoostsCount_many	%1$d голосов
+BoostingBoostsCount_one	%1$d голос
+BoostingBoostsCount_other	%1$d голосов
+BoostingBoostsCountTitle_few	%d голоса
+BoostingBoostsCountTitle_many	%d голосов
+BoostingBoostsCountTitle_one	%d голос
+BoostingBoostsCountTitle_other	%d голосов
+BoostingBoostsGroupByUserServiceMsgCount_few	Группа получила %1$d голоса от: %2$s
+BoostingBoostsGroupByUserServiceMsgCount_many	Группа получила %1$d голосов от: %2$s
+BoostingBoostsGroupByUserServiceMsgCount_one	Группа получила %1$d голос от: %2$s
+BoostingBoostsGroupByUserServiceMsgCount_other	Группа получила %1$d голосов от: %2$s
+BoostingBoostsGroupByYouServiceMsgCount_few	Вы проголосовали за группу %1$d раза
+BoostingBoostsGroupByYouServiceMsgCount_many	Вы проголосовали за группу %1$d раз
+BoostingBoostsGroupByYouServiceMsgCount_one	Вы проголосовали за группу %1$d раз
+BoostingBoostsGroupByYouServiceMsgCount_other	Вы проголосовали за группу %1$d раз
+BoostingChannelWillReceiveBoost_few	этот канал получит %d голоса
+BoostingChannelWillReceiveBoost_many	этот канал получит %d голосов
+BoostingChannelWillReceiveBoost_one	этот канал получит %d голос
+BoostingChannelWillReceiveBoost_other	этот канал получит %d голосов
+BoostingChooseRandom_few	Выберите дату, когда %d случайных подписчика Вашего канала будут объявлены победителями и получат Telegram Premium.
+BoostingChooseRandom_many	Выберите дату, когда %d случайных подписчиков Вашего канала будут объявлены победителями и получат Telegram Premium.
+BoostingChooseRandom_one	Выберите дату, когда %d случайный подписчик Вашего канала будет объявлен победителем и получит Telegram Premium.
+BoostingChooseRandom_other	Выберите дату, когда %d случайных подписчиков Вашего канала будут объявлены победителями и получат Telegram Premium.
+BoostingChooseRandomGroup_few	Выберите дату, когда %d случайных участника Вашей группы будут объявлены победителями и получат Telegram Premium.
+BoostingChooseRandomGroup_many	Выберите дату, когда %d случайных участников Вашей группы будут объявлены победителями и получат Telegram Premium.
+BoostingChooseRandomGroup_one	Выберите дату, когда %d случайный участник Вашей группы будет объявлен победителем и получит Telegram Premium.
+BoostingChooseRandomGroup_other	Выберите дату, когда %d случайных участников Вашей группы будут объявлены победителями и получат Telegram Premium.
+BoostingFromCountriesCount_few	из %1$d стран
+BoostingFromCountriesCount_many	из %1$d стран
+BoostingFromCountriesCount_one	из %1$d страны
+BoostingFromCountriesCount_other	из %1$d стран
+BoostingFromOtherChannel_few	%d других чатов
+BoostingFromOtherChannel_many	%d других чатов
+BoostingFromOtherChannel_one	%d другого чата
+BoostingFromOtherChannel_other	%d других чатов
+BoostingGetMoreBoostByGiftingCount_few	Вы получите ещё **%1$d** голоса и сможете проголосовать за **%2$s**, если подарите **Telegram Premium** другу.
+BoostingGetMoreBoostByGiftingCount_many	Вы получите ещё **%1$d** голосов и сможете проголосовать за **%2$s**, если подарите **Telegram Premium** другу.
+BoostingGetMoreBoostByGiftingCount_one	Вы получите ещё **%1$d** голос и сможете проголосовать за **%2$s**, если подарите **Telegram Premium** другу.
+BoostingGetMoreBoostByGiftingCount_other	Вы получите ещё **%1$d** голосов и сможете проголосовать за **%2$s**, если подарите **Telegram Premium** другу.
+BoostingGiftsCount_few	%1$d подарка
+BoostingGiftsCount_many	%1$d подарков
+BoostingGiftsCount_one	%1$d подарок
+BoostingGiftsCount_other	%1$d подарков
+BoostingGiveawayAdditionPrizeCountHint_few	Все призы: **%1$d** подписки Telegram Premium на %2$s.
+BoostingGiveawayAdditionPrizeCountHint_many	Все призы: **%1$d** подписок Telegram Premium на %2$s.
+BoostingGiveawayAdditionPrizeCountHint_one	Все призы: **%1$d** подписка Telegram Premium на %2$s.
+BoostingGiveawayAdditionPrizeCountHint_other	Все призы: **%1$d** подписок Telegram Premium на %2$s.
+BoostingGiveawayAdditionPrizeCountNameHint_few	Все призы: **%1$d** х %2$s и подписка Telegram Premium на %3$s.
+BoostingGiveawayAdditionPrizeCountNameHint_many	Все призы: **%1$d** х %2$s и подписка Telegram Premium на %3$s.
+BoostingGiveawayAdditionPrizeCountNameHint_one	Все призы: **%1$d** х %2$s и подписка Telegram Premium на %3$s.
+BoostingGiveawayAdditionPrizeCountNameHint_other	Все призы: **%1$d** х %2$s и подписка Telegram Premium на %3$s.
+BoostingGiveawayHowItWorksIncludeText_few	**%2$s** также вручит дополнительные призы: **%1$d** x **%3$s**. За предоставление этих призов отвечают администраторы канала.
+BoostingGiveawayHowItWorksIncludeText_many	**%2$s** также вручит дополнительные призы: **%1$d** x **%3$s**. За предоставление этих призов отвечают администраторы канала.
+BoostingGiveawayHowItWorksIncludeText_one	**%2$s** также вручит дополнительный приз: **%1$d** x **%3$s**. За предоставление этого приза отвечают администраторы канала.
+BoostingGiveawayHowItWorksIncludeText_other	**%2$s** также вручит дополнительные призы: **%1$d** x **%3$s**. За предоставление этих призов отвечают администраторы канала.
+BoostingGiveawayHowItWorksSubText_few	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s**.
+BoostingGiveawayHowItWorksSubText_many	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s**.
+BoostingGiveawayHowItWorksSubText_one	**%2$s** Telegram автоматически выберет **%3$s** случайного пользователя, подписавшегося на **%4$s**.
+BoostingGiveawayHowItWorksSubText_other	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s**.
+BoostingGiveawayHowItWorksSubTextDate_few	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDate_many	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDate_one	**%2$s** Telegram автоматически выберет **%3$s** случайного пользователя, подписавшегося на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDate_other	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDateEnd_few	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDateEnd_many	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDateEnd_one	**%2$s** Telegram автоматически выбрал **%3$s** случайного пользователя, подписавшегося на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDateEnd_other	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** после **%5$s** **%6$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveral_few	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveral_many	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveral_one	**%2$s** Telegram автоматически выберет **%3$s** случайного пользователя, подписавшегося на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveral_other	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveral1_few	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextDateSeveral1_many	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextDateSeveral1_one	**%2$s** Telegram автоматически выберет **%3$s** случайного пользователя, подписавшегося на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextDateSeveral1_other	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextDateSeveral2_few	и ещё **%1$d** канала после **%2$s** **%3$s**
+BoostingGiveawayHowItWorksSubTextDateSeveral2_many	и ещё **%1$d** каналов после **%2$s** **%3$s**
+BoostingGiveawayHowItWorksSubTextDateSeveral2_one	и ещё **%1$d** канал после **%2$s** **%3$s**
+BoostingGiveawayHowItWorksSubTextDateSeveral2_other	и ещё **%1$d** каналов после **%2$s** **%3$s**
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd_few	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd_many	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd_one	**%2$s** Telegram автоматически выбрал **%3$s** случайного пользователя, подписавшегося на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd_other	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**) после **%6$s** **%7$s**.
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd1_few	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd1_many	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd1_one	**%2$s** Telegram автоматически выбрал **%3$s** случайного пользователя, подписавшегося на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextDateSeveralEnd1_other	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextEnd_few	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s**.
+BoostingGiveawayHowItWorksSubTextEnd_many	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s**.
+BoostingGiveawayHowItWorksSubTextEnd_one	**%2$s** Telegram автоматически выбрал **%3$s** случайного пользователя, подписавшегося на **%4$s**.
+BoostingGiveawayHowItWorksSubTextEnd_other	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s**.
+BoostingGiveawayHowItWorksSubTextSeveral_few	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveral_many	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveral_one	**%2$s** Telegram автоматически выберет **%3$s** случайного пользователя, подписавшегося на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveral_other	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveral1_few	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextSeveral1_many	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextSeveral1_one	**%2$s** Telegram автоматически выберет **%3$s** случайного пользователя, подписавшегося на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextSeveral1_other	**%2$s** Telegram автоматически выберет **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextSeveral2_few	и ещё **%1$d** канала
+BoostingGiveawayHowItWorksSubTextSeveral2_many	и ещё **%1$d** каналов
+BoostingGiveawayHowItWorksSubTextSeveral2_one	и ещё **%1$d** канал
+BoostingGiveawayHowItWorksSubTextSeveral2_other	и ещё **%1$d** каналов
+BoostingGiveawayHowItWorksSubTextSeveralEnd_few	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveralEnd_many	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveralEnd_one	**%2$s** Telegram автоматически выбрал **%3$s** случайного пользователя, подписавшегося на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveralEnd_other	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** и ещё несколько каналов (**%5$s**).
+BoostingGiveawayHowItWorksSubTextSeveralEnd1_few	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextSeveralEnd1_many	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextSeveralEnd1_one	**%2$s** Telegram автоматически выбрал **%3$s** случайного пользователя, подписавшегося на **%4$s** %5$s.
+BoostingGiveawayHowItWorksSubTextSeveralEnd1_other	**%2$s** Telegram автоматически выбрал **%3$s** случайных пользователей, подписавшихся на **%4$s** %5$s.
+BoostingGiveawayHowItWorksText_few	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписки Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksText_many	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksText_one	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписку Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksText_other	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksTextEnd_few	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписки Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksTextEnd_many	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksTextEnd_one	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписку Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksTextEnd_other	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для своих подписчиков.
+BoostingGiveawayHowItWorksTextEndGroup_few	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписки Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayHowItWorksTextEndGroup_many	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayHowItWorksTextEndGroup_one	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписку Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayHowItWorksTextEndGroup_other	Розыгрыш был организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayHowItWorksTextGroup_few	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписки Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayHowItWorksTextGroup_many	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayHowItWorksTextGroup_one	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписку Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayHowItWorksTextGroup_other	Розыгрыш организован администраторами **%2$s**, оплатившими **%3$s подписок Telegram Premium** на %4$s для участников группы.
+BoostingGiveawayMsgAllSubsGroupPlural_few	Все участники групп:
+BoostingGiveawayMsgAllSubsGroupPlural_many	Все участники групп:
+BoostingGiveawayMsgAllSubsGroupPlural_one	Все участники группы:
+BoostingGiveawayMsgAllSubsGroupPlural_other	Все участники групп:
+BoostingGiveawayMsgAllSubsPlural_few	Все подписчики каналов:
+BoostingGiveawayMsgAllSubsPlural_many	Все подписчики каналов:
+BoostingGiveawayMsgAllSubsPlural_one	Все подписчики канала:
+BoostingGiveawayMsgAllSubsPlural_other	Все подписчики каналов:
+BoostingGiveawayMsgInfoPlural1_few	**%1$d** подписки Telegram Premium
+BoostingGiveawayMsgInfoPlural1_many	**%1$d** подписок Telegram Premium
+BoostingGiveawayMsgInfoPlural1_one	**%1$d** подписка Telegram Premium
+BoostingGiveawayMsgInfoPlural1_other	**%1$d** подписок Telegram Premium
+BoostingGiveawayMsgInfoPlural2_few	на %2$s.
+BoostingGiveawayMsgInfoPlural2_many	на %2$s.
+BoostingGiveawayMsgInfoPlural2_one	на %2$s.
+BoostingGiveawayMsgInfoPlural2_other	на %2$s.
+BoostingGiveawayMsgNewSubsGroupPlural_few	Новые участники групп:
+BoostingGiveawayMsgNewSubsGroupPlural_many	Новые участники групп:
+BoostingGiveawayMsgNewSubsGroupPlural_one	Новые участники группы:
+BoostingGiveawayMsgNewSubsGroupPlural_other	Новые участники групп:
+BoostingGiveawayMsgNewSubsPlural_few	Все пользователи, после этого объявления подписавшиеся на каналы:
+BoostingGiveawayMsgNewSubsPlural_many	Все пользователи, после этого объявления подписавшиеся на каналы:
+BoostingGiveawayMsgNewSubsPlural_one	Все пользователи, после этого объявления подписавшиеся на канал:
+BoostingGiveawayMsgNewSubsPlural_other	Все пользователи, после этого объявления подписавшиеся на каналы:
+BoostingGiveawayMsgPrizes_few	**%1$d** x %2$s
+BoostingGiveawayMsgPrizes_many	**%1$d** x %2$s
+BoostingGiveawayMsgPrizes_one	**%1$d** x %2$s
+BoostingGiveawayMsgPrizes_other	**%1$d** x %2$s
+BoostingGiveawayParticipantMultiPlural_few	Вы участвуете в этом розыгрыше, поскольку подписаны на **%2$s** (и ещё **%1$d** канала).
+BoostingGiveawayParticipantMultiPlural_many	Вы участвуете в этом розыгрыше, поскольку подписаны на **%2$s** (и ещё **%1$d** каналов).
+BoostingGiveawayParticipantMultiPlural_one	Вы участвуете в этом розыгрыше, поскольку подписаны на **%2$s** (и ещё **%1$d** канал).
+BoostingGiveawayParticipantMultiPlural_other	Вы участвуете в этом розыгрыше, поскольку подписаны на **%2$s** (и ещё **%1$d** каналов).
+BoostingGiveawayResultsMsgAllAndMoreWinners_few	**И ещё %1$d человека!**
+BoostingGiveawayResultsMsgAllAndMoreWinners_many	**И ещё %1$d человек!**
+BoostingGiveawayResultsMsgAllAndMoreWinners_one	**И ещё %1$d человек!**
+BoostingGiveawayResultsMsgAllAndMoreWinners_other	**И ещё %1$d человек!**
+BoostingGiveawayResultsMsgWinners_few	**Победители**
+BoostingGiveawayResultsMsgWinners_many	**Победители**
+BoostingGiveawayResultsMsgWinners_one	**Победитель**
+BoostingGiveawayResultsMsgWinners_other	**Победители**
+BoostingGiveawayResultsMsgWinnersTitle_few	Telegram определил %1$d победителей **розыгрыша**.
+BoostingGiveawayResultsMsgWinnersTitle_many	Telegram определил %1$d победителей **розыгрыша**.
+BoostingGiveawayResultsMsgWinnersTitle_one	Telegram определил %1$d победителя **розыгрыша**.
+BoostingGiveawayResultsMsgWinnersTitle_other	Telegram определил %1$d победителей **розыгрыша**.
+BoostingGiveawayServiceUndistributed_few	Администраторы канала получили %d нераспределённых подарочных кода личными сообщениями.
+BoostingGiveawayServiceUndistributed_many	Администраторы канала получили %d нераспределённых подарочных кодов личными сообщениями.
+BoostingGiveawayServiceUndistributed_one	Администраторы канала получили %d нераспределённый подарочный код личными сообщениями.
+BoostingGiveawayServiceUndistributed_other	Администраторы канала получили %d нераспределённых подарочных кодов личными сообщениями.
+BoostingGiveawayServiceUndistributedGroup_few	Администраторы группы получили %d нераспределённых подарочных кода личными сообщениями.
+BoostingGiveawayServiceUndistributedGroup_many	Администраторы группы получили %d нераспределённых подарочных кодов личными сообщениями.
+BoostingGiveawayServiceUndistributedGroup_one	Администраторы группы получили %d нераспределённый подарочный код личными сообщениями.
+BoostingGiveawayServiceUndistributedGroup_other	Администраторы группы получили %d нераспределённых подарочных кодов личными сообщениями.
+BoostingGiveawayServiceWinnersSelected_few	Telegram определил %d победителей розыгрыша и отправил подарочные коды личными сообщениями.
+BoostingGiveawayServiceWinnersSelected_many	Telegram определил %d победителей розыгрыша и отправил подарочные коды личными сообщениями.
+BoostingGiveawayServiceWinnersSelected_one	Telegram определил %d победителя розыгрыша и отправил подарочный код личным сообщением.
+BoostingGiveawayServiceWinnersSelected_other	Telegram определил %d победителей розыгрыша и отправил подарочные коды личными сообщениями.
+BoostingGiveawayTakePartMultiPlural_few	Чтобы принять участие в розыгрыше, подпишитесь на канал **%2$s** (и ещё **%1$d** канала) до **%3$s**.
+BoostingGiveawayTakePartMultiPlural_many	Чтобы принять участие в розыгрыше, подпишитесь на канал **%2$s** (и ещё **%1$d** каналов) до **%3$s**.
+BoostingGiveawayTakePartMultiPlural_one	Чтобы принять участие в розыгрыше, подпишитесь на канал **%2$s** (и ещё **%1$d** канал) до **%3$s**.
+BoostingGiveawayTakePartMultiPlural_other	Чтобы принять участие в розыгрыше, подпишитесь на канал **%2$s** (и ещё **%1$d** каналов) до **%3$s**.
+BoostingGiveawayUsedLinksPlural_few	**%1$d** победителя уже активировали подарочную ссылку.
+BoostingGiveawayUsedLinksPlural_many	**%1$d** победителей уже активировали подарочную ссылку.
+BoostingGiveawayUsedLinksPlural_one	**%1$d** победитель уже активировал подарочную ссылку.
+BoostingGiveawayUsedLinksPlural_other	**%1$d** победителей уже активировали подарочную ссылку.
+BoostingGroupBoostCount_few	У группы **%d** голоса.
+BoostingGroupBoostCount_many	У группы **%d** голосов.
+BoostingGroupBoostCount_one	У группы **%d** голос.
+BoostingGroupBoostCount_other	У группы **%d** голосов.
+BoostingGroupBoostWhatAreBoostsDescription_few	Любой **Premium**-пользователь может помочь Вашей группе получить дополнительные возможности, проголосовав за неё до **%d** раз по ссылке:
+BoostingGroupBoostWhatAreBoostsDescription_many	Любой **Premium**-пользователь может помочь Вашей группе получить дополнительные возможности, проголосовав за неё до **%d** раз по ссылке:
+BoostingGroupBoostWhatAreBoostsDescription_one	Любой **Premium**-пользователь может помочь Вашей группе получить дополнительные возможности, проголосовав за неё **%d** раз по ссылке:
+BoostingGroupBoostWhatAreBoostsDescription_other	Любой **Premium**-пользователь может помочь Вашей группе получить дополнительные возможности, проголосовав за неё до **%d** раз по ссылке:
+BoostingGroupWillReceiveBoost_few	эта группа получит %d голоса
+BoostingGroupWillReceiveBoost_many	эта группа получит %d голосов
+BoostingGroupWillReceiveBoost_one	эта группа получит %d голос
+BoostingGroupWillReceiveBoost_other	эта группа получит %d голосов
+BoostingPreparedGiveawaySubscriptionsPlural_few	%1$d подписки на %2$s
+BoostingPreparedGiveawaySubscriptionsPlural_many	%1$d подписок на %2$s
+BoostingPreparedGiveawaySubscriptionsPlural_one	%1$d подписка на %2$s
+BoostingPreparedGiveawaySubscriptionsPlural_other	%1$d подписок на %2$s
+BoostingReassignBoostTextPlural_few	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голоса, подарив **Telegram Premium** другу.
+BoostingReassignBoostTextPlural_many	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голосов, подарив **Telegram Premium** другу.
+BoostingReassignBoostTextPlural_one	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голос, подарив **Telegram Premium** другу.
+BoostingReassignBoostTextPlural_other	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голосов, подарив **Telegram Premium** другу.
+BoostingReassignBoostTextPluralWithLink_few	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голоса, %3$s другу.
+BoostingReassignBoostTextPluralWithLink_many	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голосов, %3$s другу.
+BoostingReassignBoostTextPluralWithLink_one	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голос, %3$s другу.
+BoostingReassignBoostTextPluralWithLink_other	Вы можете передать **%2$s** свой голос, отданный другому каналу, или получить ещё **%1$d** голосов, %3$s другу.
+BoostingReassignedFromPlural_few	%1$d голоса передано от %2$s
+BoostingReassignedFromPlural_many	%1$d голосов передано от %2$s
+BoostingReassignedFromPlural_one	%1$d голос передан от %2$s
+BoostingReassignedFromPlural_other	%1$d голосов передано от %2$s
+BoostingReceivedStars_few	Вы выиграли приз от %2$s — %1$d звезды!
+BoostingReceivedStars_many	Вы выиграли приз от %2$s — %1$d звёзд!
+BoostingReceivedStars_one	Вы выиграли приз от %2$s — %1$d звезду!
+BoostingReceivedStars_other	Вы выиграли приз от %2$s — %1$d звезды!
+BoostingReduceQuantityTextPlural_few	В приложении не получится приобрести **%1$d** подписки на %2$s. Уменьшить количество призов до **%3$d**?
+BoostingReduceQuantityTextPlural_many	В приложении не получится приобрести **%1$d** подписок на %2$s. Уменьшить количество призов до **%3$d**?
+BoostingReduceQuantityTextPlural_one	В приложении не получится приобрести **%1$d** подписку на %2$s. Уменьшить количество призов до **%3$d**?
+BoostingReduceQuantityTextPlural_other	В приложении не получится приобрести **%1$d** подписок на %2$s. Уменьшить количество призов до **%3$d**?
+BoostingReduceUsersTextPlural_few	Выбрано слишком много подписок (**%1$d**). В приложении можно приобрести не более **%2$s**.
+BoostingReduceUsersTextPlural_many	Выбрано слишком много подписок (**%1$d**). В приложении можно приобрести не более **%2$s**.
+BoostingReduceUsersTextPlural_one	Выбрано слишком много подписок (**%1$d**). В приложении можно приобрести не более **%2$s**.
+BoostingReduceUsersTextPlural_other	Выбрано слишком много подписок (**%1$d**). В приложении можно приобрести не более **%2$s**.
+BoostingRemoveRestrictionsSubtitle_few	Проголосуйте за группу **%1$d** раза, чтобы писать в ней без ограничений. Голоса открывают для **%2$s** больше возможностей.
+BoostingRemoveRestrictionsSubtitle_many	Проголосуйте за группу **%1$d** раз, чтобы писать в ней без ограничений. Голоса открывают для **%2$s** больше возможностей.
+BoostingRemoveRestrictionsSubtitle_one	Проголосуйте за группу **%1$d** раз, чтобы писать в ней без ограничений. Голоса открывают для **%2$s** больше возможностей.
+BoostingRemoveRestrictionsSubtitle_other	Проголосуйте за группу **%1$d** раз, чтобы писать в ней без ограничений. Голоса открывают для **%2$s** больше возможностей.
+BoostingSelectUpToCountriesPlural_few	Выберите до %1$d стран
+BoostingSelectUpToCountriesPlural_many	Выберите до %1$d стран
+BoostingSelectUpToCountriesPlural_one	Выберите до %1$d страны
+BoostingSelectUpToCountriesPlural_other	Выберите до %1$d стран
+BoostingSelectUpToGroupChannelPlural_few	Выберите до %1$d групп или каналов
+BoostingSelectUpToGroupChannelPlural_many	Выберите до %1$d групп или каналов
+BoostingSelectUpToGroupChannelPlural_one	Выберите до %1$d группы или канала
+BoostingSelectUpToGroupChannelPlural_other	Выберите до %1$d групп или каналов
+BoostingSelectUpToPlural_few	Выберите до %1$d каналов
+BoostingSelectUpToPlural_many	Выберите до %1$d каналов
+BoostingSelectUpToPlural_one	Выберите до %1$d канала
+BoostingSelectUpToPlural_other	Выберите до %1$d каналов
+BoostingSelectUpToWarningChannelsGroupsPlural_few	Можно выбрать не более %1$d групп или каналов.
+BoostingSelectUpToWarningChannelsGroupsPlural_many	Можно выбрать не более %1$d групп или каналов.
+BoostingSelectUpToWarningChannelsGroupsPlural_one	Можно выбрать не более %1$d группы или канала.
+BoostingSelectUpToWarningChannelsGroupsPlural_other	Можно выбрать не более %1$d групп или каналов.
+BoostingSelectUpToWarningChannelsPlural_few	Можно выбрать не более %1$d каналов.
+BoostingSelectUpToWarningChannelsPlural_many	Можно выбрать не более %1$d каналов.
+BoostingSelectUpToWarningChannelsPlural_one	Можно выбрать не более %1$d канала.
+BoostingSelectUpToWarningChannelsPlural_other	Можно выбрать не более %1$d каналов.
+BoostingSelectUpToWarningCountriesPlural_few	Можно выбрать не более %1$d стран.
+BoostingSelectUpToWarningCountriesPlural_many	Можно выбрать не более %1$d стран.
+BoostingSelectUpToWarningCountriesPlural_one	Можно выбрать не более %1$d страны.
+BoostingSelectUpToWarningCountriesPlural_other	Можно выбрать не более %1$d стран.
+BoostingShowMoreBoosts_few	Показать ещё %1$d голоса
+BoostingShowMoreBoosts_many	Показать ещё %1$d голосов
+BoostingShowMoreBoosts_one	Показать ещё %1$d голос
+BoostingShowMoreBoosts_other	Показать ещё %1$d голосов
+BoostingShowMoreGifts_few	Показать ещё %1$d подарочных голоса
+BoostingShowMoreGifts_many	Показать ещё %1$d подарочных голосов
+BoostingShowMoreGifts_one	Показать ещё %1$d подарочный голос
+BoostingShowMoreGifts_other	Показать ещё %1$d подарочных голосов
+BoostingStarOptionPerUser_few	%d каждому победителю
+BoostingStarOptionPerUser_many	%d каждому победителю
+BoostingStarOptionPerUser_one	%d каждому победителю
+BoostingStarOptionPerUser_other	%d каждому победителю
+BoostingStarsChooseRandom_few	Выберите дату, когда %1$d случайных подписчика Вашего канала будут объявлены победителями и получат в общей сложности %2$s.
+BoostingStarsChooseRandom_many	Выберите дату, когда %1$d случайных подписчиков Вашего канала будут объявлены победителями и получат в общей сложности %2$s.
+BoostingStarsChooseRandom_one	Выберите дату, когда %1$d случайный подписчик Вашего канала будет объявлен победителем и получит %2$s.
+BoostingStarsChooseRandom_other	Выберите дату, когда %1$d случайных подписчиков Вашего канала будут объявлены победителями и получат в общей сложности %2$s.
+BoostingStarsChooseRandomGroup_few	Выберите дату, когда %1$d случайных участника Вашей группы будут объявлены победителями и получат в общей сложности %2$s.
+BoostingStarsChooseRandomGroup_many	Выберите дату, когда %1$d случайных участников Вашей группы будут объявлены победителями и получат в общей сложности %2$s.
+BoostingStarsChooseRandomGroup_one	Выберите дату, когда %1$d случайный участник Вашей группы будет объявлен победителем и получит %2$s.
+BoostingStarsChooseRandomGroup_other	Выберите дату, когда %1$d случайных участников Вашей группы будут объявлены победителями и получат в общей сложности %2$s.
+BoostingStarsChooseRandomStars_few	%1$d звезды
+BoostingStarsChooseRandomStars_many	%1$d звёзд
+BoostingStarsChooseRandomStars_one	%1$d звезду
+BoostingStarsChooseRandomStars_other	%1$d звезды
+BoostingStarsCountPlural_few	%1$d звезды
+BoostingStarsCountPlural_many	%1$d звёзд
+BoostingStarsCountPlural_one	%1$d звезда
+BoostingStarsCountPlural_other	%1$d звезды
+BoostingStarsGiveawayAdditionPrizeCountHint_few	Все призы: **%1$d звезды**.
+BoostingStarsGiveawayAdditionPrizeCountHint_many	Все призы: **%1$d звёзд**.
+BoostingStarsGiveawayAdditionPrizeCountHint_one	Все призы: **%1$d звезда**.
+BoostingStarsGiveawayAdditionPrizeCountHint_other	Все призы: **%1$d звезды**.
+BoostingStarsGiveawayAdditionPrizeCountNameHint_few	Все призы: **%2$d** %3$s и **%1$d звезды**.
+BoostingStarsGiveawayAdditionPrizeCountNameHint_many	Все призы: **%2$d** %3$s и **%1$d звёзд**.
+BoostingStarsGiveawayAdditionPrizeCountNameHint_one	Все призы: **%2$d** %3$s и **%1$d звезда**.
+BoostingStarsGiveawayAdditionPrizeCountNameHint_other	Все призы: **%2$d** %3$s и **%1$d звезды**.
+BoostingStarsGiveawayHowItWorksText_few	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звезды** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksText_many	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звёзд** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksText_one	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звезду** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksText_other	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звезды** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksTextEnd_few	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звезды** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksTextEnd_many	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звёзд** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksTextEnd_one	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звезду** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksTextEnd_other	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звезды** для своих подписчиков.
+BoostingStarsGiveawayHowItWorksTextEndGroup_few	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звезды** для участников группы.
+BoostingStarsGiveawayHowItWorksTextEndGroup_many	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звёзд** для участников группы.
+BoostingStarsGiveawayHowItWorksTextEndGroup_one	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звезду** для участников группы.
+BoostingStarsGiveawayHowItWorksTextEndGroup_other	Розыгрыш был организован администраторами **%2$s**, оплатившими **%1$d звезды** для участников группы.
+BoostingStarsGiveawayHowItWorksTextGroup_few	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звезды** для участников группы.
+BoostingStarsGiveawayHowItWorksTextGroup_many	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звёзд** для участников группы.
+BoostingStarsGiveawayHowItWorksTextGroup_one	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звезду** для участников группы.
+BoostingStarsGiveawayHowItWorksTextGroup_other	Розыгрыш организован администраторами **%2$s**, оплатившими **%1$d звезды** для участников группы.
+BoostingStarsGiveawayJustStarted_few	%2$s только что объявил о розыгрыше %1$d звёзд среди своих подписчиков.
+BoostingStarsGiveawayJustStarted_many	%2$s только что объявил о розыгрыше %1$d звёзд среди своих подписчиков.
+BoostingStarsGiveawayJustStarted_one	%2$s только что объявил о розыгрыше %1$d звезды среди своих подписчиков.
+BoostingStarsGiveawayJustStarted_other	%2$s только что объявил о розыгрыше %1$d звезды среди своих подписчиков.
+BoostingStarsGiveawayJustStartedGroup_few	%2$s только что объявила о розыгрыше %1$d звёзд среди своих участников.
+BoostingStarsGiveawayJustStartedGroup_many	%2$s только что объявила о розыгрыше %1$d звёзд среди своих участников.
+BoostingStarsGiveawayJustStartedGroup_one	%2$s только что объявила о розыгрыше %1$d звезды среди своих участников.
+BoostingStarsGiveawayJustStartedGroup_other	%2$s только что объявила о розыгрыше %1$d звезды среди своих участников.
+BoostingStarsGiveawayMsgInfoPlural1_few	**%1$d звезды** будут распределены между
+BoostingStarsGiveawayMsgInfoPlural1_many	**%1$d звёзд** будут распределены между
+BoostingStarsGiveawayMsgInfoPlural1_one	**%1$d звезда** будет отправлена
+BoostingStarsGiveawayMsgInfoPlural1_other	**%1$d звезды** будет распределено между
+BoostingStarsGiveawayMsgInfoPlural2_few	**%1$d** победителями.
+BoostingStarsGiveawayMsgInfoPlural2_many	**%1$d** победителями.
+BoostingStarsGiveawayMsgInfoPlural2_one	**%1$d** победителю.
+BoostingStarsGiveawayMsgInfoPlural2_other	**%1$d** победителями.
+BoostingStarsGiveawayResultsMsgAllWinnersReceivedLinks_few	Все победители получили в общей сложности %d звезды.
+BoostingStarsGiveawayResultsMsgAllWinnersReceivedLinks_many	Все победители получили в общей сложности %d звёзд.
+BoostingStarsGiveawayResultsMsgAllWinnersReceivedLinks_one	Все победители получили в общей сложности %d звезду.
+BoostingStarsGiveawayResultsMsgAllWinnersReceivedLinks_other	Все победители получили в общей сложности %d звезды.
+BoostingStarsGiveawayServiceUndistributed_few	Администраторы группы получили %d нераспределённых приза.
+BoostingStarsGiveawayServiceUndistributed_many	Администраторы группы получили %d нераспределённых призов.
+BoostingStarsGiveawayServiceUndistributed_one	Администраторы группы получили %d нераспределённый приз.
+BoostingStarsGiveawayServiceUndistributed_other	Администраторы группы получили %d нераспределённых призов.
+BoostingStarsGiveawayServiceUndistributedGroup_few	Администраторы группы получили %d нераспределённых звезды.
+BoostingStarsGiveawayServiceUndistributedGroup_many	Администраторы группы получили %d нераспределённых звёзд.
+BoostingStarsGiveawayServiceUndistributedGroup_one	Администраторы группы получили %d нераспределённую звезду.
+BoostingStarsGiveawayServiceUndistributedGroup_other	Администраторы группы получили %d нераспределённой звезды.
+BoostingStarsGiveawayServiceWinnersSelected_few	Telegram определил %1$d победителей розыгрыша.
+BoostingStarsGiveawayServiceWinnersSelected_many	Telegram определил %1$d победителей розыгрыша.
+BoostingStarsGiveawayServiceWinnersSelected_one	Telegram определил %1$d победителя розыгрыша.
+BoostingStarsGiveawayServiceWinnersSelected_other	Telegram определил %1$d победителей розыгрыша.
+BoostingStarsPreparedGiveawaySubscriptionsPlural_few	%1$d звезды
+BoostingStarsPreparedGiveawaySubscriptionsPlural_many	%1$d звёзд
+BoostingStarsPreparedGiveawaySubscriptionsPlural_one	%1$d звезда
+BoostingStarsPreparedGiveawaySubscriptionsPlural_other	%1$d звезды
+BoostingSubscriptionsCount_few	%d голоса
+BoostingSubscriptionsCount_many	%d голосов
+BoostingSubscriptionsCount_one	%d голос
+BoostingSubscriptionsCount_other	%d голосов
+BoostingSubscriptionsCountPlural_few	%2$s
+BoostingSubscriptionsCountPlural_many	%2$s
+BoostingSubscriptionsCountPlural_one	%2$s
+BoostingSubscriptionsCountPlural_other	%2$s
+BoostingTelegramPremiumCountPlural_few	%1$d x Telegram Premium
+BoostingTelegramPremiumCountPlural_many	%1$d x Telegram Premium
+BoostingTelegramPremiumCountPlural_one	%1$d x Telegram Premium
+BoostingTelegramPremiumCountPlural_other	%1$d x Telegram Premium
+BoostingWaitWarningPlural_few	Дождитесь возможности передать голос или подарите **Telegram Premium** и получите ещё **%1$d** голоса.
+BoostingWaitWarningPlural_many	Дождитесь возможности передать голос или подарите **Telegram Premium** и получите ещё **%1$d** голосов.
+BoostingWaitWarningPlural_one	Дождитесь возможности передать голос или подарите **Telegram Premium** и получите ещё **%1$d** голос.
+BoostingWaitWarningPlural_other	Дождитесь возможности передать голос или подарите **Telegram Premium** и получите ещё **%1$d** голосов.
+BotEmojiStatusSetRequestForDay_few	%d дня
+BotEmojiStatusSetRequestForDay_many	%d дней
+BotEmojiStatusSetRequestForDay_one	%d день
+BotEmojiStatusSetRequestForDay_other	%d дня
+BotEmojiStatusSetRequestForHour_few	%d часа
+BotEmojiStatusSetRequestForHour_many	%d часов
+BotEmojiStatusSetRequestForHour_one	%d час
+BotEmojiStatusSetRequestForHour_other	%d часа
+BotEmojiStatusSetRequestForMinute_few	%d минуты
+BotEmojiStatusSetRequestForMinute_many	%d минут
+BotEmojiStatusSetRequestForMinute_one	%d минуту
+BotEmojiStatusSetRequestForMinute_other	%d минуты
+BotInviteDoneMany_few	%1$d пользователя приглашены в **%2$s**.
+BotInviteDoneMany_many	%1$d пользователей приглашено в **%2$s**.
+BotInviteDoneMany_one	%1$d пользователь приглашён в **%2$s**.
+BotInviteDoneMany_other	%1$d пользователей приглашено в **%2$s**.
+BotMoreTabs_few	%2$s и ещё %1$d
+BotMoreTabs_many	%2$s и ещё %1$d
+BotMoreTabs_one	%2$s и ещё %1$d
+BotMoreTabs_other	%2$s и ещё %1$d
+BotMultiContactsSelectorLimit_few	Можно выбрать не более %1$d пользователей.
+BotMultiContactsSelectorLimit_many	Можно выбрать не более %1$d пользователей.
+BotMultiContactsSelectorLimit_one	Можно выбрать не более %1$d пользователя.
+BotMultiContactsSelectorLimit_other	Можно выбрать не более %1$d пользователей.
+BotPreviewsDeleted_few	%d предпросмотра удалены
+BotPreviewsDeleted_many	%d предпросмотров удалено
+BotPreviewsDeleted_one	%d предпросмотр удалён
+BotPreviewsDeleted_other	%d предпросмотра удалено
+BotSharedToMany_few	Сообщение отправлено в %d чата
+BotSharedToMany_many	Сообщение отправлено в %d чатов
+BotSharedToMany_one	Сообщение отправлено в %d чат
+BotSharedToMany_other	Сообщение отправлено в %d чата
+BotStarsButtonWithdraw_few	Вывести %d⭐️ через Fragment
+BotStarsButtonWithdraw_many	Вывести %d⭐️ через Fragment
+BotStarsButtonWithdraw_one	Вывести %d⭐️ через Fragment
+BotStarsButtonWithdraw_other	Вывести %d⭐️ через Fragment
+BotStarsButtonWithdrawShort_few	Вывести ⭐️%d
+BotStarsButtonWithdrawShort_many	Вывести ⭐️%d
+BotStarsButtonWithdrawShort_one	Вывести ⭐️%d
+BotStarsButtonWithdrawShort_other	Вывести ⭐️%d
+BotStarsWithdrawMinLimit_few	Вывести можно не менее **%d звёзд**.
+BotStarsWithdrawMinLimit_many	Вывести можно не менее **%d звёзд**.
+BotStarsWithdrawMinLimit_one	Вывести можно не менее **%d звезды**.
+BotStarsWithdrawMinLimit_other	Вывести можно не менее **%d звезды**.
+BotUsers_few	%d пользователя
+BotUsers_many	%d пользователей
+BotUsers_one	%d пользователь
+BotUsers_other	%d пользователя
+BotUsersShort_few	%d пользователя
+BotUsersShort_many	%d пользователей
+BotUsersShort_one	%d пользователь
+BotUsersShort_other	%d пользователя
+Bots_few	%1$d бота
+Bots_many	%1$d ботов
+Bots_one	%1$d бот
+Bots_other	%1$d ботов
+BrowserSettingsHistoryPages_few	%d страницы
+BrowserSettingsHistoryPages_many	%d страниц
+BrowserSettingsHistoryPages_one	%d страница
+BrowserSettingsHistoryPages_other	%d страницы
+BusinessHoursProfileOpensInDays_few	откроется через %d дня
+BusinessHoursProfileOpensInDays_many	откроется через %d дней
+BusinessHoursProfileOpensInDays_one	откроется завтра
+BusinessHoursProfileOpensInDays_other	откроется через %d дней
+BusinessHoursProfileOpensInHours_few	откроется через %d часа
+BusinessHoursProfileOpensInHours_many	откроется через %d часов
+BusinessHoursProfileOpensInHours_one	откроется через %d час
+BusinessHoursProfileOpensInHours_other	откроется через %d часа
+BusinessHoursProfileOpensInMinutes_few	откроется через %d минуты
+BusinessHoursProfileOpensInMinutes_many	откроется через %d минут
+BusinessHoursProfileOpensInMinutes_one	откроется через %d минуту
+BusinessHoursProfileOpensInMinutes_other	откроется через %d минут
+BusinessRepliesDeleteMessage_few	Вы точно хотите удалить %d быстрых ответа?
+BusinessRepliesDeleteMessage_many	Вы точно хотите удалить %d быстрых ответов?
+BusinessRepliesDeleteMessage_one	Вы точно хотите удалить этот быстрый ответ?
+BusinessRepliesDeleteMessage_other	Вы точно хотите удалить %d быстрых ответов?
+BusinessRepliesDeleteTitle_few	Удалить быстрые ответы
+BusinessRepliesDeleteTitle_many	Удалить быстрые ответы
+BusinessRepliesDeleteTitle_one	Удалить быстрый ответ
+BusinessRepliesDeleteTitle_other	Удалить быстрые ответы
+BusinessRepliesLimit_few	Можно создать не более **%d** сообщений.
+BusinessRepliesLimit_many	Можно создать не более **%d** сообщений.
+BusinessRepliesLimit_one	Можно создать не более **%d** сообщения.
+BusinessRepliesLimit_other	Можно создать не более **%d** сообщений.
+BusinessRepliesMore_few	+ ещё %d
+BusinessRepliesMore_many	+ ещё %d
+BusinessRepliesMore_one	+ ещё %d
+BusinessRepliesMore_other	+ ещё %d
+BusinessRepliesToastLimit_few	Можно создать не более **%d** сообщений.
+BusinessRepliesToastLimit_many	Можно создать не более **%d** сообщений.
+BusinessRepliesToastLimit_one	Можно создать не более **%d** сообщения.
+BusinessRepliesToastLimit_other	Можно создать не более **%d** сообщений.
+CanJoin_few	ещё %1$d вступления
+CanJoin_many	ещё %1$d вступлений
+CanJoin_one	ещё %1$d вступление
+CanJoin_other	ещё %1$d вступлений
+CaptionPremiumSubtitle_few	Лимит можно увеличить в **%1$d** раз до **%2$s** знаков, оформив подписку __Telegram Premium__.
+CaptionPremiumSubtitle_many	Лимит можно увеличить в **%1$d** раз до **%2$s** знаков, оформив подписку __Telegram Premium__.
+CaptionPremiumSubtitle_one	Лимит можно увеличить в **%1$d** раз до **%2$s** знака, оформив подписку __Telegram Premium__.
+CaptionPremiumSubtitle_other	Лимит можно увеличить в **%1$d** раз до **%2$s** знаков, оформив подписку __Telegram Premium__.
+ChannelAffiliateProgramJoinText_Months_few	в течение %d месяцев
+ChannelAffiliateProgramJoinText_Months_many	в течение %d месяцев
+ChannelAffiliateProgramJoinText_Months_one	в течение %d месяца
+ChannelAffiliateProgramJoinText_Months_other	в течение %d месяцев
+ChannelAffiliateProgramJoinText_Years_few	в течение %d лет
+ChannelAffiliateProgramJoinText_Years_many	в течение %d лет
+ChannelAffiliateProgramJoinText_Years_one	в течение %d года
+ChannelAffiliateProgramJoinText_Years_other	в течение %d лет
+ChannelAffiliateProgramLinkOpened_few	%1$d пользователя открыли %2$s по этой ссылке.
+ChannelAffiliateProgramLinkOpened_many	%1$d пользователей открыли %2$s по этой ссылке.
+ChannelAffiliateProgramLinkOpened_one	%1$d пользователь открыл %2$s по этой ссылке.
+ChannelAffiliateProgramLinkOpened_other	%1$d пользователей открыло %2$s по этой ссылке.
+ChannelAntiSpamForbidden_few	Активная защита от спама доступна в группах от **%1$d участников**.
+ChannelAntiSpamForbidden_many	Активная защита от спама доступна в группах от **%1$d участников**.
+ChannelAntiSpamForbidden_one	Активная защита от спама доступна в группах от **%1$d участника**.
+ChannelAntiSpamForbidden_other	Активная защита от спама доступна в группах от **%1$d участников**.
+ChannelCaptionLimitPremiumPromo_few	Вы можете укоротить подпись или увеличить максимальную длину до **%1$s** знаков, оформив подписку *Telegram Premium*.
+ChannelCaptionLimitPremiumPromo_many	Вы можете укоротить подпись или увеличить максимальную длину до **%1$s** знаков, оформив подписку *Telegram Premium*.
+ChannelCaptionLimitPremiumPromo_one	Вы можете укоротить подпись или увеличить максимальную длину до **%1$s** знака, оформив подписку *Telegram Premium*.
+ChannelCaptionLimitPremiumPromo_other	Вы можете укоротить подпись или увеличить максимальную длину до **%1$s** знака, оформив подписку *Telegram Premium*.
+ChannelHiddenMembersForbidden_few	Скрыть участников можно, только если в группе более **%1$d участников**.
+ChannelHiddenMembersForbidden_many	Скрыть участников можно, только если в группе более **%1$d участников**.
+ChannelHiddenMembersForbidden_one	Скрыть участников можно, только если в группе более **%1$d участника**.
+ChannelHiddenMembersForbidden_other	Скрыть участников можно, только если в группе более **%1$d участников**.
+ChannelTopicsForbidden_few	Темы можно включить, только если в группе больше **%1$d участников**.
+ChannelTopicsForbidden_many	Темы можно включить, только если в группе больше **%1$d участников**.
+ChannelTopicsForbidden_one	Темы можно включить, только если в группе больше **%1$d участника**.
+ChannelTopicsForbidden_other	Темы можно включить, только если в группе больше **%1$d участника**.
+Channels_few	%1$d канала
+Channels_many	%1$d каналов
+Channels_one	%1$d канал
+Channels_other	%1$d каналов
+Characters_few	%1$d символа
+Characters_many	%1$d символов
+Characters_one	%1$d символ
+Characters_other	%1$d символа
+Chats_few	%1$d чата
+Chats_many	%1$d чатов
+Chats_one	%1$d чат
+Chats_other	%1$d чатов
+ChatsException_few	%1$d чата
+ChatsException_many	%1$d чатов
+ChatsException_one	%1$d чат
+ChatsException_other	%1$d чатов
+ChatsSelected_few	%1$d чата
+ChatsSelected_many	%1$d чатов
+ChatsSelected_one	%1$d чат
+ChatsSelected_other	%1$d чатов
+ChatsSelectedClear_few	%1$d чата
+ChatsSelectedClear_many	%1$d чатов
+ChatsSelectedClear_one	%1$d чат
+ChatsSelectedClear_other	%1$d чатов
+ChatsSelectedClearCache_few	%1$d чатов
+ChatsSelectedClearCache_many	%1$d чатов
+ChatsSelectedClearCache_one	%1$d чата
+ChatsSelectedClearCache_other	%1$d чатов
+ClearHistoryMessageMultiple_few	Вы точно хотите удалить из Избранного сообщения из %d чатов?
+ClearHistoryMessageMultiple_many	Вы точно хотите удалить из Избранного сообщения из %d чатов?
+ClearHistoryMessageMultiple_one	Вы точно хотите удалить из Избранного сообщения из %d чата?
+ClearHistoryMessageMultiple_other	Вы точно хотите удалить из Избранного сообщения из %d чатов?
+ClearHistoryTitleMultiple_few	Удалить сообщения из %d чатов
+ClearHistoryTitleMultiple_many	Удалить сообщения из %d чатов
+ClearHistoryTitleMultiple_one	Удалить сообщения из %d чата
+ClearHistoryTitleMultiple_other	Удалить сообщения из %d чатов
+ClearSearchAlertPartial_few	Вы точно хотите удалить эти %1$d чата из истории поиска?
+ClearSearchAlertPartial_many	Вы точно хотите удалить эти %1$d чатов из истории поиска?
+ClearSearchAlertPartial_one	Вы точно хотите удалить %1$d чат из истории поиска?
+ClearSearchAlertPartial_other	Вы точно хотите удалить эти чаты (%1$d) из истории поиска?
+Clicks_few	%d нажатия
+Clicks_many	%d нажатий
+Clicks_one	%d нажатие
+Clicks_other	%d нажатий
+Comments_few	%1$d комментария
+Comments_many	%1$d комментариев
+Comments_one	%1$d комментарий
+Comments_other	%1$d комментария
+CommentsCount_few	%1$d комментария
+CommentsCount_many	%1$d комментариев
+CommentsCount_one	%1$d комментарий
+CommentsCount_other	%1$d комментария
+CommentsNoNumber_few	комментария
+CommentsNoNumber_many	комментариев
+CommentsNoNumber_one	комментарий
+CommentsNoNumber_other	комментария
+CommonGroups_few	%1$d общих группы
+CommonGroups_many	%1$d общих групп
+CommonGroups_one	%1$d общая группа
+CommonGroups_other	%1$d общих групп
+CommunityAddAllChatsMessage_few	Добавить **%1$d** чата в сообщество?
+CommunityAddAllChatsMessage_many	Добавить **%1$d** чатов в сообщество?
+CommunityAddAllChatsMessage_one	Добавить **%1$d** чат в сообщество?
+CommunityAddAllChatsMessage_other	Добавить **%1$d** чатов в сообщество?
+CommunityBanFromCommunityInfo_few	Пользователь будет исключён из **%1$d чатов >**
+CommunityBanFromCommunityInfo_many	Пользователь будет исключён из **%1$d чатов >**
+CommunityBanFromCommunityInfo_one	Пользователь будет исключён из **%1$d чата >**
+CommunityBanFromCommunityInfo_other	Пользователь будет исключён из **%1$d чатов >**
+CommunityBanWarningMessage_few	При блокировке **%2$s** из сообщества также будут удалены **%1$d** чата этого пользователя.
+CommunityBanWarningMessage_many	При блокировке **%2$s** из сообщества также будут удалены **%1$d** чатов этого пользователя.
+CommunityBanWarningMessage_one	При блокировке **%2$s** из сообщества также будет удалён **%1$d** чат этого пользователя.
+CommunityBanWarningMessage_other	При блокировке **%2$s** из сообщества также будет удалено **%1$d** чатов этого пользователя.
+CommunityBanWillRemoveFromChats_few	**%2$s** будет исключен(а) из **%1$d** чатов сообщества.
+CommunityBanWillRemoveFromChats_many	**%2$s** будет исключен(а) из **%1$d** чатов сообщества.
+CommunityBanWillRemoveFromChats_one	**%2$s** будет исключен(а) из **%1$d** чата сообщества.
+CommunityBanWillRemoveFromChats_other	**%2$s** будет исключен(а) из **%1$d** чатов сообщества.
+CommunityDeclineAllMessage_few	Вы точно хотите отклонить **%1$d** заявки на добавление в сообщество?
+CommunityDeclineAllMessage_many	Вы точно хотите отклонить все **%1$d** заявок на добавление в сообщество?
+CommunityDeclineAllMessage_one	Вы точно хотите отклонить **%1$d** заявку на добавление в сообщество?
+CommunityDeclineAllMessage_other	Вы точно хотите отклонить **%1$d** заявок на добавление в сообщество?
+CommunityPendingRequestsRow_few	%1$d непроверенных заявки
+CommunityPendingRequestsRow_many	%1$d непроверенных заявок
+CommunityPendingRequestsRow_one	%1$d непроверенная заявка
+CommunityPendingRequestsRow_other	%1$d непроверенных заявок
+CommunityPendingRequestsSuggestedHeader_few	%1$d предложенных чата
+CommunityPendingRequestsSuggestedHeader_many	%1$d предложенных чатов
+CommunityPendingRequestsSuggestedHeader_one	%1$d предложенный чат
+CommunityPendingRequestsSuggestedHeader_other	%1$d предложенных чатов
+CommunityWithChats_few	Сообщество с %1$d чатами
+CommunityWithChats_many	Сообщество с %1$d чатами
+CommunityWithChats_one	Сообщество с %1$d чатом
+CommunityWithChats_other	Сообщество с %1$d чатов
+ConferenceCallOther_few	%d человека
+ConferenceCallOther_many	%d человек
+ConferenceCallOther_one	%d человек
+ConferenceCallOther_other	%d человек
+ContactsDeletedUndo_few	%d контакта удалены.
+ContactsDeletedUndo_many	%d контактов удалено.
+ContactsDeletedUndo_one	%d контакт удалён.
+ContactsDeletedUndo_other	%d контактов удалено.
+CountOfResults_few	%1$d из %2$d
+CountOfResults_many	%1$d из %2$d
+CountOfResults_one	%1$d из %2$d
+CountOfResults_other	%1$d из %2$d
+Days_few	%1$d дня
+Days_many	%1$d дней
+Days_one	%1$d день
+Days_other	%1$d дней
+DaysAgo_few	%d дня назад
+DaysAgo_many	%d дней назад
+DaysAgo_one	%d день назад
+DaysAgo_other	%d дня назад
+DaysBold_few	**%1$d** д.
+DaysBold_many	**%1$d** д.
+DaysBold_one	**%1$d** д.
+DaysBold_other	**%1$d** д.
+DaysLeft_few	осталось %1$d дня
+DaysLeft_many	осталось %1$d дней
+DaysLeft_one	остался %1$d день
+DaysLeft_other	осталось %1$d дня
+DaysSchedule_few	%1$d дня
+DaysSchedule_many	%1$d дней
+DaysSchedule_one	%1$d день
+DaysSchedule_other	%1$d дня
+DebugMenuLoginToast_few	Нажмите ещё %d раза, чтобы открыть меню отладки.
+DebugMenuLoginToast_many	Нажмите ещё %d раз, чтобы открыть меню отладки.
+DebugMenuLoginToast_one	Нажмите ещё %d раз, чтобы открыть меню отладки.
+DebugMenuLoginToast_other	Нажмите ещё %d раз, чтобы открыть меню отладки.
+DeleteBackground_few	Удалить обои (%1$d)
+DeleteBackground_many	Удалить %1$d обоев
+DeleteBackground_one	Удалить %1$d обои
+DeleteBackground_other	Удалить %1$d обоев
+DeleteBotPreviewsSubtitle_few	Удалить %d предпросмотра?
+DeleteBotPreviewsSubtitle_many	Удалить %d предпросмотров?
+DeleteBotPreviewsSubtitle_one	Удалить %d предпросмотр?
+DeleteBotPreviewsSubtitle_other	Удалить %d предпросмотра?
+DeleteContactsTitle_few	Удалить %d контакта
+DeleteContactsTitle_many	Удалить %d контактов
+DeleteContactsTitle_one	Удалить %d контакт
+DeleteContactsTitle_other	Удалить %d контактов
+DeleteDays_few	Удалить %1$s дня
+DeleteDays_many	Удалить %1$s дней
+DeleteDays_one	Удалить %1$s день
+DeleteDays_other	Удалить %1$s дня
+DeleteOptionsTitle_few	Удалить %1$d сообщения?
+DeleteOptionsTitle_many	Удалить %1$d сообщений?
+DeleteOptionsTitle_one	Удалить %1$d сообщение?
+DeleteOptionsTitle_other	Удалить %1$d сообщений?
+DeleteReactionOptionsTitle_few	Удалить %d реакции?
+DeleteReactionOptionsTitle_many	Удалить %d реакций?
+DeleteReactionOptionsTitle_one	Удалить %d реакцию?
+DeleteReactionOptionsTitle_other	Удалить %d реакций?
+DeleteStoriesSubtitle_few	Вы точно хотите удалить %d истории?
+DeleteStoriesSubtitle_many	Вы точно хотите удалить %d историй?
+DeleteStoriesSubtitle_one	Вы точно хотите удалить %d историю?
+DeleteStoriesSubtitle_other	Вы точно хотите удалить %d историй?
+DeleteTones_few	Удалить %d звука
+DeleteTones_many	Удалить %d звуков
+DeleteTones_one	Удалить %d звук
+DeleteTones_other	Удалить %d звука
+DeleteTonesMessage_few	Удалить **%d звука для уведомлений**?
+DeleteTonesMessage_many	Удалить **%d звуков для уведомлений**?
+DeleteTonesMessage_one	Удалить **%d звук для уведомлений**?
+DeleteTonesMessage_other	Удалить **%d звука для уведомлений**?
+DeleteTopics_few	Удалить темы
+DeleteTopics_many	Удалить темы
+DeleteTopics_one	Удалить тему
+DeleteTopics_other	Удалить темы
+Deletions_few	%1$d удаления
+Deletions_many	%1$d удалений
+Deletions_one	%1$d удаление
+Deletions_other	%1$d удаления
+EmojiCount_few	%1$d эмодзи
+EmojiCount_many	%1$d эмодзи
+EmojiCount_one	%1$d эмодзи
+EmojiCount_other	%1$d эмодзи
+EmojiCountButton_few	%1$d эмодзи
+EmojiCountButton_many	%1$d эмодзи
+EmojiCountButton_one	%1$d эмодзи
+EmojiCountButton_other	%1$d эмодзи
+EmojiPackCount_few	%1$d набора эмодзи
+EmojiPackCount_many	%1$d наборов эмодзи
+EmojiPackCount_one	%1$d набор эмодзи
+EmojiPackCount_other	%1$d набора эмодзи
+EmojiRemovedMultipleInfo_few	%1$d набора удалены из Ваших эмодзи.
+EmojiRemovedMultipleInfo_many	%1$d наборов удалены из Ваших эмодзи.
+EmojiRemovedMultipleInfo_one	%1$d набор удалён из Ваших эмодзи.
+EmojiRemovedMultipleInfo_other	%1$d набора удалено из Ваших эмодзи.
+EventLogDeletedMultipleMessages_few	un1 удалил(а) %1$d сообщения от %2$s:
+EventLogDeletedMultipleMessages_many	un1 удалил(а) %1$d сообщений от %2$s:
+EventLogDeletedMultipleMessages_one	un1 удалил(а) %1$d сообщение от %2$s:
+EventLogDeletedMultipleMessages_other	un1 удалил(а) %1$d сообщений от %2$s:
+EventLogDeletedMultipleMessagesToExpand_few	un1 удалил(а) %1$d сообщения от %2$s
+EventLogDeletedMultipleMessagesToExpand_many	un1 удалил(а) %1$d сообщений от %2$s
+EventLogDeletedMultipleMessagesToExpand_one	un1 удалил(а) %1$d сообщение от %2$s
+EventLogDeletedMultipleMessagesToExpand_other	un1 удалил(а) %1$d сообщений от %2$s
+EventLogExpandMore_few	Показать ещё %d сообщения
+EventLogExpandMore_many	Показать ещё %d сообщений
+EventLogExpandMore_one	Показать ещё %d сообщение
+EventLogExpandMore_other	Показать ещё %d сообщений
+Exception_few	%1$d исключения
+Exception_many	%1$d исключений
+Exception_one	%1$d исключение
+Exception_other	%1$d исключений
+ExceptionShort_few	%d исключения
+ExceptionShort_many	%d исключений
+ExceptionShort_one	%d исключение
+ExceptionShort_other	%d исключения
+Files_few	%1$d файла
+Files_many	%1$d файлов
+Files_one	%1$d файл
+Files_other	%1$d файлов
+FilesReceivedCount_few	Получено **%s** файла
+FilesReceivedCount_many	Получено **%s** файлов
+FilesReceivedCount_one	Получен **%s** файл
+FilesReceivedCount_other	Получено **%s** файла
+FilesSavedHint_few	%1$d файла сохранено в Загрузки.
+FilesSavedHint_many	%1$d файлов сохранено в Загрузки.
+FilesSavedHint_one	%1$d файл сохранён в Загрузки.
+FilesSavedHint_other	%1$d файла сохранено в Загрузки.
+FilesSavedHintLinked_few	%1$d файла сохранены в **загрузки**.
+FilesSavedHintLinked_many	%1$d файлов сохранено в **загрузки**.
+FilesSavedHintLinked_one	%1$d файл сохранён в **загрузки**.
+FilesSavedHintLinked_other	%1$d файлов сохранено в **загрузки**.
+FilesSentCount_few	Отправлено **%s** файла
+FilesSentCount_many	Отправлено **%s** файлов
+FilesSentCount_one	Отправлен **%s** файл
+FilesSentCount_other	Отправлено **%s** файла
+FilterInviteChats_few	Выбраны %d чата
+FilterInviteChats_many	Выбрано %d чатов
+FilterInviteChats_one	Выбран %d чат
+FilterInviteChats_other	Выбрано %d чатов
+FilterInviteHeader_few	По этой ссылке можно добавить папку **%2$s** с **%1$d** выбранными чатами.
+FilterInviteHeader_many	По этой ссылке можно добавить папку **%2$s** с **%1$d** выбранными чатами.
+FilterInviteHeader_one	По этой ссылке можно добавить папку **%2$s** с **%1$d** выбранным чатом.
+FilterInviteHeader_other	По этой ссылке можно добавить папку **%2$s** с **%1$d** выбранных чатов.
+FilterInviteHeaderChats_few	Выбраны %d чата
+FilterInviteHeaderChats_many	Выбрано %d чатов
+FilterInviteHeaderChats_one	Выбран %d чат
+FilterInviteHeaderChats_other	Выбрано %d чатов
+FilterShowMoreChats_few	Показать ещё %1$d
+FilterShowMoreChats_many	Показать ещё %1$d
+FilterShowMoreChats_one	Показать ещё %1$d
+FilterShowMoreChats_other	Показать ещё %1$d
+FolderLinkAddedChats_few	В папку добавлены %d чата
+FolderLinkAddedChats_many	В папку добавлены %d чатов
+FolderLinkAddedChats_one	В папку добавлен %d чат
+FolderLinkAddedChats_other	В папку добавлено %d чатов
+FolderLinkAddedSubtitle_few	Вы также присоединились к %d чатам.
+FolderLinkAddedSubtitle_many	Вы также присоединились к %d чатам.
+FolderLinkAddedSubtitle_one	Вы также присоединились к %d чату.
+FolderLinkAddedSubtitle_other	Вы также присоединились к %d чатов.
+FolderLinkButtonJoinPlural_few	Присоединиться к чатам
+FolderLinkButtonJoinPlural_many	Присоединиться к чатам
+FolderLinkButtonJoinPlural_one	Присоединиться к чату
+FolderLinkButtonJoinPlural_other	Присоединиться к чатам
+FolderLinkDeletedSubtitle_few	Вы также покинули %d чата.
+FolderLinkDeletedSubtitle_many	Вы также покинули %d чатов.
+FolderLinkDeletedSubtitle_one	Вы также покинули %d чат.
+FolderLinkDeletedSubtitle_other	Вы также покинули %d чатов.
+FolderLinkHeaderChatsJoin_few	%d чата
+FolderLinkHeaderChatsJoin_many	%d чатов
+FolderLinkHeaderChatsJoin_one	%d чат
+FolderLinkHeaderChatsJoin_other	%d чатов
+FolderLinkHeaderChatsQuit_few	%d чата
+FolderLinkHeaderChatsQuit_many	%d чатов
+FolderLinkHeaderChatsQuit_one	%d чат
+FolderLinkHeaderChatsQuit_other	%d чатов
+FolderLinkRemovedChats_few	Из папки исключены %d чата
+FolderLinkRemovedChats_many	Из папки исключены %d чатов
+FolderLinkRemovedChats_one	Из папки исключён %d чат
+FolderLinkRemovedChats_other	Из папки исключено %d чата
+FolderLinkSubtitleChats_few	Присоединиться к **%1$d чатам** и добавить их в папку **%2$s**?
+FolderLinkSubtitleChats_many	Присоединиться к **%1$d чатам** и добавить их в папку **%2$s**?
+FolderLinkSubtitleChats_one	Присоединиться к **%1$d чату** и добавить в папку **%2$s**?
+FolderLinkSubtitleChats_other	Присоединиться к **%1$d чатов** и добавить их в папку **%2$s**?
+FolderLinkUpdatedJoinedSubtitle_few	Вы присоединились к %d новым чатам.
+FolderLinkUpdatedJoinedSubtitle_many	Вы присоединились к %d новым чатам.
+FolderLinkUpdatedJoinedSubtitle_one	Вы присоединились к %d новому чату.
+FolderLinkUpdatedJoinedSubtitle_other	Вы присоединились к %d новым чатам.
+FolderLinkUpdatedSubtitle_few	Вы добавили %d новых чата.
+FolderLinkUpdatedSubtitle_many	Вы добавили %d новых чатов.
+FolderLinkUpdatedSubtitle_one	Вы добавили %d новый чат.
+FolderLinkUpdatedSubtitle_other	Вы добавили %d новых чатов.
+FolderUpdatesSubtitle_few	Нажмите здесь для просмотра
+FolderUpdatesSubtitle_many	Нажмите здесь для просмотра
+FolderUpdatesSubtitle_one	Нажмите здесь для просмотра
+FolderUpdatesSubtitle_other	Нажмите здесь для просмотра
+FolderUpdatesTitle_few	Доступны **%d новых чата**
+FolderUpdatesTitle_many	Доступны **%d новых чатов**
+FolderUpdatesTitle_one	Доступен **%d новый чат**
+FolderUpdatesTitle_other	Доступно **%d новых чатов**
+ForceSetPasswordAlertMessage_few	Продолжить без пароля? Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s дня.
+ForceSetPasswordAlertMessage_many	Продолжить без пароля? Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s дней.
+ForceSetPasswordAlertMessage_one	Продолжить без пароля? Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s день.
+ForceSetPasswordAlertMessage_other	Продолжить без пароля? Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s дня.
+ForceSetPasswordAlertMessageShort_few	Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s дня. Продолжить без пароля?
+ForceSetPasswordAlertMessageShort_many	Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s дней. Продолжить без пароля?
+ForceSetPasswordAlertMessageShort_one	Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s день. Продолжить без пароля?
+ForceSetPasswordAlertMessageShort_other	Если Вы не установите пароль, то сможете входить в свой аккаунт через SMS только раз в %1$s дня. Продолжить без пароля?
+ForwardedAudio_few	%1$d пересылаемых аудиосообщения
+ForwardedAudio_many	%1$d пересылаемых аудиосообщений
+ForwardedAudio_one	%1$d пересылаемое аудиосообщение
+ForwardedAudio_other	%1$d пересылаемых аудиосообщений
+ForwardedContact_few	%1$d пересылаемых контакта
+ForwardedContact_many	%1$d пересылаемых контактов
+ForwardedContact_one	%1$d пересылаемый контакт
+ForwardedContact_other	%1$d пересылаемых контактов
+ForwardedFile_few	%1$d пересылаемых файла
+ForwardedFile_many	%1$d пересылаемых файлов
+ForwardedFile_one	%1$d пересылаемый файл
+ForwardedFile_other	%1$d пересылаемых файлов
+ForwardedLocation_few	%1$d пересылаемых геопозиции
+ForwardedLocation_many	%1$d пересылаемых геопозиций
+ForwardedLocation_one	%1$d пересылаемая геопозиция
+ForwardedLocation_other	%1$d пересылаемых геопозиций
+ForwardedMessageCount_few	%1$d пересылаемых сообщения
+ForwardedMessageCount_many	%1$d пересылаемых сообщений
+ForwardedMessageCount_one	%1$d пересылаемое сообщение
+ForwardedMessageCount_other	%1$d пересылаемых сообщений
+ForwardedMusic_few	%1$d пересылаемых аудиофайла
+ForwardedMusic_many	%1$d пересылаемых аудиофайлов
+ForwardedMusic_one	%1$d пересылаемый аудиофайл
+ForwardedMusic_other	%1$d пересылаемых аудиофайлов
+ForwardedPhoto_few	%1$d пересылаемых фото
+ForwardedPhoto_many	%1$d пересылаемых фото
+ForwardedPhoto_one	%1$d пересылаемое фото
+ForwardedPhoto_other	%1$d пересылаемых фото
+ForwardedPoll_few	%1$d пересылаемых опроса
+ForwardedPoll_many	%1$d пересылаемых опросов
+ForwardedPoll_one	%1$d пересылаемый опрос
+ForwardedPoll_other	%1$d пересылаемых опросов
+ForwardedRound_few	%1$d пересылаемых видеосообщения
+ForwardedRound_many	%1$d пересылаемых видеосообщений
+ForwardedRound_one	%1$d пересылаемое видеосообщение
+ForwardedRound_other	%1$d пересылаемых видеосообщений
+ForwardedSticker_few	%1$d пересылаемых стикера
+ForwardedSticker_many	%1$d пересылаемых стикеров
+ForwardedSticker_one	%1$d пересылаемый стикер
+ForwardedSticker_other	%1$d пересылаемых стикеров
+ForwardedVideo_few	%1$d пересылаемых видео
+ForwardedVideo_many	%1$d пересылаемых видео
+ForwardedVideo_one	%1$d пересылаемое видео
+ForwardedVideo_other	%1$d пересылаемых видео
+FoundStories_few	%d истории
+FoundStories_many	%d историй
+FoundStories_one	%d история
+FoundStories_other	%d истории
+FromChats_few	из %1$d чатов
+FromChats_many	из %1$d чатов
+FromChats_one	из %1$d чата
+FromChats_other	из %1$d чатов
+FwdMessageToManyChats_few	Сообщение переслано в **%1$d чата**.
+FwdMessageToManyChats_many	Сообщение переслано в **%1$d чатов**.
+FwdMessageToManyChats_one	Сообщение переслано в **%1$d чат**.
+FwdMessageToManyChats_other	Сообщение переслано в **%1$d чата**.
+FwdMessagesToManyChats_few	Сообщения пересланы в **%1$d чата**.
+FwdMessagesToManyChats_many	Сообщения пересланы в **%1$d чатов**.
+FwdMessagesToManyChats_one	Сообщения пересланы в **%1$d чат**.
+FwdMessagesToManyChats_other	Сообщения пересланы в **%1$d чата**.
+GIFs_few	%1$d GIF
+GIFs_many	%1$d GIF
+GIFs_one	%1$d GIF
+GIFs_other	%1$d GIF
+Gift2ActionConvertedInfo_few	Вы обменяли этот подарок на %d звезды.
+Gift2ActionConvertedInfo_many	Вы обменяли этот подарок на %d звёзд.
+Gift2ActionConvertedInfo_one	Вы обменяли этот подарок на %d звезду.
+Gift2ActionConvertedInfo_other	Вы обменяли этот подарок на %d звезды.
+Gift2ActionInfo_few	Добавьте его в свой профиль или обменяйте на %d звезды.
+Gift2ActionInfo_many	Добавьте его в свой профиль или обменяйте на %d звёзд.
+Gift2ActionInfo_one	Добавьте его в свой профиль или обменяйте на %d звезду.
+Gift2ActionInfo_other	Добавьте его в свой профиль или обменяйте на %d звезды.
+Gift2ActionInfoChannel_few	Добавьте этот подарок в профиль канала или обменяйте на **%d** звезды.
+Gift2ActionInfoChannel_many	Добавьте этот подарок в профиль канала или обменяйте на **%d** звёзд.
+Gift2ActionInfoChannel_one	Добавьте этот подарок в профиль канала или обменяйте на **%d** звезду.
+Gift2ActionInfoChannel_other	Добавьте этот подарок в профиль канала или обменяйте на **%d** звезды.
+Gift2ActionOutInfo_few	**%2$s** может добавить этот подарок в профиль или обменять на %1$d звезды.
+Gift2ActionOutInfo_many	**%2$s** может добавить этот подарок в профиль или обменять на %1$d звёзд.
+Gift2ActionOutInfo_one	**%2$s** может добавить этот подарок в профиль или обменять на %1$d звезду.
+Gift2ActionOutInfo_other	**%2$s** может добавить этот подарок в профиль или обменять на %1$d звезды.
+Gift2ActionSelfInfo_few	Добавьте его в свой профиль или обменяйте на %1$d звезды.
+Gift2ActionSelfInfo_many	Добавьте его в свой профиль или обменяйте на %1$d звёзд.
+Gift2ActionSelfInfo_one	Добавьте его в свой профиль или обменяйте на %1$d звезду.
+Gift2ActionSelfInfo_other	Добавьте его в свой профиль или обменяйте на %1$d звезды.
+Gift2AddedToCollectionMany_few	**%1$d подарка** добавлены в **%2$s**.
+Gift2AddedToCollectionMany_many	**%1$d подарков** добавлено в **%2$s**.
+Gift2AddedToCollectionMany_one	**%1$d подарок** добавлен в **%2$s**.
+Gift2AddedToCollectionMany_other	**%1$d подарка** добавлено в **%2$s**.
+Gift2AuctionInfo_few	На аукцион с разными интервалами выставляется по %d подарка. В каждом раунде выигрывают %d участника с наибольшими ставками.
+Gift2AuctionInfo_many	На аукцион с разными интервалами выставляется по %d подарков. В каждом раунде выигрывают %d участников с наибольшими ставками.
+Gift2AuctionInfo_one	На аукцион с разными интервалами выставляется %d подарок. В каждом раунде выигрывает %d участник с наибольшей ставкой.
+Gift2AuctionInfo_other	На аукцион с разными интервалами выставляется по %d подарков. В каждом раунде выигрывают %d участников с наибольшими ставками.
+Gift2AuctionInfo2_few	В этом раунде **%d** участника с наибольшими ставками получат подарки **%s**.
+Gift2AuctionInfo2_many	В этом раунде **%d** участников с наибольшими ставками получат подарки **%s**.
+Gift2AuctionInfo2_one	В этом раунде **%d** участник с наибольшей ставкой получит подарок **%s**.
+Gift2AuctionInfo2_other	В этом раунде **%d** участников с наибольшими ставками получат подарки **%s**.
+Gift2AuctionInfoLearnMore2_few	На аукцион с разными интервалами выставляется по %d подарка. В каждом раунде выигрывают %d участника с наибольшими ставками. **Подробнее >**
+Gift2AuctionInfoLearnMore2_many	На аукцион с разными интервалами выставляется по %d подарков. В каждом раунде выигрывают %d участников с наибольшими ставками. **Подробнее >**
+Gift2AuctionInfoLearnMore2_one	На аукцион с разными интервалами выставляется %d подарок. В каждом раунде выигрывает %d участник с наибольшей ставкой. **Подробнее >**
+Gift2AuctionInfoLearnMore2_other	На аукцион с разными интервалами выставляется по %d подарков. В каждом раунде выигрывают %d участников с наибольшими ставками. **Подробнее >**
+Gift2AuctionMinimumBidIncreased_few	Ставка не может быть меньше **%d звёзд**.
+Gift2AuctionMinimumBidIncreased_many	Ставка не может быть меньше **%d звезд**.
+Gift2AuctionMinimumBidIncreased_one	Ставка не может быть меньше **%d звезды**.
+Gift2AuctionMinimumBidIncreased_other	Ставка не может быть меньше **%d звезды**.
+Gift2AuctionTableCurrentRoundsTwoDuration_few	%1$d минуты каждый
+Gift2AuctionTableCurrentRoundsTwoDuration_many	%1$d минут каждый
+Gift2AuctionTableCurrentRoundsTwoDuration_one	%1$d минута каждый
+Gift2AuctionTableCurrentRoundsTwoDuration_other	%1$d минуты каждый
+Gift2AuctionsAcquiredGifts_few	%1$d купленных подарка
+Gift2AuctionsAcquiredGifts_many	%1$d купленных подарков
+Gift2AuctionsAcquiredGifts_one	%1$d купленный подарок
+Gift2AuctionsAcquiredGifts_other	%1$d купленных подарка
+Gift2AuctionsItemsBought_few	Куплено %1$d подарка %2$s >
+Gift2AuctionsItemsBought_many	Куплено %1$d подарков %2$s >
+Gift2AuctionsItemsBought_one	Куплен %1$d подарок %2$s >
+Gift2AuctionsItemsBought_other	Куплено %1$d подарков %2$s >
+Gift2AuctionsItemsBought2_few	Куплено %1$d подарка %2$s >
+Gift2AuctionsItemsBought2_many	Куплено %1$d подарков %2$s >
+Gift2AuctionsItemsBought2_one	Куплен %1$d подарок %2$s >
+Gift2AuctionsItemsBought2_other	Куплено %1$d подарков %2$s >
+Gift2Availability2ValueNone_few	0 из %1$d
+Gift2Availability2ValueNone_many	0 из %1$d
+Gift2Availability2ValueNone_one	0 из %1$d
+Gift2Availability2ValueNone_other	0 из %1$d
+Gift2Availability4Value_few	Осталось %1$d из %2$s
+Gift2Availability4Value_many	Осталось %1$d из %2$s
+Gift2Availability4Value_one	Остался %1$d из %2$s
+Gift2Availability4Value_other	Осталось %1$d из %2$s
+Gift2AvailabilityLeft_few	Осталось %d
+Gift2AvailabilityLeft_many	Осталось %d
+Gift2AvailabilityLeft_one	Остался %d
+Gift2AvailabilityLeft_other	Осталось %d
+Gift2AvailabilitySold_few	Продано %d
+Gift2AvailabilitySold_many	Продано %d
+Gift2AvailabilitySold_one	Продан %d
+Gift2AvailabilitySold_other	Продано %d
+Gift2ButtonSell_few	продать за %d звезды
+Gift2ButtonSell_many	продать за %d звёзд
+Gift2ButtonSell_one	продать за %d звезду
+Gift2ButtonSell_other	продать за %d звезды
+Gift2BuyDoPrice2_few	Купить за ⭐️%d
+Gift2BuyDoPrice2_many	Купить за ⭐️%d
+Gift2BuyDoPrice2_one	Купить за ⭐️%d
+Gift2BuyDoPrice2_other	Купить за ⭐️%d
+Gift2BuyPriceSelfText_few	Вы точно хотите купить **%2$s** за **%1$d звезды**?
+Gift2BuyPriceSelfText_many	Вы точно хотите купить **%2$s** за **%1$d звёзд**?
+Gift2BuyPriceSelfText_one	Вы точно хотите купить **%2$s** за **%1$d звезду**?
+Gift2BuyPriceSelfText_other	Вы точно хотите купить **%2$s** за **%1$d звезды**?
+Gift2BuyPriceText_few	Вы точно хотите купить **%2$s** за **%1$d звезды** и подарить **%3$s**?
+Gift2BuyPriceText_many	Вы точно хотите купить **%2$s** за **%1$d звёзд** и подарить **%3$s**?
+Gift2BuyPriceText_one	Вы точно хотите купить **%2$s** за **%1$d звезду** и подарить **%3$s**?
+Gift2BuyPriceText_other	Вы точно хотите купить **%2$s** за **%1$d звезды** и подарить **%3$s**?
+Gift2CollectionNumber_few	Коллекционный подарок #%d
+Gift2CollectionNumber_many	Коллекционный подарок #%d
+Gift2CollectionNumber_one	Коллекционный подарок #%d
+Gift2CollectionNumber_other	Коллекционный подарок #%d
+Gift2CollectionNumberBy_few	Коллекционный #%1$d, выпущен **%2$s**
+Gift2CollectionNumberBy_many	Коллекционный #%1$d, выпущен **%2$s**
+Gift2CollectionNumberBy_one	Коллекционный #%1$d, выпущен **%2$s**
+Gift2CollectionNumberBy_other	Коллекционный #%1$d, выпущен **%2$s**
+Gift2ConvertStars_few	%d звезды
+Gift2ConvertStars_many	%d звёзд
+Gift2ConvertStars_one	%d звезду
+Gift2ConvertStars_other	%d звезды
+Gift2ConvertText2_few	Обменять этот подарок от **%2$s** на **%3$s**?\n\nОбмен доступен ещё **%1$d дня**.\n\nЭто действие нельзя будет отменить. Подарок исчезнет навсегда.
+Gift2ConvertText2_many	Обменять этот подарок от **%2$s** на **%3$s**?\n\nОбмен доступен ещё **%1$d дней**.\n\nЭто действие нельзя будет отменить. Подарок исчезнет навсегда.
+Gift2ConvertText2_one	Обменять этот подарок от **%2$s** на **%3$s**?\n\nОбмен доступен ещё **%1$d день**.\n\nЭто действие нельзя будет отменить. Подарок исчезнет навсегда.
+Gift2ConvertText2_other	Обменять этот подарок от **%2$s** на **%3$s**?\n\nОбмен доступен ещё **%1$d дня**.\n\nЭто действие нельзя будет отменить. Подарок исчезнет навсегда.
+Gift2Converted_few	Ваш баланс пополнен на %d звезды
+Gift2Converted_many	Ваш баланс пополнен на %d звёзд
+Gift2Converted_one	Ваш баланс пополнен на %d звезду
+Gift2Converted_other	Ваш баланс пополнен на %d звезды
+Gift2ConvertedChannel_few	Баланс канала пополнен на %d звезды
+Gift2ConvertedChannel_many	Баланс канала пополнен на %d звёзд
+Gift2ConvertedChannel_one	Баланс канала пополнен на %d звезду
+Gift2ConvertedChannel_other	Баланс канала пополнен на %d звезды
+Gift2ExportTONUnlocksAlertText_few	Через %d дня Вы сможете отправить этот коллекционный подарок на любой адрес в блокчейне TON, чтобы продать его или выставить на аукцион.
+Gift2ExportTONUnlocksAlertText_many	Через %d дней Вы сможете отправить этот коллекционный подарок на любой адрес в блокчейне TON, чтобы продать его или выставить на аукцион.
+Gift2ExportTONUnlocksAlertText_one	Через %d день Вы сможете отправить этот коллекционный подарок на любой адрес в блокчейне TON, чтобы продать его или выставить на аукцион.
+Gift2ExportTONUnlocksAlertText_other	Через %d дня Вы сможете отправить этот коллекционный подарок на любой адрес в блокчейне TON, чтобы продать его или выставить на аукцион.
+Gift2ExportTONUnlocksIn_few	доступно через %d дня
+Gift2ExportTONUnlocksIn_many	доступно через %d дней
+Gift2ExportTONUnlocksIn_one	доступно через %d день
+Gift2ExportTONUnlocksIn_other	доступно через %d дня
+Gift2Info_few	Вы можете хранить этот подарок в профиле или обменять на **%d** звезды.
+Gift2Info_many	Вы можете хранить этот подарок в профиле или обменять на **%d** звёзд.
+Gift2Info_one	Вы можете хранить этот подарок в профиле или обменять на **%d** звезду.
+Gift2Info_other	Вы можете хранить этот подарок в профиле или обменять на **%d** звезды.
+Gift2Info2_few	Вы можете хранить этот подарок в профиле — или обменять его на **%1$d** звезды, пока не пройдёт **%2$s**.
+Gift2Info2_many	Вы можете хранить этот подарок в профиле — или обменять его на **%1$d** звёзд, пока не пройдёт **%2$s**.
+Gift2Info2_one	Вы можете хранить этот подарок в профиле — или обменять его на **%1$d** звезду, пока не пройдёт **%2$s**.
+Gift2Info2_other	Вы можете хранить этот подарок в профиле — или обменять его на **%1$d** звезды, пока не пройдёт **%2$s**.
+Gift2Info2ChannelExpired_few	Этот подарок стоимостью %d звезды можно добавить в профиль канала.
+Gift2Info2ChannelExpired_many	Этот подарок стоимостью %d звёзд можно добавить в профиль канала.
+Gift2Info2ChannelExpired_one	Этот подарок стоимостью %d звезда можно добавить в профиль канала.
+Gift2Info2ChannelExpired_other	Этот подарок стоимостью %d звезды можно добавить в профиль канала.
+Gift2Info2Expired_few	Вы можете хранить этот подарок стоимостью %d звезды в своём профиле.
+Gift2Info2Expired_many	Вы можете хранить этот подарок стоимостью %d звёзд в своём профиле.
+Gift2Info2Expired_one	Вы можете хранить этот подарок стоимостью %d звезда в своём профиле.
+Gift2Info2Expired_other	Вы можете хранить этот подарок стоимостью %d звезды в своём профиле.
+Gift2Info2Out_few	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звезды.
+Gift2Info2Out_many	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звёзд.
+Gift2Info2Out_one	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звезду.
+Gift2Info2Out_other	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звезды.
+Gift2Info3_few	Вы можете добавить этот подарок в профиль или обменять на **%1$d** звезды.
+Gift2Info3_many	Вы можете добавить этот подарок в профиль или обменять на **%1$d** звёзд.
+Gift2Info3_one	Вы можете добавить этот подарок в профиль или обменять на **%1$d** звезду.
+Gift2Info3_other	Вы можете добавить этот подарок в профиль или обменять на **%1$d** звезды.
+Gift2Info3Channel_few	Подарок можно добавить в профиль канала или обменять на **%1$d** звезды.
+Gift2Info3Channel_many	Подарок можно добавить в профиль канала или обменять на **%1$d** звёзд.
+Gift2Info3Channel_one	Подарок можно добавить в профиль канала или обменять на **%1$d** звезду.
+Gift2Info3Channel_other	Подарок можно добавить в профиль канала или обменять на **%1$d** звезды.
+Gift2InfoChannelConverted_few	Ваш канал обменял этот подарок на **%d** звезды.
+Gift2InfoChannelConverted_many	Ваш канал обменял этот подарок на **%d** звёзд.
+Gift2InfoChannelConverted_one	Ваш канал обменял этот подарок на **%d** звезду.
+Gift2InfoChannelConverted_other	Ваш канал обменял этот подарок на **%d** звезды.
+Gift2InfoConverted_few	Вы обменяли этот подарок на **%d** звезды.
+Gift2InfoConverted_many	Вы обменяли этот подарок на **%d** звёзд.
+Gift2InfoConverted_one	Вы обменяли этот подарок на **%d** звезду.
+Gift2InfoConverted_other	Вы обменяли этот подарок на **%d** звезды.
+Gift2InfoOut_few	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звезды.
+Gift2InfoOut_many	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звёзд.
+Gift2InfoOut_one	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звезду.
+Gift2InfoOut_other	%2$s может добавить этот подарок в профиль или обменять на **%1$d** звезды.
+Gift2InfoOutConverted_few	%2$s обменял(а) этот подарок на **%d** звезды.
+Gift2InfoOutConverted_many	%2$s обменял(а) этот подарок на **%d** звёзд.
+Gift2InfoOutConverted_one	%2$s обменял(а) этот подарок на **%d** звезду.
+Gift2InfoOutConverted_other	%2$s обменял(а) этот подарок на **%d** звезды.
+Gift2ListingsCount_few	%d предложения
+Gift2ListingsCount_many	%d предложений
+Gift2ListingsCount_one	%d предложение
+Gift2ListingsCount_other	%d предложения
+Gift2Months_few	%1$d месяца
+Gift2Months_many	%1$d месяцев
+Gift2Months_one	%1$d месяц
+Gift2Months_other	%1$d месяца
+Gift2Notification_few	отправил(а) подарок стоимостью %d звезды
+Gift2Notification_many	отправил(а) подарок стоимостью %d звёзд
+Gift2Notification_one	отправил(а) подарок стоимостью %d звезда
+Gift2Notification_other	отправил(а) подарок стоимостью %d звезды
+Gift2PerUserLimit_few	Вы уже отправили **%d** таких подарка, это максимальное количество.
+Gift2PerUserLimit_many	Вы уже отправили **%d** таких подарков, это максимальное количество.
+Gift2PerUserLimit_one	Вы уже отправили **%d** такой подарок, это максимальное количество.
+Gift2PerUserLimit_other	Вы уже отправили **%d** таких подарков, это максимальное количество.
+Gift2PremiumSubtitleMany_few	Отправка до **%d** таких подарков и другие эксклюзивные функции доступны с подпиской **Telegram Premium**.
+Gift2PremiumSubtitleMany_many	Отправка до **%d** таких подарков и другие эксклюзивные функции доступны с подпиской **Telegram Premium**.
+Gift2PremiumSubtitleMany_one	Отправка до **%d** такого подарка и другие эксклюзивные функции доступны с подпиской **Telegram Premium**.
+Gift2PremiumSubtitleMany_other	Отправка до **%d** такого подарка и другие эксклюзивные функции доступны с подпиской **Telegram Premium**.
+Gift2QuantityIssued1_few	%d/
+Gift2QuantityIssued1_many	%d/
+Gift2QuantityIssued1_one	%d/
+Gift2QuantityIssued1_other	%d/
+Gift2QuantityIssued2_few	%d выпущено
+Gift2QuantityIssued2_many	%d выпущено
+Gift2QuantityIssued2_one	%d выпущен
+Gift2QuantityIssued2_other	%d выпущено
+Gift2QuantityIssuedNone_few	0 из %d
+Gift2QuantityIssuedNone_many	0 из %d
+Gift2QuantityIssuedNone_one	0 из %d
+Gift2QuantityIssuedNone_other	0 из %d
+Gift2RemovedFromCollectionMany_few	**%1$d подарка** убраны из **%2$s**.
+Gift2RemovedFromCollectionMany_many	**%1$d подарков** убрано из **%2$s**.
+Gift2RemovedFromCollectionMany_one	**%1$d подарок** убран из **%2$s**.
+Gift2RemovedFromCollectionMany_other	**%1$d подарка** убрано из **%2$s**.
+Gift2ResaleCount_few	%d предложения
+Gift2ResaleCount_many	%d предложений
+Gift2ResaleCount_one	%d предложение
+Gift2ResaleCount_other	%d предложения
+Gift2ResaleFilterBackdrops_few	%d фона
+Gift2ResaleFilterBackdrops_many	%d фонов
+Gift2ResaleFilterBackdrops_one	%d фон
+Gift2ResaleFilterBackdrops_other	%d фона
+Gift2ResaleFilterModels_few	%d модели
+Gift2ResaleFilterModels_many	%d моделей
+Gift2ResaleFilterModels_one	%d модель
+Gift2ResaleFilterModels_other	%d модели
+Gift2ResaleFilterSymbols_few	%d узора
+Gift2ResaleFilterSymbols_many	%d узоров
+Gift2ResaleFilterSymbols_one	%d узор
+Gift2ResaleFilterSymbols_other	%d узора
+Gift2SelfInfoConvert_few	Добавьте его в свой профиль или обменяйте на **%d звезды**.
+Gift2SelfInfoConvert_many	Добавьте его в свой профиль или обменяйте на **%d звёзд**.
+Gift2SelfInfoConvert_one	Добавьте его в свой профиль или обменяйте на **%d звезду**.
+Gift2SelfInfoConvert_other	Добавьте его в свой профиль или обменяйте на **%d звезды**.
+Gift2SelfInfoConverted_few	Вы обменяли этот подарок на **%d звезды**.
+Gift2SelfInfoConverted_many	Вы обменяли этот подарок на **%d звёзд**.
+Gift2SelfInfoConverted_one	Вы обменяли этот подарок на **%d звезду**.
+Gift2SelfInfoConverted_other	Вы обменяли этот подарок на **%d звезды**.
+Gift2Send_few	Отправить подарок за ⭐️%d
+Gift2Send_many	Отправить подарок за ⭐️%d
+Gift2Send_one	Отправить подарок за ⭐️%d
+Gift2Send_other	Отправить подарок за ⭐️%d
+Gift2SendSelf_few	Купить подарок за ⭐️%d
+Gift2SendSelf_many	Купить подарок за ⭐️%d
+Gift2SendSelf_one	Купить подарок за ⭐️%d
+Gift2SendSelf_other	Купить подарок за ⭐️%d
+Gift2SendYourBalance_few	У Вас %d звезды
+Gift2SendYourBalance_many	У Вас %d звёзд
+Gift2SendYourBalance_one	У Вас %d звезда
+Gift2SendYourBalance_other	У Вас %d звезды
+Gift2SentRemainsLimit_few	Можно отправить ещё **%d**.
+Gift2SentRemainsLimit_many	Можно отправить ещё **%d**.
+Gift2SentRemainsLimit_one	Можно отправить ещё **%d**.
+Gift2SentRemainsLimit_other	Можно отправить ещё **%d**.
+Gift2SoldAuctionPreviewGifts_few	%d подарка
+Gift2SoldAuctionPreviewGifts_many	%d подарков
+Gift2SoldAuctionPreviewGifts_one	%d подарок
+Gift2SoldAuctionPreviewGifts_other	%d подарка
+Gift2SoldOutCount_few	%d подарка уже раскупили.
+Gift2SoldOutCount_many	Все %d подарков уже раскупили.
+Gift2SoldOutCount_one	%d подарок уже продан.
+Gift2SoldOutCount_other	%d подарков уже раскупили.
+Gift2StarsCount_few	%d звезды
+Gift2StarsCount_many	%d звёзд
+Gift2StarsCount_one	%d звезда
+Gift2StarsCount_other	%d звезды
+Gift2ToBalance_few	Обменять на %d звезды
+Gift2ToBalance_many	Обменять на %d звёзд
+Gift2ToBalance_one	Обменять на %d звезду
+Gift2ToBalance_other	Обменять на %d звезды
+Gift2TransferPriceText_few	Передать **%2$s** новому владельцу — **%3$s** — за **%1$d звезды**?
+Gift2TransferPriceText_many	Передать **%2$s** новому владельцу — **%3$s** — за **%1$d звёзд**?
+Gift2TransferPriceText_one	Передать **%2$s** новому владельцу — **%3$s** — за **%1$d звезду**?
+Gift2TransferPriceText_other	Передать **%2$s** новому владельцу — **%3$s** — за **%1$d звезды**?
+GiftAuctionInfo1Header_few	%d победителя
+GiftAuctionInfo1Header_many	%d победителей
+GiftAuctionInfo1Header_one	%d победитель
+GiftAuctionInfo1Header_other	%d победителя
+GiftAuctionInfo1Text_few	В каждом раунде на аукцион выставляется по %d подарка. Выигрывают %d участника с наибольшими ставками. Продолжительность раундов может быть разной.
+GiftAuctionInfo1Text_many	В каждом раунде на аукцион выставляется по %d подарков. Выигрывают %d участников с наибольшими ставками. Продолжительность раундов может быть разной.
+GiftAuctionInfo1Text_one	В каждом раунде на аукцион выставляется по %d подарку. Выигрывает %d участник с наибольшей ставкой. Продолжительность раундов может быть разной.
+GiftAuctionInfo1Text_other	В каждом раунде на аукцион выставляется по %d подарков. Выигрывают %d участников с наибольшими ставками. Продолжительность раундов может быть разной.
+GiftAuctionInfo2Text_few	Ставки, не вошедшие в %d наибольших, автоматически переносятся в следующий раунд.
+GiftAuctionInfo2Text_many	Ставки, не вошедшие в %d наибольших, автоматически переносятся в следующий раунд.
+GiftAuctionInfo2Text_one	Если Ваша ставка не выиграет в этом раунде, она автоматически перейдёт в следующий.
+GiftAuctionInfo2Text_other	Ставки, не вошедшие в %d наибольших, автоматически переносятся в следующий раунд.
+GiftCollectionSharedToManyChats_few	Коллекция отправлена в **%1$d чата**.
+GiftCollectionSharedToManyChats_many	Коллекция отправлена в **%1$d чатов**.
+GiftCollectionSharedToManyChats_one	Коллекция отправлена в **%1$d чат**.
+GiftCollectionSharedToManyChats_other	Коллекция отправлена в **%1$d чатов**.
+GiftCraftBackdropChance_few	С вероятностью **%1$d%%** у нового подарка будет фон **%2$s**.
+GiftCraftBackdropChance_many	С вероятностью **%1$d%%** у нового подарка будет фон **%2$s**.
+GiftCraftBackdropChance_one	С вероятностью **%1$d%%** у нового подарка будет фон **%2$s**.
+GiftCraftBackdropChance_other	С вероятностью **%1$d%%** у нового подарка будет фон **%2$s**.
+GiftCraftFailedText_few	Попытка изготовления не удалась.\n**%d** подарка утрачены.
+GiftCraftFailedText_many	Попытка изготовления не удалась.\n**%d** подарков утрачено.
+GiftCraftFailedText_one	Попытка изготовления не удалась.\n**%d** подарок утрачен.
+GiftCraftFailedText_other	Попытка изготовления не удалась.\n**%d** подарков утрачено.
+GiftCraftSelect_few	Вы можете добавить до **%d подарков**\nиз той же коллекции.
+GiftCraftSelect_many	Вы можете добавить до **%d подарков**\nиз той же коллекции.
+GiftCraftSelect_one	Вы можете добавить **%d подарок**\nиз той же коллекции.
+GiftCraftSelect_other	Вы можете добавить до **%d подарков**\nиз той же коллекции.
+GiftCraftSymbolChance_few	С вероятностью **%1$d%%** у нового подарка будет узор **%2$s**.
+GiftCraftSymbolChance_many	С вероятностью **%1$d%%** у нового подарка будет узор **%2$s**.
+GiftCraftSymbolChance_one	С вероятностью **%1$d%%** у нового подарка будет узор **%2$s**.
+GiftCraftSymbolChance_other	С вероятностью **%1$d%%** у нового подарка будет узор **%2$s**.
+GiftMonths_few	%1$d месяца
+GiftMonths_many	%1$d месяцев
+GiftMonths_one	%1$d месяц
+GiftMonths_other	%1$d месяца
+GiftOfferHours_few	%d часа
+GiftOfferHours_many	%d часов
+GiftOfferHours_one	%d час
+GiftOfferHours_other	%d часа
+GiftPremiumGiftsSent_few	Подарки отправлены!
+GiftPremiumGiftsSent_many	Подарки отправлены!
+GiftPremiumGiftsSent_one	Подарок отправлен!
+GiftPremiumGiftsSent_other	Подарки отправлены!
+GiftPremiumUsersGiveAccessMany_few	Подарите %2$s и ещё **%1$d** людям доступ к эксклюзивным функциям Telegram.
+GiftPremiumUsersGiveAccessMany_many	Подарите %2$s и ещё **%1$d** людям доступ к эксклюзивным функциям Telegram.
+GiftPremiumUsersGiveAccessMany_one	Подарите %2$s и ещё **%1$d** человеку доступ к эксклюзивным функциям Telegram.
+GiftPremiumUsersGiveAccessMany_other	Подарите %2$s и ещё **%1$d** людям доступ к эксклюзивным функциям Telegram.
+GiftPremiumUsersPurchasedMany_few	%2$s и ещё **%1$d** людям отправлены уведомления о подарках от Вас.
+GiftPremiumUsersPurchasedMany_many	%2$s и ещё **%1$d** людям отправлены уведомления о подарках от Вас.
+GiftPremiumUsersPurchasedMany_one	%2$s и ещё **%1$d** человеку отправлены уведомления о подарках от Вас.
+GiftPremiumUsersPurchasedMany_other	%2$s и ещё **%1$d** людям отправлены уведомления о подарках от Вас.
+GiftPremiumWillReceiveBoostsPlural_few	Вы получите ⚡ **%1$d** голоса.
+GiftPremiumWillReceiveBoostsPlural_many	Вы получите ⚡ **%1$d** голосов.
+GiftPremiumWillReceiveBoostsPlural_one	Вы получите ⚡ **%1$d** голос.
+GiftPremiumWillReceiveBoostsPlural_other	Вы получите ⚡ **%1$d** голосов.
+GiftPreviewCountBackdrops_few	В этой коллекции **%d** уникальных фона
+GiftPreviewCountBackdrops_many	В этой коллекции **%d** уникальных фонов
+GiftPreviewCountBackdrops_one	В этой коллекции **%d** уникальный фон
+GiftPreviewCountBackdrops_other	В этой коллекции **%d** уникальных фонов
+GiftPreviewCountModels_few	В этой коллекции **%d** уникальных модели
+GiftPreviewCountModels_many	В этой коллекции **%d** уникальных моделей
+GiftPreviewCountModels_one	В этой коллекции **%d** уникальная модель
+GiftPreviewCountModels_other	В этой коллекции **%d** уникальных моделей
+GiftPreviewCountModelsCrafting_few	В этой коллекции **%d** модели, которые можно изготовить.
+GiftPreviewCountModelsCrafting_many	В этой коллекции **%d** моделей, которые можно изготовить.
+GiftPreviewCountModelsCrafting_one	В этой коллекции **%d** модель, которую можно изготовить.
+GiftPreviewCountModelsCrafting_other	В этой коллекции **%d** моделей, которые можно изготовить.
+GiftPreviewCountModelsCrafting2_few	В этой коллекции **%d** базовых модели, из которых можно изготовить другие.
+GiftPreviewCountModelsCrafting2_many	В этой коллекции **%d** базовых моделей, из которых можно изготовить другие.
+GiftPreviewCountModelsCrafting2_one	В этой коллекции **%d** базовая модель, из которой можно изготовить другие.
+GiftPreviewCountModelsCrafting2_other	В этой коллекции **%d** базовых моделей, из которых можно изготовить другие.
+GiftPreviewCountSymbols_few	В этой коллекции **%d** уникальных узора
+GiftPreviewCountSymbols_many	В этой коллекции **%d** уникальных узоров
+GiftPreviewCountSymbols_one	В этой коллекции **%d** уникальный узор
+GiftPreviewCountSymbols_other	В этой коллекции **%d** уникальных узоров
+GiftSubscriptionCountFor_few	Подарить %1$d подписки за %2$s
+GiftSubscriptionCountFor_many	Подарить %1$d подписок за %2$s
+GiftSubscriptionCountFor_one	Подарить %1$d подписку за %2$s
+GiftSubscriptionCountFor_other	Подарить %1$d подписок за %2$s
+GiftsPinLimit_few	Закрепить можно не более %d подарков.
+GiftsPinLimit_many	Закрепить можно не более %d подарков.
+GiftsPinLimit_one	Закрепить можно только %d подарок.
+GiftsPinLimit_other	Закрепить можно не более %d подарков.
+GiveawayStars_few	%d звезды
+GiveawayStars_many	%d звёзд
+GiveawayStars_one	%d звезда
+GiveawayStars_other	%d звезды
+GramCapital_few	%1$s GRAM
+GramCapital_many	%1$s GRAM
+GramCapital_one	%1$s GRAM
+GramCapital_other	%1$s GRAM
+Grams_few	%1$s GRAM
+Grams_many	%1$s GRAM
+Grams_one	%1$s GRAM
+Grams_other	%1$s GRAM
+GroupBoostedByUserWithTimes_few	**%2$s** проголосовал(а) за группу **%1$d** раза.
+GroupBoostedByUserWithTimes_many	**%2$s** проголосовал(а) за группу **%1$d** раз.
+GroupBoostedByUserWithTimes_one	**%2$s** проголосовал(а) за группу **%1$d** раз.
+GroupBoostedByUserWithTimes_other	**%2$s** проголосовал(а) за группу **%1$d** раз.
+GroupCallCreateInfo_few	Можно добавить до %d участников.
+GroupCallCreateInfo_many	Можно добавить до %d участников.
+GroupCallCreateInfo_one	Можно добавить до %d участника.
+GroupCallCreateInfo_other	Можно добавить до %d участников.
+GroupCallLinkText2Many_few	В звонке уже участвуют **%2$s**, **%3$s** и ещё **%1$d** человека.
+GroupCallLinkText2Many_many	В звонке уже участвуют **%2$s**, **%3$s** и ещё **%1$d** человек.
+GroupCallLinkText2Many_one	В звонке уже участвуют **%2$s**, **%3$s** и ещё **%1$d** человек.
+GroupCallLinkText2Many_other	В звонке уже участвуют **%2$s**, **%3$s** и ещё **%1$d** человек.
+Groups_few	%1$d группы
+Groups_many	%1$d групп
+Groups_one	%1$d группа
+Groups_other	%1$d групп
+HashtagMessagesFound_few	Найдено %d сообщения
+HashtagMessagesFound_many	Найдено %d сообщений
+HashtagMessagesFound_one	Найдено %d сообщение
+HashtagMessagesFound_other	Найдено %d сообщения
+HashtagMessagesFoundChannel_few	%1$d сообщения в **%2$s**
+HashtagMessagesFoundChannel_many	%1$d сообщений в **%2$s**
+HashtagMessagesFoundChannel_one	%1$d сообщение в **%2$s**
+HashtagMessagesFoundChannel_other	%1$d сообщения в **%2$s**
+HashtagStoriesFound_few	Найдено %d истории
+HashtagStoriesFound_many	Найдено %d историй
+HashtagStoriesFound_one	Найдена %d история
+HashtagStoriesFound_other	Найдено %d историй
+HashtagStoriesFoundChannel_few	%1$d истории в **%2$s**
+HashtagStoriesFoundChannel_many	%1$d историй в **%2$s**
+HashtagStoriesFoundChannel_one	%1$d история в **%2$s**
+HashtagStoriesFoundChannel_other	%1$d истории в **%2$s**
+HideStoriesFromAlbum_few	Убрать истории из альбома
+HideStoriesFromAlbum_many	Убрать историй из альбома
+HideStoriesFromAlbum_one	Убрать историю из альбома
+HideStoriesFromAlbum_other	Убрать истории из альбома
+HintViewStoriesMultiple_few	Нажмите для просмотра %d историй
+HintViewStoriesMultiple_many	Нажмите для просмотра %d историй
+HintViewStoriesMultiple_one	Нажмите для просмотра %d истории
+HintViewStoriesMultiple_other	Нажмите для просмотра %d истории
+Hours_few	%1$d часа
+Hours_many	%1$d часов
+Hours_one	%1$d час
+Hours_other	%1$d часов
+HoursAgo_few	%d часа назад
+HoursAgo_many	%d часов назад
+HoursAgo_one	%d час назад
+HoursAgo_other	%d часа назад
+HoursBold_few	**%1$d** ч.
+HoursBold_many	**%1$d** ч.
+HoursBold_one	**%1$d** ч.
+HoursBold_other	**%1$d** ч.
+HoursSchedule_few	%1$d часа
+HoursSchedule_many	%1$d часов
+HoursSchedule_one	%1$d час
+HoursSchedule_other	%1$d часа
+Images_few	%d изображения
+Images_many	%d изображений
+Images_one	%d изображение
+Images_other	%d изображения
+Invitations_few	%1$d приглашения
+Invitations_many	%1$d приглашений
+Invitations_one	%1$d приглашение
+Invitations_other	%1$d приглашений
+InviteCallMessagePremiumBlockedMany_few	**%2$s**, **%3$s** и ещё **%1$d** человека принимают сообщения и приглашения присоединиться к звонку только от контактов и **Premium**-пользователей.
+InviteCallMessagePremiumBlockedMany_many	**%2$s**, **%3$s** и ещё **%1$d** человек принимают сообщения и приглашения присоединиться к звонку только от контактов и **Premium**-пользователей.
+InviteCallMessagePremiumBlockedMany_one	**%2$s**, **%3$s** и ещё **%1$d** человек принимают сообщения и приглашения присоединиться к звонку только от контактов и **Premium**-пользователей.
+InviteCallMessagePremiumBlockedMany_other	**%2$s**, **%3$s** и ещё **%1$d** человек принимают сообщения и приглашения присоединиться к звонку только от контактов и **Premium**-пользователей.
+InviteCallRestrictedUsers_few	**%d** пользователя не принимают звонки, но Вы можете отправить пригласительную ссылку.
+InviteCallRestrictedUsers_many	**%d** пользователей не принимают звонки, но Вы можете отправить пригласительную ссылку.
+InviteCallRestrictedUsers_one	**%d** пользователь не принимает звонки, но Вы можете отправить пригласительную ссылку.
+InviteCallRestrictedUsers_other	**%d** пользователей не принимают звонки, но Вы можете отправить пригласительную ссылку.
+InviteChannelRestrictedUsers_few	**%d пользователя** запретили добавлять себя в каналы, но Вы можете отправить пригласительную ссылку.
+InviteChannelRestrictedUsers_many	**%d пользователей** запретили добавлять себя в каналы, но Вы можете отправить пригласительную ссылку.
+InviteChannelRestrictedUsers_one	**%d пользователь** запретил добавлять себя в каналы, но Вы можете отправить пригласительную ссылку.
+InviteChannelRestrictedUsers_other	**%d пользователя** запретили добавлять себя в каналы, но Вы можете отправить пригласительную ссылку.
+InviteChannelRestrictedUsers2_few	**%d пользователей** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на этот канал.
+InviteChannelRestrictedUsers2_many	**%d пользователей** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на этот канал.
+InviteChannelRestrictedUsers2_one	**%d пользователя** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на этот канал.
+InviteChannelRestrictedUsers2_other	**%d пользователя** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на этот канал.
+InviteLinkCount_few	%1$d пригласительные ссылки
+InviteLinkCount_many	%1$d пригласительных ссылок
+InviteLinkCount_one	%1$d пригласительная ссылка
+InviteLinkCount_other	%1$d пригласительные ссылки
+InviteLinkSent_few	Ссылка отправлена %d пользователям.
+InviteLinkSent_many	Ссылка отправлена %d пользователям.
+InviteLinkSent_one	Ссылка отправлена %d пользователю.
+InviteLinkSent_other	Ссылка отправлена %d пользователя.
+InviteMessagePremiumBlockedMany_few	Отправлять **%2$s**, **%3$s** и ещё **%1$d** людям сообщения и приглашения в группы могут только контакты и **Premium**-пользователи.
+InviteMessagePremiumBlockedMany_many	Отправлять **%2$s**, **%3$s** и ещё **%1$d** людям сообщения и приглашения в группы могут только контакты и **Premium**-пользователи.
+InviteMessagePremiumBlockedMany_one	Отправлять **%2$s**, **%3$s** и ещё **%1$d** человеку сообщения и приглашения в группы могут только контакты и **Premium**-пользователи.
+InviteMessagePremiumBlockedMany_other	Отправлять **%2$s**, **%3$s** и ещё **%1$d** людям сообщения и приглашения в группы могут только контакты и **Premium**-пользователи.
+InvitePremiumBlockedMany_few	**%2$s**, **%3$s** и ещё **%1$d** человек могут приглашать в группы только контакты и **Premium**-пользователи.
+InvitePremiumBlockedMany_many	**%2$s**, **%3$s** и ещё **%1$d** человек могут приглашать в группы только контакты и **Premium**-пользователи.
+InvitePremiumBlockedMany_one	**%2$s**, **%3$s** и ещё **%1$d** человека могут приглашать в группы только контакты и **Premium**-пользователи.
+InvitePremiumBlockedMany_other	**%2$s**, **%3$s** и ещё **%1$d** человек могут приглашать в группы только контакты и **Premium**-пользователи.
+InviteRestrictedUsers_few	**%d пользователя** запретили добавлять себя в группы, но Вы можете отправить пригласительную ссылку.
+InviteRestrictedUsers_many	**%d пользователей** запретили добавлять себя в группы, но Вы можете отправить пригласительную ссылку.
+InviteRestrictedUsers_one	**%d пользователь** запретил добавлять себя в группы, но Вы можете отправить пригласительную ссылку.
+InviteRestrictedUsers_other	**%d пользователя** запретили добавлять себя в группы, но Вы можете отправить пригласительную ссылку.
+InviteRestrictedUsers2_few	**%d пользователей** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на эту группу.
+InviteRestrictedUsers2_many	**%d пользователей** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на эту группу.
+InviteRestrictedUsers2_one	**%d пользователя** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на эту группу.
+InviteRestrictedUsers2_other	**%d пользователя** можно пригласить только по ссылке, однако у Вас недостаточно прав, чтобы отправлять ссылки на эту группу.
+InviteTextNum_few	Привет, я использую Telegram для переписки — как и ещё %1$d наших контакта. Присоединяйся! Скачать можно здесь: %2$s
+InviteTextNum_many	Привет, я использую Telegram для переписки — как и ещё %1$d наших контактов. Присоединяйся! Скачать можно здесь: %2$s
+InviteTextNum_one	Привет, я использую Telegram для переписки — как и ещё %1$d наш контакт. Присоединяйся! Скачать можно здесь: %2$s
+InviteTextNum_other	Привет, я использую Telegram для переписки — как и ещё %1$d наших контактов. Присоединяйся! Скачать можно здесь: %2$s
+JoinRequests_few	%1$d заявки на вступление
+JoinRequests_many	%1$d заявок на вступление
+JoinRequests_one	%1$d заявка на вступление
+JoinRequests_other	%1$d заявки на вступление
+JoinUsersRequests_few	%1$d заявки на вступление
+JoinUsersRequests_many	%1$d заявок на вступление
+JoinUsersRequests_one	%1$d заявка на вступление
+JoinUsersRequests_other	%1$d заявки на вступление
+Languages_few	%1$d языка
+Languages_many	%1$d языков
+Languages_one	%1$d язык
+Languages_other	%1$d языка
+LeaveCommunities_few	Покинуть %d сообщества
+LeaveCommunities_many	Покинуть %d сообществ
+LeaveCommunities_one	Покинуть %d сообщество
+LeaveCommunities_other	Покинуть %d сообщества
+Likes_few	Понравилось %d пользователям
+Likes_many	Понравилось %d пользователям
+Likes_one	Понравилось %d пользователю
+Likes_other	Понравилось %d пользователей
+LimitReachedStoriesCount2First_few	Вы можете публиковать до **%d** историй в течение **24** часов.
+LimitReachedStoriesCount2First_many	Вы можете публиковать до **%d** историй в течение **24** часов.
+LimitReachedStoriesCount2First_one	Вы можете публиковать только **%d** историю в течение **24** часов.
+LimitReachedStoriesCount2First_other	Вы можете публиковать до **%d** историй в течение **24** часов.
+LimitReachedStoriesCount2Premium_few	К сожалению, в течение **24** часов можно опубликовать не более **%d** историй.
+LimitReachedStoriesCount2Premium_many	К сожалению, в течение **24** часов можно опубликовать не более **%d** историй.
+LimitReachedStoriesCount2Premium_one	К сожалению, в течение **24** часов можно опубликовать только **%d** историю.
+LimitReachedStoriesCount2Premium_other	К сожалению, в течение **24** часов можно опубликовать не более **%d** историй.
+LimitReachedStoriesCount2Second_few	Оформите подписку **Telegram Premium**, чтобы увеличить этот лимит до **%d**.
+LimitReachedStoriesCount2Second_many	Оформите подписку **Telegram Premium**, чтобы увеличить этот лимит до **%d**.
+LimitReachedStoriesCount2Second_one	Оформите подписку **Telegram Premium**, чтобы увеличить этот лимит до **%d**.
+LimitReachedStoriesCount2Second_other	Оформите подписку **Telegram Premium**, чтобы увеличить этот лимит до **%d**.
+LinkSharedToManyChats_few	Ссылка отправлена в **%1$d чата**.
+LinkSharedToManyChats_many	Ссылка отправлена в **%1$d чатов**.
+LinkSharedToManyChats_one	Ссылка отправлена в **%1$d чат**.
+LinkSharedToManyChats_other	Ссылка отправлена в **%1$d чатов**.
+Links_few	%1$d ссылки
+Links_many	%1$d ссылок
+Links_one	%1$d ссылка
+Links_other	%1$d ссылок
+LivePhotosSavedHint_few	%1$d Motion-фотографии сохранены в галерею
+LivePhotosSavedHint_many	%1$d Motion-фотографий сохранено в галерею
+LivePhotosSavedHint_one	%1$d Motion-фотография сохранена в галерею
+LivePhotosSavedHint_other	%1$d Motion-фотографий сохранено в галерею
+LiveStoryTopPanelWatching_few	%d зрителя
+LiveStoryTopPanelWatching_many	%d зрителей
+LiveStoryTopPanelWatching_one	%d зритель
+LiveStoryTopPanelWatching_other	%d зрителя
+LiveStoryWatching_few	%d зрителя
+LiveStoryWatching_many	%d зрителей
+LiveStoryWatching_one	%d зритель
+LiveStoryWatching_other	%d зрителя
+LocationStories_few	%d истории с этой геопозицией
+LocationStories_many	%d историй с этой геопозицией
+LocationStories_one	%d история с этой геопозицией
+LocationStories_other	%d историй с этой геопозицией
+MasksCount_few	%1$d маски
+MasksCount_many	%1$d масок
+MasksCount_one	%1$d маска
+MasksCount_other	%1$d масок
+MaximumReactionsValue_few	%d реакции
+MaximumReactionsValue_many	%d реакций
+MaximumReactionsValue_one	%d реакция
+MaximumReactionsValue_other	%d реакций
+Media_few	%1$d медиафайла
+Media_many	%1$d медиафайлов
+Media_one	%1$d медиафайл
+Media_other	%1$d медиафайлов
+MediaSavedHint_few	%1$d медиафайла сохранено в галерею.
+MediaSavedHint_many	%1$d медиафайлов сохранено в галерею.
+MediaSavedHint_one	%1$d медиафайл сохранён в галерею.
+MediaSavedHint_other	%1$d медиафайла сохранено в галерею.
+MediaSelected_few	Выбраны %1$d медиафайла
+MediaSelected_many	Выбрано %1$d медиафайлов
+MediaSelected_one	Выбран %1$d медиафайл
+MediaSelected_other	Выбрано %1$d медиафайлов
+Members_few	%1$d участника
+Members_many	%1$d участников
+Members_one	%1$d участник
+Members_other	%1$d участников
+MembersAreSpeakingToast_few	un1 говорят
+MembersAreSpeakingToast_many	un1 говорят
+MembersAreSpeakingToast_one	un1 говорит
+MembersAreSpeakingToast_other	un1 говорят
+MembersCountSelected_few	Выбрано %1$d из %2$d
+MembersCountSelected_many	Выбрано %1$d из %2$d
+MembersCountSelected_one	Выбрано %1$d из %2$d
+MembersCountSelected_other	Выбрано %1$d из %2$d
+MembersTalking_few	%1$s участника говорят
+MembersTalking_many	%1$s участников говорят
+MembersTalking_one	%1$s участник говорит
+MembersTalking_other	%1$s участника говорят
+MessageContainsEmojiPacks_few	В этом сообщении эмодзи из **%d** наборов.
+MessageContainsEmojiPacks_many	В этом сообщении эмодзи из **%d** наборов.
+MessageContainsEmojiPacks_one	В этом сообщении эмодзи из **%d** набора.
+MessageContainsEmojiPacks_other	В этом сообщении эмодзи из **%d** наборов.
+MessageContainsReactionsPacks_few	В качестве реакции использованы эмодзи из **%d наборов**.
+MessageContainsReactionsPacks_many	В качестве реакции использованы эмодзи из **%d наборов**.
+MessageContainsReactionsPacks_one	В качестве реакции использованы эмодзи из **%d набора**.
+MessageContainsReactionsPacks_other	В качестве реакции использованы эмодзи из **%d наборов**.
+MessageLockedStarsConfirmMessage1_few	Каждое сообщение для **%2$s** стоит **%1$d** звезды.
+MessageLockedStarsConfirmMessage1_many	Каждое сообщение для **%2$s** стоит **%1$d** звёзд.
+MessageLockedStarsConfirmMessage1_one	Каждое сообщение для **%2$s** стоит **%1$d** звезду.
+MessageLockedStarsConfirmMessage1_other	Каждое сообщение для **%2$s** стоит **%1$d** звезды.
+MessageLockedStarsConfirmMessage2Many1_few	Вы точно хотите заплатить **%d** звезды
+MessageLockedStarsConfirmMessage2Many1_many	Вы точно хотите заплатить **%d** звёзд
+MessageLockedStarsConfirmMessage2Many1_one	Вы точно хотите заплатить **%d** звезду
+MessageLockedStarsConfirmMessage2Many1_other	Вы точно хотите заплатить **%d** звезды
+MessageLockedStarsConfirmMessage2Many2_few	за отправку %d сообщений?
+MessageLockedStarsConfirmMessage2Many2_many	за отправку %d сообщений?
+MessageLockedStarsConfirmMessage2Many2_one	за отправку %d сообщения?
+MessageLockedStarsConfirmMessage2Many2_other	за отправку %d сообщений?
+MessageLockedStarsConfirmMessage2One_few	Вы точно хотите заплатить **%1$d** звезды за отправку сообщения?
+MessageLockedStarsConfirmMessage2One_many	Вы точно хотите заплатить **%1$d** звёзд за отправку сообщения?
+MessageLockedStarsConfirmMessage2One_one	Вы точно хотите заплатить **%1$d** звезду за отправку сообщения?
+MessageLockedStarsConfirmMessage2One_other	Вы точно хотите заплатить **%1$d** звезды за отправку сообщения?
+MessageLockedStarsConfirmMessageMulti1_few	Вы выбрали **%1$d** чата, в которые можно написать только за звёзды.
+MessageLockedStarsConfirmMessageMulti1_many	Вы выбрали **%1$d** чатов, в которые можно написать только за звёзды.
+MessageLockedStarsConfirmMessageMulti1_one	Вы выбрали **%1$d** чат, в который можно написать только за звёзды.
+MessageLockedStarsConfirmMessageMulti1_other	Вы выбрали **%1$d** чатов, в которые можно написать только за звёзды.
+MessageLockedStarsConfirmMessageMulti2_few	Вы точно хотите заплатить **%1$d** звезды за отправку %2$s?
+MessageLockedStarsConfirmMessageMulti2_many	Вы точно хотите заплатить **%1$d** звёзд за отправку %2$s?
+MessageLockedStarsConfirmMessageMulti2_one	Вы точно хотите заплатить **%1$d** звезду за отправку %2$s?
+MessageLockedStarsConfirmMessageMulti2_other	Вы точно хотите заплатить **%1$d** звезды за отправку %2$s?
+MessageLockedStarsConfirmMessageMulti2Messages_few	**%d** сообщений
+MessageLockedStarsConfirmMessageMulti2Messages_many	**%d** сообщений
+MessageLockedStarsConfirmMessageMulti2Messages_one	**%d** сообщения
+MessageLockedStarsConfirmMessageMulti2Messages_other	**%d** сообщений
+MessageLockedStarsConfirmMessagePay_few	Оплатить %d сообщения
+MessageLockedStarsConfirmMessagePay_many	Оплатить %d сообщений
+MessageLockedStarsConfirmMessagePay_one	Оплатить %d сообщение
+MessageLockedStarsConfirmMessagePay_other	Оплатить %d сообщений
+MessagePlayed_few	%1$d прослушивания
+MessagePlayed_many	%1$d прослушиваний
+MessagePlayed_one	%1$d прослушивание
+MessagePlayed_other	%1$d прослушиваний
+MessageScheduledRepeatDeletePostponeDays_few	Отложить на %d дня
+MessageScheduledRepeatDeletePostponeDays_many	Отложить на %d дней
+MessageScheduledRepeatDeletePostponeDays_one	Отложить на %d день
+MessageScheduledRepeatDeletePostponeDays_other	Отложить на %d дня
+MessageScheduledRepeatDeletePostponeMonths_few	Отложить на %d месяца
+MessageScheduledRepeatDeletePostponeMonths_many	Отложить на %d месяцев
+MessageScheduledRepeatDeletePostponeMonths_one	Отложить на %d месяц
+MessageScheduledRepeatDeletePostponeMonths_other	Отложить на %d месяца
+MessageScheduledRepeatDeletePostponeWeeks_few	Отложить на %d недели
+MessageScheduledRepeatDeletePostponeWeeks_many	Отложить на %d недель
+MessageScheduledRepeatDeletePostponeWeeks_one	Отложить на %d неделю
+MessageScheduledRepeatDeletePostponeWeeks_other	Отложить на %d недели
+MessageScheduledRepeatMonthlyMany_few	раз в %d месяца
+MessageScheduledRepeatMonthlyMany_many	раз в %d месяцев
+MessageScheduledRepeatMonthlyMany_one	раз в %d месяц
+MessageScheduledRepeatMonthlyMany_other	раз в %d месяца
+MessageSeen_few	%1$d просмотра
+MessageSeen_many	%1$d просмотров
+MessageSeen_one	%1$d просмотр
+MessageSeen_other	%1$d просмотров
+MessagesBold_few	**%1$d** сообщения
+MessagesBold_many	**%1$d** сообщений
+MessagesBold_one	**%1$d** сообщение
+MessagesBold_other	**%1$d** сообщения
+MessagesDeletedHint_few	%1$d сообщения удалены
+MessagesDeletedHint_many	%1$d сообщений удалены
+MessagesDeletedHint_one	%1$d сообщение удалено
+MessagesDeletedHint_other	%1$d сообщения удалено
+MessagesDeletedUndo_few	Сообщения за %1$s дня удалены
+MessagesDeletedUndo_many	Сообщения за %1$s дней удалены
+MessagesDeletedUndo_one	Сообщения за %1$s день удалены
+MessagesDeletedUndo_other	Сообщения за %1$s дня удалены
+MessagesSelected_few	Выбрано %d
+MessagesSelected_many	Выбрано %d
+MessagesSelected_one	Выбрано %d
+MessagesSelected_other	Выбрано %d
+MessagesUnpinned_few	%1$d сообщения откреплены
+MessagesUnpinned_many	%1$d сообщений откреплены
+MessagesUnpinned_one	%1$d сообщение откреплено
+MessagesUnpinned_other	%1$d сообщений откреплено
+Meters_few	%1$d метров
+Meters_many	%1$d метров
+Meters_one	%1$d метра
+Meters_other	%1$d метров
+Minutes_few	%1$d мин.
+Minutes_many	%1$d мин.
+Minutes_one	%1$d мин.
+Minutes_other	%1$d мин.
+MinutesAgo_few	%1$d минуты назад
+MinutesAgo_many	%1$d минут назад
+MinutesAgo_one	%1$d минуту назад
+MinutesAgo_other	%1$d минут назад
+MinutesBold_few	**%1$d** минуты
+MinutesBold_many	**%1$d** минут
+MinutesBold_one	**%1$d** минута
+MinutesBold_other	**%1$d** минут
+MinutesSchedule_few	%1$d минуты
+MinutesSchedule_many	%1$d минут
+MinutesSchedule_one	%1$d минуту
+MinutesSchedule_other	%1$d минуты
+MonetizationMoreTransactions_few	Показать ещё %d операции
+MonetizationMoreTransactions_many	Показать ещё %d операций
+MonetizationMoreTransactions_one	Показать ещё %d операцию
+MonetizationMoreTransactions_other	Показать ещё %d операций
+MonetizationStarsWithdraw_few	Вывести ⭐️%d
+MonetizationStarsWithdraw_many	Вывести ⭐️%d
+MonetizationStarsWithdraw_one	Вывести ⭐️%d
+MonetizationStarsWithdraw_other	Вывести ⭐️%d
+Months_few	%1$d месяца
+Months_many	%1$d месяцев
+Months_one	%1$d месяц
+Months_other	%1$d месяцев
+MonthsAgo_few	%d месяца назад
+MonthsAgo_many	%d месяцев назад
+MonthsAgo_one	%d месяц назад
+MonthsAgo_other	%d месяца назад
+MonthsShort_few	%1$dм
+MonthsShort_many	%1$dм
+MonthsShort_one	%1$dм
+MonthsShort_other	%1$dм
+MoreBoosts_few	**%d** голоса
+MoreBoosts_many	**%d** голосов
+MoreBoosts_one	**%d** голос
+MoreBoosts_other	**%d** голосов
+MusicFiles_few	%1$d файла с музыкой
+MusicFiles_many	%1$d файлов с музыкой
+MusicFiles_one	%1$d файл с музыкой
+MusicFiles_other	%1$d файлов с музыкой
+NewMessages_few	%1$d новых сообщения
+NewMessages_many	%1$d новых сообщений
+NewMessages_one	%1$d новое сообщение
+NewMessages_other	%1$d новых сообщений
+NewStories_few	%d новых истории
+NewStories_many	%d новых историй
+NewStories_one	%d новая история
+NewStories_other	%d новых историй
+NotificationActionMissedCallConferenceOther_few	Пропущенный звонок от %2$s и ещё %1$d человек
+NotificationActionMissedCallConferenceOther_many	Пропущенный звонок от %2$s и ещё %1$d человек
+NotificationActionMissedCallConferenceOther_one	Пропущенный звонок от %2$s и ещё %1$d человека
+NotificationActionMissedCallConferenceOther_other	Пропущенный звонок от %2$s и ещё %1$d человек
+NotificationChannelMessagePaidMedia_few	%2$s опубликовал(а) сообщение стоимостью %1$d звезды
+NotificationChannelMessagePaidMedia_many	%2$s опубликовал(а) сообщение стоимостью %1$d звёзд
+NotificationChannelMessagePaidMedia_one	%2$s опубликовал(а) сообщение стоимостью %1$d звезда
+NotificationChannelMessagePaidMedia_other	%2$s опубликовал(а) сообщение стоимостью %1$d звёзд
+NotificationChatMessagePaidMedia_few	%2$s опубликовал(а) в группе %3$s сообщение стоимостью %1$d звезды
+NotificationChatMessagePaidMedia_many	%2$s опубликовал(а) в группе %3$s сообщение стоимостью %1$d звёзд
+NotificationChatMessagePaidMedia_one	%2$s опубликовал(а) в группе %3$s сообщение стоимостью %1$d звезда
+NotificationChatMessagePaidMedia_other	%2$s опубликовал(а) в группе %3$s сообщение стоимостью %1$d звезды
+NotificationMessagePaidMedia_few	%2$s отправил(а) Вам публикацию стоимостью %1$d звезды
+NotificationMessagePaidMedia_many	%2$s отправил(а) Вам публикацию стоимостью %1$d звёзд
+NotificationMessagePaidMedia_one	%2$s отправил(а) Вам публикацию стоимостью %1$d звезда
+NotificationMessagePaidMedia_other	%2$s отправил(а) Вам публикацию стоимостью %1$d звезды
+NotificationMessageStarGift_few	%2$s отправил(а) Вам подарок стоимостью %1$d звезды
+NotificationMessageStarGift_many	%2$s отправил(а) Вам подарок стоимостью %1$d звёзд
+NotificationMessageStarGift_one	%2$s отправил(а) Вам подарок стоимостью %1$d звезда
+NotificationMessageStarGift_other	%2$s отправил(а) Вам подарок стоимостью %1$d звезды
+NotificationMessageUniqueStarGiftPrepaidUpgrade_few	%2$s отправил(а) улучшение стоимостью %1$d звезды к Вашему подарку
+NotificationMessageUniqueStarGiftPrepaidUpgrade_many	%2$s отправил(а) улучшение стоимостью %1$d звёзд к Вашему подарку
+NotificationMessageUniqueStarGiftPrepaidUpgrade_one	%2$s отправил(а) улучшение стоимостью %1$d звезда к Вашему подарку
+NotificationMessageUniqueStarGiftPrepaidUpgrade_other	%2$s отправил(а) улучшение стоимостью %1$d звёзд к Вашему подарку
+NotificationPaidMedia_few	Медиаконтент за ⭐️ %1$d 
+NotificationPaidMedia_many	Медиаконтент за ⭐️ %1$d 
+NotificationPaidMedia_one	Медиаконтент за ⭐️ %1$d 
+NotificationPaidMedia_other	Медиаконтент за ⭐️ %1$d 
+NotificationPinnedPaidMedia_few	%2$s закрепил(а) публикацию стоимостью %1$d звезды
+NotificationPinnedPaidMedia_many	%2$s закрепил(а) публикацию стоимостью %1$d звёзд
+NotificationPinnedPaidMedia_one	%2$s закрепил(а) публикацию стоимостью %1$d звезда
+NotificationPinnedPaidMedia_other	%2$s закрепил(а) публикацию стоимостью %1$d звезды
+NotificationTopicExceptionsDesctription_few	%s, %d исключения
+NotificationTopicExceptionsDesctription_many	%s, %d исключений
+NotificationTopicExceptionsDesctription_one	%s, %d исключение
+NotificationTopicExceptionsDesctription_other	%s, %d исключения
+NotificationsMutedHintChats_few	Уведомления отключены в %d чатах
+NotificationsMutedHintChats_many	Уведомления отключены в %d чатах
+NotificationsMutedHintChats_one	Уведомления отключены в %d чате
+NotificationsMutedHintChats_other	Уведомления отключены в %d чатов
+NotificationsUnmutedHintChats_few	Уведомления включены в %d чатах
+NotificationsUnmutedHintChats_many	Уведомления включены в %d чатах
+NotificationsUnmutedHintChats_one	Уведомления включены в %d чате
+NotificationsUnmutedHintChats_other	Уведомления включены в %d чатов
+OnlineCount_few	%1$d в сети
+OnlineCount_many	%1$d в сети
+OnlineCount_one	%1$d в сети
+OnlineCount_other	%1$d в сети
+Option_few	ещё %1$d варианта ответа
+Option_many	ещё %1$d вариантов ответа
+Option_one	ещё %1$d вариант ответа
+Option_other	ещё %1$d вариантов ответа
+PaidMediaPrice_few	⭐️%d
+PaidMediaPrice_many	⭐️%d
+PaidMediaPrice_one	⭐️%d
+PaidMediaPrice_other	⭐️%d
+PaidMessageAction_few	un1 заплатил(а) %1$d звезды за отправку сообщения
+PaidMessageAction_many	un1 заплатил(а) %1$d звёзд за отправку сообщения
+PaidMessageAction_one	un1 заплатил(а) %1$d звезду за отправку сообщения
+PaidMessageAction_other	un1 заплатил(а) %1$d звезды за отправку сообщения
+PaidMessageActionIn_few	un1 заплатил(а) %1$d звезды за отправку сообщения
+PaidMessageActionIn_many	un1 заплатил(а) %1$d звёзд за отправку сообщения
+PaidMessageActionIn_one	un1 заплатил(а) %1$d звезду за отправку сообщения
+PaidMessageActionIn_other	un1 заплатил(а) %1$d звезды за отправку сообщения
+PaidMessageActionMany_few	un1 заплатил(а) %1$d звезды за отправку %2$s
+PaidMessageActionMany_many	un1 заплатил(а) %1$d звёзд за отправку %2$s
+PaidMessageActionMany_one	un1 заплатил(а) %1$d звезду за отправку %2$s
+PaidMessageActionMany_other	un1 заплатил(а) %1$d звезды за отправку %2$s
+PaidMessageActionMessages_few	%d сообщений
+PaidMessageActionMessages_many	%d сообщений
+PaidMessageActionMessages_one	%d сообщения
+PaidMessageActionMessages_other	%d сообщений
+PaidMessageActionOut_few	Вы заплатили %d звезды за отправку сообщения
+PaidMessageActionOut_many	Вы заплатили %d звёзд за отправку сообщения
+PaidMessageActionOut_one	Вы заплатили %d звезду за отправку сообщения
+PaidMessageActionOut_other	Вы заплатили %d звезды за отправку сообщения
+PaidMessageActionOutMany_few	Вы заплатили %1$d звезды за отправку %2$s
+PaidMessageActionOutMany_many	Вы заплатили %1$d звёзд за отправку %2$s
+PaidMessageActionOutMany_one	Вы заплатили %1$d звезду за отправку %2$s
+PaidMessageActionOutMany_other	Вы заплатили %1$d звезды за отправку %2$s
+PaidMessageSentSubtitle_few	Вы заплатили **%d** звезды.
+PaidMessageSentSubtitle_many	Вы заплатили **%d** звёзд.
+PaidMessageSentSubtitle_one	Вы заплатили **%d** звезду.
+PaidMessageSentSubtitle_other	Вы заплатили **%d** звезды.
+PaidMessageSentTitle_few	%d сообщения отправлены!
+PaidMessageSentTitle_many	%d сообщений отправлено!
+PaidMessageSentTitle_one	%d сообщение отправлено!
+PaidMessageSentTitle_other	%d сообщений отправлено!
+PaidMessagesPriceUpdated_few	un1 изменил(а) стоимость сообщения; теперь каждое сообщение стоит %1$d звезды
+PaidMessagesPriceUpdated_many	un1 изменил(а) стоимость сообщения; теперь каждое сообщение стоит %1$d звёзд
+PaidMessagesPriceUpdated_one	un1 изменил(а) стоимость сообщения; теперь каждое сообщение стоит %1$d звезду
+PaidMessagesPriceUpdated_other	un1 изменил(а) стоимость сообщения; теперь каждое сообщение стоит %1$d звезды
+PaidMessagesPriceUpdatedOut_few	Вы изменили стоимость сообщения; теперь каждое сообщение стоит %1$d звезды
+PaidMessagesPriceUpdatedOut_many	Вы изменили стоимость сообщения; теперь каждое сообщение стоит %1$d звёзд
+PaidMessagesPriceUpdatedOut_one	Вы изменили стоимость сообщения; теперь каждое сообщение стоит %1$d звезду
+PaidMessagesPriceUpdatedOut_other	Вы изменили стоимость сообщения; теперь каждое сообщение стоит %1$d звезды
+PaidMessagesRefunded_few	un1 вернул(а) Вам %1$d звезды
+PaidMessagesRefunded_many	un1 вернул(а) Вам %1$d звёзд
+PaidMessagesRefunded_one	un1 вернул(а) Вам %1$d звезду
+PaidMessagesRefunded_other	un1 вернул(а) Вам %1$d звезды
+PaidMessagesRefundedOut_few	Вы вернули %1$d звезды un1
+PaidMessagesRefundedOut_many	Вы вернули %1$d звёзд un1
+PaidMessagesRefundedOut_one	Вы вернули %1$d звезду un1
+PaidMessagesRefundedOut_other	Вы вернули %1$d звезды un1
+PaidMessagesSendErrorState1_few	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorState1_many	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorState1_one	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorState1_other	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorState2_few	до⭐️%d
+PaidMessagesSendErrorState2_many	до⭐️%d
+PaidMessagesSendErrorState2_one	до⭐️%d
+PaidMessagesSendErrorState2_other	до⭐️%d
+PaidMessagesSendErrorToast1_few	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorToast1_many	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorToast1_one	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorToast1_other	Стоимость возросла с ⭐️%d
+PaidMessagesSendErrorToast2_few	до ⭐️%d
+PaidMessagesSendErrorToast2_many	до ⭐️%d
+PaidMessagesSendErrorToast2_one	до ⭐️%d
+PaidMessagesSendErrorToast2_other	до ⭐️%d
+Participants_few	%1$d участника
+Participants_many	%1$d участников
+Participants_one	%1$d участник
+Participants_other	%1$d участника
+PaymentInfoHintStars_few	Вы заплатили **%2$s** за **%1$d звезды**.
+PaymentInfoHintStars_many	Вы заплатили **%2$s** за **%1$d звёзд**.
+PaymentInfoHintStars_one	Вы заплатили **%2$s** за **%1$d звезду**.
+PaymentInfoHintStars_other	Вы заплатили **%2$s** за **%1$d звезды**.
+PeopleCanJoinViaLinkCount_few	Ссылку могут использовать %s человека.
+PeopleCanJoinViaLinkCount_many	Ссылку могут использовать %s человек.
+PeopleCanJoinViaLinkCount_one	Ссылку может использовать %s человек.
+PeopleCanJoinViaLinkCount_other	Ссылку могут использовать %s человека.
+PeopleJoined_few	%1$d человека присоединились
+PeopleJoined_many	%1$d человек присоединились
+PeopleJoined_one	%1$d человек присоединился
+PeopleJoined_other	%1$d человека присоединились
+PeopleJoinedRemaining_few	осталось %1$d
+PeopleJoinedRemaining_many	осталось %1$d
+PeopleJoinedRemaining_one	осталось %1$d
+PeopleJoinedRemaining_other	осталось %1$d
+PeopleSubscriptionExpired_few	%d истекших подписки
+PeopleSubscriptionExpired_many	%d истекших подписок
+PeopleSubscriptionExpired_one	%d истекшая подписка
+PeopleSubscriptionExpired_other	%d истекших подписок
+Photos_few	%1$d фото
+Photos_many	%1$d фото
+Photos_one	%1$d фото
+Photos_other	%1$d фото
+PhotosSavedHint_few	%1$d фотографии сохранены в галерею.
+PhotosSavedHint_many	%1$d фотографий сохранено в галерею.
+PhotosSavedHint_one	%1$d фотография сохранена в галерею.
+PhotosSavedHint_other	%1$d фотографии сохранено в галерею.
+PhotosSelected_few	Выбраны %1$d фотографии
+PhotosSelected_many	Выбрано %1$d фотографий
+PhotosSelected_one	Выбрана %1$d фотография
+PhotosSelected_other	Выбрано %1$d фотографий
+PinnedDialogsCount_few	%1$d чата закреплены
+PinnedDialogsCount_many	%1$d чатов закреплены
+PinnedDialogsCount_one	%1$d чат закреплён
+PinnedDialogsCount_other	%1$d чатов закреплены
+PinnedMessagesCount_few	%1$d закреплённых сообщения
+PinnedMessagesCount_many	%1$d закреплённых сообщений
+PinnedMessagesCount_one	%1$d закреплённое сообщение
+PinnedMessagesCount_other	%1$d закреплённых сообщения
+Points_few	%1$d
+Points_many	%1$d
+Points_one	%1$d
+Points_other	%1$d
+PollV2AllowedCountriesListManyP_few	%1$d страны
+PollV2AllowedCountriesListManyP_many	%1$d стран
+PollV2AllowedCountriesListManyP_one	%1$d страна
+PollV2AllowedCountriesListManyP_other	%1$d cтран
+PollViewVotesAsAdmin_few	%d голоса >
+PollViewVotesAsAdmin_many	%d голосов >
+PollViewVotesAsAdmin_one	%d голос >
+PollViewVotesAsAdmin_other	%d голоса >
+PollVotesCount_few	%d голоса
+PollVotesCount_many	%d голосов
+PollVotesCount_one	%d голос
+PollVotesCount_other	%d голоса
+PostSuggestionsPriceUpdated_few	un1 теперь принимает сообщения за %1$d звезды
+PostSuggestionsPriceUpdated_many	un1 теперь принимает сообщения за %1$d звёзд
+PostSuggestionsPriceUpdated_one	un1 теперь принимает сообщения за %1$d звезду
+PostSuggestionsPriceUpdated_other	un1 теперь принимает сообщения за %1$d звезды
+PremiumTierAnnualYears_few	На %d года
+PremiumTierAnnualYears_many	На %d лет
+PremiumTierAnnualYears_one	На %d год
+PremiumTierAnnualYears_other	На %d года
+PrepaidGiveawayMonths_few	на %1$d месяца
+PrepaidGiveawayMonths_many	на %1$d месяцев
+PrepaidGiveawayMonths_one	на %1$d месяц
+PrepaidGiveawayMonths_other	на %1$d месяцев
+PreviewForwardAudio_few	Переслать %1$d аудиосообщения
+PreviewForwardAudio_many	Переслать %1$d аудиосообщений
+PreviewForwardAudio_one	Переслать %1$d аудиосообщение
+PreviewForwardAudio_other	Переслать %1$d аудиосообщения
+PreviewForwardContact_few	Переслать %1$d контакта
+PreviewForwardContact_many	Переслать %1$d контактов
+PreviewForwardContact_one	Переслать %1$d контакт
+PreviewForwardContact_other	Переслать %1$d контакта
+PreviewForwardFile_few	Переслать %1$d файла
+PreviewForwardFile_many	Переслать %1$d файлов
+PreviewForwardFile_one	Переслать %1$d файл
+PreviewForwardFile_other	Переслать %1$d файла
+PreviewForwardLocation_few	Переслать %1$d геопозиции
+PreviewForwardLocation_many	Переслать %1$d геопозиций
+PreviewForwardLocation_one	Переслать %1$d геопозицию
+PreviewForwardLocation_other	Переслать %1$d геопозиции
+PreviewForwardMessagesCount_few	Переслать %1$d сообщения
+PreviewForwardMessagesCount_many	Переслать %1$d сообщений
+PreviewForwardMessagesCount_one	Переслать %1$d сообщение
+PreviewForwardMessagesCount_other	Переслать %1$d сообщения
+PreviewForwardMusic_few	Переслать %1$d аудиофайла
+PreviewForwardMusic_many	Переслать %1$d аудиофайлов
+PreviewForwardMusic_one	Переслать %1$d аудиофайл
+PreviewForwardMusic_other	Переслать %1$d аудиофайла
+PreviewForwardPhoto_few	Переслать %1$d фото
+PreviewForwardPhoto_many	Переслать %1$d фото
+PreviewForwardPhoto_one	Переслать %1$d фото
+PreviewForwardPhoto_other	Переслать %1$d фото
+PreviewForwardPoll_few	Переслать %1$d опроса
+PreviewForwardPoll_many	Переслать %1$d опросов
+PreviewForwardPoll_one	Переслать %1$d опрос
+PreviewForwardPoll_other	Переслать %1$d опроса
+PreviewForwardRound_few	Переслать %1$d видеосообщения
+PreviewForwardRound_many	Переслать %1$d видеосообщений
+PreviewForwardRound_one	Переслать %1$d видеосообщение
+PreviewForwardRound_other	Переслать %1$d видеосообщения
+PreviewForwardSticker_few	Переслать %1$d стикера
+PreviewForwardSticker_many	Переслать %1$d стикеров
+PreviewForwardSticker_one	Переслать %1$d стикер
+PreviewForwardSticker_other	Переслать %1$d стикера
+PreviewForwardTodo_few	Переслать %1$d списка
+PreviewForwardTodo_many	Переслать %1$d списков
+PreviewForwardTodo_one	Переслать %1$d список
+PreviewForwardTodo_other	Переслать %1$d списка
+PreviewForwardVideo_few	Переслать %1$d видео
+PreviewForwardVideo_many	Переслать %1$d видео
+PreviewForwardVideo_one	Переслать %1$d видео
+PreviewForwardVideo_other	Переслать %1$d видео
+ProfileBirthdayTodayValueYear_few	🎂 %2$s (%1$d года)
+ProfileBirthdayTodayValueYear_many	🎂 %2$s (%1$d лет)
+ProfileBirthdayTodayValueYear_one	🎂 %2$s (%1$d год)
+ProfileBirthdayTodayValueYear_other	🎂 %2$s (%1$d года)
+ProfileBirthdayValueYear_few	%2$s (%1$d года)
+ProfileBirthdayValueYear_many	%2$s (%1$d лет)
+ProfileBirthdayValueYear_one	%2$s (%1$d год)
+ProfileBirthdayValueYear_other	%2$s (%1$d года)
+ProfileBotPreviewEmptyText_few	Загрузите до %d демонстрационных видео и снимков экрана мини-приложения.
+ProfileBotPreviewEmptyText_many	Загрузите до %d демонстрационных видео и снимков экрана мини-приложения.
+ProfileBotPreviewEmptyText_one	Загрузите до %d демонстрационного видео и снимка экрана мини-приложения.
+ProfileBotPreviewEmptyText_other	Загрузите до %d демонстрационных видео и снимков экрана мини-приложения.
+ProfileGiftsCount_few	%d подарка
+ProfileGiftsCount_many	%d подарков
+ProfileGiftsCount_one	%d подарок
+ProfileGiftsCount_other	%d подарка
+ProfileMyStoriesCount_few	%d опубликованных истории
+ProfileMyStoriesCount_many	%d опубликованных историй
+ProfileMyStoriesCount_one	%d опубликованная история
+ProfileMyStoriesCount_other	%d опубликованных историй
+ProfilePollsCount_few	%d опроса
+ProfilePollsCount_many	%d опросов
+ProfilePollsCount_one	%d опрос
+ProfilePollsCount_other	%d опроса
+ProfileStoriesArchiveCount_few	%d истории в архиве
+ProfileStoriesArchiveCount_many	%d историй в архиве
+ProfileStoriesArchiveCount_one	%d история в архиве
+ProfileStoriesArchiveCount_other	%d истории в архиве
+ProfileStoriesCount_few	%d истории
+ProfileStoriesCount_many	%d историй
+ProfileStoriesCount_one	%d история
+ProfileStoriesCount_other	%d историй
+PublicSharesCount_few	%1$s поделились публично
+PublicSharesCount_many	%1$s поделились публично
+PublicSharesCount_one	%1$s поделился публично
+PublicSharesCount_other	%1$s поделились публично
+Reacted_few	%1$s с реакцией
+Reacted_many	%1$s с реакцией
+Reacted_one	%1$s с реакцией
+Reacted_other	%1$s с реакцией
+ReactionLevelRequiredBtn_few	Необходим уровень %1$d
+ReactionLevelRequiredBtn_many	Необходим уровень %1$d
+ReactionLevelRequiredBtn_one	Необходим уровень %1$d
+ReactionLevelRequiredBtn_other	Необходим уровень %1$d 
+ReactionMaxCountError_few	Можно выбрать не более %1$d реакций.
+ReactionMaxCountError_many	Можно выбрать не более %1$d реакций.
+ReactionMaxCountError_one	Можно выбрать не более %1$d реакции.
+ReactionMaxCountError_other	Можно выбрать не более %1$d реакций.
+ReactionReachLvlForReaction_few	Вы сможете выбрать в качестве реакций **%1$d** эмодзи из любых наборов, когда канал достигнет **уровня %2$d**.\n\nПредложите **Premium**-подписчикам проголосовать за канал по ссылке:
+ReactionReachLvlForReaction_many	Вы сможете выбрать в качестве реакций **%1$d** эмодзи из любых наборов, когда канал достигнет **уровня %2$d**.\n\nПредложите **Premium**-подписчикам проголосовать за канал по ссылке:
+ReactionReachLvlForReaction_one	Вы сможете выбрать в качестве реакции **%1$d** эмодзи из любого набора, когда канал достигнет **уровня %2$d**.\n\nПредложите **Premium**-подписчикам проголосовать за канал по ссылке:
+ReactionReachLvlForReaction_other	Вы сможете выбрать в качестве реакций **%1$d** эмодзи из любых наборов, когда канал достигнет **уровня %2$d**.\n\nПредложите **Premium**-подписчикам проголосовать за канал по ссылке:
+ReactionReachLvlForReactionShort_few	Выбор **%1$d** эмодзи из любых наборов доступен на **уровне %2$d**.
+ReactionReachLvlForReactionShort_many	Выбор **%1$d** эмодзи из любых наборов доступен на **уровне %2$d**.
+ReactionReachLvlForReactionShort_one	Выбор **%1$d** эмодзи из любого набора доступен на **уровне %2$d**.
+ReactionReachLvlForReactionShort_other	Выбор **%1$d** эмодзи из любых наборов доступен на **уровне %2$d**.
+ReactionsCount_few	%1$d реакции
+ReactionsCount_many	%1$d реакций
+ReactionsCount_one	%1$d реакция
+ReactionsCount_other	%1$d реакции
+Recipient_few	%1$d получателя
+Recipient_many	%1$d получателей
+Recipient_one	%1$d получатель
+Recipient_other	%1$d получателей
+RemoveDocumentsMessage_few	Удалить **%d файла** из Загрузок?
+RemoveDocumentsMessage_many	Удалить **%d файлов** из Загрузок?
+RemoveDocumentsMessage_one	Удалить **%d файл** из Загрузок?
+RemoveDocumentsMessage_other	Удалить **%d файла** из Загрузок?
+RemoveDocumentsTitle_few	Удалить %d файла
+RemoveDocumentsTitle_many	Удалить %d файлов
+RemoveDocumentsTitle_one	Удалить %d файл
+RemoveDocumentsTitle_other	Удалить %d файла
+RemoveManyEmojiCount_few	Удалить %1$d эмодзи
+RemoveManyEmojiCount_many	Удалить %1$d эмодзи
+RemoveManyEmojiCount_one	Удалить %1$d эмодзи
+RemoveManyEmojiCount_other	Удалить %1$d эмодзи
+RemoveManyEmojiPacksCount_few	Удалить %1$d набора эмодзи
+RemoveManyEmojiPacksCount_many	Удалить %1$d наборов эмодзи
+RemoveManyEmojiPacksCount_one	Удалить %1$d набор эмодзи
+RemoveManyEmojiPacksCount_other	Удалить %1$d набора эмодзи
+RemoveManyMasksCount_few	Удалить %1$d маски
+RemoveManyMasksCount_many	Удалить %1$d масок
+RemoveManyMasksCount_one	Удалить %1$d маску
+RemoveManyMasksCount_other	Удалить %1$d маски
+RemoveManyStickersCount_few	Удалить %1$d стикера
+RemoveManyStickersCount_many	Удалить %1$d стикеров
+RemoveManyStickersCount_one	Удалить %1$d стикер
+RemoveManyStickersCount_other	Удалить %1$d стикера
+RemoveMessageFeeRefund_few	Вернуть %d звезды
+RemoveMessageFeeRefund_many	Вернуть %d звёзд
+RemoveMessageFeeRefund_one	Вернуть %d звезду
+RemoveMessageFeeRefund_other	Вернуть %d звезды
+RemovedUser_few	%1$d пользователя в чёрном списке
+RemovedUser_many	%1$d пользователей в чёрном списке
+RemovedUser_one	%1$d пользователь в чёрном списке
+RemovedUser_other	%1$d пользователей в чёрном списке
+Replies_few	%1$d ответа
+Replies_many	%1$d ответов
+Replies_one	%1$d ответ
+Replies_other	%1$d ответа
+Reposts_few	%d репоста
+Reposts_many	%d репостов
+Reposts_one	%d репост
+Reposts_other	%d репостов
+RequestToJoinMembersAll_few	%1$s, %2$s и ещё %3$d участника
+RequestToJoinMembersAll_many	%1$s, %2$s и ещё %3$d участников
+RequestToJoinMembersAll_one	%1$s, %2$s и ещё %3$d участник
+RequestToJoinMembersAll_other	%1$s, %2$s и ещё %3$d участников
+ResellGiftBuy_few	Купить за ⭐️%d
+ResellGiftBuy_many	Купить за ⭐️%d
+ResellGiftBuy_one	Купить за ⭐️%d
+ResellGiftBuy_other	Купить за ⭐️%d
+ResellGiftBuyEq_few	Эквивалентно ⭐%d
+ResellGiftBuyEq_many	Эквивалентно ⭐%d
+ResellGiftBuyEq_one	Эквивалентно ⭐%d
+ResellGiftBuyEq_other	Эквивалентно ⭐%d
+ResellGiftInfo_few	Вы получите **%d** звезды.
+ResellGiftInfo_many	Вы получите **%d** звёзд.
+ResellGiftInfo_one	Вы получите **%d** звезду.
+ResellGiftInfo_other	Вы получите **%d** звезды.
+ResellGiftInfoMin_few	Минимальная цена — **%d звезды**.
+ResellGiftInfoMin_many	Минимальная цена — **%d звёзд**.
+ResellGiftInfoMin_one	Минимальная цена — **%d звезда**.
+ResellGiftInfoMin_other	Минимальная цена — **%d звезды**.
+Restrictions_few	%1$d блокировки
+Restrictions_many	%1$d блокировок
+Restrictions_one	%1$d блокировка
+Restrictions_other	%1$d блокировок
+RevokeLinks_few	Сбросить %d ссылки
+RevokeLinks_many	Сбросить %d ссылок
+RevokeLinks_one	Сбросить ссылку
+RevokeLinks_other	Сбросить %d ссылки
+SMSFee3TextDays_few	Оформление Telegram Premium на %d дня поможет компенсировать расходы на SMS.
+SMSFee3TextDays_many	Оформление Telegram Premium на %d дней поможет компенсировать расходы на SMS.
+SMSFee3TextDays_one	Оформление Telegram Premium на %d день поможет компенсировать расходы на SMS.
+SMSFee3TextDays_other	Оформление Telegram Premium на %d дня поможет компенсировать расходы на SMS.
+SMSFeePurchaseTextDays_few	Вы получите Premium на %d дня
+SMSFeePurchaseTextDays_many	Вы получите Premium на %d дней
+SMSFeePurchaseTextDays_one	Вы получите Premium на %d день
+SMSFeePurchaseTextDays_other	Вы получите Premium на %d дня
+SavedDialogsTabCount_few	%d чата
+SavedDialogsTabCount_many	%d чатов
+SavedDialogsTabCount_one	%d чат
+SavedDialogsTabCount_other	%d чатов
+SavedMessagesCount_few	%d сообщения в Избранном
+SavedMessagesCount_many	%d сообщений в Избранном
+SavedMessagesCount_one	%d сообщение в Избранном
+SavedMessagesCount_other	%d сообщений в Избранном
+SavedTagMessagesTagged_few	Добавлен тег
+SavedTagMessagesTagged_many	Добавлен тег
+SavedTagMessagesTagged_one	Добавлен тег
+SavedTagMessagesTagged_other	Добавлен тег
+SearchMessagesResultCount_few	%2$s результата
+SearchMessagesResultCount_many	%2$s результатов
+SearchMessagesResultCount_one	%2$s результат
+SearchMessagesResultCount_other	%2$s результатов
+SearchPaidStars_few	Вы заплатили **%d звезды** за дополнительный поиск.
+SearchPaidStars_many	Вы заплатили **%d звёзд** за дополнительный поиск.
+SearchPaidStars_one	Вы заплатили **%d звезду** за дополнительный поиск.
+SearchPaidStars_other	Вы заплатили **%d звезды** за дополнительный поиск.
+SearchPostsButtonPay_few	Искать за ⭐%d
+SearchPostsButtonPay_many	Искать за ⭐%d
+SearchPostsButtonPay_one	Искать за ⭐%d
+SearchPostsButtonPay_other	Искать за ⭐️%d
+SearchPostsFreeSearches_few	Сегодня доступно ещё %d бесплатных запроса.
+SearchPostsFreeSearches_many	Сегодня доступно ещё %d бесплатных запросов.
+SearchPostsFreeSearches_one	Сегодня доступен ещё %d бесплатный запрос.
+SearchPostsFreeSearches_other	Сегодня доступно ещё %d бесплатных запросов.
+SearchPostsLimitReachedText_few	В день можно отправить до\n%d поисковых запросов.
+SearchPostsLimitReachedText_many	В день можно отправить до\n%d поисковых запросов.
+SearchPostsLimitReachedText_one	В день можно отправить до\n%d поискового запроса.
+SearchPostsLimitReachedText_other	В день можно отправить до\n%d поисковых запросов.
+Seconds_few	%1$d сек.
+Seconds_many	%1$d сек.
+Seconds_one	%1$d сек.
+Seconds_other	%1$d сек.
+SecondsBold_few	**%1$d** сек.
+SecondsBold_many	**%1$d** сек.
+SecondsBold_one	**%1$d** сек.
+SecondsBold_other	**%1$d** сек.
+SecondsSchedule_few	%1$d секунды
+SecondsSchedule_many	%1$d секунд
+SecondsSchedule_one	%1$d секунду
+SecondsSchedule_other	%1$d секунду
+SelfStarsWithdrawInfo_few	Вы можете вывести от %d звёзд с помощью платформы Fragment. **Подробнее >**
+SelfStarsWithdrawInfo_many	Вы можете вывести от %d звёзд с помощью платформы Fragment. **Подробнее >**
+SelfStarsWithdrawInfo_one	Вы можете вывести от %d звезды с помощью платформы Fragment. **Подробнее >**
+SelfStarsWithdrawInfo_other	Вы можете вывести от %d звезды с помощью платформы Fragment. **Подробнее >**
+ShareSendItems_few	Отправить %1$d медиафайла
+ShareSendItems_many	Отправить %1$d медиафайлов
+ShareSendItems_one	Отправить %1$d медиафайл
+ShareSendItems_other	Отправить %1$d медиафайлов
+ShareSendPhotos_few	Отправить %1$d фотографии
+ShareSendPhotos_many	Отправить %1$d фотографий
+ShareSendPhotos_one	Отправить %1$d фотографию
+ShareSendPhotos_other	Отправить %1$d фотографий
+ShareSendToMany_few	В %1$d чата
+ShareSendToMany_many	В %1$d чатов
+ShareSendToMany_one	В %1$d чат
+ShareSendToMany_other	В %1$d чатов
+ShareSendVideos_few	Отправить %1$d видео
+ShareSendVideos_many	Отправить %1$d видео
+ShareSendVideos_one	Отправить %1$d видео
+ShareSendVideos_other	Отправить %1$d видео
+Shared_few	%1$s поделились
+Shared_many	%1$s поделились
+Shared_one	%1$s поделился
+Shared_other	%1$s поделились
+Shares_few	%1$s поделились
+Shares_many	%1$s поделились
+Shares_one	%1$s поделился
+Shares_other	%1$s поделились
+ShortHoursAgo_few	%d ч.
+ShortHoursAgo_many	%d ч.
+ShortHoursAgo_one	%d ч.
+ShortHoursAgo_other	%d ч.
+ShortMinutesAgo_few	%d м.
+ShortMinutesAgo_many	%d м.
+ShortMinutesAgo_one	%d м.
+ShortMinutesAgo_other	%d м.
+ShowVotes_few	Показать больше (%1$d)
+ShowVotes_many	Показать больше (%1$d)
+ShowVotes_one	Показать больше (%1$d)
+ShowVotes_other	Показать больше (%1$d)
+SmsStatusSendingSubtitle_few	Для получения **Telegram Premium** осталось отправить всего **%d** SMS.
+SmsStatusSendingSubtitle_many	Для получения **Telegram Premium** осталось отправить всего **%d** SMS.
+SmsStatusSendingSubtitle_one	Для получения **Telegram Premium** осталось отправить всего **%d** SMS.
+SmsStatusSendingSubtitle_other	Для получения **Telegram Premium** осталось отправить всего **%d** SMS.
+SmsSubscribeFeature1Message_few	Разрешите Telegram отправлять с Вашего телефона %d SMS с кодами в месяц.
+SmsSubscribeFeature1Message_many	Разрешите Telegram отправлять с Вашего телефона %d SMS с кодами в месяц.
+SmsSubscribeFeature1Message_one	Разрешите Telegram отправлять с Вашего телефона %d SMS с кодами в месяц.
+SmsSubscribeFeature1Message_other	Разрешите Telegram отправлять с Вашего телефона %d SMS с кодами в месяц.
+SpeechToTextTranscriptionsDeleted_few	Удалено %1$d локальных расшифровки
+SpeechToTextTranscriptionsDeleted_many	Удалено %1$d локальных расшифровок
+SpeechToTextTranscriptionsDeleted_one	Удалена %1$d локальная расшифровка
+SpeechToTextTranscriptionsDeleted_other	Удалено %1$d локальной расшифровки
+StarRatingFuture_few	Рейтинг обновится через %d дня.
+StarRatingFuture_many	Рейтинг обновится через %d дней.
+StarRatingFuture_one	Рейтинг обновится через %d день.
+StarRatingFuture_other	Рейтинг обновится через %d дня.
+StarRatingFuturePendingPoints_few	В ожидании: %d балла.
+StarRatingFuturePendingPoints_many	В ожидании: %d баллов.
+StarRatingFuturePendingPoints_one	В ожидании: %d балл.
+StarRatingFuturePendingPoints_other	В ожидании: %d балла.
+StarRatingFuturePendingPointsAndLevel1_few	В ожидании: %d балла и
+StarRatingFuturePendingPointsAndLevel1_many	В ожидании: %d баллов и
+StarRatingFuturePendingPointsAndLevel1_one	В ожидании: %d балл и
+StarRatingFuturePendingPointsAndLevel1_other	В ожидании: %d балла и
+StarRatingFuturePendingPointsAndLevel2_few	уровень %d.
+StarRatingFuturePendingPointsAndLevel2_many	уровень %d.
+StarRatingFuturePendingPointsAndLevel2_one	уровень %d.
+StarRatingFuturePendingPointsAndLevel2_other	уровень %d.
+StarRatingFuturePreview1_few	Таким станет Ваш рейтинг через %d дня, когда
+StarRatingFuturePreview1_many	Таким станет Ваш рейтинг через %d дней, когда
+StarRatingFuturePreview1_one	Таким станет Ваш рейтинг через %d день, когда
+StarRatingFuturePreview1_other	Таким станет Ваш рейтинг через %d дня, когда
+StarRatingFuturePreview2_few	будут учтены %d балла.
+StarRatingFuturePreview2_many	будет учтено %d баллов.
+StarRatingFuturePreview2_one	будет учтён %d балл.
+StarRatingFuturePreview2_other	будет учтено %d балла.
+StarRatingLevelNegativeYou_few	Отрицательный рейтинг указывает на Вашу финансовую ненадёжность. Чтобы вернуть положительный рейтинг, потратьте **%1$d звезды**.
+StarRatingLevelNegativeYou_many	Отрицательный рейтинг указывает на Вашу финансовую ненадёжность. Чтобы вернуть положительный рейтинг, потратьте **%1$d звёзд**.
+StarRatingLevelNegativeYou_one	Отрицательный рейтинг указывает на Вашу финансовую ненадёжность. Чтобы вернуть положительный рейтинг, потратьте **%1$d звезду**.
+StarRatingLevelNegativeYou_other	Отрицательный рейтинг указывает на Вашу финансовую ненадёжность. Чтобы вернуть положительный рейтинг, потратьте **%1$d звезды**.
+Stars_few	⭐️ %d
+Stars_many	⭐️ %d
+Stars_one	⭐️ %d
+Stars_other	⭐️ %d
+StarsAcquiredInfo_few	Ваш баланс пополнен на **%d звезды**.
+StarsAcquiredInfo_many	Ваш баланс пополнен на **%d звёзд**.
+StarsAcquiredInfo_one	Ваш баланс пополнен на **%d звезду**.
+StarsAcquiredInfo_other	Ваш баланс пополнен на **%d звезды**.
+StarsBotSubscriptionCompletedInfo_few	Вы оформили подписку «**%2$s**» в **%3$s** за **%1$d** звезды в месяц.
+StarsBotSubscriptionCompletedInfo_many	Вы оформили подписку «**%2$s**» в **%3$s** за **%1$d** звёзд в месяц.
+StarsBotSubscriptionCompletedInfo_one	Вы оформили подписку «**%2$s**» в **%3$s** за **%1$d** звезду в месяц.
+StarsBotSubscriptionCompletedInfo_other	Вы оформили подписку «**%2$s**» в **%3$s** за **%1$d** звезды в месяц.
+StarsConfirmPurchaseButton_few	Подтвердить и заплатить ⭐️ %d звезды
+StarsConfirmPurchaseButton_many	Подтвердить и заплатить ⭐️ %d звёзд
+StarsConfirmPurchaseButton_one	Подтвердить и заплатить ⭐️ %d звезду
+StarsConfirmPurchaseButton_other	Подтвердить и заплатить ⭐️ %d звезды
+StarsConfirmPurchaseMediaBotOne2_few	Раскрыть %2$s от **%3$s** за **%1$d звезды**?
+StarsConfirmPurchaseMediaBotOne2_many	Раскрыть %2$s от **%3$s** за **%1$d звёзд**?
+StarsConfirmPurchaseMediaBotOne2_one	Раскрыть %2$s от **%3$s** за **%1$d звезду**?
+StarsConfirmPurchaseMediaBotOne2_other	Раскрыть %2$s от **%3$s** за **%1$d звезды**?
+StarsConfirmPurchaseMediaBotTwo2_few	Раскрыть %2$s и %3$s от **%4$s** за **%1$d звезды**?
+StarsConfirmPurchaseMediaBotTwo2_many	Раскрыть %2$s и %3$s от **%4$s** за **%1$d звёзд**?
+StarsConfirmPurchaseMediaBotTwo2_one	Раскрыть %2$s и %3$s от **%4$s** за **%1$d звезду**?
+StarsConfirmPurchaseMediaBotTwo2_other	Раскрыть %2$s и %3$s от **%4$s** за **%1$d звезды**?
+StarsConfirmPurchaseMediaOne2_few	Раскрыть %2$s в **%3$s** за **%1$d звезды**?
+StarsConfirmPurchaseMediaOne2_many	Раскрыть %2$s в **%3$s** за **%1$d звёзд**?
+StarsConfirmPurchaseMediaOne2_one	Раскрыть %2$s в **%3$s** за **%1$d звезду**?
+StarsConfirmPurchaseMediaOne2_other	Раскрыть %2$s в **%3$s** за **%1$d звезды**?
+StarsConfirmPurchaseMediaTwo2_few	Раскрыть %2$s и %3$s в **%4$s** за **%1$d звезды**?
+StarsConfirmPurchaseMediaTwo2_many	Раскрыть %2$s и %3$s в **%4$s** за **%1$d звёзд**?
+StarsConfirmPurchaseMediaTwo2_one	Раскрыть %2$s и %3$s в **%4$s** за **%1$d звезду**?
+StarsConfirmPurchaseMediaTwo2_other	Раскрыть %2$s и %3$s в **%4$s** за **%1$d звезды**?
+StarsConfirmPurchaseMedia_Photos_few	**%d фото**
+StarsConfirmPurchaseMedia_Photos_many	**%d фото**
+StarsConfirmPurchaseMedia_Photos_one	**%d фото**
+StarsConfirmPurchaseMedia_Photos_other	**%d фото**
+StarsConfirmPurchaseMedia_Videos_few	**%s видео**
+StarsConfirmPurchaseMedia_Videos_many	**%s видео**
+StarsConfirmPurchaseMedia_Videos_one	**%s видео**
+StarsConfirmPurchaseMedia_Videos_other	**%s видео**
+StarsConfirmPurchaseText_few	Вы точно хотите приобрести «**%2$s**» у **%3$s** за **%1$d звезды**?
+StarsConfirmPurchaseText_many	Вы точно хотите приобрести «**%2$s**» у **%3$s** за **%1$d звёзд**?
+StarsConfirmPurchaseText_one	Вы точно хотите приобрести «**%2$s**» у **%3$s** за **%1$d звезду**?
+StarsConfirmPurchaseText_other	Вы точно хотите приобрести «**%2$s**» у **%3$s** за **%1$d звезды**?
+StarsConfirmPurchaseText2_few	Вы точно хотите приобрести **%2$s** в **%3$s** за **%1$d** звезды?
+StarsConfirmPurchaseText2_many	Вы точно хотите приобрести **%2$s** в **%3$s** за **%1$d** звёзд?
+StarsConfirmPurchaseText2_one	Вы точно хотите приобрести **%2$s** в **%3$s** за **%1$d** звезду?
+StarsConfirmPurchaseText2_other	Вы точно хотите приобрести **%2$s** в **%3$s** за **%1$d** звезды?
+StarsConfirmSubscriptionButton_few	Подписаться за ⭐️ %d в месяц
+StarsConfirmSubscriptionButton_many	Подписаться за ⭐️ %d в месяц
+StarsConfirmSubscriptionButton_one	Подписаться за ⭐️ %d в месяц
+StarsConfirmSubscriptionButton_other	Подписаться за ⭐️ %d в месяц
+StarsConfirmSubscriptionText2_few	Оформить подписку «**%2$s**» в **%3$s** за **%1$d** звезды в месяц?
+StarsConfirmSubscriptionText2_many	Оформить подписку «**%2$s**» в **%3$s** за **%1$d** звёзд в месяц?
+StarsConfirmSubscriptionText2_one	Оформить подписку «**%2$s**» в **%3$s** за **%1$d** звезду в месяц?
+StarsConfirmSubscriptionText2_other	Оформить подписку «**%2$s**» в **%3$s** за **%1$d** звезды в месяц?
+StarsCount_few	%d звезды
+StarsCount_many	%d звёзд
+StarsCount_one	%d звезда
+StarsCount_other	%d звезды
+StarsGiftCompletedChannelText_few	Вы отправили **%2$s** подарок стоимостью **%1$d** звезды.
+StarsGiftCompletedChannelText_many	Вы отправили **%2$s** подарок стоимостью **%1$d** звёзд.
+StarsGiftCompletedChannelText_one	Вы отправили **%2$s** подарок стоимостью **%1$d** звезда.
+StarsGiftCompletedChannelText_other	Вы отправили **%2$s** подарок стоимостью **%1$d** звезды.
+StarsGiftCompletedText_few	С Вашего баланса списаны **%1$d** звезды.
+StarsGiftCompletedText_many	С Вашего баланса списано **%1$d** звёзд.
+StarsGiftCompletedText_one	С Вашего баланса списана **%1$d** звезда.
+StarsGiftCompletedText_other	С Вашего баланса списано **%1$d** звезды.
+StarsGiftSentPopupInfo_few	**%1$d звезды** отправлены в подарок %2$s.
+StarsGiftSentPopupInfo_many	**%1$d звёзд** отправлено в подарок %2$s.
+StarsGiftSentPopupInfo_one	**%1$d звезда** отправлена в подарок %2$s.
+StarsGiftSentPopupInfo_other	**%1$d звезды** отправлено в подарок %2$s.
+StarsGiveawaySentPopupInfo_few	Победители получат в общей сложности **%1$d звезды**.
+StarsGiveawaySentPopupInfo_many	Победители получат в общей сложности **%1$d звёзд**.
+StarsGiveawaySentPopupInfo_one	Победители получат в общей сложности **%1$d звезду**.
+StarsGiveawaySentPopupInfo_other	Победители получат в общей сложности **%1$d звезды**.
+StarsMediaPurchaseCompletedInfo_few	**%1$d звезды** отправлены **%2$s**.
+StarsMediaPurchaseCompletedInfo_many	**%1$d звёзд** отправлено **%2$s**.
+StarsMediaPurchaseCompletedInfo_one	**%1$d звезда** отправлена **%2$s**.
+StarsMediaPurchaseCompletedInfo_other	**%1$d звезды** отправлено **%2$s**.
+StarsNeededTitle_few	Требуются %d звезды
+StarsNeededTitle_many	Требуется %d звёзд
+StarsNeededTitle_one	Требуется %d звезда
+StarsNeededTitle_other	Требуется %d звезды
+StarsPurchaseCompletedInfo_few	Вы приобрели «**%2$s**» у **%3$s** за **%1$d звезды**.
+StarsPurchaseCompletedInfo_many	Вы приобрели «**%2$s**» у **%3$s** за **%1$d звёзд**.
+StarsPurchaseCompletedInfo_one	Вы приобрели «**%2$s**» у **%3$s** за **%1$d звезду**.
+StarsPurchaseCompletedInfo_other	Вы приобрели «**%2$s**» у **%3$s** за **%1$d звезды**.
+StarsReactionTextSent_few	Вы поддержали публикацию **%1$d** звёздами.
+StarsReactionTextSent_many	Вы поддержали публикацию **%1$d** звёздами.
+StarsReactionTextSent_one	Вы поддержали публикацию **%1$d** звездой.
+StarsReactionTextSent_other	Вы поддержали публикацию **%1$d** звезды.
+StarsReactionTopX_few	ТОП-%d
+StarsReactionTopX_many	ТОП-%d
+StarsReactionTopX_one	ТОП-%d
+StarsReactionTopX_other	ТОП-%d
+StarsSentText_few	Вы отправили **%d** звезды.
+StarsSentText_many	Вы отправили **%d** звёзд.
+StarsSentText_one	Вы отправили **%d** звезду.
+StarsSentText_other	Вы отправили **%d** звезды.
+StarsSubscribeText_few	Подписаться на **%2$s** за **%1$d звезды** в месяц?
+StarsSubscribeText_many	Подписаться на **%2$s** за **%1$d звёзд** в месяц?
+StarsSubscribeText_one	Подписаться на **%2$s** за **%1$d звезду** в месяц?
+StarsSubscribeText_other	Подписаться на **%2$s** за **%1$d звезды** в месяц?
+StarsSubscribeTextTest_few	Подписаться на **%2$s** за **%1$d звезды** в %3$s?
+StarsSubscribeTextTest_many	Подписаться на **%2$s** за **%1$d звёзд** в %3$s?
+StarsSubscribeTextTest_one	Подписаться на **%2$s** за **%1$d звезду** в %3$s?
+StarsSubscribeTextTest_other	Подписаться на **%2$s** за **%1$d звезды** в %3$s?
+StarsSubscriptionCompletedText_few	%1$d звезды отправлены **«%2$s»**.
+StarsSubscriptionCompletedText_many	%1$d звёзд отправлено **«%2$s»**.
+StarsSubscriptionCompletedText_one	%1$d звезда отправлена **«%2$s»**.
+StarsSubscriptionCompletedText_other	%1$d звезды отправлено **«%2$s»**.
+StarsSubscriptionExpiredHintTitle2_few	Требуются ⭐️%1$d для %2$s
+StarsSubscriptionExpiredHintTitle2_many	Требуются ⭐️%1$d для %2$s
+StarsSubscriptionExpiredHintTitle2_one	Требуется ⭐️%1$d для %2$s
+StarsSubscriptionExpiredHintTitle2_other	Требуется ⭐️%1$d для %2$s
+StarsTransactionFloodskipMessages_few	%d сообщения
+StarsTransactionFloodskipMessages_many	%d сообщений
+StarsTransactionFloodskipMessages_one	%d сообщение
+StarsTransactionFloodskipMessages_other	%d сообщения
+StarsTransactionFloodskipNumber_few	%d
+StarsTransactionFloodskipNumber_many	%d
+StarsTransactionFloodskipNumber_one	%d
+StarsTransactionFloodskipNumber_other	%d
+StarsTransactionMessageFee_few	Оплата %d сообщений
+StarsTransactionMessageFee_many	Оплата %d сообщений
+StarsTransactionMessageFee_one	Оплата %d сообщения
+StarsTransactionMessageFee_other	Оплата %d сообщений
+StickerSets_few	%1$s набора стикеров
+StickerSets_many	%1$s наборов стикеров
+StickerSets_one	%1$s набор стикеров
+StickerSets_other	%1$s наборов стикеров
+Stickers_few	%1$d стикера
+Stickers_many	%1$d стикеров
+Stickers_one	%1$d стикер
+Stickers_other	%1$d стикеров
+Stories_few	%d истории
+Stories_many	%d историй
+Stories_one	%d история
+Stories_other	%d историй
+StoriesAlbumCount_few	%d альбома
+StoriesAlbumCount_many	%d альбомов
+StoriesAlbumCount_one	%d альбом
+StoriesAlbumCount_other	%d альбома
+StoriesCreate_few	Создать %d истории
+StoriesCreate_many	Создать %d историй
+StoriesCreate_one	Создать %d историю
+StoriesCreate_other	Создать %d истории
+StoriesDeleted_few	%d истории удалены
+StoriesDeleted_many	%d историй удалены
+StoriesDeleted_one	%d история удалена
+StoriesDeleted_other	%d историй удалено
+StoriesPinLimit_few	Закрепить можно не более %d публикаций.
+StoriesPinLimit_many	Закрепить можно не более %d публикаций.
+StoriesPinLimit_one	Закрепить можно не более %d публикации.
+StoriesPinLimit_other	Закрепить можно не более %d публикаций.
+StoriesPinned_few	%d истории закреплены
+StoriesPinned_many	%d историй закреплены
+StoriesPinned_one	%d история закреплена
+StoriesPinned_other	%d истории закреплено
+StoriesPinnedText_few	Теперь они всегда будут вверху списка.
+StoriesPinnedText_many	Теперь они всегда будут вверху списка.
+StoriesPinnedText_one	Теперь она всегда будет вверху списка.
+StoriesPinnedText_other	Теперь они всегда будут вверху списка.
+StoriesSelected_few	Выбраны %d
+StoriesSelected_many	Выбрано %d
+StoriesSelected_one	Выбрана %d
+StoriesSelected_other	Выбрано %d
+StoriesTooMuch_few	Вы не можете опубликовать более **%d историй** за **24 часа**.
+StoriesTooMuch_many	Вы не можете опубликовать более **%d историй** за **24 часа**.
+StoriesTooMuch_one	Вы не можете опубликовать более **%d истории** за **24 часа**.
+StoriesTooMuch_other	Вы не можете опубликовать более **%d историй** за **24 часа**.
+StoriesUnpinned_few	%d истории откреплены.
+StoriesUnpinned_many	%d историй откреплены.
+StoriesUnpinned_one	%d история откреплена.
+StoriesUnpinned_other	%d историй откреплено.
+StoryAddedToAlbumTitle_few	%d истории сохранены в **%s**
+StoryAddedToAlbumTitle_many	%d историй сохранено в **%s**
+StoryAddedToAlbumTitle_one	%d история сохранена в **%s**
+StoryAddedToAlbumTitle_other	%d историй сохранено в **%s**
+StoryArchived_few	%d истории удалены из Вашего профиля
+StoryArchived_many	%d историй удалены из Вашего профиля
+StoryArchived_one	%d история удалена из Вашего профиля
+StoryArchived_other	%d историй удалено из Вашего профиля
+StoryBlockList_few	Истории скрыты от **%d человек**.
+StoryBlockList_many	Истории скрыты от **%d человек**.
+StoryBlockList_one	Истории скрыты от **%d человека**.
+StoryBlockList_other	Истории скрыты от **%d человек**.
+StoryContainsEmoji_few	Эта история содержит эмодзи из **%d наборов**.
+StoryContainsEmoji_many	Эта история содержит эмодзи из **%d наборов**.
+StoryContainsEmoji_one	Эта история содержит эмодзи из **%d набора**.
+StoryContainsEmoji_other	Эта история содержит эмодзи из **%d наборов**.
+StoryContainsStickers_few	Эта история содержит стикеры из **%d наборов**.
+StoryContainsStickers_many	Эта история содержит стикеры из **%d наборов**.
+StoryContainsStickers_one	Эта история содержит стикеры из **%d набора**.
+StoryContainsStickers_other	Эта история содержит стикеры из **%d наборов**.
+StoryContainsStickersEmoji_few	Эта история содержит эмодзи и стикеры из **%d наборов**.
+StoryContainsStickersEmoji_many	Эта история содержит эмодзи и стикеры из **%d наборов**.
+StoryContainsStickersEmoji_one	Эта история содержит эмодзи и стикеры из **%d набора**.
+StoryContainsStickersEmoji_other	Эта история содержит эмодзи и стикеры из **%d наборов**.
+StoryDrafts_few	%d черновика
+StoryDrafts_many	%d черновиков
+StoryDrafts_one	%d черновик
+StoryDrafts_other	%d черновиков
+StoryKeepChannelInfo_few	Выберите, сохранится ли эта история в профиле канала спустя %d часа.
+StoryKeepChannelInfo_many	Выберите, сохранится ли эта история в профиле канала спустя %d часов.
+StoryKeepChannelInfo_one	Выберите, сохранится ли эта история в профиле канала спустя %d час.
+StoryKeepChannelInfo_other	Выберите, сохранится ли эта история в профиле канала спустя %d часов.
+StoryKeepGroupInfo_few	Выберите, сохранится ли эта история в профиле группы спустя %d часа.
+StoryKeepGroupInfo_many	Выберите, сохранится ли эта история в профиле группы спустя %d часов.
+StoryKeepGroupInfo_one	Выберите, сохранится ли эта история в профиле группы спустя %d час.
+StoryKeepGroupInfo_other	Выберите, сохранится ли эта история в профиле группы спустя %d часа.
+StoryKeepInfo_few	Выберите, сохранится ли эта история в Вашем профиле спустя %d часа. Её смогут увидеть только те, кого Вы выбрали выше.
+StoryKeepInfo_many	Выберите, сохранится ли эта история в Вашем профиле спустя %d часов. Её смогут увидеть только те, кого Вы выбрали выше.
+StoryKeepInfo_one	Выберите, сохранится ли эта история в Вашем профиле спустя %d час. Её смогут увидеть только те, кого Вы выбрали выше.
+StoryKeepInfo_other	Выберите, сохранится ли эта история в Вашем профиле спустя %d часа. Её смогут увидеть только те, кого Вы выбрали выше.
+StoryLinkLimitMessage_few	В историю можно добавить не более %d ссылок.
+StoryLinkLimitMessage_many	В историю можно добавить не более %d ссылок.
+StoryLinkLimitMessage_one	В историю можно добавить не более %d ссылки.
+StoryLinkLimitMessage_other	В историю можно добавить не более %d ссылок.
+StoryLiveBlockList_few	Трансляции в историях скрыты от **%d человек**.
+StoryLiveBlockList_many	Трансляции в историях скрыты от **%d человек**.
+StoryLiveBlockList_one	Трансляции в историях скрыты от **%d человека**.
+StoryLiveBlockList_other	Трансляции в историях скрыты от **%d человек**.
+StoryNotification1_few	опубликовал(а) %d истории
+StoryNotification1_many	опубликовал(а) %d историй
+StoryNotification1_one	опубликовал(а) %d историю
+StoryNotification1_other	опубликовал(а) %d историй
+StoryNotification4_few	опубликованы %2$s, %3$s и ещё %1$d
+StoryNotification4_many	опубликованы %2$s, %3$s и ещё %1$d
+StoryNotification4_one	опубликованы %2$s, %3$s и ещё %1$d
+StoryNotification4_other	опубликованы %2$s, %3$s и ещё %1$d
+StoryNotificationHidden_few	опубликованы %d истории
+StoryNotificationHidden_many	опубликовано %d историй
+StoryNotificationHidden_one	опубликована %d история
+StoryNotificationHidden_other	опубликовано %d историй
+StoryPeriodPremium_few	%d часа можно выбрать только с подпиской **Telegram Premium**.
+StoryPeriodPremium_many	%d часов можно выбрать только с подпиской **Telegram Premium**.
+StoryPeriodPremium_one	%d час можно выбрать только с подпиской **Telegram Premium**.
+StoryPeriodPremium_other	%d часа можно выбрать только с подпиской **Telegram Premium**.
+StoryPremiumWidgets2_few	С подпиской **Telegram Premium** в историю можно добавить до %d стикеров-реакций.
+StoryPremiumWidgets2_many	С подпиской **Telegram Premium** в историю можно добавить до %d стикеров-реакций.
+StoryPremiumWidgets2_one	С подпиской **Telegram Premium** в историю можно добавить до %d стикера-реакции.
+StoryPremiumWidgets2_other	С подпиской **Telegram Premium** в историю можно добавить до %d стикеров-реакций.
+StoryPrivacyAlertSubtitle_few	Выберите, кто будет видеть Вашу историю
+StoryPrivacyAlertSubtitle_many	Выберите, кто будет видеть Вашу историю
+StoryPrivacyAlertSubtitle_one	Выберите, кто будет видеть Вашу историю
+StoryPrivacyAlertSubtitle_other	Выберите, кто будет видеть Вашу историю
+StoryPrivacyButtonPostMultiple_few	Опубликовать %d истории
+StoryPrivacyButtonPostMultiple_many	Опубликовать %d историй
+StoryPrivacyButtonPostMultiple_one	Опубликовать %d историю
+StoryPrivacyButtonPostMultiple_other	Опубликовать %d истории
+StoryPrivacyContacts_few	%d контакта
+StoryPrivacyContacts_many	%d контактов
+StoryPrivacyContacts_one	%d контакт
+StoryPrivacyContacts_other	%d контактов
+StoryPrivacyContactsExclude_few	Контакты (-%d)
+StoryPrivacyContactsExclude_many	Контакты (-%d)
+StoryPrivacyContactsExclude_one	Контакты (-%d)
+StoryPrivacyContactsExclude_other	Контакты (-%d)
+StoryPrivacyEveryoneExclude_few	Все (-%d)
+StoryPrivacyEveryoneExclude_many	Все (-%d)
+StoryPrivacyEveryoneExclude_one	Все (-%d)
+StoryPrivacyEveryoneExclude_other	Все (-%d)
+StoryPrivacyGroupAddContacts_few	Добавить %1$d контакта
+StoryPrivacyGroupAddContacts_many	Добавить %1$d контактов
+StoryPrivacyGroupAddContacts_one	Добавить %1$d контакт
+StoryPrivacyGroupAddContacts_other	Добавить %1$d контактов
+StoryPrivacyGroupNonContacts_few	%1$d участников нет в Вашем списке контактов
+StoryPrivacyGroupNonContacts_many	%1$d участников нет в Вашем списке контактов
+StoryPrivacyGroupNonContacts_one	%1$d участника нет в Вашем списке контактов
+StoryPrivacyGroupNonContacts_other	%1$d участников нет в Вашем списке контактов
+StoryPrivacyOptionExcludePeople_few	кроме %d человек
+StoryPrivacyOptionExcludePeople_many	кроме %d человек
+StoryPrivacyOptionExcludePeople_one	кроме %d человека
+StoryPrivacyOptionExcludePeople_other	кроме %d человек
+StoryPrivacyOptionPeople_few	%d человека
+StoryPrivacyOptionPeople_many	%d человек
+StoryPrivacyOptionPeople_one	%d человек
+StoryPrivacyOptionPeople_other	%d человек
+StoryPrivacyRecipients_few	%d получателя
+StoryPrivacyRecipients_many	%d получателей
+StoryPrivacyRecipients_one	%d получатель
+StoryPrivacyRecipients_other	%d получателей
+StoryReactionsWidgetLimit2_few	В историю можно добавить не более %d стикеров-реакций.
+StoryReactionsWidgetLimit2_many	В историю можно добавить не более %d стикеров-реакций.
+StoryReactionsWidgetLimit2_one	В историю можно добавить не более %d стикера-реакции.
+StoryReactionsWidgetLimit2_other	В историю можно добавить не более %d стикеров-реакций.
+StoryRemovedFromAlbumTitle_few	%d истории убраны из альбома **%s**
+StoryRemovedFromAlbumTitle_many	%d историй убрано из альбома **%s**
+StoryRemovedFromAlbumTitle_one	%d история убрана из альбома **%s**
+StoryRemovedFromAlbumTitle_other	%d историй убрано из альбома **%s**
+StorySavedTitle_few	%d истории опубликованы в Вашем профиле
+StorySavedTitle_many	%d историй опубликовано в Вашем профиле
+StorySavedTitle_one	%d история опубликована в Вашем профиле
+StorySavedTitle_other	%d историй опубликовано в Вашем профиле
+StorySharedToAllContactsExcluded_few	Историю теперь видят Ваши контакты (кроме %d).
+StorySharedToAllContactsExcluded_many	Историю теперь видят Ваши контакты (кроме %d).
+StorySharedToAllContactsExcluded_one	Историю теперь видят Ваши контакты (кроме %d).
+StorySharedToAllContactsExcluded_other	Историю теперь видят Ваши контакты (кроме %d).
+StorySharedToContacts_few	Историю теперь видят %d контакта.
+StorySharedToContacts_many	Историю теперь видят %d контактов.
+StorySharedToContacts_one	Историю теперь видит %d контакт.
+StorySharedToContacts_other	Историю теперь видят %d контактов.
+StorySharedToManyChats_few	История отправлена в **%1$d чата**.
+StorySharedToManyChats_many	История отправлена в **%1$d чатов**.
+StorySharedToManyChats_one	История отправлена в **%1$d чат**.
+StorySharedToManyChats_other	История отправлена в **%1$d чатов**.
+Subscribers_few	%1$d подписчика
+Subscribers_many	%1$d подписчиков
+Subscribers_one	%1$d подписчик
+Subscribers_other	%1$d подписчиков
+SuggestedOfferCompleteAmount_few	Канал %1$s получил ⭐️ %2$s за публикацию поста
+SuggestedOfferCompleteAmount_many	Канал %1$s получил ⭐️ %2$s за публикацию поста
+SuggestedOfferCompleteAmount_one	Канал %1$s получил ⭐️ %2$s за публикацию поста
+SuggestedOfferCompleteAmount_other	Канал %1$s получил ⭐️ %2$s за публикацию поста
+SuggestedOfferRefundByAdminAmount_few	Плата в размере ⭐️ %3$s возвращена %1$s, поскольку %2$s удалил(а) пост
+SuggestedOfferRefundByAdminAmount_many	Плата в размере ⭐️ %3$s возвращена %1$s, поскольку %2$s удалил(а) пост
+SuggestedOfferRefundByAdminAmount_one	Плата в размере ⭐️ %3$s возвращена %1$s, поскольку %2$s удалил(а) пост
+SuggestedOfferRefundByAdminAmount_other	Плата в размере ⭐️ %3$s возвращена %1$s, поскольку %2$s удалил(а) пост
+SuggestedOfferRefundByUserAmount_few	Канал %2$s не получит ⭐️ %3$s, поскольку %1$s запросил(а) возврат средств
+SuggestedOfferRefundByUserAmount_many	Канал %2$s не получит ⭐️ %3$s, поскольку %1$s запросил(а) возврат средств
+SuggestedOfferRefundByUserAmount_one	Канал %2$s не получит ⭐️ %3$s, поскольку %1$s запросил(а) возврат средств
+SuggestedOfferRefundByUserAmount_other	Канал %2$s не получит ⭐️ %3$s, поскольку %1$s запросил(а) возврат средств
+TaggedMessages_few	%1$d сообщения
+TaggedMessages_many	%1$d сообщений
+TaggedMessages_one	%1$d сообщение
+TaggedMessages_other	%1$d сообщения
+TelegramContacts_few	%1$d контакта в Telegram
+TelegramContacts_many	%1$d контактов в Telegram
+TelegramContacts_one	%1$d контакт в Telegram
+TelegramContacts_other	%1$d контактов в Telegram
+ThemeInstallCount_few	Число установок: %1$d 
+ThemeInstallCount_many	Число установок: %1$d 
+ThemeInstallCount_one	Число установок: %1$d 
+ThemeInstallCount_other	Число установок: %1$d 
+TimerPeriodPhotoSetSeconds_few	Фотография исчезнет через **%d** секунды после открытия.
+TimerPeriodPhotoSetSeconds_many	Фотография исчезнет через **%d** секунд после открытия.
+TimerPeriodPhotoSetSeconds_one	Фотография исчезнет через **%d** секунду после открытия.
+TimerPeriodPhotoSetSeconds_other	Фотография исчезнет через **%d** секунд после открытия.
+TimerPeriodVideoSetSeconds_few	Видеофайл исчезнет через **%d** секунды после открытия.
+TimerPeriodVideoSetSeconds_many	Видеофайл исчезнет через **%d** секунд после открытия.
+TimerPeriodVideoSetSeconds_one	Видеофайл исчезнет через **%d** секунду после открытия.
+TimerPeriodVideoSetSeconds_other	Видеофайл исчезнет через **%d** секунд после открытия.
+Times_few	%1$d раза
+Times_many	%1$d раз
+Times_one	%1$d раз
+Times_other	%1$d раз
+TodoAddedMoreTasks_few	un1 добавил(а) в список «%2$s», «%3$s», «%4$s» и ещё %1$d задачи
+TodoAddedMoreTasks_many	un1 добавил(а) в список «%2$s», «%3$s», «%4$s» и ещё %1$d задач
+TodoAddedMoreTasks_one	un1 добавил(а) в список «%2$s», «%3$s», «%4$s» и ещё %1$d задачу
+TodoAddedMoreTasks_other	un1 добавил(а) в список «%2$s», «%3$s», «%4$s» и ещё %1$d задачи
+TodoAddedMoreTasksOut_few	Вы добавили в список «%2$s», «%3$s», «%4$s» и ещё %1$d задачи
+TodoAddedMoreTasksOut_many	Вы добавили в список «%2$s», «%3$s», «%4$s» и ещё %1$d задач
+TodoAddedMoreTasksOut_one	Вы добавили в список «%2$s», «%3$s», «%4$s» и ещё %1$d задачу
+TodoAddedMoreTasksOut_other	Вы добавили в список «%2$s», «%3$s», «%4$s» и ещё %1$d задачи
+TodoCompleted_few	%2$d из %1$d выполнено
+TodoCompleted_many	%2$d из %1$d выполнено
+TodoCompleted_one	%2$d из %1$d выполнено
+TodoCompleted_other	%2$d из %1$d выполнено
+TodoCompletedBy_few	%2$d из %1$d выполнено %3$s
+TodoCompletedBy_many	%2$d из %1$d выполнено %3$s
+TodoCompletedBy_one	%2$d из %1$d выполнено %3$s
+TodoCompletedBy_other	%2$d из %1$d выполнено %3$s
+TodoNewTaskInfo_few	Можно добавить ещё %d задачи.
+TodoNewTaskInfo_many	Можно добавить ещё %d задач.
+TodoNewTaskInfo_one	Можно добавить ещё %d задачу.
+TodoNewTaskInfo_other	Можно добавить ещё %d задачи.
+TonCount_few	%d GRAM
+TonCount_many	%d GRAM
+TonCount_one	%d GRAM
+TonCount_other	%d GRAM
+TopicNotificationsExceptions_few	В списке исключений **%d темы**.
+TopicNotificationsExceptions_many	В списке исключений **%d тем**.
+TopicNotificationsExceptions_one	В списке исключений **%d тема**.
+TopicNotificationsExceptions_other	В списке исключений **%d темы**.
+TopicsDeleted_few	Темы удалены.
+TopicsDeleted_many	Темы удалены.
+TopicsDeleted_one	Тема удалена.
+TopicsDeleted_other	Темы удалены.
+TranscriptionTrialEnd_few	Вы расшифровали **%1$d** сообщения на этой неделе.
+TranscriptionTrialEnd_many	Вы расшифровали **%1$d** сообщений на этой неделе.
+TranscriptionTrialEnd_one	Вы расшифровали **%1$d** сообщение на этой неделе.
+TranscriptionTrialEnd_other	Вы расшифровали **%1$d** сообщений на этой неделе.
+TranscriptionTrialLeft_few	Осталось **%1$d** бесплатных расшифровки.
+TranscriptionTrialLeft_many	Осталось **%1$d** бесплатных расшифровок.
+TranscriptionTrialLeft_one	Осталась **%1$d** бесплатная расшифровка.
+TranscriptionTrialLeft_other	Осталось **%1$d** бесплатных расшифровок.
+TranscriptionTrialLeftUntil_few	Осталось **%1$d** бесплатных расшифровки. Лимит обновится %2$s.
+TranscriptionTrialLeftUntil_many	Осталось **%1$d** бесплатных расшифровок. Лимит обновится %2$s.
+TranscriptionTrialLeftUntil_one	Осталась **%1$d** бесплатная расшифровка. Лимит обновится %2$s.
+TranscriptionTrialLeftUntil_other	Осталось **%1$d** бесплатных расшифровок. Лимит обновится %2$s.
+UnconfirmedAuthDeniedTitle_few	Попытки входа заблокированы
+UnconfirmedAuthDeniedTitle_many	Попытки входа заблокированы
+UnconfirmedAuthDeniedTitle_one	Попытка входа заблокирована
+UnconfirmedAuthDeniedTitle_other	Попытки входа заблокированы
+UnconfirmedAuthMultiple_few	Обнаружено %d входа в Ваш аккаунт. Это были Вы?
+UnconfirmedAuthMultiple_many	Обнаружено %d входов в Ваш аккаунт. Это были Вы?
+UnconfirmedAuthMultiple_one	Обнаружен %d вход в Ваш аккаунт. Это были Вы?
+UnconfirmedAuthMultiple_other	Обнаружено %d входов в Ваш аккаунт. Это были Вы?
+UnconfirmedAuthMultipleFrom_few	Обнаружено %d входа в Ваш аккаунт с %s. Это были Вы?
+UnconfirmedAuthMultipleFrom_many	Обнаружено %d входов в Ваш аккаунт с %s. Это были Вы?
+UnconfirmedAuthMultipleFrom_one	Обнаружен %d вход в Ваш аккаунт с %s. Это были Вы?
+UnconfirmedAuthMultipleFrom_other	Обнаружено %d входов в Ваш аккаунт с %s. Это были Вы?
+UnlockPaidContent_few	Раскрыть за ⭐️%d
+UnlockPaidContent_many	Раскрыть за ⭐️%d
+UnlockPaidContent_one	Раскрыть за ⭐️%d
+UnlockPaidContent_other	Раскрыть за ⭐️%d
+UnlockPaidContentShort_few	⭐️%d
+UnlockPaidContentShort_many	⭐️%d
+UnlockPaidContentShort_one	⭐️%d
+UnlockPaidContentShort_other	⭐️%d
+UnlockSimilarChannelsPremium_few	С подпиской **Telegram Premium** доступно до %d похожих каналов.
+UnlockSimilarChannelsPremium_many	С подпиской **Telegram Premium** доступно до %d похожих каналов.
+UnlockSimilarChannelsPremium_one	С подпиской **Telegram Premium** доступно до %d похожего канала.
+UnlockSimilarChannelsPremium_other	С подпиской **Telegram Premium** доступно до %d похожих каналов.
+UnpinnedDialogsCount_few	%1$d чата откреплены
+UnpinnedDialogsCount_many	%1$d чаты откреплены
+UnpinnedDialogsCount_one	%1$d чат откреплён
+UnpinnedDialogsCount_other	%1$d чата откреплены
+UpdatedMinutes_few	обновлена %1$d минуты назад
+UpdatedMinutes_many	обновлена %1$d минут назад
+UpdatedMinutes_one	обновлена %1$d минуту назад
+UpdatedMinutes_other	обновлена %1$d минут назад
+UserRestrictionsCanDoUsers_few	%1$s пользователям разрешено:
+UserRestrictionsCanDoUsers_many	%1$s пользователям разрешено:
+UserRestrictionsCanDoUsers_one	%1$s пользователю разрешено:
+UserRestrictionsCanDoUsers_other	%1$s пользователей разрешено:
+UserSelectorLimit_few	Выберите не более %d пользователей.
+UserSelectorLimit_many	Выберите не более %d пользователей.
+UserSelectorLimit_one	Выберите не более %d пользователя.
+UserSelectorLimit_other	Выберите не более %d пользователя.
+Users_few	%1$d человека
+Users_many	%1$d человек
+Users_one	%1$d человек
+Users_other	%1$d человек
+UsersBanned_few	%1$d пользователя заблокированы.
+UsersBanned_many	%1$d пользователей заблокированы.
+UsersBanned_one	%1$d пользователь заблокирован.
+UsersBanned_other	%1$d пользователей заблокировано.
+UsersCount_few	%1$d пользователям
+UsersCount_many	%1$d пользователям
+UsersCount_one	%1$d пользователю
+UsersCount_other	%1$d пользователям
+UsersCountTitle_few	%1$d человек
+UsersCountTitle_many	%1$d человек
+UsersCountTitle_one	%1$d человека
+UsersCountTitle_other	%1$d человек
+UsersPluralized_few	%@ пользователя
+UsersPluralized_many	%@ пользователей
+UsersPluralized_one	%@ пользователь
+UsersPluralized_other	%@ пользователей
+UsersReported_few	Отправлены %1$d жалобы на спам.
+UsersReported_many	Отправлено %1$d жалоб на спам.
+UsersReported_one	Отправлена %1$d жалоба на спам.
+UsersReported_other	Отправлено %1$d жалоб на спам.
+UsersRestricted_few	%1$d пользователя ограничены.
+UsersRestricted_many	%1$d пользователей ограничены.
+UsersRestricted_one	%1$d пользователь ограничен.
+UsersRestricted_other	%1$d пользователей ограничено.
+Videos_few	%1$d видео
+Videos_many	%1$d видео
+Videos_one	%1$d видео
+Videos_other	%1$d видео
+VideosSavedHint_few	%1$d видео сохранено в галерею.
+VideosSavedHint_many	%1$d видео сохранено в галерею.
+VideosSavedHint_one	%1$d видео сохранено в галерею.
+VideosSavedHint_other	%1$d видео сохранено в галерею.
+VideosSelected_few	Выбрано %1$d видео
+VideosSelected_many	Выбрано %1$d видео
+VideosSelected_one	Выбрано %1$d видео
+VideosSelected_other	Выбрано %1$d видео
+ViewReplies_few	Посмотрeть %1$d ответа
+ViewReplies_many	Посмотрeть %1$d ответов
+ViewReplies_one	Посмотрeть %1$d ответ
+ViewReplies_other	Посмотрeть %1$d ответа
+ViewersWatching_few	%1$d зрителя
+ViewersWatching_many	%1$d зрителей
+ViewersWatching_one	%1$d зритель
+ViewersWatching_other	%1$d зрителей
+Views_few	%1$s просмотра
+Views_many	%1$s просмотров
+Views_one	%1$s просмотр
+Views_other	%1$s просмотров
+Voice_few	%1$d голосовых сообщения
+Voice_many	%1$d голосовых сообщений
+Voice_one	%1$d голосовое сообщение
+Voice_other	%1$d голосовых сообщений
+Vote_few	%1$d голоса
+Vote_many	%1$d голосов
+Vote_one	%1$d голос
+Vote_other	%1$d голосов
+WalletPhraseWords_few	%d слова
+WalletPhraseWords_many	%d слов
+WalletPhraseWords_one	%d слово
+WalletPhraseWords_other	%d слова
+Weeks_few	%1$d нед.
+Weeks_many	%1$d нед.
+Weeks_one	%1$d нед.
+Weeks_other	%1$d нед.
+WelcomeMessagesLimit_few	Можно добавить не более **%d** сообщений.
+WelcomeMessagesLimit_many	Можно добавить не более **%d** сообщений.
+WelcomeMessagesLimit_one	Можно добавить не более **%d** сообщения.
+WelcomeMessagesLimit_other	Можно добавить не более **%d** сообщений.
+Years_few	%1$d года
+Years_many	%1$d лет
+Years_one	%1$d год
+Years_other	%1$d лет
+YearsAgo_few	%d года назад
+YearsAgo_many	%d лет назад
+YearsAgo_one	%d год назад
+YearsAgo_other	%d года назад
+YearsShort_few	%1$dг
+YearsShort_many	%1$dл
+YearsShort_one	%1$dг
+YearsShort_other	%1$dг
+items_few	%1$d элемента
+items_many	%1$d элементов
+items_one	%1$d элемент
+items_other	%1$d элементов
+messages_few	%1$d сообщения
+messages_many	%1$d сообщений
+messages_one	%1$d сообщение
+messages_other	%1$d сообщений
+IncomingCallsCount_one	%1$d входящий звонок
+IncomingCallsCount_few	%1$d входящих звонка
+IncomingCallsCount_many	%1$d входящих звонков
+IncomingCallsCount_other	%1$d входящих звонков
+OutgoingCallsCount_one	%1$d исходящий звонок
+OutgoingCallsCount_few	%1$d исходящих звонка
+OutgoingCallsCount_many	%1$d исходящих звонков
+OutgoingCallsCount_other	%1$d исходящих звонков
+Reactions_one	%d реакция
+Reactions_few	%d реакции
+Reactions_many	%d реакций
+Reactions_other	%d реакций
+AreTyping	печатают...
+AIEditorLimitText	Оформите **Telegram Premium**, чтобы получить в **50 раз** больше ИИ-обработок текста в день.
+AIEditorLimitTitle	Дневной лимит исчерпан
+AIEditorTabTranslate	Перевод
+Edit	Изменить
+Send	Отправить
+ViewAction	Посмотреть
+Understood	👌 Понятно
+SpeechToTextAccDownloaded	%1$s загружен
+SpeechToTextAccDownloading	Загрузка, %1$d%%
+SpeechToTextAccNotDownloaded	Не загружен
+SpeechToTextAccUpdateAvailable	Доступно обновление
+SpeechToTextAccVariants	Выберите вариант
+SpeechToTextAllStyles	Все стили
+SpeechToTextApplyingStyle	%1$s…
+SpeechToTextAutoDetect	Автоопределение
+SpeechToTextCaptionsPlateTitle	Субтитры
+SpeechToTextDeleteModels	Удалить все языки
+SpeechToTextDetecting	Определение…
+SpeechToTextDownload	Загрузить
+SpeechToTextDownloadProgress	%1$d / %2$d МБ
+SpeechToTextDownloadingModel	Загрузка модели…
+SpeechToTextDownloadingModels	Загрузка моделей… %1$d / %2$d МБ
+SpeechToTextEnhance	Улучшить
+SpeechToTextEnhancing	Улучшение…
+SpeechToTextInformerCaptionsText	Автоматические субтитры для звонков, историй и видео.
+SpeechToTextInformerDictationText	Наговорите голосовое и отправьте его текстом.
+SpeechToTextInformerPrivateText	Всё обрабатывается на этом устройстве.
+SpeechToTextInformerPrivateTitle	100% приватно
+SpeechToTextLangDownloaded	Загружен
+SpeechToTextLangDownloading	Загрузка… %1$d%%
+SpeechToTextLanguages	Поддерживаемые языки
+SpeechToTextLearnMoreLink	**Подробнее** >
+SpeechToTextLearnMorePlain	Подробнее
+SpeechToTextListening	Слушаю…
+SpeechToTextLiveText	Расшифровка при записи
+SpeechToTextLiveTextInfo	Позволяет отправить текст вместо голосового сообщения.
+SpeechToTextNoText	Текст не распознан
+SpeechToTextPageTitle	Расшифровка
+SpeechToTextPlateTitle	Диктовка
+SpeechToTextPrivacyDemo	Привет! Опаздываю минут на десять, встретимся в кафе у вокзала
+SpeechToTextPrivacyFully	Полностью приватно
+SpeechToTextPrivacyFullyText	Ничего не покидает телефон. Расшифровка выполняется на устройстве.
+SpeechToTextPrivacyLanguages	Компактные языки
+SpeechToTextPrivacyLanguagesText	Всего 30 МБ на группу языков. Оставьте только нужные.
+SpeechToTextPrivacyModels	Модели от Telegram
+SpeechToTextPrivacyModelsText	Собственные ИИ-модели распознавания речи, обученные в Telegram.
+SpeechToTextPrivacySubtitle	Голосовые превращаются в текст\nпрямо здесь, на вашем телефоне.
+SpeechToTextPrivacyTitle	Приватность по умолчанию
+SpeechToTextSendAsText	Отправить текстом
+SpeechToTextTranscriptionCloud	В облаке
+SpeechToTextTranscriptionCloudPremium	Оформите **Telegram Premium**, чтобы включить облачную расшифровку.
+SpeechToTextTranscriptionHeader	Расшифровка голосовых
+SpeechToTextTranscriptionInfo	Облачная расшифровка (только Premium) точнее и поддерживает больше языков.
+SpeechToTextTranscriptionOnDevice	На устройстве
+SpeechToTextUpdate	Обновить

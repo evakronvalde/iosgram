@@ -1,0 +1,776 @@
+package org.telegram.ui.iosgram;
+
+import android.app.Activity;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Locale;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.ProxyListActivity;
+import org.telegram.ui.ios.IosColors;
+import org.telegram.ui.ios.IosFonts;
+
+public class IosgramWsProxyActivity extends UniversalFragment {
+    private static final int ID_AUTO_RESTART = 14;
+    private static final int ID_CF = 4;
+    private static final int ID_DIAG = 13;
+    private static final int ID_DISABLE_ON_VPN = 15;
+    private static final int ID_ENABLED = 1;
+    private static final int ID_FRONTEND = 12;
+    private static final int ID_MODE = 2;
+    private static final int ID_NO_TLS = 6;
+    private static final int ID_POOL = 9;
+    private static final int ID_PORT = 3;
+    private static final int ID_PROXY_LIST = 10;
+    private static final int ID_WARP_CREATE = 7;
+    private static final int ID_WARP_DELETE = 8;
+    private static final int ID_WARP_IMPORT = 11;
+    private static final int ID_WORKER = 5;
+    private boolean busy;
+    private String lastError;
+    private final Runnable statsTick = new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity.1
+        @Override // java.lang.Runnable
+        public void run() {
+            if (IosgramWsProxyActivity.this.listView != null && IosgramWsProxyActivity.this.listView.adapter != null && IosgramWsProxy.isRunning()) {
+                IosgramWsProxyActivity.this.listView.adapter.update(false);
+            }
+            AndroidUtilities.runOnUIThread(this, 2000L);
+        }
+    };
+    private String warpStage;
+
+        interface TextResult {
+        void done(String str);
+    }
+
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    protected boolean onLongClick(UItem uItem, View view, int i, float f, float f2) {
+        return false;
+    }
+
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    public static CharSequence title() {
+        return IosgramConfig.t("WS-прокси", "WS Proxy");
+    }
+
+    public View createView(Context context) {
+        setHasOwnBackground(true);
+        this.fragmentView = super.createView(context);
+        this.listView.setSections();
+        this.listView.setSectionsDrawBackground(true);
+        return this.fragmentView;
+    }
+
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return this.listView;
+    }
+
+    protected CharSequence getTitle() {
+        return title();
+    }
+
+    public void onResume() {
+        super.onResume();
+        AndroidUtilities.cancelRunOnUIThread(this.statsTick);
+        AndroidUtilities.runOnUIThread(this.statsTick, 2000L);
+        if (this.listView == null || this.listView.adapter == null) {
+            return;
+        }
+        this.listView.adapter.update(false);
+    }
+
+    public void onPause() {
+        super.onPause();
+        AndroidUtilities.cancelRunOnUIThread(this.statsTick);
+    }
+
+    private static UItem icon(UItem uItem, int i) {
+        uItem.iconResId = i;
+        return uItem;
+    }
+
+    private CharSequence stateText() {
+        if (this.busy) {
+            return IosgramConfig.t("Запуск…", "Starting…");
+        }
+        if (!IosgramWsProxy.isRunning()) {
+            return IosgramConfig.t("Выключен", "Off");
+        }
+        return IosgramConfig.t("Работает (127.0.0.1:" + IosgramWsProxy.port() + ")", "Running (127.0.0.1:" + IosgramWsProxy.port() + ")");
+    }
+
+    protected void fillItems(ArrayList<UItem> arrayList, UniversalAdapter universalAdapter) {
+        String strT;
+        boolean zIsRunning = IosgramWsProxy.isRunning();
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Локальный прокси", "Local Proxy")));
+        boolean z = true;
+        UItem uItemIcon = icon(UItem.asCheck(1, IosgramConfig.t("WS-прокси", "WS Proxy")), R.drawable.ios_item_list_icons_proxy);
+        if (!zIsRunning && !this.busy) {
+            z = false;
+        }
+        arrayList.add(uItemIcon.setChecked(z));
+        arrayList.add(icon(UItem.asCheck(15, IosgramConfig.t("Отключать прокси при активном VPN", "Disable Proxy When VPN is Active")), R.drawable.ios_item_list_icons_key).setChecked(IosgramVpnProxyGuard.enabled()));
+        arrayList.add(UItem.asButton(2, R.drawable.ios_item_list_icons_shuffle, IosgramConfig.t("Маршрут", "Route"), IosgramWsProxy.modeTitle(IosgramWsProxy.mode())));
+        arrayList.add(UItem.asButton(12, R.drawable.ios_item_list_icons_cellular, IosgramConfig.t("Тип", "Type"), IosgramWsProxy.mtFrontend() ? "MTProto" : "SOCKS5"));
+        arrayList.add(UItem.asButton(3, R.drawable.ios_item_list_icons_link, IosgramConfig.t("Порт", "Port"), String.valueOf(IosgramWsProxy.port())));
+        arrayList.add(UItem.asButton(9, R.drawable.ios_item_list_icons_multiple, IosgramConfig.t("Соединений в запасе", "Pooled Connections"), String.valueOf(IosgramWsProxy.poolSize())));
+        arrayList.add(UItem.asButton(13, R.drawable.ios_item_list_icons_speed, IosgramConfig.t("Проверить соединение", "Test Connection")));
+        StringBuilder sb = new StringBuilder();
+        sb.append(stateText());
+        String strStatusLine = IosgramWsProxyWatchdog.statusLine();
+        if (zIsRunning && strStatusLine != null) {
+            sb.append("\n");
+            sb.append(strStatusLine);
+        }
+        if (this.lastError != null && !zIsRunning) {
+            sb.append("\n");
+            sb.append(this.lastError);
+        }
+        String strStats = IosgramWsProxy.stats();
+        if (zIsRunning && strStats != null) {
+            sb.append("\n");
+            sb.append(prettyStats(strStats));
+        }
+        sb.append("\n\n");
+        sb.append(IosgramConfig.t("Telegram подключается к серверам через WebSocket (как веб-версия), домены Cloudflare, свой CF Worker или WARP — это помогает, когда обычное соединение блокируется. Прокси работает внутри приложения и сам выбирается в списке прокси (127.0.0.1). Тип по умолчанию — MTProto, SOCKS5 можно выбрать; маршрут WARP работает только с MTProto.", "Telegram reaches its servers through WebSocket (like the web version), Cloudflare domains, your own CF Worker or WARP — useful when the usual connection is blocked. The proxy runs inside the app and is selected in the proxy list automatically (127.0.0.1). MTProto is the default type, SOCKS5 is optional; the WARP route works only with MTProto."));
+        arrayList.add(UItem.asShadow(sb.toString()));
+        arrayList.add(UItem.asHeader("Cloudflare"));
+        String strCfDomains = IosgramWsProxy.cfDomains();
+        arrayList.add(UItem.asButton(4, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Свои домены", "Own Domains"), strCfDomains.isEmpty() ? IosgramConfig.t("Встроенные", "Built-in") : String.valueOf(strCfDomains.split("[\\s,;|]+").length)));
+        String strWorkerDomain = IosgramWsProxy.workerDomain();
+        int i = R.drawable.ios_item_list_icons_bot;
+        if (strWorkerDomain.isEmpty()) {
+            strWorkerDomain = IosgramConfig.t("Нет", "None");
+        }
+        arrayList.add(UItem.asButton(5, i, "CF Worker", strWorkerDomain));
+        arrayList.add(icon(UItem.asCheck(6, IosgramConfig.t("CF без TLS (порт 80)", "CF without TLS (port 80)")), R.drawable.ios_item_list_icons_wifi).setChecked(IosgramWsProxy.cfNoTls()));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Домены — свои домены на Cloudflare, проксирующие kws*.web.telegram.org (через запятую). Worker — адрес своего Cloudflare Worker (например, name.user.workers.dev). Без TLS соединение с Cloudflare идёт по порту 80 — иногда это обходит блокировку SNI; трафик Telegram при этом всё равно зашифрован.", "Domains — your own Cloudflare domains proxying kws*.web.telegram.org (comma-separated). Worker — your Cloudflare Worker address (e.g. name.user.workers.dev). Without TLS Cloudflare is reached over port 80, which sometimes bypasses SNI blocking; Telegram traffic stays encrypted anyway.")));
+        arrayList.add(UItem.asHeader("WARP"));
+        if (IosgramWsProxy.hasWarpProfile()) {
+            arrayList.add(UItem.asButton(7, R.drawable.ios_item_list_icons_update, IosgramConfig.t("Пересоздать профиль", "Recreate Profile"), IosgramWsProxy.prefs().getString("warp_endpoint", "")));
+            arrayList.add(UItem.asButton(8, IosgramConfig.t("Удалить профиль WARP", "Delete WARP Profile")).red());
+        } else {
+            int i2 = R.drawable.ios_item_list_icons_add;
+            if (!this.busy || (strT = this.warpStage) == null) {
+                strT = IosgramConfig.t("Создать профиль WARP", "Create WARP Profile");
+            }
+            arrayList.add(UItem.asButton(7, i2, strT));
+        }
+        arrayList.add(UItem.asButton(11, R.drawable.ios_item_list_icons_file, IosgramConfig.t("Вставить профиль из буфера (.conf)", "Paste Profile from Clipboard (.conf)")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG. Работает внутри прокси, без VPN-разрешения; используется в маршруте «WARP (AmneziaWG)» первым, остальные — запасные.\n\n⚠️ Создавайте профиль с включённым VPN: регистрация в Cloudflare WARP из России часто блокируется, без VPN профиль может получиться нерабочим. Потом VPN можно выключить. Можно вставить и готовый .conf из приложения tg-ws-proxy (Настройки → Cloudflare → WARP / AmneziaWG → экспорт).", "A free Cloudflare WARP profile with AmneziaWG obfuscation. Runs inside the proxy without VPN permission; the «WARP (AmneziaWG)» route uses it first, the others as fallbacks.\n\n⚠️ Create the profile with a VPN on: WARP registration is often blocked in some countries and the profile may not work without it. You can turn the VPN off afterwards. You can also paste a ready .conf exported from the tg-ws-proxy app.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Основано на tg-ws-proxy (Flowseal) и форке Regstar2 для Android.", "Based on tg-ws-proxy (Flowseal) and the Regstar2 Android fork.")));
+    }
+
+    private static String prettyStats(String str) {
+        int i = 61;
+        String str2 = "0";
+        if (str.startsWith("mt;")) {
+            HashMap map = new HashMap();
+            for (String str3 : str.substring(3).split(";")) {
+                int iIndexOf = str3.indexOf(61);
+                if (iIndexOf > 0) {
+                    map.put(str3.substring(0, iIndexOf), str3.substring(iIndexOf + 1));
+                }
+            }
+            String str4 = (String) map.get("actual_backend");
+            if (str4 == null || str4.isEmpty()) {
+                str4 = (String) map.get("outbound");
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append(IosgramConfig.t("Маршрут сейчас: ", "Current route: "));
+            sb.append(routeName(str4));
+            sb.append("\n");
+            sb.append(IosgramConfig.t("Соединений: ", "Connections: "));
+            sb.append(map.containsKey("active") ? (String) map.get("active") : "0");
+            sb.append(IosgramConfig.t(" активных из ", " active of "));
+            sb.append(map.containsKey("total") ? (String) map.get("total") : "0");
+            sb.append(", ↑ ");
+            sb.append(bytes((String) map.get("bytes_up")));
+            sb.append(" ↓ ");
+            sb.append(bytes((String) map.get("bytes_down")));
+            String str5 = (String) map.get("connect_ms");
+            if (str5 != null && !"0".equals(str5)) {
+                sb.append(IosgramConfig.t(", пинг ", ", ping "));
+                sb.append(str5);
+                sb.append(IosgramConfig.t(" мс", " ms"));
+            }
+            String str6 = (String) map.get("handshake_rejected");
+            if (str6 != null && !str6.isEmpty() && !"0".equals(str6)) {
+                sb.append("\n");
+                sb.append(IosgramConfig.t("Отклонено рукопожатий: ", "Rejected handshakes: "));
+                sb.append(str6);
+            }
+            if ("true".equals(map.get("force_test_dc"))) {
+                sb.append("\n");
+                sb.append(IosgramConfig.t("Режим тестовых DC!", "Test DC mode!"));
+            }
+            String str7 = (String) map.get("last_error");
+            if (str7 != null && !str7.isEmpty()) {
+                sb.append("\n");
+                sb.append(IosgramConfig.t("Последняя ошибка: ", "Last error: "));
+                sb.append(str7);
+            }
+            return sb.toString();
+        }
+        String[] strArrSplit = str.split(" ");
+        int length = strArrSplit.length;
+        int i2 = 0;
+        String str8 = "0";
+        String str9 = str8;
+        String str10 = str9;
+        String str11 = str10;
+        String str12 = str11;
+        String str13 = str12;
+        while (i2 < length) {
+            String str14 = strArrSplit[i2];
+            String[] strArr = strArrSplit;
+            int iIndexOf2 = str14.indexOf(i);
+            int i3 = length;
+            if (iIndexOf2 > 0) {
+                String strSubstring = str14.substring(0, iIndexOf2);
+                String strSubstring2 = str14.substring(iIndexOf2 + 1);
+                strSubstring.hashCode();
+                switch (strSubstring) {
+                    case "tcp_fb":
+                        str11 = strSubstring2;
+                        break;
+                    case "worker":
+                        str10 = strSubstring2;
+                        break;
+                    case "cf":
+                        str9 = strSubstring2;
+                        break;
+                    case "up":
+                        str12 = strSubstring2;
+                        break;
+                    case "ws":
+                        str8 = strSubstring2;
+                        break;
+                    case "down":
+                        str13 = strSubstring2;
+                        break;
+                    case "total":
+                        str2 = strSubstring2;
+                        break;
+                }
+            }
+            i2++;
+            strArrSplit = strArr;
+            length = i3;
+            i = 61;
+        }
+        return IosgramConfig.t("Соединений: " + str2 + " (WS " + str8 + ", CF " + str9 + ", Worker " + str10 + ", TCP " + str11 + "), ↑ " + str12 + " ↓ " + str13, "Connections: " + str2 + " (WS " + str8 + ", CF " + str9 + ", Worker " + str10 + ", TCP " + str11 + "), ↑ " + str12 + " ↓ " + str13);
+    }
+
+    private static String routeName(String str) {
+        if (str == null || str.isEmpty() || "none".equals(str)) {
+            return IosgramConfig.t("ещё нет", "none yet");
+        }
+        str.hashCode();
+        switch (str) {
+            case "awg_warp":
+                return "WARP";
+            case "cf_proxy_ws":
+                return "Cloudflare";
+            case "direct_ws":
+                return "WebSocket";
+            case "tcp_fallback":
+                return "TCP";
+            case "cf_worker_ws":
+            case "worker_ws":
+                return "CF Worker";
+            default:
+                return str;
+        }
+    }
+
+    private static String bytes(String str) {
+        long j = 0;
+        if (str != null) {
+            try {
+                j = Long.parseLong(str.trim());
+            } catch (Exception unused) {
+            }
+        }
+        if (j >= 1024) {
+            return j < 1048576 ? String.format(Locale.US, "%.1f KB", Float.valueOf(j / 1024.0f)) : String.format(Locale.US, "%.1f MB", Float.valueOf(j / 1048576.0f));
+        }
+        return j + " B";
+    }
+
+        public void refresh() {
+        if (this.listView == null || this.listView.adapter == null) {
+            return;
+        }
+        this.listView.adapter.update(true);
+    }
+
+    private void restartIfRunning() {
+        if (IosgramWsProxy.isRunning()) {
+            this.busy = true;
+            refresh();
+            IosgramWsProxy.start(new IosgramWsProxy.Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda0
+                @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
+                public final void run(boolean z, String str) {
+                    IosgramWsProxyActivity.this.lambda_restartIfRunning_0(z, str);
+                }
+            });
+        }
+    }
+
+        public void lambda_restartIfRunning_0(boolean z, String str) {
+        this.busy = false;
+        this.lastError = str;
+        refresh();
+    }
+
+    protected void onClick(UItem uItem, View view, int i, float f, float f2) {
+        CharSequence charSequenceCoerceToText;
+        String string = null;
+        switch (uItem.id) {
+            case 1:
+                if (!this.busy) {
+                    if (IosgramWsProxy.isRunning()) {
+                        IosgramWsProxy.stop(new IosgramWsProxy.Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda20
+                            @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
+                            public final void run(boolean z, String str) {
+                                IosgramWsProxyActivity.this.lambda_onClick_1(z, str);
+                            }
+                        });
+                        this.lastError = null;
+                        refresh();
+                    } else {
+                        this.busy = true;
+                        this.lastError = null;
+                        refresh();
+                        IosgramWsProxy.start(new IosgramWsProxy.Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda2
+                            @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
+                            public final void run(boolean z, String str) {
+                                IosgramWsProxyActivity.this.lambda_onClick_2(z, str);
+                            }
+                        });
+                    }
+                }
+                break;
+            case 2:
+                final String[] strArr = IosgramWsProxy.MODES;
+                CharSequence[] charSequenceArr = new CharSequence[strArr.length];
+                String strMode = IosgramWsProxy.mode();
+                int i2 = 0;
+                for (int i3 = 0; i3 < strArr.length; i3++) {
+                    charSequenceArr[i3] = IosgramWsProxy.modeTitle(strArr[i3]);
+                    if (strArr[i3].equals(strMode)) {
+                        i2 = i3;
+                    }
+                }
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle(IosgramConfig.t("Маршрут", "Route"));
+                final int i2Final = i2;
+                builder.setItems(charSequenceArr, new DialogInterface.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda3
+                    @Override // android.content.DialogInterface.OnClickListener
+                    public final void onClick(DialogInterface dialogInterface, int i4) {
+                        IosgramWsProxyActivity.this.lambda_onClick_3(i2Final, strArr, dialogInterface, i4);
+                    }
+                });
+                builder.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (AlertDialog.OnButtonClickListener) null);
+                showDialog(builder.create());
+                break;
+            case 3:
+                askText(IosgramConfig.t("Порт", "Port"), IosgramConfig.t("Локальный порт (1024–65535). Если на телефоне есть другие приложения с локальным прокси, проверьте, чтобы порты не совпадали.", "Local port (1024–65535). If other apps on the phone run a local proxy, make sure the ports differ."), String.valueOf(IosgramWsProxy.port()), "1080", true, new TextResult() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda4
+                    @Override // org.telegram.ui.iosgram.IosgramWsProxyActivity.TextResult
+                    public final void done(String str) {
+                        IosgramWsProxyActivity.this.lambda_onClick_6(str);
+                    }
+                });
+                break;
+            case 4:
+                askText(IosgramConfig.t("Свои домены", "Own Domains"), IosgramConfig.t("Через запятую. Пусто — встроенные домены.", "Comma-separated. Empty — built-in domains."), IosgramWsProxy.cfDomains(), "example.com", false, new TextResult() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda6
+                    @Override // org.telegram.ui.iosgram.IosgramWsProxyActivity.TextResult
+                    public final void done(String str) {
+                        IosgramWsProxyActivity.this.lambda_onClick_8(str);
+                    }
+                });
+                break;
+            case 5:
+                askText("CF Worker", IosgramConfig.t("Адрес Cloudflare Worker. Пусто — не использовать.", "Cloudflare Worker address. Empty — don't use."), IosgramWsProxy.workerDomain(), "name.user.workers.dev", false, new TextResult() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda7
+                    @Override // org.telegram.ui.iosgram.IosgramWsProxyActivity.TextResult
+                    public final void done(String str) {
+                        IosgramWsProxyActivity.this.lambda_onClick_9(str);
+                    }
+                });
+                break;
+            case 6:
+                IosgramWsProxy.prefs().edit().putBoolean("cf_no_tls", !IosgramWsProxy.cfNoTls()).apply();
+                refresh();
+                restartIfRunning();
+                break;
+            case 7:
+                if (!this.busy) {
+                    this.busy = true;
+                    this.warpStage = IosgramConfig.t("Создание…", "Creating…");
+                    refresh();
+                    IosgramWsProxy.createWarpProfile(new IosgramWsProxy.Progress() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda8
+                        @Override // org.telegram.ui.iosgram.IosgramWsProxy.Progress
+                        public final void onStage(String str) {
+                            IosgramWsProxyActivity.this.lambda_onClick_10(str);
+                        }
+                    }, new IosgramWsProxy.Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda9
+                        @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
+                        public final void run(boolean z, String str) {
+                            IosgramWsProxyActivity.this.lambda_onClick_11(z, str);
+                        }
+                    });
+                }
+                break;
+            case 8:
+                AlertDialog alertDialogCreate = new AlertDialog.Builder(getParentActivity()).setTitle(IosgramConfig.t("Удалить профиль WARP?", "Delete WARP profile?")).setMessage(IosgramConfig.t("Маршрут вернётся к «Авто».", "The route goes back to «Auto».")).setPositiveButton(IosgramConfig.t("Удалить", "Delete"), new AlertDialog.OnButtonClickListener() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda10
+                    public final void onClick(AlertDialog alertDialog, int i4) {
+                        IosgramWsProxyActivity.this.lambda_onClick_12(alertDialog, i4);
+                    }
+                }).setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (AlertDialog.OnButtonClickListener) null).create();
+                showDialog(alertDialogCreate);
+                View button = alertDialogCreate.getButton(-1);
+                if (button instanceof TextView) {
+                    ((TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold));
+                }
+                break;
+            case 9:
+                askText(IosgramConfig.t("Соединений в запасе", "Pooled Connections"), IosgramConfig.t("Сколько WebSocket-соединений держать открытыми заранее (0–16)", "How many WebSocket connections to keep open in advance (0–16)"), String.valueOf(IosgramWsProxy.poolSize()), "4", true, new TextResult() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda5
+                    @Override // org.telegram.ui.iosgram.IosgramWsProxyActivity.TextResult
+                    public final void done(String str) {
+                        IosgramWsProxyActivity.this.lambda_onClick_7(str);
+                    }
+                });
+                break;
+            case 10:
+                presentFragment(new ProxyListActivity());
+                break;
+            case 11:
+                try {
+                    ClipboardManager clipboardManager = (ClipboardManager) getParentActivity().getSystemService("clipboard");
+                    if (clipboardManager != null && clipboardManager.hasPrimaryClip() && clipboardManager.getPrimaryClip().getItemCount() > 0 && (charSequenceCoerceToText = clipboardManager.getPrimaryClip().getItemAt(0).coerceToText(getParentActivity())) != null) {
+                        string = charSequenceCoerceToText.toString();
+                    }
+                } catch (Throwable unused) {
+                }
+                String strImportWarpProfile = IosgramWsProxy.importWarpProfile(string);
+                if (strImportWarpProfile == null) {
+                    IosgramWsProxy.prefs().edit().putString("mode", IosgramWsProxy.MODE_WARP).putString("frontend", "mtproto").apply();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, IosgramConfig.t("Профиль WARP вставлен — маршрут «WARP»", "WARP profile pasted — «WARP» route")).show();
+                    refresh();
+                    restartIfRunning();
+                } else {
+                    BulletinFactory.of(this).createErrorBulletin(strImportWarpProfile).show();
+                }
+                break;
+            case 12:
+                final boolean zMtFrontend = IosgramWsProxy.mtFrontend();
+                AlertDialog.Builder builder2 = new AlertDialog.Builder(getParentActivity());
+                builder2.setTitle(IosgramConfig.t("Тип прокси", "Proxy Type"));
+                builder2.setItems(new CharSequence[]{IosgramConfig.t("MTProto (по умолчанию, с WARP)", "MTProto (default, with WARP)"), IosgramConfig.t("SOCKS5 (без WARP)", "SOCKS5 (no WARP)")}, new DialogInterface.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda1
+                    @Override // android.content.DialogInterface.OnClickListener
+                    public final void onClick(DialogInterface dialogInterface, int i4) {
+                        IosgramWsProxyActivity.this.lambda_onClick_13(zMtFrontend, dialogInterface, i4);
+                    }
+                });
+                builder2.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (AlertDialog.OnButtonClickListener) null);
+                showDialog(builder2.create());
+                break;
+            case 13:
+                runDiagnostics();
+                break;
+            case 15:
+                IosgramVpnProxyGuard.setEnabled(!IosgramVpnProxyGuard.enabled());
+                refresh();
+                break;
+        }
+    }
+
+        public void lambda_onClick_1(boolean z, String str) {
+        refresh();
+    }
+
+        public void lambda_onClick_2(boolean z, String str) {
+        this.busy = false;
+        this.lastError = str;
+        if (!z && str != null) {
+            BulletinFactory.of(this).createErrorBulletin(str).show();
+        }
+        refresh();
+    }
+
+        public void lambda_onClick_3(int i, String[] strArr, DialogInterface dialogInterface, int i2) {
+        if (i2 == i) {
+            return;
+        }
+        if (IosgramWsProxy.MODE_WARP.equals(strArr[i2]) && !IosgramWsProxy.hasWarpProfile()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Сначала создайте профиль WARP ниже", "Create a WARP profile below first")).show();
+        }
+        IosgramWsProxy.prefs().edit().putString("mode", strArr[i2]).apply();
+        refresh();
+        restartIfRunning();
+    }
+
+        public void lambda_onClick_6(String str) {
+        final int iIntValue = Utilities.parseInt(str).intValue();
+        if (iIntValue < 1024 || iIntValue > 65535) {
+            BulletinFactory.of(this).createErrorBulletin(IosgramConfig.t("Неверный порт", "Invalid port")).show();
+            return;
+        }
+        if (IosgramWsProxy.isRunning()) {
+            IosgramWsProxy.stop(new IosgramWsProxy.Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda12
+                @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
+                public final void run(boolean z, String str2) {
+                    IosgramWsProxyActivity.this.lambda_onClick_5(iIntValue, z, str2);
+                }
+            });
+        } else {
+            IosgramWsProxy.prefs().edit().putInt("port", iIntValue).apply();
+        }
+        refresh();
+    }
+
+        public void lambda_onClick_5(int i, boolean z, String str) {
+        IosgramWsProxy.prefs().edit().putInt("port", i).apply();
+        this.busy = true;
+        IosgramWsProxy.start(new IosgramWsProxy.Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda17
+            @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
+            public final void run(boolean z2, String str2) {
+                IosgramWsProxyActivity.this.lambda_onClick_4(z2, str2);
+            }
+        });
+    }
+
+        public void lambda_onClick_4(boolean z, String str) {
+        this.busy = false;
+        this.lastError = str;
+        refresh();
+    }
+
+        public void lambda_onClick_7(String str) {
+        IosgramWsProxy.prefs().edit().putInt("pool", Math.max(0, Math.min(16, Utilities.parseInt(str).intValue()))).apply();
+        refresh();
+        restartIfRunning();
+    }
+
+        public void lambda_onClick_8(String str) {
+        IosgramWsProxy.prefs().edit().putString("cf_domains", str.trim()).apply();
+        refresh();
+        restartIfRunning();
+    }
+
+        public void lambda_onClick_9(String str) {
+        IosgramWsProxy.prefs().edit().putString("worker", str.trim()).apply();
+        refresh();
+        restartIfRunning();
+    }
+
+        public void lambda_onClick_10(String str) {
+        this.warpStage = str;
+        refresh();
+    }
+
+        public void lambda_onClick_11(boolean z, String str) {
+        this.busy = false;
+        this.warpStage = null;
+        if (z) {
+            IosgramWsProxy.prefs().edit().putString("mode", IosgramWsProxy.MODE_WARP).putString("frontend", "mtproto").apply();
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, IosgramConfig.t("Профиль WARP готов — маршрут «WARP»", "WARP profile ready — «WARP» route")).show();
+        } else if (str != null) {
+            BulletinFactory.of(this).createErrorBulletin(str).show();
+        }
+        refresh();
+        restartIfRunning();
+    }
+
+        public void lambda_onClick_12(AlertDialog alertDialog, int i) {
+        IosgramWsProxy.deleteWarpProfile();
+        if (IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode())) {
+            IosgramWsProxy.prefs().edit().putString("mode", IosgramWsProxy.MODE_AUTO).apply();
+        }
+        refresh();
+        restartIfRunning();
+    }
+
+        public void lambda_onClick_13(boolean z, DialogInterface dialogInterface, int i) {
+        if ((i == 0) == z) {
+            return;
+        }
+        IosgramWsProxy.prefs().edit().putString("frontend", i == 0 ? "mtproto" : "socks5").apply();
+        refresh();
+        restartIfRunning();
+    }
+
+    private void runDiagnostics() {
+        runDiagnostics(this, new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda15
+            @Override // java.lang.Runnable
+            public final void run() {
+                IosgramWsProxyActivity.this.refresh();
+            }
+        });
+    }
+
+    public static void runDiagnostics(final BaseFragment baseFragment, final Runnable runnable) {
+        if (baseFragment == null || baseFragment.getParentActivity() == null) {
+            return;
+        }
+        final AlertDialog alertDialog = new AlertDialog(baseFragment.getParentActivity(), 3);
+        alertDialog.setCanCancel(false);
+        alertDialog.show();
+        new Thread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda16
+            @Override // java.lang.Runnable
+            public final void run() {
+                IosgramWsProxyActivity.lambda_runDiagnostics_17(alertDialog, baseFragment, runnable);
+            }
+        }, "iosgram-ws-diag").start();
+    }
+
+    static void lambda_runDiagnostics_17(final AlertDialog alertDialog, final BaseFragment baseFragment, final Runnable runnable) {
+        final IosgramWsProxy.Diagnostics diagnosticsDiagnose = IosgramWsProxy.diagnose();
+        AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda14
+            @Override // java.lang.Runnable
+            public final void run() {
+                IosgramWsProxyActivity.lambda_runDiagnostics_16(alertDialog, baseFragment, diagnosticsDiagnose, runnable);
+            }
+        });
+    }
+
+    static void lambda_runDiagnostics_16(AlertDialog alertDialog, final BaseFragment baseFragment, final IosgramWsProxy.Diagnostics diagnostics, Runnable runnable) {
+        try {
+            alertDialog.dismiss();
+        } catch (Throwable unused) {
+        }
+        if (baseFragment.getParentActivity() != null) {
+            String str = diagnostics.report;
+            if (str.length() > 120000) {
+                str = str.substring(0, 6000) + "\n…\n" + str.substring(str.length() - 110000);
+            }
+            final String strFinal = str;
+            baseFragment.showDialog(new IosgramDiagSheet(baseFragment.getParentActivity(), IosgramConfig.t("Диагностика прокси", "Proxy Diagnostics"), diagnostics.summary, new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda11
+                @Override // java.lang.Runnable
+                public final void run() {
+                    IosgramWsProxyActivity.lambda_runDiagnostics_14(strFinal, baseFragment);
+                }
+            }, new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda13
+                @Override // java.lang.Runnable
+                public final void run() {
+                    IosgramWsProxyActivity.lambda_runDiagnostics_15(diagnostics, baseFragment, strFinal);
+                }
+            }));
+            if (runnable != null) {
+                runnable.run();
+            }
+        }
+    }
+
+    static void lambda_runDiagnostics_14(String str, BaseFragment baseFragment) {
+        AndroidUtilities.addToClipboard(str);
+        BulletinFactory.of(baseFragment).createCopyBulletin(IosgramConfig.t("Отчёт с журналом скопирован", "Report with the log copied")).show();
+    }
+
+    static void lambda_runDiagnostics_15(IosgramWsProxy.Diagnostics diagnostics, BaseFragment baseFragment, String str) {
+        try {
+            File file = new File(ApplicationLoader.getFilesDirFixed(), "logs");
+            file.mkdirs();
+            File file2 = new File(file, "iosgram-ws-proxy-report.txt");
+            FileOutputStream fileOutputStream = new FileOutputStream(file2);
+            try {
+                fileOutputStream.write(diagnostics.report.getBytes(StandardCharsets.UTF_8));
+                fileOutputStream.close();
+                Intent intent = new Intent("android.intent.action.SEND");
+                intent.setType("text/plain");
+                intent.putExtra("android.intent.extra.STREAM", FileProvider.getUriForFile(baseFragment.getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", file2));
+                intent.addFlags(1);
+                baseFragment.getParentActivity().startActivity(Intent.createChooser(intent, IosgramConfig.t("Отчёт прокси", "Proxy Report")));
+            } catch (Throwable th) {
+                try {
+                    fileOutputStream.close();
+                } catch (Throwable th2) {
+                    th.addSuppressed(th2);
+                }
+                throw th;
+            }
+        } catch (Throwable unused) {
+            AndroidUtilities.addToClipboard(str);
+            BulletinFactory.of(baseFragment).createCopyBulletin(IosgramConfig.t("Отчёт скопирован", "Report copied")).show();
+        }
+    }
+
+    private void askText(CharSequence charSequence, CharSequence charSequence2, String str, String str2, boolean z, final TextResult textResult) {
+        Activity parentActivity = getParentActivity();
+        if (parentActivity == null) {
+            return;
+        }
+        final EditTextBoldCursor editTextBoldCursor = new EditTextBoldCursor(parentActivity);
+        IosFonts.textViewSetTextSize(editTextBoldCursor, 1, 16.0f);
+        IosFonts.textViewSetTypeface(editTextBoldCursor, IosFonts.regular());
+        editTextBoldCursor.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        editTextBoldCursor.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
+        editTextBoldCursor.setHint(str2);
+        editTextBoldCursor.setSingleLine(true);
+        editTextBoldCursor.setInputType(z ? 2 : 17);
+        editTextBoldCursor.setImeOptions(6);
+        editTextBoldCursor.setCursorColor(IosColors.accent());
+        editTextBoldCursor.setCursorSize(AndroidUtilities.dp(19.0f));
+        editTextBoldCursor.setCursorWidth(1.5f);
+        GradientDrawable gradientDrawable = new GradientDrawable();
+        gradientDrawable.setCornerRadius(AndroidUtilities.dp(10.0f));
+        gradientDrawable.setColor(Theme.isCurrentThemeDark() ? -13882322 : -1052684);
+        editTextBoldCursor.setBackground(gradientDrawable);
+        editTextBoldCursor.setPadding(AndroidUtilities.dp(12.0f), AndroidUtilities.dp(10.0f), AndroidUtilities.dp(12.0f), AndroidUtilities.dp(10.0f));
+        editTextBoldCursor.setText(str);
+        editTextBoldCursor.setSelection(editTextBoldCursor.length());
+        FrameLayout frameLayout = new FrameLayout(parentActivity);
+        frameLayout.addView((View) editTextBoldCursor, (ViewGroup.LayoutParams) LayoutHelper.createFrame(-1, -2.0f, 48, 22.0f, 6.0f, 22.0f, 4.0f));
+        AlertDialog alertDialogCreate = new AlertDialog.Builder(parentActivity).setTitle(charSequence).setMessage(charSequence2).setView(frameLayout).setPositiveButton(IosgramConfig.t("Готово", "Done"), new AlertDialog.OnButtonClickListener() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda18
+            public final void onClick(AlertDialog alertDialog, int i) {
+                IosgramWsProxyActivity.TextResult textResult2 = textResult;
+                EditTextBoldCursor editTextBoldCursor2 = editTextBoldCursor;
+                textResult2.done(editTextBoldCursor2.getText() == null ? "" : editTextBoldCursor2.getText().toString());
+            }
+        }).setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (AlertDialog.OnButtonClickListener) null).create();
+        alertDialogCreate.setOnShowListener(new DialogInterface.OnShowListener() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda19
+            @Override // android.content.DialogInterface.OnShowListener
+            public final void onShow(DialogInterface dialogInterface) {
+                IosgramWsProxyActivity.lambda_askText_19(editTextBoldCursor, dialogInterface);
+            }
+        });
+        showDialog(alertDialogCreate);
+    }
+
+    static void lambda_askText_19(EditTextBoldCursor editTextBoldCursor, DialogInterface dialogInterface) {
+        editTextBoldCursor.requestFocus();
+        AndroidUtilities.showKeyboard(editTextBoldCursor);
+    }
+}

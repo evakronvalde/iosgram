@@ -1,0 +1,124 @@
+name: Android build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'overlay/**'
+      - 'tools/**'
+      - '.github/workflows/build-android.yml'
+      - 'recovery-33e-partial/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build 33e-focused candidate APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IOSGRAM_PROJECT_DIR: ${{ github.workspace }}
+      IOSGRAM_ANDROID_DIR: ${{ runner.temp }}/telegram-android
+      IOSGRAM_OVERLAY_DIR: ${{ github.workspace }}/overlay
+      IOSGRAM_NATIVE_DIR: ${{ runner.temp }}/iosgram-native
+      IOSGRAM_BUILD_ENV_DIR: ${{ runner.temp }}/iosgram-buildenv
+      IOSGRAM_PROXY_SOURCE_DIR: ${{ runner.temp }}/tg-ws-proxy
+      IOSGRAM_PROXY_COMMIT: c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432
+      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
+      ANDROID_USER_HOME: ${{ runner.temp }}/android-user
+      IOSGRAM_ENABLE_SWAP: '0'
+
+    steps:
+      - name: Check out private project
+        uses: actions/checkout@v4
+
+      - name: Install JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Go 1.25
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.0'
+          cache: false
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses and install toolchains
+        shell: bash
+        run: |
+          set +e
+          yes | sdkmanager --licenses
+          sdk_status=${PIPESTATUS[1]}
+          set -e
+          if [ "$sdk_status" -ne 0 ]; then exit "$sdk_status"; fi
+          sdkmanager --install \
+            'platform-tools' \
+            'platforms;android-36' \
+            'build-tools;36.0.0' \
+            'cmake;3.22.1' \
+            'ndk;27.2.12479018'
+
+      - name: Prepare Android build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$IOSGRAM_BUILD_ENV_DIR" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME"
+          printf 'export JAVA_HOME=%q\n' "$JAVA_HOME" > "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export ANDROID_HOME=%q ANDROID_SDK_ROOT=%q\n' "$ANDROID_HOME" "$ANDROID_HOME" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export ANDROID_NDK_HOME=%q\n' "$ANDROID_HOME/ndk/27.2.12479018" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export GRADLE_USER_HOME=%q ANDROID_USER_HOME=%q\n' "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export PATH=%q\n' "$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          bash -n tools/bootstrap.sh tools/apply_overlay.sh tools/build_apk.sh tools/build_wsproxy.sh
+          python3 -m py_compile tools/apk_rescheck.py tools/apk_classcheck.py tools/dex_regcheck.py
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Fetch pinned Telegram source and apply overlay
+        run: bash tools/bootstrap.sh
+
+      - name: Install signing material from repository secrets
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.IOSGRAM_GOOGLE_SERVICES_JSON_B64 }}
+          OLD_KEYSTORE_B64: ${{ secrets.IOSGRAM_OLD_KEYSTORE_B64 }}
+          RELEASE_KEYSTORE_B64: ${{ secrets.IOSGRAM_RELEASE_KEYSTORE_B64 }}
+          RELEASE_KEY_PASSWORD_B64: ${{ secrets.IOSGRAM_RELEASE_KEY_PASSWORD_B64 }}
+          SIGNING_LINEAGE_B64: ${{ secrets.IOSGRAM_SIGNING_LINEAGE_B64 }}
+        run: |
+          set -euo pipefail
+          : "${GOOGLE_SERVICES_JSON_B64:?missing IOSGRAM_GOOGLE_SERVICES_JSON_B64 secret}"
+          : "${OLD_KEYSTORE_B64:?missing IOSGRAM_OLD_KEYSTORE_B64 secret}"
+          : "${RELEASE_KEYSTORE_B64:?missing IOSGRAM_RELEASE_KEYSTORE_B64 secret}"
+          : "${RELEASE_KEY_PASSWORD_B64:?missing IOSGRAM_RELEASE_KEY_PASSWORD_B64 secret}"
+          : "${SIGNING_LINEAGE_B64:?missing IOSGRAM_SIGNING_LINEAGE_B64 secret}"
+          mkdir -p "$IOSGRAM_PROJECT_DIR/keys"
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json"
+          printf '%s' "$OLD_KEYSTORE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks"
+          printf '%s' "$RELEASE_KEY_PASSWORD_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password"
+          printf '%s' "$SIGNING_LINEAGE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
+          chmod 600 "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json" "$IOSGRAM_PROJECT_DIR/release.keystore" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password" "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
+
+      - name: Build optimized arm64 APK
+        run: bash tools/build_apk.sh --native
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iosgram-33e-candidate-arm64
+          path: builds/*.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,126 @@
+SettingsNotifications	Мәлімдеме мен дыбыс
+SettingsChat	Кейіп
+RecentCalls	Қоңырау
+YourPasswordRememberNo	Сенімсізбін, жасайын
+Unarchive	Мұрағаттан шығару
+SearchMessages	Хаттар
+RecentlyViewed	Жуырда
+NoChats	Әзірге ешкіммен сұхбаттаспадыңыз
+NoChatsHelp	Хат жазу үшін, оң жақ жоғарыдағы батырманы басыңыз не контактілер бөліміне барыңыз
+ClearSearch	Іздеу тарихыңызды тазалайсыз ба?
+SharedMusicTab2	Музыка
+SharedVoiceTab2	Дауыс
+AccDescrCancelEdit	Өңдеуді қайтару
+HoldToAudio	Дауысхат жазу үшін басып тұрыңыз.\nБейнехатқа ауысу үшін түртіп қалыңыз.
+HoldToVideo	Бейнехат жазу үшін басып тұрыңыз.\nДауысхатқа ауысу үшін түртіп қалыңыз.
+NoMessages	Әзірге мұнда хат жоқ...
+UsernameCopied	Қолданушы аты көшірілді
+GroupJoinNoCaps	Топқа қосылу
+TapHereGifs	бар сақталған GIF осында
+OpenInExternalApp	Ашу
+ShareYouPhoneNumberTitle	Нөміріңізді көрсетесіз бе?
+ProfileActionsStop	Бұғаттау
+PhoneMobile	нөмірі
+CallViaTelegram	Telegram арқылы
+AccActionCancelDownload	Жүктеуді тоқтату
+DeleteAllCalls	Бәрін жою
+MakeYourFirstCall	Соңғы қоңырау осында көрінеді
+SendSelectedLocation	Осы орынды жіберу
+NoPlacesFound	Маңайда белгілі орындар жоқ.\nБасқа орын таңдап көріңіз.
+AddAnOption	Нұсқа қосу
+ChangePhoneNumber	Нөмірді өзгерту
+NotificationsPermissionAlertTitle	Мәлімдеме қосу
+SessionsTitle	Белсенді сеанс
+DeleteAccountIfAwayFor3	Мерзім
+ResetAccount	Тіркелгіні қайта ретке келтіру
+WhenUsingMobileData	Ұялы желі
+WhenConnectedOnWiFi	Wi-Fi
+SaveToGallerySettings	Сақтау
+TextSizeHeader	Мәтін өлшемі
+FilterAddChats	Чат қосу
+ChatArchived	Чат мұрағатталды
+ChatsArchived	Чат мұрағатталды
+ClearHistoryCache	Кәштен жою
+LeaveMegaMenu	Топтан шығу
+EnableAutoDelete	Авто-жою
+ChannelJoin	Қосылу
+LinkInvalid	Бұл атау жарамайды.
+VoipEndCall	аяқтау
+VoipMute	үнсіз
+VoipSpeaker	динамик
+VoipFlip	аудару
+ChannelBlacklist	Бұғатталды
+FavoriteStickers	Таңдаулы стикер
+RecentStickers	Жуырда
+FeaturedStickers	Тренд
+AnonymousPoll	Аноним дауыс беру
+@Profile.Username	қолданушы аты
+@Profile.About	өзі жайлы
+@Profile.BotInfo	ақпар
+@Channel.Info.Description	сипаты
+@Channel.LinkItem	бөлісу сілтемесі
+@PeerInfo.Notes	ескертпе
+@UserInfo.Birthday	туған күні
+@UserInfo.BirthdayToday	бүгін туған күні
+@PeerInfo.BusinessHours.Label	ашылу уақыты
+@Common.Edit	Өңдеу
+@DialogList.SearchLabel	Чат іздеу
+@Contacts.SearchLabel	Контакт не қолданушы атын іздеу
+@Share.Title	Бөлісу
+@PeerInfo.ButtonMore	Тағы
+@PeerInfo.ButtonSearch	Іздеу
+@PeerInfo.ButtonAddMember	Қосу
+@Calls.All	Бәрі
+@Calls.Missed	Өткізілген
+@Calls.NoCallsPlaceholder	Соңғы қоңырау осында көрінеді
+@CallList.RecentCallsHeader	ЖУЫРДАҒЫ ҚОҢЫРАУ
+@Contacts.SortBy	Сұрыптау:
+@Contacts.SortByName	Аты
+@Contacts.SortByPresence	Соңғы кірген уақыты
+@Contacts.Sort.ByName	Атаумен
+@Contacts.Sort.ByLastSeen	Уақытпен
+@Contacts.Sort	Сұрыптау
+@Contacts.AddPeopleNearby	Маңайдан іздеу
+@Contacts.TopSection	КОНТАКТ
+@ChatList.ReadAll	Оқылды
+@ChatList.Read	Оқылған
+@Calls.NoMissedCallsPlacehoder	Өткізілген қоңырау жоқ
+@ChatList.HideAction	Жасыру
+@ChatList.UnhideAction	Бекіту
+@Attachment.SelectFromGallery	Галереядан таңдау
+@Attachment.SelectFromFiles	Файлдардан таңдау
+@Notifications.PermissionsTitle	Мәлімдеме қосу
+@Notifications.PermissionsText	Достар мен әріптестерден маңызды хаттарды жіберіп алмаңыз.
+@Notifications.PermissionsAllowInSettings	Баптап, іске қосу
+@Notifications.PermissionsOpenSettings	Баптауды ашу
+@Notifications.PermissionsAllow	Мәлімдемені ҚОСУ
+@Notifications.PermissionsSuppressWarningTitle	Мәлімдеуді өшіресіз бе?
+@Notifications.PermissionsSuppressWarningText	Баптауға байланысты Telegram-ға келетін маңызды хатты жіберіп алуыңыз мүмкін.\n\nМәселені жақсарту үшін мәлімдемені қосып, кейбір чат пен чат түрін үнсіз қылып баптасаңыз болады.
+@Notifications.PermissionsKeepDisabled	Өшірулі күйде
+@Notifications.PermissionsEnable	Қосу
+@Conversation.ClearAll	Тазалау
+@Conversation.ClearChannel	Арнаны тазалау
+@Conversation.ClearCache	Кәштен жою
+@ShareMenu.Send	Жіберу
+@AuthSessions.View.AcceptTitle	Осы құрылғыда қабылдау
+@AuthSessions.View.Application	Қолданба
+@AuthSessions.View.Location	Орын
+@AuthSessions.View.IP	IP мекенжайы
+@AuthSessions.View.AcceptSecretChats	Жаңа құпия чат
+@AuthSessions.View.AcceptIncomingCalls	Кіріс қоңырау
+@Attachment.Camera	Камера
+@ChatList.EditFolders	Бума өңдеу
+@ChatList.Tabs.All	Бәрі
+@Common.Next	Келесі
+@MediaPlayer.SavedMusic.AddToProfile	Бейінге қосу
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Бейіннен жою
+@StoryFeed.MyStory	Хикая
+@InviteLink.CopyShort	Көшіру
+@InviteLink.ShareShort	Бөлісу
+@ChatList.Tabs.AllChats	Барлық чат
+@PeerInfo.Gifts.SendGift	Сыйлық жіберу
+@PeerInfo.Gifts.Send	Досқа сыйлық жіберу
+@PeerInfo.Gifts.AddGiftsButton	Сыйлық қосу
+@Attachment.LocationAccessTitle	Орныңызға рұқсат беру
+@AccessDenied.Title	Рұқсат беруіңізді сұраймыз
+@Common.NotNow	Қазір емес

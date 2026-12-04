@@ -1,0 +1,142 @@
+SettingsNotifications	Berichtgeving en geluiden
+SettingsChat	Uiterlijk
+TelegramStars	Mijn sterren
+YourPasswordRememberNo	Niet zeker, laat mij proberen
+SwipePin	Vastzetten
+SwipeUnpin	Losmaken
+Unarchive	De-archiveren
+Unmute	Geluid aan
+ChatsMute	Dempen
+RecentlyViewed	Recent
+NoChats	Je hebt nog geen chats
+NoChatsHelp	Tik op het potloodje rechtsboven om een chat te beginnen of ga naar de contactenlijst.
+ClearSearch	Wil je jouw zoekgeschiedenis wissen?
+Copy	Kopieer
+ReportChat	Melden
+SlideToCancel2	Sleep om te annuleren
+ChannelJoinNoCaps	Lid worden
+GroupJoinNoCaps	Aanmelden bij groep
+ChannelMuteNoCaps	Geluid uit
+SwipeToReplyHint	Veeg om te antwoorden
+SwipeToReplyHintMessage	Veeg links op een bericht om te antwoorden.
+GettingLinkInfo	Link-voorvertoning ophalen...
+ProfileActionsStop	Blokkeren
+ProfileActionsEditPhoto2	Afbeelding instellen
+PhoneMobile	mobiel
+InviteFriends	Uitnodigen
+AutoNightTheme	Automatisch nachtmodus
+VoipUseLessData	Gebruik minder data voor oproepen
+DeleteAllCalls	Alles verwijderen
+MakeYourFirstCall	Recente oproepen verschijnen hier
+SendSelectedLocation	Deze locatie sturen
+NoPlacesFound	Er zijn geen bekende plekken in de buurt.\nProbeer een andere locatie.
+AddAnOption	Optie toevoegen
+ContactsPermissionAlertNotNow	Nu niet
+NotificationsAndSounds	Berichtgeving en geluiden
+AddAnotherAccount	Voeg account toe
+ChangePhoneNumber	Nummer wijzigen
+NotificationsGroups	Groepchats
+NotificationsPermissionAlertTitle	Berichtmeldingen inschakelen
+SessionsTitle	Actieve sessies
+ClearCache	Cache opschonen
+WhenUsingMobileData	Via mobiel netwerk
+WhenConnectedOnWiFi	Via Wi-Fi
+SaveToGallerySettings	Opslaan in foto's
+UseProxySettings	Proxy gebruiken
+TextSizeHeader	Tekstgrootte
+CreateNewTheme	Nieuw thema maken
+FilterInclude	Chats opnemen
+FilterExclude	Chat uitzonderen
+SearchChats	Zoeken in chats
+SelectChats	Chats selecteren
+SaveToGallery	Opslaan in foto's
+SaveToDownloads	Opslaan in bestanden
+DeleteChat	Verwijder en verlaat
+AddToContacts	Contact toevoegen
+AddCaption	Voeg een bijschrift toe...
+EnableAutoDelete	Automatisch wissen
+ChannelJoin	Lid worden
+LinkInvalid	Sorry, deze naam is ongeldig.
+VoipEndCall	stoppen
+VoipMute	dempen
+VoipSpeaker	luidspreker
+VoipFlip	wissel
+ChannelBlacklist	Geblokkeerd
+ChannelEdit	Wijzig
+SelectFromGallery	Selecteren uit Galerij
+AttachGif	GIF's
+AttachSticker	Stickers
+FavoriteStickers	Favoriete stickers
+RecentStickers	Recent
+FeaturedStickers	Populair
+AnonymousPoll	Anoniem stemmen
+@Profile.Username	gebruikersnaam
+@Profile.About	bio
+@Profile.BotInfo	over
+@Channel.Info.Description	beschrijving
+@Channel.LinkItem	link delen
+@PeerInfo.Notes	notities
+@UserInfo.Birthday	verjaardag
+@UserInfo.BirthdayToday	vandaag jarig
+@PeerInfo.BusinessHours.Label	openingstijden
+@Common.Edit	Wijzig
+@DialogList.SearchLabel	Zoeken in chats
+@Contacts.SearchLabel	Contact of gebruikersnaam
+@Share.Title	Delen
+@PeerInfo.ButtonMore	Meer
+@PeerInfo.ButtonSearch	Zoeken
+@PeerInfo.ButtonAddMember	Toevoegen
+@Calls.All	Alle
+@Calls.Missed	Gemist
+@Calls.NoCallsPlaceholder	Recente oproepen verschijnen hier
+@CallList.RecentCallsHeader	RECENTE OPROEPEN
+@Contacts.SortBy	Sorteren op:
+@Contacts.SortByName	Naam
+@Contacts.SortByPresence	Laatst-gezien
+@Contacts.Sort.ByName	Naam
+@Contacts.Sort.ByLastSeen	Laatst gezien
+@Contacts.Sort	Sorteren op
+@Contacts.AddPeopleNearby	Vind mensen in de buurt
+@Contacts.TopSection	CONTACTEN
+@ChatList.ReadAll	Alles gelezen
+@ChatList.Read	Gelezen
+@Calls.NoMissedCallsPlacehoder	Geen gemiste oproepen
+@ChatList.HideAction	Verbergen
+@ChatList.UnhideAction	Vastzetten
+@Attachment.SelectFromGallery	Selecteren uit Galerij
+@Attachment.SelectFromFiles	Selecteer uit bestanden
+@Notifications.PermissionsTitle	Berichtmeldingen inschakelen
+@Notifications.PermissionsText	Mis geen belangrijke berichten van je vrienden en collega's.
+@Notifications.PermissionsAllowInSettings	Inschakelen via instellingen
+@Notifications.PermissionsOpenSettings	Instellingen openen
+@Notifications.PermissionsAllow	Berichtmeldingen inschakelen
+@Notifications.PermissionsSuppressWarningTitle	Berichtmeldingen uitgeschakeld laten?
+@Notifications.PermissionsSuppressWarningText	Door je huidige instellingen kan het zijn dat je belangrijke berichten mist op Telegram.\n\nSchakel waarschuwingen of stroken in en zet bepaalde chats of types chats op stil via de Telegram-instellingen.
+@Notifications.PermissionsKeepDisabled	Uigeschakeld laten
+@Notifications.PermissionsEnable	Inschakelen
+@Conversation.ClearAll	Chat wissen
+@Conversation.ClearChannel	Kanaal wissen
+@Conversation.ClearCache	Cache wissen
+@ShareMenu.Send	Stuur
+@AuthSessions.View.AcceptTitle	Accepteren op dit apparaat
+@AuthSessions.View.Application	Applicatie
+@AuthSessions.View.Location	Locatie
+@AuthSessions.View.IP	IP-adres
+@AuthSessions.View.AcceptSecretChats	Nieuwe geheime chats
+@AuthSessions.View.AcceptIncomingCalls	Inkomende oproepen
+@Attachment.Camera	Camera
+@ChatList.EditFolders	Mappen bewerken
+@ChatList.Tabs.All	Alles
+@Common.Next	Volgende
+@MediaPlayer.SavedMusic.AddToProfile	Toevoegen aan profiel
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Verwijderen van profiel
+@StoryFeed.MyStory	Mijn verhaal
+@InviteLink.CopyShort	Kopiëren
+@InviteLink.ShareShort	Delen
+@ChatList.Tabs.AllChats	Alle chats
+@PeerInfo.Gifts.SendGift	Cadeau versturen
+@PeerInfo.Gifts.Send	Cadeaus sturen naar vrienden
+@PeerInfo.Gifts.AddGiftsButton	Cadeaus toevoegen
+@Attachment.LocationAccessTitle	Toegang tot je locatie
+@AccessDenied.Title	Sta toegang toe
+@Common.NotNow	Nu niet

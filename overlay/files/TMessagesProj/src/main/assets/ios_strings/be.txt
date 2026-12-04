@@ -1,0 +1,135 @@
+SettingsNotifications	Апавяшчэнні і гукі
+SettingsChat	Выгляд
+SettingsFolders	Папкі для чатаў
+TelegramStars	Мае зоркі
+TelegramBusiness	Telegram для бізнэсу
+YourPasswordRememberNo	Не ўпэўнены, але паспрабую
+PinToTop	Замацаваць
+FilterEditItem	Рэдагаваць папку
+RecentlyViewed	Нядаўнія
+NoChats	У вас пакуль няма размоў
+NoChatsHelp	Каб пачаць перапісвацца, націсніце кнопку алоўка ў правым верхнім кутку або перайдзіце ў Кантакты.
+ClearSearch	Вы хочаце ачысціць вашу гісторыю пошуку?
+Quote	Цытаваць
+SlideToCancel2	Правядзіце, каб скасаваць
+NoMessages	Тут пакуль нічога няма...
+UsernameCopied	Імя карыстальніка скапіявана ў буфер абмену.
+Unblock	Разблакіраваць карыстальніка
+GroupJoinNoCaps	Далучыцца да суполкі
+TapHereGifs	Націсніце, для доступу да захаваных анімацый
+GettingLinkInfo	Атрыманне звестак аб спасылцы...
+ChatLocation	Месцазнаходжанне
+ProfileActionsStop	Заблакіраваць
+PhoneMobile	мабільны
+BirthdayCopied	Дзень нараджэння скапіяваны
+SortedByLastSeen	Адсартавана па часе ўваходу
+RaiseToListen	Запісваць голас каля вуха
+DeleteAllCalls	Выдаліць усё
+MakeYourFirstCall	Вашы нядаўнія выклікі будуць паказаны тут
+SendSelectedLocation	Адправіць месцазнаходжанне
+NoPlacesFound	Няма вядомых месцаў паблізу.\nПаспрабуйце іншае месцазнаходжанне.
+AddAnOption	Дадаць варыянт у апытанне
+OK	ОК
+ContactsPermissionAlertNotNow	Не зараз
+EditProfileBirthdayTitle	Дата нараджэння
+ChangePhoneNumber	Змяніць нумар
+Passcode	Блакіроўка кодам
+SessionsTitle	Актыўныя сеансы
+AlwaysShareWith	Заўсёды бачныя для
+NeverShareWith	Заўсёды схаваныя для
+WhenUsingMobileData	Выкарыстанне мабільнай сеткі
+WhenConnectedOnWiFi	Выкарыстанне Wi-Fi
+SaveToGallerySettings	Захаваць у галерэі
+MenuProxyConnected	Злучана
+TextSizeHeader	Памер тэксту
+FilterInclude	Уключаць чаты
+FilterExclude	Не ўключаць чаты
+NewMessageTitle	Пачаць чат
+SaveToGallery	Захаваць у галерэі
+SaveToDownloads	Захаваць у файлы
+DiscardChanges	Адхіліць змяненні
+ChannelJoin	Далучыцца
+LinkInvalid	На жаль, гэта назва памылковая.
+CallInviteViaLinkTitle	Запрасіць праз спасылку
+DeselectAll	Скасаваць выбар
+VoipEndCall	завяршыць
+VoipMute	адкл. мікрафон
+VoipSpeaker	дынамік
+VoipFlip	павярнуць
+ChannelBlacklist	Заблакіраваны
+ChannelEdit	Рэд.
+AttachGif	Анімацыі
+AttachSticker	Стыкеры
+RecentStickers	Нядаўнія
+FeaturedStickers	У трэндзе
+AnonymousPoll	Ананімнае галасаванне
+@Profile.Username	імя карыстальніка
+@Profile.About	пра сябе
+@Profile.BotInfo	звесткі
+@Channel.Info.Description	апісанне
+@Channel.LinkItem	абагуліць спасылку
+@PeerInfo.Notes	нататкі
+@UserInfo.Birthday	дзень нараджэння
+@UserInfo.BirthdayToday	святкуе сёння
+@PeerInfo.BusinessHours.Label	гадзіны працы
+@Common.Edit	Рэд.
+@DialogList.SearchLabel	Шукаць чаты
+@Contacts.SearchLabel	Шукаць кантакты або імёны карыстальнікаў
+@Share.Title	Абагуліць
+@PeerInfo.ButtonMore	Яшчэ
+@PeerInfo.ButtonSearch	Шукаць
+@PeerInfo.ButtonAddMember	Дадаць
+@Calls.All	Усе
+@Calls.Missed	Прапушчаныя
+@Calls.NoCallsPlaceholder	Вашы нядаўнія выклікі будуць паказаны тут
+@CallList.RecentCallsHeader	НЯДАЎНІЯ ВЫКЛІКІ
+@Contacts.SortBy	Сартаваць па:
+@Contacts.SortByName	Імені
+@Contacts.SortByPresence	Часе ўваходу
+@Contacts.Sort.ByName	па імені
+@Contacts.Sort.ByLastSeen	па апошняй актыўнасці
+@Contacts.Sort	Сартаванне
+@Contacts.AddPeopleNearby	Шукаць людзей паблізу
+@Contacts.TopSection	КАНТАКТЫ
+@ChatList.ReadAll	Прачытаць усё
+@ChatList.Read	Чытаць
+@Calls.NoMissedCallsPlacehoder	У вас няма прапушчаных выклікаў
+@ChatList.HideAction	Схаваць
+@ChatList.UnhideAction	Замацаваць
+@Attachment.SelectFromGallery	Выбраць з галерэі
+@Attachment.SelectFromFiles	Выбраць з файлаў
+@Notifications.PermissionsTitle	Уключыць апавяшчэнні
+@Notifications.PermissionsText	Не прапусціце важныя паведамленні ад вашых сяброў і калег.
+@Notifications.PermissionsAllowInSettings	Уключыць праз Налады
+@Notifications.PermissionsOpenSettings	Адкрыць налады
+@Notifications.PermissionsAllow	Уключыць апавяшчэнні
+@Notifications.PermissionsSuppressWarningTitle	Пакінуць апавяшчэнні адключанымі?
+@Notifications.PermissionsSuppressWarningText	Вы можаце прапусціць важныя паведамленні ў Telegram з вашымі бягучымі наладамі.\n\nКаб гэтага не адбылося, уключыце апавяшчэнні або перадпрагляд новых паведамленняў, а таксама паспрабуйце адключыць апавяшчэнні ад пэўных чатаў у наладах Telegram.
+@Notifications.PermissionsKeepDisabled	Пакінуць адключанымі
+@Notifications.PermissionsEnable	Уключыць
+@Conversation.ClearAll	Ачысціць чат
+@Conversation.ClearChannel	Ачысціць канал
+@Conversation.ClearCache	Ачысціць кэш
+@ShareMenu.Send	Адправіць
+@AuthSessions.View.AcceptTitle	Прыняць на гэтай прыладзе
+@AuthSessions.View.Application	Праграма
+@AuthSessions.View.Location	Месцазнаходжанне
+@AuthSessions.View.IP	IP-адрас
+@AuthSessions.View.AcceptSecretChats	Новыя сакрэтныя чаты
+@AuthSessions.View.AcceptIncomingCalls	Уваходныя выклікі
+@Attachment.Camera	Камера
+@ChatList.EditFolders	Рэдагаваць папкі
+@ChatList.Tabs.All	Усе
+@Common.Next	Далей
+@MediaPlayer.SavedMusic.AddToProfile	Дадаць у профіль
+@MediaPlayer.SavedMusic.RemoveFromProfileShort	Прыбраць з профілю
+@StoryFeed.MyStory	Гісторыя
+@InviteLink.CopyShort	Скапіяваць
+@InviteLink.ShareShort	Абагуліць
+@ChatList.Tabs.AllChats	Усе чаты
+@PeerInfo.Gifts.SendGift	Адправіць падарунак
+@PeerInfo.Gifts.Send	Адправіць падарункі сябрам
+@PeerInfo.Gifts.AddGiftsButton	Дадаць падарункі
+@Attachment.LocationAccessTitle	Доступ да месцазнаходжання
+@AccessDenied.Title	Дазвольце доступ
+@Common.NotNow	Не зараз
