@@ -24,14 +24,8 @@ jobs:
     timeout-minutes: 90
     env:
       IOSGRAM_PROJECT_DIR: ${{ github.workspace }}
-      IOSGRAM_ANDROID_DIR: ${{ runner.temp }}/telegram-android
       IOSGRAM_OVERLAY_DIR: ${{ github.workspace }}/overlay
-      IOSGRAM_NATIVE_DIR: ${{ runner.temp }}/iosgram-native
-      IOSGRAM_BUILD_ENV_DIR: ${{ runner.temp }}/iosgram-buildenv
-      IOSGRAM_PROXY_SOURCE_DIR: ${{ runner.temp }}/tg-ws-proxy
       IOSGRAM_PROXY_COMMIT: c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432
-      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
-      ANDROID_USER_HOME: ${{ runner.temp }}/android-user
       IOSGRAM_ENABLE_SWAP: '0'
 
     steps:
@@ -52,6 +46,17 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+
+      - name: Set runner cache paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "IOSGRAM_ANDROID_DIR=$RUNNER_TEMP/telegram-android" >> "$GITHUB_ENV"
+          echo "IOSGRAM_NATIVE_DIR=$RUNNER_TEMP/iosgram-native" >> "$GITHUB_ENV"
+          echo "IOSGRAM_BUILD_ENV_DIR=$RUNNER_TEMP/iosgram-buildenv" >> "$GITHUB_ENV"
+          echo "IOSGRAM_PROXY_SOURCE_DIR=$RUNNER_TEMP/tg-ws-proxy" >> "$GITHUB_ENV"
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-home" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-user" >> "$GITHUB_ENV"
 
       - name: Accept Android SDK licenses and install toolchains
         shell: bash
