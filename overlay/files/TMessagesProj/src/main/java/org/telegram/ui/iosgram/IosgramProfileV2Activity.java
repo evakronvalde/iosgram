@@ -648,6 +648,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         showMoreMenu(this.moreNavBtn);
     }
 
+    public void onPause() {
+        IosgramProfileV2Effects.HeaderBackdropView backdrop = this.backdropView;
+        if (backdrop != null) backdrop.setMusicClubActive(false);
+        super.onPause();
+    }
+
     public void onResume() {
         super.onResume();
         SharedMediaLayout sharedMediaLayout = this.sharedMediaLayout;
@@ -3267,8 +3273,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  this.drawChild(var1, IosgramProfileV2Activity.this.searchNavBtn, var17);
               }
 
-              if (var2 > 1.001F) {
-                 this.postInvalidateOnAnimation();
+              if (var2 > 1.001F && this.isAttachedToWindow() && this.isShown()
+                      && this.getWindowVisibility() == View.VISIBLE) {
+                 this.postInvalidateDelayed(66L);
               }
            }
         }

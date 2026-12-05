@@ -831,7 +831,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     if (mx.tracks.isEmpty()) continue;
                     mixLists.put(mx.key, mx.tracks);
                     final Item it = new Item(T_TILE);
-                    it.track = mx.tracks.get(0);
+                    it.track = coverTrack(mx.tracks);
                     it.key = mx.key;
                     it.text = mx.title;
                     it.sub = mx.subtitle + " · " + mx.tracks.size();
@@ -840,6 +840,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 if (!mixTiles.isEmpty()) {
                     addHeader(t("Плейлисты по вкусам", "Made for You"));
                     addTiles(mixTiles);
+                }
+                final ArrayList<IosgramMusicLibrary.Playlist> userPlaylists = lib.playlists();
+                if (!userPlaylists.isEmpty()) {
+                    addHeader(t("Ваши плейлисты", "Your Playlists"));
+                    for (IosgramMusicLibrary.Playlist playlist : userPlaylists) {
+                        final Item it = new Item(T_PLAYLIST);
+                        it.playlist = playlist;
+                        it.text = playlist.name;
+                        it.sub = songsCount(lib.tracksOf(playlist).size());
+                        items.add(it);
+                    }
                 }
                 if (!added.isEmpty() || !played.isEmpty()) {
                     // #73 N14: «Недавно добавленные», then «Недавно прослушанные» under it (side by side the titles were cut)
@@ -1039,7 +1050,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 else if (playlistId == -4) tracks.addAll(lib.smartRarelyPlayed(40));
                 else tracks.addAll(smartOrFav ? lib.liked() : lib.tracksOf(p));
                 final Item hero = new Item(T_HERO);
-                hero.track = (playlistId == -1 || tracks.isEmpty()) ? null : tracks.get(0);
+                hero.track = (playlistId == -1 || tracks.isEmpty()) ? null : coverTrack(tracks);
                 hero.glyph = playlistId == -1 ? IosgramMusicGlyph.HEART_FILL : IosgramMusicGlyph.PLAYLISTS;
                 hero.text = playlistId == -1 ? t("Любимые песни", "Favourite Songs")
                     : playlistId == -2 ? t("Топ-25 хитов", "Top 25 Most Played")
@@ -1302,15 +1313,25 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         o.setGravity(Gravity.RIGHT).show();
     }
 
-    private static IosgramMusicLibrary.Track coverTrack(IosgramMusicLibrary.Album al) {
-        for (IosgramMusicLibrary.Track t : al.tracks) {
-            final TLRPC.Document doc = t.messageOwner != null ? MessageObject.getDocument(t.messageOwner) : null;
-            if (doc == null) continue;
-            if (IosgramMusicEdits.cover(doc.id) != null) return t;
-            final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 360);
-            if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) return t;
+    private static IosgramMusicLibrary.Track coverTrack(IosgramMusicLibrary.Album album) {
+        return album == null ? null : coverTrack(album.tracks);
+    }
+
+    private static IosgramMusicLibrary.Track coverTrack(ArrayList<IosgramMusicLibrary.Track> tracks) {
+        IosgramMusicLibrary.Track fallback = null;
+        IosgramMusicLibrary.Track remoteCover = null;
+        for (IosgramMusicLibrary.Track track : tracks) {
+            if (track == null) continue;
+            if (fallback == null) fallback = track;
+            final MessageObject message = track.mo();
+            final TLRPC.Document document = message != null ? message.getDocument() : null;
+            if (document == null) continue;
+            if (IosgramMusicEdits.cover(document.id) != null) return track;
+            final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 360);
+            if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) return track;
+            if (remoteCover == null && !TextUtils.isEmpty(message.getArtworkUrl(false))) remoteCover = track;
         }
-        return al.tracks.isEmpty() ? null : al.tracks.get(0);
+        return remoteCover != null ? remoteCover : fallback;
     }
 
     /** #72 M3: after an edit in {@link IosgramMusicEditSheet}; the album key may change (new name / artist). */
@@ -2092,11 +2113,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             sub.setText(it.sub);
             if (it.playlist == null) {
                 cover.setPlaceholder(it.number < -1 ? IosgramMusicGlyph.SONGS : IosgramMusicGlyph.HEART_FILL, it.number == -1 || it.number == 0);
-                cover.bind(null, 60);
+                final ArrayList<IosgramMusicLibrary.Track> smartTracks = it.number == -1 ? lib().liked()
+                    : it.number == -2 ? lib().smartTop25()
+                    : it.number == -3 ? lib().recentlyAdded(50)
+                    : it.number == -4 ? lib().smartRarelyPlayed(40) : new ArrayList<>();
+                final IosgramMusicLibrary.Track artworkTrack = coverTrack(smartTracks);
+                cover.bind(artworkTrack != null ? artworkTrack.mo() : null, 60);
             } else {
                 cover.setPlaceholder(IosgramMusicGlyph.PLAYLISTS, false);
                 final ArrayList<IosgramMusicLibrary.Track> tr = lib().tracksOf(it.playlist);
-                cover.bind(tr.isEmpty() ? null : tr.get(0).mo(), 60);
+                final IosgramMusicLibrary.Track artworkTrack = coverTrack(tr);
+                cover.bind(artworkTrack != null ? artworkTrack.mo() : null, 60);
             }
         }
 

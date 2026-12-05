@@ -324,6 +324,7 @@ public final class IosgramProfileV2Effects {
         private final Paint gradientPaint;
         private boolean hasActiveColor;
         private long lastClubFrameMs;
+        private long lastClubInvalidateMs;
         private float musicClubFactor;
         private boolean musicClubTarget;
         private int pageBgColor;
@@ -410,12 +411,25 @@ public final class IosgramProfileV2Effects {
             if (this.musicClubTarget != z) {
                 this.musicClubTarget = z;
                 this.lastClubFrameMs = SystemClock.uptimeMillis();
+                this.lastClubInvalidateMs = 0L;
                 invalidate();
             }
         }
 
+        private void scheduleClubFrame(long now) {
+            if ((!musicClubTarget && musicClubFactor <= 0.005f) || !hasActiveColor
+                    || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f
+                    || !isAttachedToWindow() || !isShown() || getWindowVisibility() != View.VISIBLE
+                    || now - lastClubInvalidateMs < 66L) {
+                return;
+            }
+            lastClubInvalidateMs = now;
+            postInvalidateDelayed(66L);
+        }
+
         public float getAvatarBeatScale() {
-            if (this.musicClubFactor <= 0.005f || !LiteMode.isEnabled(4112)) {
+            if (this.musicClubFactor <= 0.005f || !LiteMode.isEnabled(4112) || !hasActiveColor
+                    || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f) {
                 return 1.0f;
             }
             return (this.musicClubFactor * 0.045f * this.clubBeatPulse) + 1.0f;
@@ -465,7 +479,7 @@ public final class IosgramProfileV2Effects {
             // Step Night Club envelope (0.9s fade-in, 0.6s fade-out)
             final long now = SystemClock.uptimeMillis();
             if (lastClubFrameMs == 0L) lastClubFrameMs = now;
-            final float dt = Math.min(0.05f, Math.max(0f, (now - lastClubFrameMs) / 1000f));
+            final float dt = Math.min(0.08f, Math.max(0f, (now - lastClubFrameMs) / 1000f));
             lastClubFrameMs = now;
             if (musicClubTarget && musicClubFactor < 1f) {
                 musicClubFactor = Math.min(1f, musicClubFactor + dt / 0.90f);
@@ -482,9 +496,7 @@ public final class IosgramProfileV2Effects {
             }
 
             if (!hasActiveColor) {
-                if (musicClubTarget || musicClubFactor > 0.005f) {
-                    postInvalidateOnAnimation();
-                }
+                scheduleClubFrame(now);
                 return;
             }
 
@@ -593,9 +605,7 @@ public final class IosgramProfileV2Effects {
                 }
             }
 
-            if (musicClubTarget || musicClubFactor > 0.005f) {
-                postInvalidateOnAnimation();
-            }
+            scheduleClubFrame(now);
         }
 
         private static int boostNeon(int i, float f) {
@@ -907,7 +917,10 @@ public final class IosgramProfileV2Effects {
                     }
                 }
             }
-            if (visibility > 0.01f && (!reduceMotion || open < 1.0f)) {
+            // Keep the entrance animation one-shot. Reinvalidating every frame while the gifts sit still
+            // kept the profile at display refresh rate indefinitely and drained battery.
+            if (visibility > 0.01f && open < 1.0f && this.hostView.isAttachedToWindow()
+                    && this.hostView.isShown() && this.hostView.getWindowVisibility() == View.VISIBLE) {
                 this.hostView.postInvalidateOnAnimation();
             }
         }

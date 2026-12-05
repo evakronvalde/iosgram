@@ -526,8 +526,9 @@ public final class IosgramProfileV2Views {
                     }
                 }
                 canvas.restore();
-                if (isPlaying) {
-                    postInvalidateOnAnimation();
+                if (isPlaying && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE) {
+                    // Playback progress changes slowly; 4 Hz is smooth enough and avoids a 60 Hz redraw loop.
+                    postInvalidateDelayed(250L);
                 }
             }
         }

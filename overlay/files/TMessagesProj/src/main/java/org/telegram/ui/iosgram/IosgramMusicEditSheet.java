@@ -123,6 +123,7 @@ public class IosgramMusicEditSheet extends IosgramSheet implements NotificationC
             artistField = field(context, card, t("Исполнитель", "Artist"), track.artist, true);
             albumField = field(context, card, t("Альбом", "Album"), track.album, false);
             body.addView(card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 0));
+            addTrackTags(context, body, track);
             if (e != null) addReset(context, body);
         } else {
             titleField = field(context, card, t("Название альбома", "Album Title"), album.title, true);
@@ -188,6 +189,41 @@ public class IosgramMusicEditSheet extends IosgramSheet implements NotificationC
         row.addView(e, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28, Gravity.TOP | Gravity.LEFT, 16, 26, 16, 8));
         card.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 62));
         return e;
+    }
+
+    private void addTrackTags(Context context, LinearLayout body, IosgramMusicLibrary.Track track) {
+        final StringBuilder values = new StringBuilder();
+        appendTag(values, t("Альбомный исполнитель", "Album Artist"), track.albumArtist);
+        appendTag(values, t("Год", "Year"), track.year);
+        appendTag(values, t("Жанр", "Genre"), track.genre);
+        appendTag(values, t("Композитор", "Composer"), track.composer);
+        appendTag(values, t("Автор", "Writer"), track.writer);
+        appendTag(values, t("Сборник", "Compilation"), track.compilation);
+        if (track.trackNum > 0) {
+            String trackNumber = String.valueOf(track.trackNum);
+            if (track.numTracks > 0) trackNumber += " / " + track.numTracks;
+            appendTag(values, t("Трек", "Track"), trackNumber);
+        }
+        if (track.discNum > 0) appendTag(values, t("Диск", "Disc"), String.valueOf(track.discNum));
+
+        body.addView(sectionTitle(context, t("Теги аудиофайла", "Audio Tags")),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 18, 16, 0));
+        final TextView details = new TextView(context);
+        details.setTypeface(IosFonts.regular());
+        details.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        details.setTextColor(secondaryText());
+        details.setLineSpacing(dp(2), 1f);
+        details.setPadding(dp(16), dp(10), dp(16), dp(10));
+        details.setText(values.length() == 0
+            ? t("Теги будут прочитаны после загрузки аудиофайла.", "Tags are read after the audio file is downloaded.")
+            : values.toString());
+        body.addView(details, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 0));
+    }
+
+    private static void appendTag(StringBuilder out, String label, String value) {
+        if (TextUtils.isEmpty(value)) return;
+        if (out.length() > 0) out.append('\n');
+        out.append(label).append(": ").append(value);
     }
 
     private void addReset(Context context, LinearLayout body) {
