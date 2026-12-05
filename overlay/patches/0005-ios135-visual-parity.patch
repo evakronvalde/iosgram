@@ -397,19 +397,11 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentSear
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LPhotoPaintView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LPhotoPaintView.java
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LPhotoPaintView.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LPhotoPaintView.java
-@@ -61,6 +61,7 @@
- import org.telegram.messenger.Emoji;
- import org.telegram.messenger.FileLoader;
- import org.telegram.messenger.FileLog;
-+import org.telegram.messenger.IosgramUiConfig;
- import org.telegram.messenger.LocaleController;
- import org.telegram.messenger.MediaController;
- import org.telegram.messenger.MessageObject;
-@@ -769,14 +770,41 @@
+@@ -769,14 +769,41 @@
  
          setupTabsLayout(context);
  
-+        final boolean ios = IosgramUiConfig.useIosDesign();
++        final boolean ios = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
 +
          cancelButton = new PaintCancelView(context);
 -        cancelButton.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -452,7 +444,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/
          doneButton.setOnClickListener(v -> {
              if (isColorListShown) {
                  new ColorPickerBottomSheet(context, this.resourcesProvider).setColor(colorSwatch.color).setPipetteDelegate(new ColorPickerBottomSheet.PipetteDelegate() {
-@@ -847,7 +875,11 @@
+@@ -847,7 +874,11 @@
                  onDoneButtonClickedListener.run();
              }
          });
@@ -465,11 +457,11 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/
  
          weightChooserView = new PaintWeightChooserView(context);
          weightChooserView.setColorSwatch(colorSwatch);
-@@ -1325,19 +1357,49 @@
+@@ -1325,19 +1356,49 @@
      }
  
      private void setupTabsLayout(Context context) {
-+        final boolean ios = IosgramUiConfig.useIosDesign();
++        final boolean ios = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
          tabsLayout = new LinearLayout(context) {
              Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 +            Paint pillBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -515,7 +507,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/
                  super.onDraw(canvas);
  
                  TextView selectedTab = (TextView) getChildAt(tabsSelectedIndex);
-@@ -1354,15 +1416,15 @@
+@@ -1354,15 +1415,15 @@
          };
          tabsLayout.setClipToPadding(false);
          tabsLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -536,7 +528,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/
          drawTab.setTypeface(AndroidUtilities.bold());
          drawTab.setSingleLine();
          drawTab.setOnClickListener(v -> {
-@@ -1372,28 +1434,28 @@
+@@ -1372,28 +1433,28 @@
                  switchTab(0);
              }
          });
@@ -575,7 +567,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/
          textTab.setTypeface(AndroidUtilities.bold());
          textTab.setAlpha(0.6f);
          textTab.setSingleLine();
-@@ -1403,7 +1465,7 @@
+@@ -1403,7 +1464,7 @@
                  createText(true);
              }
          });
@@ -587,19 +579,11 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoFilterView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoFilterView.java
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoFilterView.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoFilterView.java
-@@ -44,6 +44,7 @@
- import androidx.recyclerview.widget.RecyclerView;
- 
- import org.telegram.messenger.AndroidUtilities;
-+import org.telegram.messenger.IosgramUiConfig;
- import org.telegram.messenger.LocaleController;
- import org.telegram.messenger.MediaController;
- import org.telegram.messenger.R;
-@@ -500,57 +501,130 @@
+@@ -500,57 +500,130 @@
          toolsView = new FrameLayout(context);
          addView(toolsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 186 + (!ownLayout ? 40 : 0), Gravity.LEFT | Gravity.BOTTOM));
  
-+        final boolean ios = IosgramUiConfig.useIosDesign();
++        final boolean ios = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
 +        final PorterDuffColorFilter iosActiveFilter = ios ? new PorterDuffColorFilter(0xffffd300, PorterDuff.Mode.SRC_IN) : null;
 +        final PorterDuffColorFilter iosIdleFilter = ios ? new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.SRC_IN) : null;
 +
@@ -756,7 +740,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoFilterV
              switchMode();
          });
          if (videoTextureView != null) {
-@@ -559,14 +633,23 @@
+@@ -559,14 +632,23 @@
  
          curveItem = new ImageView(context);
          curveItem.setScaleType(ImageView.ScaleType.CENTER);
@@ -785,11 +769,11 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoFilterV
              switchMode();
          });
  
-@@ -694,6 +777,10 @@
+@@ -694,6 +776,10 @@
      }
  
      public void updateColors() {
-+        if (IosgramUiConfig.useIosDesign()) {
++        if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
 +            updateSelectedBlurType();
 +            return;
 +        }
@@ -1489,7 +1473,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stories/PeerStoriesView
 -        pipIconView.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), Color.TRANSPARENT, ColorUtils.setAlphaComponent(Color.WHITE, 100)));
 -        shareButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), Color.TRANSPARENT, ColorUtils.setAlphaComponent(Color.WHITE, 100)));
 -        likeButtonContainer.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), Color.TRANSPARENT, ColorUtils.setAlphaComponent(Color.WHITE, 100)));
-+        final boolean iosGlassControls = org.telegram.messenger.IosgramUiConfig.useIosDesign();
++        final boolean iosGlassControls = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
 +        muteIconContainer.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), iosGlassControls ? 0x4D1C1C1E : Color.TRANSPARENT, ColorUtils.setAlphaComponent(Color.WHITE, 100)));
 +        optionsIconView.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), iosGlassControls ? 0x4D1C1C1E : Color.TRANSPARENT, ColorUtils.setAlphaComponent(Color.WHITE, 100)));
 +        pipIconView.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), iosGlassControls ? 0x4D1C1C1E : Color.TRANSPARENT, ColorUtils.setAlphaComponent(Color.WHITE, 100)));
@@ -1513,7 +1497,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stories/PeerStoriesView
 -            optionsDrawable = ContextCompat.getDrawable(context, R.drawable.media_more);
 -            pipDrawable = ContextCompat.getDrawable(context, R.drawable.menu_stream_pip);
 -            deleteDrawable = ContextCompat.getDrawable(context, R.drawable.msg_delete);
-+            final boolean ios = org.telegram.messenger.IosgramUiConfig.useIosDesign();
++            final boolean ios = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
 +            if (ios) {
 +                shareDrawable = ContextCompat.getDrawable(context, R.drawable.ios_chat_list_navigationshare).mutate();
 +                shareDrawable.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));

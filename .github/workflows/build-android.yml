@@ -153,19 +153,28 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-logs"
-          bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/02-javac.log"
+          if ! bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/02-javac.log"; then
+            grep -E "error:|FAILURE:|What went wrong" -A 3 "$RUNNER_TEMP/build-logs/02-javac.log" | head -n 40 | while IFS= read -r line; do echo "::error title=Javac::$line"; done || true
+            exit 1
+          fi
 
       - name: Run R8 minification & assemble debug APK
         shell: bash
         run: |
           set -euo pipefail
-          bash tools/build_apk.sh --r8-only 2>&1 | tee "$RUNNER_TEMP/build-logs/03-r8.log"
+          if ! bash tools/build_apk.sh --r8-only 2>&1 | tee "$RUNNER_TEMP/build-logs/03-r8.log"; then
+            grep -E "ERROR:|Exception|FAILURE:|What went wrong|OutOfMemory" -A 4 "$RUNNER_TEMP/build-logs/03-r8.log" | head -n 40 | while IFS= read -r line; do echo "::error title=R8::$line"; done || true
+            exit 1
+          fi
 
       - name: Repack, sign v3 lineage, and run verification gates
         shell: bash
         run: |
           set -euo pipefail
-          bash tools/build_apk.sh --repack-only 2>&1 | tee "$RUNNER_TEMP/build-logs/04-repack-gates.log"
+          if ! bash tools/build_apk.sh --repack-only 2>&1 | tee "$RUNNER_TEMP/build-logs/04-repack-gates.log"; then
+            tail -n 30 "$RUNNER_TEMP/build-logs/04-repack-gates.log" | while IFS= read -r line; do echo "::error title=Gates::$line"; done || true
+            exit 1
+          fi
 
       - name: Upload build diagnostics logs
         if: always()
