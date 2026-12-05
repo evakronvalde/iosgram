@@ -35516,14 +35516,14 @@ index da9d746..dca3791 100644
 +        }
 +    }
 +
-+    /** 33f #5: Music / News / Mini-App tabs animate with SF-symbol lotties; static glyphs under Reduce Motion. */
++    /** News/Mini-App use SF-symbol lotties; Music uses the exact note glyph with a selection hop. */
 +    private void iosgramApplyTabIcon(IosTabItemView v, int position) {
 +        final boolean reduce = org.telegram.ui.ios.tabbar.IosTabBarView.isReduceMotion();
 +        switch (position) {
 +            case POSITION_MUSIC: {
 +                final org.telegram.ui.iosgram.IosgramMusicGlyph idle = new org.telegram.ui.iosgram.IosgramMusicGlyph(org.telegram.ui.iosgram.IosgramMusicGlyph.DOUBLE_NOTE, 30, 0xFF000000).setStrokeUnits(2.0f);
-+                if (reduce) v.setStaticIcon(idle);
-+                else v.setLottie(R.raw.ios_tab_music, idle);
++                // Keep the same glyph when selected; IosTabItemView animates the note-hop.
++                v.setStaticIcon(idle);
 +                break;
 +            }
 +            case POSITION_FEED: {

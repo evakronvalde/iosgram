@@ -9,7 +9,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -226,18 +225,14 @@ public final class IosgramProfileV2Views {
 
     public static class MusicIslandCapsuleView extends View {
         private Text artistText;
-        private final float[] barHeightsDp;
-        private final Paint barPaint;
-        private final RectF barRect;
-        private final float[] barVel;
         private final Paint borderPaint;
+        private final IosgramMusicGlyph musicGlyph;
         private final ButtonBounce bounce;
         private final Path clipPath;
         private long currentDocumentId;
         private float downX;
         private float downY;
         private final Paint fillPaint;
-        private long lastFrameMs;
         private int lastTickStep;
         private final Runnable longPressRunnable;
         private boolean longPressTriggered;
@@ -274,8 +269,6 @@ public final class IosgramProfileV2Views {
 
         public MusicIslandCapsuleView(Context context) {
             super(context);
-            this.barHeightsDp = new float[]{12.0f, 8.0f, 4.0f};
-            this.barVel = new float[]{GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP};
             Paint paint = new Paint(1);
             IosFonts.onNewPaint(paint);
             this.fillPaint = paint;
@@ -285,11 +278,8 @@ public final class IosgramProfileV2Views {
             Paint paint3 = new Paint(1);
             IosFonts.onNewPaint(paint3);
             this.progressPaint = paint3;
-            Paint paint4 = new Paint(1);
-            IosFonts.onNewPaint(paint4);
-            this.barPaint = paint4;
+            this.musicGlyph = new IosgramMusicGlyph(IosgramMusicGlyph.DOUBLE_NOTE, 16, 0xFFFFFFFF).setStrokeUnits(1.8f);
             this.rect = new RectF();
-            this.barRect = new RectF();
             this.clipPath = new Path();
             this.bounce = new ButtonBounce(this);
             this.scrubFraction = -1.0f;
@@ -481,8 +471,6 @@ public final class IosgramProfileV2Views {
 
         @Override // android.view.View
         protected void onDraw(Canvas canvas) {
-            float f;
-            float fSin;
             Canvas canvas2 = canvas;
             if (this.titleText != null) {
                 int width = getWidth();
@@ -519,76 +507,26 @@ public final class IosgramProfileV2Views {
                 canvas2.restore();
                 this.borderPaint.setColor(iBlendARGB3);
                 canvas2.drawRoundRect(this.rect, f5, f5, this.borderPaint);
-                boolean zIsPlayingThisTrack = isPlayingThisTrack();
-                long jUptimeMillis = SystemClock.uptimeMillis();
-                long j = this.lastFrameMs;
-                float fMin = j == 0 ? 0.016f : Math.min(0.032f, Math.max(0.001f, (jUptimeMillis - j) / 1000.0f));
-                this.lastFrameMs = jUptimeMillis;
-                double d = jUptimeMillis / 1000.0d;
-                int i3 = 0;
-                boolean z = false;
-                while (true) {
-                    f = 3.0f;
-                    if (i3 >= 3) {
-                        break;
-                    }
-                    float f6 = f3;
-                    float f7 = f5;
-                    if (zIsPlayingThisTrack) {
-                        double d2 = i3;
-                        fSin = (((float) ((Math.sin((((2.3d * d2) + 6.2d) * d) + (d2 * 1.35d)) * 0.5d) + 0.5d)) * 8.5f) + 3.5f;
-                    } else if (i3 == 0) {
-                        fSin = 11.0f;
-                    } else {
-                        fSin = i3 == 1 ? 7.5f : 4.0f;
-                    }
-                    float[] fArr = this.barHeightsDp;
-                    float f8 = (fSin - fArr[i3]) * 380.0f;
-                    float[] fArr2 = this.barVel;
-                    float f9 = fArr2[i3];
-                    float f10 = f9 + ((f8 - (30.0f * f9)) * fMin);
-                    fArr2[i3] = f10;
-                    float f11 = fArr[i3] + (f10 * fMin);
-                    fArr[i3] = f11;
-                    fArr[i3] = Math.max(3.0f, Math.min(13.0f, f11));
-                    if (zIsPlayingThisTrack || Math.abs(fSin - this.barHeightsDp[i3]) > 0.12f || Math.abs(this.barVel[i3]) > 0.3f) {
-                        z = true;
-                    }
-                    i3++;
-                    f3 = f6;
-                    f5 = f7;
-                }
-                float f12 = f3;
-                float f13 = f5;
-                this.barPaint.setColor(iBlendARGB2);
-                float fDpf2 = AndroidUtilities.dpf2(2.3f);
-                float fDpf3 = AndroidUtilities.dpf2(1.6f);
-                float f14 = 10.0f;
-                float fDpf4 = AndroidUtilities.dpf2(10.0f);
-                float fDpf5 = f13 + AndroidUtilities.dpf2(5.5f);
-                int i4 = 0;
-                while (i4 < 3) {
-                    float f15 = (i4 * (fDpf2 + fDpf3)) + fDpf4;
-                    this.barRect.set(f15, fDpf5 - AndroidUtilities.dpf2(this.barHeightsDp[i4]), f15 + fDpf2, fDpf5);
-                    float f16 = fDpf2 * f12;
-                    canvas2.drawRoundRect(this.barRect, f16, f16, this.barPaint);
-                    i4++;
-                    f14 = f14;
-                    f = f;
-                }
-                float fDpf6 = fDpf4 + (fDpf2 * f) + (fDpf3 * 2.0f) + AndroidUtilities.dpf2(6.0f);
-                float fMax = Math.max(GlassRim.LIGHT_TOP, (f2 - fDpf6) - AndroidUtilities.dpf2(f14));
-                float fMin2 = this.artistText != null ? Math.min(this.titleText.getCurrentWidth(), 0.62f * fMax) : fMax;
-                this.titleText.ellipsize(fMin2).draw(canvas2, fDpf6, f13, iBlendARGB2, 1.0f);
+                boolean isPlaying = isPlayingThisTrack();
+                int noteSize = AndroidUtilities.dp(16.0f);
+                int noteLeft = AndroidUtilities.dp(9.0f);
+                int noteTop = (height - noteSize) / 2;
+                this.musicGlyph.setColor(iBlendARGB2);
+                this.musicGlyph.setBounds(noteLeft, noteTop, noteLeft + noteSize, noteTop + noteSize);
+                this.musicGlyph.draw(canvas2);
+                float textStart = AndroidUtilities.dpf2(37.0f);
+                float maxTextWidth = Math.max(GlassRim.LIGHT_TOP, f2 - textStart - AndroidUtilities.dpf2(10.0f));
+                float titleMaxWidth = this.artistText != null ? Math.min(this.titleText.getCurrentWidth(), 0.62f * maxTextWidth) : maxTextWidth;
+                this.titleText.ellipsize(titleMaxWidth).draw(canvas2, textStart, f5, iBlendARGB2, 1.0f);
                 if (this.artistText != null) {
-                    float fMin3 = Math.min(this.titleText.getCurrentWidth(), fMin2);
-                    float f17 = fMax - fMin3;
-                    if (f17 > AndroidUtilities.dpf2(14.0f)) {
-                        this.artistText.ellipsize(f17).draw(canvas, fDpf6 + fMin3, f13, ColorUtils.setAlphaComponent(iBlendARGB2, IosColorTokens.chat_message_outgoing_bubble_withoutWallpaper_reactionActiveBackground), 1.0f);
+                    float titleWidth = Math.min(this.titleText.getCurrentWidth(), titleMaxWidth);
+                    float remainingWidth = maxTextWidth - titleWidth;
+                    if (remainingWidth > AndroidUtilities.dpf2(14.0f)) {
+                        this.artistText.ellipsize(remainingWidth).draw(canvas2, textStart + titleWidth, f5, ColorUtils.setAlphaComponent(iBlendARGB2, IosColorTokens.chat_message_outgoing_bubble_withoutWallpaper_reactionActiveBackground), 1.0f);
                     }
                 }
                 canvas.restore();
-                if (z) {
+                if (isPlaying) {
                     postInvalidateOnAnimation();
                 }
             }

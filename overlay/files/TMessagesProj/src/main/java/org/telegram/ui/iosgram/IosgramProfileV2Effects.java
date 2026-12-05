@@ -740,7 +740,7 @@ public final class IosgramProfileV2Effects {
                 final TLRPC.Document document = orbitDocument(savedGift.gift);
                 final OrbitGiftSlot orbitGiftSlot = new OrbitGiftSlot(this.hostView, savedGift, i, orbitGifts.size());
                 orbitGiftSlot.imageReceiver.setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
-                orbitGiftSlot.imageReceiver.setImage(ImageLocation.getForDocument(document), "64_64", ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.dp(64)), document), "64_64", (Drawable) null, 0L, (String) null, savedGift, 0);
+                orbitGiftSlot.imageReceiver.setImage(ImageLocation.getForDocument(document), "128_128", (ImageLocation) null, null, (Drawable) null, 0L, (String) null, savedGift, 0);
                 if (this.hostView.isAttachedToWindow()) {
                     orbitGiftSlot.imageReceiver.onAttachedToWindow();
                 }
