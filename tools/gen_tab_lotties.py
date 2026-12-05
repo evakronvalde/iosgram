@@ -133,13 +133,39 @@ def bounce(delay=0, lo=84, hi=108):
     return kf([(delay, [100, 100]), (delay + 9, [lo, lo]), (delay + 21, [hi, hi]), (delay + 33, [100, 100])], 2)
 
 
+def tab_squash_scale():
+    """Official iOS 13.5 TabChats squash-and-stretch scale envelope."""
+    return kf([
+        (1, [100, 100]),
+        (9, [92, 80]),
+        (20, [105, 112]),
+        (28, [100, 95]),
+        (36, [100, 100]),
+    ], 2)
+
+
+def tab_hop_pos(ax, ay):
+    """Official iOS 13.5 TabChats vertical hop envelope (+38 -> -24 -> +6 -> 0 on 512px canvas)."""
+    cx, cy = C + ax, C + ay
+    return {
+        "a": 1,
+        "k": [
+            {"t": 0, "s": [cx, cy, 0], "i": {"x": 0.4, "y": 1}, "o": {"x": 0.3, "y": 0}, "to": [0, 0, 0], "ti": [0, 0, 0]},
+            {"t": 8, "s": [cx, cy + 38, 0], "i": {"x": 0.7, "y": 1}, "o": {"x": 0.6, "y": 0}, "to": [0, 0, 0], "ti": [0, 0, 0]},
+            {"t": 19, "s": [cx, cy - 24, 0], "i": {"x": 0.4, "y": 1}, "o": {"x": 0.3, "y": 0}, "to": [0, 0, 0], "ti": [0, 0, 0]},
+            {"t": 27, "s": [cx, cy + 6, 0], "i": {"x": 0.7, "y": 1}, "o": {"x": 0.3, "y": 0}, "to": [0, 0, 0], "ti": [0, 0, 0]},
+            {"t": 34, "s": [cx, cy, 0]},
+        ],
+    }
+
+
 def wobble(a, delay=0):
     return kf([(delay, 0), (delay + 10, -a), (delay + 22, a * 0.55), (delay + 34, 0)], 1)
 
 
-def layer(name, groups, s=None, r=None, anchor=(0, 0)):
+def layer(name, groups, s=None, r=None, p=None, anchor=(0, 0)):
     ks = {"o": {"a": 0, "k": 100}, "r": r or {"a": 0, "k": 0},
-          "p": {"a": 0, "k": [C + anchor[0], C + anchor[1], 0]}, "a": {"a": 0, "k": [anchor[0], anchor[1], 0]},
+          "p": p or {"a": 0, "k": [C + anchor[0], C + anchor[1], 0]}, "a": {"a": 0, "k": [anchor[0], anchor[1], 0]},
           "s": s or {"a": 0, "k": [100, 100, 100]}}
     return {"ddd": 0, "ind": 1, "ty": 4, "nm": name, "sr": 1, "ks": ks, "ao": 0, "shapes": groups,
             "ip": 0, "op": OP, "st": 0, "bm": 0}
@@ -162,7 +188,7 @@ def s3(prop):
 
 def anim(name, groups, extra_r=None, anchor=(0, 0)):
     return {"v": "4.8.0", "fr": 60, "ip": 0, "op": OP, "w": 512, "h": 512, "nm": name, "ddd": 0, "assets": [],
-            "layers": [layer(name, groups, s=s3(bounce()), r=extra_r, anchor=anchor)]}
+            "layers": [layer(name, groups, s=s3(tab_squash_scale()), r=extra_r, p=tab_hop_pos(*anchor), anchor=anchor)]}
 
 
 def pt(x, y):
@@ -267,7 +293,6 @@ def g_grid():
 
 ICONS = {
     "ios_tab_music": (g_music, wobble(9)),
-    "ios_tab_news": (g_news, None),
     "ios_tab_saved": (g_saved, None),
     "ios_tab_bot_spark": (g_spark, None),
     "ios_tab_bot_globe": (g_globe, wobble(8)),

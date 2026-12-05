@@ -45,8 +45,14 @@ rm -f $NATIVE/arm64-v8a/liblanguage_id_l2c_jni.so $NATIVE/arm64-v8a/libdatastore
 [ "${1:-}" = "--native-only" ] && { echo NATIVE_DONE; exit 0; }
 # 33h: R8 на 2 ГБ RAM — сначала всё до minify отдельной JVM, затем R8 в свежей JVM (меньше мусора в куче → меньше свопа)
 GARGS="-Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false -PprebuiltNative=$NATIVE"
-./gradlew --no-daemon --console=plain :TMessagesProj_App:processAfatDebugResources :TMessagesProj_App:mergeAfatDebugJavaResource :TMessagesProj_App:mergeAfatDebugGeneratedProguardFiles :TMessagesProj_App:expandAfatDebugArtProfileWildcards :TMessagesProj_App:mergeAfatDebugStartupProfile :TMessagesProj_App:compileAfatDebugJavaWithJavac :TMessagesProj:bundleLibRuntimeToJarDebug $GARGS
-./gradlew --no-daemon --console=plain :TMessagesProj_App:assembleAfatDebug -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false -PprebuiltNative=$NATIVE
+if [ "${1:-}" != "--repack-only" ]; then
+  if [ "${1:-}" != "--r8-only" ]; then
+    ./gradlew --no-daemon --console=plain :TMessagesProj_App:processAfatDebugResources :TMessagesProj_App:mergeAfatDebugJavaResource :TMessagesProj_App:mergeAfatDebugGeneratedProguardFiles :TMessagesProj_App:expandAfatDebugArtProfileWildcards :TMessagesProj_App:mergeAfatDebugStartupProfile :TMessagesProj_App:compileAfatDebugJavaWithJavac :TMessagesProj:bundleLibRuntimeToJarDebug $GARGS
+    [ "${1:-}" = "--javac-only" ] && { echo JAVAC_DONE; exit 0; }
+  fi
+  ./gradlew --no-daemon --console=plain :TMessagesProj_App:assembleAfatDebug -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false -PprebuiltNative=$NATIVE
+  [ "${1:-}" = "--r8-only" ] && { echo R8_DONE; exit 0; }
+fi
 mkdir -p $T/builds ~/.cache/ws-offload/builds
 # в workspace держим только последний APK (лимит снапшота ~128 МБ)
 find $T/builds -name "*.apk" -exec mv {} ~/.cache/ws-offload/builds/ \;

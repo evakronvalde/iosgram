@@ -3,8 +3,9 @@
 P=${IOSGRAM_PROJECT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
 R=${REPO:-~/.cache/repos/android}; J=$R/TMessagesProj/src/main/java/org/telegram; cd $R
 APK=${APK:-$(ls -t "$P"/builds/*.apk 2>/dev/null | head -1 || true)}
+FAILS=0
 chk() { # id, описание, команда (true = есть)
-  if eval "$3" >/dev/null 2>&1; then echo "✓ $1  $2"; else echo "✗ $1  $2"; fi; }
+  if eval "$3" >/dev/null 2>&1; then echo "✓ $1  $2"; else echo "✗ $1  $2"; FAILS=$((FAILS+1)); fi; }
 chk PERF-01 "native Release -O2 (cmake в build_apk.sh)"           "grep -q 'CMAKE_BUILD_TYPE=Release' \"$P/tools/build_apk.sh\""
 chk PERF-02a "R8 minifyEnabled (afat)"                            "grep -q 'minifyEnabled true' TMessagesProj_App/build.gradle"
 chk PERF-02b "BuildVars.DEBUG_VERSION=false в сборке"             "grep -Eq 'DEBUG_VERSION *= *false|DEBUG_VERSION *= *BuildConfig' $J/messenger/BuildVars.java"
@@ -63,9 +64,15 @@ chk PERF-41 "IosSegmentedTitleView rawTextWidths"                 "grep -q 'rawT
 chk PERF-45 "MusicLibrary 15-мин кулдаун"                         "grep -q '900000' $J/ui/iosgram/IosgramMusicLibrary.java"
 chk PERF-49 "слияние updateInterfaces после getDifference"        "grep -q 'PERF-49' $J/messenger/MessagesController.java"
 chk PERF-54 "PackageInfoFlags.of (API 33+)"                       "grep -rq 'PackageInfoFlags.of' $J/ui/iosgram/"
+chk PERF-56 "MusicLibrary loadServer без цикла и O(N) пересборки" "grep -q 'messages_messages.messages.size() >= 100' $J/ui/iosgram/IosgramMusicLibrary.java && grep -q 'z3 || this.tracks.isEmpty()' $J/ui/iosgram/IosgramMusicLibrary.java"
+chk PERF-57 "NewsActivity telemetryTick гейтится lifecycle"       "grep -q 'void onPause()' $J/ui/NewsActivity.java && grep -q 'cancelRunOnUIThread(telemetryTick)' $J/ui/NewsActivity.java"
+chk PERF-58 "CF Worker auto failover (chunk_relay -> legacy_ws)"  "grep -q 'chunk_relay' $J/ui/iosgram/IosgramWsProxy.java && grep -q 'legacy_websocket' $J/ui/iosgram/IosgramWsProxy.java"
+chk PERF-59 "Подарки >=48dp: _nolimit_pcache + instant frame"     "grep -q '_nolimit_pcache' $J/ui/Stars/StarGiftPreviewSheet.java"
+chk IOS-135 "iOS 13.5 visual parity (TabNews + Search + Editor)"  "ls $R/TMessagesProj/src/main/res/raw/ios_tab_news.json && grep -q 'iosStandaloneCloseButton' $J/ui/Components/FragmentSearchField.java && grep -q 'NewsVoteContextItem' $J/ui/NewsActivity.java"
 echo "--- aliases: $(grep -c '<activity-alias' TMessagesProj/src/main/AndroidManifest.xml) (upstream $(git show HEAD:TMessagesProj/src/main/AndroidManifest.xml | grep -c '<activity-alias'))"
 if [ -n "$APK" ] && [ -f "$APK" ]; then
   echo "--- APK: $APK"
   unzip -l "$APK" | grep -E "dexopt/baseline" | awk '{print "   " $1 " " $4}' || true
   unzip -l "$APK" | grep -E "lib/arm64-v8a/libtmessages" | awk '{print "   " $1 " " $4}' || true
 fi
+[ "$FAILS" -eq 0 ] || { echo "PERF AUDIT FAILED: $FAILS checks failed"; exit 1; }

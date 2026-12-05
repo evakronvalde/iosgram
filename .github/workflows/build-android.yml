@@ -96,11 +96,19 @@ jobs:
       - name: Fetch pinned Telegram source and apply overlay
         run: bash tools/bootstrap.sh
 
+      - name: Verify performance & parity gates on source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPO="$IOSGRAM_ANDROID_DIR" bash tools/perf_audit_check.sh
+
       - name: Cache native arm64 libraries
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/iosgram-native
-          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_apk.sh', 'tools/build_wsproxy.sh', 'overlay/patches/0004-perf-cfworker-gifts.patch') }}
+          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_wsproxy.sh', 'overlay/patches/0001-upstream.patch') }}
+          restore-keys: |
+            iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
       - name: Install signing material from repository secrets
         shell: bash
@@ -125,19 +133,48 @@ jobs:
           printf '%s' "$SIGNING_LINEAGE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
           chmod 600 "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json" "$IOSGRAM_PROJECT_DIR/release.keystore" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password" "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
 
-      - name: Build optimized arm64 APK
+      - name: Build or verify native arm64 libraries
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-logs"
           native_dir="$IOSGRAM_NATIVE_DIR/arm64-v8a"
           if [ -s "$native_dir/libtmessages.49.so" ] \
             && [ -s "$native_dir/libtwidget.so" ] \
             && [ -s "$native_dir/libtgwsproxy.so" ] \
             && [ -s "$native_dir/libiosgramws.so" ]; then
-            bash tools/build_apk.sh
+            echo "Warm native cache hit: $(ls -lh "$native_dir")"
           else
-            bash tools/build_apk.sh --native
+            bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/01-native.log"
           fi
+
+      - name: Compile Java & Android resources (Javac)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-logs"
+          bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/02-javac.log"
+
+      - name: Run R8 minification & assemble debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/build_apk.sh --r8-only 2>&1 | tee "$RUNNER_TEMP/build-logs/03-r8.log"
+
+      - name: Repack, sign v3 lineage, and run verification gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/build_apk.sh --repack-only 2>&1 | tee "$RUNNER_TEMP/build-logs/04-repack-gates.log"
+
+      - name: Upload build diagnostics logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: iosgram-33e-build-logs
+          path: ${{ runner.temp }}/build-logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v7
