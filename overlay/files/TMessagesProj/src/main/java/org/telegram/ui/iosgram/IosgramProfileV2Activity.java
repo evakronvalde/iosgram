@@ -686,7 +686,13 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         bindCardsIfNeeded(z);
         IosgramProfileV2Effects.GiftOrbitsController giftOrbitsController = this.giftOrbits;
         if (giftOrbitsController != null) {
-            giftOrbitsController.bindGifts(this.profileGiftsList);
+            long wornGiftId = 0;
+            if (this.currentUser != null && !getMessagesController().isSuspiciousPeer(this.currentUser.id) && this.currentUser.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
+                wornGiftId = ((TLRPC.TL_emojiStatusCollectible) this.currentUser.emoji_status).collectible_id;
+            } else if (this.currentChat != null && this.currentChat.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
+                wornGiftId = ((TLRPC.TL_emojiStatusCollectible) this.currentChat.emoji_status).collectible_id;
+            }
+            giftOrbitsController.bindGifts(this.profileGiftsList, wornGiftId);
         }
         this.rootView.requestLayout();
         this.rootView.invalidate();

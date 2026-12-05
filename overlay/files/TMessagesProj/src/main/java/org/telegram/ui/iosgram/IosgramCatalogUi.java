@@ -87,6 +87,10 @@ public final class IosgramCatalogUi {
             return;
         }
         final String filter = sizeDp + "_" + sizeDp + (firstFrame ? "_firstframe" : "");
+        if (sizeDp >= 88) {
+            // Large gift tiles must beat speculative low-priority preloads to the full animated sticker.
+            view.getImageReceiver().setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
+        }
         final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 90);
         if (MessageObject.isAnimatedStickerDocument(doc, true) || MessageObject.isVideoSticker(doc)) {
             final SvgHelper.SvgDrawable svg = DocumentObject.getSvgThumb(doc, Theme.key_windowBackgroundGray, 1.0f);

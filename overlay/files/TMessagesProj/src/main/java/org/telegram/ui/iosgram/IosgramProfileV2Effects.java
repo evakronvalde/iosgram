@@ -22,6 +22,7 @@ import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.Random;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
@@ -45,8 +46,6 @@ public final class IosgramProfileV2Effects {
     private static final float CANONICAL_ISLAND_BOTTOM = 37.0f;
     private static final float CANONICAL_AVATAR_END_Y = 23.0f;
     private static final float[][] SUCTION_NECK_TABLE = {new float[]{NECK_JOIN_START, CANONICAL_ISLAND_BOTTOM, 5.6f, CANONICAL_ISLAND_BOTTOM, 8.5f, 44.3f, GlassRim.LIGHT_TOP, 46.6f}, new float[]{0.3125f, CANONICAL_ISLAND_BOTTOM, 11.4f, CANONICAL_ISLAND_BOTTOM, 17.6f, 41.3f, 15.1f, 48.6f}, new float[]{0.325f, CANONICAL_ISLAND_BOTTOM, 17.4f, CANONICAL_ISLAND_BOTTOM, 22.8f, 39.2f, 20.9f, 49.5f}, new float[]{0.35f, CANONICAL_ISLAND_BOTTOM, CANONICAL_AVATAR_END_Y, CANONICAL_ISLAND_BOTTOM, 28.4f, 39.4f, 27.6f, 50.4f}, new float[]{0.375f, CANONICAL_ISLAND_BOTTOM, 28.4f, CANONICAL_ISLAND_BOTTOM, 31.6f, 40.9f, 31.8f, 50.8f}, new float[]{0.4f, CANONICAL_ISLAND_BOTTOM, 33.1f, CANONICAL_ISLAND_BOTTOM, 33.5f, 41.2f, 34.4f, 50.9f}, new float[]{0.425f, CANONICAL_ISLAND_BOTTOM, CANONICAL_ISLAND_BOTTOM, CANONICAL_ISLAND_BOTTOM, 34.5f, 41.6f, 36.1f, 50.6f}, new float[]{0.45f, CANONICAL_ISLAND_BOTTOM, 41.0f, CANONICAL_ISLAND_BOTTOM, 34.8f, 42.1f, CANONICAL_ISLAND_BOTTOM, 50.1f}, new float[]{0.475f, CANONICAL_ISLAND_BOTTOM, 43.0f, CANONICAL_ISLAND_BOTTOM, 35.4f, 42.6f, 37.2f, 49.1f}, new float[]{0.5f, CANONICAL_ISLAND_BOTTOM, 44.7f, CANONICAL_ISLAND_BOTTOM, 34.9f, 42.2f, CANONICAL_ISLAND_BOTTOM, 48.1f}, new float[]{0.55f, CANONICAL_ISLAND_BOTTOM, 46.2f, CANONICAL_ISLAND_BOTTOM, 33.6f, 41.4f, 35.2f, 45.4f}, new float[]{0.6f, CANONICAL_ISLAND_BOTTOM, 45.7f, CANONICAL_ISLAND_BOTTOM, 33.4f, 42.1f, 32.1f, 42.3f}, new float[]{0.65f, CANONICAL_ISLAND_BOTTOM, 46.2f, CANONICAL_ISLAND_BOTTOM, 30.8f, 41.6f, 28.5f, 39.0f}, new float[]{0.7f, CANONICAL_ISLAND_BOTTOM, 44.7f, CANONICAL_ISLAND_BOTTOM, 28.0f, 41.2f, 24.5f, 35.4f}, new float[]{0.75f, CANONICAL_ISLAND_BOTTOM, 42.1f, CANONICAL_ISLAND_BOTTOM, 26.8f, 40.2f, 20.6f, 31.6f}, new float[]{0.8f, CANONICAL_ISLAND_BOTTOM, 40.9f, CANONICAL_ISLAND_BOTTOM, 25.0f, 38.5f, 16.5f, 27.7f}, new float[]{0.9f, CANONICAL_ISLAND_BOTTOM, 38.4f, CANONICAL_ISLAND_BOTTOM, 20.4f, 37.6f, 8.5f, 19.8f}, new float[]{1.0f, CANONICAL_ISLAND_BOTTOM, 37.2f, CANONICAL_ISLAND_BOTTOM, 16.0f, CANONICAL_ISLAND_BOTTOM, GlassRim.LIGHT_TOP, 11.9f}};
-    private static final float[][] SIDE_GIFT_SLOTS = {new float[]{-1.68f, -0.32f, 0.96f}, new float[]{1.68f, -0.32f, 0.96f}, new float[]{-2.12f, 0.18f, 0.9f}, new float[]{2.12f, 0.18f, 0.9f}, new float[]{-1.58f, 0.68f, 0.94f}, new float[]{1.58f, 0.68f, 0.94f}};
-
     public interface OnOrbitGiftClickListener {
         void onGiftClick(TL_stars.SavedStarGift savedStarGift);
     }
@@ -615,6 +614,12 @@ public final class IosgramProfileV2Effects {
         public float drawScale;
         public float drawX;
         public float drawY;
+        public float drawRotation;
+        public float offsetX;
+        public float offsetY;
+        public float baseScale = 1.0f;
+        public float animationPhase;
+        public boolean hasPosition;
         public final ImageReceiver imageReceiver;
         public final TL_stars.SavedStarGift savedGift;
         public final int slotIndex;
@@ -624,6 +629,7 @@ public final class IosgramProfileV2Effects {
             this.savedGift = savedStarGift;
             this.slotIndex = i;
             this.totalSlots = Math.max(1, i2);
+            this.animationPhase = i * 1.5f;
             ImageReceiver imageReceiver = new ImageReceiver(view);
             this.imageReceiver = imageReceiver;
             imageReceiver.setAllowStartLottieAnimation(false);
@@ -633,23 +639,54 @@ public final class IosgramProfileV2Effects {
 
     public static final class GiftOrbitsController {
         private OnOrbitGiftClickListener clickListener;
-        private float downX;
-        private float downY;
-        private boolean draggingOrbit;
         private final View hostView;
-        private long lastStepMs;
-        private int lastTickStep;
         private long openStartMs;
         private final ArrayList<OrbitGiftSlot> slots = new ArrayList<>(6);
-        private float spinAngleRad;
-        private float spinVelocityRad;
+        private final long positionSeed = System.currentTimeMillis();
+        private int positionsWidth = -1;
+        private int positionsHeight = -1;
+        private int positionsCount = -1;
+        private float positionsAvatarRadius = Float.NaN;
+        private float positionsMinY = Float.NaN;
+        private OrbitGiftSlot pressedSlot;
+        private float downX;
+        private float downY;
+        private final Paint sparklePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float animationSeconds;
+        private boolean reduceMotion;
+
+        private static final class OrbitPosition {
+            final float x;
+            final float y;
+            final float scale;
+
+            OrbitPosition(float x, float y, float scale) {
+                this.x = x;
+                this.y = y;
+                this.scale = scale;
+            }
+        }
 
         public GiftOrbitsController(View view) {
             this.hostView = view;
+            this.sparklePaint.setStyle(Paint.Style.FILL);
+            this.sparklePaint.setColor(Color.WHITE);
         }
 
         public void setOnGiftClickListener(OnOrbitGiftClickListener onOrbitGiftClickListener) {
             this.clickListener = onOrbitGiftClickListener;
+        }
+
+        private static TLRPC.Document orbitDocument(TL_stars.StarGift gift) {
+            if (!(gift instanceof TL_stars.TL_starGiftUnique) || gift.attributes == null) {
+                return null;
+            }
+            for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
+                if (attribute instanceof TL_stars.starGiftAttributeModel) {
+                    return ((TL_stars.starGiftAttributeModel) attribute).document;
+                }
+            }
+            return null;
         }
 
         public boolean hasGifts() {
@@ -668,25 +705,25 @@ public final class IosgramProfileV2Effects {
             }
         }
 
-        public void bindGifts(StarsController.GiftsList giftsList) {
-            ArrayList arrayList = new ArrayList(6);
+        public void bindGifts(StarsController.GiftsList giftsList, long wornGiftId) {
+            final ArrayList<TL_stars.SavedStarGift> orbitGifts = new ArrayList<>(6);
             if (giftsList != null && giftsList.gifts != null) {
-                for (int i = 0; i < 2 && arrayList.size() < 6; i++) {
-                    for (int i2 = 0; i2 < giftsList.gifts.size() && arrayList.size() < 6; i2++) {
-                        TL_stars.SavedStarGift savedStarGift = giftsList.gifts.get(i2);
-                        if (savedStarGift != null && !savedStarGift.unsaved && savedStarGift.gift != null && savedStarGift.gift.getDocument() != null) {
-                            boolean z = savedStarGift.pinned_to_top || (savedStarGift.gift instanceof TL_stars.TL_starGiftUnique);
-                            if ((i == 0 && z) || (i == 1 && !z && !arrayList.contains(savedStarGift))) {
-                                arrayList.add(savedStarGift);
-                            }
-                        }
+                for (int i = 0; i < giftsList.gifts.size() && orbitGifts.size() < 6; i++) {
+                    final TL_stars.SavedStarGift savedGift = giftsList.gifts.get(i);
+                    if (savedGift == null || savedGift.unsaved || !savedGift.pinned_to_top || !(savedGift.gift instanceof TL_stars.TL_starGiftUnique)) {
+                        continue;
+                    }
+                    final TL_stars.TL_starGiftUnique uniqueGift = (TL_stars.TL_starGiftUnique) savedGift.gift;
+                    if (uniqueGift.id != wornGiftId && orbitDocument(uniqueGift) != null) {
+                        orbitGifts.add(savedGift);
                     }
                 }
             }
-            if (arrayList.size() == this.slots.size()) {
+            if (orbitGifts.size() == this.slots.size()) {
                 boolean same = true;
-                for (int i3 = 0; i3 < arrayList.size(); i3++) {
-                    if (!(((TL_stars.SavedStarGift) arrayList.get(i3)).saved_id == this.slots.get(i3).savedGift.saved_id && ((TL_stars.SavedStarGift) arrayList.get(i3)).msg_id == this.slots.get(i3).savedGift.msg_id)) {
+                for (int i = 0; i < orbitGifts.size(); i++) {
+                    final TL_stars.SavedStarGift gift = orbitGifts.get(i);
+                    if (gift.saved_id != this.slots.get(i).savedGift.saved_id || gift.msg_id != this.slots.get(i).savedGift.msg_id) {
                         same = false;
                         break;
                     }
@@ -697,11 +734,13 @@ public final class IosgramProfileV2Effects {
             }
             onDetached();
             this.slots.clear();
-            for (int i4 = 0; i4 < arrayList.size(); i4++) {
-                TL_stars.SavedStarGift savedStarGift2 = (TL_stars.SavedStarGift) arrayList.get(i4);
-                OrbitGiftSlot orbitGiftSlot = new OrbitGiftSlot(this.hostView, savedStarGift2, i4, arrayList.size());
-                TLRPC.Document document = savedStarGift2.gift.getDocument();
-                orbitGiftSlot.imageReceiver.setImage(ImageLocation.getForDocument(document), "44_44", ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 90), document), "44_44", (Drawable) null, 0L, (String) null, savedStarGift2, 0);
+            this.positionsCount = -1;
+            for (int i = 0; i < orbitGifts.size(); i++) {
+                final TL_stars.SavedStarGift savedGift = orbitGifts.get(i);
+                final TLRPC.Document document = orbitDocument(savedGift.gift);
+                final OrbitGiftSlot orbitGiftSlot = new OrbitGiftSlot(this.hostView, savedGift, i, orbitGifts.size());
+                orbitGiftSlot.imageReceiver.setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
+                orbitGiftSlot.imageReceiver.setImage(ImageLocation.getForDocument(document), "64_64", ImageLocation.getForDocument(FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.dp(64)), document), "64_64", (Drawable) null, 0L, (String) null, savedGift, 0);
                 if (this.hostView.isAttachedToWindow()) {
                     orbitGiftSlot.imageReceiver.onAttachedToWindow();
                 }
@@ -713,13 +752,104 @@ public final class IosgramProfileV2Effects {
             this.hostView.invalidate();
         }
 
-        /** 33f #1: ProfileGiftsCoverComponent.swift — three tilted 3D orbits around the avatar */
-        private static final float[] ORBIT_RADIUS_DP = {96.0f, 132.0f, 166.0f};
-        private static final float[] ORBIT_TILT_DEG = {20.0f, -17.0f, 11.0f};
-        private static final float ORBIT_SPEED_RAD = 0.35f;
-        /** vertical squash of an orbit seen from slightly above */
-        private static final float ORBIT_PITCH = 0.30f;
-        private static final int MAX_PLAYING_GIFTS = 3;
+        /** iOS loads the pinned collectibles around the avatar, then gently floats each one in place. */
+        private static final int INNER_GIFT_COUNT = 4;
+        private static final int MAX_PLAYING_GIFTS = 6;
+
+        private void updatePositions(float cx, float cy, float avatarRadius, float minY, int width, int height) {
+            final int count = this.slots.size();
+            if (count == 0 || width <= 0 || height <= 0) {
+                return;
+            }
+            if (this.positionsWidth == width && this.positionsHeight == height && this.positionsCount == count
+                    && Math.abs(this.positionsAvatarRadius - avatarRadius) < AndroidUtilities.dpf2(0.5f)
+                    && Math.abs(this.positionsMinY - minY) < AndroidUtilities.dpf2(0.5f)) {
+                return;
+            }
+            this.positionsWidth = width;
+            this.positionsHeight = height;
+            this.positionsCount = count;
+            this.positionsAvatarRadius = avatarRadius;
+            this.positionsMinY = minY;
+
+            final float edge = AndroidUtilities.dpf2(5.0f);
+            final float itemSize = AndroidUtilities.dpf2(32.0f);
+            final float topEdge = Math.max(edge, Math.max(AndroidUtilities.statusBarHeight + AndroidUtilities.dpf2(4.0f), minY - avatarRadius * 2.2f));
+            final float bottomEdge = Math.min(height - edge, cy + avatarRadius + AndroidUtilities.dpf2(170.0f));
+            final float titleWidth = Math.min(width - edge * 2.0f, AndroidUtilities.dpf2(240.0f));
+            final RectF titleRect = new RectF(
+                cx - titleWidth * 0.5f,
+                cy + avatarRadius + AndroidUtilities.dpf2(6.0f),
+                cx + titleWidth * 0.5f,
+                cy + avatarRadius + AndroidUtilities.dpf2(106.0f)
+            );
+            final Random random = new Random(this.positionSeed ^ (((long) width) << 32) ^ height ^ ((long) count * 0x9E3779B97F4A7C15L));
+            final ArrayList<OrbitPosition> positions = new ArrayList<>(count);
+            final int innerCount = Math.min(INNER_GIFT_COUNT, count);
+            final int maxAttempts = count * 200;
+            final float maxPossibleDistance = (float) Math.hypot(width, height) * 0.5f;
+            final float minimumDistance = AndroidUtilities.dpf2(42.0f);
+            int leftPositions = 0;
+            int rightPositions = 0;
+            int attempts = 0;
+
+            while (positions.size() < count && attempts < maxAttempts) {
+                attempts++;
+                final boolean inner = positions.size() < innerCount;
+                final boolean left = inner ? rightPositions > leftPositions : rightPositions >= leftPositions;
+                final float minFactor = inner ? 1.4f : 2.5f;
+                final float maxFactor = inner ? 2.2f : 3.6f;
+                final float distance = (minFactor + (maxFactor - minFactor) * random.nextFloat()) * avatarRadius;
+                final float angle = (left ? (float) Math.PI * 0.5f : (float) -Math.PI * 0.5f) + (float) Math.PI * random.nextFloat();
+                final float x = cx + distance * (float) Math.cos(angle);
+                final float y = cy + distance * (float) Math.sin(angle);
+                final float scale = inner ? 1.15f - 0.35f * random.nextFloat()
+                    : 1.15f - Math.min(distance / Math.max(1.0f, maxPossibleDistance), 1.0f) * 0.45f;
+                final float half = itemSize * scale * 0.5f;
+                final RectF candidate = new RectF(x - half, y - half, x + half, y + half);
+                if (candidate.left < edge || candidate.right > width - edge || candidate.top < topEdge || candidate.bottom > bottomEdge) {
+                    continue;
+                }
+                if (RectF.intersects(candidate, titleRect)) {
+                    continue;
+                }
+                final float topButtonsBottom = AndroidUtilities.statusBarHeight + AndroidUtilities.dpf2(64.0f);
+                if (candidate.top < topButtonsBottom && (candidate.left < AndroidUtilities.dpf2(72.0f) || candidate.right > width - AndroidUtilities.dpf2(72.0f))) {
+                    continue;
+                }
+                if (Math.hypot(x - cx, y - cy) < avatarRadius + half + AndroidUtilities.dpf2(4.0f)) {
+                    continue;
+                }
+                boolean overlaps = false;
+                final float effectiveMinDistance = positions.size() > 5 ? Math.max(minimumDistance * 0.7f, AndroidUtilities.dpf2(10.0f)) : minimumDistance;
+                for (OrbitPosition position : positions) {
+                    if (Math.hypot(position.x - x, position.y - y) < effectiveMinDistance) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (overlaps) {
+                    continue;
+                }
+                positions.add(new OrbitPosition(x - cx, y - cy, scale));
+                if (x < cx) {
+                    leftPositions++;
+                } else {
+                    rightPositions++;
+                }
+            }
+
+            for (int i = 0; i < this.slots.size(); i++) {
+                final OrbitGiftSlot slot = this.slots.get(i);
+                slot.hasPosition = i < positions.size();
+                if (slot.hasPosition) {
+                    final OrbitPosition position = positions.get(i);
+                    slot.offsetX = position.x;
+                    slot.offsetY = position.y;
+                    slot.baseScale = position.scale;
+                }
+            }
+        }
 
         public void stepAndProject(float cx, float cy, float avatarRadius, float minY, float collapse, float expand) {
             if (this.slots.isEmpty()) {
@@ -729,156 +859,132 @@ public final class IosgramProfileV2Effects {
             if (this.openStartMs == 0) {
                 this.openStartMs = now;
             }
-            long last = this.lastStepMs;
-            if (last == 0) {
-                last = now;
-            }
-            final float dt = Math.min(0.05f, Math.max(0.0f, (now - last) / 1000.0f));
-            this.lastStepMs = now;
+            final int width = this.hostView.getWidth();
+            final int height = this.hostView.getHeight();
+            updatePositions(cx, cy, avatarRadius, minY, width, height);
             final boolean reduceMotion = org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW
                 || !org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_ANIMATED_EMOJI_CHAT);
-            if (!this.draggingOrbit) {
-                this.spinAngleRad += (reduceMotion ? 0.0f : ORBIT_SPEED_RAD * dt) + this.spinVelocityRad * dt;
-                this.spinVelocityRad *= (float) Math.pow(0.05d, dt);
-                if (Math.abs(this.spinVelocityRad) < 0.015f) {
-                    this.spinVelocityRad = 0.0f;
-                }
-            }
-            final float open = UtilitiesClamp01((now - this.openStartMs) / 520.0f);
+            final float open = UtilitiesClamp01((now - this.openStartMs) / 400.0f);
             final float openEase = 1.0f - ((float) Math.pow(1.0d - open, 3.0d));
             final float collapseK = UtilitiesClamp01(collapse / 0.7f);
             final float shrink = 1.0f - (collapseK * collapseK);
             final float expandGrow = 1.0f + (0.35f * expand);
             final float visibility = (1.0f - collapseK) * openEase * (1.0f - UtilitiesClamp01(1.4f * expand));
-            final int width = this.hostView.getWidth();
-            final float edge = AndroidUtilities.dpf2(20.0f);
-            final int n = this.slots.size();
+            final float seconds = (now - this.openStartMs) / 1000.0f;
+            this.animationSeconds = seconds;
+            this.reduceMotion = reduceMotion;
             int playing = 0;
-            for (int i = 0; i < n; i++) {
+            for (int i = 0; i < this.slots.size(); i++) {
                 final OrbitGiftSlot slot = this.slots.get(i);
-                final int orbit = i % 3;
-                final int onOrbit = (n + 2 - orbit) / 3;
-                final int idxOnOrbit = i / 3;
-                final float radius = AndroidUtilities.dpf2(ORBIT_RADIUS_DP[orbit]) * openEase * shrink * expandGrow;
-                final double tilt = Math.toRadians(ORBIT_TILT_DEG[orbit]);
-                // inner orbits run a bit faster, alternating direction like the iOS cover
-                final float dir = orbit == 1 ? -1.0f : 1.0f;
-                final float speedK = orbit == 0 ? 1.15f : orbit == 1 ? 0.9f : 0.75f;
-                final double theta = dir * this.spinAngleRad * speedK + (Math.PI * 2.0d * idxOnOrbit / Math.max(1, onOrbit)) + orbit * 0.9d + Math.PI / 2.0d;
-                final float ox = (float) (radius * Math.cos(theta));
-                final float oyFlat = (float) (radius * Math.sin(theta) * ORBIT_PITCH);
-                final float depth = (float) Math.sin(theta); // > 0 — in front of the avatar
-                final float rx = (float) (ox * Math.cos(tilt) - oyFlat * Math.sin(tilt));
-                final float ry = (float) (ox * Math.sin(tilt) + oyFlat * Math.cos(tilt));
-                float x = cx + rx;
-                if (width > 0) {
-                    x = Math.max(edge, Math.min(width - edge, x));
+                if (!slot.hasPosition) {
+                    slot.drawAlpha = 0.0f;
+                    continue;
                 }
-                slot.drawX = x;
-                slot.drawY = Math.max(minY, cy + ry);
-                final boolean behind = depth < 0.0f && Math.abs(rx) < avatarRadius * 1.05f;
-                slot.depthZ = behind ? -1.0f : depth;
-                slot.drawScale = (0.78f + 0.24f * (depth * 0.5f + 0.5f)) * ((0.45f * shrink) + 0.55f);
-                slot.drawAlpha = (behind ? 0.45f : 0.62f + 0.36f * (depth * 0.5f + 0.5f)) * visibility;
+                final float scale = ((0.45f * shrink) + 0.55f) * expandGrow;
+                final float hover = reduceMotion ? 0.0f : AndroidUtilities.dpf2(1.5f) * (float) Math.sin(seconds * (Math.PI * 2.0d / 4.0d) + slot.animationPhase);
+                final float edge = AndroidUtilities.dpf2(5.0f);
+                slot.drawX = Math.max(edge, Math.min(width - edge, cx + slot.offsetX * openEase * shrink * expandGrow));
+                slot.drawY = Math.max(edge, Math.min(height - edge, cy + slot.offsetY * openEase * shrink * expandGrow + hover));
+                slot.depthZ = slot.baseScale;
+                slot.drawScale = slot.baseScale * scale;
+                slot.drawAlpha = visibility;
+                slot.drawRotation = reduceMotion ? 0.0f : (float) Math.sin(seconds * (Math.PI * 2.0d / 2.7d) + slot.animationPhase) * 2.0f;
                 final org.telegram.ui.Components.RLottieDrawable lottie = slot.imageReceiver.getLottieAnimation();
                 if (lottie != null) {
-                    final boolean play = !reduceMotion && depth > 0.15f && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS;
+                    final boolean play = !reduceMotion && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS;
                     if (play) {
                         playing++;
                         slot.imageReceiver.setAllowStartLottieAnimation(true);
-                        if (!lottie.isRunning()) {
-                            lottie.setAutoRepeat(1);
+                        if (!lottie.isRunning() && lottie.getCurrentFrame() < lottie.getFramesCount() - 1) {
+                            lottie.setAutoRepeat(0);
                             lottie.start();
                         }
-                    } else if (lottie.isRunning()) {
-                        lottie.stop();
+                    } else {
+                        slot.imageReceiver.setAllowStartLottieAnimation(false);
+                        if (lottie.isRunning()) {
+                            lottie.stop();
+                        }
                     }
                 }
             }
-            if (visibility > 0.01f && (!reduceMotion || open < 1.0f || this.spinVelocityRad != 0.0f)) {
+            if (visibility > 0.01f && (!reduceMotion || open < 1.0f)) {
                 this.hostView.postInvalidateOnAnimation();
             }
         }
 
         public void drawHemisphere(Canvas canvas, boolean z) {
-            if (this.slots.isEmpty()) {
+            if (z || this.slots.isEmpty()) {
                 return;
             }
-            float fDpf2 = AndroidUtilities.dpf2(36.0f);
+            final float iconDp = AndroidUtilities.dpf2(32.0f);
             for (int i = 0; i < this.slots.size(); i++) {
-                OrbitGiftSlot orbitGiftSlot = this.slots.get(i);
-                if ((orbitGiftSlot.depthZ >= GlassRim.LIGHT_TOP) == z && orbitGiftSlot.drawAlpha > 0.02f) {
-                    float f = orbitGiftSlot.drawScale * fDpf2;
-                    orbitGiftSlot.imageReceiver.setAlpha(orbitGiftSlot.drawAlpha);
-                    float f2 = 0.5f * f;
-                    orbitGiftSlot.imageReceiver.setImageCoords(orbitGiftSlot.drawX - f2, orbitGiftSlot.drawY - f2, f, f);
-                    orbitGiftSlot.imageReceiver.draw(canvas);
+                final OrbitGiftSlot slot = this.slots.get(i);
+                if (!slot.hasPosition || slot.drawAlpha <= 0.02f) {
+                    continue;
                 }
+                final float size = slot.drawScale * iconDp;
+                final float half = size * 0.5f;
+                canvas.save();
+                if (slot.drawRotation != 0.0f) {
+                    canvas.rotate(slot.drawRotation, slot.drawX, slot.drawY);
+                }
+                if (!this.reduceMotion) {
+                    for (int spark = 0; spark < 4; spark++) {
+                        final float phase = this.animationSeconds * (float) (Math.PI * 2.0d / 2.8d) + slot.animationPhase + spark * 1.57f;
+                        final float distance = size * (0.66f + 0.10f * (float) Math.sin(phase * 0.7f));
+                        final float sx = slot.drawX + distance * (float) Math.cos(phase);
+                        final float sy = slot.drawY + distance * (float) Math.sin(phase);
+                        sparklePaint.setAlpha((int) ((35 + 95 * (0.5f + 0.5f * (float) Math.sin(phase))) * slot.drawAlpha));
+                        canvas.drawCircle(sx, sy, AndroidUtilities.dpf2(0.75f), sparklePaint);
+                    }
+                }
+                slot.imageReceiver.setAlpha(slot.drawAlpha);
+                slot.imageReceiver.setImageCoords(slot.drawX - half, slot.drawY - half, size, size);
+                slot.imageReceiver.draw(canvas);
+                canvas.restore();
             }
         }
 
         public boolean onTouchEvent(MotionEvent motionEvent, float f, float f2, float f3, float f4, float f5) {
-            OrbitGiftSlot orbitGiftSlotFindHitSlot;
-            OnOrbitGiftClickListener onOrbitGiftClickListener;
+            final int action = motionEvent.getActionMasked();
             if (this.slots.isEmpty() || f4 > 0.65f || f5 > 0.4f) {
-                this.draggingOrbit = false;
+                this.pressedSlot = null;
                 return false;
             }
-            float x = motionEvent.getX();
-            float y = motionEvent.getY();
-            int actionMasked = motionEvent.getActionMasked();
-            if (actionMasked == 0) {
-                OrbitGiftSlot orbitGiftSlotFindHitSlot2 = findHitSlot(x, y);
-                float f6 = y - f2;
-                float fHypot = (float) Math.hypot(x - f, f6);
-                if (orbitGiftSlotFindHitSlot2 == null && (fHypot <= 0.95f * f3 || fHypot >= AndroidUtilities.dpf2(176.0f) || Math.abs(f6) >= AndroidUtilities.dpf2(70.0f))) {
-                    return false;
-                }
+            final float x = motionEvent.getX();
+            final float y = motionEvent.getY();
+            if (action == MotionEvent.ACTION_DOWN) {
+                this.pressedSlot = findHitSlot(x, y);
                 this.downX = x;
                 this.downY = y;
-                this.draggingOrbit = false;
-                this.lastTickStep = (int) Math.floor(this.spinAngleRad / 0.55f);
-                return orbitGiftSlotFindHitSlot2 != null;
+                return this.pressedSlot != null;
             }
-            if (actionMasked != 1) {
-                if (actionMasked == 2) {
-                    float f7 = x - this.downX;
-                    float f8 = y - this.downY;
-                    if (!this.draggingOrbit && Math.abs(f7) > AndroidUtilities.touchSlop && Math.abs(f7) > Math.abs(f8) * 1.25f) {
-                        this.draggingOrbit = true;
-                        if (this.hostView.getParent() != null) {
-                            this.hostView.getParent().requestDisallowInterceptTouchEvent(true);
-                        }
-                    }
-                    if (this.draggingOrbit) {
-                        float fMax = (x - this.downX) / Math.max(AndroidUtilities.dpf2(80.0f), f3 * 1.3f);
-                        float f9 = this.spinAngleRad + fMax;
-                        this.spinAngleRad = f9;
-                        this.spinVelocityRad = fMax * 35.0f;
-                        this.downX = x;
-                        this.downY = y;
-                        int iFloor = (int) Math.floor(f9 / 0.55f);
-                        if (iFloor != this.lastTickStep) {
-                            this.lastTickStep = iFloor;
-                            try {
-                                this.hostView.performHapticFeedback(4);
-                            } catch (Throwable unused) {
-                            }
-                        }
-                        this.hostView.invalidate();
-                        return true;
-                    }
-                } else if (actionMasked == 3) {
-                    this.draggingOrbit = false;
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (this.pressedSlot == null) {
+                    return false;
                 }
-            } else {
-                if (!this.draggingOrbit && (orbitGiftSlotFindHitSlot = findHitSlot(x, y)) != null && (onOrbitGiftClickListener = this.clickListener) != null) {
-                    onOrbitGiftClickListener.onGiftClick(orbitGiftSlotFindHitSlot.savedGift);
+                if (Math.hypot(x - this.downX, y - this.downY) > AndroidUtilities.touchSlop) {
+                    this.pressedSlot = null;
+                    return false;
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                final OrbitGiftSlot pressed = this.pressedSlot;
+                this.pressedSlot = null;
+                final OrbitGiftSlot released = findHitSlot(x, y);
+                if (pressed != null && pressed == released && this.clickListener != null) {
+                    this.clickListener.onGiftClick(pressed.savedGift);
                     return true;
                 }
-                this.draggingOrbit = false;
+                return pressed != null;
             }
-            return this.draggingOrbit;
+            if (action == MotionEvent.ACTION_CANCEL) {
+                final boolean handled = this.pressedSlot != null;
+                this.pressedSlot = null;
+                return handled;
+            }
+            return this.pressedSlot != null;
         }
 
         public OrbitGiftSlot findHitSlot(float f, float f2) {
@@ -887,7 +993,7 @@ public final class IosgramProfileV2Effects {
             float f3 = -99.0f;
             for (int i = 0; i < this.slots.size(); i++) {
                 OrbitGiftSlot orbitGiftSlot2 = this.slots.get(i);
-                if (orbitGiftSlot2.drawAlpha > 0.15f) {
+                if (orbitGiftSlot2.hasPosition && orbitGiftSlot2.drawAlpha > 0.15f) {
                     float f4 = f - orbitGiftSlot2.drawX;
                     float f5 = f2 - orbitGiftSlot2.drawY;
                     if ((f4 * f4) + (f5 * f5) <= fDpf2 * fDpf2 && orbitGiftSlot2.depthZ >= f3) {
