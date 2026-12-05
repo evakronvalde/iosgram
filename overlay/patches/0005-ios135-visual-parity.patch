@@ -942,7 +942,24 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java b
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
 --- a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
-@@ -187,20 +187,39 @@
+@@ -10,6 +10,8 @@
+ import android.graphics.Canvas;
+ import android.graphics.Color;
+ import android.graphics.Paint;
++import android.graphics.PorterDuff;
++import android.graphics.PorterDuffColorFilter;
+ import android.graphics.LinearGradient;
+ import android.graphics.Shader;
+ import android.graphics.RectF;
+@@ -17,6 +19,7 @@
+ import android.os.Bundle;
+ import android.os.SystemClock;
+ import android.text.TextUtils;
++import android.util.TypedValue;
+ import android.text.style.ClickableSpan;
+ import android.text.style.URLSpan;
+ import android.view.Gravity;
+@@ -187,20 +190,39 @@
          View emptyView;
          int caughtUpMessage = Utilities.random.nextInt(3);
          boolean loading, loaded, endReached, error, refreshPending, refreshing, retryRefresh;
@@ -983,7 +1000,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
      @Override public void didReceivedNotification(int id, int account, Object... args) {
          if (id == NotificationCenter.channelNewsUpdated) {
              loadFeed(1, true);
-@@ -225,7 +244,13 @@
+@@ -225,7 +247,13 @@
              }
              if (added > 0) {
                  update(state);
@@ -998,7 +1015,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
              }
          }
      }
-@@ -294,6 +319,7 @@
+@@ -294,6 +322,7 @@
                  super.onTabAnimationUpdate(manual);
                  syncTabs();
                  updateSearchField();
@@ -1006,7 +1023,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
              }
              @Override public void onStartTracking() {
                  super.onStartTracking();
-@@ -380,6 +406,30 @@
+@@ -380,6 +409,30 @@
          simpleActionBar.setBackground(null);
          tabs = createTabs(context);
          simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
@@ -1037,7 +1054,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
          GlassSourceColor source = saveInterestsBlurSource = new GlassSourceColor();
          source.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
          BlurredBackgroundDrawableViewFactory factory = new BlurredBackgroundDrawableViewFactory(source);
-@@ -485,7 +535,13 @@
+@@ -485,7 +538,13 @@
                  else if (getParentActivity() != null) AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
              }
              @Override public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
@@ -1052,7 +1069,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
                  if (dy >= 0 && list.layoutManager.findLastVisibleItemPosition() >= list.adapter.getItemCount() - 5 && !state.error) loadFeed(page, false);
                  if (page == 1) markVisibleRead(state);
                  updateReads(page);
-@@ -624,6 +680,7 @@
+@@ -624,6 +683,7 @@
              if (state.refreshLayout != null) state.refreshLayout.setIndicatorTop(listTop);
          }
          updateSearchField();
@@ -1060,7 +1077,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
          if (headerFade != null && headerFade.getLayoutParams().height != top + dp(8)) {
              headerFade.getLayoutParams().height = top + dp(8);
              headerFade.requestLayout();
-@@ -961,16 +1018,123 @@
+@@ -961,16 +1021,123 @@
          return added;
      }
  
@@ -1188,7 +1205,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
          o.addGap();
          o.add(R.drawable.ios_chat_context_menu_search, org.telegram.ui.iosgram.IosgramConfig.t("Найти каналы", "Find Channels"), () -> {
              final MainTabsActivity tabs = MainTabsActivity.iosgramCurrent();
-@@ -1007,6 +1171,8 @@
+@@ -1007,6 +1174,8 @@
      }
  
      @Override public void onParentTabAppear() {
@@ -1197,7 +1214,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
          if (searchResultsVisible) cascade(feeds[SEARCH].list);
          else if (pager != null) cascade(feeds[pager.getCurrentPosition()].list);
      }
-@@ -1356,10 +1522,47 @@
+@@ -1356,10 +1525,47 @@
          ArrayList<MessageObject> messages = album != null && !album.isEmpty() ? album : new ArrayList<>(Collections.singletonList(message));
          ItemOptions options = ItemOptions.makeOptions(this, cell);
          if (recommended) {
@@ -1249,7 +1266,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
              options.addGap();
          }
          options.add(R.drawable.ios_chat_context_menu_link, getString(R.string.CopyLink), () -> {
-@@ -1367,9 +1570,7 @@
+@@ -1367,9 +1573,7 @@
                  report(feedEvent(page, message, "forward", "copy_link"));
              })
              .add(R.drawable.ios_chat_context_menu_forward, getString(R.string.Forward), () -> forward(page, message, messages));
@@ -1260,7 +1277,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
          // It rests between the header and the tab bar, never under their pills.
          int[] location = new int[2];
          fragmentView.getLocationInWindow(location);
-@@ -1702,11 +1903,16 @@
+@@ -1702,11 +1906,16 @@
          for (int page = 0; page < reads.length; page++) {
              boolean on = visible && FeedReports.isHalfOnScreen(feeds[page].list);
              counting |= on;
@@ -1279,7 +1296,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMe
      }
  
      /**
-@@ -2054,6 +2260,9 @@
+@@ -2054,6 +2263,9 @@
              if (hasFocus) openSearch();
          });
          field.setCloseButtonOnClickListener(this::closeSearch);

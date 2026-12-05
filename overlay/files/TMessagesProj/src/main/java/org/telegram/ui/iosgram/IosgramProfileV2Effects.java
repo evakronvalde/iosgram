@@ -34,6 +34,7 @@ import org.telegram.messenger.LiteMode;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.blur3.drawable.GlassRim;
 import org.telegram.ui.Stars.StarsController;
