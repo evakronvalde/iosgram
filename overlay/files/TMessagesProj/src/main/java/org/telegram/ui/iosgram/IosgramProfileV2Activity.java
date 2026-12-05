@@ -648,6 +648,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         showMoreMenu(this.moreNavBtn);
     }
 
+    public void onPause() {
+        IosgramProfileV2Effects.HeaderBackdropView backdrop = this.backdropView;
+        if (backdrop != null) backdrop.setMusicClubActive(false);
+        super.onPause();
+    }
+
     public void onResume() {
         super.onResume();
         SharedMediaLayout sharedMediaLayout = this.sharedMediaLayout;
@@ -686,7 +692,13 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         bindCardsIfNeeded(z);
         IosgramProfileV2Effects.GiftOrbitsController giftOrbitsController = this.giftOrbits;
         if (giftOrbitsController != null) {
-            giftOrbitsController.bindGifts(this.profileGiftsList);
+            long wornGiftId = 0;
+            if (this.currentUser != null && !getMessagesController().isSuspiciousPeer(this.currentUser.id) && this.currentUser.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
+                wornGiftId = ((TLRPC.TL_emojiStatusCollectible) this.currentUser.emoji_status).collectible_id;
+            } else if (this.currentChat != null && this.currentChat.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
+                wornGiftId = ((TLRPC.TL_emojiStatusCollectible) this.currentChat.emoji_status).collectible_id;
+            }
+            giftOrbitsController.bindGifts(this.profileGiftsList, wornGiftId);
         }
         this.rootView.requestLayout();
         this.rootView.invalidate();
@@ -3261,7 +3273,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  this.drawChild(var1, IosgramProfileV2Activity.this.searchNavBtn, var17);
               }
 
-              if (var2 > 1.001F) {
+              if (var2 > 1.001F && this.isAttachedToWindow() && this.getVisibility() == View.VISIBLE
+                      && this.getWindowVisibility() == View.VISIBLE
+                      && org.telegram.messenger.ApplicationLoader.isScreenOn
+                      && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
                  this.postInvalidateOnAnimation();
               }
            }

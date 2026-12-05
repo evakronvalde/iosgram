@@ -27981,7 +27981,7 @@ index a4c60c3..cdf9e31 100644
  
          public final @RawRes int iconToFilled;
          public final @RawRes int iconToOutline;
-@@ -633,7 +747,44 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+@@ -633,7 +747,46 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
          }
      }
  
@@ -28013,6 +28013,8 @@ index a4c60c3..cdf9e31 100644
 +            // 33h3: measured in the lottie sources — contacts circle Ø250 of 512, audio circle Ø443.7×0.968 = 429.5 of 512
 +            // → ×1.72 (×1.45 left it at 82 % of «музыка» on the device)
 +            final int size = animation == TabAnimation.IOS_CONTACTS ? Math.round(base * 1.72f) : base;
++            // Match the RLottie render target to the enlarged view; otherwise the contact art is rasterized at 30dp then upscaled.
++            iconSizeDp = size;
 +            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) imageView.getLayoutParams();
 +            if (lp.width != dp(size)) {
 +                imageView.setLayoutParams(LayoutHelper.createFrame(size, size, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, iosIconTop(base) - (size - base) / 2f, 0, 0));
@@ -28026,7 +28028,7 @@ index a4c60c3..cdf9e31 100644
          tabAnimation = animation;
          tabAnimationBot = null;
          lastIconAnimationRaw = 0;
-@@ -661,7 +812,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+@@ -661,7 +814,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
  
          backupImageView.setRoundRadius(0);
          backupImageView.setSize(dp(24), dp(24));
@@ -28035,7 +28037,7 @@ index a4c60c3..cdf9e31 100644
          needUpdateBackupViewColor = true;
          checkPlayAnimation(false);
          applyColors();
-@@ -685,7 +836,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+@@ -685,7 +838,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
          backupImageView.setForUserOrChat(user, avatarDrawable);
          backupImageView.setSize(-1, -1);
          backupImageView.setRoundRadius(dp(11.33f));
@@ -35454,7 +35456,7 @@ index da9d746..dca3791 100644
          final float hide = 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(0, 1f, navigationBarHeight);
          float alpha = (1f - isProfile * hide) * animatorTabsVisible.getFloatValue();
          if (tabletLayout) {
-@@ -1184,19 +1673,304 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1184,19 +1673,315 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
      private void checkUi_tabsPosition() {
          final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
          final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
@@ -35514,23 +35516,28 @@ index da9d746..dca3791 100644
 +        }
 +    }
 +
-+    /** 33f #5: Music / News / Mini-App tabs animate with SF-symbol lotties; static glyphs under Reduce Motion. */
++    /** News/Mini-App use SF-symbol lotties; Music uses the exact note glyph with a selection hop. */
 +    private void iosgramApplyTabIcon(IosTabItemView v, int position) {
 +        final boolean reduce = org.telegram.ui.ios.tabbar.IosTabBarView.isReduceMotion();
 +        switch (position) {
-+            case POSITION_MUSIC:
-+                if (reduce) v.setStaticIcon(new org.telegram.ui.iosgram.IosgramMusicGlyph(org.telegram.ui.iosgram.IosgramMusicGlyph.DOUBLE_NOTE, 30, 0xFF000000).setStrokeUnits(2.0f));
-+                else v.setLottie(R.raw.ios_tab_music);
++            case POSITION_MUSIC: {
++                final org.telegram.ui.iosgram.IosgramMusicGlyph idle = new org.telegram.ui.iosgram.IosgramMusicGlyph(org.telegram.ui.iosgram.IosgramMusicGlyph.DOUBLE_NOTE, 30, 0xFF000000).setStrokeUnits(2.0f);
++                // Keep the same glyph when selected; IosTabItemView animates the note-hop.
++                v.setStaticIcon(idle);
 +                break;
-+            case POSITION_FEED:
-+                if (reduce) v.setStaticIcon(org.telegram.ui.iosgram.IosgramTabGlyph.forFeed());
-+                else v.setLottie(R.raw.ios_tab_news);
++            }
++            case POSITION_FEED: {
++                final android.graphics.drawable.Drawable idle = org.telegram.ui.iosgram.IosgramTabGlyph.forFeed();
++                if (reduce) v.setStaticIcon(idle);
++                else v.setLottie(R.raw.ios_tab_news, idle);
 +                break;
++            }
 +            case POSITION_MINIAPP: {
 +                final int idx = org.telegram.ui.iosgram.IosgramTabs.miniAppIconIndex();
 +                final int lottie = org.telegram.ui.iosgram.IosgramTabGlyph.miniAppLottie(idx);
-+                if (lottie != 0 && !reduce) v.setLottie(lottie);
-+                else v.setStaticIcon(org.telegram.ui.iosgram.IosgramTabGlyph.forMiniApp(idx));
++                final android.graphics.drawable.Drawable idle = org.telegram.ui.iosgram.IosgramTabGlyph.forMiniApp(idx);
++                if (lottie != 0 && !reduce) v.setLottie(lottie, idle);
++                else v.setStaticIcon(idle);
 +                break;
 +            }
 +        }
@@ -35546,9 +35553,12 @@ index da9d746..dca3791 100644
 +        final IosTabItemView feed = tabsView.addItem(POSITION_FEED, org.telegram.ui.iosgram.IosgramTabs.title(org.telegram.ui.iosgram.IosgramTabs.FEED), 0, 0);
 +        iosgramApplyTabIcon(feed, POSITION_FEED);
 +        feed.setVisibility(View.GONE);
-+        // 33h7: the lottie goes in the lottie slot — in 33h6 it sat in the «static icon under Reduce Motion» slot, so the
-+        // «Избранное» tab had no glyph at all
-+        tabsView.addItem(POSITION_SAVED, org.telegram.ui.iosgram.IosgramTabs.title(org.telegram.ui.iosgram.IosgramTabs.SAVED), R.raw.ios_tab_saved, 0).setVisibility(View.GONE);
++        // Idle tabs use the static outline; the selected tab plays Telegram's one-shot bookmark Lottie.
++        final IosTabItemView saved = tabsView.addItem(POSITION_SAVED, org.telegram.ui.iosgram.IosgramTabs.title(org.telegram.ui.iosgram.IosgramTabs.SAVED), 0, 0);
++        final android.graphics.drawable.Drawable savedIdle = org.telegram.ui.iosgram.IosgramTabGlyph.forSaved();
++        if (org.telegram.ui.ios.tabbar.IosTabBarView.isReduceMotion()) saved.setStaticIcon(savedIdle);
++        else saved.setLottie(R.raw.ios_tab_saved, savedIdle);
++        saved.setVisibility(View.GONE);
 +        final IosTabItemView miniApp = tabsView.addItem(POSITION_MINIAPP, org.telegram.ui.iosgram.IosgramTabs.title(org.telegram.ui.iosgram.IosgramTabs.MINIAPP), 0, 0);
 +        iosgramApplyTabIcon(miniApp, POSITION_MINIAPP);
 +        miniApp.setVisibility(View.GONE);
@@ -35622,19 +35632,19 @@ index da9d746..dca3791 100644
 +        switch (p) {
 +            case POSITION_CONTACTS:
 +                if (reduce) v.setStaticIcon(androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconcontacts));
-+                else v.setLottie(R.raw.ios_tab_contacts);
++                else v.setLottie(R.raw.ios_tab_contacts, androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconcontacts));
 +                break;
 +            case POSITION_CALLS:
 +                if (reduce) v.setStaticIcon(androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconcalls));
-+                else v.setLottie(R.raw.ios_tab_calls);
++                else v.setLottie(R.raw.ios_tab_calls, androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconcalls));
 +                break;
 +            case POSITION_CHATS:
 +                if (reduce) v.setStaticIcon(androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconchats));
-+                else v.setLottie(R.raw.ios_tab_chats);
++                else v.setLottie(R.raw.ios_tab_chats, androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconchats));
 +                break;
 +            case POSITION_SETTINGS:
 +                if (reduce) v.setStaticIcon(androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconsettings));
-+                else v.setLottie(R.raw.ios_tab_settings);
++                else v.setLottie(R.raw.ios_tab_settings, androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ios_chat_list_tabs_iconsettings));
 +                break;
 +            case POSITION_PROFILE:
 +                v.setAvatar(currentAccount, getMessagesController().getUser(getUserConfig().getClientUserId()));
@@ -35645,9 +35655,12 @@ index da9d746..dca3791 100644
 +            case POSITION_FEED:
 +                iosgramApplyTabIcon(v, POSITION_FEED);
 +                break;
-+            case POSITION_SAVED:
-+                v.setLottie(R.raw.ios_tab_saved); // 33h5 #4: SF bookmark.fill, not the round bulletin badge
++            case POSITION_SAVED: {
++                final android.graphics.drawable.Drawable idle = org.telegram.ui.iosgram.IosgramTabGlyph.forSaved();
++                if (reduce) v.setStaticIcon(idle);
++                else v.setLottie(R.raw.ios_tab_saved, idle);
 +                break;
++            }
 +            case POSITION_MINIAPP:
 +                iosgramApplyTabIcon(v, POSITION_MINIAPP);
 +                break;
@@ -35765,7 +35778,7 @@ index da9d746..dca3791 100644
      @Override
      public ArrayList<ThemeDescription> getThemeDescriptions() {
          ArrayList<ThemeDescription> themeDescriptions = super.getThemeDescriptions();
-@@ -1209,12 +1983,45 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1209,12 +1994,45 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
      /* * */
  
      private class MainTabsActivityControllerImpl implements MainTabsActivityController {
@@ -35811,7 +35824,7 @@ index da9d746..dca3791 100644
  
      /* Slide */
  
-@@ -1264,10 +2071,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1264,10 +2082,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
  
          if (accountSwitchHint == null && HintsController.Hint.AccountSwitchHint.show()) {
              AndroidUtilities.runOnUIThread(() -> {
@@ -35826,7 +35839,7 @@ index da9d746..dca3791 100644
  
                  accountSwitchHint = new HintView2(getContext(), HintView2.DIRECTION_BOTTOM);
                  accountSwitchHint.setTranslationY(-navigationBarHeight + dp(4));
-@@ -1276,7 +2084,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1276,7 +2095,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                  accountSwitchHint.setCloseButton(true);
                  accountSwitchHint.setText(getString(R.string.SwitchAccountHint));
                  accountSwitchHint.setJoint(1, -translate + 7.33f);
@@ -35835,7 +35848,7 @@ index da9d746..dca3791 100644
                  accountSwitchHint.setOnHiddenListener(() -> AndroidUtilities.removeFromParent(accountSwitchHint));
                  accountSwitchHint.setDuration(8000);
                  accountSwitchHint.show();
-@@ -1324,8 +2132,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1324,8 +2143,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
          }
  
          final int updateLayoutHeight = updateLayoutWrapper != null && updateLayoutWrapper.isUpdateLayoutVisible() ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
@@ -35846,7 +35859,7 @@ index da9d746..dca3791 100644
  
          for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
              final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
-@@ -1358,6 +2166,52 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1358,6 +2177,52 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
          }
      }
  
@@ -35899,7 +35912,7 @@ index da9d746..dca3791 100644
      private void blur3_updateFadeColors() {
          iBlur3SourceColor.setColor(getEstBackgroundColor());
          if (fadeView != null) {
-@@ -1366,10 +2220,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1366,10 +2231,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
      }
  
      private void blur3_updateColors() {
@@ -35918,7 +35931,7 @@ index da9d746..dca3791 100644
          blur3_invalidateBlur();
          if (fadeView != null) {
              fadeView.invalidate();
-@@ -1377,11 +2239,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -1377,11 +2250,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
          if (tabsView != null) {
              tabsView.invalidate();
          }

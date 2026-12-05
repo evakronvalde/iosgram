@@ -23,6 +23,7 @@ import androidx.annotation.Nullable;
 public class IosgramTabGlyph extends Drawable {
 
     public static final int GLYPH_NEWSPAPER = -1;
+    public static final int GLYPH_SAVED = -2;
     public static final int MINI_APP_ICON_COUNT = 42; // 33h: +6 (wand, apps grid, paper plane, lock, chat, gear) → 7 full rows
 
     /**
@@ -63,6 +64,10 @@ public class IosgramTabGlyph extends Drawable {
 
     public static Drawable forFeed() {
         return new IosgramTabGlyph(GLYPH_NEWSPAPER, 30);
+    }
+
+    public static Drawable forSaved() {
+        return new IosgramTabGlyph(GLYPH_SAVED, 30);
     }
 
     public static Drawable forMiniApp(int iconIndex) {
@@ -137,6 +142,8 @@ public class IosgramTabGlyph extends Drawable {
 
         if (kind == GLYPH_NEWSPAPER) {
             drawNewspaper(c, u);
+        } else if (kind == GLYPH_SAVED) {
+            drawSaved(c, u);
         } else {
             drawMiniAppIcon(c, u, normalizeMiniAppIndex(kind));
         }
@@ -170,6 +177,19 @@ public class IosgramTabGlyph extends Drawable {
         c.drawLine(12.6f * u, 10.8f * u, 15.2f * u, 10.8f * u, strokePaint);
         c.drawLine(5.8f * u, 14.3f * u, 15.2f * u, 14.3f * u, strokePaint);
         c.drawLine(5.8f * u, 17.3f * u, 13.4f * u, 17.3f * u, strokePaint);
+    }
+
+    private void drawSaved(Canvas c, float u) {
+        path.moveTo(7.0f * u, 2.5f * u);
+        path.lineTo(17.0f * u, 2.5f * u);
+        path.quadTo(20.0f * u, 2.5f * u, 20.0f * u, 5.5f * u);
+        path.lineTo(20.0f * u, 21.5f * u);
+        path.lineTo(12.0f * u, 16.0f * u);
+        path.lineTo(4.0f * u, 21.5f * u);
+        path.lineTo(4.0f * u, 5.5f * u);
+        path.quadTo(4.0f * u, 2.5f * u, 7.0f * u, 2.5f * u);
+        path.close();
+        c.drawPath(path, strokePaint);
     }
 
     private void drawMiniAppIcon(Canvas c, float u, int idx) {

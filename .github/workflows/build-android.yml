@@ -100,9 +100,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/iosgram-native
-          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_apk.sh', 'tools/build_wsproxy.sh') }}
-          restore-keys: |
-            iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
+          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_apk.sh', 'tools/build_wsproxy.sh', 'overlay/patches/0004-perf-cfworker-gifts.patch') }}
 
       - name: Install signing material from repository secrets
         shell: bash

@@ -174,6 +174,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             strWorkerDomain = IosgramConfig.t("Нет", "None");
         }
         arrayList.add(UItem.asButton(5, i, "CF Worker", strWorkerDomain));
+        arrayList.add(UItem.asButton(16, R.drawable.ios_item_list_icons_shuffle, IosgramConfig.t("Протокол CF Worker", "CF Worker Protocol"), IosgramWsProxy.workerTransportTitle(IosgramWsProxy.workerTransport())));
         arrayList.add(icon(UItem.asCheck(6, IosgramConfig.t("CF без TLS (порт 80)", "CF without TLS (port 80)")), R.drawable.ios_item_list_icons_wifi).setChecked(IosgramWsProxy.cfNoTls()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Домены — свои домены на Cloudflare, проксирующие kws*.web.telegram.org (через запятую). Worker — адрес своего Cloudflare Worker (например, name.user.workers.dev). Без TLS соединение с Cloudflare идёт по порту 80 — иногда это обходит блокировку SNI; трафик Telegram при этом всё равно зашифрован.", "Domains — your own Cloudflare domains proxying kws*.web.telegram.org (comma-separated). Worker — your Cloudflare Worker address (e.g. name.user.workers.dev). Without TLS Cloudflare is reached over port 80, which sometimes bypasses SNI blocking; Telegram traffic stays encrypted anyway.")));
         arrayList.add(UItem.asHeader("WARP"));
@@ -235,11 +236,20 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 sb.append("\n");
                 sb.append(IosgramConfig.t("Режим тестовых DC!", "Test DC mode!"));
             }
+            String strReason = (String) map.get("route_reason");
+            if ("test_dc_worker_unsupported".equals(strReason)) {
+                sb.append("\n");
+                sb.append(IosgramConfig.t("CF Worker не поддерживает тестовый сервер Telegram", "CF Worker does not support Telegram test server"));
+            }
             String str7 = (String) map.get("last_error");
-            if (str7 != null && !str7.isEmpty()) {
+            if (str7 != null && !str7.isEmpty() && !"none".equals(str7)) {
                 sb.append("\n");
                 sb.append(IosgramConfig.t("Последняя ошибка: ", "Last error: "));
-                sb.append(str7);
+                if (str7.contains("test DC")) {
+                    sb.append(IosgramConfig.t("маршрут CF Worker не используется для тестового сервера Telegram", str7));
+                } else {
+                    sb.append(str7);
+                }
             }
             return sb.toString();
         }
@@ -514,6 +524,26 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 IosgramVpnProxyGuard.setEnabled(!IosgramVpnProxyGuard.enabled());
                 refresh();
                 break;
+            case 16: {
+                final String[] wTransports = {"auto", "legacy_websocket", "chunk_relay"};
+                final CharSequence[] wLabels = {
+                    IosgramWsProxy.workerTransportTitle("auto"),
+                    IosgramWsProxy.workerTransportTitle("legacy_websocket"),
+                    IosgramWsProxy.workerTransportTitle("chunk_relay")
+                };
+                AlertDialog.Builder wb = new AlertDialog.Builder(getParentActivity());
+                wb.setTitle(IosgramConfig.t("Протокол CF Worker", "CF Worker Protocol"));
+                wb.setItems(wLabels, (dlg, idx) -> {
+                    if (idx >= 0 && idx < wTransports.length) {
+                        IosgramWsProxy.prefs().edit().putString("worker_transport", wTransports[idx]).apply();
+                        refresh();
+                        restartIfRunning();
+                    }
+                });
+                wb.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (AlertDialog.OnButtonClickListener) null);
+                showDialog(wb.create());
+                break;
+            }
         }
     }
 

@@ -162,7 +162,9 @@ public class IosgramHolidayView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         final int effect = resolveActiveEffect();
-        if (effect == EFFECT_NONE) {
+        if (effect == EFFECT_NONE || !isAttachedToWindow() || !isShown()
+                || getWindowVisibility() != View.VISIBLE || !ApplicationLoader.isScreenOn
+                || ApplicationLoader.mainInterfacePaused) {
             return;
         }
         final int w = getWidth();
@@ -217,7 +219,7 @@ public class IosgramHolidayView extends View {
                 canvas.restore();
             }
         }
-        // ~33 fps gentle seasonal cadence -> ultra-low GPU/battery overhead
+        // ~33 fps gentle seasonal cadence -> ultra-low GPU/battery overhead while pausing offscreen/background
         postInvalidateDelayed(30);
     }
 

@@ -64,6 +64,7 @@ import org.telegram.utils.recorder.audio.AudioRecordingSession;
 public final class IosgramMusicBots {
     private static final String KEY_CATALOG_ALBUMS = "catalog_album_search_v1";
     private static final String KEY_SOURCES = "custom_search_sources_v1";
+    private static final String KEY_YOUTUBE_SOURCES_SEEDED = "youtube_parser_sources_seeded_v1";
     private static final LinkedHashMap<String, Long> RECENT_SILENT_BOT_QUERIES = new LinkedHashMap<String, Long>(64, 0.75f, true) { // from class: org.telegram.ui.iosgram.IosgramMusicBots.1
         @Override // java.util.LinkedHashMap
         protected boolean removeEldestEntry(Map.Entry<String, Long> entry) {
@@ -142,7 +143,29 @@ public final class IosgramMusicBots {
         } catch (Throwable th) {
             FileLog.e(th);
         }
+        if (!prefs().getBoolean(KEY_YOUTUBE_SOURCES_SEEDED, false)) {
+            boolean changed = addDefaultSource(arrayList, "ymusicbot", "YouTube Music (@ymusicbot)");
+            changed |= addDefaultSource(arrayList, "spotdlbot", "YouTube (@spotdlbot)");
+            if (changed) {
+                saveSources(arrayList);
+            }
+            prefs().edit().putBoolean(KEY_YOUTUBE_SOURCES_SEEDED, true).apply();
+        }
         return arrayList;
+    }
+
+    private static boolean addDefaultSource(ArrayList<Source> sources, String username, String label) {
+        for (Source source : sources) {
+            if (source.username != null && source.username.equalsIgnoreCase(username)) {
+                return false;
+            }
+        }
+        Source source = new Source();
+        source.username = username;
+        source.label = label;
+        source.enabled = true;
+        sources.add(source);
+        return true;
     }
 
     public static synchronized void saveSources(ArrayList<Source> arrayList) {

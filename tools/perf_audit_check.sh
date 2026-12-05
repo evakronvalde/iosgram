@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # 33h3: сверка пунктов PERF-01..56 (АУДИТ_ПРОИЗВОДИТЕЛЬНОСТИ_31p) с ФАКТИЧЕСКИМ кодом клона — по конкретным следам реализации.
+P=${IOSGRAM_PROJECT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
 R=${REPO:-~/.cache/repos/android}; J=$R/TMessagesProj/src/main/java/org/telegram; cd $R
-APK=${APK:-$(ls -t ~/tg-ios2android/builds/*.apk | head -1)}
+APK=${APK:-$(ls -t "$P"/builds/*.apk 2>/dev/null | head -1 || true)}
 chk() { # id, описание, команда (true = есть)
   if eval "$3" >/dev/null 2>&1; then echo "✓ $1  $2"; else echo "✗ $1  $2"; fi; }
-chk PERF-01 "native Release -O2 (cmake в build_apk.sh)"           "grep -q 'CMAKE_BUILD_TYPE=Release' ~/tg-ios2android/tools/build_apk.sh"
+chk PERF-01 "native Release -O2 (cmake в build_apk.sh)"           "grep -q 'CMAKE_BUILD_TYPE=Release' \"$P/tools/build_apk.sh\""
 chk PERF-02a "R8 minifyEnabled (afat)"                            "grep -q 'minifyEnabled true' TMessagesProj_App/build.gradle"
 chk PERF-02b "BuildVars.DEBUG_VERSION=false в сборке"             "grep -Eq 'DEBUG_VERSION *= *false|DEBUG_VERSION *= *BuildConfig' $J/messenger/BuildVars.java"
 chk PERF-02c "нет 250-мс задержки updateInterfaces"               "! grep -nE 'postDelayed.*250|delay.*250' $J/messenger/NotificationCenter.java | grep -qi updateInterfaces"
@@ -33,7 +34,7 @@ chk PERF-23 "MusicLibrary Track DTO + LruCache"                   "grep -q 'clas
 chk PERF-24 "trimInactiveTabViewsOnMemoryPressure"                "grep -rq 'trimInactiveTabViewsOnMemoryPressure' $J/ui/"
 chk PERF-25 "chatMessageCellsCache + IdleHandler"                 "grep -q 'chatMessageCellsCache' $J/ui/ChatActivity.java && grep -q 'IdleHandler' $J/ui/ChatActivity.java"
 chk PERF-26 "PhotoViewer onPhotoClosed чистит буферы"             "grep -nE 'videoFrameBitmap *= *null|lastFrameBitmap' $J/ui/PhotoViewer.java | head -1 | grep -q ."
-chk PERF-28 "Go SetMemoryLimit (wsproxy)"                         "strings ~/.cache/prebuilt-native/arm64-v8a/libtgwsproxy.so | grep -q SetMemoryLimit"
+chk PERF-28 "Go SetMemoryLimit (wsproxy)"                         "strings ~/.cache/prebuilt-native/arm64-v8a/libtgwsproxy.so 2>/dev/null | grep -q SetMemoryLimit || grep -q 'SetMemoryLimit' \"$P/tools/build_wsproxy.sh\""
 chk PERF-29 "DialogStats SparseIntArray"                          "grep -q 'SparseIntArray' $J/ui/iosgram/IosgramDialogStats.java"
 chk PERF-30 "NotificationCenter слияние масок"                    "grep -q 'EMPTY_ARGS' $J/messenger/NotificationCenter.java && grep -q 'enqueueDelayedPostCoalesced' $J/messenger/NotificationCenter.java"
 chk PERF-32 "LocalPremium HARDWARE bitmaps"                       "grep -q 'Bitmap.Config.HARDWARE' $J/ui/iosgram/IosgramLocalPremium.java"
@@ -62,7 +63,9 @@ chk PERF-41 "IosSegmentedTitleView rawTextWidths"                 "grep -q 'rawT
 chk PERF-45 "MusicLibrary 15-мин кулдаун"                         "grep -q '900000' $J/ui/iosgram/IosgramMusicLibrary.java"
 chk PERF-49 "слияние updateInterfaces после getDifference"        "grep -q 'PERF-49' $J/messenger/MessagesController.java"
 chk PERF-54 "PackageInfoFlags.of (API 33+)"                       "grep -rq 'PackageInfoFlags.of' $J/ui/iosgram/"
-echo "--- APK: $APK"
-unzip -l "$APK" | grep -E "dexopt/baseline" | awk '{print "   " $1 " " $4}'
 echo "--- aliases: $(grep -c '<activity-alias' TMessagesProj/src/main/AndroidManifest.xml) (upstream $(git show HEAD:TMessagesProj/src/main/AndroidManifest.xml | grep -c '<activity-alias'))"
-unzip -l "$APK" | grep -E "lib/arm64-v8a/libtmessages" | awk '{print "   " $1 " " $4}'
+if [ -n "$APK" ] && [ -f "$APK" ]; then
+  echo "--- APK: $APK"
+  unzip -l "$APK" | grep -E "dexopt/baseline" | awk '{print "   " $1 " " $4}' || true
+  unzip -l "$APK" | grep -E "lib/arm64-v8a/libtmessages" | awk '{print "   " $1 " " $4}' || true
+fi

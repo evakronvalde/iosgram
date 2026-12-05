@@ -588,7 +588,8 @@ public final class IosgramProfileV2Views {
                     }
                 }
                 canvas.restore();
-                if (z) {
+                if (z && isAttachedToWindow() && getVisibility() == View.VISIBLE && getWindowVisibility() == View.VISIBLE
+                        && org.telegram.messenger.ApplicationLoader.isScreenOn && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
                     postInvalidateOnAnimation();
                 }
             }

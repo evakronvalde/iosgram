@@ -122,8 +122,8 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_ADD, R.drawable.ios_item_list_icons_add,
             t("Добавить бота или канал", "Add Music Bot or Channel")).accent());
         items.add(UItem.asShadow(t(
-            "Укажите @username музыкального бота-парсера (например, @vkmusic_bot, @ymusicbot) или канала с аудиозаписями.",
-            "Enter @username of a music parser bot (e.g. @vkmusic_bot, @ymusicbot) or a music channel.")));
+            "Укажите @username музыкального бота-парсера (например, @vkmusic_bot, @ymusicbot, @spotdlbot) или канала с аудиозаписями.",
+            "Enter @username of a music parser bot (e.g. @vkmusic_bot, @ymusicbot, @spotdlbot) or a music channel.")));
 
         final ArrayList<IosgramMusicBots.Source> sources = IosgramMusicBots.getSources();
         items.add(UItem.asHeader(t("Подключённые источники", "Connected Sources")));
@@ -134,12 +134,13 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         } else {
             for (int i = 0; i < sources.size(); i++) {
                 final IosgramMusicBots.Source s = sources.get(i);
-                items.add(icon(UItem.asCheck(ID_SOURCE_BASE + i, "@" + s.username), R.drawable.ios_item_list_icons_bot)
+                final String title = s.label != null && !s.label.isEmpty() ? s.label : "@" + s.username;
+                items.add(icon(UItem.asCheck(ID_SOURCE_BASE + i, title), R.drawable.ios_item_list_icons_bot)
                     .setChecked(s.enabled));
             }
             items.add(UItem.asShadow(t(
-                "Нажмите, чтобы включить или выключить источник. Удерживайте строку для удаления.",
-                "Tap to toggle a source on or off. Touch and hold a row to remove it.")));
+                "Нажмите, чтобы включить или выключить источник. Удерживайте строку для удаления. Поиск отправляет запрос включённым ботам.",
+                "Tap to toggle a source on or off. Touch and hold a row to remove it. Search text is sent to enabled bots.")));
         }
 
         items.add(UItem.asHeader(t("Каталог и обложки", "Catalog & Artwork")));

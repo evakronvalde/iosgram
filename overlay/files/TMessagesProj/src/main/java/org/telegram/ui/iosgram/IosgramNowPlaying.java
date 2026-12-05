@@ -635,6 +635,12 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
                 super.draw(canvas);
                 return;
             }
+            final boolean needTop = canScrollVertically(-1);
+            final boolean needBottom = canScrollVertically(1);
+            if (!needTop && !needBottom) {
+                super.draw(canvas);
+                return;
+            }
             if (gradH != h) {
                 gradH = h;
                 top = new android.graphics.LinearGradient(0, 0, 0, fade, 0xFF000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP);
@@ -642,12 +648,14 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
             final int sc = canvas.saveLayer(0, 0, w, h, null);
             super.draw(canvas);
-            if (canScrollVertically(-1)) {
+            if (needTop) {
                 fadePaint.setShader(top);
                 canvas.drawRect(0, 0, w, fade, fadePaint);
             }
-            fadePaint.setShader(bottom);
-            canvas.drawRect(0, h - fade * 1.6f, w, h, fadePaint);
+            if (needBottom) {
+                fadePaint.setShader(bottom);
+                canvas.drawRect(0, h - fade * 1.6f, w, h, fadePaint);
+            }
             canvas.restoreToCount(sc);
         }
     }
@@ -853,12 +861,76 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         }
     }
 
+    private long smoothAnchorMs;
+    private float smoothAnchorProgress = -1f;
+    private int smoothAnchorMsgId;
+    private int lastElapsedSec = Integer.MIN_VALUE;
+    private int lastRemainingSec = Integer.MIN_VALUE;
+    private boolean smoothTickPosted;
+
+    private final Runnable smoothProgressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            smoothTickPosted = false;
+            if (!isShowing() || root == null || !root.isAttachedToWindow()
+                    || root.getWindowVisibility() != View.VISIBLE
+                    || !org.telegram.messenger.ApplicationLoader.isScreenOn
+                    || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+                return;
+            }
+            final MediaController mc = MediaController.getInstance();
+            final MessageObject mo = mc.getPlayingMessageObject();
+            if (mo == null || mc.isMessagePaused()) {
+                return;
+            }
+            if (!timeline.isDragging()) {
+                final float p = computeSmoothProgress(mo);
+                timeline.setValue(p);
+                updateTimes(p);
+            }
+            scheduleSmoothProgress();
+        }
+    };
+
+    private float computeSmoothProgress(MessageObject mo) {
+        if (mo == null) return 0f;
+        final float raw = mo.audioProgress;
+        final int id = mo.getId();
+        final long now = android.os.SystemClock.elapsedRealtime();
+        if (id != smoothAnchorMsgId || smoothAnchorProgress < 0f || Math.abs(raw - smoothAnchorProgress) > 0.0001f) {
+            smoothAnchorMsgId = id;
+            smoothAnchorProgress = raw;
+            smoothAnchorMs = now;
+        }
+        if (MediaController.getInstance().isMessagePaused()) {
+            return raw;
+        }
+        final double durSec = mo.getDuration();
+        if (durSec <= 0.25) {
+            return raw;
+        }
+        final float speed = Math.max(0.25f, MediaController.getInstance().getPlaybackSpeed(true));
+        final float dtSec = Math.min(0.6f, Math.max(0f, (now - smoothAnchorMs) / 1000f));
+        final float interp = smoothAnchorProgress + (float) ((dtSec * speed) / durSec);
+        return Math.max(0f, Math.min(1f, interp));
+    }
+
+    private void scheduleSmoothProgress() {
+        if (smoothTickPosted || root == null) return;
+        if (!isShowing() || !root.isAttachedToWindow() || root.getWindowVisibility() != View.VISIBLE) return;
+        if (!org.telegram.messenger.ApplicationLoader.isScreenOn || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) return;
+        if (MediaController.getInstance().isMessagePaused()) return;
+        smoothTickPosted = true;
+        root.postOnAnimation(smoothProgressRunnable);
+    }
+
     private void updateProgress() {
         final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
         if (mo == null) return;
+        final float p = computeSmoothProgress(mo);
         if (!timeline.isDragging()) {
-            timeline.setValue(mo.audioProgress);
-            updateTimes(mo.audioProgress);
+            timeline.setValue(p);
+            updateTimes(p);
         }
         try {
             final float buffered = FileLoader.getInstance(account).getBufferedProgressFromPosition(mo.audioProgress, FileLoader.getAttachFileName(mo.getDocument()));
@@ -866,14 +938,22 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         } catch (Throwable ignore) {
         }
         if (mode == MODE_LYRICS) updateLyricsPosition(false);
+        scheduleSmoothProgress();
     }
 
     private void updateTimes(float progress) {
         final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
         final int duration = mo != null ? (int) Math.round(mo.getDuration()) : 0;
         final int pos = Math.round(duration * progress);
-        elapsedView.setText(AndroidUtilities.formatShortDuration(pos));
-        remainingView.setText("-" + AndroidUtilities.formatShortDuration(Math.max(0, duration - pos)));
+        final int rem = Math.max(0, duration - pos);
+        if (pos != lastElapsedSec) {
+            lastElapsedSec = pos;
+            elapsedView.setText(AndroidUtilities.formatShortDuration(pos));
+        }
+        if (rem != lastRemainingSec) {
+            lastRemainingSec = rem;
+            remainingView.setText("-" + AndroidUtilities.formatShortDuration(rem));
+        }
     }
 
     private void togglePlay() {

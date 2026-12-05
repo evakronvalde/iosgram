@@ -54,14 +54,14 @@ public final class IosgramPerfMonitor {
     private static final Runnable TICK = new Runnable() {
         @Override
         public void run() {
-            updateHud();
-            if (isEnabled() && hud != null) {
-                if (ApplicationLoader.mainInterfacePaused) {
-                    AndroidUtilities.runOnUIThread(this, 2500);
-                } else {
-                    AndroidUtilities.runOnUIThread(this, 1000);
-                }
+            if (!isEnabled() || hud == null) {
+                return;
             }
+            if (ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isScreenOn) {
+                return;
+            }
+            updateHud();
+            AndroidUtilities.runOnUIThread(this, 1000);
         }
     };
 
@@ -105,6 +105,8 @@ public final class IosgramPerfMonitor {
     public static void attach(Activity activity) {
         if (isEnabled() && activity != null) {
             attachNow(activity);
+            AndroidUtilities.cancelRunOnUIThread(TICK);
+            AndroidUtilities.runOnUIThread(TICK, 1000);
         }
     }
 

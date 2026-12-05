@@ -175,7 +175,7 @@ public final class IosgramMaterial {
         final int[] last = {Integer.MIN_VALUE, Integer.MIN_VALUE};
         final int[] tmp = new int[2];
         final android.view.ViewTreeObserver.OnPreDrawListener preDraw = () -> {
-            if (host.isAttachedToWindow()) {
+            if (host.isAttachedToWindow() && host.getVisibility() == View.VISIBLE && host.getWindowVisibility() == View.VISIBLE) {
                 host.getLocationOnScreen(tmp);
                 if (tmp[0] != last[0] || tmp[1] != last[1]) {
                     last[0] = tmp[0];

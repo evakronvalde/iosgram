@@ -50,7 +50,7 @@ public final class IosgramQuickLookContent {
     public static final int TYPE_UNKNOWN = 0, TYPE_MARKDOWN = 1, TYPE_TEXT = 2, TYPE_CODE = 3, TYPE_JSON = 4, TYPE_CSV = 5,
         TYPE_HTML = 6, TYPE_SVG = 7, TYPE_PDF = 8, TYPE_IMAGE = 9, TYPE_AUDIO = 10, TYPE_VIDEO = 11, TYPE_ZIP = 12, TYPE_APK = 13,
         TYPE_DOCX = 14, TYPE_XLSX = 15, TYPE_PPTX = 16, TYPE_ODF = 17, TYPE_EPUB = 18, TYPE_RTF = 19, TYPE_FONT = 20,
-        TYPE_NOTEBOOK = 21, TYPE_HEIC = 22, TYPE_TSV = 23, TYPE_XML = 24;
+        TYPE_NOTEBOOK = 21, TYPE_HEIC = 22, TYPE_TSV = 23, TYPE_XML = 24, TYPE_BINARY = 25;
 
     // 32d C7-05: 5 MB text/code/log limit with 200-line CSS content-visibility virtualization
     private static final long TEXT_LIMIT = 5L * 1024 * 1024;
@@ -100,6 +100,7 @@ public final class IosgramQuickLookContent {
             case "epub": return TYPE_EPUB;
             case "rtf": return TYPE_RTF;
             case "ttf": case "otf": case "woff": case "woff2": return TYPE_FONT;
+            case "prof": case "profm": return TYPE_BINARY;
         }
         if (in(CODE_EXT, e)) return TYPE_CODE;
         if (in(TEXT_EXT, e)) return TYPE_TEXT;
@@ -139,7 +140,7 @@ public final class IosgramQuickLookContent {
             }
         } catch (Throwable ignore) {
         }
-        return TYPE_UNKNOWN;
+        return TYPE_BINARY;
     }
 
     public static String typeName(int type, String name) {
@@ -156,9 +157,14 @@ public final class IosgramQuickLookContent {
             case TYPE_ODF: return "OpenDocument";
             case TYPE_EPUB: return t("Книга EPUB", "EPUB book");
             case TYPE_APK: return t("Приложение Android", "Android app");
-            case TYPE_ZIP: return t("Архив ", "Archive ") + e;
+            case TYPE_ZIP: return "pack".equals(e) ? t("Пакет эмодзи", "Emoji pack") : t("Архив ", "Archive ") + e;
             case TYPE_FONT: return t("Шрифт ", "Font ") + e;
             case TYPE_NOTEBOOK: return "Jupyter Notebook";
+            case TYPE_BINARY:
+                if ("prof".equals(e)) return "Android ART baseline profile";
+                if ("profm".equals(e)) return "Android ART profile metadata";
+                if ("pack".equals(e)) return t("Пакет данных", "Packed data");
+                return t("Бинарный файл", "Binary file") + (e.isEmpty() ? "" : " · " + e.toUpperCase(Locale.ROOT));
             default: return e.isEmpty() ? t("Файл", "File") : e;
         }
     }
@@ -229,6 +235,37 @@ public final class IosgramQuickLookContent {
         final byte[] b = readBytes(f, TEXT_LIMIT);
         page.truncated = f.length() > TEXT_LIMIT;
         return decode(b);
+    }
+
+    /** A bounded hex/ASCII preview for binary formats without a native renderer (e.g. ART profiles). */
+    private static Page binaryPreview(File file, String name, Page page, String css) throws Exception {
+        final int limit = 2048;
+        final byte[] data = readBytes(file, limit);
+        page.truncated = file.length() > data.length;
+        final StringBuilder dump = new StringBuilder(data.length * 4);
+        for (int offset = 0; offset < data.length; offset += 16) {
+            dump.append(String.format(Locale.ROOT, "%08X  ", offset));
+            final StringBuilder ascii = new StringBuilder(16);
+            for (int col = 0; col < 16; col++) {
+                final int index = offset + col;
+                if (index < data.length) {
+                    final int value = data[index] & 0xFF;
+                    dump.append(String.format(Locale.ROOT, "%02X ", value));
+                    ascii.append(value >= 32 && value < 127 ? (char) value : '.');
+                } else {
+                    dump.append("   ");
+                }
+            }
+            dump.append(" |").append(ascii).append("|\n");
+        }
+        page.plainText = dump.toString();
+        final String info = typeName(TYPE_BINARY, name) + " · " + AndroidUtilities.formatFileSize(file.length());
+        final String note = page.truncated
+            ? t("Показаны первые 2 КБ бинарных данных.", "Showing the first 2 KB of binary data.")
+            : t("Бинарное содержимое файла.", "Binary file contents.");
+        page.html = frame(css, "<article class=\"doc\"><h1>" + esc(name) + "</h1><p>" + esc(info) + "</p><p class=\"note\">"
+            + esc(note) + "</p><pre class=\"src\">" + lines(esc(page.plainText)) + "</pre></article>", null);
+        return page;
     }
 
     static String esc(String s) {
@@ -413,6 +450,8 @@ public final class IosgramQuickLookContent {
             }
             case TYPE_FONT:
                 return font(f, name, p, css);
+            case TYPE_BINARY:
+                return binaryPreview(f, name, p, css);
         }
         return null;
     }

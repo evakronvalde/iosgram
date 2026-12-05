@@ -144,7 +144,7 @@ public final class IosgramAppIcon {
                     }
                 }
                 disableOtherAliases(context, packageManager, componentNameComponent);
-                SharedPreferences.Editor editorPutString = prefs().edit().putString(KEY_BG, str).putString(KEY_GLYPH, str2).putString(KEY_ALIAS, componentNameComponent.getClassName());
+                SharedPreferences.Editor editorPutString = prefs().edit().putString(KEY_BG, str).putString(KEY_GLYPH, str2).putString(KEY_ALIAS, componentNameComponent.getClassName()).putBoolean("app_icon_verified_once", true);
                 if (!isDefault(str, str2) && (!"white".equals(str) || !"black".equals(str2))) {
                     editorPutString.putString(KEY_CUSTOM_BG, str).putString(KEY_CUSTOM_GLYPH, str2);
                 }
@@ -195,7 +195,18 @@ public final class IosgramAppIcon {
         Utilities.globalQueue.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramAppIcon$$ExternalSyntheticLambda0
             @Override // java.lang.Runnable
             public final void run() {
-                IosgramAppIcon.healAliasesSync();
+                try {
+                    Context context = ApplicationLoader.applicationContext;
+                    if (context == null) return;
+                    String wanted = component(context, currentBg(), currentGlyph()).getClassName();
+                    if (wanted.equals(prefs().getString(KEY_ALIAS, null)) && prefs().getBoolean("app_icon_verified_once", false)) {
+                        return;
+                    }
+                    IosgramAppIcon.healAliasesSync();
+                    prefs().edit().putBoolean("app_icon_verified_once", true).apply();
+                } catch (Throwable th) {
+                    FileLog.e(th);
+                }
             }
         });
     }

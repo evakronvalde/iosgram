@@ -86,17 +86,17 @@ public final class IosgramCatalogUi {
             view.clearImage();
             return;
         }
-        final String filter = sizeDp + "_" + sizeDp + (firstFrame ? "_firstframe" : "");
-        final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 90);
+        final String filter = sizeDp + "_" + sizeDp + (firstFrame ? "_firstframe" : (sizeDp >= 48 ? "_nolimit_pcache" : ""));
+        if (!firstFrame && sizeDp >= 48) {
+            // Gift tiles and detail headers must beat speculative low-priority preloads to the full animated sticker.
+            view.getImageReceiver().setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
+        }
+        final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, Math.max(90, dp(sizeDp)));
         if (MessageObject.isAnimatedStickerDocument(doc, true) || MessageObject.isVideoSticker(doc)) {
-            final SvgHelper.SvgDrawable svg = DocumentObject.getSvgThumb(doc, Theme.key_windowBackgroundGray, 1.0f);
-            if (svg != null) {
-                view.setImage(ImageLocation.getForDocument(doc), filter, svg, 0, parent);
-            } else {
-                view.setImage(ImageLocation.getForDocument(doc), filter, ImageLocation.getForDocument(thumb, doc), null, 0, parent);
-            }
+            final SvgHelper.SvgDrawable svg = DocumentObject.getSvgThumb(doc, Theme.key_windowBackgroundGray, 0.35f);
+            view.setImage(ImageLocation.getForDocument(doc), filter, ImageLocation.getForDocument(thumb, doc), sizeDp + "_" + sizeDp, svg, parent);
         } else {
-            view.setImage(ImageLocation.getForDocument(doc), filter, ImageLocation.getForDocument(thumb, doc), null, 0, parent);
+            view.setImage(ImageLocation.getForDocument(doc), filter, ImageLocation.getForDocument(thumb, doc), sizeDp + "_" + sizeDp, null, parent);
         }
         if (MessageObject.isTextColorEmoji(doc)) {
             view.setColorFilter(new PorterDuffColorFilter(text(), PorterDuff.Mode.SRC_IN));

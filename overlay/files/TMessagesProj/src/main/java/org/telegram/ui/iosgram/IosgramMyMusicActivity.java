@@ -280,6 +280,11 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.fileLoaded) {
+            final String loadedName = args.length > 0 && args[0] instanceof String ? (String) args[0] : "";
+            if (loadedName.startsWith("http") || loadedName.startsWith("athumb") || loadedName.endsWith(".jpg")
+                    || loadedName.endsWith(".png") || loadedName.endsWith(".webp") || loadedName.endsWith(".tgs")) {
+                return;
+            }
             AndroidUtilities.cancelRunOnUIThread(rescanRunnable);
             AndroidUtilities.runOnUIThread(rescanRunnable, 1500);
             return;
@@ -831,7 +836,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     if (mx.tracks.isEmpty()) continue;
                     mixLists.put(mx.key, mx.tracks);
                     final Item it = new Item(T_TILE);
-                    it.track = mx.tracks.get(0);
+                    it.track = coverTrack(mx.tracks);
                     it.key = mx.key;
                     it.text = mx.title;
                     it.sub = mx.subtitle + " · " + mx.tracks.size();
@@ -840,6 +845,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 if (!mixTiles.isEmpty()) {
                     addHeader(t("Плейлисты по вкусам", "Made for You"));
                     addTiles(mixTiles);
+                }
+                final ArrayList<IosgramMusicLibrary.Playlist> userPlaylists = lib.playlists();
+                if (!userPlaylists.isEmpty()) {
+                    addHeader(t("Ваши плейлисты", "Your Playlists"));
+                    for (IosgramMusicLibrary.Playlist playlist : userPlaylists) {
+                        final Item it = new Item(T_PLAYLIST);
+                        it.playlist = playlist;
+                        it.text = playlist.name;
+                        it.sub = songsCount(lib.tracksOf(playlist).size());
+                        items.add(it);
+                    }
                 }
                 if (!added.isEmpty() || !played.isEmpty()) {
                     // #73 N14: «Недавно добавленные», then «Недавно прослушанные» under it (side by side the titles were cut)
@@ -1039,7 +1055,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 else if (playlistId == -4) tracks.addAll(lib.smartRarelyPlayed(40));
                 else tracks.addAll(smartOrFav ? lib.liked() : lib.tracksOf(p));
                 final Item hero = new Item(T_HERO);
-                hero.track = (playlistId == -1 || tracks.isEmpty()) ? null : tracks.get(0);
+                hero.track = (playlistId == -1 || tracks.isEmpty()) ? null : coverTrack(tracks);
                 hero.glyph = playlistId == -1 ? IosgramMusicGlyph.HEART_FILL : IosgramMusicGlyph.PLAYLISTS;
                 hero.text = playlistId == -1 ? t("Любимые песни", "Favourite Songs")
                     : playlistId == -2 ? t("Топ-25 хитов", "Top 25 Most Played")
@@ -1302,15 +1318,25 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         o.setGravity(Gravity.RIGHT).show();
     }
 
-    private static IosgramMusicLibrary.Track coverTrack(IosgramMusicLibrary.Album al) {
-        for (IosgramMusicLibrary.Track t : al.tracks) {
-            final TLRPC.Document doc = t.messageOwner != null ? MessageObject.getDocument(t.messageOwner) : null;
-            if (doc == null) continue;
-            if (IosgramMusicEdits.cover(doc.id) != null) return t;
-            final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 360);
-            if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) return t;
+    private static IosgramMusicLibrary.Track coverTrack(IosgramMusicLibrary.Album album) {
+        return album == null ? null : coverTrack(album.tracks);
+    }
+
+    private static IosgramMusicLibrary.Track coverTrack(ArrayList<IosgramMusicLibrary.Track> tracks) {
+        IosgramMusicLibrary.Track fallback = null;
+        IosgramMusicLibrary.Track remoteCover = null;
+        for (IosgramMusicLibrary.Track track : tracks) {
+            if (track == null) continue;
+            if (fallback == null) fallback = track;
+            final MessageObject message = track.mo();
+            final TLRPC.Document document = message != null ? message.getDocument() : null;
+            if (document == null) continue;
+            if (IosgramMusicEdits.cover(document.id) != null) return track;
+            final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 360);
+            if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) return track;
+            if (remoteCover == null && !TextUtils.isEmpty(message.getArtworkUrl(false))) remoteCover = track;
         }
-        return al.tracks.isEmpty() ? null : al.tracks.get(0);
+        return remoteCover != null ? remoteCover : fallback;
     }
 
     /** #72 M3: after an edit in {@link IosgramMusicEditSheet}; the album key may change (new name / artist). */
@@ -2092,11 +2118,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             sub.setText(it.sub);
             if (it.playlist == null) {
                 cover.setPlaceholder(it.number < -1 ? IosgramMusicGlyph.SONGS : IosgramMusicGlyph.HEART_FILL, it.number == -1 || it.number == 0);
-                cover.bind(null, 60);
+                final ArrayList<IosgramMusicLibrary.Track> smartTracks = it.number == -1 ? lib().liked()
+                    : it.number == -2 ? lib().smartTop25()
+                    : it.number == -3 ? lib().recentlyAdded(50)
+                    : it.number == -4 ? lib().smartRarelyPlayed(40) : new ArrayList<>();
+                final IosgramMusicLibrary.Track artworkTrack = coverTrack(smartTracks);
+                cover.bind(artworkTrack != null ? artworkTrack.mo() : null, 60);
             } else {
                 cover.setPlaceholder(IosgramMusicGlyph.PLAYLISTS, false);
                 final ArrayList<IosgramMusicLibrary.Track> tr = lib().tracksOf(it.playlist);
-                cover.bind(tr.isEmpty() ? null : tr.get(0).mo(), 60);
+                final IosgramMusicLibrary.Track artworkTrack = coverTrack(tr);
+                cover.bind(artworkTrack != null ? artworkTrack.mo() : null, 60);
             }
         }
 
@@ -2529,12 +2561,57 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             canvas.drawRoundRect(left, y - h, left + (right - left) * progress, y, h / 2, h / 2, progressPaint);
         }
 
+        private long smoothAnchorMs;
+        private float smoothAnchorProgress = -1f;
+        private int smoothAnchorMsgId;
+        private boolean smoothPosted;
+        private final Runnable smoothRunnable = new Runnable() {
+            @Override
+            public void run() {
+                smoothPosted = false;
+                if (!isAttachedToWindow() || getVisibility() != VISIBLE || getWindowVisibility() != VISIBLE
+                        || !org.telegram.messenger.ApplicationLoader.isScreenOn
+                        || org.telegram.messenger.ApplicationLoader.mainInterfacePaused
+                        || MediaController.getInstance().isMessagePaused()) {
+                    return;
+                }
+                updateProgress();
+            }
+        };
+
+        private float computeSmooth(MessageObject mo) {
+            if (mo == null) return 0f;
+            final float raw = Math.max(0f, Math.min(1f, mo.audioProgress));
+            final int id = mo.getId();
+            final long now = android.os.SystemClock.elapsedRealtime();
+            if (id != smoothAnchorMsgId || smoothAnchorProgress < 0f || Math.abs(raw - smoothAnchorProgress) > 0.0001f) {
+                smoothAnchorMsgId = id;
+                smoothAnchorProgress = raw;
+                smoothAnchorMs = now;
+            }
+            if (MediaController.getInstance().isMessagePaused()) {
+                return raw;
+            }
+            final double durSec = mo.getDuration();
+            if (durSec <= 0.25) return raw;
+            final float speed = Math.max(0.25f, MediaController.getInstance().getPlaybackSpeed(true));
+            final float dtSec = Math.min(0.6f, Math.max(0f, (now - smoothAnchorMs) / 1000f));
+            return Math.max(0f, Math.min(1f, smoothAnchorProgress + (float) ((dtSec * speed) / durSec)));
+        }
+
         void updateProgress() {
             final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
-            final float p = mo != null ? Math.max(0f, Math.min(1f, mo.audioProgress)) : 0f;
-            if (Math.abs(p - progress) > 0.0005f) {
+            final float p = computeSmooth(mo);
+            if (Math.abs(p - progress) > 0.0002f) {
                 progress = p;
                 invalidate();
+            }
+            if (!smoothPosted && mo != null && !MediaController.getInstance().isMessagePaused()
+                    && isAttachedToWindow() && getVisibility() == VISIBLE && getWindowVisibility() == VISIBLE
+                    && org.telegram.messenger.ApplicationLoader.isScreenOn
+                    && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+                smoothPosted = true;
+                postOnAnimation(smoothRunnable);
             }
         }
 
