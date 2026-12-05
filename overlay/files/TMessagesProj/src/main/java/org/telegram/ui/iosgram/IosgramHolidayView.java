@@ -162,7 +162,9 @@ public class IosgramHolidayView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         final int effect = resolveActiveEffect();
-        if (effect == EFFECT_NONE) {
+        if (effect == EFFECT_NONE || !isAttachedToWindow() || !isShown()
+                || getWindowVisibility() != View.VISIBLE || !ApplicationLoader.isScreenOn
+                || ApplicationLoader.mainInterfacePaused) {
             return;
         }
         final int w = getWidth();
@@ -182,7 +184,7 @@ public class IosgramHolidayView extends View {
         if (effect == EFFECT_HALLOWEEN_SPIDER) {
             if (headerOnly) {
                 drawHangingSpider(canvas, w, h, now, dt, dark);
-                postInvalidateDelayed(32);
+                postInvalidateDelayed(100);
             }
             return;
         }
@@ -217,8 +219,8 @@ public class IosgramHolidayView extends View {
                 canvas.restore();
             }
         }
-        // ~33 fps gentle seasonal cadence -> ultra-low GPU/battery overhead
-        postInvalidateDelayed(30);
+        // 10 fps is enough for subtle seasonal motion; pause when hidden or the app is backgrounded.
+        postInvalidateDelayed(100);
     }
 
     private void drawMiniHeart(Canvas canvas, float cx, float cy, float r) {

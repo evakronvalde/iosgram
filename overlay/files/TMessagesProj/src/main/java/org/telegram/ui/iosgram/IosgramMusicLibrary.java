@@ -2164,7 +2164,7 @@ public final class IosgramMusicLibrary {
             Track track = (Track) it.next();
             if (fileExists(track)) {
                 downloaded.add(Long.valueOf(track.docId));
-                if (!scanned.contains(Long.valueOf(track.docId)) && scannedCount < 80) { // Bounded batches keep metadata scans from causing a background battery spike.
+                if (!scanned.contains(Long.valueOf(track.docId)) && scannedCount < 20) { // Small batches keep metadata scans from spiking CPU or battery.
                     if (track.safLocal || track.messageOwner == null) {
                         continue;
                     }

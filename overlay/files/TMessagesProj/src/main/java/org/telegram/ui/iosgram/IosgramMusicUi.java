@@ -21,6 +21,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -422,7 +423,7 @@ public final class IosgramMusicUi {
         private final Paint solid = new Paint();
         private final Matrix matrix = new Matrix();
         private final long start = SystemClock.elapsedRealtime();
-        private boolean animating = true;
+        private boolean animating;
 
         public LiveBackground(Context context) {
             super(context);
@@ -518,8 +519,9 @@ public final class IosgramMusicUi {
             }
             drawLayer(canvas, current, currentAvg, t, (int) (255 * fade));
             canvas.drawColor(0x1F000000);
-            if (animating) {
-                postInvalidateDelayed(33);
+            if (animating && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                    && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused) {
+                postInvalidateDelayed(100L);
             }
         }
 
