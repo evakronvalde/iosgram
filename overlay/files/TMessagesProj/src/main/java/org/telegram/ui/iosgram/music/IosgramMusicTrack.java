@@ -36,6 +36,9 @@ public final class IosgramMusicTrack {
     public String mimeType;
     public boolean isHls;
     public boolean isPreview;
+    public int previewDurationSec;
+    public String qualityLabel;
+    public String resolvedFromProviderId;
     public int addedDateSec;
     public long docId;
 
@@ -186,6 +189,8 @@ public final class IosgramMusicTrack {
         if (!TextUtils.isEmpty(mimeType)) o.put("m", mimeType);
         if (isHls) o.put("hls", true);
         if (isPreview) o.put("pv", true);
+        if (previewDurationSec > 0) o.put("pvd", previewDurationSec);
+        if (!TextUtils.isEmpty(qualityLabel)) o.put("ql", qualityLabel);
         o.put("dt", addedDateSec > 0 ? addedDateSec : (int) (System.currentTimeMillis() / 1000L));
         o.put("doc", ensureDocId());
         return o;
@@ -215,6 +220,9 @@ public final class IosgramMusicTrack {
         t.mimeType = m.isEmpty() ? null : m;
         t.isHls = o.optBoolean("hls", false);
         t.isPreview = o.optBoolean("pv", false);
+        t.previewDurationSec = Math.max(0, o.optInt("pvd", 0));
+        final String ql = o.optString("ql", "");
+        t.qualityLabel = ql.isEmpty() ? null : ql;
         t.addedDateSec = o.optInt("dt", (int) (System.currentTimeMillis() / 1000L));
         t.docId = o.optLong("doc", computeDocId(t.providerId, t.trackId));
         return t;

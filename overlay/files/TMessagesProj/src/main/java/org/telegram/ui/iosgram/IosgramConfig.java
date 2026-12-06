@@ -577,10 +577,27 @@ public final class IosgramConfig {
 
     public static boolean isRussian() {
         try {
-            return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+            final org.telegram.messenger.LocaleController lc = org.telegram.messenger.LocaleController.getInstance();
+            final org.telegram.messenger.LocaleController.LocaleInfo info = lc.getCurrentLocaleInfo();
+            if (info != null) {
+                if (isRussianLangCode(info.baseLangCode) || isRussianLangCode(info.pluralLangCode) || isRussianLangCode(info.shortName)) {
+                    return true;
+                }
+                if (info.baseLangCode != null && !info.baseLangCode.isEmpty()) {
+                    return false;
+                }
+            }
+            final java.util.Locale loc = lc.getCurrentLocale();
+            return loc != null && "ru".equalsIgnoreCase(loc.getLanguage());
         } catch (Throwable e) {
             return true;
         }
+    }
+
+    private static boolean isRussianLangCode(String code) {
+        if (code == null || code.isEmpty()) return false;
+        final String lower = code.toLowerCase(java.util.Locale.ROOT);
+        return "ru".equals(lower) || lower.startsWith("ru-") || lower.startsWith("ru_");
     }
 
     /** Russian / English text of the IOSgram screens (the language packs know nothing of them). */

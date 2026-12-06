@@ -9,26 +9,25 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
-import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.EditTextCell;
 import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
-import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.ItemOptions;
-import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.iosgram.music.IosgramMusicAlbum;
+import org.telegram.ui.iosgram.music.IosgramMusicCatalogSheets;
 import org.telegram.ui.iosgram.music.IosgramMusicProvider;
 import org.telegram.ui.iosgram.music.IosgramMusicProviders;
 import org.telegram.ui.iosgram.music.IosgramMusicTrack;
@@ -52,6 +51,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     private static final int ID_STRICT_PROXY_HTTP = 4;
     private static final int ID_TG_CHANNELS = 5;
     private static final int ID_CLEAR_CACHE = 6;
+    private static final int ID_CROSS_FALLBACK = 7;
     private static final int ID_PROVIDER_TOGGLE_BASE = 100;
     private static final int ID_PROVIDER_TOKEN_BASE = 200;
     private static final int ID_PROVIDER_LIBRARY_BASE = 300;
@@ -61,6 +61,30 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     private boolean importingLink;
     private boolean importingLibrary;
     private long cachedAudioBytes = -1L;
+    private int bottomInsetPx;
+
+    @Override
+    public boolean onFragmentCreate() {
+        Bulletin.addDelegate(this, new Bulletin.Delegate() {
+            @Override
+            public int getBottomOffset(int tag) {
+                return bottomInsetPx + dp(8);
+            }
+        });
+        return super.onFragmentCreate();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        Bulletin.removeDelegate(this);
+        super.onFragmentDestroy();
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        bottomInsetPx = bottom;
+        super.onInsets(left, top, right, bottom);
+    }
 
     public IosgramMusicSourcesActivity() {
         this(null);
@@ -160,7 +184,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             t("Загружаем треки по ссылке…", "Importing tracks from link…")).show();
         IosgramMusicProviders.resolveUrlAsync(raw, res -> {
             importingLink = false;
-            if (res == null || (res.tracks.isEmpty() && res.albums.isEmpty())) {
+            if (res == null || (res.tracks.isEmpty() && res.albums.isEmpty() && res.playlists.isEmpty())) {
                 final String err = res != null && !TextUtils.isEmpty(res.errorSummary) ? (": " + res.errorSummary) : "";
                 BulletinFactory.of(this).createErrorBulletin(
                     t("Не удалось импортировать ссылку", "Unable to import link") + err).show();
@@ -168,10 +192,11 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             }
             linkInputCell.editText.setText("");
             IosgramMusicProviders.saveTracksToLibrary(res.tracks);
-            if (!res.albums.isEmpty() && res.albums.get(0) != null && res.tracks.size() > 1) {
-                final IosgramMusicAlbum al = res.albums.get(0);
+            final IosgramMusicAlbum importedCol = !res.albums.isEmpty() ? res.albums.get(0)
+                : (!res.playlists.isEmpty() ? res.playlists.get(0) : null);
+            if (importedCol != null && res.tracks.size() > 1) {
                 final IosgramMusicLibrary lib = IosgramMusicLibrary.get(currentAccount);
-                final IosgramMusicLibrary.Playlist pl = lib.createPlaylist(!TextUtils.isEmpty(al.title) ? al.title : "Imported");
+                final IosgramMusicLibrary.Playlist pl = lib.createPlaylist(!TextUtils.isEmpty(importedCol.title) ? importedCol.title : "Imported");
                 final long uid = UserConfig.getInstance(currentAccount).getClientUserId();
                 for (IosgramMusicTrack tr : res.tracks) {
                     lib.addToPlaylist(pl, new MessageObject(currentAccount, tr.buildSyntheticMessage(uid), false, false));
@@ -288,9 +313,13 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             R.drawable.ios_item_list_icons_folder)
             .setChecked(IosgramMusicBots.catalogAlbumSearchEnabled()));
         items.add(icon(UItem.asCheck(ID_TG_CHANNELS,
-            t("Искать также в чатах и каналах Telegram", "Also Search Telegram Chats & Channels")),
+            t("Вкладка поиска по чатам Telegram", "Show Telegram Chats Search Tab")),
             R.drawable.ios_item_list_icons_messages)
             .setChecked(IosgramMusicProviders.telegramChannelSearchEnabled()));
+        items.add(icon(UItem.asCheck(ID_CROSS_FALLBACK,
+            LocaleController.getString(R.string.IosMusicCrossFallbackToggle)),
+            R.drawable.ios_item_list_icons_data)
+            .setChecked(IosgramMusicProviders.allowCrossProviderFallback()));
         items.add(icon(UItem.asCheck(ID_STRICT_PROXY_HTTP,
             t("Разрешить прямые запросы при MTProto-прокси", "Allow direct lookups with an MTProto proxy")),
             R.drawable.ios_item_list_icons_photo)
@@ -301,62 +330,19 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             : String.format(Locale.US, "%.1f MB / 512 MB", cachedAudioBytes / (1024.0 * 1024.0));
         items.add(UItem.asButton(ID_CLEAR_CACHE, R.drawable.ios_item_list_icons_delete,
             t("Очистить аудиокэш потоков", "Clear Stream Audio Cache"), cacheLabel));
-        items.add(UItem.asShadow(t(
-            "Прослушанные треки кэшируются локально (до 512 МБ LRU, после 4 сек. воспроизведения) для мгновенного офлайн-повтора. При активном SOCKS5 / WS-SOCKS5 прокси весь трафик, включая HLS-сегменты, идёт через него.",
-            "Played tracks are cached locally (up to 512 MB LRU, after 4 s of playback) for instant offline replay. Under SOCKS5 / WS-SOCKS5, all provider traffic including HLS segments routes through it.")));
+        items.add(UItem.asShadow(
+            LocaleController.getString(R.string.IosMusicCrossFallbackNote) + "\n\n"
+            + LocaleController.getString(R.string.IosMusicWsProxyNote) + "\n\n"
+            + t(
+                "Полные треки кэшируются локально (до 512 МБ LRU, после 4 сек. воспроизведения; 30-с превью не кэшируются).",
+                "Full tracks are cached locally (up to 512 MB LRU, after 4 s of playback; 30 s previews are never cached).")));
     }
 
     private void showTokenDialog(IosgramMusicProvider provider) {
-        if (getParentActivity() == null || provider == null || !provider.supportsAuth()) return;
-        final Context ctx = getParentActivity();
-        final boolean alreadySet = IosgramMusicProviders.hasToken(provider.id());
-        final EditTextBoldCursor edit = new EditTextBoldCursor(ctx);
-        // Never reveal stored secret back into plaintext input box
-        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        edit.setHint(alreadySet
-            ? t("Сохранён в Keystore — введите новый для замены", "Saved in Keystore — enter new to replace")
-            : (provider.requiresToken() ? "access_token / OAuth…" : t("Необязательно", "Optional")));
-        edit.setSingleLine(true);
-        edit.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
-        edit.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint, getResourceProvider()));
-
-        final FrameLayout wrap = new FrameLayout(ctx);
-        wrap.setPadding(dp(20), dp(12), dp(20), dp(4));
-        wrap.addView(edit, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        final String authErr = IosgramMusicProviders.getLastAuthError(provider.id());
-        String msg = provider.tokenHint(IosgramConfig.isRussian());
-        if (!TextUtils.isEmpty(authErr)) {
-            msg = msg + "\n\n" + t("Последняя ошибка: ", "Last error: ") + authErr;
-        }
-
-        final AlertDialog.Builder b = new AlertDialog.Builder(ctx, getResourceProvider());
-        b.setTitle(provider.displayName());
-        b.setMessage(msg);
-        b.setView(wrap);
-        b.setPositiveButton(t("Сохранить", "Save"), (d, w) -> {
-            final String entered = edit.getText() != null ? edit.getText().toString().trim() : "";
-            if (entered.isEmpty() && alreadySet) {
-                return; // preserve existing encrypted token unless user explicitly tapped Clear
-            }
-            final boolean ok = IosgramMusicProviders.setToken(provider.id(), entered);
-            if (!ok && !entered.isEmpty()) {
-                BulletinFactory.of(this).createErrorBulletin(
-                    t("Ошибка шифрования в Android Keystore", "Android Keystore encryption error")).show();
-                return;
-            }
+        IosgramMusicCatalogSheets.showTokenDialog(this, provider, () -> {
             if (onChanged != null) onChanged.run();
             if (listView != null && listView.adapter != null) listView.adapter.update(true);
         });
-        if (alreadySet) {
-            b.setNeutralButton(t("Очистить", "Clear"), (d, w) -> {
-                IosgramMusicProviders.setToken(provider.id(), "");
-                if (onChanged != null) onChanged.run();
-                if (listView != null && listView.adapter != null) listView.adapter.update(true);
-            });
-        }
-        b.setNegativeButton(t("Отмена", "Cancel"), null);
-        showDialog(b.create());
     }
 
     @Override
@@ -377,6 +363,14 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         if (item.id == ID_TG_CHANNELS) {
             final boolean next = !IosgramMusicProviders.telegramChannelSearchEnabled();
             IosgramMusicProviders.setTelegramChannelSearchEnabled(next);
+            if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(next);
+            if (onChanged != null) onChanged.run();
+            if (listView != null && listView.adapter != null) listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_CROSS_FALLBACK) {
+            final boolean next = !IosgramMusicProviders.allowCrossProviderFallback();
+            IosgramMusicProviders.setAllowCrossProviderFallback(next);
             if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(next);
             if (onChanged != null) onChanged.run();
             if (listView != null && listView.adapter != null) listView.adapter.update(true);

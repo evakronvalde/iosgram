@@ -1091,6 +1091,9 @@ public final class IosgramMusicBots {
     }
 
     private static void buildTelegramAlbumHits(String str, ArrayList<IosgramMusicLibrary.Track> arrayList, ArrayList<IosgramMusicLibrary.Track> arrayList2, ArrayList<AlbumHit> arrayList3) {
+        if (!org.telegram.ui.iosgram.music.IosgramMusicProviders.telegramChannelSearchEnabled()) {
+            return;
+        }
         LinkedHashMap linkedHashMap = new LinkedHashMap();
         ArrayList<IosgramMusicLibrary.Track> arrayList4 = new ArrayList();
         if (arrayList2 != null) {

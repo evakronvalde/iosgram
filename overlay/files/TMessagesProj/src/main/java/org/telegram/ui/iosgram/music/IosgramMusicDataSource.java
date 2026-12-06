@@ -140,11 +140,19 @@ public final class IosgramMusicDataSource extends BaseDataSource {
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("GET");
             conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+            if (!trackRedirectHost) {
+                conn.setRequestProperty("Accept-Encoding", "identity");
+            }
+            final String origHost = Uri.parse(url).getHost();
+            final String curHost = Uri.parse(current).getHost();
+            final boolean sameHost = origHost != null && origHost.equalsIgnoreCase(curHost);
             if (headers != null) {
                 for (Map.Entry<String, String> e : headers.entrySet()) {
-                    if (!TextUtils.isEmpty(e.getKey()) && e.getValue() != null) {
-                        conn.setRequestProperty(e.getKey(), e.getValue());
+                    if (TextUtils.isEmpty(e.getKey()) || e.getValue() == null) continue;
+                    if (!sameHost && ("Authorization".equalsIgnoreCase(e.getKey()) || "Cookie".equalsIgnoreCase(e.getKey()))) {
+                        continue;
                     }
+                    conn.setRequestProperty(e.getKey(), e.getValue());
                 }
             }
             if (position > 0 || length != C.LENGTH_UNSET) {
@@ -196,7 +204,13 @@ public final class IosgramMusicDataSource extends BaseDataSource {
             bytesRemaining = length;
         } else {
             final long contentLength = getContentLength(connection, responseCode);
-            bytesRemaining = contentLength != C.LENGTH_UNSET ? contentLength : C.LENGTH_UNSET;
+            if (contentLength == C.LENGTH_UNSET) {
+                bytesRemaining = C.LENGTH_UNSET;
+            } else if (responseCode == 200 && position > 0) {
+                bytesRemaining = Math.max(0L, contentLength - position);
+            } else {
+                bytesRemaining = contentLength;
+            }
         }
     }
 
@@ -242,6 +256,10 @@ public final class IosgramMusicDataSource extends BaseDataSource {
             bytesTransferred(read);
             return read;
         } catch (IOException ioe) {
+            // Do not attempt Range resume if the playback thread was cancelled/interrupted during skip or stop
+            if (Thread.currentThread().isInterrupted()) {
+                throw ioe;
+            }
             // Transparent 1-shot Range resume on transient Wi-Fi/5G drop for progressive streams
             if (!retriedMidStream && !isHlsRequest && activeTrack != null && currentPosition > 0 && !TextUtils.isEmpty(activeStreamUrl)) {
                 retriedMidStream = true;

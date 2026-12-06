@@ -225,6 +225,8 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWsProxyWatchdog.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/AudiusProvider.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/BandcampProvider.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/IosgramMusicAlbum.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/IosgramMusicArtist.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/IosgramMusicCatalogSheets.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/IosgramMusicDataSource.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/IosgramMusicNet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/IosgramMusicProvider.java
@@ -2020,9 +2022,11 @@ TMessagesProj/src/main/res/raw/ios_tab_news.json
 TMessagesProj/src/main/res/raw/ios_tab_saved.json
 TMessagesProj/src/main/res/raw/ios_tab_settings.json
 TMessagesProj/src/main/res/raw/iosgram_keep.xml
+TMessagesProj/src/main/res/values-ru/iosgram_music_strings.xml
 TMessagesProj/src/main/res/values-v26/ios_fonts.xml
 TMessagesProj/src/main/res/values/ios_fonts.xml
 TMessagesProj/src/main/res/values/iosgram_icon_colors.xml
+TMessagesProj/src/main/res/values/iosgram_music_strings.xml
 TMessagesProj/src/main/res/xml/iosgram_network_security.xml
 TMessagesProj_App/src/main/baseline-prof.txt
 TMessagesProj_App/src/main/baselineProf/baseline-prof.txt

@@ -1,15 +1,17 @@
 package org.telegram.ui.iosgram.music;
 
+import android.os.SystemClock;
 import android.text.TextUtils;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.telegram.ui.iosgram.IosgramMusicBots;
+import org.telegram.ui.iosgram.IosgramConfig;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
@@ -18,10 +20,16 @@ import java.util.regex.Pattern;
 
 /**
  * Native YouTube Music InnerTube HTTP provider ({@code music.youtube.com/youtubei/v1/*}).
- * Features a 6-tier direct audio resolver ({@code ANDROID_VR} → {@code IOS} → {@code ANDROID_MUSIC}
- * → {@code TVHTML5_SIMPLY_EMBEDDED_PLAYER} → Piped API → Invidious API), RFC-accurate
- * {@code SAPISIDHASH} cookie authorization when provided, and parallel/budgeted album search
- * so results return cleanly inside the federated search window.
+ * <ul>
+ *   <li>Full typed catalog search: {@code ALL} (single unfiltered request returning top result,
+ *       songs, albums, playlists &amp; artists), {@code TRACKS}, {@code ALBUMS}, {@code PLAYLISTS}
+ *       (community &amp; featured), and {@code ARTISTS} — using unescaped Base64 protobuf tokens.</li>
+ *   <li>Continuation pagination on search and playlist tracklists.</li>
+ *   <li>Interactive album ({@code MPREb_*}), playlist ({@code VL*}), and artist ({@code UC*}) browse pages.</li>
+ *   <li>Multi-tier direct audio resolver ({@code ANDROID_VR} → {@code IOS} → {@code ANDROID_MUSIC}
+ *       → {@code ANDROID} → {@code TVHTML5_SIMPLY_EMBEDDED_PLAYER} → custom/public Piped &amp; Invidious)
+ *       reporting accurate bitrate, real duration, and playability errors.</li>
+ * </ul>
  */
 public final class YouTubeMusicProvider implements IosgramMusicProvider {
 
@@ -29,21 +37,28 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     static final String YTM_API = "https://music.youtube.com/youtubei/v1/";
     static final String YT_API = "https://www.youtube.com/youtubei/v1/";
 
-    private static final String WEB_REMIX_VERSION = "1.20261102.01.00";
-    private static final String PARAMS_SONGS = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D";
-    private static final String PARAMS_ALBUMS = "EgWKAQIYAWoKEAkQBRAKEAMQBA%3D%3D";
+    private static final String WEB_REMIX_VERSION = "1.20260401.01.00";
+    // Raw Base64 protobuf search filter tokens (never URL-encoded %3D inside JSON body)
+    private static final String PARAMS_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+    private static final String PARAMS_ALBUMS = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
+    private static final String PARAMS_ARTISTS = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
+    private static final String PARAMS_PLAYLISTS_COMMUNITY = "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=";
+    private static final String PARAMS_PLAYLISTS_FEATURED = "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=";
 
     static final String ANDROID_VR_VERSION = "1.65.10";
     static final String ANDROID_VR_UA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
-    static final String IOS_VERSION = "20.45.2";
-    static final String IOS_UA = "com.google.ios.youtube/20.45.2 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)";
+    static final String IOS_VERSION = "20.10.4";
+    static final String IOS_UA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X;)";
     static final String ANDROID_MUSIC_VERSION = "8.12.53";
     static final String ANDROID_MUSIC_UA = "com.google.android.apps.youtube.music/8.12.53 (Linux; U; Android 15; en_US; SM-A556E Build/AP3A.240905.015.A2) gzip";
+    static final String ANDROID_VERSION = "20.10.38";
+    static final String ANDROID_UA = "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US; SM-A556E Build/AP3A.240905.015.A2) gzip";
     static final String TV_EMBED_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
 
     static final Pattern VIDEO_ID_RE = Pattern.compile("(?:v=|youtu\\.be/|shorts/|embed/|live/)([a-zA-Z0-9_-]{11})");
     static final Pattern LIST_ID_RE = Pattern.compile("[?&]list=([a-zA-Z0-9_-]+)");
-    private static final Pattern BROWSE_ID_RE = Pattern.compile("music\\.youtube\\.com/browse/(MPREb_[a-zA-Z0-9_-]+|VL[a-zA-Z0-9_-]+)");
+    private static final Pattern BROWSE_ID_RE = Pattern.compile("music\\.youtube\\.com/browse/(MPREb_[a-zA-Z0-9_-]+|VL[a-zA-Z0-9_-]+|UC[a-zA-Z0-9_-]+)");
+    private static final Pattern CHANNEL_URL_RE = Pattern.compile("music\\.youtube\\.com/channel/(UC[a-zA-Z0-9_-]+)");
     private static final Pattern SAPISID_RE = Pattern.compile("(?:^|;\\s*)(?:__Secure-3PAPISID|SAPISID)=([^;\\s]+)");
 
     static final String[] PIPED_INSTANCES = {
@@ -79,6 +94,10 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         return EnumSet.of(
             Capability.SEARCH_TRACKS,
             Capability.SEARCH_ALBUMS,
+            Capability.SEARCH_PLAYLISTS,
+            Capability.SEARCH_ARTISTS,
+            Capability.ARTIST_PAGE,
+            Capability.PAGINATION,
             Capability.RESOLVE_URL,
             Capability.NO_AUTH_REQUIRED,
             Capability.OPTIONAL_AUTH,
@@ -89,16 +108,15 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
 
     @Override
     public String tokenHint(boolean russian) {
-        return russian
-            ? "Работает без ключа. По желанию укажите Cookie (SAPISID=...) или URL своего сервера Piped / Invidious (https://...)."
-            : "Works without a token. Optionally supply a YouTube Cookie (SAPISID=...) or custom Piped / Invidious URL (https://...).";
+        return IosgramConfig.t(
+            "Работает без ключа. По желанию укажите Cookie (SAPISID=...) или URL своего сервера Piped / Invidious (https://...).",
+            "Works without a token. Optionally supply a YouTube Cookie (SAPISID=...) or custom Piped / Invidious URL (https://...).");
     }
 
     @Override
     public boolean canResolveUrl(String url) {
         if (TextUtils.isEmpty(url)) return false;
-        final String lower = url.toLowerCase(Locale.ROOT);
-        return lower.contains("music.youtube.com/");
+        return url.toLowerCase(Locale.ROOT).contains("music.youtube.com/");
     }
 
     static void applyYouTubeAuthHeaders(Map<String, String> headers, String token, String origin) {
@@ -122,11 +140,12 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         }
     }
 
-    private Map<String, String> webRemixHeaders(String token) {
+    private static Map<String, String> webRemixHeaders(String token) {
         final Map<String, String> h = new HashMap<>();
         h.put("User-Agent", IosgramMusicNet.DESKTOP_UA);
         h.put("Origin", "https://music.youtube.com");
         h.put("Referer", "https://music.youtube.com/");
+        h.put("Accept-Language", "en-US,en;q=0.9,ru;q=0.8");
         h.put("X-YouTube-Client-Name", "67");
         h.put("X-YouTube-Client-Version", WEB_REMIX_VERSION);
         applyYouTubeAuthHeaders(h, token, "https://music.youtube.com");
@@ -146,45 +165,115 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
 
     @Override
     public SearchPage search(String query, int limit, String token) throws IOException {
+        return search(query, SearchCategory.ALL, limit, null, token);
+    }
+
+    @Override
+    public SearchPage search(String query, SearchCategory category, int limit, String cursor, String token) throws IOException {
         final SearchPage page = new SearchPage();
+        page.providerId = ID;
+        page.category = category != null ? category : SearchCategory.ALL;
         if (TextUtils.isEmpty(query)) return page;
-        final int trackLimit = Math.max(5, Math.min(35, limit));
-        final long startMs = android.os.SystemClock.elapsedRealtime();
+        final int max = Math.max(5, Math.min(40, limit));
+
+        Throwable lastError = null;
+        int lastHttp = 0;
+
         try {
             final JSONObject req = new JSONObject();
             req.put("context", webRemixContext());
-            req.put("query", query);
-            req.put("params", PARAMS_SONGS);
-            final String songsRaw = IosgramMusicNet.post(
-                YTM_API + "search?prettyPrint=false", "application/json", req.toString(),
-                webRemixHeaders(token), 5500, 1_800_000);
-            if (!TextUtils.isEmpty(songsRaw)) {
-                parseWebRemixSongs(new JSONObject(songsRaw), page.tracks, trackLimit);
-            }
-
-            // Only run second album call when album search is enabled and enough latency budget remains
-            final long elapsed = android.os.SystemClock.elapsedRealtime() - startMs;
-            if (IosgramMusicBots.catalogAlbumSearchEnabled() && elapsed < 4200L) {
-                final JSONObject albumReq = new JSONObject();
-                albumReq.put("context", webRemixContext());
-                albumReq.put("query", query);
-                albumReq.put("params", PARAMS_ALBUMS);
-                final int remainTimeout = (int) Math.max(2500L, 7500L - elapsed);
-                final String albumsRaw = IosgramMusicNet.post(
-                    YTM_API + "search?prettyPrint=false", "application/json", albumReq.toString(),
-                    webRemixHeaders(token), remainTimeout, 1_200_000);
-                if (!TextUtils.isEmpty(albumsRaw)) {
-                    parseWebRemixAlbums(new JSONObject(albumsRaw), page.albums, 8);
+            String endpoint = YTM_API + "search?prettyPrint=false";
+            if (!TextUtils.isEmpty(cursor)) {
+                req.put("continuation", cursor);
+                endpoint += "&ctoken=" + IosgramMusicNet.enc(cursor) + "&continuation=" + IosgramMusicNet.enc(cursor);
+            } else {
+                req.put("query", query);
+                switch (page.category) {
+                    case TRACKS: req.put("params", PARAMS_SONGS); break;
+                    case ALBUMS: req.put("params", PARAMS_ALBUMS); break;
+                    case PLAYLISTS: req.put("params", PARAMS_PLAYLISTS_COMMUNITY); break;
+                    case ARTISTS: req.put("params", PARAMS_ARTISTS); break;
+                    case ALL:
+                    default:
+                        // Unfiltered search returns Top Result + Songs + Albums + Playlists + Artists in 1 request
+                        break;
                 }
             }
+            final IosgramMusicNet.Response resp = IosgramMusicNet.postWithStatus(
+                endpoint, "application/json", req.toString(), webRemixHeaders(token), 6500, 2_200_000);
+            lastHttp = resp.code;
+            if (resp.isSuccess() && !TextUtils.isEmpty(resp.body)) {
+                final JSONObject root = new JSONObject(resp.body);
+                if (page.category == SearchCategory.ALL) {
+                    parseUnfilteredAll(root, page, max);
+                    // Supplement with dedicated songs call if unfiltered shelf had fewer than 5 tracks
+                    if (page.tracks.size() < 5 && TextUtils.isEmpty(cursor)) {
+                        try {
+                            final JSONObject sReq = new JSONObject();
+                            sReq.put("context", webRemixContext());
+                            sReq.put("query", query);
+                            sReq.put("params", PARAMS_SONGS);
+                            final IosgramMusicNet.Response sResp = IosgramMusicNet.postWithStatus(
+                                YTM_API + "search?prettyPrint=false", "application/json", sReq.toString(),
+                                webRemixHeaders(token), 4500, 1_500_000);
+                            if (sResp.isSuccess() && !TextUtils.isEmpty(sResp.body)) {
+                                parseWebRemixSongs(new JSONObject(sResp.body), page.tracks, max);
+                            }
+                        } catch (Exception ignore) {
+                        }
+                    }
+                } else if (page.category == SearchCategory.TRACKS) {
+                    parseWebRemixSongs(root, page.tracks, max);
+                } else if (page.category == SearchCategory.ALBUMS) {
+                    parseWebRemixAlbums(root, page.albums, max);
+                } else if (page.category == SearchCategory.PLAYLISTS) {
+                    parseWebRemixPlaylists(root, page.playlists, max);
+                    if (page.playlists.size() < 6 && TextUtils.isEmpty(cursor)) {
+                        try {
+                            final JSONObject fReq = new JSONObject();
+                            fReq.put("context", webRemixContext());
+                            fReq.put("query", query);
+                            fReq.put("params", PARAMS_PLAYLISTS_FEATURED);
+                            final IosgramMusicNet.Response fResp = IosgramMusicNet.postWithStatus(
+                                YTM_API + "search?prettyPrint=false", "application/json", fReq.toString(),
+                                webRemixHeaders(token), 4000, 1_200_000);
+                            if (fResp.isSuccess() && !TextUtils.isEmpty(fResp.body)) {
+                                parseWebRemixPlaylists(new JSONObject(fResp.body), page.playlists, max);
+                            }
+                        } catch (Exception ignore) {
+                        }
+                    }
+                } else if (page.category == SearchCategory.ARTISTS) {
+                    parseWebRemixArtists(root, page.artists, max);
+                }
+
+                final String next = YouTubeProvider.extractContinuation(root);
+                if (!TextUtils.isEmpty(next) && !page.isEmpty() && page.category != SearchCategory.ALL) {
+                    page.nextCursor = next;
+                    page.hasMore = true;
+                }
+                if (!page.isEmpty()) return page;
+            }
         } catch (Exception e) {
-            // Fallback to Piped music_songs search if InnerTube blocked/rate-limited
-            if (page.tracks.isEmpty()) {
-                tryPipedSearch(query, "music_songs", ID, token, page.tracks, trackLimit);
+            lastError = e;
+            final ProviderException pe = IosgramMusicNet.classifyError(e, displayName());
+            if (pe.kind == ErrorKind.PROXY_BLOCKED || pe.kind == ErrorKind.OFFLINE) {
+                throw pe;
             }
-            if (page.tracks.isEmpty()) {
-                throw new IOException("YouTube Music search failed", e);
-            }
+        }
+
+        // Bounded Piped fallback on non-2xx, empty response, or error (first page only)
+        if (TextUtils.isEmpty(cursor) && (page.category == SearchCategory.ALL || page.category == SearchCategory.TRACKS || page.category == SearchCategory.PLAYLISTS)) {
+            final String pFilter = page.category == SearchCategory.PLAYLISTS ? "music_playlists" : "music_songs";
+            tryPipedSearch(query, pFilter, ID, token, page.tracks, page.playlists, max, 5000L);
+            if (!page.isEmpty()) return page;
+        }
+
+        if (lastError != null) {
+            throw IosgramMusicNet.classifyError(lastError, displayName());
+        }
+        if (lastHttp != 0 && (lastHttp < 200 || lastHttp >= 300)) {
+            throw IosgramMusicNet.httpError(lastHttp, displayName(), !TextUtils.isEmpty(token));
         }
         return page;
     }
@@ -192,14 +281,37 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     @Override
     public SearchPage resolveUrl(String url, String token) throws IOException {
         final SearchPage page = new SearchPage();
+        page.providerId = ID;
         if (TextUtils.isEmpty(url)) return page;
+        final Matcher cm = CHANNEL_URL_RE.matcher(url);
+        if (cm.find()) {
+            final IosgramMusicArtist stub = new IosgramMusicArtist(ID, cm.group(1), "", "", null, url);
+            final IosgramMusicArtist full = fetchArtist(stub, token);
+            page.artists.add(full);
+            page.tracks.addAll(full.topTracks);
+            page.albums.addAll(full.albums);
+            return page;
+        }
         final Matcher bm = BROWSE_ID_RE.matcher(url);
         if (bm.find()) {
             final String browseId = bm.group(1);
-            final IosgramMusicAlbum stub = new IosgramMusicAlbum(ID, browseId, "YouTube Music Album", "", "", null, url);
+            if (browseId.startsWith("UC")) {
+                final IosgramMusicArtist stub = new IosgramMusicArtist(ID, browseId, "", "", null, url);
+                final IosgramMusicArtist full = fetchArtist(stub, token);
+                page.artists.add(full);
+                page.tracks.addAll(full.topTracks);
+                page.albums.addAll(full.albums);
+                return page;
+            }
+            final boolean isPl = browseId.startsWith("VL");
+            final IosgramMusicAlbum stub = new IosgramMusicAlbum(
+                ID, browseId,
+                isPl ? IosgramMusicAlbum.Kind.PLAYLIST : IosgramMusicAlbum.Kind.ALBUM,
+                isPl ? "YouTube Music Playlist" : "YouTube Music Album", "", "", null, url);
             final IosgramMusicAlbum full = fetchAlbum(stub, token);
             if (full != null) {
-                page.albums.add(full);
+                if (full.isPlaylist()) page.playlists.add(full);
+                else page.albums.add(full);
                 page.tracks.addAll(full.tracks);
             }
             return page;
@@ -209,17 +321,21 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         if (lm.find() && !url.contains("watch?")) {
             final String listId = lm.group(1);
             final String browseId = listId.startsWith("VL") || listId.startsWith("MPREb_") ? listId : ("VL" + listId);
-            final IosgramMusicAlbum stub = new IosgramMusicAlbum(ID, browseId, "YouTube Music Playlist", "", "", null, url);
+            final boolean isPl = browseId.startsWith("VL");
+            final IosgramMusicAlbum stub = new IosgramMusicAlbum(
+                ID, browseId,
+                isPl ? IosgramMusicAlbum.Kind.PLAYLIST : IosgramMusicAlbum.Kind.ALBUM,
+                "YouTube Music Playlist", "", "", null, url);
             final IosgramMusicAlbum full = fetchAlbum(stub, token);
             if (full != null) {
-                page.albums.add(full);
+                if (full.isPlaylist()) page.playlists.add(full);
+                else page.albums.add(full);
                 page.tracks.addAll(full.tracks);
             }
             return page;
         }
         if (vm.find()) {
-            final String videoId = vm.group(1);
-            final IosgramMusicTrack tr = fetchSingleVideoTrack(ID, videoId, token);
+            final IosgramMusicTrack tr = fetchSingleVideoTrack(ID, vm.group(1), token);
             if (tr != null) page.tracks.add(tr);
         }
         return page;
@@ -228,19 +344,111 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     @Override
     public IosgramMusicAlbum fetchAlbum(IosgramMusicAlbum stub, String token) throws IOException {
         if (stub == null || TextUtils.isEmpty(stub.albumId)) return stub;
+        final boolean isNextPage = !TextUtils.isEmpty(stub.nextCursor);
         try {
             final JSONObject req = new JSONObject();
             req.put("context", webRemixContext());
-            req.put("browseId", stub.albumId);
-            final String raw = IosgramMusicNet.post(
-                YTM_API + "browse?prettyPrint=false", "application/json", req.toString(),
-                webRemixHeaders(token), 9000, 2_000_000);
-            if (TextUtils.isEmpty(raw)) return stub;
-            final JSONObject root = new JSONObject(raw);
-            stub.tracks.clear();
+            String endpoint = YTM_API + "browse?prettyPrint=false";
+            if (isNextPage) {
+                req.put("continuation", stub.nextCursor);
+                endpoint += "&ctoken=" + IosgramMusicNet.enc(stub.nextCursor) + "&continuation=" + IosgramMusicNet.enc(stub.nextCursor);
+            } else {
+                String bid = stub.albumId;
+                if (!bid.startsWith("MPREb_") && !bid.startsWith("VL") && !bid.startsWith("FEmusic")) {
+                    bid = "VL" + bid;
+                }
+                req.put("browseId", bid);
+            }
+            final IosgramMusicNet.Response resp = IosgramMusicNet.postWithStatus(
+                endpoint, "application/json", req.toString(), webRemixHeaders(token), 9000, 2_400_000);
+            if (!resp.isSuccess() || TextUtils.isEmpty(resp.body)) {
+                throw IosgramMusicNet.httpError(resp.code, displayName(), !TextUtils.isEmpty(token));
+            }
+            final JSONObject root = new JSONObject(resp.body);
+            if (!isNextPage) {
+                stub.tracks.clear();
+                parseBrowseHeader(root, stub);
+            }
+            final int before = stub.tracks.size();
             collectMusicResponsiveItems(root, stub);
-            stub.trackCount = stub.tracks.size();
-        } catch (Exception ignore) {
+            final String next = YouTubeProvider.extractContinuation(root);
+            stub.nextCursor = (!TextUtils.isEmpty(next) && stub.tracks.size() > before) ? next : null;
+            stub.hasMoreTracks = stub.nextCursor != null;
+            stub.trackCount = Math.max(stub.trackCount, stub.tracks.size());
+        } catch (IOException ioe) {
+            throw IosgramMusicNet.classifyError(ioe, displayName());
+        } catch (Exception e) {
+            throw new ProviderException(ErrorKind.PARSE_ERROR, 0,
+                IosgramConfig.t("YouTube Music: ошибка загрузки треклиста", "YouTube Music: failed to load tracklist"), e);
+        }
+        return stub;
+    }
+
+    @Override
+    public IosgramMusicArtist fetchArtist(IosgramMusicArtist stub, String token) throws IOException {
+        if (stub == null || TextUtils.isEmpty(stub.artistId)) return stub;
+        try {
+            final JSONObject req = new JSONObject();
+            req.put("context", webRemixContext());
+            req.put("browseId", stub.artistId);
+            final IosgramMusicNet.Response resp = IosgramMusicNet.postWithStatus(
+                YTM_API + "browse?prettyPrint=false", "application/json", req.toString(),
+                webRemixHeaders(token), 9000, 2_400_000);
+            if (!resp.isSuccess() || TextUtils.isEmpty(resp.body)) {
+                throw IosgramMusicNet.httpError(resp.code, displayName(), !TextUtils.isEmpty(token));
+            }
+            final JSONObject root = new JSONObject(resp.body);
+            final ArrayList<JSONObject> headers = new ArrayList<>();
+            findObjectsByKey(root, "musicImmersiveHeaderRenderer", headers);
+            findObjectsByKey(root, "musicVisualHeaderRenderer", headers);
+            if (!headers.isEmpty()) {
+                final JSONObject h = headers.get(0);
+                final String t = joinRuns(optRuns(h.optJSONObject("title")));
+                if (!TextUtils.isEmpty(t)) stub.name = t;
+                final String av = extractMusicThumbnail(h.optJSONObject("thumbnail"));
+                if (!TextUtils.isEmpty(av)) stub.avatarUrl = av;
+                final String sub = joinRuns(optRuns(h.optJSONObject("monthlyListenerCount")));
+                if (!TextUtils.isEmpty(sub)) stub.subtitle = sub;
+            }
+            stub.topTracks.clear();
+            final HashSet<String> seenVids = new HashSet<>();
+            final ArrayList<JSONObject> items = new ArrayList<>();
+            findObjectsByKey(root, "musicResponsiveListItemRenderer", items);
+            for (JSONObject r : items) {
+                if (stub.topTracks.size() >= 25) break;
+                final IosgramMusicTrack tr = parseResponsiveSong(r, stub.name, null);
+                if (tr != null && seenVids.add(tr.trackId)) stub.topTracks.add(tr);
+            }
+            stub.albums.clear();
+            final HashSet<String> seenBids = new HashSet<>();
+            final ArrayList<JSONObject> twoRows = new ArrayList<>();
+            findObjectsByKey(root, "musicTwoRowItemRenderer", twoRows);
+            for (JSONObject card : twoRows) {
+                if (stub.albums.size() >= 20) break;
+                final JSONObject nav = card.optJSONObject("navigationEndpoint");
+                final JSONObject browse = nav != null ? nav.optJSONObject("browseEndpoint") : null;
+                final String bid = browse != null ? browse.optString("browseId", "") : "";
+                if (!bid.startsWith("MPREb_") && !bid.startsWith("VL")) continue;
+                if (!seenBids.add(bid)) continue;
+                final String title = joinRuns(optRuns(card.optJSONObject("title")));
+                if (TextUtils.isEmpty(title)) continue;
+                final String sub = joinRuns(optRuns(card.optJSONObject("subtitle")));
+                String year = "";
+                final Matcher ym = Pattern.compile("\\b(19|20)\\d{2}\\b").matcher(sub);
+                if (ym.find()) year = ym.group();
+                final String thumb = extractMusicThumbnail(card.optJSONObject("thumbnailRenderer"));
+                final IosgramMusicAlbum al = new IosgramMusicAlbum(
+                    ID, bid,
+                    bid.startsWith("VL") ? IosgramMusicAlbum.Kind.PLAYLIST : IosgramMusicAlbum.Kind.ALBUM,
+                    title, stub.name, year, thumb, "https://music.youtube.com/browse/" + bid);
+                al.subtitle = sub;
+                stub.albums.add(al);
+            }
+        } catch (IOException ioe) {
+            throw IosgramMusicNet.classifyError(ioe, displayName());
+        } catch (Exception e) {
+            throw new ProviderException(ErrorKind.PARSE_ERROR, 0,
+                IosgramConfig.t("YouTube Music: ошибка загрузки артиста", "YouTube Music: failed to load artist"), e);
         }
         return stub;
     }
@@ -248,47 +456,64 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     @Override
     public IosgramMusicStream resolveStream(IosgramMusicTrack track, String token) throws IOException {
         if (track == null || TextUtils.isEmpty(track.trackId)) {
-            throw new IOException("Invalid YouTube Music track");
+            throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
+                IosgramConfig.t("Некорректный трек YouTube Music", "Invalid YouTube Music track"));
         }
-        return resolveYouTubeAudioStream(track.trackId, token);
+        return resolveYouTubeAudioStream(track.trackId, token, ID);
     }
 
-    /** Shared 6-tier direct audio resolver used by both {@link YouTubeMusicProvider} and {@link YouTubeProvider}. */
-    static IosgramMusicStream resolveYouTubeAudioStream(String videoId, String token) throws IOException {
+    /** Shared multi-tier direct audio resolver used by both {@link YouTubeMusicProvider} and {@link YouTubeProvider}. */
+    static IosgramMusicStream resolveYouTubeAudioStream(String videoId, String token, String providerId) throws IOException {
+        final String display = ID.equals(providerId) ? "YouTube Music" : "YouTube";
         // 1. Custom Piped or Invidious instance if user configured an https:// URL
         if (!TextUtils.isEmpty(token) && (token.trim().startsWith("https://") || token.trim().startsWith("http://"))) {
             final String custom = token.trim();
-            final IosgramMusicStream piped = tryPipedStream(custom, videoId);
+            final IosgramMusicStream piped = tryPipedStream(custom, videoId, providerId, 5000);
             if (piped != null) return piped;
-            final IosgramMusicStream inv = tryInvidiousStream(custom, videoId);
+            final IosgramMusicStream inv = tryInvidiousStream(custom, videoId, providerId, 5000);
             if (inv != null) return inv;
         }
-        // 2. InnerTube ANDROID_VR (direct unthrottled adaptive audio/mp4 & audio/webm without JS cipher)
-        final IosgramMusicStream vrStream = tryInnerTubePlayer(videoId, "ANDROID_VR", ANDROID_VR_VERSION, ANDROID_VR_UA, 28, token);
-        if (vrStream != null) return vrStream;
+        final String[] lastReason = new String[1];
+        // 2. InnerTube ANDROID_VR (direct unthrottled adaptive audio without JS signature cipher)
+        IosgramMusicStream s = tryInnerTubePlayer(videoId, "ANDROID_VR", ANDROID_VR_VERSION, ANDROID_VR_UA, 28, token, providerId, lastReason);
+        if (s != null) return s;
 
-        // 3. InnerTube IOS (returns audio/mp4 or HLS manifest)
-        final IosgramMusicStream iosStream = tryInnerTubePlayer(videoId, "IOS", IOS_VERSION, IOS_UA, 5, token);
-        if (iosStream != null) return iosStream;
+        // 3. InnerTube IOS (20.10.4 verified non-retired)
+        s = tryInnerTubePlayer(videoId, "IOS", IOS_VERSION, IOS_UA, 5, token, providerId, lastReason);
+        if (s != null) return s;
 
-        // 4. InnerTube ANDROID_MUSIC (dedicated mobile music client)
-        final IosgramMusicStream musicStream = tryInnerTubePlayer(videoId, "ANDROID_MUSIC", ANDROID_MUSIC_VERSION, ANDROID_MUSIC_UA, 21, token);
-        if (musicStream != null) return musicStream;
+        // 4. InnerTube ANDROID_MUSIC
+        s = tryInnerTubePlayer(videoId, "ANDROID_MUSIC", ANDROID_MUSIC_VERSION, ANDROID_MUSIC_UA, 21, token, providerId, lastReason);
+        if (s != null) return s;
 
-        // 5. InnerTube TVHTML5_SIMPLY_EMBEDDED_PLAYER (resilient fallback for age-gated/embeddable items)
-        final IosgramMusicStream tvStream = tryInnerTubePlayer(videoId, "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", TV_EMBED_UA, 85, token);
-        if (tvStream != null) return tvStream;
+        // 5. InnerTube ANDROID (20.10.38)
+        s = tryInnerTubePlayer(videoId, "ANDROID", ANDROID_VERSION, ANDROID_UA, 3, token, providerId, lastReason);
+        if (s != null) return s;
 
-        // 6. Public Piped & Invidious API fallbacks
+        // 6. InnerTube TVHTML5_SIMPLY_EMBEDDED_PLAYER
+        s = tryInnerTubePlayer(videoId, "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", TV_EMBED_UA, 85, token, providerId, lastReason);
+        if (s != null) return s;
+
+        // 7. Time-budgeted public Piped & Invidious fallbacks (cap 8s total)
+        final long deadline = SystemClock.elapsedRealtime() + 8000L;
         for (String inst : PIPED_INSTANCES) {
-            final IosgramMusicStream piped = tryPipedStream(inst, videoId);
+            final int rem = (int) (deadline - SystemClock.elapsedRealtime());
+            if (rem < 1200) break;
+            final IosgramMusicStream piped = tryPipedStream(inst, videoId, providerId, Math.min(3500, rem));
             if (piped != null) return piped;
         }
         for (String inst : INVIDIOUS_INSTANCES) {
-            final IosgramMusicStream inv = tryInvidiousStream(inst, videoId);
+            final int rem = (int) (deadline - SystemClock.elapsedRealtime());
+            if (rem < 1200) break;
+            final IosgramMusicStream inv = tryInvidiousStream(inst, videoId, providerId, Math.min(3500, rem));
             if (inv != null) return inv;
         }
-        throw new IOException("YouTube audio stream could not be resolved");
+        if ("LOGIN_REQUIRED".equals(lastReason[0])) {
+            throw new AuthException(ErrorKind.AUTH_EXPIRED,
+                IosgramConfig.t(display + ": требуется авторизация (Cookie SAPISID)", display + ": sign-in cookie required"), 403);
+        }
+        throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
+            IosgramConfig.t(display + ": не удалось получить аудиопоток", display + ": audio stream unavailable"));
     }
 
     static IosgramMusicTrack fetchSingleVideoTrack(String providerId, String videoId, String token) {
@@ -299,7 +524,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             h.put("X-YouTube-Client-Name", "28");
             h.put("X-YouTube-Client-Version", ANDROID_VR_VERSION);
             applyYouTubeAuthHeaders(h, token, "https://www.youtube.com");
-            final String raw = IosgramMusicNet.post(YT_API + "player?prettyPrint=false", "application/json", body.toString(), h, 8000, 1_000_000);
+            final String raw = IosgramMusicNet.post(YT_API + "player?prettyPrint=false", "application/json", body.toString(), h, 7000, 1_000_000);
             if (!TextUtils.isEmpty(raw)) {
                 final JSONObject vd = new JSONObject(raw).optJSONObject("videoDetails");
                 if (vd != null) {
@@ -307,7 +532,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                     if (!title.isEmpty()) {
                         String author = vd.optString("author", "");
                         if (author.endsWith(" - Topic")) author = author.substring(0, author.length() - 8).trim();
-                        final int dur = Math.max(1, Integer.parseInt(vd.optString("lengthSeconds", "1")));
+                        final int dur = Math.max(0, YouTubeProvider.parseFirstInt(vd.optString("lengthSeconds", "0")));
                         final String thumb = bestThumbnail(vd.optJSONObject("thumbnail"));
                         final String baseWeb = ID.equals(providerId) ? "https://music.youtube.com/watch?v=" : "https://www.youtube.com/watch?v=";
                         final IosgramMusicTrack tr = new IosgramMusicTrack(providerId, videoId, title, author, null, dur, thumb, baseWeb + videoId);
@@ -318,11 +543,10 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             }
         } catch (Exception ignore) {
         }
-        // Fallback via public oEmbed metadata if InnerTube blocked
         try {
             final String oe = IosgramMusicNet.get(
                 "https://www.youtube.com/oembed?format=json&url=" + IosgramMusicNet.enc("https://www.youtube.com/watch?v=" + videoId),
-                null, 5000, 65536);
+                null, 4500, 65536);
             if (!TextUtils.isEmpty(oe)) {
                 final JSONObject o = new JSONObject(oe);
                 final String title = o.optString("title", "").trim();
@@ -331,7 +555,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                     if (author.endsWith(" - Topic")) author = author.substring(0, author.length() - 8).trim();
                     final String thumb = o.optString("thumbnail_url", null);
                     final String baseWeb = ID.equals(providerId) ? "https://music.youtube.com/watch?v=" : "https://www.youtube.com/watch?v=";
-                    final IosgramMusicTrack tr = new IosgramMusicTrack(providerId, videoId, title, author, null, 180, thumb, baseWeb + videoId);
+                    final IosgramMusicTrack tr = new IosgramMusicTrack(providerId, videoId, title, author, null, 0, thumb, baseWeb + videoId);
                     tr.mimeType = "audio/mp4";
                     return tr;
                 }
@@ -342,13 +566,16 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     }
 
     private static IosgramMusicStream tryInnerTubePlayer(String videoId, String clientName, String clientVersion,
-                                                         String ua, int clientIdNum, String token) {
+                                                         String ua, int clientIdNum, String token,
+                                                         String providerId, String[] lastReason) {
         try {
+            IosgramMusicNet.checkNotCancelled();
             final boolean isIos = "IOS".equals(clientName);
             final boolean isMusic = "ANDROID_MUSIC".equals(clientName);
+            final boolean isAndroid = "ANDROID".equals(clientName);
             final boolean isTv = "TVHTML5_SIMPLY_EMBEDDED_PLAYER".equals(clientName);
-            final String model = isIos ? "iPhone16,2" : (isMusic ? "SM-A556E" : "Quest 3");
-            final String osVer = isIos ? "18.5.22F76" : (isMusic ? "15" : "12L");
+            final String model = isIos ? "iPhone16,2" : ((isMusic || isAndroid) ? "SM-A556E" : "Quest 3");
+            final String osVer = isIos ? "18.3.22D63" : ((isMusic || isAndroid) ? "15" : "12L");
             final JSONObject req = buildPlayerRequest(videoId, clientName, clientVersion, model, osVer);
             if (isTv) {
                 final JSONObject thirdParty = new JSONObject();
@@ -361,9 +588,18 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             h.put("X-YouTube-Client-Version", clientVersion);
             final String endpoint = isMusic ? (YTM_API + "player?prettyPrint=false") : (YT_API + "player?prettyPrint=false");
             applyYouTubeAuthHeaders(h, token, isMusic ? "https://music.youtube.com" : "https://www.youtube.com");
-            final String raw = IosgramMusicNet.post(endpoint, "application/json", req.toString(), h, 7000, 1_500_000);
+            final String raw = IosgramMusicNet.post(endpoint, "application/json", req.toString(), h, 5500, 1_500_000);
             if (TextUtils.isEmpty(raw)) return null;
             final JSONObject root = new JSONObject(raw);
+            final JSONObject ps = root.optJSONObject("playabilityStatus");
+            if (ps != null) {
+                final String st = ps.optString("status", "");
+                if (!"OK".equalsIgnoreCase(st) && !TextUtils.isEmpty(st) && lastReason != null) {
+                    lastReason[0] = st;
+                }
+            }
+            final JSONObject vd = root.optJSONObject("videoDetails");
+            int knownDur = vd != null ? YouTubeProvider.parseFirstInt(vd.optString("lengthSeconds", "0")) : 0;
             final JSONObject streamingData = root.optJSONObject("streamingData");
             if (streamingData == null) return null;
 
@@ -371,6 +607,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             String bestUrl = null;
             String bestMime = "audio/mp4";
             int bestScore = -1;
+            int bestKbps = 0;
             if (adaptive != null) {
                 for (int i = 0; i < adaptive.length(); i++) {
                     final JSONObject fmt = adaptive.optJSONObject(i);
@@ -378,24 +615,30 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                     final String mime = fmt.optString("mimeType", "");
                     final String url = fmt.optString("url", "");
                     if (TextUtils.isEmpty(url) || !mime.startsWith("audio/")) continue;
-                    // Prefer high-bitrate AAC/M4A (hardware decode on Exynos/Android) slightly over Opus/WebM
-                    int score = fmt.optInt("bitrate", 0) / 1000;
-                    if (mime.contains("mp4")) score += 40;
+                    final int kbps = fmt.optInt("bitrate", 0) / 1000;
+                    int score = kbps + (mime.contains("mp4") ? 40 : 0);
                     if (score > bestScore) {
                         bestScore = score;
+                        bestKbps = kbps;
                         bestUrl = url;
                         bestMime = mime.contains("webm") ? "audio/webm" : "audio/mp4";
+                        final long approxMs = fmt.optLong("approxDurationMs", 0L);
+                        if (approxMs > 0 && knownDur <= 0) {
+                            knownDur = (int) Math.round(approxMs / 1000.0);
+                        }
                     }
                 }
             }
             if (!TextUtils.isEmpty(bestUrl)) {
-                final IosgramMusicStream s = new IosgramMusicStream(bestUrl, bestMime, false, 45 * 60_000L);
+                final IosgramMusicStream s = new IosgramMusicStream(bestUrl, bestMime, false, 45 * 60_000L, false, bestKbps, knownDur);
+                s.resolvedFromProviderId = providerId;
                 s.headers.put("User-Agent", ua);
                 return s;
             }
             final String hlsUrl = streamingData.optString("hlsManifestUrl", "");
             if (!TextUtils.isEmpty(hlsUrl)) {
-                final IosgramMusicStream s = new IosgramMusicStream(hlsUrl, "application/x-mpegURL", true, 30 * 60_000L);
+                final IosgramMusicStream s = new IosgramMusicStream(hlsUrl, "application/x-mpegURL", true, 30 * 60_000L, false, 128, knownDur);
+                s.resolvedFromProviderId = providerId;
                 s.headers.put("User-Agent", ua);
                 return s;
             }
@@ -414,12 +657,12 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             client.put("deviceModel", deviceModel);
             client.put("osName", "iOS");
             client.put("osVersion", osVersion);
-        } else if ("ANDROID_VR".equals(clientName) || "ANDROID_MUSIC".equals(clientName)) {
-            client.put("deviceMake", "ANDROID_MUSIC".equals(clientName) ? "Samsung" : "Oculus");
+        } else if ("ANDROID_VR".equals(clientName) || "ANDROID_MUSIC".equals(clientName) || "ANDROID".equals(clientName)) {
+            client.put("deviceMake", "ANDROID_VR".equals(clientName) ? "Oculus" : "Samsung");
             client.put("deviceModel", deviceModel);
             client.put("osName", "Android");
             client.put("osVersion", osVersion);
-            client.put("androidSdkVersion", "ANDROID_MUSIC".equals(clientName) ? 35 : 32);
+            client.put("androidSdkVersion", "ANDROID_VR".equals(clientName) ? 32 : 35);
         }
         client.put("hl", "en");
         client.put("gl", "US");
@@ -434,55 +677,79 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     }
 
     static void tryPipedSearch(String query, String filter, String providerId, String token,
-                               ArrayList<IosgramMusicTrack> out, int limit) {
+                               ArrayList<IosgramMusicTrack> outTracks,
+                               ArrayList<IosgramMusicAlbum> outPlaylists,
+                               int limit, long maxBudgetMs) {
+        final long deadline = SystemClock.elapsedRealtime() + Math.max(1500L, maxBudgetMs);
         final ArrayList<String> bases = new ArrayList<>();
         if (!TextUtils.isEmpty(token) && (token.trim().startsWith("https://") || token.trim().startsWith("http://"))) {
             bases.add(token.trim());
         }
         for (String s : PIPED_INSTANCES) bases.add(s);
         for (String baseRaw : bases) {
+            final int rem = (int) (deadline - SystemClock.elapsedRealtime());
+            if (rem < 900 || Thread.currentThread().isInterrupted()) break;
             try {
                 final String base = baseRaw.endsWith("/") ? baseRaw.substring(0, baseRaw.length() - 1) : baseRaw;
                 final String raw = IosgramMusicNet.get(
                     base + "/search?q=" + IosgramMusicNet.enc(query) + "&filter=" + IosgramMusicNet.enc(filter),
-                    null, 4500, 512_000);
+                    null, Math.min(3000, rem), 512_000);
                 if (TextUtils.isEmpty(raw)) continue;
                 final JSONArray items = new JSONObject(raw).optJSONArray("items");
                 if (items == null) continue;
-                for (int i = 0; i < items.length() && out.size() < limit; i++) {
+                for (int i = 0; i < items.length(); i++) {
                     final JSONObject it = items.optJSONObject(i);
                     if (it == null) continue;
                     final String itemUrl = it.optString("url", "");
-                    final Matcher vm = VIDEO_ID_RE.matcher("https://youtube.com" + itemUrl);
-                    if (!vm.find()) continue;
-                    final String vid = vm.group(1);
-                    final String title = it.optString("title", "").trim();
-                    if (title.isEmpty()) continue;
-                    String artist = it.optString("uploaderName", "").trim();
-                    if (artist.endsWith(" - Topic")) artist = artist.substring(0, artist.length() - 8).trim();
-                    final int dur = Math.max(0, it.optInt("duration", 0));
-                    final String thumb = it.optString("thumbnail", null);
-                    final String webBase = ID.equals(providerId) ? "https://music.youtube.com/watch?v=" : "https://www.youtube.com/watch?v=";
-                    final IosgramMusicTrack tr = new IosgramMusicTrack(providerId, vid, title, artist, null, dur > 0 ? dur : 180, thumb, webBase + vid);
-                    tr.mimeType = "audio/mp4";
-                    out.add(tr);
+                    final String type = it.optString("type", "");
+                    if (("playlist".equalsIgnoreCase(type) || itemUrl.contains("list=")) && outPlaylists != null && outPlaylists.size() < limit) {
+                        final Matcher lm = LIST_ID_RE.matcher("https://youtube.com" + itemUrl);
+                        if (!lm.find()) continue;
+                        final String listId = lm.group(1);
+                        final String title = it.optString("name", it.optString("title", "")).trim();
+                        if (title.isEmpty()) continue;
+                        final IosgramMusicAlbum pl = new IosgramMusicAlbum(
+                            providerId, listId.startsWith("VL") ? listId : ("VL" + listId),
+                            IosgramMusicAlbum.Kind.PLAYLIST, title,
+                            it.optString("uploaderName", "").trim(), "",
+                            it.optString("thumbnail", null),
+                            (ID.equals(providerId) ? "https://music.youtube.com/playlist?list=" : "https://www.youtube.com/playlist?list=") + listId);
+                        pl.trackCount = Math.max(0, it.optInt("videos", 0));
+                        outPlaylists.add(pl);
+                    } else if (outTracks != null && outTracks.size() < limit) {
+                        final Matcher vm = VIDEO_ID_RE.matcher("https://youtube.com" + itemUrl);
+                        if (!vm.find()) continue;
+                        final String vid = vm.group(1);
+                        final String title = it.optString("title", "").trim();
+                        if (title.isEmpty()) continue;
+                        String artist = it.optString("uploaderName", "").trim();
+                        if (artist.endsWith(" - Topic")) artist = artist.substring(0, artist.length() - 8).trim();
+                        final int dur = Math.max(0, it.optInt("duration", 0));
+                        final String thumb = it.optString("thumbnail", null);
+                        final String webBase = ID.equals(providerId) ? "https://music.youtube.com/watch?v=" : "https://www.youtube.com/watch?v=";
+                        final IosgramMusicTrack tr = new IosgramMusicTrack(providerId, vid, title, artist, null, dur, thumb, webBase + vid);
+                        tr.mimeType = "audio/mp4";
+                        outTracks.add(tr);
+                    }
                 }
-                if (!out.isEmpty()) return;
+                if ((outTracks != null && !outTracks.isEmpty()) || (outPlaylists != null && !outPlaylists.isEmpty())) return;
             } catch (Exception ignore) {
             }
         }
     }
 
-    private static IosgramMusicStream tryPipedStream(String baseUrl, String videoId) {
+    private static IosgramMusicStream tryPipedStream(String baseUrl, String videoId, String providerId, int timeoutMs) {
         try {
             final String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-            final String raw = IosgramMusicNet.get(base + "/streams/" + IosgramMusicNet.enc(videoId), null, 5500, 768_000);
+            final String raw = IosgramMusicNet.get(base + "/streams/" + IosgramMusicNet.enc(videoId), null, timeoutMs, 768_000);
             if (TextUtils.isEmpty(raw)) return null;
             final JSONObject root = new JSONObject(raw);
+            final int dur = Math.max(0, root.optInt("duration", 0));
             final JSONArray audioStreams = root.optJSONArray("audioStreams");
             String bestUrl = null;
             String bestMime = "audio/mp4";
-            int bestBr = -1;
+            int bestScore = -1;
+            int bestKbps = 0;
             if (audioStreams != null) {
                 for (int i = 0; i < audioStreams.length(); i++) {
                     final JSONObject as = audioStreams.optJSONObject(i);
@@ -490,38 +757,46 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                     final String u = as.optString("url", "");
                     if (TextUtils.isEmpty(u)) continue;
                     final String mime = as.optString("mimeType", "audio/mp4");
-                    final int br = as.optInt("bitrate", 0) + (mime.contains("mp4") ? 30_000 : 0);
-                    if (br > bestBr) {
-                        bestBr = br;
+                    final int br = as.optInt("bitrate", 0);
+                    final int score = br + (mime.contains("mp4") ? 30_000 : 0);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestKbps = br / 1000;
                         bestUrl = u;
                         bestMime = mime;
                     }
                 }
             }
             if (!TextUtils.isEmpty(bestUrl)) {
-                return new IosgramMusicStream(bestUrl, bestMime, false, 30 * 60_000L);
+                final IosgramMusicStream s = new IosgramMusicStream(bestUrl, bestMime, false, 30 * 60_000L, false, bestKbps, dur);
+                s.resolvedFromProviderId = providerId;
+                return s;
             }
             final String hls = root.optString("hls", "");
             if (!TextUtils.isEmpty(hls)) {
-                return new IosgramMusicStream(hls, "application/x-mpegURL", true, 20 * 60_000L);
+                final IosgramMusicStream s = new IosgramMusicStream(hls, "application/x-mpegURL", true, 20 * 60_000L, false, 128, dur);
+                s.resolvedFromProviderId = providerId;
+                return s;
             }
         } catch (Exception ignore) {
         }
         return null;
     }
 
-    private static IosgramMusicStream tryInvidiousStream(String baseUrl, String videoId) {
+    private static IosgramMusicStream tryInvidiousStream(String baseUrl, String videoId, String providerId, int timeoutMs) {
         try {
             final String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
             final String raw = IosgramMusicNet.get(
-                base + "/api/v1/videos/" + IosgramMusicNet.enc(videoId) + "?fields=adaptiveFormats,hlsUrl",
-                null, 5500, 768_000);
+                base + "/api/v1/videos/" + IosgramMusicNet.enc(videoId) + "?fields=adaptiveFormats,hlsUrl,lengthSeconds",
+                null, timeoutMs, 768_000);
             if (TextUtils.isEmpty(raw)) return null;
             final JSONObject root = new JSONObject(raw);
+            final int dur = Math.max(0, root.optInt("lengthSeconds", 0));
             final JSONArray formats = root.optJSONArray("adaptiveFormats");
             String bestUrl = null;
             String bestMime = "audio/mp4";
-            int bestBr = -1;
+            int bestScore = -1;
+            int bestKbps = 0;
             if (formats != null) {
                 for (int i = 0; i < formats.length(); i++) {
                     final JSONObject f = formats.optJSONObject(i);
@@ -529,95 +804,293 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                     final String type = f.optString("type", "");
                     final String u = f.optString("url", "");
                     if (TextUtils.isEmpty(u) || !type.startsWith("audio/")) continue;
-                    int br = 0;
-                    try {
-                        br = Integer.parseInt(f.optString("bitrate", "0"));
-                    } catch (NumberFormatException ignore) {
-                    }
+                    final int br = YouTubeProvider.parseFirstInt(f.optString("bitrate", "0"));
                     final int score = br + (type.contains("mp4") ? 30_000 : 0);
-                    if (score > bestBr) {
-                        bestBr = score;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestKbps = br / 1000;
                         bestUrl = u;
                         bestMime = type.contains("webm") ? "audio/webm" : "audio/mp4";
                     }
                 }
             }
             if (!TextUtils.isEmpty(bestUrl)) {
-                return new IosgramMusicStream(bestUrl, bestMime, false, 30 * 60_000L);
+                final IosgramMusicStream s = new IosgramMusicStream(bestUrl, bestMime, false, 30 * 60_000L, false, bestKbps, dur);
+                s.resolvedFromProviderId = providerId;
+                return s;
             }
             final String hls = root.optString("hlsUrl", "");
             if (!TextUtils.isEmpty(hls)) {
-                return new IosgramMusicStream(hls, "application/x-mpegURL", true, 20 * 60_000L);
+                final IosgramMusicStream s = new IosgramMusicStream(hls, "application/x-mpegURL", true, 20 * 60_000L, false, 128, dur);
+                s.resolvedFromProviderId = providerId;
+                return s;
             }
         } catch (Exception ignore) {
         }
         return null;
     }
 
+    // ---- Unfiltered ALL & typed WEB_REMIX search parsers ---------------------------------------------------
+
+    private static void parseUnfilteredAll(JSONObject root, SearchPage page, int maxTracks) {
+        final HashSet<String> seenTracks = new HashSet<>();
+        final HashSet<String> seenAlbums = new HashSet<>();
+        final HashSet<String> seenPlaylists = new HashSet<>();
+        final HashSet<String> seenArtists = new HashSet<>();
+
+        // Top result card (musicCardShelfRenderer)
+        final ArrayList<JSONObject> cards = new ArrayList<>();
+        findObjectsByKey(root, "musicCardShelfRenderer", cards);
+        for (JSONObject card : cards) {
+            final JSONObject titleObj = card.optJSONObject("title");
+            final JSONArray runs = optRuns(titleObj);
+            if (runs == null || runs.length() == 0) continue;
+            final String title = joinRuns(runs);
+            final JSONObject r0 = runs.optJSONObject(0);
+            final JSONObject nav = r0 != null ? r0.optJSONObject("navigationEndpoint") : null;
+            final JSONObject browse = nav != null ? nav.optJSONObject("browseEndpoint") : null;
+            final JSONObject watch = nav != null ? nav.optJSONObject("watchEndpoint") : null;
+            final String thumb = extractMusicThumbnail(card.optJSONObject("thumbnail"));
+            final String sub = joinRuns(optRuns(card.optJSONObject("subtitle")));
+            if (browse != null) {
+                final String bid = browse.optString("browseId", "");
+                if (bid.startsWith("UC") && seenArtists.add(bid)) {
+                    page.artists.add(new IosgramMusicArtist(ID, bid, title, cleanSub(sub), thumb, "https://music.youtube.com/channel/" + bid));
+                } else if (bid.startsWith("MPREb_") && seenAlbums.add(bid)) {
+                    final IosgramMusicAlbum al = new IosgramMusicAlbum(ID, bid, IosgramMusicAlbum.Kind.ALBUM, title, extractArtistFromSub(sub), extractYear(sub), thumb, "https://music.youtube.com/browse/" + bid);
+                    page.albums.add(al);
+                } else if (bid.startsWith("VL") && seenPlaylists.add(bid)) {
+                    final IosgramMusicAlbum pl = new IosgramMusicAlbum(ID, bid, IosgramMusicAlbum.Kind.PLAYLIST, title, extractArtistFromSub(sub), "", thumb, "https://music.youtube.com/browse/" + bid);
+                    page.playlists.add(pl);
+                }
+            } else if (watch != null) {
+                final String vid = watch.optString("videoId", "");
+                if (!vid.isEmpty() && seenTracks.add(vid)) {
+                    final IosgramMusicTrack tr = new IosgramMusicTrack(ID, vid, title, extractArtistFromSub(sub), null, extractDurationFromSub(sub), thumb, "https://music.youtube.com/watch?v=" + vid);
+                    tr.mimeType = "audio/mp4";
+                    page.tracks.add(tr);
+                }
+            }
+        }
+
+        // Categorize every musicResponsiveListItemRenderer across shelves by its real navigation target
+        final ArrayList<JSONObject> renderers = new ArrayList<>();
+        findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
+        for (JSONObject r : renderers) {
+            final String bid = extractBrowseId(r);
+            if (bid.startsWith("MPREb_")) {
+                if (page.albums.size() < 10 && seenAlbums.add(bid)) {
+                    final IosgramMusicAlbum al = parseAlbumItem(r, bid);
+                    if (al != null) page.albums.add(al);
+                }
+            } else if (bid.startsWith("VL")) {
+                if (page.playlists.size() < 10 && seenPlaylists.add(bid)) {
+                    final IosgramMusicAlbum pl = parsePlaylistItem(r, bid);
+                    if (pl != null) page.playlists.add(pl);
+                }
+            } else if (bid.startsWith("UC")) {
+                if (page.artists.size() < 8 && seenArtists.add(bid)) {
+                    final IosgramMusicArtist ar = parseArtistItem(r, bid);
+                    if (ar != null) page.artists.add(ar);
+                }
+            } else if (page.tracks.size() < maxTracks) {
+                final IosgramMusicTrack tr = parseResponsiveSong(r, null, null);
+                if (tr != null && seenTracks.add(tr.trackId)) {
+                    page.tracks.add(tr);
+                }
+            }
+        }
+    }
+
+    private static String extractBrowseId(JSONObject r) {
+        final JSONObject nav = r.optJSONObject("navigationEndpoint");
+        final JSONObject browse = nav != null ? nav.optJSONObject("browseEndpoint") : null;
+        return browse != null ? browse.optString("browseId", "") : "";
+    }
+
     private static void parseWebRemixSongs(JSONObject root, ArrayList<IosgramMusicTrack> out, int limit) {
+        final HashSet<String> seen = new HashSet<>();
+        for (IosgramMusicTrack t : out) seen.add(t.trackId);
         final ArrayList<JSONObject> renderers = new ArrayList<>();
         findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
         for (JSONObject r : renderers) {
             if (out.size() >= limit) break;
             final IosgramMusicTrack tr = parseResponsiveSong(r, null, null);
-            if (tr != null) out.add(tr);
+            if (tr != null && seen.add(tr.trackId)) out.add(tr);
         }
     }
 
     private static void parseWebRemixAlbums(JSONObject root, ArrayList<IosgramMusicAlbum> out, int limit) {
+        final HashSet<String> seen = new HashSet<>();
+        for (IosgramMusicAlbum a : out) seen.add(a.albumId);
         final ArrayList<JSONObject> renderers = new ArrayList<>();
         findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
         for (JSONObject r : renderers) {
             if (out.size() >= limit) break;
-            final JSONObject nav = r.optJSONObject("navigationEndpoint");
-            final JSONObject browse = nav != null ? nav.optJSONObject("browseEndpoint") : null;
-            final String browseId = browse != null ? browse.optString("browseId", "") : "";
-            if (TextUtils.isEmpty(browseId) || !browseId.startsWith("MPREb_")) continue;
-            final JSONArray cols = r.optJSONArray("flexColumns");
-            if (cols == null || cols.length() == 0) continue;
-            final String title = joinRuns(flexRuns(cols.optJSONObject(0)));
-            if (TextUtils.isEmpty(title)) continue;
-            String artist = "";
-            String year = "";
-            if (cols.length() > 1) {
-                final JSONArray subRuns = flexRuns(cols.optJSONObject(1));
-                if (subRuns != null) {
-                    for (int i = 0; i < subRuns.length(); i++) {
-                        final JSONObject run = subRuns.optJSONObject(i);
-                        final String txt = run != null ? run.optString("text", "").trim() : "";
-                        if (txt.isEmpty() || "•".equals(txt) || "Album".equalsIgnoreCase(txt)
-                            || "Single".equalsIgnoreCase(txt) || "EP".equalsIgnoreCase(txt)) continue;
-                        if (txt.matches("\\d{4}")) {
-                            year = txt;
-                        } else if (artist.isEmpty()) {
-                            artist = txt;
-                        }
+            final String bid = extractBrowseId(r);
+            if (!bid.startsWith("MPREb_") || !seen.add(bid)) continue;
+            final IosgramMusicAlbum al = parseAlbumItem(r, bid);
+            if (al != null) out.add(al);
+        }
+    }
+
+    private static void parseWebRemixPlaylists(JSONObject root, ArrayList<IosgramMusicAlbum> out, int limit) {
+        final HashSet<String> seen = new HashSet<>();
+        for (IosgramMusicAlbum p : out) seen.add(p.albumId);
+        final ArrayList<JSONObject> renderers = new ArrayList<>();
+        findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
+        for (JSONObject r : renderers) {
+            if (out.size() >= limit) break;
+            final String bid = extractBrowseId(r);
+            if (!bid.startsWith("VL") || !seen.add(bid)) continue;
+            final IosgramMusicAlbum pl = parsePlaylistItem(r, bid);
+            if (pl != null) out.add(pl);
+        }
+    }
+
+    private static void parseWebRemixArtists(JSONObject root, ArrayList<IosgramMusicArtist> out, int limit) {
+        final HashSet<String> seen = new HashSet<>();
+        for (IosgramMusicArtist a : out) seen.add(a.artistId);
+        final ArrayList<JSONObject> renderers = new ArrayList<>();
+        findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
+        for (JSONObject r : renderers) {
+            if (out.size() >= limit) break;
+            final String bid = extractBrowseId(r);
+            if (!bid.startsWith("UC") || !seen.add(bid)) continue;
+            final IosgramMusicArtist ar = parseArtistItem(r, bid);
+            if (ar != null) out.add(ar);
+        }
+    }
+
+    private static IosgramMusicAlbum parseAlbumItem(JSONObject r, String browseId) {
+        final JSONArray cols = r.optJSONArray("flexColumns");
+        if (cols == null || cols.length() == 0) return null;
+        final String title = joinRuns(flexRuns(cols.optJSONObject(0)));
+        if (TextUtils.isEmpty(title)) return null;
+        String artist = "";
+        String year = "";
+        String releaseType = "";
+        if (cols.length() > 1) {
+            final JSONArray subRuns = flexRuns(cols.optJSONObject(1));
+            if (subRuns != null) {
+                for (int i = 0; i < subRuns.length(); i++) {
+                    final JSONObject run = subRuns.optJSONObject(i);
+                    final String txt = run != null ? run.optString("text", "").trim() : "";
+                    if (txt.isEmpty() || "•".equals(txt) || "·".equals(txt)) continue;
+                    if ("Album".equalsIgnoreCase(txt) || "Single".equalsIgnoreCase(txt) || "EP".equalsIgnoreCase(txt)) {
+                        releaseType = txt;
+                    } else if (txt.matches("(19|20)\\d{2}")) {
+                        year = txt;
+                    } else if (artist.isEmpty()) {
+                        artist = txt;
                     }
                 }
             }
-            final String thumb = extractMusicThumbnail(r.optJSONObject("thumbnail"));
-            out.add(new IosgramMusicAlbum(ID, browseId, title, artist, year, thumb, "https://music.youtube.com/browse/" + browseId));
+        }
+        final String thumb = extractMusicThumbnail(r.optJSONObject("thumbnail"));
+        final IosgramMusicAlbum al = new IosgramMusicAlbum(
+            ID, browseId, IosgramMusicAlbum.Kind.ALBUM, title, artist, year, thumb,
+            "https://music.youtube.com/browse/" + browseId);
+        if (!releaseType.isEmpty()) al.subtitle = releaseType;
+        return al;
+    }
+
+    private static IosgramMusicAlbum parsePlaylistItem(JSONObject r, String browseId) {
+        final JSONArray cols = r.optJSONArray("flexColumns");
+        if (cols == null || cols.length() == 0) return null;
+        final String title = joinRuns(flexRuns(cols.optJSONObject(0)));
+        if (TextUtils.isEmpty(title)) return null;
+        String author = "";
+        int trackCount = 0;
+        String extra = "";
+        if (cols.length() > 1) {
+            final JSONArray subRuns = flexRuns(cols.optJSONObject(1));
+            if (subRuns != null) {
+                for (int i = 0; i < subRuns.length(); i++) {
+                    final JSONObject run = subRuns.optJSONObject(i);
+                    final String txt = run != null ? run.optString("text", "").trim() : "";
+                    if (txt.isEmpty() || "•".equals(txt) || "·".equals(txt) || "Playlist".equalsIgnoreCase(txt) || "Community playlist".equalsIgnoreCase(txt)) {
+                        continue;
+                    }
+                    final String low = txt.toLowerCase(Locale.ROOT);
+                    if (low.contains("song") || low.contains("track") || low.contains("трек") || low.contains("видео")) {
+                        trackCount = YouTubeProvider.parseFirstInt(txt);
+                    } else if (low.contains("view") || low.contains("просмотр")) {
+                        extra = txt;
+                    } else if (author.isEmpty()) {
+                        author = txt;
+                    }
+                }
+            }
+        }
+        final String thumb = extractMusicThumbnail(r.optJSONObject("thumbnail"));
+        final IosgramMusicAlbum pl = new IosgramMusicAlbum(
+            ID, browseId, IosgramMusicAlbum.Kind.PLAYLIST, title, author, "", thumb,
+            "https://music.youtube.com/browse/" + browseId);
+        pl.trackCount = trackCount;
+        pl.subtitle = extra;
+        return pl;
+    }
+
+    private static IosgramMusicArtist parseArtistItem(JSONObject r, String browseId) {
+        final JSONArray cols = r.optJSONArray("flexColumns");
+        if (cols == null || cols.length() == 0) return null;
+        final String name = joinRuns(flexRuns(cols.optJSONObject(0)));
+        if (TextUtils.isEmpty(name)) return null;
+        String sub = "";
+        if (cols.length() > 1) {
+            sub = cleanSub(joinRuns(flexRuns(cols.optJSONObject(1))));
+        }
+        final String thumb = extractMusicThumbnail(r.optJSONObject("thumbnail"));
+        return new IosgramMusicArtist(ID, browseId, name, sub, thumb, "https://music.youtube.com/channel/" + browseId);
+    }
+
+    private static void parseBrowseHeader(JSONObject root, IosgramMusicAlbum album) {
+        final ArrayList<JSONObject> headers = new ArrayList<>();
+        findObjectsByKey(root, "musicResponsiveHeaderRenderer", headers);
+        findObjectsByKey(root, "musicDetailHeaderRenderer", headers);
+        if (headers.isEmpty()) return;
+        final JSONObject h = headers.get(0);
+        final String hTitle = joinRuns(optRuns(h.optJSONObject("title")));
+        if (!TextUtils.isEmpty(hTitle)) album.title = hTitle;
+        String hArtist = joinRuns(optRuns(h.optJSONObject("straplineTextOne")));
+        final String sub = joinRuns(optRuns(h.optJSONObject("subtitle")));
+        if (TextUtils.isEmpty(hArtist) && !TextUtils.isEmpty(sub)) {
+            hArtist = extractArtistFromSub(sub);
+        }
+        if (!TextUtils.isEmpty(hArtist)) album.artist = hArtist;
+        final String yr = extractYear(sub);
+        if (!TextUtils.isEmpty(yr)) album.year = yr;
+        final String secSub = joinRuns(optRuns(h.optJSONObject("secondSubtitle")));
+        if (!TextUtils.isEmpty(secSub)) {
+            album.subtitle = secSub;
+            final Matcher sm = Pattern.compile("(\\d+)\\s+(?:song|track|трек)", Pattern.CASE_INSENSITIVE).matcher(secSub);
+            if (sm.find()) {
+                album.trackCount = YouTubeProvider.parseFirstInt(sm.group(1));
+            }
+        }
+        final JSONObject descObj = h.optJSONObject("description");
+        if (descObj != null) {
+            final JSONObject shelf = descObj.optJSONObject("musicDescriptionShelfRenderer");
+            final String d = shelf != null ? joinRuns(optRuns(shelf.optJSONObject("description"))) : joinRuns(optRuns(descObj));
+            if (!TextUtils.isEmpty(d)) album.description = d;
+        }
+        final String hThumb = extractMusicThumbnail(h.optJSONObject("thumbnail"));
+        if (!TextUtils.isEmpty(hThumb)) album.coverUrl = hThumb;
+        if (album.albumId != null && album.albumId.startsWith("VL")) {
+            album.kind = IosgramMusicAlbum.Kind.PLAYLIST;
         }
     }
 
     private static void collectMusicResponsiveItems(JSONObject root, IosgramMusicAlbum album) {
-        final ArrayList<JSONObject> headers = new ArrayList<>();
-        findObjectsByKey(root, "musicResponsiveHeaderRenderer", headers);
-        if (!headers.isEmpty()) {
-            final JSONObject h = headers.get(0);
-            final String hTitle = joinRuns(optRuns(h.optJSONObject("title")));
-            if (!TextUtils.isEmpty(hTitle)) album.title = hTitle;
-            final String hArtist = joinRuns(optRuns(h.optJSONObject("straplineTextOne")));
-            if (!TextUtils.isEmpty(hArtist)) album.artist = hArtist;
-            final String hThumb = extractMusicThumbnail(h.optJSONObject("thumbnail"));
-            if (!TextUtils.isEmpty(hThumb)) album.coverUrl = hThumb;
-        }
+        final HashSet<String> seen = new HashSet<>();
+        for (IosgramMusicTrack existing : album.tracks) seen.add(existing.trackId);
         final ArrayList<JSONObject> renderers = new ArrayList<>();
         findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
-        int num = 1;
+        int num = album.tracks.size() + 1;
         for (JSONObject r : renderers) {
-            final IosgramMusicTrack tr = parseResponsiveSong(r, album.artist, album.title);
-            if (tr != null) {
+            final IosgramMusicTrack tr = parseResponsiveSong(r, album.isPlaylist() ? null : album.artist, album.isPlaylist() ? null : album.title);
+            if (tr != null && seen.add(tr.trackId)) {
                 if (TextUtils.isEmpty(tr.coverUrl)) tr.coverUrl = album.coverUrl;
                 tr.trackNum = num++;
                 album.tracks.add(tr);
@@ -660,19 +1133,24 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 final JSONObject run = runs.optJSONObject(i);
                 if (run == null) continue;
                 final String txt = run.optString("text", "").trim();
-                if (txt.isEmpty() || "•".equals(txt) || "Song".equalsIgnoreCase(txt) || "Video".equalsIgnoreCase(txt)) continue;
+                if (txt.isEmpty() || "•".equals(txt) || "·".equals(txt) || "&".equals(txt) || ",".equals(txt)
+                    || "Song".equalsIgnoreCase(txt) || "Video".equalsIgnoreCase(txt) || "Episode".equalsIgnoreCase(txt)) continue;
                 final int parsedDur = parseColonDuration(txt);
                 if (parsedDur > 0) {
                     durationSec = parsedDur;
                     continue;
                 }
+                final String low = txt.toLowerCase(Locale.ROOT);
+                if (low.contains(" play") || low.contains(" view")) continue;
                 final JSONObject nav = run.optJSONObject("navigationEndpoint");
                 final JSONObject browse = nav != null ? nav.optJSONObject("browseEndpoint") : null;
                 final String bid = browse != null ? browse.optString("browseId", "") : "";
                 if (bid.startsWith("MPREb_")) {
                     album = txt;
-                } else if (bid.startsWith("UC") || artist.isEmpty()) {
-                    if (artist.isEmpty()) artist = txt;
+                } else if (bid.startsWith("UC")) {
+                    artist = artist.isEmpty() || artist.equals(fallbackArtist) ? txt : (artist + ", " + txt);
+                } else if (artist.isEmpty()) {
+                    artist = txt;
                 }
             }
         }
@@ -686,15 +1164,47 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         }
         final String thumb = extractMusicThumbnail(r.optJSONObject("thumbnail"));
         final IosgramMusicTrack tr = new IosgramMusicTrack(
-            ID, videoId, title, artist, album, durationSec > 0 ? durationSec : 180,
+            ID, videoId, title, artist, album, durationSec,
             thumb, "https://music.youtube.com/watch?v=" + videoId);
         tr.mimeType = "audio/mp4";
         return tr;
     }
 
+    private static String cleanSub(String raw) {
+        if (TextUtils.isEmpty(raw)) return "";
+        return raw.replaceFirst("(?i)^(?:Artist|Song|Album|Playlist|Single|EP)\\s*[•·]\\s*", "").trim();
+    }
+
+    private static String extractArtistFromSub(String raw) {
+        final String cleaned = cleanSub(raw);
+        if (cleaned.isEmpty()) return "";
+        final String[] parts = cleaned.split("[•·]");
+        for (String p : parts) {
+            final String t = p.trim();
+            if (t.isEmpty() || t.matches("(19|20)\\d{2}") || parseColonDuration(t) > 0) continue;
+            if ("Album".equalsIgnoreCase(t) || "Single".equalsIgnoreCase(t) || "EP".equalsIgnoreCase(t) || "Playlist".equalsIgnoreCase(t)) continue;
+            return t;
+        }
+        return "";
+    }
+
+    private static String extractYear(String raw) {
+        if (TextUtils.isEmpty(raw)) return "";
+        final Matcher m = Pattern.compile("\\b(19|20)\\d{2}\\b").matcher(raw);
+        return m.find() ? m.group() : "";
+    }
+
+    private static int extractDurationFromSub(String raw) {
+        if (TextUtils.isEmpty(raw)) return 0;
+        final Matcher m = Pattern.compile("\\b(\\d{1,2}:\\d{2}(?::\\d{2})?)\\b").matcher(raw);
+        return m.find() ? parseColonDuration(m.group(1)) : 0;
+    }
+
     static int parseColonDuration(String txt) {
-        if (TextUtils.isEmpty(txt) || !txt.matches("\\d{1,2}:\\d{2}(:\\d{2})?")) return 0;
-        final String[] parts = txt.split(":");
+        if (TextUtils.isEmpty(txt)) return 0;
+        final String clean = txt.trim();
+        if (!clean.matches("\\d{1,2}:\\d{2}(:\\d{2})?")) return 0;
+        final String[] parts = clean.split(":");
         try {
             if (parts.length == 2) {
                 return Integer.parseInt(parts[0]) * 60 + Integer.parseInt(parts[1]);

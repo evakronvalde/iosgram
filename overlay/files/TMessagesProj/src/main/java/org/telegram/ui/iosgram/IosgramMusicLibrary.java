@@ -177,6 +177,8 @@ public final class IosgramMusicLibrary {
         public boolean nativeProvider;
         public String providerId;
         public String providerBadge;
+        public boolean isPreview;
+        public int previewDurationSec;
         public String title;
         public int trackNum;
         public String year;
@@ -717,6 +719,8 @@ public final class IosgramMusicLibrary {
         track.nativeProvider = true;
         track.providerId = mtr.providerId;
         track.providerBadge = mtr.providerBadge();
+        track.isPreview = mtr.isPreview;
+        track.previewDurationSec = mtr.previewDurationSec;
         track.messageOwner = synth;
         track.title = mtr.title;
         track.artist = mtr.artist != null ? mtr.artist : "";
