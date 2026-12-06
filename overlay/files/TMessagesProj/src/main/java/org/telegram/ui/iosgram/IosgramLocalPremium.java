@@ -208,6 +208,10 @@ public final class IosgramLocalPremium {
         }
     };
 
+    public static void trimMemory() {
+        headerCache.evictAll();
+    }
+
     private static File dir() {
         final File d = new File(ApplicationLoader.applicationContext.getFilesDir(), "iosgram_headers");
         if (!d.exists()) d.mkdirs();

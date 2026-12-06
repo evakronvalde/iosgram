@@ -80,6 +80,10 @@ public final class IosGlassForeground {
                 return value.getByteCount();
             }
         };
+
+    public static void trimMemory() {
+        bakeCache.evictAll();
+    }
     private static final Paint bakeDrawPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private static final Paint bakeOverlayPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private static float bakeTokens = 10f;
