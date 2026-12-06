@@ -176,6 +176,7 @@ public final class IosgramMusicLibrary {
         public boolean safLocal;
         public boolean nativeProvider;
         public String providerId;
+        public String providerBadge;
         public String title;
         public int trackNum;
         public String year;
@@ -690,6 +691,7 @@ public final class IosgramMusicLibrary {
             track.mediaExists = org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
             track.nativeProvider = true;
             track.providerId = mtr.providerId;
+            track.providerBadge = mtr.providerBadge();
             track.messageOwner = synth;
             track.title = mtr.title;
             track.artist = mtr.artist != null ? mtr.artist : "";
@@ -714,6 +716,7 @@ public final class IosgramMusicLibrary {
         track.mediaExists = org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
         track.nativeProvider = true;
         track.providerId = mtr.providerId;
+        track.providerBadge = mtr.providerBadge();
         track.messageOwner = synth;
         track.title = mtr.title;
         track.artist = mtr.artist != null ? mtr.artist : "";
@@ -2199,7 +2202,7 @@ public final class IosgramMusicLibrary {
                 i5 = message.id;
                 z2 = (z3 || this.tracks.isEmpty()) && messages_messages.messages.size() >= 100 && (messages_messages.next_rate != 0 || messages_messages.count > (i + 1) * 100);
             }
-            if (z) {
+            if (z3 && (i == 0 || !z2)) {
                 notifyChanged();
             }
             i3 = i5;
@@ -2541,6 +2544,9 @@ public final class IosgramMusicLibrary {
         final HashMap map = new HashMap();
         Iterator it = arrayList.iterator();
         while (it.hasNext()) {
+            if (!org.telegram.messenger.ApplicationLoader.isScreenOn || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+                break;
+            }
             ArrayList arrayList2 = (ArrayList) it.next();
             int i = 0;
             while (true) {
@@ -2607,9 +2613,13 @@ public final class IosgramMusicLibrary {
             return arrayList;
         }
         try {
+            final long rawLength = fileCacheFile.length();
+            if (rawLength <= 0L || rawLength > 32L * 1024L * 1024L) {
+                return arrayList;
+            }
             FileInputStream fileInputStream = new FileInputStream(fileCacheFile);
             try {
-                int length = (int) fileCacheFile.length();
+                int length = (int) rawLength;
                 byte[] bArr = new byte[length];
                 int i = 0;
                 while (i < length) {
@@ -2620,16 +2630,19 @@ public final class IosgramMusicLibrary {
                     i += i2;
                 }
                 SerializedData serializedData = new SerializedData(bArr);
-                if (serializedData.readInt32(false) == 1) {
-                    int int32 = serializedData.readInt32(false);
-                    for (int i3 = 0; i3 < int32; i3++) {
-                        TLRPC.Message messageTLdeserialize = TLRPC.Message.TLdeserialize(serializedData, serializedData.readInt32(false), false);
-                        if (messageTLdeserialize == null) {
-                            break;
+                try {
+                    if (serializedData.readInt32(false) == 1) {
+                        int int32 = serializedData.readInt32(false);
+                        for (int i3 = 0; i3 < int32; i3++) {
+                            TLRPC.Message messageTLdeserialize = TLRPC.Message.TLdeserialize(serializedData, serializedData.readInt32(false), false);
+                            if (messageTLdeserialize == null) {
+                                break;
+                            }
+                            messageTLdeserialize.dialog_id = serializedData.readInt64(false);
+                            arrayList.add(messageTLdeserialize);
                         }
-                        messageTLdeserialize.dialog_id = serializedData.readInt64(false);
-                        arrayList.add(messageTLdeserialize);
                     }
+                } finally {
                     serializedData.cleanup();
                 }
                 fileInputStream.close();

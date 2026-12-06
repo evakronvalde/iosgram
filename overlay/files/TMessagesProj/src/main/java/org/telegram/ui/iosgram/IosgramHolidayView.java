@@ -37,6 +37,9 @@ public class IosgramHolidayView extends View {
     public static final int EFFECT_PETALS = 4;
 
     private static final String KEY_PREVIEW_MODE = "holiday_preview_mode";
+    private static final long EFFECT_CACHE_TTL_MS = 15_000L;
+    private static volatile int cachedEffect = Integer.MIN_VALUE;
+    private static volatile long cachedEffectAtMs;
 
     public static int previewMode() {
         return IosgramConfig.prefs().getInt(KEY_PREVIEW_MODE, EFFECT_AUTO);
@@ -44,6 +47,13 @@ public class IosgramHolidayView extends View {
 
     public static void setPreviewMode(int mode) {
         IosgramConfig.prefs().edit().putInt(KEY_PREVIEW_MODE, mode).apply();
+        cachedEffectAtMs = 0L;
+        cachedEffect = Integer.MIN_VALUE;
+    }
+
+    public static void invalidateEffectCache() {
+        cachedEffectAtMs = 0L;
+        cachedEffect = Integer.MIN_VALUE;
     }
 
     public static String previewModeName(int mode) {
@@ -62,6 +72,18 @@ public class IosgramHolidayView extends View {
         if (!IosgramConfig.holidayEffectsEnabled()) {
             return EFFECT_NONE;
         }
+        final long now = SystemClock.elapsedRealtime();
+        final int prev = cachedEffect;
+        if (prev != Integer.MIN_VALUE && now - cachedEffectAtMs < EFFECT_CACHE_TTL_MS) {
+            return prev;
+        }
+        final int resolved = computeActiveEffect();
+        cachedEffect = resolved;
+        cachedEffectAtMs = now;
+        return resolved;
+    }
+
+    private static int computeActiveEffect() {
         try {
             final PowerManager pm = (PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
             if (pm != null && pm.isPowerSaveMode()) {
@@ -184,7 +206,8 @@ public class IosgramHolidayView extends View {
         if (effect == EFFECT_HALLOWEEN_SPIDER) {
             if (headerOnly) {
                 drawHangingSpider(canvas, w, h, now, dt, dark);
-                postInvalidateDelayed(32);
+                final boolean bouncing = Math.abs(spiderBounceImpulse) > 0.35f || Math.abs(spiderYOffset) > 0.35f;
+                postInvalidateDelayed(bouncing ? 32 : 66);
             }
             return;
         }
@@ -219,8 +242,8 @@ public class IosgramHolidayView extends View {
                 canvas.restore();
             }
         }
-        // ~33 fps gentle seasonal cadence -> ultra-low GPU/battery overhead while pausing offscreen/background
-        postInvalidateDelayed(30);
+        // ~15 fps gentle seasonal cadence -> halves GPU/RenderThread/LiquidGlass wakeups vs 33 fps
+        postInvalidateDelayed(66);
     }
 
     private void drawMiniHeart(Canvas canvas, float cx, float cy, float r) {

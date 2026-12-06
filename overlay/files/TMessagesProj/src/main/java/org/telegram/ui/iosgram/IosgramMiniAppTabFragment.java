@@ -61,6 +61,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
     private LinearLayout emptyStateCard;
     private TextView emptyStatusText;
     private final GlassSourceColor glassSourceColor = new GlassSourceColor();
+    private GlassSourceRenderNode tabGlassSource;
     private int loadGeneration = 0;
     private String loadedConfigUrl;
     private ProgressBar loadingSpinner;
@@ -83,6 +84,24 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
 
     public boolean canParentTabsSlide(MotionEvent motionEvent, boolean z) {
         return this.webView == null;
+    }
+
+    @Override
+    public GlassSourceRenderNode getGlassSource() {
+        this.glassSourceColor.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            if (this.tabGlassSource == null) {
+                this.tabGlassSource = new GlassSourceRenderNode(this.glassSourceColor);
+                this.tabGlassSource.setUnderSource(this.glassSourceColor);
+            }
+            return this.tabGlassSource;
+        }
+        return null;
+    }
+
+    @Override
+    public GlassSourceRenderNode getFrostedGlassSource() {
+        return getGlassSource();
     }
 
     public GlassSource getGlassSource(int i) {

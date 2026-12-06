@@ -104,6 +104,12 @@ public final class IosgramWalReadPool {
         }
     }
 
+    public static void trimMemory() {
+        for (int a = 0; a < 5; a++) {
+            closeAccount(a);
+        }
+    }
+
     static void lambda_closeAccount_1(int i, int i2) {
         SQLiteDatabase[] sQLiteDatabaseArr = HANDLES[i];
         SQLiteDatabase sQLiteDatabase = sQLiteDatabaseArr[i2];

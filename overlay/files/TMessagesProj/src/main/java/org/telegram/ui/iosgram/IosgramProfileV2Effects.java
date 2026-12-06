@@ -331,6 +331,8 @@ public final class IosgramProfileV2Effects {
         private int pageBgColor;
         private AnimatedEmojiDrawable patternDrawable;
         private long patternEmojiId;
+        private int lastPatternTint;
+        private android.graphics.PorterDuffColorFilter cachedPatternFilter;
 
         public HeaderBackdropView(Context context, int i) {
             super(context);
@@ -425,7 +427,8 @@ public final class IosgramProfileV2Effects {
                     || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
                 return;
             }
-            postInvalidateOnAnimation();
+            // ~20 fps smooth ambient club pulse instead of unbounded 120 Hz GPU shader rebuilds
+            postInvalidateDelayed(50L);
         }
 
         public float getAvatarBeatScale() {
@@ -592,7 +595,11 @@ public final class IosgramProfileV2Effects {
             if (patternDrawable != null && collapseProgress < 0.85f && expandProgress < 0.7f) {
                 final float patternMaster = presence * (1f - collapseProgress / 0.85f) * (1f - expandProgress / 0.7f);
                 final int tint = ColorUtils.blendARGB(edgeColor, Color.BLACK, 0.28f);
-                patternDrawable.setColorFilter(new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN));
+                if (cachedPatternFilter == null || lastPatternTint != tint) {
+                    lastPatternTint = tint;
+                    cachedPatternFilter = new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN);
+                }
+                patternDrawable.setColorFilter(cachedPatternFilter);
                 final float cx = avatarCenterX > 0 ? avatarCenterX : w * 0.5f;
                 final float cy = avatarCenterY > 0 ? avatarCenterY : dpf2(136f);
                 for (float[] pt : HALO_POINTS) {
@@ -933,7 +940,12 @@ public final class IosgramProfileV2Effects {
                     && this.hostView.getVisibility() == View.VISIBLE && this.hostView.getWindowVisibility() == View.VISIBLE
                     && org.telegram.messenger.ApplicationLoader.isScreenOn
                     && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                this.hostView.postInvalidateOnAnimation();
+                if (open < 0.999f) {
+                    this.hostView.postInvalidateOnAnimation();
+                } else {
+                    // Settled idle gift orbit hover runs at ~20 fps instead of unbounded 120 Hz full header redraws
+                    this.hostView.postInvalidateDelayed(50L);
+                }
             }
         }
 

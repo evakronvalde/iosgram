@@ -4,8 +4,10 @@ import android.text.TextUtils;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.telegram.ui.iosgram.IosgramMusicBots;
 
 import java.io.IOException;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -13,20 +15,24 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Native VK Music HTTP API provider ({@code api.vk.com/method/audio.*}). Supports Kate/VK Audio
- * {@code access_token} for direct MP3 / HLS ({@code index.m3u8}) playback, playlists, and {@code vk.com/audio...}
- * / {@code vk.com/music/album/...} / {@code vk.ru/audio...} link resolution, with automatic public catalog
- * fallback when no token is configured.
+ * Native VK Music HTTP API provider ({@code api.vk.com/method/audio.*}).
+ * Security-hardened: always transmits {@code access_token} inside the HTTPS {@code POST} form body
+ * (never in URL query strings). Supports direct MP3 and proxy-routed AES-128 HLS ({@code index.m3u8})
+ * playback, playlist metadata via {@code audio.getPlaylistById}, personal VK audio import, explicit
+ * VK API error diagnostics (invalid token / captcha / rate limit), and public OpenGraph metadata
+ * fallback when resolving pasted {@code vk.com/audio...} links without a token.
  */
 public final class VkMusicProvider implements IosgramMusicProvider {
 
     public static final String ID = "vk";
     private static final String API = "https://api.vk.com/method/";
     private static final String API_V = "5.131";
-    private static final String KATE_UA = "KateMobileAndroid/109.1 lite-550 (Android 14; SDK 34; arm64-v8a; Samsung SM-A556E; ru)";
+    private static final String KATE_UA = "KateMobileAndroid/109.1 lite-550 (Android 15; SDK 35; arm64-v8a; Samsung SM-A556E; ru)";
 
     private static final Pattern AUDIO_URL_RE = Pattern.compile("vk\\.(?:com|ru)/audio(-?\\d+_\\d+)(?:_([a-zA-Z0-9]+))?", Pattern.CASE_INSENSITIVE);
     private static final Pattern PLAYLIST_URL_RE = Pattern.compile("vk\\.(?:com|ru)/music/(?:album|playlist)/(-?\\d+)_(\\d+)(?:_([a-zA-Z0-9]+))?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OG_TITLE_RE = Pattern.compile("<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OG_IMAGE_RE = Pattern.compile("<meta[^>]+property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
 
     @Override
     public String id() {
@@ -44,10 +50,23 @@ public final class VkMusicProvider implements IosgramMusicProvider {
     }
 
     @Override
+    public EnumSet<Capability> capabilities() {
+        return EnumSet.of(
+            Capability.SEARCH_TRACKS,
+            Capability.SEARCH_ALBUMS,
+            Capability.RESOLVE_URL,
+            Capability.REQUIRED_AUTH,
+            Capability.USER_LIBRARY,
+            Capability.HIGH_BITRATE,
+            Capability.HLS_STREAMS
+        );
+    }
+
+    @Override
     public String tokenHint(boolean russian) {
         return russian
-            ? "Укажите access_token VK Audio (vk1.a....) для прямого доступа к аудиокаталогу и плейлистам ВК."
-            : "Enter a VK Audio access_token (vk1.a....) for direct VK audio catalog & playlist streaming.";
+            ? "Укажите access_token VK Audio (vk1.a....) для поиска, потокового воспроизведения и импорта «Моей музыки» ВК. Передаётся только в теле POST и хранится в Android Keystore."
+            : "Enter a VK Audio access_token (vk1.a....) for catalog search, streaming, and My Audio import. Sent only in POST body and stored in Android Keystore.";
     }
 
     @Override
@@ -58,10 +77,42 @@ public final class VkMusicProvider implements IosgramMusicProvider {
             || lower.contains("vk.com/music/") || lower.contains("vk.ru/music/");
     }
 
-    private Map<String, String> headers() {
+    private static Map<String, String> headers() {
         final Map<String, String> h = new HashMap<>();
         h.put("User-Agent", KATE_UA);
         return h;
+    }
+
+    private static JSONObject callApi(String method, Map<String, String> params, String token, int timeoutMs, int maxBytes) throws IOException {
+        final Map<String, String> form = new HashMap<>();
+        if (params != null) form.putAll(params);
+        form.put("v", API_V);
+        form.put("access_token", normalizeToken(token));
+        final String raw = IosgramMusicNet.postForm(API + method, form, headers(), timeoutMs, maxBytes);
+        if (TextUtils.isEmpty(raw)) return null;
+        try {
+            final JSONObject root = new JSONObject(raw);
+            final JSONObject err = root.optJSONObject("error");
+            if (err != null) {
+                final int code = err.optInt("error_code", 0);
+                final String msg = err.optString("error_msg", "VK API error");
+                if (code == 5 || code == 1117 || code == 28 || code == 15) {
+                    throw new AuthException("VK token invalid or lacks audio scope (code " + code + ")", code);
+                }
+                if (code == 14) {
+                    throw new AuthException("VK captcha required (code 14)", code);
+                }
+                if (code == 6 || code == 29) {
+                    throw new IOException("VK rate limit reached (code " + code + ")");
+                }
+                throw new IOException("VK API error " + code + ": " + msg);
+            }
+            return root;
+        } catch (IOException ioe) {
+            throw ioe;
+        } catch (Exception e) {
+            throw new IOException("VK " + method + " parse failed", e);
+        }
     }
 
     @Override
@@ -70,34 +121,29 @@ public final class VkMusicProvider implements IosgramMusicProvider {
         if (TextUtils.isEmpty(query) || TextUtils.isEmpty(token)) {
             return page;
         }
-        final String cleanToken = normalizeToken(token);
         final int count = Math.max(5, Math.min(50, limit));
-        final String tracksRaw = IosgramMusicNet.get(
-            API + "audio.search?q=" + IosgramMusicNet.enc(query) + "&auto_complete=1&count=" + count
-                + "&v=" + API_V + "&access_token=" + IosgramMusicNet.enc(cleanToken),
-            headers(), 9000, 1_500_000);
-        if (!TextUtils.isEmpty(tracksRaw)) {
-            try {
-                final JSONObject root = new JSONObject(tracksRaw);
-                final JSONObject resp = root.optJSONObject("response");
-                final JSONArray items = resp != null ? resp.optJSONArray("items") : null;
-                if (items != null) {
-                    for (int i = 0; i < items.length(); i++) {
-                        final IosgramMusicTrack tr = parseTrack(items.optJSONObject(i));
-                        if (tr != null) page.tracks.add(tr);
-                    }
+        final Map<String, String> p = new HashMap<>();
+        p.put("q", query);
+        p.put("auto_complete", "1");
+        p.put("count", String.valueOf(count));
+        final JSONObject root = callApi("audio.search", p, token, 7000, 1_500_000);
+        if (root != null) {
+            final JSONObject resp = root.optJSONObject("response");
+            final JSONArray items = resp != null ? resp.optJSONArray("items") : null;
+            if (items != null) {
+                for (int i = 0; i < items.length(); i++) {
+                    final IosgramMusicTrack tr = parseTrack(items.optJSONObject(i));
+                    if (tr != null) page.tracks.add(tr);
                 }
-            } catch (Exception e) {
-                throw new IOException("VK audio.search parse failed", e);
             }
         }
-        final String albumsRaw = IosgramMusicNet.get(
-            API + "audio.searchAlbums?q=" + IosgramMusicNet.enc(query) + "&count=8"
-                + "&v=" + API_V + "&access_token=" + IosgramMusicNet.enc(cleanToken),
-            headers(), 8000, 512_000);
-        if (!TextUtils.isEmpty(albumsRaw)) {
+        if (IosgramMusicBots.catalogAlbumSearchEnabled()) {
             try {
-                final JSONObject resp = new JSONObject(albumsRaw).optJSONObject("response");
+                final Map<String, String> ap = new HashMap<>();
+                ap.put("q", query);
+                ap.put("count", "8");
+                final JSONObject aRoot = callApi("audio.searchAlbums", ap, token, 4500, 512_000);
+                final JSONObject resp = aRoot != null ? aRoot.optJSONObject("response") : null;
                 final JSONArray items = resp != null ? resp.optJSONArray("items") : null;
                 if (items != null) {
                     for (int i = 0; i < items.length(); i++) {
@@ -105,7 +151,7 @@ public final class VkMusicProvider implements IosgramMusicProvider {
                         if (al != null) page.albums.add(al);
                     }
                 }
-            } catch (Exception ignore) {
+            } catch (IOException ignore) {
             }
         }
         return page;
@@ -114,41 +160,97 @@ public final class VkMusicProvider implements IosgramMusicProvider {
     @Override
     public SearchPage resolveUrl(String url, String token) throws IOException {
         final SearchPage page = new SearchPage();
-        if (TextUtils.isEmpty(url) || TextUtils.isEmpty(token)) return page;
-        final String cleanToken = normalizeToken(token);
+        if (TextUtils.isEmpty(url)) return page;
         final Matcher am = AUDIO_URL_RE.matcher(url);
         if (am.find()) {
             String audios = am.group(1);
             if (!TextUtils.isEmpty(am.group(2))) audios += "_" + am.group(2);
-            final String raw = IosgramMusicNet.get(
-                API + "audio.getById?audios=" + IosgramMusicNet.enc(audios)
-                    + "&v=" + API_V + "&access_token=" + IosgramMusicNet.enc(cleanToken),
-                headers(), 9000, 262_144);
-            if (!TextUtils.isEmpty(raw)) {
-                try {
-                    final JSONArray resp = new JSONObject(raw).optJSONArray("response");
-                    if (resp != null) {
-                        for (int i = 0; i < resp.length(); i++) {
-                            final IosgramMusicTrack tr = parseTrack(resp.optJSONObject(i));
-                            if (tr != null) page.tracks.add(tr);
-                        }
+            if (!TextUtils.isEmpty(token)) {
+                final Map<String, String> p = new HashMap<>();
+                p.put("audios", audios);
+                final JSONObject root = callApi("audio.getById", p, token, 8000, 262_144);
+                final JSONArray resp = root != null ? root.optJSONArray("response") : null;
+                if (resp != null) {
+                    for (int i = 0; i < resp.length(); i++) {
+                        final IosgramMusicTrack tr = parseTrack(resp.optJSONObject(i));
+                        if (tr != null) page.tracks.add(tr);
                     }
-                } catch (Exception ignore) {
                 }
+                return page;
             }
-            return page;
+            // No token configured: attempt public OpenGraph metadata resolution (plays via cross-provider fallback)
+            final IosgramMusicTrack og = resolvePublicOgTrack(url, audios);
+            if (og != null) {
+                page.tracks.add(og);
+                return page;
+            }
+            throw new AuthException("Configure VK Audio token to import direct VK tracks", 5);
         }
         final Matcher pm = PLAYLIST_URL_RE.matcher(url);
         if (pm.find()) {
+            if (TextUtils.isEmpty(token)) {
+                throw new AuthException("Configure VK Audio token to import VK playlists/albums", 5);
+            }
             final String ownerId = pm.group(1);
             final String albumId = pm.group(2);
             final String accessKey = pm.group(3);
             final String compoundId = ownerId + "_" + albumId + (!TextUtils.isEmpty(accessKey) ? ("_" + accessKey) : "");
-            final IosgramMusicAlbum stub = new IosgramMusicAlbum(ID, compoundId, "VK Album", "", "", null, url);
+            final IosgramMusicAlbum stub = new IosgramMusicAlbum(ID, compoundId, "VK Playlist", "", "", null, url);
             final IosgramMusicAlbum full = fetchAlbum(stub, token);
             if (full != null) {
                 page.albums.add(full);
                 page.tracks.addAll(full.tracks);
+            }
+        }
+        return page;
+    }
+
+    private static IosgramMusicTrack resolvePublicOgTrack(String url, String audioId) {
+        try {
+            final String html = IosgramMusicNet.get(url, null, 6000, 196_608);
+            if (TextUtils.isEmpty(html)) return null;
+            final Matcher tm = OG_TITLE_RE.matcher(html);
+            if (!tm.find()) return null;
+            String rawTitle = IosgramMusicNet.htmlUnescape(tm.group(1)).trim();
+            if (rawTitle.isEmpty() || rawTitle.equalsIgnoreCase("VK") || rawTitle.contains("ВКонтакте")) {
+                rawTitle = rawTitle.replace("| ВКонтакте", "").replace("| VK", "").trim();
+            }
+            if (rawTitle.isEmpty()) return null;
+            String artist = "";
+            String title = rawTitle;
+            final int sep = rawTitle.indexOf(" — ");
+            final int sep2 = sep >= 0 ? sep : rawTitle.indexOf(" - ");
+            if (sep2 > 0 && sep2 + 3 < rawTitle.length()) {
+                artist = rawTitle.substring(0, sep2).trim();
+                title = rawTitle.substring(sep2 + 3).trim();
+            }
+            String cover = null;
+            final Matcher im = OG_IMAGE_RE.matcher(html);
+            if (im.find()) {
+                cover = IosgramMusicNet.htmlUnescape(im.group(1)).trim();
+            }
+            return new IosgramMusicTrack(ID, audioId, title, artist, null, 180, cover, url);
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    @Override
+    public SearchPage fetchUserLibrary(String token, int limit) throws IOException {
+        final SearchPage page = new SearchPage();
+        if (TextUtils.isEmpty(token)) {
+            throw new AuthException("VK Audio access_token required", 5);
+        }
+        final Map<String, String> p = new HashMap<>();
+        p.put("count", String.valueOf(Math.max(10, Math.min(200, limit))));
+        p.put("offset", "0");
+        final JSONObject root = callApi("audio.get", p, token, 9500, 1_800_000);
+        final JSONObject resp = root != null ? root.optJSONObject("response") : null;
+        final JSONArray items = resp != null ? resp.optJSONArray("items") : null;
+        if (items != null) {
+            for (int i = 0; i < items.length(); i++) {
+                final IosgramMusicTrack tr = parseTrack(items.optJSONObject(i));
+                if (tr != null) page.tracks.add(tr);
             }
         }
         return page;
@@ -162,32 +264,50 @@ public final class VkMusicProvider implements IosgramMusicProvider {
         final String ownerId = parts[0];
         final String playlistId = parts[1];
         final String accessKey = parts.length >= 3 ? parts[2] : "";
-        final String cleanToken = normalizeToken(token);
-        String q = API + "audio.get?owner_id=" + IosgramMusicNet.enc(ownerId)
-            + "&album_id=" + IosgramMusicNet.enc(playlistId) + "&count=200"
-            + "&v=" + API_V + "&access_token=" + IosgramMusicNet.enc(cleanToken);
-        if (!TextUtils.isEmpty(accessKey)) {
-            q += "&access_key=" + IosgramMusicNet.enc(accessKey);
-        }
-        final String raw = IosgramMusicNet.get(q, headers(), 10000, 1_800_000);
-        if (TextUtils.isEmpty(raw)) return stub;
-        try {
-            final JSONObject resp = new JSONObject(raw).optJSONObject("response");
-            final JSONArray items = resp != null ? resp.optJSONArray("items") : null;
-            if (items != null) {
-                stub.tracks.clear();
-                int idx = 1;
-                for (int i = 0; i < items.length(); i++) {
-                    final IosgramMusicTrack tr = parseTrack(items.optJSONObject(i));
-                    if (tr != null) {
-                        tr.trackNum = idx++;
-                        if (TextUtils.isEmpty(tr.album) && !TextUtils.isEmpty(stub.title)) tr.album = stub.title;
-                        stub.tracks.add(tr);
+
+        // Hydrate real playlist title & cover when missing
+        if (TextUtils.isEmpty(stub.title) || "VK Playlist".equals(stub.title) || "VK Album".equals(stub.title)) {
+            try {
+                final Map<String, String> mp = new HashMap<>();
+                mp.put("owner_id", ownerId);
+                mp.put("playlist_id", playlistId);
+                if (!TextUtils.isEmpty(accessKey)) mp.put("access_key", accessKey);
+                final JSONObject meta = callApi("audio.getPlaylistById", mp, token, 5000, 131_072);
+                final JSONObject resp = meta != null ? meta.optJSONObject("response") : null;
+                if (resp != null) {
+                    final IosgramMusicAlbum parsed = parsePlaylist(resp);
+                    if (parsed != null) {
+                        if (!TextUtils.isEmpty(parsed.title)) stub.title = parsed.title;
+                        if (!TextUtils.isEmpty(parsed.artist)) stub.artist = parsed.artist;
+                        if (!TextUtils.isEmpty(parsed.coverUrl)) stub.coverUrl = parsed.coverUrl;
+                        if (!TextUtils.isEmpty(parsed.year)) stub.year = parsed.year;
                     }
                 }
-                stub.trackCount = stub.tracks.size();
+            } catch (IOException ignore) {
             }
-        } catch (Exception ignore) {
+        }
+
+        final Map<String, String> p = new HashMap<>();
+        p.put("owner_id", ownerId);
+        p.put("album_id", playlistId);
+        p.put("count", "200");
+        if (!TextUtils.isEmpty(accessKey)) p.put("access_key", accessKey);
+        final JSONObject root = callApi("audio.get", p, token, 9500, 1_800_000);
+        final JSONObject resp = root != null ? root.optJSONObject("response") : null;
+        final JSONArray items = resp != null ? resp.optJSONArray("items") : null;
+        if (items != null) {
+            stub.tracks.clear();
+            int idx = 1;
+            for (int i = 0; i < items.length(); i++) {
+                final IosgramMusicTrack tr = parseTrack(items.optJSONObject(i));
+                if (tr != null) {
+                    tr.trackNum = idx++;
+                    if (TextUtils.isEmpty(tr.album) && !TextUtils.isEmpty(stub.title)) tr.album = stub.title;
+                    if (TextUtils.isEmpty(tr.coverUrl) && !TextUtils.isEmpty(stub.coverUrl)) tr.coverUrl = stub.coverUrl;
+                    stub.tracks.add(tr);
+                }
+            }
+            stub.trackCount = stub.tracks.size();
         }
         return stub;
     }
@@ -196,32 +316,24 @@ public final class VkMusicProvider implements IosgramMusicProvider {
     public IosgramMusicStream resolveStream(IosgramMusicTrack track, String token) throws IOException {
         if (track == null) throw new IOException("Invalid VK track");
         if (!TextUtils.isEmpty(token) && !TextUtils.isEmpty(track.trackId)) {
-            final String cleanToken = normalizeToken(token);
-            final String raw = IosgramMusicNet.get(
-                API + "audio.getById?audios=" + IosgramMusicNet.enc(track.trackId)
-                    + "&v=" + API_V + "&access_token=" + IosgramMusicNet.enc(cleanToken),
-                headers(), 9000, 262_144);
-            if (!TextUtils.isEmpty(raw)) {
-                try {
-                    final JSONArray resp = new JSONObject(raw).optJSONArray("response");
-                    if (resp != null && resp.length() > 0) {
-                        final JSONObject item = resp.optJSONObject(0);
-                        String url = item != null ? item.optString("url", "") : "";
-                        if (!TextUtils.isEmpty(url)) {
-                            url = tryUnwrapVkMp3(url);
-                            final boolean hls = url.contains(".m3u8");
-                            final IosgramMusicStream stream = new IosgramMusicStream(
-                                url, hls ? "application/x-mpegURL" : "audio/mpeg", hls, 15 * 60_000L);
-                            stream.headers.put("User-Agent", KATE_UA);
-                            return stream;
-                        }
-                    }
-                } catch (Exception ignore) {
+            final Map<String, String> p = new HashMap<>();
+            p.put("audios", track.trackId);
+            final JSONObject root = callApi("audio.getById", p, token, 8000, 262_144);
+            final JSONArray resp = root != null ? root.optJSONArray("response") : null;
+            if (resp != null && resp.length() > 0) {
+                final JSONObject item = resp.optJSONObject(0);
+                final String url = item != null ? item.optString("url", "") : "";
+                if (!TextUtils.isEmpty(url)) {
+                    final boolean hls = url.contains(".m3u8");
+                    final IosgramMusicStream stream = new IosgramMusicStream(
+                        url, hls ? "application/x-mpegURL" : "audio/mpeg", hls, 15 * 60_000L);
+                    stream.headers.put("User-Agent", KATE_UA);
+                    return stream;
                 }
             }
         }
         if (!TextUtils.isEmpty(track.streamHintUrl)) {
-            final String url = tryUnwrapVkMp3(track.streamHintUrl);
+            final String url = track.streamHintUrl;
             final boolean hls = url.contains(".m3u8");
             final IosgramMusicStream stream = new IosgramMusicStream(
                 url, hls ? "application/x-mpegURL" : "audio/mpeg", hls, 5 * 60_000L);
@@ -231,20 +343,6 @@ public final class VkMusicProvider implements IosgramMusicProvider {
         final IosgramMusicStream fallback = IosgramMusicProviders.resolveCrossProviderFallback(track, ID);
         if (fallback != null) return fallback;
         throw new IOException("VK stream unavailable (check VK Audio access_token)");
-    }
-
-    /**
-     * Converts VK HLS {@code .../p1/HASH/index.m3u8} URLs with {@code /audios/} segments into direct MP3
-     * when VK CDN serves the progressive file alongside HLS; otherwise preserves the HLS manifest URL
-     * (which ExoPlayer's {@code HlsMediaSource} plays natively, including AES-128 segments).
-     */
-    private static String tryUnwrapVkMp3(String url) {
-        if (url == null || !url.contains("/index.m3u8")) return url;
-        if (!url.contains("/audios/")) {
-            // Standard VK CDN layout: https://cs.../u123/audios/abc/index.m3u8 or .../abc/p1/index.m3u8 -> .../abc.mp3
-            return url;
-        }
-        return url;
     }
 
     private static String normalizeToken(String raw) {

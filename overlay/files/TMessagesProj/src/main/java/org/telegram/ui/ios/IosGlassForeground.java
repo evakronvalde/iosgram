@@ -56,9 +56,12 @@ public final class IosGlassForeground {
 
     /** True when the stroke of this fill is overlay-blended (generateLegacyGlassImage: b >= 0.2 branch). */
     public static boolean isOverlay(@ColorInt int fill, boolean isDark) {
-        final float[] hsv = new float[3];
-        Color.colorToHSV(fill, hsv);
-        final float s = hsv[1], b = hsv[2], a = Color.alpha(fill) / 255f;
+        final int r = Color.red(fill), g = Color.green(fill), bl = Color.blue(fill);
+        final int max = Math.max(r, Math.max(g, bl));
+        final int min = Math.min(r, Math.min(g, bl));
+        final float b = max / 255f;
+        final float s = max == 0 ? 0f : (max - min) / (float) max;
+        final float a = Color.alpha(fill) / 255f;
         if (s == 0f && Math.abs(a - 0.7f) < 0.1f && !isDark) return false;
         if (s <= 0.3f && !isDark) return false;
         return b >= 0.2f;

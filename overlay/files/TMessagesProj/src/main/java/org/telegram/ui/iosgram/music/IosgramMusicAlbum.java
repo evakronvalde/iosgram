@@ -30,10 +30,6 @@ public final class IosgramMusicAlbum {
     }
 
     public String providerBadge() {
-        if ("yandex".equals(providerId)) return "Yandex Music";
-        if ("vk".equals(providerId)) return "VK Music";
-        if ("soundcloud".equals(providerId)) return "SoundCloud";
-        if ("ytmusic".equals(providerId)) return "YouTube Music";
-        return providerId != null ? providerId : "";
+        return IosgramMusicProviders.displayNameFor(providerId);
     }
 }

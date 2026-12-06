@@ -527,7 +527,9 @@ public final class IosgramProfileV2Views {
                     }
                 }
                 canvas.restore();
-                if (isPlaying && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE) {
+                if (isPlaying && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                        && org.telegram.messenger.ApplicationLoader.isScreenOn
+                        && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
                     // Playback progress changes slowly; 4 Hz is smooth enough and avoids a 60 Hz redraw loop.
                     postInvalidateDelayed(250L);
                 }

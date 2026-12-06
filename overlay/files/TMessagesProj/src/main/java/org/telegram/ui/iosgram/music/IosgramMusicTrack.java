@@ -35,6 +35,7 @@ public final class IosgramMusicTrack {
     public String streamHintUrl;
     public String mimeType;
     public boolean isHls;
+    public boolean isPreview;
     public int addedDateSec;
     public long docId;
 
@@ -124,11 +125,8 @@ public final class IosgramMusicTrack {
     }
 
     public String providerBadge() {
-        if ("yandex".equals(providerId)) return "Yandex Music";
-        if ("vk".equals(providerId)) return "VK Music";
-        if ("soundcloud".equals(providerId)) return "SoundCloud";
-        if ("ytmusic".equals(providerId)) return "YouTube Music";
-        return providerId != null ? providerId : "";
+        final String name = IosgramMusicProviders.displayNameFor(providerId);
+        return isPreview ? (name + " · 30s") : name;
     }
 
     public TLRPC.TL_message buildSyntheticMessage(long clientUserId) {
@@ -187,6 +185,7 @@ public final class IosgramMusicTrack {
         if (!TextUtils.isEmpty(streamHintUrl)) o.put("sh", streamHintUrl);
         if (!TextUtils.isEmpty(mimeType)) o.put("m", mimeType);
         if (isHls) o.put("hls", true);
+        if (isPreview) o.put("pv", true);
         o.put("dt", addedDateSec > 0 ? addedDateSec : (int) (System.currentTimeMillis() / 1000L));
         o.put("doc", ensureDocId());
         return o;
@@ -215,6 +214,7 @@ public final class IosgramMusicTrack {
         final String m = o.optString("m", "");
         t.mimeType = m.isEmpty() ? null : m;
         t.isHls = o.optBoolean("hls", false);
+        t.isPreview = o.optBoolean("pv", false);
         t.addedDateSec = o.optInt("dt", (int) (System.currentTimeMillis() / 1000L));
         t.docId = o.optLong("doc", computeDocId(t.providerId, t.trackId));
         return t;

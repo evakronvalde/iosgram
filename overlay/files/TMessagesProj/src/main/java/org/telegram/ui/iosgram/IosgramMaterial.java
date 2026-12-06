@@ -163,7 +163,15 @@ public final class IosgramMaterial {
             canvas.drawBitmap(bitmap, 0, 0, paint);
             canvas.restore();
         }
+        public void recycle() {
+            if (bitmap != null && !bitmap.isRecycled()) {
+                bitmap.recycle();
+            }
+        }
     }
+
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final int WATCH_TAG_KEY = 0x7E005E19;
 
     /**
      * #76 Q10: a backdrop host that moves without redrawing (a sheet sliding in / dragged by translation) showed the
@@ -172,8 +180,11 @@ public final class IosgramMaterial {
      */
     public static void watchLocation(View host) {
         if (host == null) return;
+        if (Boolean.TRUE.equals(host.getTag(WATCH_TAG_KEY))) return;
+        host.setTag(WATCH_TAG_KEY, Boolean.TRUE);
         final int[] last = {Integer.MIN_VALUE, Integer.MIN_VALUE};
         final int[] tmp = new int[2];
+        final android.view.ViewTreeObserver[] boundObserver = {null};
         final android.view.ViewTreeObserver.OnPreDrawListener preDraw = () -> {
             if (host.isAttachedToWindow() && host.getVisibility() == View.VISIBLE && host.getWindowVisibility() == View.VISIBLE) {
                 host.getLocationOnScreen(tmp);
@@ -185,19 +196,37 @@ public final class IosgramMaterial {
             }
             return true;
         };
+        final Runnable detachObs = () -> {
+            final android.view.ViewTreeObserver prev = boundObserver[0];
+            boundObserver[0] = null;
+            if (prev != null && prev.isAlive()) {
+                prev.removeOnPreDrawListener(preDraw);
+            }
+            final android.view.ViewTreeObserver cur = host.getViewTreeObserver();
+            if (cur != null && cur.isAlive()) {
+                cur.removeOnPreDrawListener(preDraw);
+            }
+        };
+        final Runnable attachObs = () -> {
+            detachObs.run();
+            final android.view.ViewTreeObserver cur = host.getViewTreeObserver();
+            if (cur != null && cur.isAlive()) {
+                cur.addOnPreDrawListener(preDraw);
+                boundObserver[0] = cur;
+            }
+        };
         if (host.isAttachedToWindow()) {
-            host.getViewTreeObserver().addOnPreDrawListener(preDraw);
+            attachObs.run();
         }
         host.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
-                v.getViewTreeObserver().removeOnPreDrawListener(preDraw);
-                v.getViewTreeObserver().addOnPreDrawListener(preDraw);
+                attachObs.run();
             }
 
             @Override
             public void onViewDetachedFromWindow(View v) {
-                v.getViewTreeObserver().removeOnPreDrawListener(preDraw);
+                detachObs.run();
             }
         });
     }
@@ -253,6 +282,7 @@ public final class IosgramMaterial {
                 AndroidUtilities.runOnUIThread(() -> callback.onBackdrop(bd));
             } catch (Throwable e) {
                 FileLog.e(e);
+                if (!bitmap.isRecycled()) bitmap.recycle();
                 AndroidUtilities.runOnUIThread(() -> callback.onBackdrop(null));
             }
         });
@@ -264,9 +294,10 @@ public final class IosgramMaterial {
                     } else if (drawFallback(decor, bitmap, w, h)) {
                         finish.run();
                     } else {
+                        if (!bitmap.isRecycled()) bitmap.recycle();
                         callback.onBackdrop(null);
                     }
-                }, new Handler(Looper.getMainLooper()));
+                }, MAIN_HANDLER);
                 return;
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -275,6 +306,7 @@ public final class IosgramMaterial {
         if (drawFallback(decor, bitmap, w, h)) {
             finish.run();
         } else {
+            if (!bitmap.isRecycled()) bitmap.recycle();
             callback.onBackdrop(null);
         }
     }

@@ -2863,6 +2863,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         private final TextPaint namePaint;
         private final NestedScrollingParentHelper nestedHelper;
         private final Paint photoScrimPaint;
+        private float lastScrimTop = Float.NaN, lastScrimBottom = Float.NaN;
+        private int lastScrimAlpha = -1;
+        private float lastRingCx = Float.NaN, lastRingCy = Float.NaN, lastRingR = Float.NaN;
+        private final int[] storyRingColors = new int[]{-13318311, -16726082, -16745729};
         private final Paint pinnedBarPaint;
         private float pinnedHeaderBottomY;
         private final Paint pinnedLinePaint;
@@ -3185,11 +3189,17 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  if (var4 > 2.0F) {
                     Paint var47 = this.photoScrimPaint;
                     var4 = var7 - var4;
-                    var47.setShader(
-                       new LinearGradient(
-                          0.0F, var4, 0.0F, var7, 0, ColorUtils.setAlphaComponent(-1207959552, (int)(IosgramProfileV2Activity.this.expandProgress * 190.0F)), Shader.TileMode.CLAMP
-                       )
-                    );
+                    final int scrimAlpha = (int)(IosgramProfileV2Activity.this.expandProgress * 190.0F);
+                    if (scrimAlpha != this.lastScrimAlpha || Math.abs(var4 - this.lastScrimTop) > 0.5F || Math.abs(var7 - this.lastScrimBottom) > 0.5F) {
+                       this.lastScrimAlpha = scrimAlpha;
+                       this.lastScrimTop = var4;
+                       this.lastScrimBottom = var7;
+                       var47.setShader(
+                          new LinearGradient(
+                             0.0F, var4, 0.0F, var7, 0, ColorUtils.setAlphaComponent(-1207959552, scrimAlpha), Shader.TileMode.CLAMP
+                          )
+                       );
+                    }
                     var1.drawRect(var3, var4, var5, var7, this.photoScrimPaint);
                  }
               } else if (var6 < 0.995F && var3 > 0.5F) {
@@ -3197,11 +3207,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  if (!IosgramProfileV2Activity.this.myProfile && var48.hasUnreadStories(IosgramProfileV2Activity.this.dialogId) && var6 < 0.5F) {
                     var8 = IosgramProfileV2Effects.UtilitiesClamp01(var6 / 0.45F);
                     this.storyRingPaint.setStrokeWidth(AndroidUtilities.dpf2(2.4F));
-                    Paint var20 = this.storyRingPaint;
-                    Shader.TileMode var49 = Shader.TileMode.CLAMP;
-                    var20.setShader(
-                       new LinearGradient(var5 - var3, var7 - var3, var5 + var3, var7 + var3, new int[]{-13318311, -16726082, -16745729}, null, var49)
-                    );
+                    if (Math.abs(var5 - this.lastRingCx) > 0.5F || Math.abs(var7 - this.lastRingCy) > 0.5F || Math.abs(var3 - this.lastRingR) > 0.5F) {
+                       this.lastRingCx = var5;
+                       this.lastRingCy = var7;
+                       this.lastRingR = var3;
+                       this.storyRingPaint.setShader(
+                          new LinearGradient(var5 - var3, var7 - var3, var5 + var3, var7 + var3, this.storyRingColors, null, Shader.TileMode.CLAMP)
+                       );
+                    }
                     this.storyRingPaint.setAlpha((int)((1.0F - var8) * 255.0F));
                     var1.drawCircle(var5, var7, var3 + AndroidUtilities.dpf2(3.8F), this.storyRingPaint);
                  }
@@ -3277,7 +3290,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                       && this.getWindowVisibility() == View.VISIBLE
                       && org.telegram.messenger.ApplicationLoader.isScreenOn
                       && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                 this.postInvalidateOnAnimation();
+                 this.postInvalidateDelayed(50L);
               }
            }
         }

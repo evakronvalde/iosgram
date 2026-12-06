@@ -88,6 +88,7 @@ public final class IosgramMusicBots {
         public final ArrayList<IosgramMusicLibrary.Track> botTracks = new ArrayList<>();
         public final ArrayList<AlbumHit> albums = new ArrayList<>();
         public final ArrayList<Source> chatBots = new ArrayList<>();
+        public String errorSummary;
     }
 
     public static final class Source {
@@ -214,6 +215,7 @@ public final class IosgramMusicBots {
         // Native Multi-Source Music Engine (Yandex, VK, SoundCloud, YouTube Music) — zero bots
         org.telegram.ui.iosgram.music.IosgramMusicProviders.searchFederated(str, fed -> {
             if (fed != null) {
+                searchBundle.errorSummary = fed.errorSummary;
                 for (org.telegram.ui.iosgram.music.IosgramMusicTrack mtr : fed.tracks) {
                     final IosgramMusicLibrary.Track dto = IosgramMusicLibrary.buildNativeTrackDto(i, mtr);
                     if (dto != null) {

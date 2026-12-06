@@ -105,17 +105,22 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     private final ArrayList<IosgramMusicLibrary.Track> botTracks = new ArrayList<>();
     private final ArrayList<IosgramMusicBots.AlbumHit> remoteAlbums = new ArrayList<>();
     private final ArrayList<IosgramMusicBots.Source> activeChatBots = new ArrayList<>();
+    private String nativeSearchError;
     /** 33f #7: the songs of each «Плейлисты по вкусам» tile */
     private final java.util.HashMap<String, ArrayList<IosgramMusicLibrary.Track>> mixLists = new java.util.HashMap<>();
     private final Runnable serverSearchRunnable = () -> {
         final String q = serverQuery;
         if (q == null) return;
-        if (IosgramMusicBots.hasEnabledSources()) {
-            // 33f #7: a connected music bot → only the bots answer; public channels are not mixed in
+        nativeSearchError = null;
+        final boolean isDirectUrl = org.telegram.ui.iosgram.music.IosgramMusicProviders.looksLikeSupportedUrl(q);
+        final boolean runTgSearch = !isDirectUrl
+            && (org.telegram.ui.iosgram.music.IosgramMusicProviders.telegramChannelSearchEnabled() || !IosgramMusicBots.hasEnabledSources());
+        if (!runTgSearch) {
             serverTracks.clear();
             IosgramMusicBots.search(currentAccount, q, serverTracks, bundle -> {
                 if (!q.equals(serverQuery)) return;
                 serverLoading = false;
+                nativeSearchError = bundle.errorSummary;
                 botTracks.clear();
                 botTracks.addAll(bundle.botTracks);
                 remoteAlbums.clear();
@@ -126,6 +131,19 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             });
             return;
         }
+        final int[] pending = {2};
+        IosgramMusicBots.search(currentAccount, q, serverTracks, bundle -> {
+            if (!q.equals(serverQuery)) return;
+            nativeSearchError = bundle.errorSummary;
+            botTracks.clear();
+            botTracks.addAll(bundle.botTracks);
+            remoteAlbums.clear();
+            remoteAlbums.addAll(bundle.albums);
+            activeChatBots.clear();
+            activeChatBots.addAll(bundle.chatBots);
+            if (--pending[0] <= 0) serverLoading = false;
+            rebuild();
+        });
         lib().searchServer(q, res -> {
             if (!q.equals(serverQuery)) return;
             serverTracks.clear();
@@ -139,17 +157,8 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 tr.groupedId = mo.messageOwner.grouped_id;
                 serverTracks.add(tr);
             }
-            IosgramMusicBots.search(currentAccount, q, serverTracks, bundle -> {
-                if (!q.equals(serverQuery)) return;
-                serverLoading = false;
-                botTracks.clear();
-                botTracks.addAll(bundle.botTracks);
-                remoteAlbums.clear();
-                remoteAlbums.addAll(bundle.albums);
-                activeChatBots.clear();
-                activeChatBots.addAll(bundle.chatBots);
-                rebuild();
-            });
+            if (--pending[0] <= 0) serverLoading = false;
+            rebuild();
         });
     };
 
@@ -743,7 +752,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         found += remoteTiles.size();
                     }
                     if (!botTracks.isEmpty()) {
-                        addHeader(t("Боты и источники", "Music Bots & Sources"));
+                        addHeader(t("Прямые источники", "Direct Sources"));
                         for (int i = 0; i < botTracks.size(); i++) {
                             final Item it = new Item(T_SONG);
                             it.track = botTracks.get(i);
@@ -781,7 +790,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         addEmpty(t("Ищем песни и альбомы…", "Searching songs & albums…"));
                         found++;
                     }
-                    if (!serverLoading && global.isEmpty() && botTracks.isEmpty() && remoteAlbums.isEmpty() && serverQuery != null && lib.lastSearchError != null) {
+                    if (!serverLoading && global.isEmpty() && botTracks.isEmpty() && remoteAlbums.isEmpty() && serverQuery != null && !TextUtils.isEmpty(nativeSearchError)) {
+                        addEmpty(t("Источники музыки недоступны: ", "Music sources failed: ") + nativeSearchError);
+                        found++;
+                    } else if (!serverLoading && global.isEmpty() && botTracks.isEmpty() && remoteAlbums.isEmpty() && serverQuery != null && lib.lastSearchError != null) {
                         // #78 S7: the server refused — say so (FLOOD_WAIT, a limit of channel post search…)
                         addEmpty(t("Поиск в Telegram недоступен: ", "Telegram search failed: ") + lib.lastSearchError);
                         found++;
@@ -2012,6 +2024,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             title.setText(track.title);
             final StringBuilder sb = new StringBuilder(track.artistOrUnknown());
             if (mode != MODE_ALBUM && !TextUtils.isEmpty(track.album)) sb.append(" · ").append(track.album);
+            if (track.nativeProvider && !TextUtils.isEmpty(track.providerBadge)) sb.append(" · ").append(track.providerBadge);
             sub.setText(sb);
             sub.setVisibility(numbered && mode == MODE_ALBUM ? GONE : VISIBLE);
             if (mode == MODE_PICK) {
