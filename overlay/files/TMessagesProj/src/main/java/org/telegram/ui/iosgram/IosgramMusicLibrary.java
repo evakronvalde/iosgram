@@ -174,6 +174,8 @@ public final class IosgramMusicLibrary {
         public TLRPC.Message messageOwner;
         public int msgId;
         public boolean safLocal;
+        public boolean nativeProvider;
+        public String providerId;
         public String title;
         public int trackNum;
         public String year;
@@ -441,6 +443,7 @@ public final class IosgramMusicLibrary {
             addPreparedDto((Track) it.next(), false);
         }
         syncSafEntriesInternal();
+        syncNativeProviderEntriesInternal();
         this.loading = false;
         this.loaded = true;
         if (!this.pending.isEmpty()) {
@@ -461,7 +464,7 @@ public final class IosgramMusicLibrary {
         if (track == null || this.removed.contains(Long.valueOf(track.docId))) {
             return false;
         }
-        return track.safLocal || !IosgramHiddenChats.isHidden(this.account, track.dialogId);
+        return track.safLocal || track.nativeProvider || !IosgramHiddenChats.isHidden(this.account, track.dialogId);
     }
 
     public ArrayList<Track> songs() {
@@ -661,6 +664,63 @@ public final class IosgramMusicLibrary {
             applyEdit(track);
             this.tracks.put(Long.valueOf(track.docId), track);
         }
+    }
+
+    public void syncNativeProviderEntries() {
+        syncNativeProviderEntriesInternal();
+        notifyChanged();
+    }
+
+    private void syncNativeProviderEntriesInternal() {
+        final Iterator<Map.Entry<Long, Track>> it = this.tracks.entrySet().iterator();
+        while (it.hasNext()) {
+            if (it.next().getValue().nativeProvider) {
+                it.remove();
+            }
+        }
+        final long clientUserId = UserConfig.getInstance(this.account).getClientUserId();
+        for (org.telegram.ui.iosgram.music.IosgramMusicTrack mtr : org.telegram.ui.iosgram.music.IosgramMusicProviders.savedTracks()) {
+            final TLRPC.TL_message synth = mtr.buildSyntheticMessage(clientUserId);
+            final Track track = new Track();
+            track.account = this.account;
+            track.docId = mtr.ensureDocId();
+            track.dialogId = clientUserId;
+            track.msgId = synth.id;
+            track.duration = Math.max(1, mtr.durationSec);
+            track.mediaExists = org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
+            track.nativeProvider = true;
+            track.providerId = mtr.providerId;
+            track.messageOwner = synth;
+            track.title = mtr.title;
+            track.artist = mtr.artist != null ? mtr.artist : "";
+            track.album = !TextUtils.isEmpty(mtr.album) ? mtr.album : null;
+            track.trackNum = mtr.trackNum;
+            track.date = mtr.addedDateSec;
+            applyEdit(track);
+            this.tracks.put(Long.valueOf(track.docId), track);
+        }
+    }
+
+    public static Track buildNativeTrackDto(int account, org.telegram.ui.iosgram.music.IosgramMusicTrack mtr) {
+        if (mtr == null) return null;
+        final long clientUserId = UserConfig.getInstance(account).getClientUserId();
+        final TLRPC.TL_message synth = mtr.buildSyntheticMessage(clientUserId);
+        final Track track = new Track();
+        track.account = account;
+        track.docId = mtr.ensureDocId();
+        track.dialogId = clientUserId;
+        track.msgId = synth.id;
+        track.duration = Math.max(1, mtr.durationSec);
+        track.mediaExists = org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
+        track.nativeProvider = true;
+        track.providerId = mtr.providerId;
+        track.messageOwner = synth;
+        track.title = mtr.title;
+        track.artist = mtr.artist != null ? mtr.artist : "";
+        track.album = !TextUtils.isEmpty(mtr.album) ? mtr.album : null;
+        track.trackNum = mtr.trackNum;
+        track.date = mtr.addedDateSec;
+        return track;
     }
 
     public ArrayList<Track> recentlyPlayed(int i) {
@@ -1012,6 +1072,9 @@ public final class IosgramMusicLibrary {
 
     public boolean isDownloaded(Track track) {
         if (track != null) {
+            if (track.nativeProvider) {
+                return org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
+            }
             return track.safLocal || this.downloadedDocs.contains(Long.valueOf(track.docId)) || track.mediaExists;
         }
         return false;
@@ -1021,6 +1084,9 @@ public final class IosgramMusicLibrary {
         try {
             if (track.safLocal) {
                 return true;
+            }
+            if (track.nativeProvider) {
+                return org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
             }
             if (track.messageOwner == null) {
                 return false;
@@ -1043,7 +1109,7 @@ public final class IosgramMusicLibrary {
         ArrayList<IosgramMusicLikes.Entry> arrayListAll = IosgramMusicLikes.all();
         for (int size = arrayListAll.size() - 1; size >= 0; size--) {
             IosgramMusicLikes.Entry entry = arrayListAll.get(size);
-            if (entry.account == this.account && (track = this.tracks.get(Long.valueOf(entry.documentId))) != null && (track.safLocal || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
+            if (entry.account == this.account && (track = this.tracks.get(Long.valueOf(entry.documentId))) != null && (track.safLocal || track.nativeProvider || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
                 arrayList.add(track);
             }
         }
@@ -1282,7 +1348,7 @@ public final class IosgramMusicLibrary {
 
     public void editsChanged() {
         for (Track track : this.tracks.values()) {
-            if (!track.safLocal && track.messageOwner != null) {
+            if (!track.safLocal && !track.nativeProvider && track.messageOwner != null) {
                 TLRPC.Document document = MessageObject.getDocument(track.messageOwner);
                 if (document != null) {
                     track.title = extractTitle(document, track.messageOwner);
@@ -1592,6 +1658,19 @@ public final class IosgramMusicLibrary {
         if (messageObject == null || !messageObject.isMusic() || messageObject.getDocument() == null) {
             return;
         }
+        final String attach = messageObject.messageOwner != null ? messageObject.messageOwner.attachPath : null;
+        if (org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attach)) {
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attach);
+            if (mtr != null) {
+                this.removed.remove(Long.valueOf(mtr.ensureDocId()));
+                saveRemoved();
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.saveTrackToLibrary(mtr);
+                syncNativeProviderEntriesInternal();
+                notifyChanged();
+            }
+            return;
+        }
         if (messageObject.getId() >= 0 || DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
             if (!this.loaded) {
                 this.pending.add(messageObject);
@@ -1675,7 +1754,7 @@ public final class IosgramMusicLibrary {
             Iterator<Long> it = playlist.docs.iterator();
             while (it.hasNext()) {
                 Track track = this.tracks.get(it.next());
-                if (track != null && (track.safLocal || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
+                if (track != null && (track.safLocal || track.nativeProvider || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
                     arrayList.add(track);
                 }
             }
@@ -2574,7 +2653,7 @@ public final class IosgramMusicLibrary {
     private void saveCacheAsync() {
         final ArrayList arrayList = new ArrayList();
         for (Track track : this.tracks.values()) {
-            if (!track.safLocal && track.messageOwner != null) {
+            if (!track.safLocal && !track.nativeProvider && track.messageOwner != null) {
                 arrayList.add(track.messageOwner);
             }
         }

@@ -1234,13 +1234,27 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 o.add(new IosgramMusicGlyph(IosgramMusicGlyph.ARTISTS, 24, iconColor), t("Перейти к артисту", "Go to Artist"), () -> presentFragment(new IosgramMyMusicActivity(MODE_ARTIST, t.artistOrUnknown(), 0)));
             }
         }
-        if (!t.safLocal && lib().track(t.docId) != null) {
+        if (!t.safLocal && !t.nativeProvider && lib().track(t.docId) != null) {
             o.add(R.drawable.msg_edit, t("Изменить…", "Edit…"), () -> IosgramMusicEditSheet.editTrack(this, lib().track(t.docId)));
         }
-        if (!t.safLocal) {
+        if (t.nativeProvider && lib().track(t.docId) == null && tmo != null) {
+            o.add(new IosgramMusicGlyph(IosgramMusicGlyph.PLUS, 24, iconColor),
+                t("Добавить в медиатеку", "Add to Library"), () -> {
+                    lib().addMessageObject(tmo);
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, t("Добавлено в медиатеку", "Added to Library")).show();
+                });
+        }
+        if (!t.safLocal && !t.nativeProvider) {
             o.add(R.drawable.msg_message, t("Показать в чате", "Show in Chat"), () -> openMessage(tmo));
             o.add(R.drawable.msg_shareout, t("Поделиться песней…", "Share Song…"), () -> {
                 if (getParentActivity() != null && tmo != null) showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
+            });
+        } else if (t.nativeProvider && tmo != null && tmo.messageOwner != null && !TextUtils.isEmpty(tmo.messageOwner.message)) {
+            final String shareUrl = tmo.messageOwner.message;
+            o.add(R.drawable.msg_link, t("Скопировать ссылку", "Copy Track Link"), () -> {
+                if (AndroidUtilities.addToClipboard(shareUrl)) {
+                    BulletinFactory.of(this).createCopyBulletin(t("Ссылка скопирована", "Link copied")).show();
+                }
             });
         }
         if (mode == MODE_PLAYLIST && playlistId > 0) {

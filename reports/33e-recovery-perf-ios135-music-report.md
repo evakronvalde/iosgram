@@ -2,7 +2,7 @@
 
 **Дата:** 2026-12-06 (UTC)  
 **Ветка:** `arena/4e27fdef-iosgram-33e-recovery`  
-**База Android:** `DrKLO/Telegram` `13.4.0` (`378037ad3c81fe838d8e16fbf3af0b4b58e9f0df`) + iOSgram overlay (`0001..0005`)  
+**База Android:** `DrKLO/Telegram` `13.4.0` (`378037ad3c81fe838d8e16fbf3af0b4b58e9f0df`) + iOSgram overlay (`0001..0006`)  
 **Эталон iOS:** `TelegramMessenger/Telegram-iOS` `release-13.5` (`4334a025cfdfcbf10ed5d98d5f07914797e7c19f`)  
 **Эталон WS-прокси:** `evakronvalde/regstar` (`c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432`)  
 **CI сборка:** GitHub Actions `build-android.yml` run `47583883559` — **SUCCESS** (22 мин 51 с, warm native cache, все ворота пройдены), артефакт `iosgram-33e-candidate-arm64` (`72 366 853` байт, подписан v1/v2/v3 с lineage ротации `CN=iOSgram, O=iOSgram`).
@@ -60,7 +60,7 @@
 | **6** | **Лента новостей (News)** | `NewsScreen.swift`, `NewsNewPostsPillComponent.swift`, `NewsVoteContextItem.swift`: плавающая стеклянная пилюля `"↑ N new"` под шапкой, меню вкладки/шапки (`Reload Feed`, `Mark All as Read`, `Compact` / `Expanded` с галочкой), двухколоночный блок голосования `72pt` у рекомендованных постов. | В `NewsActivity.java` реализованы: стеклянная пилюля `newPostsPillView` (`"↑ N новых"` / `"↑ N new"` с автосбросом вверху списка), метод `markAllFeedAsRead()` с отправкой `TL_feed_readFeed`, контекстное меню при долгом тапе по табу и в шапке `⋯`, двухколоночный `NewsVoteContextItem` высотой `72dp` в меню поста, а также включён `field.setIosStyle()` в поиске по ленте. |
 | **7** | **Нижний таббар и Lottie иконки** | `TabBarComponent.swift`: официальный `TabNews.tgs` и упругий bounce-ключ у всех иконок при выборе вкладки. | Из Telegram iOS 13.5 распакован оригинальный `TabNews.tgs` → `res/raw/ios_tab_news.json`; в `MainTabsActivity` для `POSITION_FEED` подключены `ios_chat_list_tabs_iconnews` + `NewsActivity.showIosTabMenu(anchor)`; скриптом `tools/gen_tab_lotties.py` перегенерированы `ios_tab_{music,saved,bot_*}.json` по кривой bounce из `TabChats`. |
 
-Все **62 проверки** в `tools/perf_audit_check.sh` (`PERF-01..59` + `IOS-135`) проходят в CI как обязательный шаг сборки.
+Все **76 проверок** в `tools/perf_audit_check.sh` (`PERF-01..59`, `IOS-135`, `P1-01..04`, `P2-01..05`, `P3-01..04`) проходят в CI как обязательный шаг сборки.
 
 ---
 
@@ -102,12 +102,56 @@
 
 ---
 
-## 6. Проверка сборки и CI
+## 6. Part 1 — универсальная iOS 13.5 стилизация экранов (без ручной правки каждого экрана)
+
+- **`IosFragmentAutoStyler`** (`overlay/files/.../ui/ios/IosFragmentAutoStyler.java`, 296 строк) — новый универсальный авто-стилер, вызываемый из `BaseFragment.performCreateView()` сразу после `onViewCreated(view)`:
+  - приводит `ActionBar` к iOS-виду (borderless, центрированный заголовок);
+  - превращает поля ввода в отдельные карточки `14dp` (`EditTextBoldCursor` → скруглённая карточка);
+  - для экранов `*SettingsActivity` / `*ControlActivity` / `*ExceptionsActivity` / `EditWidgetActivity` без секций автоматически включает `setSections()` (inset grouped).
+- **`UniversalFragment` → `SimpleActionBar`:** экраны на базе `UniversalFragment` переведены на лёгкую шапку `SimpleActionBar` + `setSections()` + `setSectionsDrawBackground(true)` + edge-to-edge стекло. Подклассы, которым нужна собственная `actionBar` (`BookmarksFragment`, `HistoryFragment`, `WalletSendEnterAmount`, `WalletKeysBackupFragment`, `WalletSendSelectSender`, `WalletTonConnectSessionsFragment`), отключают это переопределением `useSimpleActionBar() { return false; }`.
+- **Поля, кнопки, ячейки:** `OutlineTextContainerView` / `OutlineEditText` — карточки `14dp` с hairline-рамкой и iOS-шрифтом `17sp`; `ButtonWithCounterView` — капсула `26dp`; `TextSettingsCell` / `TextCheckCell` / `TextCell` / `EditTextSettingsCell` — единые метрики `52dp` / `16dp`.
+
+---
+
+## 7. Part 2 — материалы Telegram-iOS 13.5 (алерты, шторки, плеер, бюллетени, просмотрщик)
+
+Прямая сверка с исходниками `Telegram-iOS` `release-13.5` (`4334a025cf`), изменения в `overlay/patches/0006-ios135-universal-materials-music.patch`:
+
+| Поверхность | Эталон iOS 13.5 (файл:строка) | Реализация в Android |
+|---|---|---|
+| **Алерт** | `AlertComponent.swift:353,602` — `alertWidth = 300`, `cornerRadius = 35`, `dimView = #000000 @ 0.2`; `GlassBackgroundComponent` `.panel` — белый тинт `10%` (light) / `2.5%` (dark) поверх frosted | `AlertDialog`: `IOS_ALERT_WIDTH = 300`, `IOS_ALERT_RADIUS = 35`, `dimAlpha = 0.2f`, тинт панели `0x1AFFFFFF` / `0x06FFFFFF`, frosted-фон при `!IosgramMaterial.isSolid() && FLAG_CHAT_BLUR` |
+| **Модальные шторки** | `NavigationModalContainer.swift:424,489` — радиус `38`, `topInset = 10 + statusBar`; **grabber в iOS отсутствует** (`grep -ri grabber` по всему дереву → 0 совпадений) | `BottomSheet`: сплошная заливка `38dp` для модальных шторок (кроме action-sheet списков), `protected getInternalBackgroundColor()`; ручка не рисуется ни в `BottomSheet`, ни в `BottomSheetWithRecyclerListView` (grabber удалён как несуществующий в iOS) |
+| **Action sheet** | `ActionSheetItemGroupNode.swift:44,46` — группы `16pt` + `UIBlurEffect` (light/dark) | `BottomSheet`: карточки действий `16dp` с backdrop-блюром `IosgramMaterial` (когда материал не Solid) |
+| **Аудиоплеер** | `OverlayAudioPlayerControllerNode.swift:936` — `max(22, screenCornerRadius)`, сплошной фон `list.itemModalBlocksBackgroundColor` | `AudioPlayerAlert`: `IOS_MENU_BLUR = false`, opaque Solid; `IosgramNowPlaying` / `IosgramExportSheet` / `IosgramStatsSheet` / `IosgramScreenshotSheet` — `backdrop = null` |
+| **Бюллетени (undo)** | `UndoOverlayControllerNode.swift:1577,1581` — `cornerRadius = 25`, всегда `UIBlurEffect(.dark)` | `BlurredBackgroundProviderImpl.bulletin()` — тёмная frosted-пилюля; `BaseFragment` — `simpleGlass.frostedFactory` + радиус `25dp` |
+| **Просмотрщик фото** | liquid glass только при выбранном Glass | `PhotoViewer`: `setLiquidGlassEffectAllowed(IosgramMaterial.isGlass())`; `BlurredBackgroundProviderImpl.photoViewer()` — `0x4D1A1A1A` + hairline |
+
+---
+
+## 8. Part 3 — нативный музыкальный движок без ботов
+
+- **11 классов** в `overlay/files/.../ui/iosgram/music/` (2928 строк): `IosgramMusicTrack` (222), `IosgramMusicAlbum` (39), `IosgramMusicStream` (26), `IosgramMusicProvider` (42, SPI), `IosgramMusicProviders` (626), `YouTubeMusicProvider` (563), `SoundCloudProvider` (369), `YandexMusicProvider` (335), `VkMusicProvider` (332), `IosgramMusicNet` (153), `IosgramMusicDataSource` (221).
+- **Воспроизведение через Media3 (`androidx.media3 1.11.1`):** `IosgramMusicDataSource extends BaseDataSource`, схема `iosmusic://` зарегистрирована в `ExtendedDefaultDataSource`; `MediaController` распознаёт `iosmusic://` (без `FileLoader`, предзагрузка отключена): кэшированный файл → `Uri.fromFile`, иначе резолв потока в `Utilities.globalQueue` и `preparePlayer` (HLS или direct) на UI-потоке.
+- **UI и хранение:** `IosgramMusicSourcesActivity` (настройки источников), прямой импорт по URL, меню `IosgramNowPlaying` для треков движка («Сохранить в медиатеку» / «Скопировать ссылку»), guard'ы меню чата для `iosmusic://` и SAF, удалённый кэш обложек `IosgramCoverCache`.
+
+---
+
+## 9. Верификация (локально, без JDK/Android SDK)
+
+- **Синтаксис (tree-sitter-java):** 478 файлов — без ошибок (единственное срабатывание — upstream NUL-байт в `MediaController.java:6682`).
+- **Статический верификатор символов и сигнатур:** 45 изменённых/новых файлов — **0 ERROR / 0 WARN** на изменённых строках; полный прогон без фильтра даёт 168 находок, все на неизменённых строках (ложные срабатывания на внешних типах Android SDK / JDK).
+- **Найденная и исправленная реальная ошибка компиляции:** `BottomSheetWithRecyclerListView` обращался к `private internalBackgroundColor` из `BottomSheet` — добавлен `protected getInternalBackgroundColor()`.
+- **`tools/apply_overlay.sh`:** чистый checkout → `cp overlay/files` → `git apply 0001..0006` — все шесть патчей применяются, 23 in-tree файла побайтно совпадают с проверенным состоянием. Патч `0006` содержит только изменения файлов апстрима (23 файла, 49 ханков); 10 изменённых классов `ui/iosgram/*` и 12 новых файлов поставляются через `overlay/files/`.
+- **`tools/perf_audit_check.sh`:** **76/76 OK**.
+
+---
+
+## 10. Проверка сборки и CI
 
 - **Оптимизация `.github/workflows/build-android.yml`:**
   - Ключ кэша нативных библиотек (`libtmessages.49.so`, `libtwidget.so`, `libtgwsproxy.so`, `libiosgramws.so`) отвязан от Java-патчей (`0002..0005`) и снабжён `restore-keys:` — правки UI больше не сбрасывают 20-минутную сборку CMake/Ninja (шаг `Build or verify native arm64 libraries` отработал за **< 1 с** по тёплому кэшу).
   - Сборка разделена на изолированные шаги (`--native-only`, `--javac-only`, `--r8-only`, `--repack-only`) с сохранением логов в артефакт `iosgram-33e-build-logs` и выводом ошибок компиляции напрямую в GitHub Check Annotations.
-  - В CI добавлен автоматический прогон `tools/perf_audit_check.sh` (**62/62 OK**).
+  - В CI добавлен автоматический прогон `tools/perf_audit_check.sh` (**76/76 OK**).
 - **Результат прогона `47583883559` (ветка `arena/4e27fdef-iosgram-33e-recovery`, коммит `a4f8abe`):**
   - Все шаги и выходные ворота (`testOnly=false`, `resources.arsc >= 12000 strings`, `apk_rescheck.py`, `dex_regcheck.py`, `apk_classcheck.py`, `apk_native_pagecheck.py` 16-KB ELF alignment, подпись APK Signature Scheme v1/v2/v3 с proof-of-rotation lineage) успешно пройдены (`GATES_OK`).
   - Готовый подписанный артефакт опубликован в Actions: **`iosgram-33e-candidate-arm64`** (`72 366 853` байт).

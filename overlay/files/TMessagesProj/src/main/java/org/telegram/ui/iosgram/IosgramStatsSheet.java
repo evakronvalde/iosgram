@@ -215,7 +215,7 @@ public class IosgramStatsSheet extends BottomSheet {
             this.user = user;
         }
         Context context = getContext();
-        this.backdrop = captureBackdrop(baseFragment.getParentActivity());
+        this.backdrop = null; // Telegram-iOS 13.5 modal sheet: opaque Solid surface (no backdrop blur)
         setDimBehindAlpha(92);
         fixNavigationBar(sheetOpaque());
         SheetView sheetView = new SheetView(context);

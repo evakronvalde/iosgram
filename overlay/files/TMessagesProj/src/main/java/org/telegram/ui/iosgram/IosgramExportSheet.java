@@ -148,7 +148,7 @@ public class IosgramExportSheet extends BottomSheet {
         this.dialogId = dialogId;
         this.options = IosgramExport.Options.load();
         final Context context = getContext();
-        backdrop = false /* #73 N3: sheets always blur */ ? null : captureBackdrop(fragment.getParentActivity());
+        backdrop = null; // Telegram-iOS 13.5 modal sheet: opaque Solid surface (no backdrop blur)
         export = new IosgramExport(account, dialogId, options);
         if (!export.canStats()) options.stats = false;
 

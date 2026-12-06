@@ -542,59 +542,18 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
     // #71 L3: the material from «iOS UI» — by default the blur of the chat context menu (snapshot of the window)
     private IosgramMaterial.Backdrop backdrop;
     private float backdropAlpha;
-    private static final boolean MENU_BLUR = true;
+    private static final boolean MENU_BLUR = false;
 
     private int glassFill() {
-        final boolean darkTheme = AndroidUtilities.computePerceivedBrightness(P) > 0.5f;
-        // #73 N13: the player always takes the blur of the chat context menu (the material choice is for bars / buttons / pills)
-        if (MENU_BLUR && !IosgramMaterial.isSolid()) {
-            return androidx.core.graphics.ColorUtils.blendARGB(IosgramMaterial.fallbackTint(darkTheme), IosgramMaterial.blurTint(darkTheme), backdropAlpha);
-        } else if (MENU_BLUR) {
-            return IosgramMaterial.fallbackTint(darkTheme);
-        }
-        if (!glass) return BG;
-        if (glassNoBlur) return darkTheme ? 0xD81C1C1E : 0xE0F2F2F7;
-        return darkTheme ? 0xA61C1C1E : 0xBFF2F2F7;
+        return BG;
     }
 
     private void enableGlass() {
-        if (!org.telegram.ui.ios.IosGlass.ENABLED || getWindow() == null) return;
-        if (MENU_BLUR || !IosgramMaterial.isGlass()) {
-            glass = false;
-            if (MENU_BLUR && !IosgramMaterial.isSolid()) {
-                IosgramMaterial.capture(AndroidUtilities.findActivity(getContext()), 1.6f, b -> { // #77 R3: stronger than the menus
-                    if (b == null) return;
-                    backdrop = b;
-                    IosgramMaterial.watchLocation(root); // #76 Q10
-                    final ValueAnimator a = ValueAnimator.ofFloat(0, 1);
-                    a.setDuration(180);
-                    a.addUpdateListener(v -> {
-                        backdropAlpha = (float) v.getAnimatedValue();
-                        root.invalidate();
-                    });
-                    a.start();
-                });
-            }
-            root.invalidate();
-            return;
-        }
-        try {
-            final android.view.WindowManager wm = (android.view.WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
-            glass = true;
-            if (Build.VERSION.SDK_INT < 31 || wm == null || !wm.isCrossWindowBlurEnabled()) {
-                glassNoBlur = true;
-            } else {
-                final android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
-                lp.flags |= android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                lp.setBlurBehindRadius(1);
-                getWindow().setAttributes(lp);
-                animateBlur(1, dp(26));
-            }
-            root.invalidate();
-        } catch (Throwable e) {
-            FileLog.e(e);
-            glass = false;
-        }
+        // Telegram-iOS 13.5 full-screen modal player: opaque solid sheet surface (38 dp top corners, no FLAG_BLUR_BEHIND)
+        glass = false;
+        glassNoBlur = true;
+        backdrop = null;
+        if (root != null) root.invalidate();
     }
 
     private void animateBlur(int from, int to) {
@@ -1102,16 +1061,38 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
     private void showMore() {
         final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
         if (mo == null) return;
+        final String attach = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        final boolean isIosMusic = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attach);
+        final boolean isSaf = attach != null && attach.startsWith("content://");
         final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton);
-        o.add(R.drawable.msg_message, t("Перейти к сообщению", "Show in Chat"), () -> openMessage(mo));
-        o.add(R.drawable.msg_share, t("Поделиться", "Share"), () -> {
-            try {
-                final ShareAlert alert = ShareAlert.createShareAlert(getContext(), mo, null, false, null, false);
-                alert.show();
-            } catch (Throwable e) {
-                FileLog.e(e);
+        if (!isIosMusic && !isSaf) {
+            o.add(R.drawable.msg_message, t("Перейти к сообщению", "Show in Chat"), () -> openMessage(mo));
+            o.add(R.drawable.msg_share, t("Поделиться", "Share"), () -> {
+                try {
+                    final ShareAlert alert = ShareAlert.createShareAlert(getContext(), mo, null, false, null, false);
+                    alert.show();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
+        } else if (isIosMusic) {
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attach);
+            if (mtr != null && !org.telegram.ui.iosgram.music.IosgramMusicProviders.isTrackSaved(mtr.ensureDocId())) {
+                o.add(R.drawable.msg_download, t("Сохранить в медиатеку", "Save to Library"), () -> {
+                    IosgramMusicLibrary.get(account).addMessageObject(mo);
+                    try {
+                        org.telegram.ui.Components.BulletinFactory.of(root, resourcesProvider)
+                            .createSimpleBulletin(R.raw.contact_check, t("Добавлено в медиатеку", "Added to Library")).show();
+                    } catch (Throwable ignore) {}
+                });
             }
-        });
+            final String shareUrl = mtr != null && !TextUtils.isEmpty(mtr.webUrl)
+                ? mtr.webUrl : (mo.messageOwner != null ? mo.messageOwner.message : null);
+            if (!TextUtils.isEmpty(shareUrl)) {
+                o.add(R.drawable.msg_link, t("Скопировать ссылку", "Copy Track Link"), () -> copyText(shareUrl));
+            }
+        }
         final float speed = MediaController.getInstance().getPlaybackSpeed(true);
         o.add(R.drawable.msg_speed, t("Скорость", "Speed") + " · " + formatSpeed(speed), this::showSpeed);
         final int cf = IosgramConfig.getCrossfadeSeconds();

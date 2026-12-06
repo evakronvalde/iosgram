@@ -69,6 +69,22 @@ chk PERF-57 "NewsActivity telemetryTick гейтится lifecycle"       "grep 
 chk PERF-58 "CF Worker auto failover (chunk_relay -> legacy_ws)"  "grep -q 'chunk_relay' $J/ui/iosgram/IosgramWsProxy.java && grep -q 'legacy_websocket' $J/ui/iosgram/IosgramWsProxy.java"
 chk PERF-59 "Подарки >=48dp: _nolimit_pcache + instant frame"     "grep -q '_nolimit_pcache' $J/ui/Stars/StarGiftPreviewSheet.java"
 chk IOS-135 "iOS 13.5 visual parity (TabNews + Search + Editor)"  "ls $R/TMessagesProj/src/main/res/raw/ios_tab_news.json && grep -q 'iosStandaloneCloseButton' $J/ui/Components/FragmentSearchField.java && grep -q 'NewsVoteContextItem' $J/ui/NewsActivity.java"
+# --- Part 1: universal iOS 13.5 styling (33e) ---
+chk P1-01 "IosFragmentAutoStyler подключён в BaseFragment.performCreateView" "ls $J/ui/ios/IosFragmentAutoStyler.java && grep -q 'IosFragmentAutoStyler.apply(this, view)' $J/ui/ActionBar/BaseFragment.java"
+chk P1-02 "UniversalFragment: SimpleActionBar + inset sections"            "grep -q 'useSimpleActionBar' $J/ui/Components/UniversalFragment.java && grep -q 'setSectionsDrawBackground(true)' $J/ui/Components/UniversalFragment.java"
+chk P1-03 "iOS 14dp карточки полей ввода"                                   "grep -q 'dp(14)' $J/ui/Components/OutlineTextContainerView.java"
+chk P1-04 "26dp капсулы CTA (ButtonWithCounterView)"                         "grep -q '? 26 : 8' $J/ui/Stories/recorder/ButtonWithCounterView.java"
+# --- Part 2: Telegram-iOS 13.5 materials ---
+chk P2-01 "Alert: 300/35, dim 0.2, glass panel tint"                         "grep -q 'IOS_ALERT_WIDTH = 300, IOS_ALERT_RADIUS = 35' $J/ui/ActionBar/AlertDialog.java && grep -q 'dimAlpha = 0.2f' $J/ui/ActionBar/AlertDialog.java && grep -q '0x1AFFFFFF' $J/ui/ActionBar/AlertDialog.java"
+chk P2-02 "BottomSheet: 38dp modal sheet, без grabber"                        "grep -q 'dp(38)' $J/ui/ActionBar/BottomSheet.java && grep -q 'getInternalBackgroundColor' $J/ui/ActionBar/BottomSheet.java && grep -q 'showHandle && handleAlpha > 0 && !' $J/ui/Components/BottomSheetWithRecyclerListView.java"
+chk P2-03 "AudioPlayerAlert: opaque Solid (IOS_MENU_BLUR=false)"             "grep -q 'IOS_MENU_BLUR = false' $J/ui/Components/AudioPlayerAlert.java"
+chk P2-04 "Bulletin: frostedFactory + 25dp"                                  "grep -q 'simpleGlass.frostedFactory' $J/ui/ActionBar/BaseFragment.java && grep -q '? 25 :' $J/ui/ActionBar/BaseFragment.java"
+chk P2-05 "PhotoViewer: liquid glass только в Glass"                          "grep -q 'setLiquidGlassEffectAllowed(org.telegram.ui.iosgram.IosgramMaterial.isGlass())' $J/ui/PhotoViewer.java"
+# --- Part 3: native zero-bot music engine ---
+chk P3-01 "music engine: 11 классов"                                          "ls $J/ui/iosgram/music/IosgramMusicTrack.java $J/ui/iosgram/music/IosgramMusicAlbum.java $J/ui/iosgram/music/IosgramMusicStream.java $J/ui/iosgram/music/IosgramMusicProvider.java $J/ui/iosgram/music/IosgramMusicProviders.java $J/ui/iosgram/music/IosgramMusicNet.java $J/ui/iosgram/music/IosgramMusicDataSource.java $J/ui/iosgram/music/YouTubeMusicProvider.java $J/ui/iosgram/music/SoundCloudProvider.java $J/ui/iosgram/music/YandexMusicProvider.java $J/ui/iosgram/music/VkMusicProvider.java"
+chk P3-02 "Media3: iosmusic:// data source"                                  "grep -q '\"iosmusic\".equals(scheme)' $J/messenger/secretmedia/ExtendedDefaultDataSource.java && grep -q 'extends BaseDataSource' $J/ui/iosgram/music/IosgramMusicDataSource.java && grep -q 'RESULT_END_OF_INPUT' $J/ui/iosgram/music/IosgramMusicDataSource.java"
+chk P3-03 "MediaController: iosmusic:// playback"                            "grep -q 'startsWith(\"iosmusic://\")' $J/messenger/MediaController.java && grep -q 'IosgramMusicProviders.resolveStreamBlocking' $J/messenger/MediaController.java"
+chk P3-04 "Music Sources UI в настройках"                                    "grep -q 'IosgramMusicSourcesActivity' $J/ui/iosgram/IosgramFeaturesActivity.java"
 echo "--- aliases: $(grep -c '<activity-alias' TMessagesProj/src/main/AndroidManifest.xml) (upstream $(git show HEAD:TMessagesProj/src/main/AndroidManifest.xml | grep -c '<activity-alias'))"
 if [ -n "$APK" ] && [ -f "$APK" ]; then
   echo "--- APK: $APK"
