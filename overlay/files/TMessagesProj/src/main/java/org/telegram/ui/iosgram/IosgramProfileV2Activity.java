@@ -2960,7 +2960,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         private final Paint whenChipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         @Override
-        protected boolean verifyDrawable(@NonNull Drawable who) {
+        protected boolean verifyDrawable(@androidx.annotation.NonNull Drawable who) {
             return who == this.emojiStatusDrawable || super.verifyDrawable(who);
         }
 

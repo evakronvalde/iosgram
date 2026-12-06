@@ -230,7 +230,7 @@ public final class IosgramTabMenu {
                 break;
             }
             case IosgramChatMenu.T_FEED_CHANNELS:
-                f.presentFragment(new IosgramTabEditor());
+                f.presentFragment(new IosgramChatMenuActivity(IosgramChatMenuActivity.MODE_TAB, IosgramTabs.FEED));
                 break;
             case IosgramChatMenu.T_SAVED_OPEN:
                 f.presentFragment(saved(f));
