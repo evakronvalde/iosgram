@@ -1171,6 +1171,20 @@ public class IosgramFeaturesActivity extends UniversalFragment {
             if (this.listView != null && this.listView.adapter != null) {
                 this.listView.adapter.update(true);
             }
+            final android.app.Activity act = getParentActivity();
+            if (act != null && IosgramSettingsBackup.lastImportNeedsRecreate) {
+                IosgramSettingsBackup.lastImportNeedsRecreate = false;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        org.telegram.ui.ios.IosUiScale.resetCache();
+                    } catch (Throwable ignore) {
+                    }
+                    try {
+                        act.recreate();
+                    } catch (Throwable ignore) {
+                    }
+                }, 260);
+            }
         }
         BulletinFactory bulletinFactoryOf2 = BulletinFactory.of(this);
         int i4 = R.raw.contact_check;

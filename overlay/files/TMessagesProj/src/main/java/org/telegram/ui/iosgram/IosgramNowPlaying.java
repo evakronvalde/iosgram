@@ -234,6 +234,49 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
         });
         coverWrap.addView(coverView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        final float[] coverSwipeDown = new float[2];
+        final boolean[] coverSwiping = new boolean[1];
+        coverWrap.setOnTouchListener((v, ev) -> {
+            if (mode != MODE_MAIN) return false;
+            final int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                coverSwipeDown[0] = ev.getRawX();
+                coverSwipeDown[1] = ev.getRawY();
+                coverSwiping[0] = false;
+                return false;
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                final float dx = ev.getRawX() - coverSwipeDown[0];
+                final float dy = ev.getRawY() - coverSwipeDown[1];
+                if (!coverSwiping[0] && Math.abs(dx) > dp(18) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    coverSwiping[0] = true;
+                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                if (coverSwiping[0]) {
+                    final float damped = dx * 0.42f;
+                    v.setTranslationX(damped);
+                    v.setRotation(Math.max(-5f, Math.min(5f, damped / dp(45))));
+                    return true;
+                }
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                if (coverSwiping[0]) {
+                    coverSwiping[0] = false;
+                    final float dx = ev.getRawX() - coverSwipeDown[0];
+                    final boolean trigger = act == MotionEvent.ACTION_UP && Math.abs(dx) > dp(58);
+                    if (trigger) {
+                        try {
+                            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                        } catch (Throwable ignore) {
+                        }
+                        if (dx < 0) MediaController.getInstance().playNextMessage();
+                        else MediaController.getInstance().playPreviousMessage();
+                    }
+                    v.animate().translationX(0f).rotation(0f).setDuration(240)
+                        .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    return true;
+                }
+            }
+            return false;
+        });
         coverWrap.setOnClickListener(v -> {
             if (mode != MODE_MAIN) setMode(MODE_MAIN);
         });
@@ -410,7 +453,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
                 return true;
             }
             final String line = lyrics.lines.get(position).text;
-            final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, view);
+            final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, view).setBlur(true, true);
             if (!TextUtils.isEmpty(line)) {
                 o.add(R.drawable.msg_copy, t("Копировать строку", "Copy Line"), () -> copyText(line));
             }
@@ -854,31 +897,45 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         }
         backgroundFromThumbAllowed = true;
         coverPlaceholder.setVisibility(View.VISIBLE);
-        // #77 R4: the same choice as the My Music list and the notification (own → sharp server cover of this song /
-        // its thumb → stock artwork). The ID3 picture of the file (often an old, different cover) only as the last resort.
-        // #73 N12: a 1200 px cover of exactly this song; the stock guess only when there is no embedded thumb
-        final TLRPC.PhotoSize embedded = doc != null ? FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 360) : null;
-        final boolean hasEmbedded = embedded instanceof TLRPC.TL_photoSize || embedded instanceof TLRPC.TL_photoSizeProgressive;
-        final String artworkUrl = hasEmbedded ? MessageObject.iosgramStrictArtworkUrl(doc, false) : mo.getArtworkUrl(false);
-        ImageLocation thumbLocation = null;
+        // Never overwrite an authentic track cover (own edit, native provider cover, ID3 HQ cover,
+        // or embedded Telegram thumb) with a fuzzy iTunes search guess that swaps in ~1s later.
+        final String attachPath = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        final boolean isNativeProvider = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attachPath);
+        final org.telegram.ui.iosgram.music.IosgramMusicTrack nativeTrack = isNativeProvider
+            ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath) : null;
+        final boolean hasNativeCover = nativeTrack != null && !TextUtils.isEmpty(nativeTrack.coverUrl);
         final TLRPC.PhotoSize thumb = doc != null ? FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 360) : null;
-        // #80: the full picture from the file's tags instead of the 90–320 px thumb (the matched server cover still wins)
+        final boolean hasEmbedded = thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive;
         final String hq = IosgramCoverCache.get(mo, () -> {
             if (key.equals(coverKey)) {
                 coverKey = null;
                 updateCover();
             }
         });
+        ImageLocation primaryLoc = null;
+        ImageLocation thumbLocation = null;
         if (hq != null) {
-            thumbLocation = ImageLocation.getForPath(hq);
-        } else if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) {
+            primaryLoc = ImageLocation.getForPath(hq);
+        } else if (hasNativeCover) {
+            primaryLoc = ImageLocation.getForPath(nativeTrack.coverUrl);
+        } else if (hasEmbedded) {
             thumbLocation = ImageLocation.getForDocument(thumb, doc);
-        } else {
-            final String small = mo.getArtworkUrl(true);
-            if (small != null) thumbLocation = ImageLocation.getForPath(small);
+        } else if (info != null && info.getCover() != null) {
+            coverView.setImageBitmap(info.getCover());
+            coverPlaceholder.setVisibility(View.INVISIBLE);
+            return;
+        } else if (!isNativeProvider) {
+            final String artworkUrl = MessageObject.iosgramStrictArtworkUrl(doc, false);
+            if (!TextUtils.isEmpty(artworkUrl)) {
+                primaryLoc = ImageLocation.getForPath(artworkUrl);
+            }
+            final String small = MessageObject.iosgramStrictArtworkUrl(doc, true);
+            if (!TextUtils.isEmpty(small)) {
+                thumbLocation = ImageLocation.getForPath(small);
+            }
         }
-        if (!TextUtils.isEmpty(artworkUrl)) {
-            coverView.setImage(ImageLocation.getForPath(artworkUrl), null, thumbLocation, null, null, 0, 1, mo);
+        if (primaryLoc != null) {
+            coverView.setImage(primaryLoc, null, thumbLocation, null, null, 0, 1, mo);
         } else if (thumbLocation != null) {
             coverView.setImage(null, null, thumbLocation, null, null, 0, 1, mo);
         } else if (info != null && info.getCover() != null) {
@@ -1133,7 +1190,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         final String attach = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
         final boolean isIosMusic = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attach);
         final boolean isSaf = attach != null && attach.startsWith("content://");
-        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton);
+        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton).setBlur(true, true);
         if (!isIosMusic && !isSaf) {
             o.add(R.drawable.msg_message, t("Перейти к сообщению", "Show in Chat"), () -> openMessage(mo));
             o.add(R.drawable.msg_share, t("Поделиться", "Share"), () -> {
@@ -1178,7 +1235,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
     }
 
     private void showCrossfadeMenu() {
-        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton);
+        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton).setBlur(true, true);
         final int cur = IosgramConfig.getCrossfadeSeconds();
         final int[] opts = {0, 2, 4, 6};
         for (int sec : opts) {
@@ -1228,7 +1285,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
 
     private void showSpeed() {
         // #73 N17: a scale in 0.05 steps + «Менять высоту тона» instead of six fixed speeds
-        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton);
+        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton).setBlur(true, true);
         final int text = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
         final int sub = org.telegram.ui.ios.IosColors.multAlpha(text, 0.55f);
         o.addView(new IosgramSpeedScale(getContext(), text, sub, A), LayoutHelper.createLinear(300, LayoutHelper.WRAP_CONTENT));
@@ -1828,9 +1885,19 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             } else if (thumb != null) {
                 image.setImage(ImageLocation.getForDocument(thumb, doc), "48_48", (Drawable) null, mo);
             } else {
-                final String url = mo.getArtworkUrl(false);
-                if (url != null) {
-                    image.setImage(ImageLocation.getForPath(url), "48_48", (Drawable) null, mo);
+                final String ap = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+                final boolean isNat = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(ap);
+                final org.telegram.ui.iosgram.music.IosgramMusicTrack ntr = isNat
+                    ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(ap) : null;
+                if (ntr != null && !TextUtils.isEmpty(ntr.coverUrl)) {
+                    image.setImage(ImageLocation.getForPath(ntr.coverUrl), "48_48", (Drawable) null, mo);
+                } else if (!isNat) {
+                    final String url = MessageObject.iosgramStrictArtworkUrl(doc, true);
+                    if (url != null) {
+                        image.setImage(ImageLocation.getForPath(url), "48_48", (Drawable) null, mo);
+                    } else {
+                        image.setImageDrawable(null);
+                    }
                 } else {
                     image.setImageDrawable(null);
                 }

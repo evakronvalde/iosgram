@@ -71,52 +71,49 @@ public final class IosLiquidPillDrawable extends Drawable {
         lastH = h;
         final int tintRgb = tintColor & 0x00FFFFFF;
         if (selected) {
-            // Selected Liquid Glass: lifted frosted glass lens with subtle specular tint (never solid opaque accent)
+            // Selected iOS 26 Liquid Glass: neutral elevated glass lens matching authentic IosGlass palette (no muddy/bluish tint)
             if (dark) {
-                final int top = tintColor != 0
-                    ? ColorUtils.blendARGB(0x4AFFFFFF, 0x52000000 | tintRgb, 0.34f)
+                final int base = tintColor != 0
+                    ? ColorUtils.blendARGB(0x422C2C2E, 0x48000000 | tintRgb, 0.28f)
                     : 0x4AFFFFFF;
-                final int bot = tintColor != 0
-                    ? ColorUtils.blendARGB(0x28FFFFFF, 0x36000000 | tintRgb, 0.42f)
-                    : 0x28FFFFFF;
+                final int top = ColorUtils.blendARGB(base, 0x56FFFFFF, 0.24f);
+                final int bot = ColorUtils.blendARGB(base, 0x24000000, 0.16f);
                 fillPaint.setShader(new LinearGradient(0, 0, 0, h, top, bot, Shader.TileMode.CLAMP));
-                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.55f, 0x28FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.45f, 0x22FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
                 final int rimTop = tintColor != 0
-                    ? ColorUtils.blendARGB(0x88FFFFFF, 0x99000000 | tintRgb, 0.28f)
-                    : 0x80FFFFFF;
+                    ? ColorUtils.blendARGB(0x6CFFFFFF, 0x80000000 | tintRgb, 0.25f)
+                    : 0x6CFFFFFF;
                 rimPaint.setShader(new LinearGradient(0, 0, 0, h,
-                    new int[]{rimTop, 0x28FFFFFF, 0x4CFFFFFF},
+                    new int[]{rimTop, 0x1EFFFFFF, 0x38FFFFFF},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             } else {
                 final int top = tintColor != 0
-                    ? ColorUtils.blendARGB(0xEAFFFFFF, 0xE6000000 | tintRgb, 0.14f)
-                    : 0xF0FFFFFF;
+                    ? ColorUtils.blendARGB(0xF5FFFFFF, 0xF0000000 | tintRgb, 0.12f)
+                    : 0xF7FFFFFF;
                 final int bot = tintColor != 0
-                    ? ColorUtils.blendARGB(0xC8FFFFFF, 0xD0000000 | tintRgb, 0.20f)
-                    : 0xD6FFFFFF;
+                    ? ColorUtils.blendARGB(0xE0FFFFFF, 0xDE000000 | tintRgb, 0.16f)
+                    : 0xE6FFFFFF;
                 fillPaint.setShader(new LinearGradient(0, 0, 0, h, top, bot, Shader.TileMode.CLAMP));
-                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.52f, 0x70FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
-                final int rimTop = tintColor != 0
-                    ? ColorUtils.blendARGB(0xFFFFFFFF, 0x77000000 | tintRgb, 0.30f)
-                    : 0xFFFFFFFF;
+                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.46f, 0x88FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                final int rimTop = 0xFFFFFFFF;
                 final int rimBot = tintColor != 0
-                    ? (0x44000000 | tintRgb)
-                    : 0x26000000;
+                    ? (0x34000000 | tintRgb)
+                    : 0x1E000000;
                 rimPaint.setShader(new LinearGradient(0, 0, 0, h,
-                    new int[]{rimTop, 0x18000000, rimBot},
+                    new int[]{rimTop, 0x10000000, rimBot},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             }
         } else {
-            // Resting Liquid Glass: airy clear glass surface with hairline specular edge
+            // Resting iOS 26 Liquid Glass: crystal-clear neutral frosted layer with hairline rim (matches IosGlass.legacyFill)
             if (dark) {
-                fillPaint.setShader(new LinearGradient(0, 0, 0, h, 0x22FFFFFF, 0x13FFFFFF, Shader.TileMode.CLAMP));
-                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.48f, 0x12FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                fillPaint.setShader(new LinearGradient(0, 0, 0, h, 0xB8222224, 0xA81A1A1C, Shader.TileMode.CLAMP));
+                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.42f, 0x12FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
                 rimPaint.setShader(new LinearGradient(0, 0, 0, h,
-                    new int[]{0x3CFFFFFF, 0x14FFFFFF, 0x24FFFFFF},
+                    new int[]{0x38FFFFFF, 0x12FFFFFF, 0x20FFFFFF},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             } else {
-                fillPaint.setShader(new LinearGradient(0, 0, 0, h, 0x8AFFFFFF, 0x5CFFFFFF, Shader.TileMode.CLAMP));
-                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.48f, 0x45FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                fillPaint.setShader(new LinearGradient(0, 0, 0, h, 0xCCFFFFFF, 0xB4F7F7F9, Shader.TileMode.CLAMP));
+                sheenPaint.setShader(new LinearGradient(0, 0, 0, h * 0.44f, 0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
                 rimPaint.setShader(new LinearGradient(0, 0, 0, h,
                     new int[]{0xCCFFFFFF, 0x12000000, 0x1E000000},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));

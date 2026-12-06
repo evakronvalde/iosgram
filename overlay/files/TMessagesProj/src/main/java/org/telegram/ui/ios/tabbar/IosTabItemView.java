@@ -35,13 +35,7 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
      */
     @Override
     public void drawScrim(android.graphics.Canvas canvas, float progress) {
-        if (this.avatarMode && this.avatarReceiver != null) {
-            final float alpha = this.avatarReceiver.getAlpha();
-            this.avatarReceiver.setAlpha(1f);
-            this.avatarReceiver.draw(canvas);
-            this.avatarReceiver.setAlpha(alpha);
-            return;
-        }
+        // Draw full tab item (including «Профиль» caption) on long-press scrim just like every other tab
         draw(canvas);
     }
 

@@ -53,6 +53,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     private static final int ID_CLEAR_CACHE = 6;
     private static final int ID_CROSS_FALLBACK = 7;
     private static final int ID_MUSIC_PROXY = 8;
+    private static final int ID_DPI_BYPASS = 9;
     private static final int ID_PROVIDER_TOGGLE_BASE = 100;
     private static final int ID_PROVIDER_TOKEN_BASE = 200;
     private static final int ID_PROVIDER_LIBRARY_BASE = 300;
@@ -239,14 +240,14 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     }
 
     private static int iconForProvider(String id) {
-        if ("ytmusic".equals(id)) return R.drawable.ios_item_list_icons_play;
-        if ("youtube".equals(id)) return R.drawable.ios_item_list_icons_video;
-        if ("soundcloud".equals(id)) return R.drawable.ios_item_list_icons_data;
-        if ("yandex".equals(id)) return R.drawable.ios_item_list_icons_stars;
-        if ("vk".equals(id)) return R.drawable.ios_item_list_icons_channel;
-        if ("audius".equals(id)) return R.drawable.ios_item_list_icons_savedmessages;
-        if ("bandcamp".equals(id)) return R.drawable.ios_item_list_icons_folder;
-        return R.drawable.ios_item_list_icons_play;
+        if ("ytmusic".equals(id)) return R.drawable.ic_music_prov_ytm;
+        if ("youtube".equals(id)) return R.drawable.ic_music_prov_yt;
+        if ("soundcloud".equals(id)) return R.drawable.ic_music_prov_sc;
+        if ("yandex".equals(id)) return R.drawable.ic_music_prov_ym;
+        if ("vk".equals(id)) return R.drawable.ic_music_prov_vk;
+        if ("audius".equals(id)) return R.drawable.ic_music_prov_audius;
+        if ("bandcamp".equals(id)) return R.drawable.ic_music_prov_bc;
+        return R.drawable.ic_music_prov_ytm;
     }
 
     private CharSequence formatProviderLabel(String name, String subtitle, boolean isError) {
@@ -317,6 +318,38 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
                 if (onChanged != null) onChanged.run();
             });
         }
+        showDialog(b.create());
+    }
+
+    private void showDpiBypassDialog() {
+        final Context ctx = getContext();
+        if (ctx == null) return;
+        final int[] modes = {
+            IosgramDpiBypass.MODE_AUTO,
+            IosgramDpiBypass.MODE_RECORD_SPLIT,
+            IosgramDpiBypass.MODE_TCP_SPLIT,
+            IosgramDpiBypass.MODE_OFF
+        };
+        final int cur = IosgramConfig.musicDpiBypassMode();
+        final CharSequence[] labels = new CharSequence[modes.length];
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = (modes[i] == cur ? "✓ " : "") + IosgramDpiBypass.modeLabel(modes[i]);
+        }
+        final org.telegram.ui.ActionBar.AlertDialog.Builder b = new org.telegram.ui.ActionBar.AlertDialog.Builder(ctx, getResourceProvider());
+        b.setTitle(t("Обход блокировок (DPI + DoH)", "DPI & DoH Bypass"));
+        b.setSubtitle(t(
+            "Встроенная фрагментация TLS ClientHello (SNI) и DNS-over-HTTPS для работы YouTube, SoundCloud и Bandcamp без VPN и ручного прокси.",
+            "Built-in TLS ClientHello (SNI) fragmentation and DNS-over-HTTPS so YouTube, SoundCloud, and Bandcamp work without a VPN or manual proxy."));
+        b.setItems(labels, (d, which) -> {
+            if (which >= 0 && which < modes.length) {
+                IosgramConfig.setMusicDpiBypassMode(modes[which]);
+                if (listView != null && listView.adapter != null) listView.adapter.update(true);
+                if (onChanged != null) onChanged.run();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                    IosgramDpiBypass.modeLabel(modes[which])).show();
+            }
+        });
+        b.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         showDialog(b.create());
     }
 
@@ -404,10 +437,13 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             LocaleController.getString(R.string.IosMusicCrossFallbackToggle)),
             R.drawable.ios_item_list_icons_data)
             .setChecked(IosgramMusicProviders.allowCrossProviderFallback()));
+        items.add(UItem.asButton(ID_DPI_BYPASS, R.drawable.ios_item_list_icons_privacy,
+            t("Обход блокировок (DPI + DoH)", "DPI & DoH Bypass"),
+            IosgramDpiBypass.modeLabel(IosgramConfig.musicDpiBypassMode())));
         final IosgramHttp.ProxySpec musicProxy = IosgramHttp.parseProxyUrl(IosgramConfig.musicProxyUrl());
         items.add(UItem.asButton(ID_MUSIC_PROXY, R.drawable.ios_item_list_icons_proxy,
-            t("Прокси для музыки", "Music Proxy"),
-            musicProxy != null ? musicProxy.summary() : t("Авто", "Auto")));
+            t("Свой прокси (необязательно)", "Custom Proxy (Optional)"),
+            musicProxy != null ? musicProxy.summary() : t("Не задан", "None")));
         items.add(icon(UItem.asCheck(ID_STRICT_PROXY_HTTP,
             t("Разрешить прямые запросы при MTProto-прокси", "Allow direct lookups with an MTProto proxy")),
             R.drawable.ios_item_list_icons_link)
@@ -462,6 +498,10 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(next);
             if (onChanged != null) onChanged.run();
             if (listView != null && listView.adapter != null) listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_DPI_BYPASS) {
+            showDpiBypassDialog();
             return;
         }
         if (item.id == ID_MUSIC_PROXY) {

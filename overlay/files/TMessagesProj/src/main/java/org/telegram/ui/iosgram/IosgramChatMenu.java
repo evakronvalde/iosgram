@@ -38,6 +38,9 @@ public final class IosgramChatMenu {
         T_PROFILE_STATUS = "p_status";
     public static final String T_MUSIC_SHUFFLE = "m_shuffle", T_MUSIC_SONGS = "m_songs", T_MUSIC_PLAYLISTS = "m_playlists",
         T_MUSIC_ALBUMS = "m_albums", T_MUSIC_ARTISTS = "m_artists", T_MUSIC_FAVORITES = "m_favorites", T_MUSIC_DOWNLOADED = "m_downloaded";
+    public static final String T_FEED_REFRESH = "f_refresh", T_FEED_MARK_READ = "f_read", T_FEED_CHANNELS = "f_channels";
+    public static final String T_SAVED_OPEN = "sv_open", T_SAVED_VIEW_CHATS = "sv_chats", T_SAVED_SEARCH = "sv_search";
+    public static final String T_MINIAPP_OPEN = "ma_open", T_MINIAPP_EDIT_TABS = "ma_tabs";
 
     /** #75 P1: what each tab-button menu can hold. Bots and links (not tied to a screen) stay in «Чаты». */
     public static List<Entry> tabPalette(String tab) {
@@ -60,12 +63,21 @@ public final class IosgramChatMenu {
                     r.add(new Entry(KIND_TAB, k, null));
                 }
                 break;
+            case IosgramTabs.FEED:
+                for (String k : new String[]{T_FEED_REFRESH, T_FEED_MARK_READ, T_FEED_CHANNELS}) r.add(new Entry(KIND_TAB, k, null));
+                break;
+            case IosgramTabs.SAVED:
+                for (String k : new String[]{T_SAVED_OPEN, T_SAVED_VIEW_CHATS, T_SAVED_SEARCH}) r.add(new Entry(KIND_TAB, k, null));
+                break;
+            case IosgramTabs.MINIAPP:
+                for (String k : new String[]{T_MINIAPP_OPEN, T_MINIAPP_EDIT_TABS}) r.add(new Entry(KIND_TAB, k, null));
+                break;
         }
         return r;
     }
 
     public static final List<String> MENU_TABS = Arrays.asList(IosgramTabs.CHATS, IosgramTabs.CALLS, IosgramTabs.CONTACTS,
-        IosgramTabs.SETTINGS, IosgramTabs.PROFILE, IosgramTabs.MUSIC);
+        IosgramTabs.SETTINGS, IosgramTabs.PROFILE, IosgramTabs.MUSIC, IosgramTabs.FEED, IosgramTabs.SAVED, IosgramTabs.MINIAPP);
 
     public static String tabActionTitle(String key) {
         switch (key) {
@@ -87,6 +99,14 @@ public final class IosgramChatMenu {
             case T_MUSIC_ARTISTS: return t("Артисты", "Artists");
             case T_MUSIC_FAVORITES: return t("Любимые песни", "Favourite Songs");
             case T_MUSIC_DOWNLOADED: return t("Загружено", "Downloaded");
+            case T_FEED_REFRESH: return t("Обновить ленту", "Refresh Feed");
+            case T_FEED_MARK_READ: return t("Прочитать всё", "Mark All Read");
+            case T_FEED_CHANNELS: return t("Настроить вкладки", "Edit Tabs");
+            case T_SAVED_OPEN: return t("Открыть чат Избранного", "Open Saved Chat");
+            case T_SAVED_VIEW_CHATS: return t("Переключить вид (чаты/список)", "Toggle View (Chats/List)");
+            case T_SAVED_SEARCH: return t("Поиск в Избранном", "Search Saved Messages");
+            case T_MINIAPP_OPEN: return t("Открыть мини-приложение", "Open Mini App");
+            case T_MINIAPP_EDIT_TABS: return t("Настроить вкладку", "Configure Tab");
         }
         return key;
     }
@@ -112,6 +132,14 @@ public final class IosgramChatMenu {
             case T_MUSIC_ARTISTS: return R.drawable.msg_openprofile;
             case T_MUSIC_FAVORITES: return R.drawable.msg_fave;
             case T_MUSIC_DOWNLOADED: return R.drawable.msg_download;
+            case T_FEED_REFRESH: return R.drawable.msg_retry;
+            case T_FEED_MARK_READ: return R.drawable.msg_markread;
+            case T_FEED_CHANNELS: return R.drawable.msg_customize;
+            case T_SAVED_OPEN: return R.drawable.msg_saved;
+            case T_SAVED_VIEW_CHATS: return R.drawable.msg_topics;
+            case T_SAVED_SEARCH: return R.drawable.msg_search;
+            case T_MINIAPP_OPEN: return R.drawable.msg_openin;
+            case T_MINIAPP_EDIT_TABS: return R.drawable.msg_edit;
         }
         return R.drawable.msg_customize;
     }
@@ -311,6 +339,14 @@ public final class IosgramChatMenu {
                     case T_MUSIC_ARTISTS: return new int[]{R.drawable.ios_item_list_icons_member, 0xFFFF2D55, 30};
                     case T_MUSIC_FAVORITES: return new int[]{R.drawable.ios_item_list_icons_stars, red, 30};
                     case T_MUSIC_DOWNLOADED: return new int[]{R.drawable.ios_item_list_icons_download, green, 30};
+                    case T_FEED_REFRESH: return new int[]{R.drawable.ios_item_list_icons_data, blue, 30};
+                    case T_FEED_MARK_READ: return new int[]{R.drawable.ios_item_list_icons_chat, green, 30};
+                    case T_FEED_CHANNELS: return new int[]{R.drawable.ios_item_list_icons_settings, orange, 30};
+                    case T_SAVED_OPEN: return new int[]{R.drawable.ios_item_list_icons_savedmessages, blue, 30};
+                    case T_SAVED_VIEW_CHATS: return new int[]{R.drawable.ios_item_list_icons_folder, violet, 30};
+                    case T_SAVED_SEARCH: return new int[]{R.drawable.ios_peer_info_buttonsearch, gray, 30};
+                    case T_MINIAPP_OPEN: return new int[]{R.drawable.ios_item_list_icons_play, blue, 30};
+                    case T_MINIAPP_EDIT_TABS: return new int[]{R.drawable.ios_item_list_icons_settings, gray, 30};
                 }
                 break;
         }
@@ -341,7 +377,12 @@ public final class IosgramChatMenu {
             list = new ArrayList<>();
             try {
                 final String raw = IosgramConfig.prefs().getString(tabKey(tab), null);
-                if (!TextUtils.isEmpty(raw)) {
+                if (raw == null) {
+                    // Provide sensible default context-menu entries for the new tabs (Saved, News/Feed, Mini App)
+                    if (IosgramTabs.SAVED.equals(tab) || IosgramTabs.FEED.equals(tab) || IosgramTabs.MINIAPP.equals(tab)) {
+                        list.addAll(tabPalette(tab));
+                    }
+                } else if (!TextUtils.isEmpty(raw)) {
                     final List<Entry> clean = sanitizeFor(tab, parse(raw));
                     if (clean != null) list = clean;
                 }

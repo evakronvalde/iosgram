@@ -271,9 +271,8 @@ public class IosChatListNavBar extends FrameLayout {
         rightCapsule.measure(ws, hs);
         doneCapsule.measure(ws, hs);
         if (holidayView != null) {
-            final int hTop = actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0;
-            final int hAvail = Math.max(0, fullH - hTop);
-            holidayView.measure(MeasureSpec.makeMeasureSpec(fullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(hAvail, MeasureSpec.EXACTLY));
+            // Measure full height (including status bar) so Halloween cobwebs & garlands draw from the very top edge without clipping
+            holidayView.measure(MeasureSpec.makeMeasureSpec(fullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
         }
         if (ghostBadge != null) {
             ghostBadge.measure(MeasureSpec.makeMeasureSpec(dp(16), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(16), MeasureSpec.EXACTLY));
@@ -302,14 +301,18 @@ public class IosChatListNavBar extends FrameLayout {
         final int insetR = inset + cutRight;
         final int width = right - left;
         final int height = bottom - top;
-        if (holidayView != null) {
-            holidayView.layout(0, additionalTop, width, height);
-        }
-        // 32c UIB-14: mirror Edit and Right capsules cleanly in RTL locales
-        final boolean rtl = org.telegram.messenger.LocaleController.isRTL;
         final int lw = leftCapsule.getMeasuredWidth();
         final int rw = rightCapsule.getMeasuredWidth();
         final int dw = doneCapsule.getMeasuredWidth();
+        if (holidayView != null) {
+            holidayView.layout(0, 0, width, height);
+            final boolean rtlH = org.telegram.messenger.LocaleController.isRTL;
+            final int leftEdge = rtlH ? (insetL + Math.max(rw, dw)) : (insetL + lw);
+            final int rightEdge = rtlH ? (width - insetR - lw) : (width - insetR - Math.max(rw, dw));
+            holidayView.setHeaderMetrics(additionalTop, leftEdge, rightEdge);
+        }
+        // 32c UIB-14: mirror Edit and Right capsules cleanly in RTL locales
+        final boolean rtl = org.telegram.messenger.LocaleController.isRTL;
         if (rtl) {
             leftCapsule.layout(width - insetR - lw, y, width - insetR, y + h);
             rightCapsule.layout(insetL, y, insetL + rw, y + h);

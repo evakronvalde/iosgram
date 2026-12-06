@@ -700,6 +700,13 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             giftOrbitsController.bindGifts(this.profileGiftsList, wornGiftId);
         }
+        if (this.backdropView != null) {
+            final boolean noGifts = this.profileGiftsList == null || this.profileGiftsList.gifts == null || this.profileGiftsList.gifts.isEmpty();
+            this.backdropView.setAmbientOrbits(noGifts || isDiscoForced());
+            if (isDiscoForced()) {
+                this.backdropView.setMusicClubActive(true);
+            }
+        }
         this.rootView.requestLayout();
         this.rootView.invalidate();
     }
@@ -716,19 +723,26 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (this.currentUser != null) {
             this.avatarDrawable.setInfo(this.currentAccount, this.currentUser);
             this.avatarReceiver.setRoundRadius(AndroidUtilities.dp(60.0f));
-            this.avatarReceiver.setForUserOrChat(this.currentUser, this.avatarDrawable, (Object) null, true, 0, false);
             if (this.currentUser.photo != null && this.currentUser.photo.photo_big != null) {
-                this.fullPhotoReceiver.setImage(ImageLocation.getForUserOrChat(this.currentUser, 0), (String) null, ImageLocation.getForUserOrChat(this.currentUser, 1), "80_80", this.avatarDrawable, this.currentUser, 0);
+                // Use TYPE_BIG (0) with crisp 320_320 decode instead of heavily compressed TYPE_SMALL thumbnail
+                final ImageLocation bigLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_BIG);
+                final ImageLocation smallLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_SMALL);
+                this.avatarReceiver.setImage(bigLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
+                this.fullPhotoReceiver.setImage(bigLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
             } else {
+                this.avatarReceiver.setForUserOrChat(this.currentUser, this.avatarDrawable, (Object) null, true, 0, false);
                 this.fullPhotoReceiver.clearImage();
             }
         } else if (this.currentChat != null) {
             this.avatarDrawable.setInfo(this.currentAccount, this.currentChat);
             this.avatarReceiver.setRoundRadius(AndroidUtilities.dp(ChatObject.isForum(this.currentChat) ? 30.0f : 60.0f));
-            this.avatarReceiver.setForUserOrChat(this.currentChat, this.avatarDrawable, (Object) null, true, 0, false);
             if (this.currentChat.photo != null && this.currentChat.photo.photo_big != null) {
-                this.fullPhotoReceiver.setImage(ImageLocation.getForUserOrChat(this.currentChat, 0), (String) null, ImageLocation.getForUserOrChat(this.currentChat, 1), "80_80", this.avatarDrawable, this.currentChat, 0);
+                final ImageLocation bigLoc = ImageLocation.getForUserOrChat(this.currentChat, ImageLocation.TYPE_BIG);
+                final ImageLocation smallLoc = ImageLocation.getForUserOrChat(this.currentChat, ImageLocation.TYPE_SMALL);
+                this.avatarReceiver.setImage(bigLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentChat, 0);
+                this.fullPhotoReceiver.setImage(bigLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentChat, 0);
             } else {
+                this.avatarReceiver.setForUserOrChat(this.currentChat, this.avatarDrawable, (Object) null, true, 0, false);
                 this.fullPhotoReceiver.clearImage();
             }
         }
@@ -814,7 +828,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         this.backdropView.setPatternEmojiId(onlyProfileEmojiId);
         IosgramProfileV2Effects.HeaderBackdropView headerBackdropView = this.backdropView;
         IosgramProfileV2Views.MusicIslandCapsuleView musicIslandCapsuleView = this.musicIslandView;
-        headerBackdropView.setMusicClubActive(musicIslandCapsuleView != null && musicIslandCapsuleView.isPlayingThisTrack());
+        headerBackdropView.setMusicClubActive(isDiscoForced() || (musicIslandCapsuleView != null && musicIslandCapsuleView.isPlayingThisTrack()));
     }
 
     private void bindCapsules() {
@@ -853,7 +867,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         this.capsulesRow.setVisibility((zBindDocument || z) ? 0 : 8);
         IosgramProfileV2Effects.HeaderBackdropView headerBackdropView = this.backdropView;
         if (headerBackdropView != null) {
-            headerBackdropView.setMusicClubActive(zBindDocument && this.musicIslandView.isPlayingThisTrack());
+            headerBackdropView.setMusicClubActive(isDiscoForced() || (zBindDocument && this.musicIslandView.isPlayingThisTrack()));
         }
     }
 
@@ -1045,6 +1059,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         // 33f #1: ProfileActionsComponent.swift shows no action buttons on your own profile
         if (this.myProfile) {
             arrayList.clear();
+            arrayList.add(new IosgramProfileV2Views.ActionSpec(1, R.drawable.ios_item_list_icons_photo, IosgramConfig.t("фото", "photos"), () -> this.openAvatarGallery(), null));
+            arrayList.add(new IosgramProfileV2Views.ActionSpec(2, R.drawable.msg_theme, IosgramConfig.t("цвет", "color"), () -> this.lambda_showMoreMenu_48(), null));
+            arrayList.add(new IosgramProfileV2Views.ActionSpec(3, R.drawable.ios_settings_qricon, IosgramConfig.t("QR-код", "QR code"), () -> this.openPeerQrSheet(), null));
+            arrayList.add(new IosgramProfileV2Views.ActionSpec(4, R.drawable.ios_peer_info_buttonmore, IosgramConfig.t("ещё", "more"), () -> this.showMoreMenu(this.actionButtonsRow), null));
         }
         this.actionButtonsRow.setVisibility(arrayList.isEmpty() ? 8 : 0);
         if (this.storyNavBtn != null) {
@@ -2077,6 +2095,15 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
         }
         itemOptionsMakeOptions.addGap();
+        final boolean discoOn = isDiscoForced();
+        itemOptionsMakeOptions.add(R.drawable.msg_colors,
+            (discoOn ? "✓ " : "") + IosgramConfig.t("Диско-режим", "Disco Mode"),
+            () -> toggleDiscoMode());
+        if ((this.currentUser != null && this.currentUser.photo != null) || (this.currentChat != null && this.currentChat.photo != null)) {
+            itemOptionsMakeOptions.add(R.drawable.msg_photos,
+                IosgramConfig.t("Галерея аватарок", "Avatar Gallery"),
+                () -> openAvatarGallery());
+        }
         itemOptionsMakeOptions.add(R.drawable.msg_openprofile, IosgramConfig.t("Классический профиль", "Classic Profile"), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda32
             @Override // java.lang.Runnable
             public final void run() {
@@ -2425,7 +2452,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (musicIslandCapsuleView2 != null && musicIslandCapsuleView2.isPlayingThisTrack()) {
                 z = true;
             }
-            headerBackdropView.setMusicClubActive(z);
+            headerBackdropView.setMusicClubActive(z || isDiscoForced());
         }
     }
 
@@ -2763,18 +2790,152 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             return;
         }
         if (getParentActivity() != null) {
-            PhotoViewer.getInstance().setParentActivity(this);
-            TLRPC.User user2 = this.currentUser;
-            if (user2 != null && user2.photo != null && this.currentUser.photo.photo_big != null) {
-                PhotoViewer.getInstance().openPhoto(this.currentUser.photo.photo_big, ImageLocation.getForUserOrChat(this.currentUser, 0), new PhotoViewer.EmptyPhotoViewerProvider());
-                return;
-            }
-            TLRPC.Chat chat2 = this.currentChat;
-            if (chat2 == null || chat2.photo == null || this.currentChat.photo.photo_big == null) {
-                return;
-            }
+            openAvatarGallery();
+        }
+    }
+
+    private static boolean isDiscoForced() {
+        return IosgramConfig.prefs().getBoolean("pv2_disco", false);
+    }
+
+    private void toggleDiscoMode() {
+        final boolean next = !isDiscoForced();
+        IosgramConfig.prefs().edit().putBoolean("pv2_disco", next).apply();
+        if (this.backdropView != null) {
+            final boolean playing = this.musicIslandView != null && this.musicIslandView.isPlayingThisTrack();
+            this.backdropView.setMusicClubActive(next || playing);
+            final boolean noGifts = this.profileGiftsList == null || this.profileGiftsList.gifts == null || this.profileGiftsList.gifts.isEmpty();
+            this.backdropView.setAmbientOrbits(next || noGifts);
+        }
+        if (this.rootView != null) this.rootView.invalidate();
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+            next ? IosgramConfig.t("Диско-режим включён", "Disco Mode on") : IosgramConfig.t("Диско-режим выключен", "Disco Mode off")).show();
+    }
+
+    private void openSingleAvatarPhoto() {
+        if (getParentActivity() == null) return;
+        PhotoViewer.getInstance().setParentActivity(this);
+        TLRPC.User user2 = this.currentUser;
+        if (user2 != null && user2.photo != null && this.currentUser.photo.photo_big != null) {
+            PhotoViewer.getInstance().openPhoto(this.currentUser.photo.photo_big, ImageLocation.getForUserOrChat(this.currentUser, 0), new PhotoViewer.EmptyPhotoViewerProvider());
+            return;
+        }
+        TLRPC.Chat chat2 = this.currentChat;
+        if (chat2 != null && chat2.photo != null && this.currentChat.photo.photo_big != null) {
             PhotoViewer.getInstance().openPhoto(this.currentChat.photo.photo_big, ImageLocation.getForUserOrChat(this.currentChat, 0), new PhotoViewer.EmptyPhotoViewerProvider());
         }
+    }
+
+    /** Full avatar gallery with swipe/preview and «Сделать основной» (for «переливашка» circular avatar preview). */
+    private void openAvatarGallery() {
+        final android.app.Activity act = getParentActivity();
+        if (act == null) return;
+        if (this.currentUser == null) {
+            openSingleAvatarPhoto();
+            return;
+        }
+        final TLRPC.TL_photos_getUserPhotos req = new TLRPC.TL_photos_getUserPhotos();
+        req.user_id = getMessagesController().getInputUser(this.currentUser);
+        req.offset = 0;
+        req.max_id = 0;
+        req.limit = 40;
+        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (getParentActivity() == null) return;
+            final ArrayList<TLRPC.Photo> photos = new ArrayList<>();
+            if (response instanceof TLRPC.photos_Photos) {
+                final TLRPC.photos_Photos res = (TLRPC.photos_Photos) response;
+                if (res.photos != null) {
+                    for (int i = 0; i < res.photos.size(); i++) {
+                        final TLRPC.Photo p = res.photos.get(i);
+                        if (p != null && !(p instanceof TLRPC.TL_photoEmpty)) photos.add(p);
+                    }
+                }
+            }
+            if (photos.size() <= 1 && !this.myProfile) {
+                openSingleAvatarPhoto();
+                return;
+            }
+            if (photos.isEmpty()) {
+                openSingleAvatarPhoto();
+                return;
+            }
+            final android.widget.LinearLayout sheet = new android.widget.LinearLayout(act);
+            sheet.setOrientation(android.widget.LinearLayout.VERTICAL);
+            sheet.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+            final android.widget.TextView title = new android.widget.TextView(act);
+            title.setTypeface(IosFonts.bold());
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 18);
+            title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+            title.setText(IosgramConfig.t("Аватарки профиля", "Profile Photos") + " (" + photos.size() + ")");
+            sheet.addView(title, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+            final android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(act);
+            hsv.setHorizontalScrollBarEnabled(false);
+            final android.widget.LinearLayout row = new android.widget.LinearLayout(act);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            hsv.addView(row);
+            sheet.addView(hsv, LayoutHelper.createLinear(-1, -2));
+
+            final org.telegram.ui.ActionBar.BottomSheet bs = new org.telegram.ui.ActionBar.BottomSheet(act, false);
+            bs.setCustomView(sheet);
+
+            for (int i = 0; i < photos.size(); i++) {
+                final TLRPC.Photo photo = photos.get(i);
+                final int idx = i;
+                final android.widget.LinearLayout col = new android.widget.LinearLayout(act);
+                col.setOrientation(android.widget.LinearLayout.VERTICAL);
+                col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+                final org.telegram.ui.Components.BackupImageView biv = new org.telegram.ui.Components.BackupImageView(act);
+                biv.setRoundRadius(AndroidUtilities.dp(idx == 0 ? 64 : 18));
+                final TLRPC.PhotoSize big = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 640);
+                final TLRPC.PhotoSize small = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 160);
+                biv.setImage(ImageLocation.getForPhoto(big, photo), "240_240", ImageLocation.getForPhoto(small, photo), "100_100", this.avatarDrawable, null, null, 0, photo);
+                biv.setOnClickListener(v -> {
+                    bs.dismiss();
+                    if (big != null && big.location != null) {
+                        PhotoViewer.getInstance().setParentActivity(IosgramProfileV2Activity.this);
+                        PhotoViewer.getInstance().openPhoto(big.location, ImageLocation.getForPhoto(big, photo), new PhotoViewer.EmptyPhotoViewerProvider());
+                    } else {
+                        openSingleAvatarPhoto();
+                    }
+                });
+                col.addView(biv, LayoutHelper.createLinear(128, 128));
+                if (this.myProfile) {
+                    final android.widget.TextView btn = new android.widget.TextView(act);
+                    btn.setTypeface(IosFonts.semibold());
+                    btn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
+                    btn.setGravity(android.view.Gravity.CENTER);
+                    btn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
+                    if (idx == 0) {
+                        btn.setText(IosgramConfig.t("Основная", "Main"));
+                        btn.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
+                    } else {
+                        btn.setText(IosgramConfig.t("Сделать основной", "Set as Main"));
+                        btn.setTextColor(IosColors.accent());
+                        btn.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(false, Theme.isCurrentThemeDark()));
+                        btn.setOnClickListener(v -> {
+                            final TLRPC.TL_photos_updateProfilePhoto upd = new TLRPC.TL_photos_updateProfilePhoto();
+                            final TLRPC.TL_inputPhoto ip = new TLRPC.TL_inputPhoto();
+                            ip.id = photo.id;
+                            ip.access_hash = photo.access_hash;
+                            ip.file_reference = photo.file_reference != null ? photo.file_reference : new byte[0];
+                            upd.id = ip;
+                            getConnectionsManager().sendRequest(upd, (r2, e2) -> AndroidUtilities.runOnUIThread(() -> {
+                                if (e2 == null) {
+                                    bs.dismiss();
+                                    getMessagesController().reloadUser(this.currentUser.id);
+                                    BulletinFactory.of(IosgramProfileV2Activity.this).createSimpleBulletin(R.raw.contact_check,
+                                        IosgramConfig.t("Главная аватарка обновлена", "Main photo updated")).show();
+                                }
+                            }));
+                        });
+                    }
+                    col.addView(btn, LayoutHelper.createLinear(-2, -2, 0, 8, 0, 0));
+                }
+                row.addView(col, LayoutHelper.createLinear(-2, -2, idx == 0 ? 0 : 12, 0, 0, 0));
+            }
+            showDialog(bs);
+        }));
     }
 
         public boolean lambda_onAvatarTapped_64(long j, int i, int i2, int i3, StoryViewer.TransitionViewHolder transitionViewHolder) {
@@ -2797,6 +2958,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         private boolean whenChipVisible;
         private boolean tapCandidateOnWhen;
         private final Paint whenChipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        @Override
+        protected boolean verifyDrawable(@NonNull Drawable who) {
+            return who == this.emojiStatusDrawable || super.verifyDrawable(who);
+        }
 
         private org.telegram.ui.Components.AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable emojiStatus() {
             if (this.emojiStatusDrawable == null) {
@@ -3344,10 +3510,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             if (f2 < 0.35f && IosgramProfileV2Activity.this.expandProgress < 0.5f && this.namePaint.measureText(strResolvePeerTitle) > fLerp3) {
                 StaticLayout staticLayoutBuild = StaticLayout.Builder.obtain(strResolvePeerTitle, 0, strResolvePeerTitle.length(), this.namePaint, Math.max(AndroidUtilities.dp(80.0f), (int) fLerp3)).setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build();
+                final float tx = (i - staticLayoutBuild.getWidth()) * 0.5f;
+                final float ty = fLerp - (staticLayoutBuild.getHeight() * 0.5f);
                 canvas.save();
-                canvas.translate((i - staticLayoutBuild.getWidth()) * 0.5f, fLerp - (staticLayoutBuild.getHeight() * 0.5f));
+                canvas.translate(tx, ty);
                 staticLayoutBuild.draw(canvas);
                 canvas.restore();
+                if (statusId != 0 && this.emojiStatusDrawable != null && staticLayoutBuild.getLineCount() > 0) {
+                    final int lastLine = staticLayoutBuild.getLineCount() - 1;
+                    final float ex = Math.min(i - emojiSize - AndroidUtilities.dp(8), tx + staticLayoutBuild.getLineRight(lastLine) + emojiGap);
+                    final float ey = ty + (staticLayoutBuild.getLineTop(lastLine) + staticLayoutBuild.getLineBottom(lastLine)) * 0.5f;
+                    this.emojiStatusDrawable.setColor(ColorUtils.blendARGB(IosColors.accent(), iBlendARGB, Math.max(fCurrentColorPresence, IosgramProfileV2Activity.this.expandProgress)));
+                    this.emojiStatusDrawable.setBounds((int) ex, (int) (ey - emojiSize / 2f), (int) (ex + emojiSize), (int) (ey + emojiSize / 2f));
+                    this.emojiStatusDrawable.draw(canvas);
+                }
             } else {
                 CharSequence charSequenceEllipsize = TextUtils.ellipsize(strResolvePeerTitle, this.namePaint, fLerp3, TextUtils.TruncateAt.END);
                 final float nameW = this.namePaint.measureText(charSequenceEllipsize, 0, charSequenceEllipsize.length());

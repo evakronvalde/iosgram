@@ -190,7 +190,6 @@ public class IosgramTabGlyph extends Drawable {
 
     private void drawSaved(Canvas c, float u) {
         path.reset();
-        path.setFillType(Path.FillType.EVEN_ODD);
         path.moveTo(7.2f * u, 2.8f * u);
         path.lineTo(16.8f * u, 2.8f * u);
         path.quadTo(19.6f * u, 2.8f * u, 19.6f * u, 5.6f * u);
@@ -202,16 +201,7 @@ public class IosgramTabGlyph extends Drawable {
         path.lineTo(4.4f * u, 5.6f * u);
         path.quadTo(4.4f * u, 2.8f * u, 7.2f * u, 2.8f * u);
         path.close();
-        // Matching 4-point sparkle cutout from ios_tab_saved.json
-        final float sx = 12.0f * u, sy = 9.8f * u, sr = 2.6f * u, si = 0.65f * u;
-        path.moveTo(sx, sy - sr);
-        path.quadTo(sx + si, sy - si, sx + sr, sy);
-        path.quadTo(sx + si, sy + si, sx, sy + sr);
-        path.quadTo(sx - si, sy + si, sx - sr, sy);
-        path.quadTo(sx - si, sy - si, sx, sy - sr);
-        path.close();
         c.drawPath(path, fillPaint);
-        path.setFillType(Path.FillType.WINDING);
     }
 
     private void drawMiniAppIcon(Canvas c, float u, int idx) {

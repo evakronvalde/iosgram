@@ -223,7 +223,10 @@ public final class IosgramCatalogUi {
         private final String[] titles;
         private final OnSegment listener;
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint trackRim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumb = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbSheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint selPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
@@ -231,6 +234,9 @@ public final class IosgramCatalogUi {
         private float position;
         private float animFrom;
         private long animStart;
+        private float pressScale = 1f;
+        private float lastThumbH = -1f;
+        private boolean lastDark;
 
         public Segmented(Context context, String[] titles, int selected, OnSegment listener) {
             super(context);
@@ -242,7 +248,11 @@ public final class IosgramCatalogUi {
             textPaint.setTypeface(IosFonts.medium());
             selPaint.setTextSize(dp(13));
             selPaint.setTypeface(IosFonts.semibold());
-            thumb.setShadowLayer(dp(3), 0, dp(1), 0x1F000000);
+            trackRim.setStyle(Paint.Style.STROKE);
+            trackRim.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.66f)));
+            thumbRim.setStyle(Paint.Style.STROKE);
+            thumbRim.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.85f)));
+            thumb.setShadowLayer(dp(4), 0, dp(1.5f), 0x26000000);
             setLayerType(LAYER_TYPE_SOFTWARE, null);
         }
 
@@ -252,8 +262,19 @@ public final class IosgramCatalogUi {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) return true;
-            if (event.getAction() == MotionEvent.ACTION_UP && getWidth() > 0) {
+            final int act = event.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                pressScale = 0.97f;
+                invalidate();
+                return true;
+            }
+            if (act == MotionEvent.ACTION_CANCEL) {
+                pressScale = 1f;
+                invalidate();
+                return true;
+            }
+            if (act == MotionEvent.ACTION_UP && getWidth() > 0) {
+                pressScale = 1f;
                 final int idx = Math.max(0, Math.min(titles.length - 1, (int) ((event.getX() - dp(2)) / ((getWidth() - dp(4)) / (float) titles.length))));
                 if (idx != selected) {
                     animFrom = position;
@@ -265,6 +286,8 @@ public final class IosgramCatalogUi {
                     } catch (Exception ignore) {
                     }
                     if (listener != null) listener.onSegment(idx);
+                } else {
+                    invalidate();
                 }
                 return true;
             }
@@ -280,18 +303,40 @@ public final class IosgramCatalogUi {
                 else animStart = 0;
             }
             final boolean dark = dark();
-            track.setColor(dark ? 0x3D767680 : 0x1F767680);
-            // #83 X12/X13: the selected segment is filled with the accent (white title), like the tab bar's selection
-            final int accent = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton);
-            thumb.setColor(accent);
-            textPaint.setColor(text());
-            selPaint.setColor(org.telegram.ui.ios.IosColors.onAccent(accent));
+            // iOS 26 Liquid Glass segmented track & refractive glass lens thumb (instead of opaque accent fill)
+            final int panelFill = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark, 0);
+            track.setColor(dark ? 0x3A2C2C2E : 0x1A767680);
+            trackRim.setColor(dark ? 0x26FFFFFF : 0x1A000000);
+            thumb.setColor(dark ? 0xCC3A3A3D : 0xEBFFFFFF);
+            thumbRim.setColor(org.telegram.ui.ios.IosGlass.legacyRim(panelFill, dark));
+            textPaint.setColor(dark ? 0xB8FFFFFF : 0x99000000);
+            selPaint.setColor(text());
             final float h = getHeight();
-            r.set(0, 0, getWidth(), h);
+            r.set(0.5f, 0.5f, getWidth() - 0.5f, h - 0.5f);
             canvas.drawRoundRect(r, h / 2f, h / 2f, track);
+            canvas.drawRoundRect(r, h / 2f, h / 2f, trackRim);
             final float segW = (getWidth() - dp(4)) / (float) titles.length;
-            r.set(dp(2) + segW * position, dp(2), dp(2) + segW * (position + 1), h - dp(2));
-            canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, thumb);
+            final float inset = dp(2.5f);
+            r.set(inset + segW * position, inset, inset + segW * (position + 1) - dp(1), h - inset);
+            if (lastThumbH != r.height() || lastDark != dark) {
+                lastThumbH = r.height();
+                lastDark = dark;
+                thumbSheen.setShader(new android.graphics.LinearGradient(
+                    0, r.top, 0, r.bottom,
+                    new int[]{dark ? 0x36FFFFFF : 0xA8FFFFFF, dark ? 0x06FFFFFF : 0x12FFFFFF, dark ? 0x14000000 : 0x08000000},
+                    new float[]{0f, 0.52f, 1f},
+                    android.graphics.Shader.TileMode.CLAMP
+                ));
+            }
+            final float rad = r.height() / 2f;
+            canvas.save();
+            if (pressScale != 1f) {
+                canvas.scale(pressScale, pressScale, r.centerX(), r.centerY());
+            }
+            canvas.drawRoundRect(r, rad, rad, thumb);
+            canvas.drawRoundRect(r, rad, rad, thumbSheen);
+            canvas.drawRoundRect(r, rad, rad, thumbRim);
+            canvas.restore();
             for (int i = 0; i < titles.length; i++) {
                 final CharSequence s = TextUtils.ellipsize(titles[i], textPaint, segW - dp(12), TextUtils.TruncateAt.END);
                 final float w = textPaint.measureText(s, 0, s.length());

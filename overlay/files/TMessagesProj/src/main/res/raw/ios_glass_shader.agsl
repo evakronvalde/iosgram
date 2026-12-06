@@ -1,5 +1,13 @@
 // Telegram-iOS legacy glass lens (LegacyGlassView + MeshTransform/GenerateMesh.swift), per pixel instead of a mesh.
-// Hardened against FP16 NaN/Inf and invalid clamp ranges on Vulkan/Skia (Exynos Xclipse / Adreno / Mali).
+//
+// For every point at distance d inside the edge (d >= 0):
+//   weight = clamp(1 - d / edgeDistance, 0, 1)                  edgeDistance = min(12 pt, cornerRadius)
+//   mag    = bezier(weight)                                     DisplacementBezier(0.8161, 0.2050, 0.5807, 0.8730),
+//                                                               values >= 0.997 snap to 1 (bezierPoint)
+//   boost  = 1 + smoothstep((outer - d) / outer) * 0.5           outer = 2 pt (outerEdgeDistance)
+//   source = p + inwardNormal * mag * boost * 20 pt             (the mesh extends 1 pt beyond each side, identity mapping)
+//   source is clamped to the shape's rect (fromX/fromY are clamped to 0…1 in the mesh).
+// The colour matrix and the 2 pt blur of the backdrop are applied before this shader (RenderEffect chain).
 
 uniform shader img;
 
@@ -12,15 +20,15 @@ uniform float outer_edge;      // node px
 uniform float overscan;        // node px (kept for the uniform layout; the outline clip covers it)
 uniform float4 bezier;         // x1, y1, x2, y2
 uniform float4 foreground_color_premultiplied;
-// #53 legibility (iOS 26 glass keeps its labels readable over any content)
+// #53 legibility (iOS 26 glass keeps its labels readable over any content): x = luminance of the labels drawn on the
+// glass (1 white / 0 black), y = how far a backdrop pixel close to that luminance is pulled to the tint, z = chroma damping
 uniform float4 legibility;
 
-float sdfRect(float2 p, float2 halfSz, float4 r) {
+float sdfRect(float2 p, float4 r) {
   r.xy = (p.x > 0.0) ? r.xy : r.zw;
   r.x  = (p.y > 0.0) ? r.x  : r.y;
-  float rr = clamp(r.x, 0.0, min(halfSz.x, halfSz.y));
-  float2 q = abs(p) - halfSz + rr;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr;
+  float2 q = abs(p) - size + r.x;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r.x;
 }
 
 float bz(float t, float a1, float a2) {
@@ -32,72 +40,65 @@ float bzSlope(float t, float a1, float a2) {
 }
 
 float bezierPoint(float x) {
-  float cx = clamp(x, 0.0, 1.0);
-  float t = cx;
+  float t = x;
   for (int i = 0; i < 4; i++) {
     float s = bzSlope(t, bezier.x, bezier.z);
-    if (abs(s) < 0.0005) {
+    if (s == 0.0) {
       break;
     }
-    t = clamp(t - (bz(t, bezier.x, bezier.z) - cx) / s, 0.0, 1.0);
+    t -= (bz(t, bezier.x, bezier.z) - x) / s;
   }
-  float v = clamp(bz(t, bezier.y, bezier.w), 0.0, 1.0);
+  float v = bz(t, bezier.y, bezier.w);
   return v >= 0.997 ? 1.0 : v;
 }
 
-half4 srcOver(float4 src, float4 dst) {
-  float sa = clamp(src.a, 0.0, 1.0);
-  float da = clamp(dst.a, 0.0, 1.0);
-  float3 rgb = clamp(src.rgb + dst.rgb * (1.0 - sa), 0.0, 1.0);
-  float a = clamp(sa + (1.0 - sa) * da, 0.0, 1.0);
-  return half4(half3(rgb), half(a));
+half4 srcOver(half4 src, half4 dst) {
+  return half4(src.rgb + dst.rgb * (1.0 - src.a), src.a + (1.0 - src.a) * dst.a);
 }
 
 half4 main(float2 fragCoord) {
-  float4 fg = clamp(foreground_color_premultiplied, float4(0.0), float4(1.0));
-  if (size.x <= 1.0 || size.y <= 1.0) {
-    float4 fallback = clamp(float4(img.eval(fragCoord)), float4(0.0), float4(1.0));
-    return srcOver(fg, fallback);
-  }
-
   float2 p = fragCoord - center;
-  float sd = sdfRect(p, size, radius);
+  float sd = sdfRect(p, radius);
   float d = max(0.0, -sd);
 
-  // outward normal of the rounded rect (finite differences, guarded against zero length)
-  float sdX = sdfRect(p + float2(1.0, 0.0), size, radius);
-  float sdY = sdfRect(p + float2(0.0, 1.0), size, radius);
+  // outward normal of the rounded rect (finite differences, as the Android lens does)
+  float sdX = sdfRect(p + float2(1.0, 0.0), radius);
+  float sdY = sdfRect(p + float2(0.0, 1.0), radius);
   float2 n = float2(sdX - sd, sdY - sd);
   float nl = length(n);
-  n = nl > 0.001 ? n / nl : float2(0.0);
+  n = nl > 0.0001 ? n / nl : float2(0.0);
 
-  float weight = clamp(1.0 - d / max(edge_distance, 0.001), 0.0, 1.0);
+  float weight = clamp(1.0 - d / max(edge_distance, 0.0001), 0.0, 1.0);
   float mag = weight > 0.0 ? bezierPoint(weight) : 0.0;
   float boost = 1.0;
-  if (outer_edge > 0.001) {
+  if (outer_edge > 0.0) {
     float t = clamp((outer_edge - d) / outer_edge, 0.0, 1.0);
     boost = 1.0 + t * t * (3.0 - 2.0 * t) * 0.5;
   }
 
-  float2 safeExt = max(size - float2(0.5), float2(0.0));
-  float disp = clamp(mag * boost * displacement, 0.0, max(safeExt.x, safeExt.y));
-  float2 src = clamp(p - n * disp, -safeExt, safeExt);
+  // the mesh only extends `overscan` beyond the bounds (insetPoints = -1): with no displacement from == to
+  float2 src = p - n * (mag * boost * displacement);
+  src = clamp(src, -size + 0.5, size - 0.5);
 
-  float4 bg = clamp(float4(img.eval(center + src)), float4(0.0), float4(1.0));
-  if ((legibility.y > 0.0 || legibility.z != 0.0) && bg.a > 0.002) {
-    float a = clamp(bg.a, 0.002, 1.0);
-    float3 c = clamp(bg.rgb / a, 0.0, 1.0);
+  half4 bg = img.eval(center + src);
+  if (legibility.y > 0.0 || legibility.z != 0.0) {
+    float a = max(float(bg.a), 0.0001);
+    float3 c = float3(bg.rgb) / a;
     float l = dot(c, float3(0.2126, 0.7152, 0.0722));
     float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     if (legibility.z > 0.0) {
+      // vivid colours (an avatar, a sticker, a coloured bubble) are muted under the glass
       c = mix(c, float3(l), clamp(chroma * legibility.z, 0.0, 1.0));
     } else if (legibility.z < 0.0) {
+      // #54: iOS vibrancy — the colours under the glass are boosted, not muted
       c = clamp(float3(l) + (c - float3(l)) * (1.0 - legibility.z), 0.0, 1.0);
     }
+    // a backdrop as light (dark) as the labels is pulled to the glass tint, the rest is left as it is
     float risk = smoothstep(0.4, 0.95, 1.0 - abs(l - legibility.x));
-    float3 tint = fg.a > 0.002 ? clamp(fg.rgb / fg.a, 0.0, 1.0) : float3(1.0 - legibility.x);
-    c = clamp(mix(c, tint, clamp(risk * legibility.y, 0.0, 1.0)), 0.0, 1.0);
-    bg = float4(c * a, a);
+    float fa = max(foreground_color_premultiplied.a, 0.0001);
+    float3 tint = foreground_color_premultiplied.a > 0.001 ? foreground_color_premultiplied.rgb / fa : float3(1.0 - legibility.x);
+    c = mix(c, tint, risk * legibility.y);
+    bg = half4(half3(c * a), bg.a);
   }
-  return srcOver(fg, bg);
+  return srcOver(half4(foreground_color_premultiplied), bg);
 }

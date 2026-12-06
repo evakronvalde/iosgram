@@ -496,30 +496,55 @@ public final class IosgramMusicProviders {
         activeHlsHosts.put(host, new HlsHostEntry(copy, SystemClock.elapsedRealtime() + HLS_HOST_TTL_MS));
     }
 
+    private static final String[] KNOWN_HLS_CDN_SUFFIXES = {
+        ".sndcdn.com", ".soundcloud.com", ".soundcloud.cloud",
+        ".googlevideo.com",
+        ".userapi.com", ".vkuseraudio.net", ".vk-cdn.net",
+        ".yandex.net", ".yandex.ru",
+        ".bcbits.com", ".bandcamp.com",
+        ".audius.co"
+    };
+
+    private static HlsHostEntry matchHlsEntry(String host) {
+        if (TextUtils.isEmpty(host) || activeHlsHosts.isEmpty()) return null;
+        final long now = SystemClock.elapsedRealtime();
+        final HlsHostEntry exact = activeHlsHosts.get(host);
+        if (exact != null) {
+            if (now > exact.expiresAtMs) {
+                activeHlsHosts.remove(host, exact);
+                return null;
+            }
+            return exact;
+        }
+        // SoundCloud & other HLS CDNs frequently serve playlist on cf-hls-media.sndcdn.com
+        // while segments/keys live on sibling subdomains (e.g. cf-hls-opus-media.sndcdn.com, playback.media-streaming.soundcloud.cloud).
+        for (String suf : KNOWN_HLS_CDN_SUFFIXES) {
+            if (host.endsWith(suf)) {
+                for (Map.Entry<String, HlsHostEntry> me : activeHlsHosts.entrySet()) {
+                    final HlsHostEntry v = me.getValue();
+                    if (v == null || now > v.expiresAtMs) continue;
+                    final String rk = me.getKey();
+                    if (rk.endsWith(suf) || (suf.contains("sndcdn") && rk.contains("soundcloud")) || (suf.contains("soundcloud") && rk.contains("sndcdn"))) {
+                        return v;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     public static boolean isRegisteredHlsUrl(String url) {
         if (activeHlsHosts.isEmpty() || TextUtils.isEmpty(url)) return false;
         final String host = extractHost(url);
-        if (host == null) return false;
-        final HlsHostEntry e = activeHlsHosts.get(host);
-        if (e == null) return false;
-        if (SystemClock.elapsedRealtime() > e.expiresAtMs) {
-            activeHlsHosts.remove(host, e);
-            return false;
-        }
-        return true;
+        return host != null && matchHlsEntry(host) != null;
     }
 
     static Map<String, String> headersForHlsUrl(String url) {
         if (activeHlsHosts.isEmpty() || TextUtils.isEmpty(url)) return null;
         final String host = extractHost(url);
         if (host == null) return null;
-        final HlsHostEntry e = activeHlsHosts.get(host);
-        if (e == null) return null;
-        if (SystemClock.elapsedRealtime() > e.expiresAtMs) {
-            activeHlsHosts.remove(host, e);
-            return null;
-        }
-        return e.headers;
+        final HlsHostEntry e = matchHlsEntry(host);
+        return e != null ? e.headers : null;
     }
 
     public static void clearActiveHlsStreams() {

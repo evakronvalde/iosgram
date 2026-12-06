@@ -179,6 +179,18 @@ public class IosgramHolidayView extends View {
 
     private final boolean headerOnly;
     private final int maxParticles;
+    private int headerStatusBarPx;
+    private int headerLeftSafePx;
+    private int headerRightSafePx;
+
+    public void setHeaderMetrics(int statusBarPx, int leftSafePx, int rightSafePx) {
+        if (this.headerStatusBarPx != statusBarPx || this.headerLeftSafePx != leftSafePx || this.headerRightSafePx != rightSafePx) {
+            this.headerStatusBarPx = Math.max(0, statusBarPx);
+            this.headerLeftSafePx = Math.max(0, leftSafePx);
+            this.headerRightSafePx = Math.max(0, rightSafePx);
+            invalidate();
+        }
+    }
     private final float[] px, py, pSpeedY, pDriftPhase, pDriftAmp, pSize, pAlpha, pRotSpeed, pRotOffset;
     private final int[] pVariant;
     private final Random rnd = new Random();
@@ -220,8 +232,8 @@ public class IosgramHolidayView extends View {
             pSpeedY[i] = dp((headerOnly ? 24f : (farLayer ? 28f : 48f)) + rnd.nextFloat() * (headerOnly ? 18f : 32f));
             pDriftPhase[i] = rnd.nextFloat() * 6.28318f;
             pDriftAmp[i] = dp((farLayer ? 12f : 24f) + rnd.nextFloat() * 14f);
-            pSize[i] = dp((farLayer ? 5.2f : 8.2f) + rnd.nextFloat() * (headerOnly ? 3.8f : 6.4f));
-            pAlpha[i] = farLayer ? (0.36f + rnd.nextFloat() * 0.26f) : (0.56f + rnd.nextFloat() * 0.34f);
+            pSize[i] = dp((farLayer ? 2.2f : 3.4f) + rnd.nextFloat() * (headerOnly ? 1.8f : 2.6f));
+            pAlpha[i] = farLayer ? (0.34f + rnd.nextFloat() * 0.24f) : (0.54f + rnd.nextFloat() * 0.30f);
             pRotSpeed[i] = (rnd.nextBoolean() ? 1f : -1f) * (28f + rnd.nextFloat() * 58f);
             pRotOffset[i] = rnd.nextFloat() * 360f;
             pVariant[i] = i % 5;
@@ -253,9 +265,13 @@ public class IosgramHolidayView extends View {
         return false;
     }
 
-    /** Places the spider cleanly between the centered title and the right pill button without overlapping either. */
+    /** Places the spider slightly closer to center between the title and the right pill button. */
     private float spiderAnchorX(int w) {
-        return Math.max(w * 0.68f, w - dp(96));
+        if (headerRightSafePx > 0 && headerRightSafePx < w) {
+            final float mid = w * 0.56f + (headerRightSafePx - w * 0.56f) * 0.42f;
+            return Math.max(w * 0.58f, Math.min(headerRightSafePx - dp(12), mid));
+        }
+        return w * 0.63f;
     }
 
     @Override
@@ -283,45 +299,55 @@ public class IosgramHolidayView extends View {
 
         if (headerOnly) {
             drawHeaderComposition(canvas, w, h, effect, now, tSec, dt, dark);
-            final boolean bouncing = effect == EFFECT_HALLOWEEN_SPIDER
-                && (Math.abs(spiderBounceImpulse) > 0.35f || Math.abs(spiderYOffset) > 0.35f);
-            postInvalidateDelayed(bouncing ? 24 : 33);
+            postInvalidateOnAnimation();
         } else {
             drawChatBackgroundComposition(canvas, w, h, effect, now, tSec, dt, dark);
-            postInvalidateDelayed(33); // ~30 fps smooth wallpaper-layer motion
+            postInvalidateOnAnimation();
         }
     }
 
     // =========================================================================
-    // HEADER COMPOSITIONS (positioned cleanly below the status bar clock/icons)
+    // HEADER COMPOSITIONS (full-height from y=0 with button-aware safe margins)
     // =========================================================================
 
     private void drawHeaderComposition(Canvas canvas, int w, int h, int effect, long now, float tSec, float dt, boolean dark) {
+        final float sb = headerStatusBarPx;
+        final float branchY = Math.max(dp(1), sb * 0.38f);
+        // Shift decorative side branches clear of left ("Edit") and right header pill buttons
+        final float leftClear = headerLeftSafePx > 0 ? Math.max(0f, headerLeftSafePx - dp(12)) : dp(56);
+        final float rightClear = headerRightSafePx > 0 ? Math.min(w, headerRightSafePx + dp(12)) : (w - dp(56));
         switch (effect) {
             case EFFECT_SNOW:
                 drawNewYearGarland(canvas, w, h, tSec, dark);
                 break;
-            case EFFECT_HALLOWEEN_SPIDER:
-                drawCornerCobweb(canvas, 0, 0, dp(58), 1, dark);
-                drawCornerCobweb(canvas, w, 0, dp(58), -1, dark);
-                drawMiniBat(canvas, w * 0.26f + (float) Math.sin(tSec * 2.1f) * dp(14), dp(15) + (float) Math.cos(tSec * 3.8f) * dp(4), dp(9.0f), tSec * 12f, dark ? 0x99E5E5EA : 0x802C2C2E);
-                drawMiniBat(canvas, w * 0.74f + (float) Math.cos(tSec * 1.8f) * dp(12), dp(12) + (float) Math.sin(tSec * 3.2f) * dp(3.5f), dp(7.2f), tSec * 11f + 1.4f, dark ? 0x80D1D1D6 : 0x6E2C2C2E);
+            case EFFECT_HALLOWEEN_SPIDER: {
+                // Draw cobwebs all the way from the very top edge (y = 0) so there is zero sharp cutoff
+                final float webR = dp(64) + sb * 0.72f;
+                drawCornerCobweb(canvas, 0, 0, webR, 1, dark);
+                drawCornerCobweb(canvas, w, 0, webR, -1, dark);
+                final float batY = sb + dp(10);
+                drawMiniBat(canvas, w * 0.30f + (float) Math.sin(tSec * 2.0f) * dp(12), batY + (float) Math.cos(tSec * 3.4f) * dp(3.5f), dp(7.6f), tSec * 11f, dark ? 0x99E5E5EA : 0x802C2C2E);
+                drawMiniBat(canvas, w * 0.70f + (float) Math.cos(tSec * 1.7f) * dp(11), batY - dp(2) + (float) Math.sin(tSec * 3.0f) * dp(3f), dp(6.4f), tSec * 10f + 1.4f, dark ? 0x80D1D1D6 : 0x6E2C2C2E);
                 drawHangingSpider(canvas, w, h, now, dt, dark);
                 break;
+            }
             case EFFECT_PETALS:
-                drawSakuraCornerBranch(canvas, 0, dp(2), 1, tSec, dark);
-                drawSakuraCornerBranch(canvas, w, dp(2), -1, tSec + 1.3f, dark);
+                drawSakuraCornerBranch(canvas, leftClear * 0.42f, branchY, 1, tSec, dark);
+                drawSakuraCornerBranch(canvas, w - (w - rightClear) * 0.42f, branchY, -1, tSec + 1.3f, dark);
                 break;
             case EFFECT_AUTUMN:
-                drawAutumnCornerCluster(canvas, 0, dp(2), 1, tSec);
-                drawAutumnCornerCluster(canvas, w, dp(2), -1, tSec + 0.9f);
+                drawAutumnCornerCluster(canvas, leftClear * 0.42f, branchY, 1, tSec);
+                drawAutumnCornerCluster(canvas, w - (w - rightClear) * 0.42f, branchY, -1, tSec + 0.9f);
                 break;
             case EFFECT_MARCH_8:
-                drawMarch8CornerSprig(canvas, 0, dp(2), 1, tSec);
-                drawMarch8CornerSprig(canvas, w, dp(2), -1, tSec + 1.1f);
+                drawMarch8CornerSprig(canvas, leftClear * 0.42f, branchY, 1, tSec);
+                drawMarch8CornerSprig(canvas, w - (w - rightClear) * 0.42f, branchY, -1, tSec + 1.1f);
                 break;
             case EFFECT_HEARTS:
+                canvas.save();
+                canvas.translate(0, sb * 0.65f);
                 drawValentineTopSparkles(canvas, w, tSec);
+                canvas.restore();
                 break;
             case EFFECT_FIREFLIES:
                 drawHeaderFireflies(canvas, w, h, tSec);
@@ -329,28 +355,26 @@ public class IosgramHolidayView extends View {
         }
     }
 
-    /** Crisp glowing garland draped cleanly below the status bar icons. */
+    /** Delicate compact garland tucked high above the "Chats" title with fine micro-bulbs. */
     private void drawNewYearGarland(Canvas canvas, int w, int h, float tSec, boolean dark) {
-        final int swags = Math.max(3, w / dp(112));
+        final int swags = Math.max(4, w / dp(88));
         final float swagW = (float) w / swags;
-        final float wireTop = dp(2.0f);
-        final float wireSag = Math.min(dp(15.5f), Math.max(dp(10f), h * 0.34f));
+        final float wireTop = Math.max(dp(0.5f), headerStatusBarPx > 0 ? (headerStatusBarPx - dp(5.5f)) : dp(0.5f));
+        final float wireSag = dp(6.5f);
 
-        // Dark green/charcoal thin braided cord
         workPath.reset();
         workPath.moveTo(0, wireTop);
         for (int s = 0; s < swags; s++) {
             final float x0 = s * swagW;
             final float xm = x0 + swagW * 0.5f;
             final float x1 = x0 + swagW;
-            workPath.quadTo(xm, wireTop + wireSag * 1.45f, x1, wireTop);
+            workPath.quadTo(xm, wireTop + wireSag * 1.35f, x1, wireTop);
         }
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(1.75f));
-        paint.setColor(dark ? 0x885C7466 : 0x773B4E44);
+        paint.setStrokeWidth(dp(1.1f));
+        paint.setColor(dark ? 0x775C7466 : 0x663B4E44);
         canvas.drawPath(workPath, paint);
 
-        // Glowing twinkling bulbs hanging right below the cord
         paint.setStyle(Paint.Style.FILL);
         final int bulbsPerSwag = 4;
         int idx = 0;
@@ -359,32 +383,31 @@ public class IosgramHolidayView extends View {
             for (int b = 1; b <= bulbsPerSwag; b++) {
                 final float u = b / (float) (bulbsPerSwag + 1);
                 final float bx = x0 + swagW * u;
-                // Quadratic bezier Y along the swag
-                final float by = wireTop + 2f * (1f - u) * u * (wireSag * 1.45f);
+                final float by = wireTop + 2f * (1f - u) * u * (wireSag * 1.35f);
                 final int rgb = GARLAND_COLORS[idx % GARLAND_COLORS.length] & 0x00FFFFFF;
-                final float twinkle = 0.45f + 0.55f * (float) Math.sin(tSec * (3.2f + (idx % 3) * 0.9f) + idx * 1.37f);
+                final float twinkle = 0.50f + 0.50f * (float) Math.sin(tSec * (2.6f + (idx % 3) * 0.7f) + idx * 1.37f);
 
-                // Socket cap
-                paint.setColor(dark ? 0xBB38443E : 0xAA323D37);
-                canvas.drawRect(bx - dp(1.5f), by, bx + dp(1.5f), by + dp(2.8f), paint);
+                // Tiny socket cap
+                paint.setColor(dark ? 0xAA38443E : 0x99323D37);
+                canvas.drawRect(bx - dp(0.9f), by, bx + dp(0.9f), by + dp(1.6f), paint);
 
-                final float cy = by + dp(5.8f);
-                // Soft concentric glow halo (zero blur-shader allocation!)
-                final int haloOuter = (int) ((dark ? 56 : 38) * twinkle);
-                final int haloInner = (int) ((dark ? 115 : 78) * twinkle);
+                final float cy = by + dp(3.4f);
+                // Soft miniature glow halo
+                final int haloOuter = (int) ((dark ? 38 : 26) * twinkle);
+                final int haloInner = (int) ((dark ? 82 : 54) * twinkle);
                 paint.setColor(rgb | (haloOuter << 24));
-                canvas.drawCircle(bx, cy, dp(11.5f), paint);
+                canvas.drawCircle(bx, cy, dp(5.4f), paint);
                 paint.setColor(rgb | (haloInner << 24));
-                canvas.drawCircle(bx, cy, dp(6.8f), paint);
+                canvas.drawCircle(bx, cy, dp(3.1f), paint);
 
-                // Bulb glass teardrop
-                final int coreA = (int) (195 + 60 * twinkle);
+                // Compact micro-bulb teardrop
+                final int coreA = (int) (190 + 65 * twinkle);
                 paint.setColor(rgb | (coreA << 24));
-                canvas.drawOval(bx - dp(3.0f), by + dp(2.4f), bx + dp(3.0f), by + dp(9.2f), paint);
+                canvas.drawOval(bx - dp(1.65f), by + dp(1.4f), bx + dp(1.65f), by + dp(5.2f), paint);
 
-                // Crisp specular core glint
-                paint.setColor(0x00FFFFFF | ((int) (215 * twinkle) << 24));
-                canvas.drawCircle(bx - dp(0.7f), cy - dp(0.9f), dp(1.15f), paint);
+                // Specular glint
+                paint.setColor(0x00FFFFFF | ((int) (200 * twinkle) << 24));
+                canvas.drawCircle(bx - dp(0.35f), cy - dp(0.5f), dp(0.6f), paint);
                 idx++;
             }
         }
@@ -513,18 +536,34 @@ public class IosgramHolidayView extends View {
         }
     }
 
+    private void drawSoftFirefly(Canvas canvas, float x, float y, float coreR, float pulse, int glowRgb, boolean dark) {
+        if (pulse <= 0.03f) return;
+        final float k = dark ? 1.0f : 0.72f;
+        // 5-band smooth Gaussian-like radial falloff (warm pale bioluminescent lime-cream, never harsh neon yellow)
+        paint.setColor(glowRgb | ((int) (14 * pulse * k) << 24));
+        canvas.drawCircle(x, y, coreR * 4.6f, paint);
+        paint.setColor(glowRgb | ((int) (28 * pulse * k) << 24));
+        canvas.drawCircle(x, y, coreR * 3.1f, paint);
+        paint.setColor(glowRgb | ((int) (56 * pulse * k) << 24));
+        canvas.drawCircle(x, y, coreR * 2.0f, paint);
+        paint.setColor(0x00F6FBE0 | ((int) (125 * pulse * k) << 24));
+        canvas.drawCircle(x, y, coreR * 1.25f, paint);
+        paint.setColor(0x00FFFFF2 | ((int) (220 * pulse * k) << 24));
+        canvas.drawCircle(x, y, coreR * 0.72f, paint);
+    }
+
     private void drawHeaderFireflies(Canvas canvas, int w, int h, float tSec) {
         paint.setStyle(Paint.Style.FILL);
-        for (int i = 0; i < 9; i++) {
-            final float x = w * ((i + 0.45f) / 9f) + (float) Math.sin(tSec * 1.6f + i * 2.1f) * dp(18);
-            final float y = dp(11) + (i % 3) * dp(7) + (float) Math.cos(tSec * 1.9f + i) * dp(4.5f);
-            final float glow = 0.38f + 0.62f * (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * 3.4f + i * 1.6f), 1.8);
-            paint.setColor(0x00FFE066 | ((int) (95 * glow) << 24));
-            canvas.drawCircle(x, y, dp(10.5f), paint);
-            paint.setColor(0x00FFE066 | ((int) (150 * glow) << 24));
-            canvas.drawCircle(x, y, dp(5.8f), paint);
-            paint.setColor(0x00FFF8C8 | ((int) (235 * glow) << 24));
-            canvas.drawCircle(x, y, dp(3.1f), paint);
+        final boolean dark = Theme.isCurrentThemeDark();
+        final float topY = headerStatusBarPx + dp(10);
+        // Subtle, sparse (4 tiny bioluminescent motes) drifting smoothly across the header
+        final float[] slots = {0.24f, 0.41f, 0.62f, 0.78f};
+        for (int i = 0; i < slots.length; i++) {
+            final float x = w * slots[i] + (float) Math.sin(tSec * (0.65f + i * 0.14f) + i * 2.3f) * dp(14);
+            final float y = topY + (i % 2) * dp(10) + (float) Math.cos(tSec * (0.85f + i * 0.12f) + i * 1.5f) * dp(4.5f);
+            final float glow = 0.18f + 0.82f * (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * (1.45f + i * 0.25f) + i * 1.9f), 2.4);
+            final int rgb = (i % 2 == 0) ? 0x00D8F3A2 : 0x00F2EFC2;
+            drawSoftFirefly(canvas, x, y, dp(1.45f + (i % 2) * 0.3f), glow, rgb, dark);
         }
     }
 
@@ -534,29 +573,29 @@ public class IosgramHolidayView extends View {
 
     private void drawChatBackgroundComposition(Canvas canvas, int w, int h, int effect, long now, float tSec, float dt, boolean dark) {
         if (effect == EFFECT_HALLOWEEN_SPIDER) {
-            // Bottom corner carved pumpkins with flickering glowing eyes
-            final float baseY = h - dp(86);
+            // Lifted above the floating composer bar + nav insets so full carved pumpkins are visible
+            final float baseY = h - Math.max(dp(140), org.telegram.messenger.AndroidUtilities.navigationBarHeight + dp(108));
             final float flickerL = 0.70f + 0.30f * (float) Math.sin(tSec * 7.5f + (float) Math.sin(tSec * 15.7f));
             final float flickerR = 0.70f + 0.30f * (float) Math.sin(tSec * 6.8f + 1.9f);
-            drawGlowingPumpkin(canvas, dp(36), baseY, dp(24), flickerL, dark);
-            drawGlowingPumpkin(canvas, w - dp(34), baseY + dp(4), dp(20), flickerR, dark);
+            drawGlowingPumpkin(canvas, dp(34), baseY, dp(21), flickerL, dark);
+            drawGlowingPumpkin(canvas, w - dp(32), baseY + dp(3), dp(18), flickerR, dark);
 
             // Lively translucent ghosts & flapping bats behind messages
-            final int count = Math.min(14, maxParticles);
+            final int count = Math.min(12, maxParticles);
             for (int i = 0; i < count; i++) {
                 if (i % 2 == 0) {
                     py[i] -= pSpeedY[i] * 0.85f * dt;
                     px[i] += (float) Math.sin(tSec * 1.9f + pDriftPhase[i]) * dp(20f) * dt;
                     if (py[i] < -dp(32)) { py[i] = h + dp(28); px[i] = rnd.nextFloat() * w; }
-                    final int ga = (int) ((dark ? 78 : 64) * (0.7f + 0.3f * Math.sin(tSec * 2.4f + i)));
-                    drawCuteGhost(canvas, px[i], py[i], dp(12.5f + (i % 3) * 3.5f), ga, dark);
+                    final int ga = (int) ((dark ? 74 : 60) * (0.7f + 0.3f * Math.sin(tSec * 2.4f + i)));
+                    drawCuteGhost(canvas, px[i], py[i], dp(11.5f + (i % 3) * 3.0f), ga, dark);
                 } else {
-                    px[i] += ((i % 4 == 1) ? 1f : -1f) * dp(36f + (i % 3) * 12f) * dt;
-                    py[i] += (float) Math.sin(tSec * 3.4f + pDriftPhase[i]) * dp(16f) * dt;
+                    px[i] += ((i % 4 == 1) ? 1f : -1f) * dp(34f + (i % 3) * 11f) * dt;
+                    py[i] += (float) Math.sin(tSec * 3.2f + pDriftPhase[i]) * dp(15f) * dt;
                     if (px[i] > w + dp(28)) px[i] = -dp(24);
                     else if (px[i] < -dp(28)) px[i] = w + dp(24);
-                    final int ba = (dark ? 86 : 66);
-                    drawMiniBat(canvas, px[i], py[i], dp(10.0f + (i % 3) * 2.6f), tSec * 12.0f + i, (dark ? 0x00D1D1D6 : 0x002C2C2E) | (ba << 24));
+                    final int ba = (dark ? 82 : 62);
+                    drawMiniBat(canvas, px[i], py[i], dp(9.0f + (i % 3) * 2.2f), tSec * 11.5f + i, (dark ? 0x00D1D1D6 : 0x002C2C2E) | (ba << 24));
                 }
             }
             return;
@@ -564,24 +603,20 @@ public class IosgramHolidayView extends View {
 
         if (effect == EFFECT_FIREFLIES) {
             paint.setStyle(Paint.Style.FILL);
-            final int count = Math.min(24, maxParticles);
+            // Sparse (9), delicate, slow-drifting bioluminescent fireflies at full 60 fps
+            final int count = Math.min(9, maxParticles);
             for (int i = 0; i < count; i++) {
-                px[i] += (float) Math.sin(tSec * 1.25f + pDriftPhase[i]) * dp(24f) * dt;
-                py[i] += (float) Math.cos(tSec * 1.05f + pDriftPhase[i] * 1.4f) * dp(20f) * dt;
-                if (px[i] < -dp(18)) px[i] = w + dp(14);
-                else if (px[i] > w + dp(18)) px[i] = -dp(14);
-                if (py[i] < -dp(18)) py[i] = h + dp(14);
-                else if (py[i] > h + dp(18)) py[i] = -dp(14);
+                px[i] += (float) Math.sin(tSec * (0.55f + (i % 3) * 0.14f) + pDriftPhase[i]) * dp(12f) * dt;
+                py[i] += (float) Math.cos(tSec * (0.48f + (i % 4) * 0.11f) + pDriftPhase[i] * 1.37f) * dp(10f) * dt;
+                if (px[i] < -dp(16)) px[i] = w + dp(12);
+                else if (px[i] > w + dp(16)) px[i] = -dp(12);
+                if (py[i] < -dp(16)) py[i] = h + dp(12);
+                else if (py[i] > h + dp(16)) py[i] = -dp(12);
 
-                final float pulse = (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * (2.6f + (i % 4) * 0.65f) + pDriftPhase[i]), 1.9);
-                final float r = dp(3.4f + (i % 3) * 1.1f);
-                final int rgb = (i % 3 == 0) ? 0x00A7F3D0 : 0x00FFE066;
-                paint.setColor(rgb | ((int) ((dark ? 74 : 52) * pulse) << 24));
-                canvas.drawCircle(px[i], py[i], r * 4.0f, paint);
-                paint.setColor(rgb | ((int) ((dark ? 150 : 108) * pulse) << 24));
-                canvas.drawCircle(px[i], py[i], r * 2.1f, paint);
-                paint.setColor(0x00FFFBE6 | ((int) ((dark ? 235 : 195) * pulse) << 24));
-                canvas.drawCircle(px[i], py[i], r, paint);
+                final float pulse = (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * (1.25f + (i % 4) * 0.28f) + pDriftPhase[i]), 2.5);
+                final float r = dp(1.35f + (i % 3) * 0.35f);
+                final int rgb = (i % 3 == 0) ? 0x00C8F2B0 : ((i % 3 == 1) ? 0x00E4F5B8 : 0x00F3EFC0);
+                drawSoftFirefly(canvas, px[i], py[i], r, pulse, rgb, dark);
             }
             return;
         }
@@ -891,8 +926,8 @@ public class IosgramHolidayView extends View {
     private void drawHangingSpider(Canvas canvas, int w, int h, long now, float dt, boolean dark) {
         spiderYOffset += spiderBounceImpulse * dt * 6.5f;
         spiderBounceImpulse += (-spiderYOffset * 16f - spiderBounceImpulse * 4.2f) * dt;
-        final float baseDrop = Math.min(h * 0.62f, dp(34)) + (float) Math.sin(now * 0.0032) * dp(5.0f);
-        spiderCurrentDrop = Math.max(dp(14), baseDrop + spiderYOffset);
+        final float baseDrop = Math.min(h - dp(12), headerStatusBarPx + dp(28)) + (float) Math.sin(now * 0.0028) * dp(4.2f);
+        spiderCurrentDrop = Math.max(headerStatusBarPx + dp(12), baseDrop + spiderYOffset);
         final float swayX = (float) Math.sin(now * 0.0024) * dp(4.5f);
         final float anchorX = spiderAnchorX(w);
         final float sx = anchorX + swayX;

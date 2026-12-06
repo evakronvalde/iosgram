@@ -630,22 +630,22 @@ public class IosgramStatsSheet extends BottomSheet {
 
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.addView(makeKpiTile(formatNumber(days), IosgramConfig.t("Активных дней", "Active Days"), accent()),
+        row.addView(makeKpiTile(formatNumber(days), IosgramConfig.t("Активных дней", "Active Days"), "📅"),
             LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
-        row.addView(makeKpiTile(formatNumber(perDay), IosgramConfig.t("В день", "Per Day"), partnerColor()),
+        row.addView(makeKpiTile(formatNumber(perDay), IosgramConfig.t("В день", "Per Day"), "💬"),
             LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
         this.content.addView(row, LayoutHelper.createLinear(-1, -2, 16f, 10f, 16f, 0f));
 
         LinearLayout row2 = new LinearLayout(getContext());
         row2.setOrientation(LinearLayout.HORIZONTAL);
-        row2.addView(makeKpiTile(formatNumber(result.longestStreak), IosgramConfig.t("Серия дней", "Best Streak"), isDark() ? 0xFFFF9F0A : 0xFFFF9500),
+        row2.addView(makeKpiTile(formatNumber(result.longestStreak), IosgramConfig.t("Серия дней", "Best Streak"), "🔥"),
             LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
-        row2.addView(makeKpiTile(formatNumber(media), IosgramConfig.t("Медиафайлов", "Media Items"), isDark() ? 0xFF30D158 : 0xFF34C759),
+        row2.addView(makeKpiTile(formatNumber(media), IosgramConfig.t("Медиафайлов", "Media Items"), "🖼️"),
             LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
         this.content.addView(row2, LayoutHelper.createLinear(-1, -2, 16f, 10f, 16f, 0f));
     }
 
-    private View makeKpiTile(String value, String label, int dotColor) {
+    private View makeKpiTile(String value, String label, String emoji) {
         final boolean dark = isDark();
         LinearLayout tile = new LinearLayout(getContext());
         tile.setOrientation(LinearLayout.VERTICAL);
@@ -659,12 +659,11 @@ public class IosgramStatsSheet extends BottomSheet {
         LinearLayout top = new LinearLayout(getContext());
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        View dot = new View(getContext());
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(dotColor);
-        dot.setBackground(d);
-        top.addView(dot, LayoutHelper.createLinear(7, 7, 0, 0, 6, 0));
+        TextView emo = new TextView(getContext());
+        emo.setText(org.telegram.messenger.Emoji.replaceEmoji(emoji, emo.getPaint().getFontMetricsInt(), false));
+            emo.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        emo.setIncludeFontPadding(false);
+        top.addView(emo, LayoutHelper.createLinear(-2, -2, 0, 0, 5, 0));
         TextView lbl = text(12f, IosFonts.medium(), secondaryColor());
         lbl.setText(label);
         lbl.setSingleLine(true);

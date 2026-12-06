@@ -612,10 +612,23 @@ public class IosgramThemeFromImage extends IosgramSheet {
         tv.setSingleLine(true);
         tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         cell.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 4, 4, 0));
-        cell.setOnClickListener(v -> new IosgramColorPicker(getContext(), title, color, c -> {
-            set.run(c | 0xFF000000);
-            rebuildSwatches();
-        }).show());
+        cell.setOnClickListener(v -> {
+            Bitmap srcBmp = null;
+            if (thumbView != null && thumbView.getDrawable() instanceof android.graphics.drawable.BitmapDrawable) {
+                srcBmp = ((android.graphics.drawable.BitmapDrawable) thumbView.getDrawable()).getBitmap();
+            }
+            if ((srcBmp == null || srcBmp.isRecycled()) && currentId != null) {
+                srcBmp = loadRecent(currentId);
+            }
+            final IosgramColorPicker picker = new IosgramColorPicker(getContext(), title, color, c -> {
+                set.run(c | 0xFF000000);
+                rebuildSwatches();
+            });
+            if (srcBmp != null && !srcBmp.isRecycled()) {
+                picker.setEyedropperBitmap(srcBmp);
+            }
+            picker.show();
+        });
         return cell;
     }
 

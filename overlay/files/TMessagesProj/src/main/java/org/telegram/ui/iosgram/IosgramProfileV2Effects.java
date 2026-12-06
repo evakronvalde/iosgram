@@ -410,6 +410,17 @@ public final class IosgramProfileV2Effects {
             invalidate();
         }
 
+        private boolean ambientOrbits;
+        private final android.graphics.Path starPath = new android.graphics.Path();
+        private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        public void setAmbientOrbits(boolean enabled) {
+            if (this.ambientOrbits != enabled) {
+                this.ambientOrbits = enabled;
+                invalidate();
+            }
+        }
+
         public void setMusicClubActive(boolean z) {
             if (this.musicClubTarget != z) {
                 this.musicClubTarget = z;
@@ -420,7 +431,7 @@ public final class IosgramProfileV2Effects {
         }
 
         private void scheduleClubFrame(long now) {
-            if ((!musicClubTarget && musicClubFactor <= 0.005f) || !hasActiveColor
+            if ((!musicClubTarget && musicClubFactor <= 0.005f)
                     || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f
                     || !isAttachedToWindow() || getVisibility() != View.VISIBLE || getWindowVisibility() != View.VISIBLE
                     || !org.telegram.messenger.ApplicationLoader.isScreenOn
@@ -432,7 +443,7 @@ public final class IosgramProfileV2Effects {
         }
 
         public float getAvatarBeatScale() {
-            if (this.musicClubFactor <= 0.005f || !LiteMode.isEnabled(4112) || !hasActiveColor
+            if (this.musicClubFactor <= 0.005f || !LiteMode.isEnabled(4112)
                     || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f) {
                 return 1.0f;
             }
@@ -499,7 +510,8 @@ public final class IosgramProfileV2Effects {
                 clubBeatPulse = 0f;
             }
 
-            if (!hasActiveColor) {
+            final boolean discoActive = musicClubFactor > 0.005f;
+            if (!hasActiveColor && !discoActive && !ambientOrbits) {
                 scheduleClubFrame(now);
                 return;
             }
@@ -513,23 +525,24 @@ public final class IosgramProfileV2Effects {
             final float middleY = Math.max(dpf2(120f), firstCardTopY + dpf2(24f));
             final float fadeBottomY = Math.min(h, middleY + 3.0f * sigma);
 
-            if (cachedRadial == null || cachedW != w || cachedH != h
-                || cachedCenter != centerColor || cachedEdge != edgeColor || cachedPageBg != pageBgColor
-                || Math.abs(cachedFirstCardTop - firstCardTopY) > 1f
-                || Math.abs(cachedAvatarCx - avatarCenterX) > 1f
-                || Math.abs(cachedAvatarCy - avatarCenterY) > 1f) {
-                cachedW = w;
-                cachedH = h;
-                cachedCenter = centerColor;
-                cachedEdge = edgeColor;
-                cachedPageBg = pageBgColor;
-                cachedFirstCardTop = firstCardTopY;
-                cachedAvatarCx = avatarCenterX;
-                cachedAvatarCy = avatarCenterY;
+            if (hasActiveColor) {
+                if (cachedRadial == null || cachedW != w || cachedH != h
+                    || cachedCenter != centerColor || cachedEdge != edgeColor || cachedPageBg != pageBgColor
+                    || Math.abs(cachedFirstCardTop - firstCardTopY) > 1f
+                    || Math.abs(cachedAvatarCx - avatarCenterX) > 1f
+                    || Math.abs(cachedAvatarCy - avatarCenterY) > 1f) {
+                    cachedW = w;
+                    cachedH = h;
+                    cachedCenter = centerColor;
+                    cachedEdge = edgeColor;
+                    cachedPageBg = pageBgColor;
+                    cachedFirstCardTop = firstCardTopY;
+                    cachedAvatarCx = avatarCenterX;
+                    cachedAvatarCy = avatarCenterY;
 
-                final float rad = Math.max(w * 0.72f, dpf2(220f));
-                cachedRadial = new RadialGradient(
-                    avatarCenterX > 0 ? avatarCenterX : w * 0.5f,
+                    final float rad = Math.max(w * 0.72f, dpf2(220f));
+                    cachedRadial = new RadialGradient(
+                        avatarCenterX > 0 ? avatarCenterX : w * 0.5f,
                     avatarCenterY > 0 ? avatarCenterY : dpf2(136f),
                     rad,
                     centerColor,
@@ -557,27 +570,31 @@ public final class IosgramProfileV2Effects {
                 cachedFadeMask = new LinearGradient(0f, 0f, 0f, fadeBottomY, fadeColors, fadePos, Shader.TileMode.CLAMP);
             }
 
-            // 1. Base edge->page Gaussian erfc vertical backdrop
-            gradientPaint.setShader(cachedFadeMask);
-            gradientPaint.setAlpha((int) (255f * presence));
-            canvas.drawRect(0f, 0f, w, fadeBottomY, gradientPaint);
+                // 1. Base edge->page Gaussian erfc vertical backdrop
+                gradientPaint.setShader(cachedFadeMask);
+                gradientPaint.setAlpha((int) (255f * presence));
+                canvas.drawRect(0f, 0f, w, fadeBottomY, gradientPaint);
 
-            // 2. Center glow around avatar fading well before middleY
-            final float glowAlpha = presence * (1f - 0.55f * expandProgress);
-            if (glowAlpha > 0.01f) {
-                gradientPaint.setShader(cachedRadial);
-                gradientPaint.setAlpha((int) (210f * glowAlpha));
-                canvas.drawRect(0f, 0f, w, Math.min(fadeBottomY, middleY - sigma * 0.4f), gradientPaint);
+                // 2. Center glow around avatar fading well before middleY
+                final float glowAlpha = presence * (1f - 0.55f * expandProgress);
+                if (glowAlpha > 0.01f) {
+                    gradientPaint.setShader(cachedRadial);
+                    gradientPaint.setAlpha((int) (210f * glowAlpha));
+                    canvas.drawRect(0f, 0f, w, Math.min(fadeBottomY, middleY - sigma * 0.4f), gradientPaint);
+                }
             }
 
-            // 3. Night Club beat-reactive light pools on colored header (ProfileClubLightView.swift)
-            if (musicClubFactor > 0.005f && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT)) {
+            // 3. Disco / Night Club beat-reactive light pools (works on ANY profile, even without profile color!)
+            if (discoActive && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT)) {
                 final double t = now / 1000.0;
-                final int neonA = boostNeon(centerColor, 28f);
-                final int neonB = boostNeon(edgeColor, -34f);
-                final float poolR = w * (0.42f + 0.08f * clubBeatPulse);
-                final float lx1 = w * (0.30f + 0.16f * (float) Math.sin(t * 1.7));
-                final float ly1 = (avatarCenterY > 0 ? avatarCenterY : dpf2(130f)) + dpf2(20f) * (float) Math.cos(t * 2.1);
+                final int baseA = hasActiveColor ? centerColor : org.telegram.ui.ios.IosColors.accent();
+                final int baseB = hasActiveColor ? edgeColor : 0xFFAF52DE;
+                final float hueShift = hasActiveColor ? 28f : (float) ((t * 48.0) % 360.0);
+                final int neonA = boostNeon(baseA, hueShift);
+                final int neonB = boostNeon(baseB, -hueShift * 0.7f - 34f);
+                final float poolR = w * (0.44f + 0.09f * clubBeatPulse);
+                final float lx1 = w * (0.30f + 0.18f * (float) Math.sin(t * 1.7));
+                final float ly1 = (avatarCenterY > 0 ? avatarCenterY : dpf2(130f)) + dpf2(22f) * (float) Math.cos(t * 2.1);
                 clubPaint.setShader(new RadialGradient(lx1, ly1, poolR,
                     ColorUtils.setAlphaComponent(neonA, (int) (120 * musicClubFactor * presence * (0.55f + 0.45f * clubBeatPulse))),
                     Color.TRANSPARENT, Shader.TileMode.CLAMP));
@@ -591,25 +608,50 @@ public final class IosgramProfileV2Effects {
                 canvas.drawRect(0f, 0f, w, middleY, clubPaint);
             }
 
-            // 4. Radial background emoji pattern halo around the 120dp avatar
-            if (patternDrawable != null && collapseProgress < 0.85f && expandProgress < 0.7f) {
+            // 4. Radial background emoji pattern halo OR ambient star orbits when user has no NFT gifts/pattern
+            if (collapseProgress < 0.85f && expandProgress < 0.7f) {
                 final float patternMaster = presence * (1f - collapseProgress / 0.85f) * (1f - expandProgress / 0.7f);
-                final int tint = ColorUtils.blendARGB(edgeColor, Color.BLACK, 0.28f);
-                if (cachedPatternFilter == null || lastPatternTint != tint) {
-                    lastPatternTint = tint;
-                    cachedPatternFilter = new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN);
-                }
-                patternDrawable.setColorFilter(cachedPatternFilter);
                 final float cx = avatarCenterX > 0 ? avatarCenterX : w * 0.5f;
                 final float cy = avatarCenterY > 0 ? avatarCenterY : dpf2(136f);
-                for (float[] pt : HALO_POINTS) {
-                    final float px = cx + dpf2(pt[0]);
-                    final float py = cy + dpf2(pt[1]);
-                    if (py > middleY - dpf2(12f) || py < dpf2(16f)) continue;
-                    final int half = dp(pt[2] * 0.5f);
-                    patternDrawable.setAlpha((int) (255f * pt[3] * patternMaster));
-                    patternDrawable.setBounds((int) (px - half), (int) (py - half), (int) (px + half), (int) (py + half));
-                    patternDrawable.draw(canvas);
+                if (patternDrawable != null) {
+                    final int tint = ColorUtils.blendARGB(edgeColor, Color.BLACK, 0.28f);
+                    if (cachedPatternFilter == null || lastPatternTint != tint) {
+                        lastPatternTint = tint;
+                        cachedPatternFilter = new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN);
+                    }
+                    patternDrawable.setColorFilter(cachedPatternFilter);
+                    for (float[] pt : HALO_POINTS) {
+                        final float px = cx + dpf2(pt[0]);
+                        final float py = cy + dpf2(pt[1]);
+                        if (py > middleY - dpf2(12f) || py < dpf2(16f)) continue;
+                        final int half = dp(pt[2] * 0.5f);
+                        patternDrawable.setAlpha((int) (255f * pt[3] * patternMaster));
+                        patternDrawable.setBounds((int) (px - half), (int) (py - half), (int) (px + half), (int) (py + half));
+                        patternDrawable.draw(canvas);
+                    }
+                } else if (ambientOrbits && (hasActiveColor || discoActive)) {
+                    final int baseStar = hasActiveColor ? Color.WHITE : org.telegram.ui.ios.IosColors.accent();
+                    final double tStar = now / 1000.0;
+                    starPaint.setStyle(Paint.Style.FILL);
+                    for (int si = 0; si < HALO_POINTS.length; si += 2) {
+                        final float[] pt = HALO_POINTS[si];
+                        final float phase = (float) (tStar * (discoActive ? 2.4 : 0.7) + si * 0.9);
+                        final float driftY = discoActive ? dpf2(3.5f) * (float) Math.sin(phase) : 0f;
+                        final float px = cx + dpf2(pt[0]);
+                        final float py = cy + dpf2(pt[1]) + driftY;
+                        if (py > middleY - dpf2(14f) || py < dpf2(16f)) continue;
+                        final float r = dpf2(pt[2] * (discoActive ? 0.34f + 0.08f * clubBeatPulse : 0.26f));
+                        final float pulse = discoActive ? (0.55f + 0.45f * (float) Math.sin(phase)) : 0.72f;
+                        starPaint.setColor(ColorUtils.setAlphaComponent(baseStar, (int) (140f * pt[3] * patternMaster * pulse)));
+                        starPath.rewind();
+                        starPath.moveTo(px, py - r);
+                        starPath.quadTo(px, py, px + r, py);
+                        starPath.quadTo(px, py, px, py + r);
+                        starPath.quadTo(px, py, px - r, py);
+                        starPath.quadTo(px, py, px, py - r);
+                        starPath.close();
+                        canvas.drawPath(starPath, starPaint);
+                    }
                 }
             }
 

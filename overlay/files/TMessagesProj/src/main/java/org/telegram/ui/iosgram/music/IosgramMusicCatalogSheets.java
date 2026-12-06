@@ -71,7 +71,12 @@ public final class IosgramMusicCatalogSheets {
     }
 
     private static int cardColor(Theme.ResourcesProvider rp) {
-        return Theme.isCurrentThemeDark() ? 0xFF2C2C2E : 0xFFF2F2F7;
+        final int bg = bgColor(rp);
+        final int gray = Theme.getColor(Theme.key_windowBackgroundGray, rp);
+        if (Theme.isCurrentThemeDark()) {
+            return androidx.core.graphics.ColorUtils.blendARGB(bg, 0xFFFFFFFF, 0.08f);
+        }
+        return androidx.core.graphics.ColorUtils.blendARGB(bg, gray, 0.72f);
     }
 
     private static int textPrimary(Theme.ResourcesProvider rp) {

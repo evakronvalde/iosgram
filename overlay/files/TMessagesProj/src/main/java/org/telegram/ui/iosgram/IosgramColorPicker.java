@@ -490,6 +490,16 @@ public class IosgramColorPicker extends IosgramSheet {
     private boolean dropperStarting;
     private int decorOffsetX, decorOffsetY;
     private View activeDropperOverlay;
+    private Bitmap customEyedropperBitmap;
+
+    /**
+     * Supplies an explicit image to sample with the eyedropper (e.g. the user-picked photo in
+     * {@link IosgramThemeFromImage}) instead of capturing the activity window underneath the sheet.
+     */
+    public IosgramColorPicker setEyedropperBitmap(Bitmap source) {
+        this.customEyedropperBitmap = source;
+        return this;
+    }
 
     private void startEyedropper() {
         final Activity activity = AndroidUtilities.findActivity(getContext());
@@ -502,6 +512,28 @@ public class IosgramColorPicker extends IosgramSheet {
         decorOffsetX = dLoc[0];
         decorOffsetY = dLoc[1];
         AndroidUtilities.hideKeyboard(hex);
+        if (customEyedropperBitmap != null && !customEyedropperBitmap.isRecycled()) {
+            try {
+                final Bitmap canvasBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                final Canvas c = new Canvas(canvasBmp);
+                c.drawColor(0xFF101014);
+                final int bw = customEyedropperBitmap.getWidth();
+                final int bh = customEyedropperBitmap.getHeight();
+                if (bw > 0 && bh > 0) {
+                    final float scale = Math.min((w - dp(32)) / (float) bw, (h - dp(120)) / (float) bh);
+                    final float dw = bw * scale;
+                    final float dh = bh * scale;
+                    final float left = (w - dw) / 2f;
+                    final float top = (h - dh) / 2f;
+                    final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                    c.drawBitmap(customEyedropperBitmap, null, new RectF(left, top, left + dw, top + dh), bp);
+                }
+                showDropper(canvasBmp, w, h);
+                return;
+            } catch (Throwable e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+        }
         // Temporarily drop dimming behind the bottom sheet so PixelCopy / overlay reads clean screen colours
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             dropperStarting = true;

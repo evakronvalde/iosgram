@@ -102,6 +102,9 @@ public class IosgramChatMenuActivity extends UniversalFragment {
             case IosgramTabs.SETTINGS: return org.telegram.messenger.R.drawable.ios_item_list_icons_settings;
             case IosgramTabs.PROFILE: return org.telegram.messenger.R.drawable.ios_item_list_icons_profile;
             case IosgramTabs.MUSIC: return org.telegram.messenger.R.drawable.ios_item_list_icons_play;
+            case IosgramTabs.FEED: return org.telegram.messenger.R.drawable.ios_item_list_icons_channel;
+            case IosgramTabs.SAVED: return org.telegram.messenger.R.drawable.ios_item_list_icons_savedmessages;
+            case IosgramTabs.MINIAPP: return org.telegram.messenger.R.drawable.ios_item_list_icons_stars;
         }
         return 0;
     }

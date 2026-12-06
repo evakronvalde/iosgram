@@ -141,3 +141,55 @@ AnonymousPoll	Anonim ovoz berish
 @Attachment.LocationAccessTitle	Joylashuv ruxsatini olish
 @AccessDenied.Title	Foydalanishga ruxsat bering
 @Common.NotNow	Hozir emas
+IosMusicSourcesTitle	Musiqa manbalari
+IosMusicAllSources	Barcha manbalar
+IosMusicLibrarySource	Kutubxona
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Barchasi
+IosMusicCatTracks	Treklar
+IosMusicCatAlbums	Albomlar
+IosMusicCatPlaylists	Pleylistlar
+IosMusicCatArtists	Ijrochilar
+IosMusicAlbumKind	Albom
+IosMusicPlaylistKind	Pleylist
+IosMusicArtistKind	Ijrochi
+IosMusicPreviewBadge	30 s parcha
+IosMusicPreviewShort	30 s
+IosMusicFullPlay	Hammasini ijro etish
+IosMusicShufflePlay	Aralashtirish
+IosMusicSaveAll	Kutubxonaga saqlash
+IosMusicLoadMore	Yana yuklash
+IosMusicLoadingMore	Yuklanmoqda…
+IosMusicRetry	Qayta urinish
+IosMusicOpenSources	Manbalar
+IosMusicConfigureToken	Token kiritish
+IosMusicSearchingIn	%1$s ichidan qidirilmoqda…
+IosMusicNothingIn	%1$s ichida hech narsa topilmadi
+IosMusicTracksCount	%1$d ta trek
+IosMusicLoadingTracklist	Treklar ro‘yxati yuklanmoqda…
+IosMusicLoadingArtist	Ijrochi yuklanmoqda…
+IosMusicTracklistEmpty	Treklar ro‘yxati bo‘sh yoki mavjud emas
+IosMusicArtistEmpty	Bu ijrochi uchun trek yoki albom topilmadi
+IosMusicTopTracks	Ommabop treklar
+IosMusicDiscography	Albomlar va relizlar
+IosMusicErrNetworkReset	%1$s: ulanish uzildi. Tarmoq, provayder yoki proksi TLS ulanishini to‘xtatdi.
+IosMusicErrTimeout	%1$s javob bermadi. Ulanish yoki proksini tekshirib qayta urining.
+IosMusicErrOffline	Internetga ulanish yo‘q. Tarmoqqa ulanib qayta urining.
+IosMusicErrProxyBlocked	MTProto proksi faol bo‘lganda tashqi so‘rovlar bloklangan. Musiqa manbalarida to‘g‘ridan-to‘g‘ri HTTP ga ruxsat bering yoki SOCKS5 ishlating.
+IosMusicErrRateLimit	%1$s so‘rovlarni vaqtincha chekladi (HTTP 429). Biroz kutib qayta urining.
+IosMusicErrAuthRequired	%1$s da qidirish va tinglash uchun kirish tokeni kerak.
+IosMusicErrAuthExpired	%1$s sessiyasi yoki tokeni eskirgan. Musiqa manbalarida yangilang.
+IosMusicErrProvider	%1$s vaqtincha mavjud emas (%2$s).
+IosMusicErrUnavailable	Bu trek yoki reliz %1$s da mavjud emas.
+IosMusicPreviewNoticeYandex	Yandex Music dan 30 soniyalik parcha ijro etilmoqda. To‘liq treklar uchun OAuth token qo‘shing.
+IosMusicPreviewNoticeGeneric	%1$s dan 30 soniyalik parcha ijro etilmoqda (to‘liq versiya uchun obuna yoki token kerak).
+IosMusicPlaybackFailed	%1$s dan trekni ijro etib bo‘lmadi: %2$s
+IosMusicCrossFallbackToggle	30 s parchalarni boshqa manbadan almashtirish
+IosMusicCrossFallbackNote	Standart holatda o‘chiq. Yoqilganda 30 s parchalar boshqa manbadagi to‘liq trek bilan almashtirilishi mumkin.
+IosMusicSavedTracksCount	Kutubxonaga %1$d ta trek saqlandi
+IosMusicCapTokenSet	Token sozlangan
+IosMusicCapTokenRequired	Token kerak
+IosMusicCapNoKey	Kalitsiz
+IosMusicCapLibrary	Kutubxona
+IosMusicCapPreview	Tokensiz 30 s parcha
+IosMusicWsProxyNote	Ichki WS proksi faqat Telegram serverlarini yo‘naltiradi; musiqa trafigi alohida proksi yoki VPN bo‘lmasa to‘g‘ridan-to‘g‘ri ketadi.

@@ -153,6 +153,7 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramDeletedFilterActivity
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramDeletedFilterSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramDiagSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramDialogStats.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramDpiBypass.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramEditHistory.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramEditHistorySheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramExport.java
@@ -286,6 +287,13 @@ TMessagesProj/src/main/res/drawable-xxhdpi/ios_input_gift.png
 TMessagesProj/src/main/res/drawable-xxhdpi/ios_input_mic.png
 TMessagesProj/src/main/res/drawable-xxhdpi/ios_input_schedule.png
 TMessagesProj/src/main/res/drawable-xxhdpi/ios_input_video.png
+TMessagesProj/src/main/res/drawable/ic_music_prov_audius.xml
+TMessagesProj/src/main/res/drawable/ic_music_prov_bc.xml
+TMessagesProj/src/main/res/drawable/ic_music_prov_sc.xml
+TMessagesProj/src/main/res/drawable/ic_music_prov_vk.xml
+TMessagesProj/src/main/res/drawable/ic_music_prov_ym.xml
+TMessagesProj/src/main/res/drawable/ic_music_prov_yt.xml
+TMessagesProj/src/main/res/drawable/ic_music_prov_ytm.xml
 TMessagesProj/src/main/res/drawable/ios_account_freeze_appeal.xml
 TMessagesProj/src/main/res/drawable/ios_account_freeze_violation.xml
 TMessagesProj/src/main/res/drawable/ios_ads_ads.xml

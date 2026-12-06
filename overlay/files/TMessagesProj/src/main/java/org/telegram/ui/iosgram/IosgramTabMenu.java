@@ -207,6 +207,73 @@ public final class IosgramTabMenu {
             case IosgramChatMenu.T_MUSIC_DOWNLOADED:
                 f.presentFragment(new IosgramMyMusicActivity(IosgramMyMusicActivity.MODE_DOWNLOADED, null, 0));
                 break;
+            case IosgramChatMenu.T_FEED_REFRESH: {
+                org.telegram.messenger.NotificationCenter.getInstance(f.getCurrentAccount())
+                    .postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload);
+                BulletinFactory.of(f).createSimpleBulletin(R.raw.contact_check, t("Лента обновлена", "Feed refreshed")).show();
+                break;
+            }
+            case IosgramChatMenu.T_FEED_MARK_READ: {
+                final MessagesController mc = f.getMessagesController();
+                int count = 0;
+                if (mc != null && mc.dialogsChannelsOnly != null) {
+                    for (int i = 0; i < mc.dialogsChannelsOnly.size(); i++) {
+                        final TLRPC.Dialog d = mc.dialogsChannelsOnly.get(i);
+                        if (d != null && d.unread_count > 0 && d.top_message > 0) {
+                            mc.markDialogAsRead(d.id, d.top_message, d.top_message, d.last_message_date, false, 0, 0, true, 0);
+                            count++;
+                        }
+                    }
+                }
+                BulletinFactory.of(f).createSimpleBulletin(R.raw.contact_check,
+                    count > 0 ? t("Все каналы прочитаны", "All channels marked read") : t("Нет непрочитанных", "All caught up")).show();
+                break;
+            }
+            case IosgramChatMenu.T_FEED_CHANNELS:
+                f.presentFragment(new IosgramTabEditor());
+                break;
+            case IosgramChatMenu.T_SAVED_OPEN:
+                f.presentFragment(saved(f));
+                break;
+            case IosgramChatMenu.T_SAVED_VIEW_CHATS: {
+                final MessagesController mc = f.getMessagesController();
+                if (mc != null) {
+                    final boolean next = !mc.savedViewAsChats;
+                    mc.setSavedViewAs(next);
+                    BulletinFactory.of(f).createSimpleBulletin(R.raw.contact_check,
+                        next ? t("Вид: как чаты", "View: as chats") : t("Вид: как сообщения", "View: as messages")).show();
+                }
+                break;
+            }
+            case IosgramChatMenu.T_SAVED_SEARCH: {
+                final Bundle args = new Bundle();
+                args.putLong("user_id", f.getUserConfig().getClientUserId());
+                args.putBoolean("open_search", true);
+                f.presentFragment(new org.telegram.ui.ChatActivity(args));
+                break;
+            }
+            case IosgramChatMenu.T_MINIAPP_OPEN: {
+                final String url = IosgramTabs.miniAppUrl();
+                if (!android.text.TextUtils.isEmpty(url) && f.getParentActivity() != null) {
+                    org.telegram.messenger.browser.Browser.openUrl(f.getParentActivity(), url);
+                } else if (f.getParentActivity() != null) {
+                    new IosgramMiniAppTabSheet(f.getParentActivity(), () -> {
+                        if (f instanceof org.telegram.ui.MainTabsActivity) {
+                            ((org.telegram.ui.MainTabsActivity) f).iosgramRefreshMiniAppTabItem();
+                        }
+                    }).show();
+                }
+                break;
+            }
+            case IosgramChatMenu.T_MINIAPP_EDIT_TABS:
+                if (f.getParentActivity() != null) {
+                    new IosgramMiniAppTabSheet(f.getParentActivity(), () -> {
+                        if (f instanceof org.telegram.ui.MainTabsActivity) {
+                            ((org.telegram.ui.MainTabsActivity) f).iosgramRefreshMiniAppTabItem();
+                        }
+                    }).show();
+                }
+                break;
         }
     }
 }

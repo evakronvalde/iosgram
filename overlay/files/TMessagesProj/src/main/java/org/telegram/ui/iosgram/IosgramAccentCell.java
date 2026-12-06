@@ -149,9 +149,9 @@ public class IosgramAccentCell extends HorizontalScrollView {
                 label.setTextSize(dp(13));
                 label.setTypeface(org.telegram.ui.ios.IosFonts.regular());
                 label.setColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteGrayText));
-                // #77 R14: every row is labelled; «A» is explained right in the label
-                final String title = incoming ? t("ЦВЕТ ВХОДЯЩИХ (A — ЦВЕТ ТЕМЫ)", "INCOMING COLOR (A — THEME COLOR)")
-                    : bubbles ? t("ЦВЕТ СООБЩЕНИЙ (A — КАК АКЦЕНТ)", "MESSAGE COLOR (A — SAME AS ACCENT)")
+                // #77 R14: clean iOS row labels without cryptic «A» letter text
+                final String title = incoming ? t("ЦВЕТ ВХОДЯЩИХ", "INCOMING COLOR")
+                    : bubbles ? t("ЦВЕТ СООБЩЕНИЙ", "MESSAGE COLOR")
                     : t("АКЦЕНТНЫЙ ЦВЕТ", "ACCENT COLOR");
                 canvas.drawText(title, dp(20) + IosgramAccentCell.this.getScrollX(), dp(22), label);
             }

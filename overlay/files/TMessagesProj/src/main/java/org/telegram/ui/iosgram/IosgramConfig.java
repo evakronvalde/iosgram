@@ -606,6 +606,21 @@ public final class IosgramConfig {
     // Users who want strict fail-closed isolation can opt in from Music Sources.
     private static final String KEY_STRICT_MTPROTO_HTTP = "strict_no_http_mtproto";
     private static final String KEY_MUSIC_PROXY_URL = "music_proxy_url";
+    private static final String KEY_MUSIC_DPI_BYPASS_MODE = "music_dpi_bypass_mode";
+
+    /** Built-in DPI bypass mode for external music connectors (0=Auto, 1=TLS Record Split, 2=SNI TCP Split, 3=Off). */
+    public static int musicDpiBypassMode() {
+        try {
+            return prefs().getInt(KEY_MUSIC_DPI_BYPASS_MODE, IosgramDpiBypass.MODE_AUTO);
+        } catch (Throwable ignore) {
+            return IosgramDpiBypass.MODE_AUTO;
+        }
+    }
+
+    public static void setMusicDpiBypassMode(int mode) {
+        final int clamped = Math.max(IosgramDpiBypass.MODE_AUTO, Math.min(IosgramDpiBypass.MODE_OFF, mode));
+        prefs().edit().putInt(KEY_MUSIC_DPI_BYPASS_MODE, clamped).apply();
+    }
 
     public static boolean strictNoDirectHttpUnderMtproto() {
         try {
@@ -750,14 +765,19 @@ public final class IosgramConfig {
 
     public static String currentLangCode() {
         try {
+            // Must honour isRussian() first so custom Russian lowercase packs whose baseLangCode is "en"
+            // (with pluralLangCode="ru" or shortName="ru...") NEVER fall back to English!
+            if (isRussian()) {
+                return "ru";
+            }
             final org.telegram.messenger.LocaleController lc = org.telegram.messenger.LocaleController.getInstance();
             final org.telegram.messenger.LocaleController.LocaleInfo info = lc.getCurrentLocaleInfo();
             if (info != null) {
-                String n = normalizeI18nLang(info.baseLangCode);
-                if (n != null) return n;
+                String n = normalizeI18nLang(info.shortName);
+                if (n != null && !"en".equals(n)) return n;
                 n = normalizeI18nLang(info.pluralLangCode);
-                if (n != null) return n;
-                n = normalizeI18nLang(info.shortName);
+                if (n != null && !"en".equals(n)) return n;
+                n = normalizeI18nLang(info.baseLangCode);
                 if (n != null) return n;
             }
             final java.util.Locale loc = lc.getCurrentLocale();

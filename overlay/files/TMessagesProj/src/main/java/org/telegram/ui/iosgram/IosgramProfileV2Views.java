@@ -246,6 +246,13 @@ public final class IosgramProfileV2Views {
         private boolean scrubbing;
         private Text titleText;
         private final int touchSlop;
+        private final Paint eqPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF eqRect = new RectF();
+        private final float[] eqHeightsDp = {10.5f, 6.5f, 3.8f};
+        private final float[] eqVel = {0f, 0f, 0f};
+        private long lastEqFrameMs;
+        private int observedAccount = -1;
+        private final org.telegram.messenger.NotificationCenter.NotificationCenterDelegate playbackObserver = (id, account, args) -> postInvalidateOnAnimation();
 
         public interface OnSeekListener {
             void onSeek(float f);
@@ -352,6 +359,64 @@ public final class IosgramProfileV2Views {
             requestLayout();
             invalidate();
             return true;
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (this.observedAccount < 0) {
+                this.observedAccount = org.telegram.messenger.UserConfig.selectedAccount;
+                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getInstance(this.observedAccount);
+                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
+                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
+                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
+                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged);
+            }
+            postInvalidateOnAnimation();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            removeCallbacks(this.longPressRunnable);
+            if (this.observedAccount >= 0) {
+                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getInstance(this.observedAccount);
+                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
+                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
+                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
+                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged);
+                this.observedAccount = -1;
+            }
+            this.lastEqFrameMs = 0L;
+        }
+
+        private void stepEqBars(boolean activePlaying) {
+            final long now = android.os.SystemClock.uptimeMillis();
+            final float dt = this.lastEqFrameMs == 0L ? 0.016f : Math.min(0.05f, (now - this.lastEqFrameMs) / 1000f);
+            this.lastEqFrameMs = now;
+            final float t = (now % 100000L) / 1000f;
+            final float k = 175f;
+            final float c = 16.5f;
+            boolean moving = activePlaying;
+            for (int i = 0; i < 3; i++) {
+                final float target;
+                if (activePlaying) {
+                    final float w1 = (float) Math.sin(t * (7.2f + i * 2.1f) + i * 1.35f);
+                    final float w2 = (float) Math.cos(t * (4.3f + i * 1.7f) + i * 0.8f);
+                    target = 3.2f + 8.3f * IosgramProfileV2Effects.UtilitiesClamp01(0.5f + 0.34f * w1 + 0.24f * w2);
+                } else {
+                    target = (i == 0) ? 10.5f : (i == 1 ? 6.5f : 3.8f);
+                }
+                final float force = k * (target - this.eqHeightsDp[i]) - c * this.eqVel[i];
+                this.eqVel[i] += force * dt;
+                this.eqHeightsDp[i] = Math.max(2.6f, Math.min(12.2f, this.eqHeightsDp[i] + this.eqVel[i] * dt));
+                if (Math.abs(target - this.eqHeightsDp[i]) > 0.15f || Math.abs(this.eqVel[i]) > 0.2f) {
+                    moving = true;
+                }
+            }
+            if (!moving) {
+                this.lastEqFrameMs = 0L;
+            }
         }
 
         public boolean isPlayingThisTrack() {
@@ -509,12 +574,28 @@ public final class IosgramProfileV2Views {
                 this.borderPaint.setColor(iBlendARGB3);
                 canvas2.drawRoundRect(this.rect, f5, f5, this.borderPaint);
                 boolean isPlaying = isPlayingThisTrack();
+                stepEqBars(isPlaying);
+                boolean barsActive = isPlaying || this.lastEqFrameMs != 0L;
                 int noteSize = AndroidUtilities.dp(16.0f);
                 int noteLeft = AndroidUtilities.dp(9.0f);
                 int noteTop = (height - noteSize) / 2;
-                this.musicGlyph.setColor(iBlendARGB2);
-                this.musicGlyph.setBounds(noteLeft, noteTop, noteLeft + noteSize, noteTop + noteSize);
-                this.musicGlyph.draw(canvas2);
+                if (barsActive) {
+                    this.eqPaint.setColor(iBlendARGB2);
+                    float barW = AndroidUtilities.dpf2(2.4f);
+                    float barGap = AndroidUtilities.dpf2(1.9f);
+                    float startX = noteLeft + AndroidUtilities.dpf2(2.2f);
+                    float baseY = f5 + AndroidUtilities.dpf2(5.6f);
+                    for (int b = 0; b < 3; b++) {
+                        float bh = AndroidUtilities.dpf2(this.eqHeightsDp[b]);
+                        float bx = startX + b * (barW + barGap);
+                        this.eqRect.set(bx, baseY - bh, bx + barW, baseY);
+                        canvas2.drawRoundRect(this.eqRect, AndroidUtilities.dpf2(1.2f), AndroidUtilities.dpf2(1.2f), this.eqPaint);
+                    }
+                } else {
+                    this.musicGlyph.setColor(iBlendARGB2);
+                    this.musicGlyph.setBounds(noteLeft, noteTop, noteLeft + noteSize, noteTop + noteSize);
+                    this.musicGlyph.draw(canvas2);
+                }
                 float textStart = AndroidUtilities.dpf2(29.0f);
                 float maxTextWidth = Math.max(GlassRim.LIGHT_TOP, f2 - textStart - AndroidUtilities.dpf2(14.0f));
                 float titleMaxWidth = this.artistText != null ? Math.min(this.titleText.getCurrentWidth(), 0.62f * maxTextWidth) : maxTextWidth;
@@ -527,11 +608,11 @@ public final class IosgramProfileV2Views {
                     }
                 }
                 canvas.restore();
-                if (isPlaying && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                if (barsActive && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
                         && org.telegram.messenger.ApplicationLoader.isScreenOn
                         && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                    // Playback progress changes slowly; 4 Hz is smooth enough and avoids a 60 Hz redraw loop.
-                    postInvalidateDelayed(250L);
+                    // Smooth animated spring equalizer while playing
+                    postInvalidateOnAnimation();
                 }
             }
         }

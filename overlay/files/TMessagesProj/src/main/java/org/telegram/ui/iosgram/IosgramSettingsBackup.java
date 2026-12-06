@@ -38,6 +38,7 @@ import java.util.Set;
 public final class IosgramSettingsBackup {
 
     public static final int SCHEMA_VERSION = 2;
+    public static volatile boolean lastImportNeedsRecreate;
 
     private IosgramSettingsBackup() {
     }
@@ -89,6 +90,7 @@ public final class IosgramSettingsBackup {
         root.put("iosgram_music", dumpPrefs("iosgram_music", null));
         root.put("iosgram_music_providers", dumpPrefs("iosgram_music_providers", null));
         root.put("iosgram_custom_strings", dumpPrefs("iosgram_custom_strings", null));
+        root.put("themeconfig", dumpPrefs("themeconfig", null));
         root.put("mainconfig_ui", dumpPrefs("mainconfig", SAFE_MAINCONFIG_KEYS));
         return root.toString(2);
     }
@@ -116,6 +118,8 @@ public final class IosgramSettingsBackup {
                 if (bos.size() > 4 * 1024 * 1024) return false;
             }
             final JSONObject root = new JSONObject(new String(bos.toByteArray(), StandardCharsets.UTF_8));
+            final int modeBefore = org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext);
+            final int customPtBefore = org.telegram.ui.ios.IosUiScale.storedCustomPt(ApplicationLoader.applicationContext);
             boolean any = false;
             if (root.has("iosgram")) {
                 restorePrefs("iosgram", root.getJSONObject("iosgram"), null);
@@ -141,13 +145,56 @@ public final class IosgramSettingsBackup {
                 restorePrefs("iosgram_custom_strings", root.getJSONObject("iosgram_custom_strings"), null);
                 any = true;
             }
+            if (root.has("themeconfig")) {
+                restorePrefs("themeconfig", root.getJSONObject("themeconfig"), null);
+                any = true;
+            }
             if (root.has("mainconfig_ui")) {
                 restorePrefs("mainconfig", root.getJSONObject("mainconfig_ui"), SAFE_MAINCONFIG_KEYS);
                 any = true;
             }
             if (!any) return false;
             IosgramConfig.reloadCachedPrefs();
+            org.telegram.ui.ios.IosStrings.invalidateCache();
+            try {
+                final SharedPreferences mc = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
+                org.telegram.messenger.SharedConfig.fontSize = mc.getInt("fons_size", org.telegram.messenger.SharedConfig.fontSize);
+                org.telegram.messenger.SharedConfig.bubbleRadius = mc.getInt("bubbleRadius", org.telegram.messenger.SharedConfig.bubbleRadius);
+                org.telegram.messenger.SharedConfig.useThreeLinesLayout = mc.getBoolean("useThreeLinesLayout", org.telegram.messenger.SharedConfig.useThreeLinesLayout);
+                org.telegram.messenger.SharedConfig.useSystemEmoji = mc.getBoolean("useSystemEmoji", org.telegram.messenger.SharedConfig.useSystemEmoji);
+                org.telegram.messenger.SharedConfig.distanceSystemType = mc.getInt("distanceSystemType", org.telegram.messenger.SharedConfig.distanceSystemType);
+                org.telegram.messenger.SharedConfig.directShare = mc.getBoolean("directShare", org.telegram.messenger.SharedConfig.directShare);
+                org.telegram.messenger.SharedConfig.inappCamera = mc.getBoolean("inappCamera", org.telegram.messenger.SharedConfig.inappCamera);
+                org.telegram.messenger.SharedConfig.pauseMusicOnRecord = mc.getBoolean("pauseMusicOnRecord", org.telegram.messenger.SharedConfig.pauseMusicOnRecord);
+                org.telegram.messenger.SharedConfig.pauseMusicOnMedia = mc.getBoolean("pauseMusicOnMedia", org.telegram.messenger.SharedConfig.pauseMusicOnMedia);
+                org.telegram.messenger.SharedConfig.saveConfig();
+            } catch (Throwable ignore) {
+            }
+            try {
+                final SharedPreferences tc = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Context.MODE_PRIVATE);
+                final SharedPreferences mc = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
+                org.telegram.ui.ActionBar.Theme.selectedAutoNightType = mc.getInt("selectedAutoNightType", org.telegram.ui.ActionBar.Theme.selectedAutoNightType);
+                final String dayKey = tc.getString("theme", mc.getString("theme", null));
+                final String nightKey = tc.getString("nightTheme", mc.getString("nightTheme", null));
+                final boolean useNight = org.telegram.ui.ActionBar.Theme.isCurrentThemeNight();
+                final String targetKey = useNight && nightKey != null ? nightKey : dayKey;
+                if (targetKey != null && !targetKey.isEmpty()) {
+                    final org.telegram.ui.ActionBar.Theme.ThemeInfo ti = org.telegram.ui.ActionBar.Theme.getTheme(targetKey);
+                    if (ti != null) {
+                        org.telegram.ui.ActionBar.Theme.applyTheme(ti, false, useNight);
+                    }
+                }
+                org.telegram.ui.ActionBar.Theme.checkAutoNightThemeConditions(true);
+            } catch (Throwable ignore) {
+            }
+            try {
+                org.telegram.messenger.LocaleController.getInstance().recreateFormatters();
+            } catch (Throwable ignore) {
+            }
             IosgramHolidayView.invalidateEffectCache();
+            final int modeAfter = org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext);
+            final int customPtAfter = org.telegram.ui.ios.IosUiScale.storedCustomPt(ApplicationLoader.applicationContext);
+            lastImportNeedsRecreate = (modeBefore != modeAfter) || (customPtBefore != customPtAfter);
             IosgramLangCustomizer.reload();
             try {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);

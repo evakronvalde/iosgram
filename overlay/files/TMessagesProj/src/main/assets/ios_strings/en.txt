@@ -182,3 +182,55 @@ AnonymousPoll	Anonymous Voting
 @Attachment.LocationAccessTitle	Access Your Location
 @AccessDenied.Title	Please Allow Access
 @Common.NotNow	Not Now
+IosMusicSourcesTitle	Music Sources
+IosMusicAllSources	All Sources
+IosMusicLibrarySource	Library
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	All
+IosMusicCatTracks	Tracks
+IosMusicCatAlbums	Albums
+IosMusicCatPlaylists	Playlists
+IosMusicCatArtists	Artists
+IosMusicAlbumKind	Album
+IosMusicPlaylistKind	Playlist
+IosMusicArtistKind	Artist
+IosMusicPreviewBadge	30s preview
+IosMusicPreviewShort	30s
+IosMusicFullPlay	Play All
+IosMusicShufflePlay	Shuffle
+IosMusicSaveAll	Save to Library
+IosMusicLoadMore	Load More
+IosMusicLoadingMore	Loading more…
+IosMusicRetry	Retry
+IosMusicOpenSources	Sources
+IosMusicConfigureToken	Set Token
+IosMusicSearchingIn	Searching %1$s…
+IosMusicNothingIn	Nothing found in %1$s
+IosMusicTracksCount	%1$d tracks
+IosMusicLoadingTracklist	Loading tracklist…
+IosMusicLoadingArtist	Loading artist…
+IosMusicTracklistEmpty	Tracklist is empty or unavailable
+IosMusicArtistEmpty	No tracks or albums found for this artist
+IosMusicTopTracks	Top Tracks
+IosMusicDiscography	Albums & Releases
+IosMusicErrNetworkReset	%1$s: connection was reset. Your network, ISP/DPI, or proxy interrupted the TLS handshake.
+IosMusicErrTimeout	%1$s did not respond in time. Check your connection or proxy and try again.
+IosMusicErrOffline	No internet connection. Connect to a network and retry.
+IosMusicErrProxyBlocked	External requests are blocked while an MTProto-only proxy is active. Allow direct HTTP in Music Sources or use a SOCKS5 proxy.
+IosMusicErrRateLimit	%1$s temporarily limited requests (HTTP 429). Please wait and try again.
+IosMusicErrAuthRequired	%1$s requires an access token to search and play tracks.
+IosMusicErrAuthExpired	%1$s session or token expired. Update it in Music Sources.
+IosMusicErrProvider	%1$s is temporarily unavailable (%2$s).
+IosMusicErrUnavailable	This track or release is unavailable in %1$s.
+IosMusicPreviewNoticeYandex	Playing 30s preview from Yandex Music. Add a Yandex Plus OAuth token in Music Sources for full tracks.
+IosMusicPreviewNoticeGeneric	Playing 30s preview from %1$s (full track requires a subscription or account token).
+IosMusicPlaybackFailed	Unable to play track from %1$s: %2$s
+IosMusicCrossFallbackToggle	Substitute 30s previews from other sources
+IosMusicCrossFallbackNote	Off by default for strict source isolation. When enabled, 30s preview-only tracks may resolve a full stream from another enabled provider.
+IosMusicSavedTracksCount	Saved %1$d tracks to Library
+IosMusicCapTokenSet	Token configured
+IosMusicCapTokenRequired	Token required
+IosMusicCapNoKey	No key needed
+IosMusicCapLibrary	Library
+IosMusicCapPreview	30s preview without token
+IosMusicWsProxyNote	Note: built-in WS proxy only tunnels Telegram servers; non-Telegram music traffic goes direct unless you use a full SOCKS5 proxy or VPN.

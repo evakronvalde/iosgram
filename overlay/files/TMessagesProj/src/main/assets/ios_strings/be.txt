@@ -133,3 +133,55 @@ AnonymousPoll	Ананімнае галасаванне
 @Attachment.LocationAccessTitle	Доступ да месцазнаходжання
 @AccessDenied.Title	Дазвольце доступ
 @Common.NotNow	Не зараз
+IosMusicSourcesTitle	Крыніцы музыкі
+IosMusicAllSources	Усе крыніцы
+IosMusicLibrarySource	Медыятэка
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Усё
+IosMusicCatTracks	Трэкі
+IosMusicCatAlbums	Альбомы
+IosMusicCatPlaylists	Плэйлісты
+IosMusicCatArtists	Выканаўцы
+IosMusicAlbumKind	Альбом
+IosMusicPlaylistKind	Плэйліст
+IosMusicArtistKind	Выканаўца
+IosMusicPreviewBadge	Урывак 30 с
+IosMusicPreviewShort	30 с
+IosMusicFullPlay	Слухаць усё
+IosMusicShufflePlay	Перамяшаць
+IosMusicSaveAll	Захаваць у медыятэку
+IosMusicLoadMore	Загрузіць яшчэ
+IosMusicLoadingMore	Загрузка…
+IosMusicRetry	Паўтарыць
+IosMusicOpenSources	Крыніцы
+IosMusicConfigureToken	Увесці токен
+IosMusicSearchingIn	Пошук у %1$s…
+IosMusicNothingIn	У %1$s нічога не знойдзена
+IosMusicTracksCount	%1$d трэкаў
+IosMusicLoadingTracklist	Загрузка спіса трэкаў…
+IosMusicLoadingArtist	Загрузка выканаўцы…
+IosMusicTracklistEmpty	Спіс трэкаў пусты або недаступны
+IosMusicArtistEmpty	Для гэтага выканаўцы не знойдзена трэкаў і альбомаў
+IosMusicTopTracks	Папулярныя трэкі
+IosMusicDiscography	Альбомы і рэлізы
+IosMusicErrNetworkReset	%1$s: злучэнне скінута. Сетка, правайдэр або проксі перарвалі TLS-злучэнне.
+IosMusicErrTimeout	%1$s не адказвае. Праверце падключэнне або проксі і паспрабуйце зноў.
+IosMusicErrOffline	Няма падключэння да інтэрнэту. Падключыцеся да сеткі і паўтарыце.
+IosMusicErrProxyBlocked	Знешнія запыты заблакіраваны пры актыўным MTProto-проксі. Дазвольце прамы HTTP у «Крыніцах музыкі» або выкарыстайце SOCKS5.
+IosMusicErrRateLimit	%1$s часова абмежаваў запыты (HTTP 429). Пачакайце і паспрабуйце зноў.
+IosMusicErrAuthRequired	Для пошуку і прайгравання ў %1$s патрэбны токен доступу.
+IosMusicErrAuthExpired	Сесія або токен %1$s састарэлі. Абнавіце іх у «Крыніцах музыкі».
+IosMusicErrProvider	%1$s часова недаступны (%2$s).
+IosMusicErrUnavailable	Гэты трэк або рэліз недаступны ў %1$s.
+IosMusicPreviewNoticeYandex	Іграе 30-секундны ўрывак з Яндэкс Музыкі. Дадайце OAuth-токен Плюса ў «Крыніцах музыкі» для поўных трэкаў.
+IosMusicPreviewNoticeGeneric	Іграе 30-секундны ўрывак з %1$s (для поўнай версіі патрэбна падпіска або токен).
+IosMusicPlaybackFailed	Не ўдалося прайграць трэк з %1$s: %2$s
+IosMusicCrossFallbackToggle	Замяняць урыўкі 30 с з іншых крыніц
+IosMusicCrossFallbackNote	Выключана па змаўчанні для ізаляцыі крыніц. Пры ўключэнні ўрыўкі могуць замяняцца поўным трэкам з іншай крыніцы.
+IosMusicSavedTracksCount	Захавана трэкаў: %1$d
+IosMusicCapTokenSet	Токен зададзены
+IosMusicCapTokenRequired	Патрэбны токен
+IosMusicCapNoKey	Без ключа
+IosMusicCapLibrary	Медыятэка
+IosMusicCapPreview	Урывак 30 с без токена
+IosMusicWsProxyNote	Убудаваны WS-проксі тунелюе толькі серверы Telegram; трафік музыкі ідзе напрамую, калі не зададзены проксі для музыкі ці VPN.

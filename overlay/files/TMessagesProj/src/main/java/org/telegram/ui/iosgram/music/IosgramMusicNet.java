@@ -96,10 +96,12 @@ final class IosgramMusicNet {
         try {
             return executeGet(url, headers, timeoutMs, maxBytes, false);
         } catch (IOException first) {
-            if (isStaleKeepAliveReset(first) && !Thread.currentThread().isInterrupted()) {
-                // Single fresh-socket retry with Connection: close for pooled keep-alive resets.
-                // Persistent TLS/DPI resets fail immediately on the fresh socket and are reported honestly.
-                return executeGet(url, headers, timeoutMs, maxBytes, true);
+            if (!Thread.currentThread().isInterrupted()) {
+                final boolean dpiTriggered = isTlsOrDpiReset(first) && org.telegram.ui.iosgram.IosgramDpiBypass.noteHandshakeFailure(url);
+                if (dpiTriggered || isStaleKeepAliveReset(first)) {
+                    // Single fresh-socket retry (either with newly escalated DPI TLS split or Connection: close).
+                    return executeGet(url, headers, timeoutMs, maxBytes, true);
+                }
             }
             throw first;
         }
@@ -148,11 +150,25 @@ final class IosgramMusicNet {
         try {
             return executePost(url, contentType, body, headers, timeoutMs, maxBytes, false);
         } catch (IOException first) {
-            if (isStaleKeepAliveReset(first) && !Thread.currentThread().isInterrupted()) {
-                return executePost(url, contentType, body, headers, timeoutMs, maxBytes, true);
+            if (!Thread.currentThread().isInterrupted()) {
+                final boolean dpiTriggered = isTlsOrDpiReset(first) && org.telegram.ui.iosgram.IosgramDpiBypass.noteHandshakeFailure(url);
+                if (dpiTriggered || isStaleKeepAliveReset(first)) {
+                    return executePost(url, contentType, body, headers, timeoutMs, maxBytes, true);
+                }
             }
             throw first;
         }
+    }
+
+    private static boolean isTlsOrDpiReset(IOException e) {
+        if (e == null) return false;
+        if (e instanceof SSLException || e instanceof java.net.SocketTimeoutException) return true;
+        final String msg = e.getMessage();
+        if (msg == null) return false;
+        final String m = msg.toLowerCase(Locale.ROOT);
+        return m.contains("reset") || m.contains("closed") || m.contains("handshake")
+                || m.contains("eof") || m.contains("abort") || m.contains("broken pipe")
+                || m.contains("timeout") || m.contains("timed out");
     }
 
     private static Response executePost(String url, String contentType, String body, Map<String, String> headers, int timeoutMs, int maxBytes, boolean forceClose) throws IOException {

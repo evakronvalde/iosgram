@@ -90,9 +90,12 @@ import java.util.concurrent.atomic.AtomicReference;
 public class IosgramWrappedSheet extends BottomSheet {
 
     private static final String KEY_FORCE_SHOW = "wrapped_force_show";
-    private static final int MAX_DIALOG_PAGES = 3;         // up to 300 dialogs per folder
-    private static final int MAX_DIALOGS_TO_SCAN = 65;     // top active DMs & groups in period
-    private static final int MAX_PAGES_PER_DIALOG = 18;    // up to 1,800 msgs/dialog from server
+    private static final int MAX_DIALOG_PAGES = 10;        // up to 1,000 dialogs per folder
+    private static final int MAX_DIALOGS_TO_SCAN = 120;    // default deep scan
+    private static final int MAX_PAGES_PER_DIALOG = 30;    // up to 3,000 msgs/dialog by default
+    private static final int FULL_DIALOGS_TO_SCAN = 800;   // full-year complete scan
+    private static final int FULL_PAGES_PER_DIALOG = 500;  // up to 50,000 msgs/dialog in full-year mode
+    private static volatile boolean fullYearScanRequested;
     private static final HashMap<String, WrappedData> SESSION_CACHE = new HashMap<>();
 
     public static boolean isForceShowEnabled() {
@@ -737,13 +740,67 @@ public class IosgramWrappedSheet extends BottomSheet {
         topRow.addView(meta, LayoutHelper.createLinear(0, -2, 1f));
 
         final TextView yearBadge = makeText(ctx, 12.5f, IosFonts.semibold(), isDark() ? Color.WHITE : accent());
-        yearBadge.setText(d.year > 0 ? String.valueOf(d.year) : t("Всё", "All"));
+        yearBadge.setText(d.year > 0 ? ("❄️ " + d.year) : ("✨ " + t("Всё", "All")));
         yearBadge.setPadding(dp(11), dp(5), dp(11), dp(5));
         yearBadge.setBackground(new IosLiquidPillDrawable(true, isDark(), accent(), -1));
         topRow.addView(yearBadge, LayoutHelper.createLinear(-2, -2));
-        hero.addView(topRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 18));
+        hero.addView(topRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
 
-        // Giant tabular total (no emoji clutter)
+        // Festive New Year ribbon matching the «Новый год» profile decoration vibe (winter blue / frosted gold)
+        final FrameLayout festiveBanner = new FrameLayout(ctx);
+        final GradientDrawable fbg = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            isDark()
+                ? new int[]{0xFF0E2A47, 0xFF1A4B78, 0xFF12304D}
+                : new int[]{0xFFE6F1FC, 0xFFD2E6FA, 0xFFEFF6FF});
+        fbg.setCornerRadius(dp(16));
+        fbg.setStroke(Math.max(1, dp(0.75f)), isDark() ? 0x44A8D8FF : 0x445BA3E6);
+        festiveBanner.setBackground(fbg);
+        final View snowDecor = new View(ctx) {
+            private final Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final float[][] pts = {
+                {0.08f, 0.28f, 3.2f}, {0.19f, 0.72f, 2.0f}, {0.31f, 0.22f, 2.4f},
+                {0.46f, 0.65f, 1.8f}, {0.62f, 0.24f, 3.0f}, {0.74f, 0.76f, 2.2f},
+                {0.84f, 0.30f, 3.5f}, {0.93f, 0.68f, 2.3f}, {0.54f, 0.18f, 2.6f}
+            };
+            @Override
+            protected void onDraw(Canvas canvas) {
+                final int w = getWidth(), h = getHeight();
+                if (w <= 0 || h <= 0) return;
+                final boolean dark = isDark();
+                for (int i = 0; i < pts.length; i++) {
+                    final float cx = w * pts[i][0], cy = h * pts[i][1], r = dp(pts[i][2]);
+                    sp.setColor(i % 3 == 0
+                        ? (dark ? 0x66FFE082 : 0x55D49B2A)
+                        : (dark ? 0x55CFE8FF : 0x66FFFFFF));
+                    if (i % 2 == 0) {
+                        sp.setStrokeWidth(Math.max(1f, dp(0.8f)));
+                        sp.setStyle(Paint.Style.STROKE);
+                        for (int k = 0; k < 3; k++) {
+                            double a = Math.PI * k / 3.0;
+                            float dx = (float) Math.cos(a) * r, dy = (float) Math.sin(a) * r;
+                            canvas.drawLine(cx - dx, cy - dy, cx + dx, cy + dy, sp);
+                        }
+                    } else {
+                        sp.setStyle(Paint.Style.FILL);
+                        canvas.drawCircle(cx, cy, r * 0.55f, sp);
+                    }
+                }
+            }
+        };
+        festiveBanner.addView(snowDecor, LayoutHelper.createFrame(-1, -1));
+        final TextView festiveLabel = makeText(ctx, 13f, IosFonts.semibold(), isDark() ? 0xFFEAF5FF : 0xFF154270);
+        festiveLabel.setText(org.telegram.messenger.Emoji.replaceEmoji(
+            d.year > 0
+                ? t("🎄 Итоги " + d.year + " года ✨", "🎄 " + d.year + " Year in Review ✨")
+                : t("🎄 Итоги за всё время ✨", "🎄 All-Time Highlights ✨"),
+            festiveLabel.getPaint().getFontMetricsInt(), false));
+        festiveLabel.setGravity(Gravity.CENTER_VERTICAL);
+        festiveLabel.setPadding(dp(14), dp(10), dp(14), dp(10));
+        festiveBanner.addView(festiveLabel, LayoutHelper.createFrame(-1, -2, Gravity.CENTER_VERTICAL));
+        hero.addView(festiveBanner, LayoutHelper.createLinear(-1, 40, 0, 0, 0, 14));
+
+        // Giant tabular total
         final TextView big = makeText(ctx, 48f, IosFonts.bold(), inkPrimary());
         big.setLetterSpacing(-0.035f);
         big.setText(fmt(d.totalMessages));
@@ -754,39 +811,51 @@ public class IosgramWrappedSheet extends BottomSheet {
         sub.setText(t("сообщений в ", "messages across ") + fmt(d.totalDialogs) + " " + t("диалогах", "conversations"));
         hero.addView(sub, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
 
+        if (!d.fromServer || d.partialServer) {
+            final TextView loadAllBtn = makeText(ctx, 13.5f, IosFonts.semibold(), isDark() ? Color.WHITE : accent());
+            loadAllBtn.setText(t("Загрузить все сообщения за год", "Load all messages for the year"));
+            loadAllBtn.setGravity(Gravity.CENTER);
+            loadAllBtn.setPadding(dp(14), dp(9), dp(14), dp(9));
+            loadAllBtn.setBackground(IosLiquidPillDrawable.actionCapsule(true, isDark()));
+            loadAllBtn.setOnClickListener(v -> {
+                fullYearScanRequested = true;
+                startLoad(true);
+            });
+            hero.addView(loadAllBtn, LayoutHelper.createLinear(-1, -2, 0, 14, 0, 0));
+        }
+
         content.addView(hero, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
 
         // 2×2 clean Bento KPI grid
         final int avgPerDay = d.activeDays > 0 ? Math.max(1, Math.round((float) d.totalMessages / d.activeDays)) : d.totalMessages;
         final LinearLayout g1 = new LinearLayout(ctx);
         g1.setOrientation(LinearLayout.HORIZONTAL);
-        g1.addView(makeKpiTile(ctx, fmt(d.activeDays), t("Активных дней", "Active Days"), accent()),
+        g1.addView(makeKpiTile(ctx, fmt(d.activeDays), t("Активных дней", "Active Days"), "📅"),
             LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
-        g1.addView(makeKpiTile(ctx, fmt(avgPerDay), t("В среднем / день", "Daily Average"), secondaryAccent()),
+        g1.addView(makeKpiTile(ctx, fmt(avgPerDay), t("В среднем / день", "Daily Average"), "💬"),
             LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
         content.addView(g1, LayoutHelper.createLinear(-1, -2, 16, 10, 16, 0));
 
         final LinearLayout g2 = new LinearLayout(ctx);
         g2.setOrientation(LinearLayout.HORIZONTAL);
-        g2.addView(makeKpiTile(ctx, fmt(d.longestStreak), t("Макс. серия дней", "Longest Streak"), orangeAccent()),
+        g2.addView(makeKpiTile(ctx, fmt(d.longestStreak), t("Макс. серия дней", "Longest Streak"), "🔥"),
             LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
-        g2.addView(makeKpiTile(ctx, fmt(d.wordsWritten), t("Слов написано", "Words Written"), greenAccent()),
+        g2.addView(makeKpiTile(ctx, fmt(d.wordsWritten), t("Слов написано", "Words Written"), "✍️"),
             LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
         content.addView(g2, LayoutHelper.createLinear(-1, -2, 16, 10, 16, 0));
     }
 
-    private View makeKpiTile(Context ctx, String value, String label, int dotColor) {
+    private View makeKpiTile(Context ctx, String value, String label, String emoji) {
         final LinearLayout tile = makeCard(ctx, false);
         tile.setPadding(dp(16), dp(14), dp(16), dp(14));
         final LinearLayout lblRow = new LinearLayout(ctx);
         lblRow.setOrientation(LinearLayout.HORIZONTAL);
         lblRow.setGravity(Gravity.CENTER_VERTICAL);
-        final View dot = new View(ctx);
-        final GradientDrawable dd = new GradientDrawable();
-        dd.setShape(GradientDrawable.OVAL);
-        dd.setColor(dotColor);
-        dot.setBackground(dd);
-        lblRow.addView(dot, LayoutHelper.createLinear(7, 7, 0, 0, 6, 0));
+        final TextView emo = new TextView(ctx);
+        emo.setText(org.telegram.messenger.Emoji.replaceEmoji(emoji, emo.getPaint().getFontMetricsInt(), false));
+        emo.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        emo.setIncludeFontPadding(false);
+        lblRow.addView(emo, LayoutHelper.createLinear(-2, -2, 0, 0, 5, 0));
         final TextView lbl = makeText(ctx, 12f, IosFonts.medium(), inkSecondary());
         lbl.setText(label);
         lbl.setSingleLine(true);
@@ -1055,13 +1124,8 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     private void addShareCardSection(Context ctx, WrappedData d) {
-        addSectionTitle(ctx, t("Поделиться", "Share Summary"), null);
+        addSectionTitle(ctx, t("Карточка итогов", "Summary Card"), null);
         final LinearLayout card = makeCard(ctx, true);
-        final TextView desc = makeText(ctx, 14f, IosFonts.regular(), inkSecondary());
-        desc.setText(t("Сохраните аккуратную карточку 1080×1920 в стиле iOS 26 с главными цифрами периода.",
-            "Export a minimalist 1080×1920 iOS 26 summary card with your key highlights."));
-        desc.setLineSpacing(dp(2), 1f);
-        card.addView(desc, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
 
         final LinearLayout btns = new LinearLayout(ctx);
         btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -1682,20 +1746,24 @@ public class IosgramWrappedSheet extends BottomSheet {
                 }
             }
 
+            final boolean fullMode = fullYearScanRequested;
+            fullYearScanRequested = false;
+            final int maxDialogs = fullMode ? FULL_DIALOGS_TO_SCAN : MAX_DIALOGS_TO_SCAN;
+            final int maxPages = fullMode ? FULL_PAGES_PER_DIALOG : MAX_PAGES_PER_DIALOG;
             final List<DialogCandidate> list = new ArrayList<>(map.values());
             Collections.sort(list, (a, b) -> Integer.compare(b.lastDate, a.lastDate));
-            final int totalToScan = Math.min(list.size(), MAX_DIALOGS_TO_SCAN);
+            final int totalToScan = Math.min(list.size(), maxDialogs);
             this.serverDialogsTotal = totalToScan;
             if (listener != null) listener.onProgress(0, totalToScan, totalMessages);
 
-            boolean fullDone = (list.size() <= MAX_DIALOGS_TO_SCAN);
+            boolean fullDone = (list.size() <= maxDialogs);
             for (int i = 0; i < totalToScan; i++) {
                 if (cancel.get() || stop.get()) return false;
                 final DialogCandidate dc = list.get(i);
                 int offsetId = 0;
                 int offsetDate = (year > 0 && year < Calendar.getInstance().get(Calendar.YEAR)) ? endTs : 0;
 
-                for (int page = 0; page < MAX_PAGES_PER_DIALOG; page++) {
+                for (int page = 0; page < maxPages; page++) {
                     if (cancel.get() || stop.get()) return false;
                     final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
                     req.peer = dc.inputPeer;
@@ -1739,7 +1807,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                     if (hitBeforeStart || res.messages.size() < 100 || minId == Integer.MAX_VALUE) break;
                     offsetId = minId;
                     offsetDate = 0;
-                    if (page == MAX_PAGES_PER_DIALOG - 1) fullDone = false;
+                    if (page == maxPages - 1) fullDone = false;
                     try { Thread.sleep(35); } catch (InterruptedException ie) { return false; }
                 }
                 serverDialogsScanned = i + 1;

@@ -212,6 +212,9 @@ public final class IosgramHttp {
                     throw new IOException("Blocked external HTTP request while MTProto-only proxy is active (strict mode)");
                 }
                 final HttpURLConnection conn = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
+                if (conn instanceof HttpsURLConnection) {
+                    IosgramDpiBypass.applyIfNeeded((HttpsURLConnection) conn, url, cTimeout);
+                }
                 conn.setRequestProperty("User-Agent", MOBILE_UA);
                 conn.setConnectTimeout(cTimeout);
                 conn.setReadTimeout(rTimeout);
@@ -224,6 +227,9 @@ public final class IosgramHttp {
                     throw new IOException("Blocked external HTTP request while Telegram-only WS-Proxy is active (strict mode)");
                 }
                 final HttpURLConnection conn = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
+                if (conn instanceof HttpsURLConnection) {
+                    IosgramDpiBypass.applyIfNeeded((HttpsURLConnection) conn, url, cTimeout);
+                }
                 conn.setConnectTimeout(cTimeout);
                 conn.setReadTimeout(rTimeout);
                 return conn;
@@ -236,8 +242,11 @@ public final class IosgramHttp {
             }
         }
 
-        // 3. Direct HTTPS (bypassing any dead local tgwsproxy)
+        // 3. Direct HTTPS (bypassing any dead local tgwsproxy) with built-in native DPI bypass when needed
         final HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        if (conn instanceof HttpsURLConnection) {
+            IosgramDpiBypass.applyIfNeeded((HttpsURLConnection) conn, url, cTimeout);
+        }
         conn.setConnectTimeout(cTimeout);
         conn.setReadTimeout(rTimeout);
         return conn;

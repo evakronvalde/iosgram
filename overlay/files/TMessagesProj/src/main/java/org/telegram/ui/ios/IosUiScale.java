@@ -84,6 +84,11 @@ public final class IosUiScale {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY, mode).commit();
     }
 
+    /** Clears the process-wide cached scale so the next attachBaseContext/recreate picks up imported prefs. */
+    public static void resetCache() {
+        cachedMode = -1;
+    }
+
     public static String label(int mode) {
         switch (mode) {
             case IPHONE: return "iPhone (393 pt)";

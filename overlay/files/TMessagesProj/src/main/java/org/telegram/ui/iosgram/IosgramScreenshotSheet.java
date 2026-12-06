@@ -182,7 +182,7 @@ public class IosgramScreenshotSheet extends BottomSheet {
         hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         hint.setTextColor(dark ? 0x99EBEBF5 : 0x993C3C43);
         hint.setGravity(Gravity.CENTER);
-        hint.setText(t("Нажмите на сообщение, чтобы размыть часть текста", "Tap a message to blur part of its text"));
+        hint.setText(t("Нажмите на слово или выделите текст на картинке для размытия", "Tap a word or select text on the preview to blur"));
         root.addView(hint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
         previewHolder = new FrameLayout(context);
@@ -631,13 +631,74 @@ public class IosgramScreenshotSheet extends BottomSheet {
                     : LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
             }
 
+            final int msgId = mo.getId();
             final CharSequence text = buildText(mo, media != null);
             if (text != null) {
                 final TextView msgTv = new TextView(context);
                 msgTv.setTypeface(IosFonts.regular());
                 msgTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSize);
+                msgTv.setLineSpacing(dp(1.5f), 1.0f);
                 msgTv.setTextColor(out ? outText : inText);
                 msgTv.setText(Emoji.replaceEmoji(text, msgTv.getPaint().getFontMetricsInt(), false));
+                // Direct in-image text selection to blur / unblur exact fragments (no popup menu!)
+                msgTv.setTextIsSelectable(true);
+                msgTv.setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {
+                    private static final int ID_BLUR = 9101;
+                    private static final int ID_UNBLUR = 9102;
+                    @Override
+                    public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                        menu.clear();
+                        menu.add(0, ID_BLUR, 0, t("Размыть", "Blur"));
+                        if (blurWhole.contains(msgId) || blurRanges.containsKey(msgId)) {
+                            menu.add(0, ID_UNBLUR, 1, t("Снять размытие", "Unblur"));
+                        }
+                        return true;
+                    }
+                    @Override public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) { return false; }
+                    @Override
+                    public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                        final int s = Math.min(msgTv.getSelectionStart(), msgTv.getSelectionEnd());
+                        final int e = Math.max(msgTv.getSelectionStart(), msgTv.getSelectionEnd());
+                        if (item.getItemId() == ID_BLUR && s >= 0 && e > s) {
+                            addBlurRange(msgId, s, e);
+                            mode.finish();
+                            rebuildPreview();
+                            return true;
+                        } else if (item.getItemId() == ID_UNBLUR) {
+                            blurRanges.remove(msgId);
+                            blurWhole.remove(msgId);
+                            mode.finish();
+                            rebuildPreview();
+                            return true;
+                        }
+                        return false;
+                    }
+                    @Override public void onDestroyActionMode(android.view.ActionMode mode) {}
+                });
+                // Quick single-tap on any word directly on the preview image toggles blur on that word
+                final float[] tapXY = new float[2];
+                msgTv.setOnTouchListener((tvView, ev) -> {
+                    if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        tapXY[0] = ev.getX();
+                        tapXY[1] = ev.getY();
+                    } else if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                        final int s = msgTv.getSelectionStart(), e = msgTv.getSelectionEnd();
+                        final boolean hasSel = s >= 0 && e >= 0 && s != e;
+                        if (!hasSel && Math.hypot(ev.getX() - tapXY[0], ev.getY() - tapXY[1]) < dp(10)
+                                && (ev.getEventTime() - ev.getDownTime()) < 260L) {
+                            final android.text.Layout lay = msgTv.getLayout();
+                            if (lay != null) {
+                                final int lineIdx = lay.getLineForVertical(Math.max(0, (int) ev.getY() - msgTv.getTotalPaddingTop()));
+                                final int off = lay.getOffsetForHorizontal(lineIdx, Math.max(0f, ev.getX() - msgTv.getTotalPaddingLeft()));
+                                if (toggleWordBlurAt(msgId, msgTv.getText(), off)) {
+                                    rebuildPreview();
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    return false;
+                });
                 bubble.addView(msgTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, media != null ? 4 : 0, 0, 0));
             }
 
@@ -654,29 +715,27 @@ public class IosgramScreenshotSheet extends BottomSheet {
                     timeTv.setBackground(tb);
                     timeTv.setPadding(dp(6), dp(1), dp(6), dp(1));
                 }
-                bubble.addView(timeTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.END, 0, 1, 0, 0));
+                bubble.addView(timeTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.END, 10, 2, 0, 0));
             }
 
-            final int msgId = mo.getId();
-            bubble.setOnClickListener(v -> openBlurEditor(mo, msgId));
+            if (text == null) {
+                // Media-only bubble: tap directly on the bubble toggles whole blur
+                bubble.setOnClickListener(v -> {
+                    if (blurWhole.contains(msgId)) blurWhole.remove(msgId);
+                    else blurWhole.add(msgId);
+                    rebuildPreview();
+                });
+            }
             line.addView(bubble, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-            bubble.setMinimumWidth(dp(60));
-            final int maxW = (int) ((AndroidUtilities.displaySize.x - dp(48)) * 0.82f);
+            bubble.setMinimumWidth(dp(64));
+            // Match authentic Telegram iOS chat bubble max width (~76% of chat viewport)
+            final int maxW = (int) ((AndroidUtilities.displaySize.x - dp(40)) * 0.76f);
             bubble.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
             if (bubble.getMeasuredWidth() >= maxW) {
                 bubble.getLayoutParams().width = maxW;
             }
-            frame.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, i == 0 || !prevSameSender ? 6 : 2, 0, 0));
+            frame.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, i == 0 ? 0 : (!prevSameSender ? 8 : 2), 0, 0));
         }
-
-        final TextView watermark = new TextView(context);
-        watermark.setTypeface(IosFonts.semibold());
-        watermark.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.5f);
-        watermark.setTextColor(0xCCFFFFFF);
-        watermark.setShadowLayer(dp(2), 0, 0, 0x66000000);
-        watermark.setGravity(Gravity.CENTER);
-        watermark.setText(IosgramConfig.APP_NAME);
-        frame.addView(watermark, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
         return frame;
     }
 
@@ -875,6 +934,45 @@ public class IosgramScreenshotSheet extends BottomSheet {
             rebuildPreview();
         });
         b.show();
+    }
+
+    private void addBlurRange(int msgId, int s, int e) {
+        if (e <= s) return;
+        ArrayList<int[]> list = blurRanges.get(msgId);
+        if (list == null) blurRanges.put(msgId, list = new ArrayList<>());
+        list.add(new int[]{s, e});
+    }
+
+    private boolean toggleWordBlurAt(int msgId, CharSequence text, int offset) {
+        if (TextUtils.isEmpty(text)) return false;
+        final int n = text.length();
+        int p = Math.max(0, Math.min(offset, n - 1));
+        if (Character.isWhitespace(text.charAt(p))) {
+            if (p > 0 && !Character.isWhitespace(text.charAt(p - 1))) p--;
+            else return false;
+        }
+        int s = p, e = p + 1;
+        while (s > 0 && !Character.isWhitespace(text.charAt(s - 1))) s--;
+        while (e < n && !Character.isWhitespace(text.charAt(e))) e++;
+        if (e <= s) return false;
+        if (blurWhole.remove(msgId)) {
+            if (s > 0) addBlurRange(msgId, 0, s);
+            if (e < n) addBlurRange(msgId, e, n);
+            return true;
+        }
+        ArrayList<int[]> list = blurRanges.get(msgId);
+        if (list != null) {
+            for (int i = list.size() - 1; i >= 0; i--) {
+                final int[] r = list.get(i);
+                if (r[0] <= p && p < r[1]) {
+                    list.remove(i);
+                    if (list.isEmpty()) blurRanges.remove(msgId);
+                    return true;
+                }
+            }
+        }
+        addBlurRange(msgId, s, e);
+        return true;
     }
 
     private String resolveSenderName(long fromId) {

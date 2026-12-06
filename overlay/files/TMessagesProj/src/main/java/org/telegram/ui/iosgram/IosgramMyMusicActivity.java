@@ -1351,12 +1351,21 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     it.sub = al.artist;
                     tiles.add(it);
                 }
+                if (!tracks.isEmpty()) {
+                    final Item hero = new Item(T_HERO);
+                    hero.track = !tiles.isEmpty() && tiles.get(0).track != null ? tiles.get(0).track : tracks.get(0);
+                    hero.noGuess = true;
+                    hero.text = param;
+                    hero.sub = (!tiles.isEmpty() ? tiles.size() + " " + t("альб.", "alb.") + "  " : "")
+                        + tracks.size() + " " + t("песен", "songs");
+                    items.add(hero);
+                    addButtons();
+                }
                 if (!tiles.isEmpty()) {
                     addHeader(t("Альбомы", "Albums"));
                     addTiles(tiles);
                     addHeader(t("Песни", "Songs"));
                 }
-                if (!tracks.isEmpty()) addButtons();
                 addSongs(tracks, false);
                 addFooter(tracks);
                 break;
@@ -1983,22 +1992,24 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 thumbLocation = ImageLocation.getForDocument(thumb, doc);
             }
             final String filter = sizeDp + "_" + sizeDp;
+            final String attachPath = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+            final boolean isNative = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attachPath);
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack ntr = isNative
+                ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath) : null;
             if (thumbLocation != null) {
-                // #73 N12: the tiny embedded thumb first, then a sharp cover of the same song from the server (if it is found)
-                final String sharp = MessageObject.iosgramStrictArtworkUrl(doc, sizeDp <= 100);
-                if (!TextUtils.isEmpty(sharp)) {
-                    image.setImage(ImageLocation.getForPath(sharp), filter, thumbLocation, filter, null, 0, 1, mo);
-                } else {
-                    image.setImage(thumbLocation, filter, null, null, null, 0, 1, mo);
-                }
-            } else {
-                // #101: no guessed iTunes cover for an album — it was some other album of the artist, the same on many tiles
-                final String art = allowGuess ? mo.getArtworkUrl(sizeDp <= 100) : null;
+                // Keep the authentic cover (provider cover / ID3 APIC / embedded Telegram thumb); never overwrite with fuzzy iTunes guess
+                image.setImage(thumbLocation, filter, null, null, null, 0, 1, mo);
+            } else if (ntr != null && !TextUtils.isEmpty(ntr.coverUrl)) {
+                image.setImage(ImageLocation.getForPath(ntr.coverUrl), filter, null, null, null, 0, 1, mo);
+            } else if (!isNative && allowGuess) {
+                final String art = MessageObject.iosgramStrictArtworkUrl(doc, sizeDp <= 100);
                 if (!TextUtils.isEmpty(art)) {
                     image.setImage(ImageLocation.getForPath(art), filter, null, null, null, 0, 1, mo);
                 } else {
                     image.clearImage();
                 }
+            } else {
+                image.clearImage();
             }
         }
     }

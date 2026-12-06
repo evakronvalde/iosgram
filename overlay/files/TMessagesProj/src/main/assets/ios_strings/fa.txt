@@ -120,3 +120,55 @@ AnonymousPoll	رأی دادن به صورت ناشناس
 @Attachment.LocationAccessTitle	دسترسی به موقعیت مکانی شما
 @AccessDenied.Title	لطفاً اجازه دسترسی دهید
 @Common.NotNow	الان نه
+IosMusicSourcesTitle	منابع موسیقی
+IosMusicAllSources	همه منابع
+IosMusicLibrarySource	کتابخانه
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	همه
+IosMusicCatTracks	آهنگ‌ها
+IosMusicCatAlbums	آلبوم‌ها
+IosMusicCatPlaylists	پلی‌لیست‌ها
+IosMusicCatArtists	هنرمندان
+IosMusicAlbumKind	آلبوم
+IosMusicPlaylistKind	پلی‌لیست
+IosMusicArtistKind	هنرمند
+IosMusicPreviewBadge	پیش‌نمایش ۳۰ ثانیه
+IosMusicPreviewShort	۳۰ث
+IosMusicFullPlay	پخش همه
+IosMusicShufflePlay	پخش تصادفی
+IosMusicSaveAll	ذخیره در کتابخانه
+IosMusicLoadMore	بارگذاری بیشتر
+IosMusicLoadingMore	در حال بارگذاری…
+IosMusicRetry	تلاش مجدد
+IosMusicOpenSources	منابع
+IosMusicConfigureToken	تنظیم توکن
+IosMusicSearchingIn	جستجو در %1$s…
+IosMusicNothingIn	در %1$s چیزی یافت نشد
+IosMusicTracksCount	%1$d آهنگ
+IosMusicLoadingTracklist	در حال بارگذاری فهرست…
+IosMusicLoadingArtist	در حال بارگذاری هنرمند…
+IosMusicTracklistEmpty	فهرست خالی یا در دسترس نیست
+IosMusicArtistEmpty	آهنگ یا آلبومی برای این هنرمند یافت نشد
+IosMusicTopTracks	آهنگ‌های برتر
+IosMusicDiscography	آلبوم‌ها و آثار
+IosMusicErrNetworkReset	%1$s: اتصال قطع شد. شبکه یا پراکسی اتصال TLS را متوقف کرد.
+IosMusicErrTimeout	%1$s به موقع پاسخ نداد. اتصال یا پراکسی را بررسی کنید.
+IosMusicErrOffline	اتصال اینترنت وجود ندارد. به شبکه متصل شوید و دوباره تلاش کنید.
+IosMusicErrProxyBlocked	درخواست‌های خارجی هنگام فعال بودن MTProto مسدودند. HTTP مستقیم را مجاز کنید یا از SOCKS5 استفاده کنید.
+IosMusicErrRateLimit	%1$s موقتاً درخواست‌ها را محدود کرد (HTTP 429). کمی صبر کنید.
+IosMusicErrAuthRequired	%1$s برای جستجو و پخش به توکن دسترسی نیاز دارد.
+IosMusicErrAuthExpired	نشست یا توکن %1$s منقضی شده است. در منابع موسیقی به‌روزرسانی کنید.
+IosMusicErrProvider	%1$s موقتاً در دسترس نیست (%2$s).
+IosMusicErrUnavailable	این آهنگ یا آلبوم در %1$s در دسترس نیست.
+IosMusicPreviewNoticeYandex	در حال پخش پیش‌نمایش ۳۰ ثانیه‌ای از Yandex Music. برای نسخه کامل توکن OAuth اضافه کنید.
+IosMusicPreviewNoticeGeneric	در حال پخش پیش‌نمایش ۳۰ ثانیه‌ای از %1$s (نسخه کامل نیاز به اشتراک یا توکن دارد).
+IosMusicPlaybackFailed	پخش از %1$s ناموفق بود: %2$s
+IosMusicCrossFallbackToggle	جایگزینی پیش‌نمایش‌های ۳۰ ثانیه‌ای از منابع دیگر
+IosMusicCrossFallbackNote	به‌طور پیش‌فرض خاموش است. در صورت فعال‌سازی، پیش‌نمایش‌ها ممکن است با نسخه کامل منبع دیگر جایگزین شوند.
+IosMusicSavedTracksCount	%1$d آهنگ در کتابخانه ذخیره شد
+IosMusicCapTokenSet	توکن تنظیم شد
+IosMusicCapTokenRequired	نیازمند توکن
+IosMusicCapNoKey	بدون کلید
+IosMusicCapLibrary	کتابخانه
+IosMusicCapPreview	پیش‌نمایش ۳۰ ثانیه‌ای بدون توکن
+IosMusicWsProxyNote	پراکسی WS داخلی فقط سرورهای تلگرام را عبور می‌دهد؛ ترافیک موسیقی بدون پراکسی جداگانه یا VPN مستقیم است.

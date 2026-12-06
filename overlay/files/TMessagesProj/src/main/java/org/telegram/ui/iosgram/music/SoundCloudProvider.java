@@ -630,87 +630,97 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                 throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
                     IosgramConfig.t("В SoundCloud нет доступного аудиопотока для этого трека", "No playable SoundCloud audio stream"));
             }
-            JSONObject chosen = null;
-            boolean chosenHls = false;
-            boolean onlySnipped = false;
-            int chosenBitrate = 128;
-            // Pass 0: full progressive MP3/AAC (instant seek + disk cache)
-            // Pass 1: full HLS AAC HQ (160 kbps)
-            // Pass 2: full HLS any format (MP3/Opus)
-            for (int pass = 0; pass < 3 && chosen == null; pass++) {
+            // Build priority-ordered transcoding candidates so if progressive fails/403s we seamlessly try HLS AAC / MP3 / Opus
+            final ArrayList<JSONObject> candidates = new ArrayList<>();
+            for (int pass = 0; pass < 4; pass++) {
                 for (int i = 0; i < transcodings.length(); i++) {
                     final JSONObject tc = transcodings.optJSONObject(i);
-                    if (tc == null || tc.optBoolean("snipped", false)) continue;
+                    if (tc == null) continue;
+                    final boolean snipped = tc.optBoolean("snipped", false);
+                    if (pass < 3 && snipped) continue;
+                    if (pass == 3 && !snipped) continue;
                     final JSONObject fmt = tc.optJSONObject("format");
                     final String proto = fmt != null ? fmt.optString("protocol", "").toLowerCase(Locale.ROOT) : "";
                     final String mime = fmt != null ? fmt.optString("mime_type", "").toLowerCase(Locale.ROOT) : "";
                     final String preset = tc.optString("preset", "").toLowerCase(Locale.ROOT);
-                    if (pass == 0 && "progressive".equals(proto)) {
-                        chosen = tc;
-                        chosenHls = false;
-                        chosenBitrate = preset.contains("256") ? 256 : (preset.contains("160") ? 160 : 128);
-                        break;
-                    } else if (pass == 1 && proto.contains("hls") && (mime.contains("mp4") || preset.contains("aac"))) {
-                        chosen = tc;
-                        chosenHls = true;
-                        chosenBitrate = preset.contains("256") ? 256 : 160;
-                        break;
-                    } else if (pass == 2 && proto.contains("hls")) {
-                        chosen = tc;
-                        chosenHls = true;
-                        chosenBitrate = preset.contains("opus") ? 64 : 128;
-                        break;
+                    // Skip encrypted HLS (e.g. encrypted-hls) because SoundCloud DRM keys require Widevine/PlayReady
+                    if (proto.contains("encrypted")) continue;
+                    final boolean match;
+                    if (pass == 0) match = "progressive".equals(proto);
+                    else if (pass == 1) match = proto.contains("hls") && (mime.contains("mpeg") || preset.contains("mp3"));
+                    else if (pass == 2) match = proto.contains("hls") && (mime.contains("mp4") || preset.contains("aac") || preset.contains("opus"));
+                    else match = "progressive".equals(proto) || proto.contains("hls");
+                    if (match && !candidates.contains(tc)) {
+                        candidates.add(tc);
                     }
                 }
             }
-            if (chosen == null) {
-                // SoundCloud Go+ 30s snippet only — NEVER silently substitute another provider unless opted in
-                if (IosgramMusicProviders.allowCrossProviderFallback()) {
-                    final IosgramMusicStream fb = IosgramMusicProviders.resolveCrossProviderFallback(track, ID);
-                    if (fb != null) {
-                        track.isPreview = false;
-                        track.previewDurationSec = 0;
-                        return fb;
-                    }
+            if (candidates.isEmpty()) {
+                for (int i = 0; i < transcodings.length(); i++) {
+                    final JSONObject tc = transcodings.optJSONObject(i);
+                    if (tc != null) candidates.add(tc);
                 }
-                onlySnipped = true;
-                chosen = transcodings.optJSONObject(0);
-                final JSONObject fmt = chosen != null ? chosen.optJSONObject("format") : null;
-                chosenHls = fmt != null && fmt.optString("protocol", "").toLowerCase(Locale.ROOT).contains("hls");
             }
-            final String tcUrl = chosen != null ? chosen.optString("url", "") : "";
-            if (TextUtils.isEmpty(tcUrl)) {
+            // If only snipped candidates exist and user opted in to cross-provider fallback
+            boolean allSnipped = !candidates.isEmpty();
+            for (JSONObject c : candidates) {
+                if (!c.optBoolean("snipped", false)) { allSnipped = false; break; }
+            }
+            if (allSnipped && IosgramMusicProviders.allowCrossProviderFallback()) {
+                final IosgramMusicStream fb = IosgramMusicProviders.resolveCrossProviderFallback(track, ID);
+                if (fb != null) {
+                    track.isPreview = false;
+                    track.previewDurationSec = 0;
+                    return fb;
+                }
+            }
+
+            JSONObject chosen = null;
+            String finalUrl = "";
+            boolean refreshedCid = false;
+            for (JSONObject tc : candidates) {
+                final String tcUrl = tc.optString("url", "");
+                if (TextUtils.isEmpty(tcUrl)) continue;
+                try {
+                    String streamJson = fetchTranscodingUrl(tcUrl, trackAuth, token, false);
+                    if (TextUtils.isEmpty(streamJson) && !refreshedCid && !isCustomClientId(token) && !isCustomProxyBase(token)) {
+                        refreshedCid = true;
+                        streamJson = fetchTranscodingUrl(tcUrl, trackAuth, token, true);
+                    }
+                    if (!TextUtils.isEmpty(streamJson)) {
+                        final String candidateUrl = new JSONObject(streamJson).optString("url", "");
+                        if (!TextUtils.isEmpty(candidateUrl) && (candidateUrl.startsWith("https://") || candidateUrl.startsWith("http://"))) {
+                            chosen = tc;
+                            finalUrl = candidateUrl;
+                            break;
+                        }
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+            if (chosen == null || TextUtils.isEmpty(finalUrl)) {
                 throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
-                    IosgramConfig.t("Отсутствует ссылка на поток SoundCloud", "SoundCloud stream endpoint missing"));
+                    IosgramConfig.t("SoundCloud не вернул рабочую ссылку на поток", "SoundCloud returned no playable stream URL"));
             }
-            String streamJson = fetchTranscodingUrl(tcUrl, trackAuth, token, false);
-            if (TextUtils.isEmpty(streamJson) && !isCustomClientId(token) && !isCustomProxyBase(token)) {
-                streamJson = fetchTranscodingUrl(tcUrl, trackAuth, token, true);
-            }
-            if (TextUtils.isEmpty(streamJson)) {
-                throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
-                    IosgramConfig.t("SoundCloud не вернул ссылку на поток", "SoundCloud returned empty stream URL"));
-            }
-            final String finalUrl = new JSONObject(streamJson).optString("url", "");
-            if (TextUtils.isEmpty(finalUrl)) {
-                throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
-                    IosgramConfig.t("SoundCloud не вернул ссылку на поток", "SoundCloud final stream URL missing"));
-            }
+            final JSONObject fmt = chosen.optJSONObject("format");
+            final String proto = fmt != null ? fmt.optString("protocol", "").toLowerCase(Locale.ROOT) : "";
+            final String preset = chosen.optString("preset", "").toLowerCase(Locale.ROOT);
+            final boolean chosenHls = proto.contains("hls") || finalUrl.contains(".m3u8") || finalUrl.contains("/playlist");
+            final boolean onlySnipped = chosen.optBoolean("snipped", false);
+            final int chosenBitrate = preset.contains("256") ? 256 : (preset.contains("160") ? 160 : (preset.contains("opus") ? 64 : 128));
             final long durMs = chosen.optLong("duration", obj.optLong("duration", 0L));
             final int streamDurSec = (int) Math.max(0L, Math.round(durMs / 1000.0));
             track.isPreview = onlySnipped;
             track.previewDurationSec = onlySnipped ? (streamDurSec > 0 && streamDurSec <= 60 ? streamDurSec : 30) : 0;
             track.resolvedFromProviderId = ID;
-            final JSONObject fmt = chosen.optJSONObject("format");
-            final String mime = fmt != null ? fmt.optString("mime_type", chosenHls ? "application/x-mpegURL" : "audio/mpeg") : "audio/mpeg";
-            final boolean hls = chosenHls || finalUrl.contains(".m3u8");
+            final String rawMime = fmt != null ? fmt.optString("mime_type", "") : "";
+            final String mime = chosenHls ? "application/x-mpegURL" : (!TextUtils.isEmpty(rawMime) ? rawMime : "audio/mpeg");
             final IosgramMusicStream stream = new IosgramMusicStream(
-                finalUrl, mime, hls, 15 * 60_000L, onlySnipped, chosenBitrate,
+                finalUrl, mime, chosenHls, 15 * 60_000L, onlySnipped, chosenBitrate,
                 onlySnipped ? track.previewDurationSec : track.durationSec);
             stream.resolvedFromProviderId = ID;
             stream.headers.put("User-Agent", IosgramMusicNet.DESKTOP_UA);
-            stream.headers.put("Origin", "https://soundcloud.com");
-            stream.headers.put("Referer", "https://soundcloud.com/");
+            stream.headers.put("Accept", "*/*");
             return stream;
         } catch (IOException e) {
             throw IosgramMusicNet.classifyError(e, displayName());
