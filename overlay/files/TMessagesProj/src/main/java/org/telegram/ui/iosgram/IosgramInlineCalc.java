@@ -39,7 +39,11 @@ import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 
 public final class IosgramInlineCalc {
-    private static final String MAGNITUDE_GROUP = "(?:тыс(?:яч[аи]?)?\\.?|млн\\.?|миллион(?:а|ов)?|млрд\\.?|миллиард(?:а|ов)?|[kкmм](?![a-zа-яё]))";
+    private static final String MAGNITUDE_GROUP = "(?:тыс(?:яч[аи]?)?\\.?|млн\\.?|миллион(?:а|ов)?|лям(?:а|ов)?|млрд\\.?|миллиард(?:а|ов)?|косар(?:ь|я|ей)|[kкmмb](?![a-zа-яё]))";
+    private static final Pattern PERCENT_DELTA_PATTERN = Pattern.compile("(?iu)(?:^|\\s)(-?\\d+(?:[.,]\\d+)?)\\s*([+\\-−])\\s*(\\d+(?:[.,]\\d+)?)\\s*%\\s*(=?)\\s*$");
+    private static final Pattern DISCOUNT_PATTERN = Pattern.compile("(?iu)(?:^|\\s)(?:скидк[аиу]|discount|минус)\\s*(\\d+(?:[.,]\\d+)?)\\s*%\\s*(?:от|с|на|from|of|off)?\\s*(\\d+(?:[.,]\\d+)?)\\s*(=?)\\s*$");
+    private static final Pattern REVERSE_RU_CURR_PATTERN = Pattern.compile("(?iu)(?:сколько\\s+(?:будет\\s+)?(?:в|во)\\s+([a-zа-яё]{2,14})\\s+(\\d+(?:[.,]\\d+)?)(?:\\s*(" + MAGNITUDE_GROUP + "))?\\s*([a-zа-яё$€£¥₽₸₴₺฿₾֏₼₹₩★]{1,14})|(?:поч[её]м|переведи)\\s+(\\d+(?:[.,]\\d+)?)(?:\\s*(" + MAGNITUDE_GROUP + "))?\\s*([a-zа-яё$€£¥₽₸₴₺฿₾֏₼₹₩★]{1,14})(?:\\s+(?:в|во)\\s+([a-zа-яё]{2,14}))?)\\s*\\??\\s*(=?)\\s*$");
+    private static final Pattern THOUSANDS_SPACE_PATTERN = Pattern.compile("(\\d)[\\u00A0\\u202F ](\\d{3})(?!\\d)");
     private static final String SYM_PREFIX_GROUP = "(?:HK\\$|NT\\$|NZ\\$|R\\$|C\\$|A\\$|S\\$|S/|E£|[€$£¥₽₸₴₺฿₾֏₼₹₩₫₱₪₦₵₡₲₭₮৳₨])";
     private static final String TOKEN_CHARS = "[a-zа-яё/²³.$€£¥₽₸₴₺฿₾֏₼₹₩₫₱₪₦₵₡₲₭₮৳₨★]{1,18}";
     private static final String TRAILING_NOISE = "(?:\\s*(?:это\\s+сколько|сколько\\s+будет|сколько|плиз|пожалуйста|\\?+))?";
@@ -61,7 +65,13 @@ public final class IosgramInlineCalc {
     private static final HashMap<String, String> CURR_ALIASES = new HashMap<>();
     private static final HashMap<String, String> CURR_SYMBOLS = new HashMap<>();
     private static final Set<String> NON_FIAT_CODES = new HashSet();
-    private static volatile long lastRatesFetchMs = 0;
+    private static volatile long lastRatesAttemptMs = 0;
+    private static volatile long lastRatesSuccessMs = 0;
+    private static volatile long lastCryptoSuccessMs = 0;
+    private static volatile String ratesSourceLabel = "";
+    private static volatile boolean cacheHydrated = false;
+    private static final long RATES_TTL_MS = 2L * 60L * 60L * 1000L;       // 2 hours when fresh
+    private static final long RATES_RETRY_MS = 2L * 60L * 1000L;          // 2 min retry after failure/offline
 
     private IosgramInlineCalc() {
     }
@@ -339,6 +349,58 @@ public final class IosgramInlineCalc {
         regUnit("energy", 0.239006d, "кДж", "kcal", "kcal", "kj", "кдж");
         regUnit("fuel", 1.0d, "л/100км", "mpg", "mpg", "л/100км", "l/100km");
         regUnit("fuel", 2.0d, "mpg", "л/100км", "л/100км", "mpg");
+        // Expanded units & RU declensions (audit #6)
+        regUnit("len", 0.001d, "мм", "in", "in", "миллиметра", "миллиметрах");
+        regUnit("len", 0.9144d, "ярд.", "m", "m", "ярда", "ярдах");
+        regUnit("len", 1852.0d, "мор.миль", "km", "mi", "nmi", "мор.миля", "мор.мили", "мор.миль");
+        regUnit("len", 1.0E-6d, "мкм", "mm", "in", "um", "мкм", "микрон", "микрона");
+        regUnit("mass", 0.001d, "мг", "g", "oz", "mg", "мг", "миллиграмм", "миллиграмма", "миллиграммов");
+        regUnit("mass", 0.2d, "кар.", "g", "oz", "ct", "carat", "carats", "карат", "карата", "каратов");
+        regUnit("mass", 16380.4964d, "пуд.", "kg", "lb", "пуд", "пуда", "пудов");
+        regUnit("mass", 1000.0d, "кг", "lb", "lb", "кило", "килограммах");
+        regUnit("vol", 0.001d, "мл", "floz", "floz", "миллилитра", "миллилитрах");
+        regUnit("vol", 0.0147868d, "ст.л.", "ml", "floz", "ст.л.");
+        regUnit("vol", 0.00492892d, "ч.л.", "ml", "floz", "ч.л.");
+        regUnit("vol", 0.473176473d, "пинт.", "l", "floz", "pt", "pint", "pints", "пинта", "пинты", "пинт");
+        regUnit("vol", 158.987294928d, "барр.", "l", "gal", "bbl", "barrel", "barrels", "баррель", "барреля", "баррелей");
+        regUnit("vol", 1000.0d, "м³", "l", "gal", "m3", "м3", "м³", "куб", "куба", "кубов");
+        regUnit("area", 1000000.0d, "км²", "ha", "acre", "km2", "км2", "км²", "кв.км");
+        regUnit("area", 1.0E-4d, "см²", "m2", "sqft", "cm2", "см2", "см²", "кв.см");
+        regUnit("area", 10000.0d, "га", "acre", "acre", "гектара", "гектарах");
+        regUnit(IosgramChatMenu.S_DATA, 0.0009765625d, "КБ", "mb", "mb", "kb", "кб", "килобайт", "килобайта");
+        regUnit(IosgramChatMenu.S_DATA, 9.5367431640625E-7d, "Б", "kb", "kb", "byte", "bytes", "байт", "байта", "байтов");
+        regUnit(IosgramChatMenu.S_DATA, 1024.0d, "ГБ", "mb", "mb", "гигабайта", "гигабайтов", "гиг", "гига", "гигов");
+        regUnit(IosgramChatMenu.S_DATA, 1.0d, "МБ", "gb", "gb", "мегабайта", "мегабайтов");
+        regUnit(IosgramChatMenu.S_DATA, 1048576.0d, "ТБ", "gb", "gb", "терабайта", "терабайтов");
+        regUnit("bitrate", 1.0d, "Мбит/с", "mb_s", "mb_s", "mbps", "мбит", "мбит/с", "mbit");
+        regUnit("bitrate", 1000.0d, "Гбит/с", "mbps", "mbps", "gbps", "гбит", "гбит/с", "gbit");
+        regUnit("bitrate", 8.0d, "МБ/с", "mbps", "mbps", "mb_s", "мб/с", "mb/s");
+        regUnit("press", 0.00133322368d, "мм рт.ст.", "bar", "psi", "mmhg", "торр", "torr", "ммртст");
+        regUnit("press", 0.01d, "кПа", "bar", "psi", "kpa", "кпа");
+        regUnit("press", 1.0E-5d, "Па", "kpa", "psi", "pa", "па");
+        regUnit(IosgramChatMenu.S_POWER, 0.001d, "Вт", "kw", "hp", "вт", "ватт", "ватта", "watt", "watts");
+        regUnit(IosgramChatMenu.S_POWER, 0.745699872d, "hp (US)", "kw", "kw", "bhp");
+        regUnit("energy", 0.0002390057d, "Дж", "kj", "kcal", "дж", "джоуль", "джоулей", "joule");
+        regUnit("energy", 0.859845d, "Вт·ч", "kcal", "kj", "wh", "втч", "вт·ч");
+        regUnit("energy", 859.845d, "кВт·ч", "kj", "kcal", "kwh", "квтч", "квт·ч");
+        regUnit("time", 1.0d, "сек", "min", "min", "sec", "secs", "second", "seconds", "сек", "секунд", "секунды", "секунда");
+        regUnit("time", 60.0d, "мин", "hr", "hr", "min", "mins", "minute", "minutes", "мин", "минут", "минуты", "минута");
+        regUnit("time", 3600.0d, "ч", "min", "min", "hr", "hrs", "hour", "hours", "час", "часа", "часов");
+        regUnit("time", 86400.0d, "дн.", "hr", "hr", "day", "days", "день", "дня", "дней", "сут", "суток");
+        regUnit("time", 604800.0d, "нед.", "day", "day", "week", "weeks", "нед", "неделя", "недели", "недель");
+        // Extra natural RU currency aliases
+        CURR_ALIASES.put("бакс", "USD"); CURR_ALIASES.put("бакса", "USD"); CURR_ALIASES.put("баксов", "USD");
+        CURR_ALIASES.put("долларах", "USD"); CURR_ALIASES.put("рублях", "RUB"); CURR_ALIASES.put("деревянных", "RUB");
+        CURR_ALIASES.put("евриков", "EUR"); CURR_ALIASES.put("юанях", "CNY"); CURR_ALIASES.put("дирхам", "AED");
+        CURR_ALIASES.put("дирхама", "AED"); CURR_ALIASES.put("дирхамов", "AED"); CURR_ALIASES.put("лир", "TRY");
+        CURR_ALIASES.put("лиры", "TRY"); CURR_ALIASES.put("лира", "TRY"); CURR_ALIASES.put("бат", "THB");
+        CURR_ALIASES.put("бата", "THB"); CURR_ALIASES.put("батов", "THB"); CURR_ALIASES.put("лари", "GEL");
+        CURR_ALIASES.put("драм", "AMD"); CURR_ALIASES.put("драмов", "AMD"); CURR_ALIASES.put("тенге", "KZT");
+        CURR_ALIASES.put("вон", "KRW"); CURR_ALIASES.put("иен", "JPY"); CURR_ALIASES.put("йен", "JPY");
+        CURR_ALIASES.put("тонкоин", "TON"); CURR_ALIASES.put("тонкоинов", "TON"); CURR_ALIASES.put("биток", "BTC");
+        CURR_ALIASES.put("битка", "BTC"); CURR_ALIASES.put("биткоин", "BTC"); CURR_ALIASES.put("биткоина", "BTC");
+        CURR_ALIASES.put("эфир", "ETH"); CURR_ALIASES.put("эфира", "ETH"); CURR_ALIASES.put("солана", "SOL");
+        CURR_ALIASES.put("юсдт", "USD"); CURR_ALIASES.put("usdt", "USD"); CURR_ALIASES.put("usdc", "USD");
     }
 
     private static void putZone(String str, String str2, String... strArr) {
@@ -362,62 +424,254 @@ public final class IosgramInlineCalc {
         regCurr(str, d, str2, strArr);
     }
 
+    private static void hydrateCachedRatesOnce() {
+        if (cacheHydrated) return;
+        cacheHydrated = true;
+        try {
+            final android.content.SharedPreferences sp = IosgramConfig.prefs();
+            final String fiatStr = sp.getString("inline_calc_rates_json", null);
+            if (!TextUtils.isEmpty(fiatStr)) {
+                applyRatesJson(new JSONObject(fiatStr));
+                lastRatesSuccessMs = sp.getLong("inline_calc_rates_ts", 0L);
+                ratesSourceLabel = sp.getString("inline_calc_rates_src", "");
+            }
+            final String cryptoStr = sp.getString("inline_calc_crypto_json", null);
+            if (!TextUtils.isEmpty(cryptoStr)) {
+                final JSONObject cj = new JSONObject(cryptoStr);
+                final Iterator<String> it = cj.keys();
+                while (it.hasNext()) {
+                    final String k = it.next();
+                    final double v = cj.optDouble(k, 0.0d);
+                    if (v > 0.0d) USD_RATES.put(k, Double.valueOf(v));
+                }
+                lastCryptoSuccessMs = sp.getLong("inline_calc_crypto_ts", 0L);
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
     private static void ensureFreshRatesAsync() {
-        long jCurrentTimeMillis = System.currentTimeMillis();
-        if (jCurrentTimeMillis - lastRatesFetchMs < 21600000) {
+        hydrateCachedRatesOnce();
+        final long now = System.currentTimeMillis();
+        final boolean fiatFresh = lastRatesSuccessMs > 0 && (now - lastRatesSuccessMs) < RATES_TTL_MS;
+        final boolean cryptoFresh = lastCryptoSuccessMs > 0 && (now - lastCryptoSuccessMs) < RATES_TTL_MS;
+        if (fiatFresh && cryptoFresh) {
             return;
         }
-        lastRatesFetchMs = jCurrentTimeMillis;
-        Utilities.globalQueue.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramInlineCalc$$ExternalSyntheticLambda1
-            @Override // java.lang.Runnable
-            public final void run() {
-                IosgramInlineCalc.lambda_ensureFreshRatesAsync_0();
-            }
-        });
+        if (now - lastRatesAttemptMs < RATES_RETRY_MS) {
+            return;
+        }
+        lastRatesAttemptMs = now;
+        Utilities.globalQueue.postRunnable(IosgramInlineCalc::lambda_ensureFreshRatesAsync_0);
     }
 
     static void lambda_ensureFreshRatesAsync_0() {
-        JSONObject jSONObjectOptJSONObject;
+        final long now = System.currentTimeMillis();
+        final boolean isRu = "RUB".equals(regionalCurrency());
+        boolean fiatOk = false;
+        String src = "";
+        final JSONObject mergedFiat = new JSONObject();
+
+        // 1) World rates via open.er-api.com -> jsDelivr fawazahmed0 -> Frankfurter (ECB)
         try {
-            String string = IosgramConfig.prefs().getString("inline_calc_rates_json", null);
-            if (!TextUtils.isEmpty(string)) {
-                applyRatesJson(new JSONObject(string));
+            final String raw = IosgramHttp.getString("https://open.er-api.com/v6/latest/USD", 4500, 160000);
+            if (!TextUtils.isEmpty(raw)) {
+                final JSONObject rates = new JSONObject(raw).optJSONObject("rates");
+                if (rates != null && rates.optDouble("EUR", 0.0d) > 0.0d) {
+                    applyRatesJson(rates);
+                    copyJsonNumbers(rates, mergedFiat);
+                    fiatOk = true;
+                    src = "ER-API";
+                }
             }
-            String string2 = IosgramHttp.getString("https://open.er-api.com/v6/latest/USD", 4500, 160000);
-            if (!TextUtils.isEmpty(string2) && (jSONObjectOptJSONObject = new JSONObject(string2).optJSONObject("rates")) != null) {
-                applyRatesJson(jSONObjectOptJSONObject);
-                IosgramConfig.prefs().edit().putString("inline_calc_rates_json", jSONObjectOptJSONObject.toString()).apply();
+        } catch (Throwable ignore) {
+        }
+
+        if (!fiatOk) {
+            try {
+                final String raw = IosgramHttp.getString("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json", 4500, 180000);
+                if (!TextUtils.isEmpty(raw)) {
+                    final JSONObject usd = new JSONObject(raw).optJSONObject("usd");
+                    if (usd != null && usd.optDouble("eur", 0.0d) > 0.0d) {
+                        applyRatesJson(usd);
+                        copyJsonNumbers(usd, mergedFiat);
+                        fiatOk = true;
+                        src = "CurrencyAPI";
+                    }
+                }
+            } catch (Throwable ignore) {
             }
-            String string3 = IosgramHttp.getString("https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,bitcoin,ethereum,solana,binancecoin,ripple,dogecoin,tron,litecoin,cardano,avalanche-2,chainlink,polkadot,notcoin&vs_currencies=usd", 4500, 64000);
-            if (TextUtils.isEmpty(string3)) {
-                return;
+        }
+
+        // 2) Central Bank of Russia (always fast & unblocked inside Russia, authoritative RUB pairs!)
+        if (isRu || !fiatOk) {
+            try {
+                final String cbrRaw = IosgramHttp.getString("https://www.cbr-xml-daily.ru/daily_json.js", 4500, 160000);
+                if (!TextUtils.isEmpty(cbrRaw)) {
+                    final JSONObject valute = new JSONObject(cbrRaw).optJSONObject("Valute");
+                    if (valute != null) {
+                        final JSONObject usdObj = valute.optJSONObject("USD");
+                        final double usdRub = usdObj != null ? usdObj.optDouble("Value", 0.0d) / Math.max(1.0d, usdObj.optDouble("Nominal", 1.0d)) : 0.0d;
+                        if (usdRub > 1.0d) {
+                            final JSONObject cbrRates = new JSONObject();
+                            cbrRates.put("USD", 1.0d);
+                            cbrRates.put("RUB", usdRub);
+                            final Iterator<String> it = valute.keys();
+                            while (it.hasNext()) {
+                                final String code = it.next();
+                                final JSONObject vo = valute.optJSONObject(code);
+                                if (vo == null) continue;
+                                final double nom = Math.max(1.0d, vo.optDouble("Nominal", 1.0d));
+                                final double valRub = vo.optDouble("Value", 0.0d) / nom;
+                                if (valRub > 0.0d) {
+                                    // Units of `code` per 1 USD = usdRub / valRub
+                                    cbrRates.put(code.toUpperCase(Locale.ROOT), usdRub / valRub);
+                                }
+                            }
+                            applyRatesJson(cbrRates);
+                            copyJsonNumbers(cbrRates, mergedFiat);
+                            fiatOk = true;
+                            src = IosgramConfig.t("ЦБ РФ", "CBR");
+                        }
+                    }
+                }
+            } catch (Throwable ignore) {
             }
-            JSONObject jSONObject = new JSONObject(string3);
-            updateCrypto("TON", jSONObject.optJSONObject("the-open-network"));
-            updateCrypto("BTC", jSONObject.optJSONObject("bitcoin"));
-            updateCrypto("ETH", jSONObject.optJSONObject("ethereum"));
-            updateCrypto("SOL", jSONObject.optJSONObject("solana"));
-            updateCrypto("BNB", jSONObject.optJSONObject("binancecoin"));
-            updateCrypto("XRP", jSONObject.optJSONObject("ripple"));
-            updateCrypto("DOGE", jSONObject.optJSONObject("dogecoin"));
-            updateCrypto("TRX", jSONObject.optJSONObject("tron"));
-            updateCrypto("LTC", jSONObject.optJSONObject("litecoin"));
-            updateCrypto("ADA", jSONObject.optJSONObject("cardano"));
-            updateCrypto("AVAX", jSONObject.optJSONObject("avalanche-2"));
-            updateCrypto("LINK", jSONObject.optJSONObject("chainlink"));
-            updateCrypto("DOT", jSONObject.optJSONObject("polkadot"));
-            updateCrypto("NOT", jSONObject.optJSONObject("notcoin"));
-        } catch (Throwable unused) {
+        }
+
+        if (!fiatOk) {
+            try {
+                final String raw = IosgramHttp.getString("https://api.frankfurter.app/latest?from=USD", 4500, 64000);
+                if (!TextUtils.isEmpty(raw)) {
+                    final JSONObject rates = new JSONObject(raw).optJSONObject("rates");
+                    if (rates != null) {
+                        rates.put("USD", 1.0d);
+                        applyRatesJson(rates);
+                        copyJsonNumbers(rates, mergedFiat);
+                        fiatOk = true;
+                        src = "ECB";
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+
+        if (fiatOk) {
+            lastRatesSuccessMs = now;
+            ratesSourceLabel = src;
+            IosgramConfig.prefs().edit()
+                .putString("inline_calc_rates_json", mergedFiat.toString())
+                .putLong("inline_calc_rates_ts", now)
+                .putString("inline_calc_rates_src", src)
+                .apply();
+        }
+
+        // 3) Crypto rates: CoinGecko -> OKX (reliable in RU!) -> Binance fallback, persisted to prefs!
+        boolean cryptoOk = false;
+        final JSONObject cryptoSave = new JSONObject();
+        try {
+            final String cg = IosgramHttp.getString("https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,bitcoin,ethereum,solana,binancecoin,ripple,dogecoin,tron,litecoin,cardano,avalanche-2,chainlink,polkadot,notcoin&vs_currencies=usd", 4500, 64000);
+            if (!TextUtils.isEmpty(cg)) {
+                final JSONObject j = new JSONObject(cg);
+                cryptoOk |= updateCrypto("TON", j.optJSONObject("the-open-network"), cryptoSave);
+                cryptoOk |= updateCrypto("BTC", j.optJSONObject("bitcoin"), cryptoSave);
+                cryptoOk |= updateCrypto("ETH", j.optJSONObject("ethereum"), cryptoSave);
+                cryptoOk |= updateCrypto("SOL", j.optJSONObject("solana"), cryptoSave);
+                cryptoOk |= updateCrypto("BNB", j.optJSONObject("binancecoin"), cryptoSave);
+                cryptoOk |= updateCrypto("XRP", j.optJSONObject("ripple"), cryptoSave);
+                cryptoOk |= updateCrypto("DOGE", j.optJSONObject("dogecoin"), cryptoSave);
+                cryptoOk |= updateCrypto("TRX", j.optJSONObject("tron"), cryptoSave);
+                cryptoOk |= updateCrypto("LTC", j.optJSONObject("litecoin"), cryptoSave);
+                cryptoOk |= updateCrypto("ADA", j.optJSONObject("cardano"), cryptoSave);
+                cryptoOk |= updateCrypto("AVAX", j.optJSONObject("avalanche-2"), cryptoSave);
+                cryptoOk |= updateCrypto("LINK", j.optJSONObject("chainlink"), cryptoSave);
+                cryptoOk |= updateCrypto("DOT", j.optJSONObject("polkadot"), cryptoSave);
+                cryptoOk |= updateCrypto("NOT", j.optJSONObject("notcoin"), cryptoSave);
+            }
+        } catch (Throwable ignore) {
+        }
+
+        if (!cryptoOk) {
+            try {
+                final String okx = IosgramHttp.getString("https://www.okx.com/api/v5/market/tickers?instType=SPOT", 5000, 512000);
+                if (!TextUtils.isEmpty(okx)) {
+                    final org.json.JSONArray arr = new JSONObject(okx).optJSONArray("data");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            final JSONObject row = arr.optJSONObject(i);
+                            if (row == null) continue;
+                            final String id = row.optString("instId", "");
+                            if (!id.endsWith("-USDT")) continue;
+                            final String sym = id.substring(0, id.length() - 5);
+                            if (!NON_FIAT_CODES.contains(sym)) continue;
+                            final double px = row.optDouble("last", 0.0d);
+                            if (px > 0.0d) {
+                                final double inv = 1.0d / px;
+                                USD_RATES.put(sym, Double.valueOf(inv));
+                                cryptoSave.put(sym, inv);
+                                cryptoOk = true;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+
+        if (cryptoOk) {
+            lastCryptoSuccessMs = now;
+            IosgramConfig.prefs().edit()
+                .putString("inline_calc_crypto_json", cryptoSave.toString())
+                .putLong("inline_calc_crypto_ts", now)
+                .apply();
         }
     }
 
-    private static void updateCrypto(String str, JSONObject jSONObject) {
+    private static void copyJsonNumbers(JSONObject src, JSONObject dst) {
+        final Iterator<String> it = src.keys();
+        while (it.hasNext()) {
+            final String k = it.next();
+            final double v = src.optDouble(k, 0.0d);
+            if (v > 0.0d) {
+                try {
+                    dst.put(k.toUpperCase(Locale.ROOT), v);
+                } catch (Throwable ignore) {
+                }
+            }
+        }
+    }
+
+    private static boolean updateCrypto(String str, JSONObject jSONObject, JSONObject save) {
         if (jSONObject != null) {
             double dOptDouble = jSONObject.optDouble("usd", 0.0d);
             if (dOptDouble > 0.0d) {
-                USD_RATES.put(str, Double.valueOf(1.0d / dOptDouble));
+                double inv = 1.0d / dOptDouble;
+                USD_RATES.put(str, Double.valueOf(inv));
+                try {
+                    save.put(str, inv);
+                } catch (Throwable ignore) {
+                }
+                return true;
             }
         }
+        return false;
+    }
+
+    private static String rateFreshnessSuffix(boolean isCrypto) {
+        final long ts = isCrypto ? lastCryptoSuccessMs : lastRatesSuccessMs;
+        if (ts <= 0L) {
+            return " · " + IosgramConfig.t("офлайн-курс", "offline rate");
+        }
+        final long ageMin = Math.max(0L, (System.currentTimeMillis() - ts) / 60_000L);
+        final String tag = (!isCrypto && !TextUtils.isEmpty(ratesSourceLabel)) ? ratesSourceLabel : "";
+        if (ageMin < 180) {
+            return tag.isEmpty() ? "" : (" · " + tag);
+        }
+        final long ageH = ageMin / 60L;
+        if (ageH < 48) {
+            return " · " + (tag.isEmpty() ? "" : tag + " ") + "~" + ageH + IosgramConfig.t("ч", "h");
+        }
+        return " · " + (ageH / 24L) + IosgramConfig.t("д назад", "d old");
     }
 
     private static void applyRatesJson(JSONObject jSONObject) {
@@ -666,7 +920,46 @@ public final class IosgramInlineCalc {
                 if (evalResultTryEvalUnitsOrCurrency != null) {
                     return evalResultTryEvalUnitsOrCurrency;
                 }
-                Matcher matcher = PERCENT_OF_PATTERN.matcher(string);
+                Matcher mRev = REVERSE_RU_CURR_PATTERN.matcher(normalizeThousands(string));
+        if (mRev.find()) {
+            try {
+                final boolean eq = "=".equals(mRev.group(9));
+                final int startIdx = Math.min(mRev.start(), string.length());
+                final EvalResult rr = mRev.group(1) != null
+                    ? convertCurrency(applyMagnitude(parseDouble(mRev.group(2)), mRev.group(3)), mRev.group(4).toLowerCase(Locale.ROOT), mRev.group(1).toLowerCase(Locale.ROOT), eq, startIdx)
+                    : convertCurrency(applyMagnitude(parseDouble(mRev.group(5)), mRev.group(6)), mRev.group(7).toLowerCase(Locale.ROOT), mRev.group(8) != null ? mRev.group(8).toLowerCase(Locale.ROOT) : null, eq, startIdx);
+                if (rr != null) return rr;
+            } catch (Throwable ignore) {
+            }
+        }
+        Matcher mDisc = DISCOUNT_PATTERN.matcher(normalizeThousands(string));
+        if (mDisc.find()) {
+            try {
+                final double pct = parseDouble(mDisc.group(1));
+                final double base = parseDouble(mDisc.group(2));
+                final double saved = base * (pct / 100.0d);
+                final double fin = base - saved;
+                final boolean eq = "=".equals(mDisc.group(3));
+                final String chip = "= " + formatNumber(fin, true) + " (−" + formatNumber(saved, true) + ")";
+                return new EvalResult(formatNumber(base, true) + " − " + formatNumber(pct, true) + "%", chip, formatNumber(fin, false), eq, mDisc.start(1));
+            } catch (Throwable ignore) {
+            }
+        }
+        Matcher mDelta = PERCENT_DELTA_PATTERN.matcher(normalizeThousands(string));
+        if (mDelta.find()) {
+            try {
+                final double base = parseDouble(mDelta.group(1));
+                final boolean add = "+".equals(mDelta.group(2));
+                final double pct = parseDouble(mDelta.group(3));
+                final double diff = base * (pct / 100.0d);
+                final double fin = add ? base + diff : base - diff;
+                final boolean eq = "=".equals(mDelta.group(4));
+                final String sign = add ? "+" : "−";
+                return new EvalResult(formatNumber(base, true) + " " + sign + " " + formatNumber(pct, true) + "%", "= " + formatNumber(fin, true) + " (" + sign + formatNumber(diff, true) + ")", formatNumber(fin, false), eq, mDelta.start(1));
+            } catch (Throwable ignore) {
+            }
+        }
+        Matcher matcher = PERCENT_OF_PATTERN.matcher(string);
                 if (matcher.find()) {
                     try {
                         double d = parseDouble(matcher.group(1));
@@ -726,15 +1019,26 @@ public final class IosgramInlineCalc {
         return evalResultTryEvalWorldClock != null ? evalResultTryEvalWorldClock : evaluate(string.trim());
     }
 
+    private static String normalizeThousands(String s) {
+        if (s == null || s.length() < 5) return s;
+        String cur = s;
+        for (int pass = 0; pass < 3; pass++) {
+            String next = THOUSANDS_SPACE_PATTERN.matcher(cur).replaceAll("$1$2");
+            if (next.equals(cur)) break;
+            cur = next;
+        }
+        return cur;
+    }
+
     private static double applyMagnitude(double d, String str) {
         double d2 = 1.0d;
         if (str != null && !str.isEmpty()) {
             String lowerCase = str.toLowerCase(Locale.ROOT);
-            if (lowerCase.startsWith("млрд") || lowerCase.startsWith("миллиард")) {
+            if (lowerCase.startsWith("млрд") || lowerCase.startsWith("миллиард") || lowerCase.equals("b")) {
                 d2 = 1.0E9d;
-            } else if (lowerCase.startsWith("млн") || lowerCase.startsWith("миллион") || lowerCase.equals("m") || lowerCase.equals("м")) {
+            } else if (lowerCase.startsWith("млн") || lowerCase.startsWith("миллион") || lowerCase.startsWith("лям") || lowerCase.equals("m") || lowerCase.equals("м")) {
                 d2 = 1000000.0d;
-            } else if (lowerCase.startsWith("тыс") || lowerCase.equals("k") || lowerCase.equals("к")) {
+            } else if (lowerCase.startsWith("тыс") || lowerCase.startsWith("косар") || lowerCase.equals("k") || lowerCase.equals("к")) {
                 d2 = 1000.0d;
             }
             return d * d2;
@@ -865,12 +1169,13 @@ public final class IosgramInlineCalc {
         }
         double dDoubleValue = (d / d2.doubleValue()) * d3.doubleValue();
         HashMap<String, String> map2 = CURR_SYMBOLS;
-        String str4 = (String) map2.getOrDefault(strRegionalCurrency, strRegionalCurrency);
-        String str5 = (String) map2.getOrDefault(str3, str3);
+        String str4 = map2.containsKey(strRegionalCurrency) ? map2.get(strRegionalCurrency) : strRegionalCurrency;
+        String str5 = map2.containsKey(str3) ? map2.get(str3) : str3;
         int i2 = ("BTC".equals(strRegionalCurrency) || "ETH".equals(strRegionalCurrency) || "XAU".equals(strRegionalCurrency) || Math.abs(dDoubleValue) < 1.0d) ? 6 : 2;
         String numberScale = formatNumberScale(dDoubleValue, true, i2);
         String numberScale2 = formatNumberScale(dDoubleValue, false, i2);
-        return new EvalResult(formatNumberScale(d, true, 2) + " " + str5, "≈ " + (numberScale + " " + str4), numberScale2 + " " + str4, z, i);
+        boolean isCryptoPair = NON_FIAT_CODES.contains(str3) || NON_FIAT_CODES.contains(strRegionalCurrency);
+        return new EvalResult(formatNumberScale(d, true, 2) + " " + str5, "≈ " + (numberScale + " " + str4) + rateFreshnessSuffix(isCryptoPair), numberScale2 + " " + str4, z, i);
     }
 
     private static EvalResult tryEvalTimeZone(String str, boolean z) {
@@ -962,7 +1267,7 @@ public final class IosgramInlineCalc {
                 String lowerCase = matcher.group(3).toLowerCase(Locale.ROOT);
                 String lowerCase2 = matcher.group(4) != null ? matcher.group(4).toLowerCase(Locale.ROOT) : null;
                 boolean z2 = !z && matcher.groupCount() >= 5 && "=".equals(matcher.group(5));
-                if (!z || lowerCase2 != null || strGroup != null || (!lowerCase.equals("г") && !lowerCase.equals("м") && !lowerCase.equals("с") && !lowerCase.equals("р") && !lowerCase.equals("л") && !lowerCase.equals("т") && !lowerCase.equals("r") && !lowerCase.equals(IosgramChatMenu.KIND_LINK))) {
+                if (!z || lowerCase2 != null || strGroup != null || (!lowerCase.equals("г") && !lowerCase.equals("м") && !lowerCase.equals("с") && !lowerCase.equals("р") && !lowerCase.equals("л") && !lowerCase.equals("т") && !lowerCase.equals("ч") && !lowerCase.equals("д") && !lowerCase.equals("б") && !lowerCase.equals("r") && !lowerCase.equals("w") && !lowerCase.equals("j") && !lowerCase.equals("c") && !lowerCase.equals("f") && !lowerCase.equals("k") && !lowerCase.equals(IosgramChatMenu.KIND_LINK))) {
                     if (CURR_ALIASES.containsKey(lowerCase)) {
                         boolean z3 = z2;
                         EvalResult evalResultConvertCurrency = convertCurrency(applyMagnitude(d2, strGroup), lowerCase, lowerCase2, z3, matcher.start(1));
@@ -971,7 +1276,8 @@ public final class IosgramInlineCalc {
                             return evalResultConvertCurrency;
                         }
                     }
-                    if (strGroup == null && (unitDef = (map = UNITS).get(lowerCase)) != null) {
+                    if ((unitDef = (map = UNITS).get(lowerCase)) != null) {
+                        d2 = applyMagnitude(d2, strGroup);
                         if (lowerCase2 == null) {
                             lowerCase2 = userPrefersImperial() ? unitDef.imperialTargetKey : unitDef.metricTargetKey;
                             if (map.get(lowerCase2) == unitDef) {

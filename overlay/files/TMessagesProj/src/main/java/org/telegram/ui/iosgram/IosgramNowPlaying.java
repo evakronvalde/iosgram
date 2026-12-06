@@ -542,18 +542,74 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
     // #71 L3: the material from «iOS UI» — by default the blur of the chat context menu (snapshot of the window)
     private IosgramMaterial.Backdrop backdrop;
     private float backdropAlpha;
-    private static final boolean MENU_BLUR = false;
+    private ValueAnimator backdropFadeAnimator;
+    private static final boolean MENU_BLUR = true;
 
     private int glassFill() {
-        return BG;
+        final boolean darkTheme = AndroidUtilities.computePerceivedBrightness(P) > 0.5f;
+        // #73 N13 (explicit designer exception): Now Playing always keeps context-menu frosted blur
+        if (MENU_BLUR) {
+            return androidx.core.graphics.ColorUtils.blendARGB(
+                IosgramMaterial.fallbackTint(darkTheme),
+                IosgramMaterial.blurTint(darkTheme),
+                backdropAlpha
+            );
+        }
+        if (!glass) return BG;
+        if (glassNoBlur) return darkTheme ? 0xD81C1C1E : 0xE0F2F2F7;
+        return darkTheme ? 0xA61C1C1E : 0xBFF2F2F7;
     }
 
     private void enableGlass() {
-        // Telegram-iOS 13.5 full-screen modal player: opaque solid sheet surface (38 dp top corners, no FLAG_BLUR_BEHIND)
-        glass = false;
-        glassNoBlur = true;
-        backdrop = null;
-        if (root != null) root.invalidate();
+        if (getWindow() == null) return;
+        if (MENU_BLUR || !IosgramMaterial.isGlass()) {
+            glass = false;
+            glassNoBlur = true;
+            if (MENU_BLUR) {
+                final IosgramMaterial.Backdrop old = backdrop;
+                backdrop = null;
+                if (old != null) old.recycle();
+                backdropAlpha = 0f;
+                IosgramMaterial.capture(AndroidUtilities.findActivity(getContext()), 1.6f, b -> {
+                    if (b == null) return;
+                    if (!isShowing() || root == null) {
+                        b.recycle();
+                        return;
+                    }
+                    final IosgramMaterial.Backdrop prev = backdrop;
+                    backdrop = b;
+                    if (prev != null && prev != b) prev.recycle();
+                    IosgramMaterial.watchLocation(root);
+                    if (backdropFadeAnimator != null) backdropFadeAnimator.cancel();
+                    backdropFadeAnimator = ValueAnimator.ofFloat(0f, 1f);
+                    backdropFadeAnimator.setDuration(180);
+                    backdropFadeAnimator.addUpdateListener(v -> {
+                        backdropAlpha = (float) v.getAnimatedValue();
+                        if (root != null) root.invalidate();
+                    });
+                    backdropFadeAnimator.start();
+                });
+            }
+            if (root != null) root.invalidate();
+            return;
+        }
+        try {
+            final android.view.WindowManager wm = (android.view.WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
+            glass = true;
+            if (Build.VERSION.SDK_INT < 31 || wm == null || !wm.isCrossWindowBlurEnabled()) {
+                glassNoBlur = true;
+            } else {
+                final android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.flags |= android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                lp.setBlurBehindRadius(1);
+                getWindow().setAttributes(lp);
+                animateBlur(1, dp(26));
+            }
+            if (root != null) root.invalidate();
+        } catch (Throwable e) {
+            FileLog.e(e);
+            glass = false;
+        }
     }
 
     private void animateBlur(int from, int to) {
@@ -681,6 +737,19 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         nc.removeObserver(this, NotificationCenter.moreMusicDidLoad);
         nc.removeObserver(this, NotificationCenter.fileLoaded);
         IosgramMusicLikes.removeListener(this);
+        if (backdropFadeAnimator != null) {
+            backdropFadeAnimator.cancel();
+            backdropFadeAnimator = null;
+        }
+        if (blurAnimator != null) {
+            blurAnimator.cancel();
+            blurAnimator = null;
+        }
+        if (backdrop != null) {
+            backdrop.recycle();
+            backdrop = null;
+            backdropAlpha = 0f;
+        }
         if (volumeReceiver != null) {
             try {
                 getContext().unregisterReceiver(volumeReceiver);

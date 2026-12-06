@@ -313,6 +313,7 @@ public final class IosgramWsProxy {
                 }
             } catch (Throwable unused2) {
                 FileLog.d("iosgram ws: POT-04 freezer thaw detected dead loopback on " + iPort + " — restarting");
+                IosgramWsProxyLog.recordWarn("DOZE_FREEZER", "Freezer/Doze thaw detected dead loopback on 127.0.0.1:" + iPort + " — auto-restarting");
                 stop(new Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda15
                     @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
                     public final void run(boolean z, String str) {
@@ -544,9 +545,15 @@ public final class IosgramWsProxy {
         Utilities.globalQueue.postRunnable(() -> {
             String err = null;
             boolean ok = false;
+            IosgramWsProxyLog.beginInitWindow("start mode=" + mode()
+                + " frontend=" + (mtFrontend() ? "mtproto" : "socks5")
+                + " port=" + port() + " pool=" + poolSize()
+                + " worker_transport=" + workerTransport()
+                + " cf_no_tls=" + cfNoTls());
             try {
                 if (!ensureLoaded()) {
                     err = IosgramConfig.t("Ядро прокси не загрузилось: ", "Proxy core failed to load: ") + loadErrorText();
+                    IosgramWsProxyLog.recordError("start.load", err);
                 } else {
                     if (running) {
                         try {
@@ -577,22 +584,32 @@ public final class IosgramWsProxy {
                         running = true;
                         runningMt = mt;
                         runningPort = port;
+                        IosgramWsProxyLog.recordConnectedOk("listening 127.0.0.1:" + port + " (" + (mt ? "MTProto" : "SOCKS5") + ")");
                     } else if (r == -1) {
                         err = IosgramConfig.t("Прокси уже запущен", "Proxy is already running");
+                        IosgramWsProxyLog.recordWarn("ALREADY_RUNNING", err);
                     } else if (r == -2) {
                         err = mt ? IosgramConfig.t("Неверный секрет MTProto", "Invalid MTProto secret")
                             : IosgramConfig.t("Ошибка в настройках (домены, Worker)", "Invalid settings (domains, Worker)");
+                        IosgramWsProxyLog.recordError("start.config", "code -2: " + err);
                     } else if (r == -4) {
                         err = IosgramConfig.t("Маршрут не настроен (нет Worker / профиля WARP)", "No usable route (no Worker / WARP profile)");
+                        IosgramWsProxyLog.recordError("start.route", "code -4: " + err);
                     } else if (r == -3) {
                         err = IosgramConfig.t("Порт " + port + " занят — выберите другой", "Port " + port + " is busy — choose another one");
+                        IosgramWsProxyLog.recordError("start.bind", "code -3: address already in use on port " + port);
                     } else {
                         err = "code " + r;
+                        IosgramWsProxyLog.recordError("start.native", "nativeStart returned " + r);
                     }
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
                 err = e.getClass().getSimpleName() + ": " + e.getMessage();
+                IosgramWsProxyLog.recordError("start.exception", err);
+            }
+            if (!ok) {
+                IosgramWsProxyLog.captureCoreTailForError();
             }
             final boolean fok = ok;
             final String ferr = err;
@@ -894,18 +911,28 @@ public final class IosgramWsProxy {
             int okCount = 0;
             for (int i = 0; i < dcs.length; i++) {
                 final String r = res[i] == null ? "✗ timeout" : res[i];
-                if (r.startsWith("✓")) okCount++;
+                if (r.startsWith("✓")) {
+                    okCount++;
+                    IosgramWsProxyLog.noteIfRecording("PROBE_OK", "DC" + dcs[i] + ": " + r);
+                } else {
+                    IosgramWsProxyLog.recordError("probe.DC" + dcs[i], r);
+                }
                 final String line = "DC" + Math.abs(dcs[i]) + (dcs[i] < 0 ? IosgramConfig.t(" медиа", " media") : "") + ": " + r;
                 sum.append(line).append('\n');
                 rep.append(line).append('\n');
             }
             final String verdict;
             if (okCount == dcs.length) {
+                IosgramWsProxyLog.recordConnectedOk("all " + okCount + " DCs reachable");
                 verdict = secretOk ? IosgramConfig.t("Маршрут работает. Если Telegram всё равно «соединяется» — пришлите отчёт.", "The route works. If Telegram still says «connecting», send the report.")
                     : IosgramConfig.t("Маршрут работает, но Telegram настроен не на этот прокси — включите прокси заново.", "The route works but Telegram is not set to this proxy — turn the proxy off and on.");
             } else if (okCount == 0) {
-                verdict = IosgramConfig.t("Маршрут не работает в этой сети — попробуйте другой маршрут.", "The route does not work on this network — try another route.");
+                IosgramWsProxyLog.captureCoreTailForError();
+                final String causeLine = IosgramWsProxyLog.lastFailureBanner();
+                verdict = IosgramConfig.t("Маршрут не работает в этой сети — попробуйте другой маршрут.", "The route does not work on this network — try another route.")
+                    + (TextUtils.isEmpty(causeLine) ? "" : "\n\n" + IosgramConfig.t("Вероятная причина: ", "Likely cause: ") + causeLine);
             } else {
+                IosgramWsProxyLog.captureCoreTailForError();
                 verdict = IosgramConfig.t("Маршрут работает частично.", "The route works partially.");
             }
             sum.append(verdict);

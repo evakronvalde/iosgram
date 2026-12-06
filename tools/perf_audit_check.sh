@@ -77,7 +77,7 @@ chk P1-04 "26dp капсулы CTA (ButtonWithCounterView)"                     
 # --- Part 2: Telegram-iOS 13.5 materials ---
 chk P2-01 "Alert: 300/35, dim 0.2, glass panel tint"                         "grep -q 'IOS_ALERT_WIDTH = 300, IOS_ALERT_RADIUS = 35' $J/ui/ActionBar/AlertDialog.java && grep -q 'dimAlpha = 0.2f' $J/ui/ActionBar/AlertDialog.java && grep -q '0x1AFFFFFF' $J/ui/ActionBar/AlertDialog.java"
 chk P2-02 "BottomSheet: 38dp modal sheet, без grabber"                        "grep -q 'dp(38)' $J/ui/ActionBar/BottomSheet.java && grep -q 'getInternalBackgroundColor' $J/ui/ActionBar/BottomSheet.java && grep -q 'showHandle && handleAlpha > 0 && !' $J/ui/Components/BottomSheetWithRecyclerListView.java"
-chk P2-03 "AudioPlayerAlert: opaque Solid (IOS_MENU_BLUR=false)"             "grep -q 'IOS_MENU_BLUR = false' $J/ui/Components/AudioPlayerAlert.java"
+chk P2-03 "AudioPlayerAlert & NowPlaying: context-menu blur (IOS_MENU_BLUR=true)" "grep -q 'IOS_MENU_BLUR = true' $J/ui/Components/AudioPlayerAlert.java && grep -q 'MENU_BLUR = true' $J/ui/iosgram/IosgramNowPlaying.java"
 chk P2-04 "Bulletin: frostedFactory + 25dp"                                  "grep -q 'simpleGlass.frostedFactory' $J/ui/ActionBar/BaseFragment.java && grep -q '? 25 :' $J/ui/ActionBar/BaseFragment.java"
 chk P2-05 "PhotoViewer: liquid glass только в Glass"                          "grep -q 'setLiquidGlassEffectAllowed(org.telegram.ui.iosgram.IosgramMaterial.isGlass())' $J/ui/PhotoViewer.java"
 # --- Part 3: native zero-bot music engine ---

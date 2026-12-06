@@ -102,9 +102,9 @@ public class IosChatListNavBar extends FrameLayout {
         doneCapsule.setVisibility(View.GONE);
         addView(doneCapsule, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(IosChatListMetrics.NAV_BUTTON_HEIGHT)));
 
-        // 32a User Req #7: seasonal effects (snow Dec 24–Jan 8, hearts Feb 14, interactive hanging spider on Halloween)
+        // Seasonal header composition placed at index 0 (behind title & floating glass pills — never blocks text/buttons)
         holidayView = new org.telegram.ui.iosgram.IosgramHolidayView(context, true);
-        addView(holidayView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(holidayView, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // 32a D3: subtle Ghost Mode indicator badge in chat list header when any Ghost switch is active
         ghostBadge = new ImageView(context);

@@ -33,6 +33,10 @@ public final class IosgramTabs {
     }
 
     public static String title(String str) {
+        final String customTab = IosgramLangCustomizer.overrideTab(str);
+        if (!TextUtils.isEmpty(customTab)) {
+            return customTab;
+        }
         str.hashCode();
         switch (str) {
             case "contacts":

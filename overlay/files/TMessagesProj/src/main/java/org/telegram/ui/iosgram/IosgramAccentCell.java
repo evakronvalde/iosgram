@@ -211,16 +211,14 @@ public class IosgramAccentCell extends HorizontalScrollView {
                     canvas.drawCircle(cx, cy, rad, p);
                     p.setStyle(Paint.Style.FILL);
                     if (c == 0) {
-                        label.setTextSize(dp(sel ? 11 : 14));
-                        label.setTypeface(org.telegram.ui.ios.IosFonts.semibold());
-                        label.setColor(org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(fill) > 0.6f ? 0xFF000000 : 0xFFFFFFFF);
-                        final String A = "A";
-                        canvas.drawText(A, cx - label.measureText(A) / 2f, cy + dp(sel ? 4 : 5), label);
+                        // Intuitive circular reset/auto-theme icon instead of cryptic «A» letter
+                        final int fg = org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(fill) > 0.6f ? 0xCC000000 : 0xEEFFFFFF;
+                        drawDefaultResetGlyph(canvas, cx, cy, dp(sel ? 5.2f : 6.6f), fg);
                     }
                     continue;
                 }
                 if (bubbles && c == 0) {
-                    // «как акцент»: the accent with an «A»
+                    // «как акцент»: accent fill with crisp iOS auto-sparkle glyph (replaces cryptic «A»)
                     final int ac = IosgramAccent.current() | 0xFF000000;
                     p.setColor(ac);
                     p.setStyle(Paint.Style.FILL);
@@ -231,11 +229,8 @@ public class IosgramAccentCell extends HorizontalScrollView {
                         p.setStyle(Paint.Style.FILL);
                     }
                     canvas.drawCircle(cx, cy, (sel ? dp(11.5f) : dp(17)) * scale, p);
-                    label.setTextSize(dp(sel ? 11 : 14));
-                    label.setTypeface(org.telegram.ui.ios.IosFonts.semibold());
-                    label.setColor(0xFFFFFFFF);
-                    final String A = "A";
-                    canvas.drawText(A, cx - label.measureText(A) / 2f, cy + dp(sel ? 4 : 5), label);
+                    final int fg = org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(ac) > 0.68f ? 0xDD000000 : 0xFFFFFFFF;
+                    drawAutoAccentSparkle(canvas, cx, cy, dp(sel ? 5.6f : 7.4f), fg);
                     continue;
                 }
                 p.setColor(c);
@@ -254,6 +249,58 @@ public class IosgramAccentCell extends HorizontalScrollView {
                 }
                 p.setShader(null);
             }
+        }
+
+        private final android.graphics.Path glyphPath = new android.graphics.Path();
+        private final android.graphics.RectF glyphArc = new android.graphics.RectF();
+
+        /** Crisp circular reset-to-theme arrow icon (replaces unintuitive «A» for default incoming colour). */
+        private void drawDefaultResetGlyph(Canvas canvas, float cx, float cy, float r, int color) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(Math.max(dp(1.5f), r * 0.25f));
+            p.setColor(color);
+            glyphArc.set(cx - r, cy - r, cx + r, cy + r);
+            canvas.drawArc(glyphArc, -55f, 285f, false, p);
+            // Tiny arrowhead at -55 deg tip
+            final float tipX = cx + r * (float) Math.cos(Math.toRadians(-55));
+            final float tipY = cy + r * (float) Math.sin(Math.toRadians(-55));
+            final float ah = r * 0.44f;
+            canvas.drawLine(tipX, tipY, tipX - ah * 0.95f, tipY - ah * 0.15f, p);
+            canvas.drawLine(tipX, tipY, tipX + ah * 0.12f, tipY - ah * 0.95f, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+
+        /** Crisp iOS auto-accent 4-point sparkle + twin glint (replaces unintuitive «A» for «follow accent»). */
+        private void drawAutoAccentSparkle(Canvas canvas, float cx, float cy, float r, int color) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(color);
+            final float sx = cx - r * 0.12f;
+            final float sy = cy + r * 0.08f;
+            final float mr = r * 0.92f;
+            final float inner = mr * 0.24f;
+            glyphPath.rewind();
+            glyphPath.moveTo(sx, sy - mr);
+            glyphPath.quadTo(sx + inner, sy - inner, sx + mr, sy);
+            glyphPath.quadTo(sx + inner, sy + inner, sx, sy + mr);
+            glyphPath.quadTo(sx - inner, sy + inner, sx - mr, sy);
+            glyphPath.quadTo(sx - inner, sy - inner, sx, sy - mr);
+            glyphPath.close();
+            canvas.drawPath(glyphPath, p);
+            // Secondary mini sparkle top-right
+            final float tx = cx + r * 0.72f;
+            final float ty = cy - r * 0.68f;
+            final float tr = r * 0.34f;
+            final float ti = tr * 0.26f;
+            glyphPath.rewind();
+            glyphPath.moveTo(tx, ty - tr);
+            glyphPath.quadTo(tx + ti, ty - ti, tx + tr, ty);
+            glyphPath.quadTo(tx + ti, ty + ti, tx, ty + tr);
+            glyphPath.quadTo(tx - ti, ty + ti, tx - tr, ty);
+            glyphPath.quadTo(tx - ti, ty - ti, tx, ty - tr);
+            glyphPath.close();
+            canvas.drawPath(glyphPath, p);
         }
 
         private int hit(float x) {

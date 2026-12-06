@@ -1,0 +1,622 @@
+diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main/AndroidManifest.xml
+index f4a986f..9fdc152 100644
+--- a/TMessagesProj/src/main/AndroidManifest.xml
++++ b/TMessagesProj/src/main/AndroidManifest.xml
+@@ -94,8 +94,8 @@
+ 
+     <application
+         android:name="org.telegram.messenger.ApplicationLoader"
+-        android:allowBackup="true"
+-        android:restoreAnyVersion="true"
++        android:allowBackup="false"
++        android:restoreAnyVersion="false"
+         android:backupAgent=".BackupAgent"
+         android:hardwareAccelerated="true"
+         android:largeHeap="true"
+@@ -106,8 +106,9 @@
+         android:preserveLegacyExternalStorage="true"
+         android:allowAudioPlaybackCapture="true"
+         android:zygotePreloadName="org.telegram.utils.twidget.WidgetEnginePreload"
+-        tools:replace="android:supportsRtl"
+-        android:usesCleartextTraffic="true"
++        tools:replace="android:supportsRtl,android:allowBackup"
++        android:usesCleartextTraffic="false"
++        android:networkSecurityConfig="@xml/iosgram_network_security"
+         android:enableOnBackInvokedCallback="true"
+     >
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java b/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
+index abdb31e..9b8f84c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
+@@ -4826,6 +4826,10 @@ public class LocaleController {
+             return org.telegram.ui.iosgram.IosgramConfig.APP_NAME;
+         }
+ 
++        final String iosCustom = org.telegram.ui.iosgram.IosgramLangCustomizer.override(key, stringRes);
++        if (iosCustom != null) {
++            return iosCustom;
++        }
+         // iOS port (Stage 21): надписи из iOS-пакета (assets/ios_strings) приоритетнее android-пакета.
+         // #49: a language file applied by the user (e.g. langpacks/telegram-ios-{ru,en}-lowercase-*.xml) owns its strings —
+         // the iOS overrides must not shadow it
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java
+index 10d7484..f7c4eee 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java
+@@ -291,8 +291,12 @@ public abstract class BaseFragment {
+     private View performCreateViewImpl(Context context) {
+         final View view = createView(context);
+ 
+-        final RecyclerListView listViewForGlass = getListViewForSimpleGlass();
++        final RecyclerListView explicitList = getListViewForSimpleGlass();
+         final SectionsScrollView scrollViewForGlass = getScrollViewForSimpleGlass();
++        final RecyclerListView listViewForGlass = explicitList != null ? explicitList
++            : (scrollViewForGlass == null && view instanceof FrameLayout && useFadeDrawableForActionBar()
++                ? org.telegram.ui.ios.IosFragmentAutoStyler.findAutoHeaderBlurList(this, (FrameLayout) view)
++                : null);
+ 
+         listViewForSimpleGlass = listViewForGlass != null ? listViewForGlass : scrollViewForGlass;
+         if (listViewForSimpleGlass != null && view instanceof FrameLayout) {
+@@ -1544,9 +1548,13 @@ public abstract class BaseFragment {
+ 
+     private @Nullable BaseFragmentSimpleGlass simpleGlass;
+ 
++    protected int getSimpleGlassBackgroundColor() {
++        return getThemedColor(Theme.key_windowBackgroundGray);
++    }
++
+     protected BaseFragmentSimpleGlass getBaseSimpleGlass() {
+         if (simpleGlass == null) {
+-            simpleGlass = new BaseFragmentSimpleGlass(glassEngine, () -> getThemedColor(Theme.key_windowBackgroundGray));
++            simpleGlass = new BaseFragmentSimpleGlass(glassEngine, this::getSimpleGlassBackgroundColor);
+         }
+         return simpleGlass;
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index bdc4fec..00fc11a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -7373,10 +7373,15 @@ public class ChatActivity extends BaseFragment implements
+         });
+         glassEngine.addScrolledView(chatListView);
+ 
+-        contentView.addView(chatListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
++        // Custom Video / GIF wallpaper (FFmpeg AnimatedFileDrawable) + Holiday particles render STRICTLY BEHIND messages!
++        final org.telegram.ui.iosgram.IosgramVideoWallpaper.BackgroundView iosgramVideoWallpaperView =
++            new org.telegram.ui.iosgram.IosgramVideoWallpaper.BackgroundView(context, currentAccount, dialog_id);
++        contentView.addView(iosgramVideoWallpaperView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+         final org.telegram.ui.iosgram.IosgramHolidayView iosgramChatHolidayView = new org.telegram.ui.iosgram.IosgramHolidayView(context, false);
+         iosgramChatHolidayView.setClickable(false);
++        iosgramChatHolidayView.setFocusable(false);
+         contentView.addView(iosgramChatHolidayView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
++        contentView.addView(chatListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+ 
+         chatActivityFadeView = new ChatActivityFadeView(context);
+         chatActivityFadeView.setResourcesProvider(themeDelegate);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
+index a277bd9..7ce2d97 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
+@@ -2237,6 +2237,19 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
+     @Override
+     public void dismiss() {
+         if (iosGlass && !iosNoBlur) iosAnimateBlur(dp(22), 0);
++        if (iosBackdropFadeAnimator != null) {
++            iosBackdropFadeAnimator.cancel();
++            iosBackdropFadeAnimator = null;
++        }
++        if (iosBlurAnimator != null) {
++            iosBlurAnimator.cancel();
++            iosBlurAnimator = null;
++        }
++        if (iosBackdrop != null) {
++            iosBackdrop.recycle();
++            iosBackdrop = null;
++            iosBackdropAlpha = 0f;
++        }
+         org.telegram.ui.iosgram.IosgramMusicLikes.removeListener(iosgramLikesListener);
+         super.dismiss();
+         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
+@@ -3364,11 +3377,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
+     }
+ 
+     private boolean iosNoBlur;
+-    private static final boolean IOS_MENU_BLUR = false; // Telegram-iOS 13.5 OverlayAudioPlayerControllerNode: modal sheet is opaque Solid
++    private static final boolean IOS_MENU_BLUR = true; // Designer rule: keep context-menu frosted blur on AudioPlayerAlert
+ 
+     // #71 L3: the material from «iOS UI» (default: the blur of the chat context menu, from a snapshot of the window)
+     private org.telegram.ui.iosgram.IosgramMaterial.Backdrop iosBackdrop;
+     private float iosBackdropAlpha;
++    private android.animation.ValueAnimator iosBackdropFadeAnimator;
+ 
+     private android.graphics.LinearGradient iosQueueFade;
+     private float iosQueueFadeY = Float.NaN;
+@@ -3390,12 +3404,62 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
+ 
+     private void iosEnableGlass() {
+         if (!IOS_CARD || getWindow() == null) return;
+-        // Telegram-iOS 13.5 OverlayAudioPlayerControllerNode: modal audio player is opaque Solid (no backdrop blur / glass behind)
+-        iosGlass = false;
+-        iosNoBlur = true;
+-        if (playerLayout != null) playerLayout.setBackground(null);
+-        if (playerShadow != null) playerShadow.setVisibility(View.GONE);
+-        if (containerView != null) containerView.invalidate();
++        if (IOS_MENU_BLUR || !org.telegram.ui.iosgram.IosgramMaterial.isGlass()) {
++            iosGlass = true;
++            iosNoBlur = true;
++            if (playerLayout != null) playerLayout.setBackground(null);
++            if (playerShadow != null) playerShadow.setVisibility(View.GONE);
++            if (IOS_MENU_BLUR) {
++                final org.telegram.ui.iosgram.IosgramMaterial.Backdrop old = iosBackdrop;
++                iosBackdrop = null;
++                if (old != null) old.recycle();
++                iosBackdropAlpha = 0f;
++                org.telegram.ui.iosgram.IosgramMaterial.capture(parentActivity, 1.6f, b -> {
++                    if (b == null) return;
++                    if (!isShowing() || containerView == null) {
++                        b.recycle();
++                        return;
++                    }
++                    final org.telegram.ui.iosgram.IosgramMaterial.Backdrop prev = iosBackdrop;
++                    iosBackdrop = b;
++                    if (prev != null && prev != b) prev.recycle();
++                    org.telegram.ui.iosgram.IosgramMaterial.watchLocation(containerView);
++                    if (iosBackdropFadeAnimator != null) iosBackdropFadeAnimator.cancel();
++                    iosBackdropFadeAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f);
++                    iosBackdropFadeAnimator.setDuration(180);
++                    iosBackdropFadeAnimator.addUpdateListener(v -> {
++                        iosBackdropAlpha = (float) v.getAnimatedValue();
++                        if (containerView != null) containerView.invalidate();
++                    });
++                    iosBackdropFadeAnimator.start();
++                });
++            }
++            if (containerView != null) containerView.invalidate();
++            return;
++        }
++        try {
++            final android.view.WindowManager wm = (android.view.WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
++            final android.view.Window w = getWindow();
++            if (Build.VERSION.SDK_INT < 31 || wm == null || !wm.isCrossWindowBlurEnabled()) {
++                iosGlass = true;
++                iosNoBlur = true;
++                if (playerLayout != null) playerLayout.setBackground(null);
++                if (playerShadow != null) playerShadow.setVisibility(View.GONE);
++                if (containerView != null) containerView.invalidate();
++                return;
++            }
++            final android.view.WindowManager.LayoutParams lp = w.getAttributes();
++            lp.flags |= android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
++            lp.setBlurBehindRadius(1);
++            w.setAttributes(lp);
++            iosGlass = true;
++            iosAnimateBlur(1, dp(22));
++            if (playerLayout != null) playerLayout.setBackground(null);
++            if (playerShadow != null) playerShadow.setVisibility(View.GONE);
++            if (containerView != null) containerView.invalidate();
++        } catch (Throwable e) {
++            FileLog.e(e);
++        }
+     }
+ 
+     private void forward(MessageObject messageObject, long dialogId) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+index d70d150..2495ada 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+@@ -1015,20 +1015,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             final int tail = Math.max(0, bottom - solidBottom);
+             // 33h5 #8: «шапка как у Музыки — прозрачная, размытая»: with the blur the list colour over it is a light tint
+             // (alpha 150, was 215 — read as a black slab under the stories / folders); without the blur a little lighter too
+-            // 33h7: the «Настройки» values exactly (BaseFragmentSimpleGlass.createActionBarFadeDrawable, iOS): the list
+-            // colour at 215 over the blur fading out over the lower 56 dp (the blur itself over the lower 32 dp), 240 over
+-            // 48 dp without the blur. The 33h6 light tint (150) left no gradation — a uniform see-through band.
+-            final float overlayAlpha = (blur ? 215 : 240) / 255f;
++            // Uniform iOS 26 progressive scroll-edge blur (matches BaseFragmentSimpleGlass.createActionBarFadeDrawable):
++            // 190/255 tint over live blur fading over lower 62 dp (blur mask fading over lower 38 dp), 236 over 52 dp fallback.
++            final float overlayAlpha = (blur ? 190 : 236) / 255f;
+             final int color = androidx.core.graphics.ColorUtils.setAlphaComponent(base, Math.round(Color.alpha(base) * overlayAlpha));
+             final int w = getMeasuredWidth();
+             if (blur) {
+-                final int maskTop = Math.max(0, bottom - Math.max(dp(32), tail * 32 / 56));
++                final int maskTop = Math.max(0, bottom - Math.max(dp(38), tail * 38 / 62));
+                 canvas.save();
+                 canvas.clipRect(0, 0, w, maskTop);
+                 blurSource.draw(canvas, 0, 0, w, maskTop);
+                 canvas.restore();
+                 if (bottom > maskTop) {
+-                    // the blur's own fade: a small layer over the 32 dp strip only
++                    // the blur's own fade: a small layer over the 38 dp strip only
+                     final int sc = canvas.saveLayer(0, maskTop, w, bottom, null);
+                     blurSource.draw(canvas, 0, maskTop, w, bottom);
+                     if (iosHeaderMaskShader == null) {
+@@ -1044,7 +1043,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                     canvas.restoreToCount(sc);
+                 }
+             }
+-            final int fadeTop = Math.max(0, bottom - Math.max(dp(blur ? 56 : 48), tail));
++            final int fadeTop = Math.max(0, bottom - Math.max(dp(blur ? 62 : 52), tail));
+             if (iosHeaderShader == null || iosHeaderShaderColor != color) {
+                 iosHeaderShaderColor = color;
+                 iosHeaderShader = iosFadeShader(color);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
+index c06e7d5..683836e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
+@@ -255,6 +255,10 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                     }
+                     return;
+                 } else if (view instanceof TextSettingsCell) {
++                    if (listAdapter.getItemViewType(position) == VIEW_TYPE_LANG_CUSTOMIZER) {
++                        presentFragment(new org.telegram.ui.iosgram.IosgramLangCustomizerActivity());
++                        return;
++                    }
+                     if (listAdapter.getItemViewType(position) == VIEW_TYPE_SPEECH_SETTINGS) {
+                         // 33d: «Голос в текст» — dictation / voice-to-text settings next to the language
+                         presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity());
+@@ -570,6 +574,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+     public static final int VIEW_TYPE_SETTINGS_2 = 5;
+     public static final int VIEW_TYPE_INFO = 6;
+     public static final int VIEW_TYPE_SPEECH_SETTINGS = 7; // 33d
++    public static final int VIEW_TYPE_LANG_CUSTOMIZER = 8; // Quick in-app language customizer
+ 
+     private int settingsFromPosition = -1;
+     private int settingsToPosition = -1;
+@@ -595,7 +600,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+         @Override
+         public boolean isEnabled(RecyclerView.ViewHolder holder) {
+             final int viewType = holder.getItemViewType();
+-            return viewType == VIEW_TYPE_LANGUAGE || viewType == VIEW_TYPE_SETTINGS || viewType == VIEW_TYPE_SETTINGS_2 || viewType == VIEW_TYPE_SPEECH_SETTINGS || viewType == VIEW_TYPE_SWITCH;
++            return viewType == VIEW_TYPE_LANGUAGE || viewType == VIEW_TYPE_SETTINGS || viewType == VIEW_TYPE_SETTINGS_2 || viewType == VIEW_TYPE_SPEECH_SETTINGS || viewType == VIEW_TYPE_LANG_CUSTOMIZER || viewType == VIEW_TYPE_SWITCH;
+         }
+ 
+         @Override
+@@ -626,6 +631,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                 }
+                 count++; // language header
+                 count++; // lowercase UI mode row (VIEW_TYPE_SETTINGS_2)
++                count++; // quick language customizer row (VIEW_TYPE_LANG_CUSTOMIZER)
+                 count++; // speech & dictation row (VIEW_TYPE_SPEECH_SETTINGS)
+                 count += sortedLanguages.size();
+                 if (!unofficialLanguages.isEmpty()) {
+@@ -649,6 +655,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                     break;
+                 case VIEW_TYPE_SETTINGS:
+                 case VIEW_TYPE_SETTINGS_2:
++                case VIEW_TYPE_LANG_CUSTOMIZER:
+                 case VIEW_TYPE_SPEECH_SETTINGS:
+                     TextSettingsCell settingsCell = new TextSettingsCell(mContext);
+                     view = settingsCell;
+@@ -759,6 +766,16 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                     settingsCell.setTextAndValue(doNotTranslateCellName, doNotTranslateCellValue, true, false/*translationModels != null*/);
+                     break;
+                 }
++                case VIEW_TYPE_LANG_CUSTOMIZER: {
++                    TextSettingsCell settingsCell = (TextSettingsCell) holder.itemView;
++                    settingsCell.updateRTL();
++                    settingsCell.setTextAndValue(
++                        org.telegram.ui.iosgram.IosgramConfig.t("Свой язык (быстрый редактор)", "Custom Language (Quick Editor)"),
++                        org.telegram.ui.iosgram.IosgramLangCustomizer.summaryBadge(),
++                        true,
++                        true);
++                    break;
++                }
+                 case VIEW_TYPE_SPEECH_SETTINGS: {
+                     TextSettingsCell settingsCell = (TextSettingsCell) holder.itemView;
+                     settingsCell.updateRTL();
+@@ -867,6 +884,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                 }
+                 if (i-- == 0) return VIEW_TYPE_HEADER;
+                 if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
++                if (i-- == 0) return VIEW_TYPE_LANG_CUSTOMIZER;
+                 if (i-- == 0) return VIEW_TYPE_SPEECH_SETTINGS;
+                 if (!unofficialLanguages.isEmpty() && (i == unofficialLanguages.size() || i == unofficialLanguages.size() + sortedLanguages.size() + 1) || unofficialLanguages.isEmpty() && i == sortedLanguages.size()) {
+                     return VIEW_TYPE_SHADOW;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+index 34bc1d9..74c0594 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+@@ -1753,9 +1753,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+             case POSITION_MINIAPP: {
+                 final int idx = org.telegram.ui.iosgram.IosgramTabs.miniAppIconIndex();
+                 final int lottie = org.telegram.ui.iosgram.IosgramTabGlyph.miniAppLottie(idx);
+-                final android.graphics.drawable.Drawable idle = org.telegram.ui.iosgram.IosgramTabGlyph.forMiniApp(idx);
+-                if (lottie != 0 && !reduce) v.setLottie(lottie, idle);
+-                else v.setStaticIcon(idle);
++                // Render the filled Lottie resting frame while idle too (matches native filled iOS tabs seamlessly)
++                if (lottie != 0 && !reduce) v.setLottie(lottie);
++                else v.setStaticIcon(org.telegram.ui.iosgram.IosgramTabGlyph.forMiniApp(idx));
+                 break;
+             }
+         }
+@@ -1771,11 +1771,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+         final IosTabItemView feed = tabsView.addItem(POSITION_FEED, org.telegram.ui.iosgram.IosgramTabs.title(org.telegram.ui.iosgram.IosgramTabs.FEED), 0, 0);
+         iosgramApplyTabIcon(feed, POSITION_FEED);
+         feed.setVisibility(View.GONE);
+-        // Idle tabs use the static outline; the selected tab plays Telegram's one-shot bookmark Lottie.
++        // Filled iOS bookmark Lottie for both idle resting frame and animated selection (matches Chats/Contacts/Settings)
+         final IosTabItemView saved = tabsView.addItem(POSITION_SAVED, org.telegram.ui.iosgram.IosgramTabs.title(org.telegram.ui.iosgram.IosgramTabs.SAVED), 0, 0);
+-        final android.graphics.drawable.Drawable savedIdle = org.telegram.ui.iosgram.IosgramTabGlyph.forSaved();
+-        if (org.telegram.ui.ios.tabbar.IosTabBarView.isReduceMotion()) saved.setStaticIcon(savedIdle);
+-        else saved.setLottie(R.raw.ios_tab_saved, savedIdle);
++        if (org.telegram.ui.ios.tabbar.IosTabBarView.isReduceMotion()) saved.setStaticIcon(org.telegram.ui.iosgram.IosgramTabGlyph.forSaved());
++        else saved.setLottie(R.raw.ios_tab_saved);
+         saved.setVisibility(View.GONE);
+         final IosTabItemView miniApp = tabsView.addItem(POSITION_MINIAPP, org.telegram.ui.iosgram.IosgramTabs.title(org.telegram.ui.iosgram.IosgramTabs.MINIAPP), 0, 0);
+         iosgramApplyTabIcon(miniApp, POSITION_MINIAPP);
+@@ -1874,9 +1873,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+                 iosgramApplyTabIcon(v, POSITION_FEED);
+                 break;
+             case POSITION_SAVED: {
+-                final android.graphics.drawable.Drawable idle = org.telegram.ui.iosgram.IosgramTabGlyph.forSaved();
+-                if (reduce) v.setStaticIcon(idle);
+-                else v.setLottie(R.raw.ios_tab_saved, idle);
++                if (reduce) v.setStaticIcon(org.telegram.ui.iosgram.IosgramTabGlyph.forSaved());
++                else v.setLottie(R.raw.ios_tab_saved);
+                 break;
+             }
+             case POSITION_MINIAPP:
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
+index 97e4e57..49a03f2 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
+@@ -380,27 +380,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
+             }
+         });
+         getBaseSimpleGlass().setClipView(null);
+-        // The main tabs' bottom fade turned upside down: the feed's white, mostly opaque, fading out over its last 60dp.
+-        headerFade = new HeaderFade(context) {
+-            private final Paint fadePaint = new Paint();
+-            private int fadeColor, fadeHeight;
+-            @Override protected void onDraw(Canvas canvas) {
+-                // 33f #6: on the black feed the fade under the header is black too (a grey band used to sit over the posts)
+-                int color = iosgramBlackFeed() ? 0xFF000000 : getThemedColor(Theme.key_windowBackgroundWhite);
+-                if (fadePaint.getShader() == null || fadeColor != color || fadeHeight != getHeight()) {
+-                    fadeColor = color;
+-                    fadeHeight = getHeight();
+-                    int alpha = Color.alpha(color);
+-                    fadePaint.setShader(new LinearGradient(0, Math.max(0, getHeight() - dp(60)), 0, getHeight(), new int[] {
+-                        ColorUtils.setAlphaComponent(color, 0xE8 * alpha / 285),
+-                        ColorUtils.setAlphaComponent(color, 0xB0 * alpha / 285),
+-                        ColorUtils.setAlphaComponent(color, 0x60 * alpha / 285),
+-                        ColorUtils.setAlphaComponent(color, 0),
+-                    }, null, Shader.TileMode.CLAMP));
+-                }
+-                canvas.drawRect(0, 0, getWidth(), getHeight(), fadePaint);
+-            }
+-        };
++        // Uniform iOS 26 progressive scroll-edge blur matching Settings / Music / Chats
++        headerFade = new HeaderFade(context);
++        headerFade.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(headerFade));
+         headerFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+         root.addView(headerFade, root.indexOfChild(simpleActionBar), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
+         searchField = createSearchField(context);
+@@ -840,6 +822,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
+ 
+     @Override protected boolean useSimpleActionBar() { return true; }
+ 
++    @Override
++    protected int getSimpleGlassBackgroundColor() {
++        return iosgramBlackFeed() ? 0xFF000000 : getThemedColor(Theme.key_windowBackgroundWhite);
++    }
++
+     // The feed runs under the glass header and tab bar: a lifted post passes under their pills.
+     @Override public boolean clipsScrimUnderOccluders() { return true; }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+index 3ede9ca..e08c8ae 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+@@ -1057,7 +1057,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+ 
+         if (listAdapter != null) {
+             if (currentType != THEME_TYPE_NIGHT || previousUpdatedType == Theme.selectedAutoNightType || previousUpdatedType == -1) {
+-                if (notify || previousUpdatedType == -1) {
++                if (notify || (currentType == THEME_TYPE_NIGHT && previousUpdatedType == -1)) {
+                     listAdapter.notifyDataSetChanged();
+                 } else {
+                     if (prevThemeAccentListRow == -1 && themeAccentListRow != -1) {
+@@ -1412,7 +1412,13 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
+         listView.setVerticalScrollBarEnabled(false);
+         listView.setAdapter(listAdapter);
+-        ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
++        DefaultItemAnimator itemAnimator = (DefaultItemAnimator) listView.getItemAnimator();
++        itemAnimator.setDelayAnimations(false);
++        itemAnimator.setSupportsChangeAnimations(false);
++        itemAnimator.setMoveDuration(260);
++        itemAnimator.setAddDuration(220);
++        itemAnimator.setRemoveDuration(200);
++        itemAnimator.setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+         listView.setOnItemClickListener((view, position, x, y) -> {
+             if (position == iosgramColorsMoreRow && iosgramColorsMoreRow >= 0) {
+@@ -3047,11 +3053,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                         cell.setSubtitle(null);
+                         iosgramRowColors(cell);
+                         cell.setTextAndValueAndIcon(org.telegram.ui.iosgram.IosgramConfig.t("Цвета сообщений и тема", "Message Colours & Theme"),
+-                            iosgramColorsExpanded() ? "▴" : "▾", R.drawable.msg_palette, true);
++                            iosgramColorsExpanded() ? "▴" : "▾", R.drawable.msg_palette, iosgramColorsExpanded());
+                     } else if (position == iosgramFromImageRow) {
+                         cell.setSubtitle(null);
+                         iosgramRowColors(cell);
+-                        cell.setTextAndIcon(org.telegram.ui.iosgram.IosgramConfig.t("Тема из картинки", "Theme from Image"), R.drawable.msg_media, true);
++                        cell.setTextAndIcon(org.telegram.ui.iosgram.IosgramConfig.t("Тема из картинки", "Theme from Image"), R.drawable.msg_media, false);
+                     } else if (position == backgroundRow) {
+                         cell.setSubtitle(null);
+                         iosgramRowColors(cell); // #75 P5: iOS coloured-square settings icons, black labels
+@@ -3201,13 +3207,37 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+         iosgramColorsExpandedState = expand;
+         final int moreRow = iosgramColorsMoreRow;
+         updateRows(false);
+-        if (listAdapter == null) return;
+-        listAdapter.notifyItemChanged(moreRow);
++        if (listAdapter == null || moreRow < 0) return;
++        // Update chevron & bottom divider IN-PLACE without holder crossfade so iOS section geometry never jumps
++        if (listView != null) {
++            final RecyclerView.ViewHolder vh = listView.findViewHolderForAdapterPosition(moreRow);
++            if (vh != null && vh.itemView instanceof TextCell) {
++                final TextCell tc = (TextCell) vh.itemView;
++                tc.setValue(expand ? "▴" : "▾", true);
++                tc.setNeedDivider(expand);
++            }
++        }
+         if (expand) {
+             listAdapter.notifyItemRangeInserted(moreRow + 1, 3);
+         } else {
+             listAdapter.notifyItemRangeRemoved(moreRow + 1, 3);
+         }
++        // Keep section rounded-background bounds redrawn smoothly across the entire item-animator frame window
++        if (listView != null) {
++            final long endMs = android.os.SystemClock.uptimeMillis() + 320L;
++            final Runnable pump = new Runnable() {
++                @Override
++                public void run() {
++                    if (listView != null && listView.isAttachedToWindow()) {
++                        listView.invalidate();
++                        if (android.os.SystemClock.uptimeMillis() < endMs) {
++                            listView.postOnAnimation(this);
++                        }
++                    }
++                }
++            };
++            listView.postOnAnimation(pump);
++        }
+     }
+ 
+     @Override
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/WallpapersListActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/WallpapersListActivity.java
+index a9770c6..b7e2a99 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/WallpapersListActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/WallpapersListActivity.java
+@@ -95,6 +95,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
+     private int rowCount;
+     @Keep
+     private int uploadImageRow;
++    private int videoWallpaperRow;
+     private int setColorRow;
+     private int wallPaperStartRow;
+     private int totalWallpaperRows;
+@@ -729,6 +730,12 @@ public class WallpapersListActivity extends BaseFragment implements Notification
+             }
+             if (position == uploadImageRow) {
+                 updater.openGallery();
++            } else if (position == videoWallpaperRow) {
++                org.telegram.ui.iosgram.IosgramVideoWallpaper.openRowAction(this, dialogId, () -> {
++                    if (listAdapter != null && videoWallpaperRow >= 0) {
++                        listAdapter.notifyItemChanged(videoWallpaperRow);
++                    }
++                });
+             } else if (position == setColorRow) {
+                 WallpapersListActivity activity = new WallpapersListActivity(TYPE_COLOR);
+                 activity.patterns = patterns;
+@@ -746,6 +753,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
+                     progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+                     progressDialog.setCanCancel(false);
+                     progressDialog.show();
++                    org.telegram.ui.iosgram.IosgramVideoWallpaper.clearAll();
+                     TL_account.resetWallPapers req = new TL_account.resetWallPapers();
+                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> loadWallpapers(false)));
+                 });
+@@ -863,6 +871,13 @@ public class WallpapersListActivity extends BaseFragment implements Notification
+ 
+     @Override
+     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
++        if (org.telegram.ui.iosgram.IosgramVideoWallpaper.handleActivityResult(getParentActivity(), requestCode, resultCode, data, dialogId, () -> {
++            if (listAdapter != null && videoWallpaperRow >= 0) {
++                listAdapter.notifyItemChanged(videoWallpaperRow);
++            }
++        })) {
++            return;
++        }
+         updater.onActivityResult(requestCode, resultCode, data);
+     }
+ 
+@@ -1344,16 +1359,19 @@ public class WallpapersListActivity extends BaseFragment implements Notification
+         rowCount = 0;
+         if (currentType == TYPE_ALL) {
+             uploadImageRow = rowCount++;
++            videoWallpaperRow = rowCount++;
+             setColorRow = rowCount++;
+             galleryRow = -1;
+             galleryHintRow = -1;
+         } else if (currentType == TYPE_CHANNEL_PATTERNS) {
+             uploadImageRow = -1;
++            videoWallpaperRow = -1;
+             setColorRow = -1;
+             galleryRow = rowCount++;
+             galleryHintRow = rowCount++;
+         } else {
+             uploadImageRow = -1;
++            videoWallpaperRow = -1;
+             setColorRow = -1;
+             galleryRow = -1;
+             galleryHintRow = -1;
+@@ -1838,6 +1856,12 @@ public class WallpapersListActivity extends BaseFragment implements Notification
+                     TextCell textCell = (TextCell) holder.itemView;
+                     if (position == uploadImageRow) {
+                         textCell.setTextAndIcon(LocaleController.getString(R.string.SelectFromGallery), R.drawable.msg_photos, true);
++                    } else if (position == videoWallpaperRow) {
++                        textCell.setTextAndValueAndIcon(
++                            org.telegram.ui.iosgram.IosgramConfig.t("Видео / GIF обои", "Video / GIF Wallpaper"),
++                            org.telegram.ui.iosgram.IosgramVideoWallpaper.statusLabel(dialogId),
++                            R.drawable.msg_video,
++                            true);
+                     } else if (position == setColorRow) {
+                         textCell.setTextAndIcon(LocaleController.getString(R.string.SetColor), R.drawable.msg_palette, false);
+                     } else if (position == resetRow) {
+@@ -1928,7 +1952,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
+ 
+         @Override
+         public int getItemViewType(int position) {
+-            if (position == uploadImageRow || position == galleryRow || position == setColorRow || position == resetRow) {
++            if (position == uploadImageRow || position == videoWallpaperRow || position == galleryRow || position == setColorRow || position == resetRow) {
+                 return 0;
+             } else if (position == resetInfoRow || position == galleryHintRow) {
+                 return 3;
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/glass/BaseFragmentSimpleGlass.java b/TMessagesProj/src/main/java/org/telegram/utils/glass/BaseFragmentSimpleGlass.java
+index 5b9a8f3..31eb9e8 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/glass/BaseFragmentSimpleGlass.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/glass/BaseFragmentSimpleGlass.java
+@@ -162,21 +162,21 @@ public class BaseFragmentSimpleGlass {
+             glassSourceForFadeDrawable);
+ 
+         final GlassFadeRangeParams gradientRangeMask = new GlassFadeRangeParams(
+-                dp(32), GlassFadeRangeParams.Gravity.START, 0, 0);
++                dp(38), GlassFadeRangeParams.Gravity.START, 0, 0);
+         final GlassFadeRangeParams gradientRangeFade = new GlassFadeRangeParams(
+-                dp(56), GlassFadeRangeParams.Gravity.START, 0, 0);
++                dp(62), GlassFadeRangeParams.Gravity.START, 0, 0);
+         final GlassFadeRangeParams gradientRangeFallback = new GlassFadeRangeParams(
+-                dp(48), GlassFadeRangeParams.Gravity.START, 0, 0);
++                dp(52), GlassFadeRangeParams.Gravity.START, 0, 0);
+ 
+         glassBlurredFadeDrawable.setDirection(GlassFadeDirection.TOP);
+         glassBlurredFadeDrawable.setOverlayColorSource(glassBackgroundSourceColor);
+-        // iOS 26 scroll edge effect под заголовком заметно плотнее: текст списка не должен читаться под титулом
++        // Uniform iOS 26 progressive scroll-edge blur across all headers (matches DialogsActivity & NewsActivity)
+         final boolean ios = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
+-        glassBlurredFadeDrawable.setOverlayAlpha(ios ? 215 : 160);
++        glassBlurredFadeDrawable.setOverlayAlpha(ios ? 190 : 160);
+         glassBlurredFadeDrawable.setMaskRange(gradientRangeMask);
+         glassBlurredFadeDrawable.setOverlayRange(gradientRangeFade);
+ 
+-        glassBlurredFadeDrawable.setOverlayOnlyAlpha(ios ? 240 : 210);
++        glassBlurredFadeDrawable.setOverlayOnlyAlpha(ios ? 236 : 210);
+         glassBlurredFadeDrawable.setOverlayOnlyRange(gradientRangeFallback);
+ 
+         glassEngine.registerDrawable(view, glassBlurredFadeDrawable);
+diff --git a/gradle.properties b/gradle.properties
+index 3167868..c8169af 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7390
++APP_VERSION_CODE=7391
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

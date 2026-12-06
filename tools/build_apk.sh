@@ -125,23 +125,34 @@ finally:
 PY
 $BT/zipalign -f -P 16 4 /tmp/repacked9.apk /tmp/aligned.apk
 rm -f /tmp/repacked9.apk
-# 31m: смена ключа подписи (APK Signature Scheme v3, proof-of-rotation).
-#  - старый ключ = публичный release.keystore из репозитория Telegram: им подписаны v1/v2 (Android < 9) и он первый в lineage;
-#  - новый закрытый ключ keys/iosgram-release.jks подписывает v3 для Android 9+ (rotation-min-sdk 28);
-#  - lineage: у старого ключа installed-data=true (данные переходят при обновлении), rollback=false
-#    (APK, подписанный только старым ключом, больше не может обновить iOSgram).
+# Clean single-key signing (v1+v2+v3 with private keys/iosgram-release.jks ONLY) for primary APK:
+# Drops the leaked public DrKLO/Telegram release.keystore (androidkey/pass:android) that triggers AV false positives.
+# Also emits an optional dual-signed v3 lineage bridge APK (*-upgrade-lineage.apk) so existing 73909 users can
+# optionally in-place upgrade to export a full v2 settings backup before clean-installing the pure key APK.
 K=$T/keys
-if [ -f $K/iosgram-release.jks ] && [ -f $K/iosgram-lineage.bin ]; then
-  $BT/apksigner sign --ks $T/release.keystore --ks-key-alias androidkey --ks-pass pass:android --key-pass pass:android \
-    --next-signer --ks $K/iosgram-release.jks --ks-key-alias iosgram --ks-pass file:$K/iosgram-release.password \
-    --lineage $K/iosgram-lineage.bin --rotation-min-sdk-version 28 --out $OUT /tmp/aligned.apk
+BRIDGE_OUT="${OUT%.apk}-upgrade-lineage.apk"
+rm -f "$BRIDGE_OUT" "$BRIDGE_OUT.idsig"
+if [ -f $K/iosgram-release.jks ]; then
+  $BT/apksigner sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+    --ks $K/iosgram-release.jks --ks-key-alias iosgram --ks-pass file:$K/iosgram-release.password \
+    --out $OUT /tmp/aligned.apk
+  if [ -f $T/release.keystore ] && [ -f $K/iosgram-lineage.bin ]; then
+    $BT/apksigner sign --ks $T/release.keystore --ks-key-alias androidkey --ks-pass pass:android --key-pass pass:android \
+      --next-signer --ks $K/iosgram-release.jks --ks-key-alias iosgram --ks-pass file:$K/iosgram-release.password \
+      --lineage $K/iosgram-lineage.bin --rotation-min-sdk-version 28 --out "$BRIDGE_OUT" /tmp/aligned.apk
+    echo "=== Bridge lineage APK certs ==="
+    $BT/apksigner verify -v --print-certs "$BRIDGE_OUT" | grep -E "Verified using|Signer #|DN:"
+    rm -f "$BRIDGE_OUT.idsig"
+  fi
 else
   echo "WARNING: нет keys/iosgram-release.jks — подпись только публичным ключом"
   $BT/apksigner sign --ks $T/release.keystore --ks-pass pass:android --ks-key-alias androidkey --key-pass pass:android --out $OUT /tmp/aligned.apk
 fi
+echo "=== Primary clean APK certs ==="
 $BT/apksigner verify -v --print-certs $OUT | grep -E "Verified using|Signer #|DN:"
 rm -f /tmp/aligned.apk $OUT.idsig
 echo "APK: $OUT ($(du -h $OUT | cut -f1))"
+if [ -f "$BRIDGE_OUT" ]; then echo "BRIDGE APK: $BRIDGE_OUT ($(du -h "$BRIDGE_OUT" | cut -f1))"; fi
 # проверка: APK с testOnly=true телефон не ставит («Приложение не установлено»)
 if $BT/aapt2 dump xmltree --file AndroidManifest.xml $OUT | grep -E "testOnly.*=true" > /dev/null; then echo "ERROR: testOnly=true в APK"; exit 3; fi
 echo "testOnly: OK"

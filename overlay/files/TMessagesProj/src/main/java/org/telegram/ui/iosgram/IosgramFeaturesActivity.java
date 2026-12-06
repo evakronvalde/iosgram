@@ -269,7 +269,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         if (IosgramConfig.holidayEffectsEnabled()) {
             arrayList.add(UItem.asButton(65, R.drawable.ios_item_list_icons_view, IosgramConfig.t("Эффект", "Seasonal Effect"), IosgramHolidayView.previewModeName(IosgramHolidayView.previewMode())));
         }
-        arrayList.add(UItem.asShadow(IosgramConfig.t("ID и дата регистрации видны в профиле: удержите имя пользователя (@…) — в меню будет «Скопировать ID» и примерная дата регистрации. «Праздничные эффекты» включают лёгкий снег с 24 декабря по 8 января, сердечки 14 февраля и интерактивного паучка в шапке на Хэллоуин.", "ID and join date are in the profile: hold the username (@…) — the menu has «Copy ID» and the approximate join date. «Holiday Effects» show gentle snow Dec 24 – Jan 8, hearts on Feb 14, and an interactive hanging spider in the header on Halloween.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("ID и дата регистрации видны в профиле: удержите имя пользователя (@…) — в меню будет «Скопировать ID» и примерная дата регистрации. «Праздничные эффекты» включают композиции в шапке (не перекрывая кнопки) и на фоне чатов позади сообщений: Новый год (гирлянда и снежинки), 14 февраля (сердечки), 8 Марта (цветы и мимоза), Весна (сакура), Лето (светлячки), 1 сентября / Осень (листопад) и Хэллоуин (паутина, паучок, тыквы, привидения, летучие мыши).", "ID and join date are in the profile: hold the username (@…) — the menu has «Copy ID» and the approximate join date. «Holiday Effects» render top-edge header accents (clear of buttons) and ambient chat backgrounds behind messages: New Year (garland & snowflakes), Feb 14 (hearts), March 8 (flowers & mimosa), Spring (sakura), Summer (fireflies), Sep 1 / Autumn (falling leaves), and Halloween (cobwebs, spider, pumpkins, ghosts, bats).")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Браузер и защита", "Browser & Protection")));
         arrayList.add(icon(UItem.asCheck(97, IosgramConfig.t("Блокировщик рекламы в браузере", "Built-in Browser AdBlock")), R.drawable.ios_item_list_icons_noads).setChecked(IosgramAdBlock.enabled()));
         arrayList.add(icon(UItem.asCheck(98, IosgramConfig.t("Проверка ссылок и файлов на угрозы", "Scan Chat Links & Files for Risks")), R.drawable.ios_item_list_icons_antispam).setChecked(IosgramSafetyGuard.enabled()));
@@ -381,6 +381,10 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asHeader(IosgramConfig.t("Загрузка", "Downloads")));
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Итоги года (Wrapped)", "Year in Review (Wrapped)")));
+        arrayList.add(icon(UItem.asCheck(101, IosgramConfig.t("Показать «Итоги года» сейчас (отладка)", "Force-Show «Year in Review» (Debug)")), R.drawable.ios_item_list_icons_view).setChecked(IosgramWrappedSheet.isForceShowEnabled()));
+        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Открыть «Итоги года»", "Open «Year in Review»"), IosgramWrappedSheet.dateRangeLabel(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Для всех пользователей «Итоги года» открываются автоматически 25 декабря (с 1 января по текущий день). Переключатель выше показывает баннер в Настройках и статистике чата в любое время.", "«Year in Review» unlocks automatically for everyone on December 25 (covering Jan 1 through today). The toggle above forces the entry point in Settings and chat stats year-round.")));
         if (this.filterQuery.isEmpty()) {
             return;
         }
@@ -814,14 +818,9 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                         break;
                     case 65:
                         ItemOptions itemOptionsMakeOptions7 = ItemOptions.makeOptions(this, view);
-                        int[] iArr3 = {0, 1, 2, 3, 4};
-                        for (int i13 = 0; i13 < 5; i13++) {
-                            final int i14 = iArr3[i13];
-                            itemOptionsMakeOptions7.addIosChoice(i14 == IosgramHolidayView.previewMode(), IosgramHolidayView.previewModeName(i14), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda1
-                                @Override // java.lang.Runnable
-                                public final void run() {
-                                    IosgramFeaturesActivity.this.lambda_onClick_11(i14);
-                                }
+                        for (final int modeId : IosgramHolidayView.ALL_PREVIEW_MODES) {
+                            itemOptionsMakeOptions7.addIosChoice(modeId == IosgramHolidayView.previewMode(), IosgramHolidayView.previewModeName(modeId), () -> {
+                                IosgramFeaturesActivity.this.lambda_onClick_11(modeId);
                             });
                         }
                         itemOptionsMakeOptions7.setGravity(5).show();
@@ -950,6 +949,12 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                     case 96:
                                         if (getParentActivity() != null) {
                                             new IosgramWrappedSheet(getParentActivity(), this.currentAccount).show();
+                                        }
+                                        break;
+                                    case 101:
+                                        IosgramWrappedSheet.setForceShowEnabled(!IosgramWrappedSheet.isForceShowEnabled());
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
                                         }
                                         break;
                                     case 97:

@@ -57,8 +57,9 @@ public class IosgramMaterialActivity extends UniversalFragment {
         for (int m : MODES) {
             items.add(UItem.asRadio(100 + m, IosgramMaterial.name(m)).setChecked(m == current));
         }
-        items.add(UItem.asShadow(IosgramMaterial.description(current) + "\n\n" + t("Плееры, шторки и меню всегда размываются, как контекстное меню, — от этого выбора они не зависят.",
-            "Players, sheets and menus always use the context-menu blur — this choice doesn't affect them.")
+        items.add(UItem.asShadow(IosgramMaterial.description(current) + "\n\n"
+            + t("Поверхности по стандарту iOS 13.5: верхняя шапка — плавное прогрессивное размытие при скролле; нижняя панель — Liquid Glass; алерты, меню, action sheets и уведомления — матовое размытие; обычные шторки — сплошной фон (38 pt). Мини-плеер и экран «Сейчас играет» всегда сохраняют матовое размытие, как у контекстного меню.",
+                "iOS 13.5 surface rules: top headers use progressive scroll-edge blur; tab bar uses Liquid Glass; alerts, menus, action sheets and bulletins use frosted blur; standard modal sheets are solid (38 pt). Mini player and Now Playing always keep context-menu frosted blur.")
             + (IosgramMaterial.glassSupported() ? "" : "\n" + t("Жидкое стекло доступно на Android 13 и новее.", "Liquid Glass needs Android 13 or newer."))));
     }
 

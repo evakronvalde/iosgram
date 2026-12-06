@@ -2539,11 +2539,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             post(this::ensureGlass);
         }
 
-        /** #77 R2: real liquid glass of the page (the same factory as the nav-bar glass buttons). */
+        /** #77 R2: context-menu-style frosted blur pill over the scrolling track list (kept across all material modes). */
         private void ensureGlass() {
-            if (glass != null || simpleActionBar == null || getHeight() <= 0) return;
+            if (glass != null || getHeight() <= 0) return;
             try {
-                glass = simpleActionBar.createMenuGlass(this);
+                final org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+                if (sg != null && sg.frostedFactory != null) {
+                    glass = sg.frostedFactory.create(this)
+                        .setColorProvider(org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.simpleActionBar(getResourceProvider()));
+                } else if (simpleActionBar != null) {
+                    glass = simpleActionBar.createMenuGlass(this);
+                }
             } catch (Throwable e) {
                 org.telegram.messenger.FileLog.e(e);
                 glass = null;

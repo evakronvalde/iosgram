@@ -146,6 +146,9 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(3, R.drawable.ios_item_list_icons_link, IosgramConfig.t("Порт", "Port"), String.valueOf(IosgramWsProxy.port())));
         arrayList.add(UItem.asButton(9, R.drawable.ios_item_list_icons_multiple, IosgramConfig.t("Соединений в запасе", "Pooled Connections"), String.valueOf(IosgramWsProxy.poolSize())));
         arrayList.add(UItem.asButton(13, R.drawable.ios_item_list_icons_speed, IosgramConfig.t("Проверить соединение", "Test Connection")));
+        if (IosgramWsProxyLog.hasError() || (this.lastError != null && !zIsRunning)) {
+            arrayList.add(UItem.asButton(19, R.drawable.ios_item_list_icons_file, IosgramConfig.t("Сохранить лог ошибки (.txt)", "Save Error Log (.txt)")));
+        }
         StringBuilder sb = new StringBuilder();
         sb.append(stateText());
         String strStatusLine = IosgramWsProxyWatchdog.statusLine();
@@ -156,6 +159,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         if (this.lastError != null && !zIsRunning) {
             sb.append("\n");
             sb.append(this.lastError);
+        }
+        String strFailureBanner = IosgramWsProxyLog.lastFailureBanner();
+        if (strFailureBanner != null && !strFailureBanner.isEmpty()) {
+            sb.append("\n⚠️ ");
+            sb.append(strFailureBanner);
         }
         String strStats = IosgramWsProxy.stats();
         if (zIsRunning && strStats != null) {
@@ -190,6 +198,23 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         }
         arrayList.add(UItem.asButton(11, R.drawable.ios_item_list_icons_file, IosgramConfig.t("Вставить профиль из буфера (.conf)", "Paste Profile from Clipboard (.conf)")));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG. Работает внутри прокси, без VPN-разрешения; используется в маршруте «WARP (AmneziaWG)» первым, остальные — запасные.\n\n⚠️ Создавайте профиль с включённым VPN: регистрация в Cloudflare WARP из России часто блокируется, без VPN профиль может получиться нерабочим. Потом VPN можно выключить. Можно вставить и готовый .conf из приложения tg-ws-proxy (Настройки → Cloudflare → WARP / AmneziaWG → экспорт).", "A free Cloudflare WARP profile with AmneziaWG obfuscation. Runs inside the proxy without VPN permission; the «WARP (AmneziaWG)» route uses it first, the others as fallbacks.\n\n⚠️ Create the profile with a VPN on: WARP registration is often blocked in some countries and the profile may not work without it. You can turn the VPN off afterwards. You can also paste a ready .conf exported from the tg-ws-proxy app.")));
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Диагностика (по запросу)", "Diagnostics (On-Demand)")));
+        arrayList.add(UItem.asButton(17, R.drawable.ios_item_list_icons_update,
+            this.capturingDiag
+                ? IosgramConfig.t("Запись лога… (перезапуск + тест)", "Capturing log… (restart + test)")
+                : IosgramConfig.t("Перезапустить и записать лог", "Restart & Capture Log")));
+        final int logCount = IosgramWsProxyLog.entryCount();
+        arrayList.add(UItem.asButton(18, R.drawable.ios_item_list_icons_chat,
+            IosgramConfig.t("Просмотр отчёта и причин", "View Report & Causes"),
+            logCount > 0 ? String.valueOf(logCount) : IosgramConfig.t("Пусто", "Empty")));
+        arrayList.add(UItem.asButton(19, R.drawable.ios_item_list_icons_file,
+            IosgramConfig.t("Сохранить лог в файл (.txt)", "Save Log to File (.txt)")));
+        if (logCount > 0 || IosgramWsProxyLog.hasError()) {
+            arrayList.add(UItem.asButton(20, IosgramConfig.t("Очистить буфер ошибок", "Clear Error Buffer")).red());
+        }
+        arrayList.add(UItem.asShadow(IosgramConfig.t(
+            "Постоянное логирование отключено (нулевая нагрузка на батарею). События фиксируются только при запуске (12 с), ошибках подключения или по кнопке «Перезапустить и записать лог». Каждая ошибка автоматически размечается с учётом реалий РФ (ТСПУ/DPI сброс SNI, таймаут TLS 16 КБ, подмена DNS, IPv6, CF Worker 403/522/1101, WSS Upgrade, Doze/VPN). Все секреты, адреса Worker/доменов и ключи WARP скрываются перед сохранением.",
+            "Continuous logging is OFF (zero battery overhead). Events are captured only during startup (12 s), connection errors, or manual «Restart & Capture Log». Errors are automatically tagged with human & AI readable cause codes. Secrets, Worker URLs, domains, and WARP keys are redacted before export.")));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Основано на tg-ws-proxy (Flowseal) и форке Regstar2 для Android.", "Based on tg-ws-proxy (Flowseal) and the Regstar2 Android fork.")));
     }
 
@@ -544,6 +569,21 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 showDialog(wb.create());
                 break;
             }
+            case 17:
+                startManualRestartCapture();
+                break;
+            case 18:
+                showClassifiedLogDialog(true);
+                break;
+            case 19:
+                exportDiagLogToFile();
+                break;
+            case 20:
+                IosgramWsProxyLog.clear();
+                this.lastError = null;
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, IosgramConfig.t("Буфер диагностики очищен", "Diagnostic buffer cleared")).show();
+                refresh();
+                break;
         }
     }
 
@@ -802,5 +842,133 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     static void lambda_askText_19(EditTextBoldCursor editTextBoldCursor, DialogInterface dialogInterface) {
         editTextBoldCursor.requestFocus();
         AndroidUtilities.showKeyboard(editTextBoldCursor);
+    }
+
+    private static final int REQ_SAVE_PROXY_LOG = 3391;
+    private boolean capturingDiag;
+    private String pendingExportReport;
+
+    private void startManualRestartCapture() {
+        if (this.capturingDiag || this.busy) return;
+        this.capturingDiag = true;
+        this.busy = true;
+        this.lastError = null;
+        IosgramWsProxyLog.beginManualCapture();
+        refresh();
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip,
+            IosgramConfig.t("Перезапуск прокси и запись диагностического лога…", "Restarting proxy & capturing diagnostic log…")).show();
+        final Runnable doStartAndProbe = () -> IosgramWsProxy.start((ok, err) -> {
+            this.lastError = err;
+            if (!ok) {
+                this.busy = false;
+                this.capturingDiag = false;
+                refresh();
+                showClassifiedLogDialog(true);
+                return;
+            }
+            Utilities.globalQueue.postRunnable(() -> {
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException ignore) {
+                }
+                final IosgramWsProxy.Diagnostics d = IosgramWsProxy.diagnose();
+                IosgramWsProxyLog.noteIfRecording("CAPTURE_DONE", d != null && d.summary != null ? d.summary.replace('\n', ' ') : "done");
+                AndroidUtilities.runOnUIThread(() -> {
+                    this.busy = false;
+                    this.capturingDiag = false;
+                    refresh();
+                    showClassifiedLogDialog(true);
+                });
+            });
+        });
+        if (IosgramWsProxy.isRunning()) {
+            IosgramWsProxy.stop((ok, err) -> doStartAndProbe.run());
+        } else {
+            doStartAndProbe.run();
+        }
+    }
+
+    private void showClassifiedLogDialog(boolean includeLiveCore) {
+        final Activity act = getParentActivity();
+        if (act == null) return;
+        Utilities.globalQueue.postRunnable(() -> {
+            final String report = IosgramWsProxyLog.buildReport(includeLiveCore);
+            AndroidUtilities.runOnUIThread(() -> {
+                final Activity a = getParentActivity();
+                if (a == null) return;
+                final android.widget.ScrollView sv = new android.widget.ScrollView(a);
+                final android.widget.TextView tv = new android.widget.TextView(a);
+                tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11f);
+                tv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                tv.setTextIsSelectable(true);
+                final int p = AndroidUtilities.dp(16f);
+                tv.setPadding(p, AndroidUtilities.dp(8f), p, AndroidUtilities.dp(8f));
+                tv.setText(report.length() > 14000 ? report.substring(0, 14000) + "\n\n... (truncated in preview — save .txt for full log)" : report);
+                sv.addView(tv);
+                AlertDialog.Builder b = new AlertDialog.Builder(a);
+                b.setTitle(IosgramConfig.t("Отчёт диагностики прокси", "Proxy Diagnostic Report"));
+                b.setView(sv);
+                b.setPositiveButton(IosgramConfig.t("Сохранить .txt", "Save .txt"), (d, w) -> {
+                    pendingExportReport = report;
+                    launchSaveLogPicker(report);
+                });
+                b.setNeutralButton(IosgramConfig.t("Копировать", "Copy"), (d, w) -> {
+                    AndroidUtilities.addToClipboard(report);
+                    BulletinFactory.of(IosgramWsProxyActivity.this).createSimpleBulletin(R.raw.copy,
+                        IosgramConfig.t("Отчёт скопирован (секреты скрыты)", "Report copied (secrets redacted)")).show();
+                });
+                b.setNegativeButton(IosgramConfig.t("Закрыть", "Close"), null);
+                showDialog(b.create());
+            });
+        });
+    }
+
+    private void exportDiagLogToFile() {
+        Utilities.globalQueue.postRunnable(() -> {
+            final String report = IosgramWsProxyLog.buildReport(true);
+            AndroidUtilities.runOnUIThread(() -> {
+                pendingExportReport = report;
+                launchSaveLogPicker(report);
+            });
+        });
+    }
+
+    private void launchSaveLogPicker(String report) {
+        final Activity act = getParentActivity();
+        if (act == null) return;
+        try {
+            final android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            intent.setType("text/plain");
+            intent.putExtra(android.content.Intent.EXTRA_TITLE, IosgramWsProxyLog.suggestedFileName());
+            startActivityForResult(intent, REQ_SAVE_PROXY_LOG);
+        } catch (Throwable e) {
+            AndroidUtilities.addToClipboard(report);
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                IosgramConfig.t("Отчёт скопирован в буфер (SAF недоступен)", "Report copied to clipboard (SAF unavailable)")).show();
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == REQ_SAVE_PROXY_LOG && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+            final android.net.Uri uri = data.getData();
+            final String text = pendingExportReport != null ? pendingExportReport : IosgramWsProxyLog.buildReport(true);
+            pendingExportReport = null;
+            Utilities.globalQueue.postRunnable(() -> {
+                final boolean ok = getContext() != null && IosgramWsProxyLog.writeReportToUri(getContext(), uri, text);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (ok) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                            IosgramConfig.t("Лог прокси сохранён (секреты скрыты)", "Proxy log saved (secrets redacted)")).show();
+                    } else {
+                        BulletinFactory.of(this).createErrorBulletin(
+                            IosgramConfig.t("Не удалось сохранить лог", "Failed to save log")).show();
+                    }
+                });
+            });
+        }
     }
 }

@@ -345,6 +345,10 @@ public final class IosStrings {
 
     /** iOS-only строка по iOS-ключу (например "Profile.Username"), иначе Android-строка fallbackRes. */
     public static String ios(String iosKey, int fallbackRes) {
+        final String custom = org.telegram.ui.iosgram.IosgramLangCustomizer.overrideIos(iosKey);
+        if (custom != null) {
+            return custom;
+        }
         if (ENABLED) {
             try {
                 ensureLoaded();

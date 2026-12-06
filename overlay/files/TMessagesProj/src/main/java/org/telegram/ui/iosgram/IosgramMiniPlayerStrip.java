@@ -224,9 +224,9 @@ public class IosgramMiniPlayerStrip extends FrameLayout implements NotificationC
         rect.set(0, 0, getWidth(), getHeight());
         clip.rewind();
         clip.addRoundRect(rect, r, r, Path.Direction.CW);
-        if (glass == null) {
-            // fallback glass: translucent fill + 0.8 pt rim
-            final int f = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark(), 0);
+        if (glass == null || IosgramMaterial.isSolid()) {
+            // Context-menu-style frosted blur fill + 0.8 pt rim (explicit designer rule for Mini Player)
+            final int f = IosgramMaterial.fallbackTint(dark());
             fill.setColor(f);
             canvas.drawPath(clip, fill);
             rim.setStyle(Paint.Style.STROKE);
