@@ -90,6 +90,48 @@ public final class IosgramCoverCache {
             if (failed.contains(doc.id)) return null;
         }
         final File out = fileFor(doc.id);
+        final String attach = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        if (org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attach)) {
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attach);
+            final String coverUrl = mtr != null ? mtr.coverUrl : null;
+            if (TextUtils.isEmpty(coverUrl)) return null;
+            final long id = doc.id;
+            synchronized (pending) {
+                ArrayList<Runnable> list = pending.get(id);
+                if (list != null) {
+                    if (ready != null) list.add(ready);
+                    return null;
+                }
+                list = new ArrayList<>();
+                if (ready != null) list.add(ready);
+                pending.put(id, list);
+            }
+            queue.postRunnable(() -> {
+                if (out.exists() && out.length() > 0) {
+                    ramHits.put(id, out.getAbsolutePath());
+                    final ArrayList<Runnable> cbs;
+                    synchronized (pending) { cbs = pending.remove(id); }
+                    if (cbs != null && !cbs.isEmpty()) AndroidUtilities.runOnUIThread(() -> { for (Runnable r : cbs) r.run(); });
+                    return;
+                }
+                boolean ok = downloadRemoteCover(coverUrl, out);
+                if (!ok) {
+                    ok = IosgramHttp.downloadImageViaMtproto(mo.currentAccount, coverUrl, out);
+                }
+                final ArrayList<Runnable> callbacks;
+                synchronized (pending) { callbacks = pending.remove(id); }
+                if (!ok) {
+                    synchronized (failed) { failed.add(id); }
+                    return;
+                }
+                ramHits.put(id, out.getAbsolutePath());
+                if (callbacks != null && !callbacks.isEmpty()) {
+                    AndroidUtilities.runOnUIThread(() -> { for (Runnable r : callbacks) r.run(); });
+                }
+            });
+            return null;
+        }
         File src = null;
         try {
             if (!TextUtils.isEmpty(mo.messageOwner.attachPath)) {
@@ -190,6 +232,39 @@ public final class IosgramCoverCache {
                 r.release();
             } catch (Throwable ignore) {
             }
+        }
+    }
+
+    private static boolean downloadRemoteCover(String url, File out) {
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = IosgramHttp.open(url, 8000, 10000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15");
+            if (conn.getResponseCode() != 200) return false;
+            final java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(32768);
+            try (java.io.InputStream in = conn.getInputStream()) {
+                final byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                    if (bos.size() > 6 * 1024 * 1024) return false;
+                }
+            }
+            final byte[] data = bos.toByteArray();
+            if (data.length < 512) return false;
+            final Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
+            if (b == null) return false;
+            final File tmp = new File(out.getParentFile(), out.getName() + ".tmp");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                b.compress(Bitmap.CompressFormat.JPEG, 90, fos);
+            }
+            b.recycle();
+            return tmp.renameTo(out);
+        } catch (Throwable ignore) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 }

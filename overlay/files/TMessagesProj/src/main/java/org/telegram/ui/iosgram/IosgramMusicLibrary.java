@@ -82,6 +82,7 @@ public final class IosgramMusicLibrary {
     private final LinkedHashMap<Long, Track> tracks = new LinkedHashMap<>();
     private final HashMap<Long, String> albumTags = new HashMap<>();
     private final HashMap<Long, Integer> trackNumTags = new HashMap<>();
+    private final HashMap<Long, AudioTags> audioTags = new HashMap<>();
     private final HashSet<Long> removed = new HashSet<>();
     private final ArrayList<Playlist> playlists = new ArrayList<>();
     private final ArrayList<MessageObject> pending = new ArrayList<>();
@@ -131,12 +132,34 @@ public final class IosgramMusicLibrary {
         return c;
     }
 
+    public static final class AudioTags {
+        public String album;
+        public String albumArtist;
+        public String artist;
+        public String compilation;
+        public String composer;
+        public int discNum;
+        public String genre;
+        public int numTracks;
+        public boolean scanned;
+        public String title;
+        public int trackNum;
+        public String writer;
+        public String year;
+    }
+
     public static final class Track {
         private static final LruCache<String, MessageObject> MO_CACHE = new LruCache<>(256);
         public int account;
         public String album;
         public String albumArtist;
         public String artist;
+        public String compilation;
+        public String composer;
+        public int discNum;
+        public String genre;
+        public int numTracks;
+        public String writer;
         public byte[] botCallbackData;
         public boolean botFetching;
         public int botMenuMsgId;
@@ -151,8 +174,11 @@ public final class IosgramMusicLibrary {
         public TLRPC.Message messageOwner;
         public int msgId;
         public boolean safLocal;
+        public boolean nativeProvider;
+        public String providerId;
         public String title;
         public int trackNum;
+        public String year;
 
         public boolean isBotCallbackTrack() {
             return (this.messageOwner != null || this.botCallbackData == null || this.botPeerId == 0 || this.botMenuMsgId == 0) ? false : true;
@@ -383,7 +409,7 @@ public final class IosgramMusicLibrary {
                 arrayList.add(trackBuildDto);
             }
         }
-        final HashMap<Long, String> tags = readTags();
+        final HashMap<Long, AudioTags> tags = readTags();
         final HashSet hashSet = new HashSet();
         final ArrayList<Playlist> playlists = readPlaylists();
         try {
@@ -401,8 +427,14 @@ public final class IosgramMusicLibrary {
         });
     }
 
-        public void lambda_load_1(HashMap map, HashSet hashSet, ArrayList arrayList, ArrayList arrayList2) {
-        this.albumTags.putAll(map);
+        public void lambda_load_1(HashMap<Long, AudioTags> tags, HashSet hashSet, ArrayList arrayList, ArrayList arrayList2) {
+        this.audioTags.putAll(tags);
+        for (Map.Entry<Long, AudioTags> entry : tags.entrySet()) {
+            AudioTags audio = entry.getValue();
+            if (audio == null) continue;
+            this.albumTags.put(entry.getKey(), TextUtils.isEmpty(audio.album) ? "" : audio.album);
+            if (audio.trackNum > 0) this.trackNumTags.put(entry.getKey(), audio.trackNum);
+        }
         this.removed.addAll(hashSet);
         this.playlists.clear();
         this.playlists.addAll(arrayList);
@@ -411,6 +443,7 @@ public final class IosgramMusicLibrary {
             addPreparedDto((Track) it.next(), false);
         }
         syncSafEntriesInternal();
+        syncNativeProviderEntriesInternal();
         this.loading = false;
         this.loaded = true;
         if (!this.pending.isEmpty()) {
@@ -431,7 +464,7 @@ public final class IosgramMusicLibrary {
         if (track == null || this.removed.contains(Long.valueOf(track.docId))) {
             return false;
         }
-        return track.safLocal || !IosgramHiddenChats.isHidden(this.account, track.dialogId);
+        return track.safLocal || track.nativeProvider || !IosgramHiddenChats.isHidden(this.account, track.dialogId);
     }
 
     public ArrayList<Track> songs() {
@@ -631,6 +664,63 @@ public final class IosgramMusicLibrary {
             applyEdit(track);
             this.tracks.put(Long.valueOf(track.docId), track);
         }
+    }
+
+    public void syncNativeProviderEntries() {
+        syncNativeProviderEntriesInternal();
+        notifyChanged();
+    }
+
+    private void syncNativeProviderEntriesInternal() {
+        final Iterator<Map.Entry<Long, Track>> it = this.tracks.entrySet().iterator();
+        while (it.hasNext()) {
+            if (it.next().getValue().nativeProvider) {
+                it.remove();
+            }
+        }
+        final long clientUserId = UserConfig.getInstance(this.account).getClientUserId();
+        for (org.telegram.ui.iosgram.music.IosgramMusicTrack mtr : org.telegram.ui.iosgram.music.IosgramMusicProviders.savedTracks()) {
+            final TLRPC.TL_message synth = mtr.buildSyntheticMessage(clientUserId);
+            final Track track = new Track();
+            track.account = this.account;
+            track.docId = mtr.ensureDocId();
+            track.dialogId = clientUserId;
+            track.msgId = synth.id;
+            track.duration = Math.max(1, mtr.durationSec);
+            track.mediaExists = org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
+            track.nativeProvider = true;
+            track.providerId = mtr.providerId;
+            track.messageOwner = synth;
+            track.title = mtr.title;
+            track.artist = mtr.artist != null ? mtr.artist : "";
+            track.album = !TextUtils.isEmpty(mtr.album) ? mtr.album : null;
+            track.trackNum = mtr.trackNum;
+            track.date = mtr.addedDateSec;
+            applyEdit(track);
+            this.tracks.put(Long.valueOf(track.docId), track);
+        }
+    }
+
+    public static Track buildNativeTrackDto(int account, org.telegram.ui.iosgram.music.IosgramMusicTrack mtr) {
+        if (mtr == null) return null;
+        final long clientUserId = UserConfig.getInstance(account).getClientUserId();
+        final TLRPC.TL_message synth = mtr.buildSyntheticMessage(clientUserId);
+        final Track track = new Track();
+        track.account = account;
+        track.docId = mtr.ensureDocId();
+        track.dialogId = clientUserId;
+        track.msgId = synth.id;
+        track.duration = Math.max(1, mtr.durationSec);
+        track.mediaExists = org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
+        track.nativeProvider = true;
+        track.providerId = mtr.providerId;
+        track.messageOwner = synth;
+        track.title = mtr.title;
+        track.artist = mtr.artist != null ? mtr.artist : "";
+        track.album = !TextUtils.isEmpty(mtr.album) ? mtr.album : null;
+        track.trackNum = mtr.trackNum;
+        track.date = mtr.addedDateSec;
+        return track;
     }
 
     public ArrayList<Track> recentlyPlayed(int i) {
@@ -982,6 +1072,9 @@ public final class IosgramMusicLibrary {
 
     public boolean isDownloaded(Track track) {
         if (track != null) {
+            if (track.nativeProvider) {
+                return org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
+            }
             return track.safLocal || this.downloadedDocs.contains(Long.valueOf(track.docId)) || track.mediaExists;
         }
         return false;
@@ -991,6 +1084,9 @@ public final class IosgramMusicLibrary {
         try {
             if (track.safLocal) {
                 return true;
+            }
+            if (track.nativeProvider) {
+                return org.telegram.ui.iosgram.music.IosgramMusicProviders.getCachedAudioFile(track.docId) != null;
             }
             if (track.messageOwner == null) {
                 return false;
@@ -1013,7 +1109,7 @@ public final class IosgramMusicLibrary {
         ArrayList<IosgramMusicLikes.Entry> arrayListAll = IosgramMusicLikes.all();
         for (int size = arrayListAll.size() - 1; size >= 0; size--) {
             IosgramMusicLikes.Entry entry = arrayListAll.get(size);
-            if (entry.account == this.account && (track = this.tracks.get(Long.valueOf(entry.documentId))) != null && (track.safLocal || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
+            if (entry.account == this.account && (track = this.tracks.get(Long.valueOf(entry.documentId))) != null && (track.safLocal || track.nativeProvider || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
                 arrayList.add(track);
             }
         }
@@ -1252,7 +1348,7 @@ public final class IosgramMusicLibrary {
 
     public void editsChanged() {
         for (Track track : this.tracks.values()) {
-            if (!track.safLocal && track.messageOwner != null) {
+            if (!track.safLocal && !track.nativeProvider && track.messageOwner != null) {
                 TLRPC.Document document = MessageObject.getDocument(track.messageOwner);
                 if (document != null) {
                     track.title = extractTitle(document, track.messageOwner);
@@ -1562,6 +1658,19 @@ public final class IosgramMusicLibrary {
         if (messageObject == null || !messageObject.isMusic() || messageObject.getDocument() == null) {
             return;
         }
+        final String attach = messageObject.messageOwner != null ? messageObject.messageOwner.attachPath : null;
+        if (org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attach)) {
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attach);
+            if (mtr != null) {
+                this.removed.remove(Long.valueOf(mtr.ensureDocId()));
+                saveRemoved();
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.saveTrackToLibrary(mtr);
+                syncNativeProviderEntriesInternal();
+                notifyChanged();
+            }
+            return;
+        }
         if (messageObject.getId() >= 0 || DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
             if (!this.loaded) {
                 this.pending.add(messageObject);
@@ -1645,7 +1754,7 @@ public final class IosgramMusicLibrary {
             Iterator<Long> it = playlist.docs.iterator();
             while (it.hasNext()) {
                 Track track = this.tracks.get(it.next());
-                if (track != null && (track.safLocal || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
+                if (track != null && (track.safLocal || track.nativeProvider || !IosgramHiddenChats.isHidden(this.account, track.dialogId))) {
                     arrayList.add(track);
                 }
             }
@@ -1863,9 +1972,27 @@ public final class IosgramMusicLibrary {
         if (num != null) {
             track.trackNum = num.intValue();
         }
+        applyAudioTags(track);
         applyEdit(track);
         this.tracks.put(Long.valueOf(track.docId), track);
         return true;
+    }
+
+    private void applyAudioTags(Track track) {
+        AudioTags tags = this.audioTags.get(Long.valueOf(track.docId));
+        if (tags == null) return;
+        if (!TextUtils.isEmpty(tags.title)) track.title = tags.title;
+        if (!TextUtils.isEmpty(tags.artist)) track.artist = tags.artist;
+        if (!TextUtils.isEmpty(tags.album)) track.album = tags.album;
+        if (!TextUtils.isEmpty(tags.albumArtist)) track.albumArtist = tags.albumArtist;
+        if (!TextUtils.isEmpty(tags.year)) track.year = tags.year;
+        if (!TextUtils.isEmpty(tags.genre)) track.genre = tags.genre;
+        if (!TextUtils.isEmpty(tags.composer)) track.composer = tags.composer;
+        if (!TextUtils.isEmpty(tags.writer)) track.writer = tags.writer;
+        if (!TextUtils.isEmpty(tags.compilation)) track.compilation = tags.compilation;
+        if (tags.trackNum > 0) track.trackNum = tags.trackNum;
+        if (tags.discNum > 0) track.discNum = tags.discNum;
+        if (tags.numTracks > 0) track.numTracks = tags.numTracks;
     }
 
     public void refresh(boolean z) {
@@ -2011,14 +2138,16 @@ public final class IosgramMusicLibrary {
             for (TLRPC.Message message : messages_messages.messages) {
                 TLRPC.Document document = MessageObject.getDocument(message);
                 if (document != null && MessageObject.getDocumentDuration(document) > 0.0d && MessageObject.getDocumentDuration(document) < 18.0d) {
-                    int i2 = 0;
-                    while (true) {
-                        if (i2 < document.attributes.size()) {
-                            TLRPC.DocumentAttribute documentAttribute = (TLRPC.DocumentAttribute) document.attributes.get(i2);
-                            if (!(documentAttribute instanceof TLRPC.TL_documentAttributeAudio) || TextUtils.isEmpty(documentAttribute.performer)) {
-                                i2++;
-                            }
+                    boolean hasPerformer = false;
+                    for (int i2 = 0; i2 < document.attributes.size(); i2++) {
+                        TLRPC.DocumentAttribute documentAttribute = (TLRPC.DocumentAttribute) document.attributes.get(i2);
+                        if ((documentAttribute instanceof TLRPC.TL_documentAttributeAudio) && !TextUtils.isEmpty(documentAttribute.performer)) {
+                            hasPerformer = true;
+                            break;
                         }
+                    }
+                    if (!hasPerformer) {
+                        continue;
                     }
                 }
                 Track trackBuildDto = buildDto(this.account, message);
@@ -2095,31 +2224,32 @@ public final class IosgramMusicLibrary {
 
     private void scanTags() {
         final ArrayList arrayList = new ArrayList(this.tracks.values());
-        final HashSet hashSet = new HashSet(this.albumTags.keySet());
+        final HashSet<Long> scanned = new HashSet<>();
+        for (Map.Entry<Long, AudioTags> entry : this.audioTags.entrySet()) {
+            if (entry.getValue() != null && entry.getValue().scanned) scanned.add(entry.getKey());
+        }
         QUEUE.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramMusicLibrary$$ExternalSyntheticLambda4
             @Override // java.lang.Runnable
             public final void run() {
-                IosgramMusicLibrary.this.lambda_scanTags_35(arrayList, hashSet);
+                IosgramMusicLibrary.this.lambda_scanTags_35(arrayList, scanned);
             }
         });
     }
 
-            public void lambda_scanTags_35(ArrayList arrayList, HashSet hashSet) {
-        final HashSet hashSet2 = new HashSet();
-        final HashMap map = new HashMap();
-        final HashMap map2 = new HashMap();
+            public void lambda_scanTags_35(ArrayList arrayList, HashSet scanned) {
+        final HashSet<Long> downloaded = new HashSet<>();
+        final HashMap<Long, AudioTags> foundTags = new HashMap<>();
+        int scannedCount = 0;
         Iterator it = arrayList.iterator();
         while (it.hasNext()) {
             Track track = (Track) it.next();
             if (fileExists(track)) {
-                hashSet2.add(Long.valueOf(track.docId));
-                if (!hashSet.contains(Long.valueOf(track.docId)) && map.size() < 300) {
-                    // 33e: clean rewrite (jadx mangled the try/finally around MediaMetadataRetriever)
+                downloaded.add(Long.valueOf(track.docId));
+                if (!scanned.contains(Long.valueOf(track.docId)) && scannedCount < 20) { // Small batches keep metadata scans from spiking CPU or battery.
                     if (track.safLocal || track.messageOwner == null) {
                         continue;
                     }
-                    String strTrim = "";
-                    int i = 0;
+                    scannedCount++;
                     MediaMetadataRetriever mmr = null;
                     try {
                         File file = !TextUtils.isEmpty(track.messageOwner.attachPath) ? new File(track.messageOwner.attachPath) : null;
@@ -2129,21 +2259,24 @@ public final class IosgramMusicLibrary {
                         if (file != null && file.exists()) {
                             mmr = new MediaMetadataRetriever();
                             mmr.setDataSource(file.getAbsolutePath());
-                            String album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
-                            if (album != null) {
-                                strTrim = album.trim();
+                            AudioTags tags = new AudioTags();
+                            tags.scanned = true;
+                            tags.title = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_TITLE);
+                            tags.artist = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                            tags.album = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_ALBUM);
+                            tags.albumArtist = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST);
+                            tags.genre = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_GENRE);
+                            tags.year = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_YEAR);
+                            if (TextUtils.isEmpty(tags.year)) {
+                                tags.year = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_DATE);
                             }
-                            String num = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER);
-                            if (!TextUtils.isEmpty(num)) {
-                                int slash = num.indexOf('/');
-                                if (slash > 0) {
-                                    num = num.substring(0, slash);
-                                }
-                                try {
-                                    i = Integer.parseInt(num.trim());
-                                } catch (NumberFormatException ignore) {
-                                }
-                            }
+                            tags.composer = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_COMPOSER);
+                            tags.writer = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_WRITER);
+                            tags.compilation = readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_COMPILATION);
+                            tags.trackNum = parseTagNumber(readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER));
+                            tags.discNum = parseTagNumber(readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER));
+                            tags.numTracks = parseTagNumber(readMetadata(mmr, MediaMetadataRetriever.METADATA_KEY_NUM_TRACKS));
+                            foundTags.put(Long.valueOf(track.docId), tags);
                         }
                     } catch (Throwable ignore) {
                     } finally {
@@ -2154,45 +2287,70 @@ public final class IosgramMusicLibrary {
                             }
                         }
                     }
-                    map.put(Long.valueOf(track.docId), strTrim);
-                    if (i > 0) {
-                        map2.put(Long.valueOf(track.docId), Integer.valueOf(i));
-                    }
                 }
             }
         }
         AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramMusicLibrary$$ExternalSyntheticLambda33
             @Override // java.lang.Runnable
             public final void run() {
-                IosgramMusicLibrary.this.lambda_scanTags_34(hashSet2, map, map2);
+                IosgramMusicLibrary.this.lambda_scanTags_34(downloaded, foundTags);
             }
         });
     }
 
-        public void lambda_scanTags_34(HashSet hashSet, HashMap map, HashMap map2) {
-        this.downloadedDocs.clear();
-        this.downloadedDocs.addAll(hashSet);
-        this.albumTags.putAll(map);
-        this.trackNumTags.putAll(map2);
-        for (Track track : this.tracks.values()) {
-            String str = this.albumTags.get(Long.valueOf(track.docId));
-            if (str != null) {
-                if (str.isEmpty()) {
-                    str = null;
-                }
-                track.album = str;
+    private static String readMetadata(MediaMetadataRetriever retriever, int key) {
+        try {
+            String value = retriever.extractMetadata(key);
+            if (!TextUtils.isEmpty(value)) {
+                value = value.trim();
+                return value.isEmpty() ? null : value;
             }
-            Integer num = this.trackNumTags.get(Long.valueOf(track.docId));
-            if (num != null) {
-                track.trackNum = num.intValue();
-            }
-            applyEdit(track);
+        } catch (Throwable ignore) {
         }
-        if (!map.isEmpty()) {
+        return null;
+    }
+
+    private static int parseTagNumber(String value) {
+        if (TextUtils.isEmpty(value)) return 0;
+        int slash = value.indexOf('/');
+        if (slash >= 0) value = value.substring(0, slash);
+        int space = value.indexOf(' ');
+        if (space >= 0) value = value.substring(0, space);
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException ignore) {
+            return 0;
+        }
+    }
+
+    public void lambda_scanTags_34(HashSet<Long> downloaded, HashMap<Long, AudioTags> foundTags) {
+        final boolean downloadedChanged = !this.downloadedDocs.equals(downloaded);
+        if (downloadedChanged) {
+            this.downloadedDocs.clear();
+            this.downloadedDocs.addAll(downloaded);
+        }
+        if (!foundTags.isEmpty()) {
+            this.audioTags.putAll(foundTags);
+            for (Map.Entry<Long, AudioTags> entry : foundTags.entrySet()) {
+                AudioTags tags = entry.getValue();
+                this.albumTags.put(entry.getKey(), TextUtils.isEmpty(tags.album) ? "" : tags.album);
+                if (tags.trackNum > 0) this.trackNumTags.put(entry.getKey(), Integer.valueOf(tags.trackNum));
+                Track track = this.tracks.get(entry.getKey());
+                if (track != null) {
+                    String album = this.albumTags.get(entry.getKey());
+                    if (album != null) track.album = album.isEmpty() ? null : album;
+                    Integer number = this.trackNumTags.get(entry.getKey());
+                    if (number != null) track.trackNum = number.intValue();
+                    applyAudioTags(track);
+                    applyEdit(track);
+                }
+            }
             saveTagsAsync();
         }
-        notifyChanged();
-        resolveOnlineAlbums();
+        if (downloadedChanged || !foundTags.isEmpty()) {
+            notifyChanged();
+            resolveOnlineAlbums();
+        }
     }
 
     private void loadOnlineAlbums() {
@@ -2495,7 +2653,7 @@ public final class IosgramMusicLibrary {
     private void saveCacheAsync() {
         final ArrayList arrayList = new ArrayList();
         for (Track track : this.tracks.values()) {
-            if (!track.safLocal && track.messageOwner != null) {
+            if (!track.safLocal && !track.nativeProvider && track.messageOwner != null) {
                 arrayList.add(track.messageOwner);
             }
         }
@@ -2542,8 +2700,8 @@ public final class IosgramMusicLibrary {
         }
     }
 
-    private HashMap<Long, String> readTags() {
-        HashMap<Long, String> map = new HashMap<>();
+    private HashMap<Long, AudioTags> readTags() {
+        HashMap<Long, AudioTags> map = new HashMap<>();
         File fileTagsFile = tagsFile();
         if (fileTagsFile.exists()) {
             try {
@@ -2559,11 +2717,32 @@ public final class IosgramMusicLibrary {
                         }
                         i += i2;
                     }
-                    JSONObject jSONObject = new JSONObject(new String(bArr, "UTF-8"));
-                    Iterator<String> itKeys = jSONObject.keys();
+                    JSONObject root = new JSONObject(new String(bArr, "UTF-8"));
+                    Iterator<String> itKeys = root.keys();
                     while (itKeys.hasNext()) {
-                        String next = itKeys.next();
-                        map.put(Long.valueOf(Long.parseLong(next)), jSONObject.optString(next, ""));
+                        String key = itKeys.next();
+                        Object value = root.opt(key);
+                        AudioTags tags = new AudioTags();
+                        if (value instanceof JSONObject) {
+                            JSONObject item = (JSONObject) value;
+                            tags.title = storedTag(item, "title");
+                            tags.artist = storedTag(item, "artist");
+                            tags.album = storedTag(item, "album");
+                            tags.albumArtist = storedTag(item, "albumArtist");
+                            tags.year = storedTag(item, "year");
+                            tags.genre = storedTag(item, "genre");
+                            tags.composer = storedTag(item, "composer");
+                            tags.writer = storedTag(item, "writer");
+                            tags.compilation = storedTag(item, "compilation");
+                            tags.trackNum = item.optInt("track", 0);
+                            tags.discNum = item.optInt("disc", 0);
+                            tags.numTracks = item.optInt("numTracks", 0);
+                            tags.scanned = item.optBoolean("scanned", true);
+                        } else {
+                            tags.album = value == null ? "" : String.valueOf(value);
+                            tags.scanned = false;
+                        }
+                        map.put(Long.valueOf(Long.parseLong(key)), tags);
                     }
                     fileInputStream.close();
                 } catch (Throwable th) {
@@ -2582,25 +2761,46 @@ public final class IosgramMusicLibrary {
         return map;
     }
 
+    private static String storedTag(JSONObject item, String key) {
+        String value = item.optString(key, "");
+        return TextUtils.isEmpty(value) || "null".equalsIgnoreCase(value) ? null : value.trim();
+    }
+
     private void saveTagsAsync() {
-        final HashMap map = new HashMap(this.albumTags);
+        final HashMap<Long, AudioTags> tags = new HashMap<>(this.audioTags);
         QUEUE.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramMusicLibrary$$ExternalSyntheticLambda0
             @Override // java.lang.Runnable
             public final void run() {
-                IosgramMusicLibrary.this.lambda_saveTagsAsync_39(map);
+                IosgramMusicLibrary.this.lambda_saveTagsAsync_39(tags);
             }
         });
     }
 
-        public void lambda_saveTagsAsync_39(HashMap map) {
+    public void lambda_saveTagsAsync_39(HashMap<Long, AudioTags> tags) {
         try {
-            JSONObject jSONObject = new JSONObject();
-            for (Object entryObj : map.entrySet()) { Map.Entry entry = (Map.Entry) entryObj;
-                jSONObject.put(String.valueOf(entry.getKey()), entry.getValue());
+            JSONObject root = new JSONObject();
+            for (Map.Entry<Long, AudioTags> entry : tags.entrySet()) {
+                AudioTags audio = entry.getValue();
+                if (audio == null) continue;
+                JSONObject item = new JSONObject();
+                item.put("title", TextUtils.isEmpty(audio.title) ? "" : audio.title);
+                item.put("artist", TextUtils.isEmpty(audio.artist) ? "" : audio.artist);
+                item.put("album", TextUtils.isEmpty(audio.album) ? "" : audio.album);
+                item.put("albumArtist", TextUtils.isEmpty(audio.albumArtist) ? "" : audio.albumArtist);
+                item.put("year", TextUtils.isEmpty(audio.year) ? "" : audio.year);
+                item.put("genre", TextUtils.isEmpty(audio.genre) ? "" : audio.genre);
+                item.put("composer", TextUtils.isEmpty(audio.composer) ? "" : audio.composer);
+                item.put("writer", TextUtils.isEmpty(audio.writer) ? "" : audio.writer);
+                item.put("compilation", TextUtils.isEmpty(audio.compilation) ? "" : audio.compilation);
+                item.put("track", audio.trackNum);
+                item.put("disc", audio.discNum);
+                item.put("numTracks", audio.numTracks);
+                item.put("scanned", audio.scanned);
+                root.put(String.valueOf(entry.getKey()), item);
             }
             FileOutputStream fileOutputStream = new FileOutputStream(tagsFile());
             try {
-                fileOutputStream.write(jSONObject.toString().getBytes("UTF-8"));
+                fileOutputStream.write(root.toString().getBytes("UTF-8"));
                 fileOutputStream.close();
             } catch (Throwable th) {
                 try {

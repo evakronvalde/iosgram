@@ -30,7 +30,7 @@ if [ "${1:-}" = "--native" ] || [ ! -f $NATIVE/arm64-v8a/libtmessages.49.so ]; t
     -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG -fno-lto -g0" \
     -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG -fno-lto -g0" \
     -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
-  $CMAKE_BIN/ninja -C "$CXX_REL" -j 4 tmessages.49 twidget
+  $CMAKE_BIN/ninja -C "$CXX_REL" -j "$(nproc 2>/dev/null || echo 4)" tmessages.49 twidget
   STRIP=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
   mkdir -p "$NATIVE/arm64-v8a"
   for l in libtmessages.49.so libtwidget.so; do $STRIP --strip-unneeded -o "$NATIVE/arm64-v8a/$l" "$CXX_REL/$l" || $STRIP --strip-unneeded -o "$NATIVE/arm64-v8a/$l" "$CXX_REL/twidget/$l"; done
@@ -45,8 +45,14 @@ rm -f $NATIVE/arm64-v8a/liblanguage_id_l2c_jni.so $NATIVE/arm64-v8a/libdatastore
 [ "${1:-}" = "--native-only" ] && { echo NATIVE_DONE; exit 0; }
 # 33h: R8 на 2 ГБ RAM — сначала всё до minify отдельной JVM, затем R8 в свежей JVM (меньше мусора в куче → меньше свопа)
 GARGS="-Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false -PprebuiltNative=$NATIVE"
-./gradlew --no-daemon --console=plain :TMessagesProj_App:processAfatDebugResources :TMessagesProj_App:mergeAfatDebugJavaResource :TMessagesProj_App:mergeAfatDebugGeneratedProguardFiles :TMessagesProj_App:expandAfatDebugArtProfileWildcards :TMessagesProj_App:mergeAfatDebugStartupProfile :TMessagesProj_App:compileAfatDebugJavaWithJavac :TMessagesProj:bundleLibRuntimeToJarDebug $GARGS
-./gradlew --no-daemon --console=plain :TMessagesProj_App:assembleAfatDebug -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false -PprebuiltNative=$NATIVE
+if [ "${1:-}" != "--repack-only" ]; then
+  if [ "${1:-}" != "--r8-only" ]; then
+    ./gradlew --no-daemon --console=plain :TMessagesProj_App:processAfatDebugResources :TMessagesProj_App:mergeAfatDebugJavaResource :TMessagesProj_App:mergeAfatDebugGeneratedProguardFiles :TMessagesProj_App:expandAfatDebugArtProfileWildcards :TMessagesProj_App:mergeAfatDebugStartupProfile :TMessagesProj_App:compileAfatDebugJavaWithJavac :TMessagesProj:bundleLibRuntimeToJarDebug $GARGS
+    [ "${1:-}" = "--javac-only" ] && { echo JAVAC_DONE; exit 0; }
+  fi
+  ./gradlew --no-daemon --console=plain :TMessagesProj_App:assembleAfatDebug -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false -PprebuiltNative=$NATIVE
+  [ "${1:-}" = "--r8-only" ] && { echo R8_DONE; exit 0; }
+fi
 mkdir -p $T/builds ~/.cache/ws-offload/builds
 # в workspace держим только последний APK (лимит снапшота ~128 МБ)
 find $T/builds -name "*.apk" -exec mv {} ~/.cache/ws-offload/builds/ \;

@@ -10,6 +10,7 @@ import android.os.SystemClock;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.ui.ActionBar.SimpleTextView;
 
 /**
@@ -79,11 +80,17 @@ public class IosActivityIndicatorDrawable extends Drawable {
         // always re-record the parent, so the spinner stood still. Invalidate the view and its parent on the next step.
         // #100: tick the view that is drawing us right now — the ActionBar swaps / recreates its title views (animated
         // title change), so the view given to the constructor could be a hidden old one and the spinner stood still
-        if (tickHost != null && tickHost != host) tickHost.removeCallbacks(tick);
-        if (host != null && host.isAttachedToWindow()) {
+        final boolean shouldAnimate = host != null && host.isAttachedToWindow()
+            && host.getVisibility() == android.view.View.VISIBLE
+            && host.getWindowVisibility() == android.view.View.VISIBLE
+            && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused;
+        if (tickHost != null && (tickHost != host || !shouldAnimate)) tickHost.removeCallbacks(tick);
+        if (shouldAnimate) {
             tickHost = host;
             host.removeCallbacks(tick);
             host.postOnAnimationDelayed(tick, PERIOD_MS / SPOKES - (t % (PERIOD_MS / SPOKES)));
+        } else {
+            tickHost = null;
         }
     }
 
@@ -99,7 +106,18 @@ public class IosActivityIndicatorDrawable extends Drawable {
 
     private void onTick() {
         final android.view.View h = host();
-        if (h == null || !h.isAttachedToWindow()) return;
+        if (h == null || !h.isAttachedToWindow() || h.getVisibility() != android.view.View.VISIBLE
+                || h.getWindowVisibility() != android.view.View.VISIBLE
+                || !ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused) {
+            if (tickHost != null) tickHost.removeCallbacks(tick);
+            tickHost = null;
+            return;
+        }
+        if (h instanceof SimpleTextView && ((SimpleTextView) h).getLeftDrawable() != this) {
+            if (tickHost != null) tickHost.removeCallbacks(tick);
+            tickHost = null;
+            return;
+        }
         h.invalidate();
         android.view.ViewParent p = h.getParent();
         if (p instanceof android.view.View) ((android.view.View) p).invalidate();

@@ -649,9 +649,11 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
                     in.id = s.set.id;
                     in.access_hash = s.set.access_hash;
                     final TLRPC.StickerSetCovered bound = s;
-                    getMediaDataController().getStickerSet(in, null, false, res -> {
+                    final long setId = s.set.id;
+                    getMediaDataController().getStickerSet(in, null, false, res -> AndroidUtilities.runOnUIThread(() -> {
+                        fullRequested.remove(setId);
                         if (res != null && set == bound) bind(bound);
-                    });
+                    }));
                 }
             }
             if (docs.isEmpty() && s.covers != null) docs.addAll(s.covers);

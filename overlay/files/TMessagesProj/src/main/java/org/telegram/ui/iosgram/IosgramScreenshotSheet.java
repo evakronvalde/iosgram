@@ -151,7 +151,7 @@ public class IosgramScreenshotSheet extends BottomSheet {
         }
         group = g;
         dark = Theme.isCurrentThemeDark();
-        if (context instanceof Activity) backdrop = captureBackdrop((Activity) context);
+        backdrop = null; // Telegram-iOS 13.5 modal sheet: opaque Solid surface (no backdrop blur)
         fixNavigationBar(IosgramExportSheet.sheetOpaque());
 
         final SheetRoot sheet = new SheetRoot(context);

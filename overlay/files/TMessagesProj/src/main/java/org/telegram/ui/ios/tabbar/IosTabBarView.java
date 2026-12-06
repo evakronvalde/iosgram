@@ -242,16 +242,17 @@ public class IosTabBarView extends FrameLayout {
     }
 
     /**
-     * @param staticIconRes "Chat List/Tabs/Icon*" image used instead of the animation when the system reduces motion
-     *                      (TabBarController: animationName = nil under UIAccessibility.isReduceMotionEnabled).
+     * @param staticIconRes "Chat List/Tabs/Icon*" image shown while idle and when the system reduces motion
+     *                      (TabBarController: the animation node is only used for the selected item).
      */
     public IosTabItemView addItem(Object id, CharSequence title, int lottieRes, int staticIconRes) {
         final IosTabItemView item = new IosTabItemView(getContext(), id);
         item.setTitle(title);
+        final Drawable idleIcon = staticIconRes == 0 ? null : ContextCompat.getDrawable(getContext(), staticIconRes);
         if (staticIconRes != 0 && isReduceMotion()) {
-            item.setStaticIcon(ContextCompat.getDrawable(getContext(), staticIconRes));
+            item.setStaticIcon(idleIcon);
         } else {
-            item.setLottie(lottieRes);
+            item.setLottie(lottieRes, idleIcon);
         }
         item.setColors(colorUnselected, colorSelected, dark);
         // TalkBack path (touches never reach the items: the bar tracks the gesture itself)

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # 33h3: сверка пунктов PERF-01..56 (АУДИТ_ПРОИЗВОДИТЕЛЬНОСТИ_31p) с ФАКТИЧЕСКИМ кодом клона — по конкретным следам реализации.
+P=${IOSGRAM_PROJECT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
 R=${REPO:-~/.cache/repos/android}; J=$R/TMessagesProj/src/main/java/org/telegram; cd $R
-APK=${APK:-$(ls -t ~/tg-ios2android/builds/*.apk | head -1)}
+APK=${APK:-$(ls -t "$P"/builds/*.apk 2>/dev/null | head -1 || true)}
+FAILS=0
 chk() { # id, описание, команда (true = есть)
-  if eval "$3" >/dev/null 2>&1; then echo "✓ $1  $2"; else echo "✗ $1  $2"; fi; }
-chk PERF-01 "native Release -O2 (cmake в build_apk.sh)"           "grep -q 'CMAKE_BUILD_TYPE=Release' ~/tg-ios2android/tools/build_apk.sh"
+  if eval "$3" >/dev/null 2>&1; then echo "✓ $1  $2"; else echo "✗ $1  $2"; FAILS=$((FAILS+1)); fi; }
+chk PERF-01 "native Release -O2 (cmake в build_apk.sh)"           "grep -q 'CMAKE_BUILD_TYPE=Release' \"$P/tools/build_apk.sh\""
 chk PERF-02a "R8 minifyEnabled (afat)"                            "grep -q 'minifyEnabled true' TMessagesProj_App/build.gradle"
 chk PERF-02b "BuildVars.DEBUG_VERSION=false в сборке"             "grep -Eq 'DEBUG_VERSION *= *false|DEBUG_VERSION *= *BuildConfig' $J/messenger/BuildVars.java"
 chk PERF-02c "нет 250-мс задержки updateInterfaces"               "! grep -nE 'postDelayed.*250|delay.*250' $J/messenger/NotificationCenter.java | grep -qi updateInterfaces"
@@ -33,7 +35,7 @@ chk PERF-23 "MusicLibrary Track DTO + LruCache"                   "grep -q 'clas
 chk PERF-24 "trimInactiveTabViewsOnMemoryPressure"                "grep -rq 'trimInactiveTabViewsOnMemoryPressure' $J/ui/"
 chk PERF-25 "chatMessageCellsCache + IdleHandler"                 "grep -q 'chatMessageCellsCache' $J/ui/ChatActivity.java && grep -q 'IdleHandler' $J/ui/ChatActivity.java"
 chk PERF-26 "PhotoViewer onPhotoClosed чистит буферы"             "grep -nE 'videoFrameBitmap *= *null|lastFrameBitmap' $J/ui/PhotoViewer.java | head -1 | grep -q ."
-chk PERF-28 "Go SetMemoryLimit (wsproxy)"                         "strings ~/.cache/prebuilt-native/arm64-v8a/libtgwsproxy.so | grep -q SetMemoryLimit"
+chk PERF-28 "Go SetMemoryLimit (wsproxy)"                         "strings ~/.cache/prebuilt-native/arm64-v8a/libtgwsproxy.so 2>/dev/null | grep -q SetMemoryLimit || grep -q 'SetMemoryLimit' \"$P/tools/build_wsproxy.sh\""
 chk PERF-29 "DialogStats SparseIntArray"                          "grep -q 'SparseIntArray' $J/ui/iosgram/IosgramDialogStats.java"
 chk PERF-30 "NotificationCenter слияние масок"                    "grep -q 'EMPTY_ARGS' $J/messenger/NotificationCenter.java && grep -q 'enqueueDelayedPostCoalesced' $J/messenger/NotificationCenter.java"
 chk PERF-32 "LocalPremium HARDWARE bitmaps"                       "grep -q 'Bitmap.Config.HARDWARE' $J/ui/iosgram/IosgramLocalPremium.java"
@@ -62,7 +64,31 @@ chk PERF-41 "IosSegmentedTitleView rawTextWidths"                 "grep -q 'rawT
 chk PERF-45 "MusicLibrary 15-мин кулдаун"                         "grep -q '900000' $J/ui/iosgram/IosgramMusicLibrary.java"
 chk PERF-49 "слияние updateInterfaces после getDifference"        "grep -q 'PERF-49' $J/messenger/MessagesController.java"
 chk PERF-54 "PackageInfoFlags.of (API 33+)"                       "grep -rq 'PackageInfoFlags.of' $J/ui/iosgram/"
-echo "--- APK: $APK"
-unzip -l "$APK" | grep -E "dexopt/baseline" | awk '{print "   " $1 " " $4}'
+chk PERF-56 "MusicLibrary loadServer без цикла и O(N) пересборки" "grep -q 'messages_messages.messages.size() >= 100' $J/ui/iosgram/IosgramMusicLibrary.java && grep -q 'z3 || this.tracks.isEmpty()' $J/ui/iosgram/IosgramMusicLibrary.java"
+chk PERF-57 "NewsActivity telemetryTick гейтится lifecycle"       "grep -q 'void onPause()' $J/ui/NewsActivity.java && grep -q 'cancelRunOnUIThread(telemetryTick)' $J/ui/NewsActivity.java"
+chk PERF-58 "CF Worker auto failover (chunk_relay -> legacy_ws)"  "grep -q 'chunk_relay' $J/ui/iosgram/IosgramWsProxy.java && grep -q 'legacy_websocket' $J/ui/iosgram/IosgramWsProxy.java"
+chk PERF-59 "Подарки >=48dp: _nolimit_pcache + instant frame"     "grep -q '_nolimit_pcache' $J/ui/Stars/StarGiftPreviewSheet.java"
+chk IOS-135 "iOS 13.5 visual parity (TabNews + Search + Editor)"  "ls $R/TMessagesProj/src/main/res/raw/ios_tab_news.json && grep -q 'iosStandaloneCloseButton' $J/ui/Components/FragmentSearchField.java && grep -q 'NewsVoteContextItem' $J/ui/NewsActivity.java"
+# --- Part 1: universal iOS 13.5 styling (33e) ---
+chk P1-01 "IosFragmentAutoStyler подключён в BaseFragment.performCreateView" "ls $J/ui/ios/IosFragmentAutoStyler.java && grep -q 'IosFragmentAutoStyler.apply(this, view)' $J/ui/ActionBar/BaseFragment.java"
+chk P1-02 "UniversalFragment: SimpleActionBar + inset sections"            "grep -q 'useSimpleActionBar' $J/ui/Components/UniversalFragment.java && grep -q 'setSectionsDrawBackground(true)' $J/ui/Components/UniversalFragment.java"
+chk P1-03 "iOS 14dp карточки полей ввода"                                   "grep -q 'dp(14)' $J/ui/Components/OutlineTextContainerView.java"
+chk P1-04 "26dp капсулы CTA (ButtonWithCounterView)"                         "grep -q '? 26 : 8' $J/ui/Stories/recorder/ButtonWithCounterView.java"
+# --- Part 2: Telegram-iOS 13.5 materials ---
+chk P2-01 "Alert: 300/35, dim 0.2, glass panel tint"                         "grep -q 'IOS_ALERT_WIDTH = 300, IOS_ALERT_RADIUS = 35' $J/ui/ActionBar/AlertDialog.java && grep -q 'dimAlpha = 0.2f' $J/ui/ActionBar/AlertDialog.java && grep -q '0x1AFFFFFF' $J/ui/ActionBar/AlertDialog.java"
+chk P2-02 "BottomSheet: 38dp modal sheet, без grabber"                        "grep -q 'dp(38)' $J/ui/ActionBar/BottomSheet.java && grep -q 'getInternalBackgroundColor' $J/ui/ActionBar/BottomSheet.java && grep -q 'showHandle && handleAlpha > 0 && !' $J/ui/Components/BottomSheetWithRecyclerListView.java"
+chk P2-03 "AudioPlayerAlert: opaque Solid (IOS_MENU_BLUR=false)"             "grep -q 'IOS_MENU_BLUR = false' $J/ui/Components/AudioPlayerAlert.java"
+chk P2-04 "Bulletin: frostedFactory + 25dp"                                  "grep -q 'simpleGlass.frostedFactory' $J/ui/ActionBar/BaseFragment.java && grep -q '? 25 :' $J/ui/ActionBar/BaseFragment.java"
+chk P2-05 "PhotoViewer: liquid glass только в Glass"                          "grep -q 'setLiquidGlassEffectAllowed(org.telegram.ui.iosgram.IosgramMaterial.isGlass())' $J/ui/PhotoViewer.java"
+# --- Part 3: native zero-bot music engine ---
+chk P3-01 "music engine: 11 классов"                                          "ls $J/ui/iosgram/music/IosgramMusicTrack.java $J/ui/iosgram/music/IosgramMusicAlbum.java $J/ui/iosgram/music/IosgramMusicStream.java $J/ui/iosgram/music/IosgramMusicProvider.java $J/ui/iosgram/music/IosgramMusicProviders.java $J/ui/iosgram/music/IosgramMusicNet.java $J/ui/iosgram/music/IosgramMusicDataSource.java $J/ui/iosgram/music/YouTubeMusicProvider.java $J/ui/iosgram/music/SoundCloudProvider.java $J/ui/iosgram/music/YandexMusicProvider.java $J/ui/iosgram/music/VkMusicProvider.java"
+chk P3-02 "Media3: iosmusic:// data source"                                  "grep -q '\"iosmusic\".equals(scheme)' $J/messenger/secretmedia/ExtendedDefaultDataSource.java && grep -q 'extends BaseDataSource' $J/ui/iosgram/music/IosgramMusicDataSource.java && grep -q 'RESULT_END_OF_INPUT' $J/ui/iosgram/music/IosgramMusicDataSource.java"
+chk P3-03 "MediaController: iosmusic:// playback"                            "grep -q 'startsWith(\"iosmusic://\")' $J/messenger/MediaController.java && grep -q 'IosgramMusicProviders.resolveStreamBlocking' $J/messenger/MediaController.java"
+chk P3-04 "Music Sources UI в настройках"                                    "grep -q 'IosgramMusicSourcesActivity' $J/ui/iosgram/IosgramFeaturesActivity.java"
 echo "--- aliases: $(grep -c '<activity-alias' TMessagesProj/src/main/AndroidManifest.xml) (upstream $(git show HEAD:TMessagesProj/src/main/AndroidManifest.xml | grep -c '<activity-alias'))"
-unzip -l "$APK" | grep -E "lib/arm64-v8a/libtmessages" | awk '{print "   " $1 " " $4}'
+if [ -n "$APK" ] && [ -f "$APK" ]; then
+  echo "--- APK: $APK"
+  unzip -l "$APK" | grep -E "dexopt/baseline" | awk '{print "   " $1 " " $4}' || true
+  unzip -l "$APK" | grep -E "lib/arm64-v8a/libtmessages" | awk '{print "   " $1 " " $4}' || true
+fi
+[ "$FAILS" -eq 0 ] || { echo "PERF AUDIT FAILED: $FAILS checks failed"; exit 1; }

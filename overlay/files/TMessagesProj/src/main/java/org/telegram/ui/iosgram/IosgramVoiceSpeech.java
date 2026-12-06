@@ -144,6 +144,17 @@ public final class IosgramVoiceSpeech {
         return jDirSize;
     }
 
+    public static synchronized void trimMemory() {
+        if (cachedModel != null) {
+            try {
+                cachedModel.close();
+            } catch (Throwable unused) {
+            }
+            cachedModel = null;
+            loadedLang = null;
+        }
+    }
+
     public static synchronized void clearModels() {
         if (cachedModel != null) {
             try {

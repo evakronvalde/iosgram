@@ -648,6 +648,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         showMoreMenu(this.moreNavBtn);
     }
 
+    public void onPause() {
+        IosgramProfileV2Effects.HeaderBackdropView backdrop = this.backdropView;
+        if (backdrop != null) backdrop.setMusicClubActive(false);
+        super.onPause();
+    }
+
     public void onResume() {
         super.onResume();
         SharedMediaLayout sharedMediaLayout = this.sharedMediaLayout;
@@ -686,7 +692,13 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         bindCardsIfNeeded(z);
         IosgramProfileV2Effects.GiftOrbitsController giftOrbitsController = this.giftOrbits;
         if (giftOrbitsController != null) {
-            giftOrbitsController.bindGifts(this.profileGiftsList);
+            long wornGiftId = 0;
+            if (this.currentUser != null && !getMessagesController().isSuspiciousPeer(this.currentUser.id) && this.currentUser.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
+                wornGiftId = ((TLRPC.TL_emojiStatusCollectible) this.currentUser.emoji_status).collectible_id;
+            } else if (this.currentChat != null && this.currentChat.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
+                wornGiftId = ((TLRPC.TL_emojiStatusCollectible) this.currentChat.emoji_status).collectible_id;
+            }
+            giftOrbitsController.bindGifts(this.profileGiftsList, wornGiftId);
         }
         this.rootView.requestLayout();
         this.rootView.invalidate();
@@ -2993,8 +3005,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             int i5 = i3 - i;
             IosgramProfileV2Activity.this.backdropView.layout(0, 0, i5, i4 - i2);
             boolean z2 = IosgramProfileV2Activity.this.capsulesRow.getVisibility() != 8;
-            float fDpf2 = this.rowCenterY + AndroidUtilities.dpf2(194.0f);
-            float fDpf3 = this.rowCenterY + AndroidUtilities.dpf2(z2 ? 232.0f : 198.0f);
+            float fDpf2 = this.rowCenterY + AndroidUtilities.dpf2(183.0f);
+            float fDpf3 = this.rowCenterY + AndroidUtilities.dpf2(z2 ? 221.0f : 187.0f);
             float f = i5;
             float fMax = IosgramProfileV2Activity.this.expandProgress * Math.max(GlassRim.LIGHT_TOP, f - (this.rowCenterY + AndroidUtilities.dpf2(190.0f)));
             float f2 = (fDpf3 + fMax) - IosgramProfileV2Activity.this.scrollOffsetY;
@@ -3070,7 +3082,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             IosgramProfileV2Activity.this.musicIslandView.setOverColorAmount(fCurrentColorPresence);
             IosgramProfileV2Activity.this.balanceCapsuleView.setOverColorAmount(fCurrentColorPresence);
             IosgramProfileV2Activity.this.actionButtonsRow.setOverColorAmount(fCurrentColorPresence);
-            IosgramProfileV2Activity.this.backdropView.updateGeometry(f * 0.5f, (this.rowCenterY + AndroidUtilities.dpf2(64.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.45f), f4, fComputeCollapseProgress, IosgramProfileV2Activity.this.expandProgress);
+            IosgramProfileV2Activity.this.backdropView.updateGeometry(f * 0.5f, (this.rowCenterY + AndroidUtilities.dpf2(50.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.45f), f4, fComputeCollapseProgress, IosgramProfileV2Activity.this.expandProgress);
         }
 
         private float computeCollapseProgress() {
@@ -3096,8 +3108,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               float var6 = IosgramProfileV2Effects.UtilitiesClamp01(IosgramProfileV2Activity.this.scrollOffsetY / AndroidUtilities.dpf2(135.0F));
               float var8 = var14;
               float var5 = var8 * 0.5F;
-              float var9 = this.rowCenterY + AndroidUtilities.dpf2(64.0F);
-              float var4 = AndroidUtilities.dpf2(60.0F);
+              float var9 = this.rowCenterY + AndroidUtilities.dpf2(50.0F);
+              float var4 = AndroidUtilities.dpf2(50.0F);
               float var2;
               if (IosgramProfileV2Activity.this.backdropView != null) {
                  var2 = IosgramProfileV2Activity.this.backdropView.getAvatarBeatScale();
@@ -3261,7 +3273,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  this.drawChild(var1, IosgramProfileV2Activity.this.searchNavBtn, var17);
               }
 
-              if (var2 > 1.001F) {
+              if (var2 > 1.001F && this.isAttachedToWindow() && this.getVisibility() == View.VISIBLE
+                      && this.getWindowVisibility() == View.VISIBLE
+                      && org.telegram.messenger.ApplicationLoader.isScreenOn
+                      && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
                  this.postInvalidateOnAnimation();
               }
            }
@@ -3293,7 +3308,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             float fMax = Math.max(AndroidUtilities.dp(90.0f), f - (Math.max(fDp, fDp2) * 2.0f));
             float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01((IosgramProfileV2Activity.this.scrollOffsetY - AndroidUtilities.dpf2(95.0f)) / AndroidUtilities.dpf2(60.0f)) * (1.0f - IosgramProfileV2Activity.this.expandProgress);
             float f2 = (3.0f - (fUtilitiesClamp01 * 2.0f)) * fUtilitiesClamp01 * fUtilitiesClamp01;
-            float fLerp = IosgramProfileV2Effects.lerp(IosgramProfileV2Effects.lerp((this.rowCenterY + AndroidUtilities.dpf2(148.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.72f), f - AndroidUtilities.dpf2(54.0f), IosgramProfileV2Activity.this.expandProgress), this.rowCenterY - AndroidUtilities.dpf2(7.0f), f2);
+            float fLerp = IosgramProfileV2Effects.lerp(IosgramProfileV2Effects.lerp((this.rowCenterY + AndroidUtilities.dpf2(135.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.72f), f - AndroidUtilities.dpf2(54.0f), IosgramProfileV2Activity.this.expandProgress), this.rowCenterY - AndroidUtilities.dpf2(7.0f), f2);
             float fLerp2 = IosgramProfileV2Effects.lerp(AndroidUtilities.dpf2(26.0f), AndroidUtilities.dpf2(17.0f), f2);
             float fCurrentColorPresence = IosgramProfileV2Activity.this.backdropView.currentColorPresence();
             int iBlendARGB = ColorUtils.blendARGB(ColorUtils.blendARGB(z ? -1 : -16777216, -1, Math.max(fCurrentColorPresence, IosgramProfileV2Activity.this.expandProgress)), z ? -1 : -16777216, f2);
@@ -3335,7 +3350,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (TextUtils.isEmpty(strResolvePeerStatus)) {
                 return;
             }
-            float fLerp4 = IosgramProfileV2Effects.lerp(IosgramProfileV2Effects.lerp((this.rowCenterY + AndroidUtilities.dpf2(176.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.72f), f - AndroidUtilities.dpf2(26.0f), IosgramProfileV2Activity.this.expandProgress), this.rowCenterY + AndroidUtilities.dpf2(10.5f), f2);
+            float fLerp4 = IosgramProfileV2Effects.lerp(IosgramProfileV2Effects.lerp((this.rowCenterY + AndroidUtilities.dpf2(165.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.72f), f - AndroidUtilities.dpf2(26.0f), IosgramProfileV2Activity.this.expandProgress), this.rowCenterY + AndroidUtilities.dpf2(10.5f), f2);
             float fLerp5 = IosgramProfileV2Effects.lerp(AndroidUtilities.dpf2(15.5f), AndroidUtilities.dpf2(11.5f), f2);
             if (zArr[0]) {
                 iAccent = IosColors.accent();
@@ -3382,8 +3397,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 return false;
             }
             float width = getWidth() * 0.5f;
-            float fDpf2 = (this.rowCenterY + AndroidUtilities.dpf2(64.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.5f);
-            float fDpf3 = AndroidUtilities.dpf2(62.0f);
+            float fDpf2 = (this.rowCenterY + AndroidUtilities.dpf2(50.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.5f);
+            float fDpf3 = AndroidUtilities.dpf2(54.0f);
             float f3 = f - width;
             float f4 = f2 - fDpf2;
             return (f3 * f3) + (f4 * f4) <= fDpf3 * fDpf3;
@@ -3469,7 +3484,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 motionEvent2 = motionEvent;
             } else {
                 motionEvent2 = motionEvent;
-                if (IosgramProfileV2Activity.this.giftOrbits.onTouchEvent(motionEvent2, getWidth() * 0.5f, (this.rowCenterY + AndroidUtilities.dpf2(64.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.35f), AndroidUtilities.dpf2(60.0f), IosgramProfileV2Effects.UtilitiesClamp01(IosgramProfileV2Activity.this.scrollOffsetY / AndroidUtilities.dpf2(135.0f)), IosgramProfileV2Activity.this.expandProgress)) {
+                if (IosgramProfileV2Activity.this.giftOrbits.onTouchEvent(motionEvent2, getWidth() * 0.5f, (this.rowCenterY + AndroidUtilities.dpf2(50.0f)) - (IosgramProfileV2Activity.this.scrollOffsetY * 0.35f), AndroidUtilities.dpf2(50.0f), IosgramProfileV2Effects.UtilitiesClamp01(IosgramProfileV2Activity.this.scrollOffsetY / AndroidUtilities.dpf2(135.0f)), IosgramProfileV2Activity.this.expandProgress)) {
                     this.tapCandidateOnAvatar = false;
                     return true;
                 }

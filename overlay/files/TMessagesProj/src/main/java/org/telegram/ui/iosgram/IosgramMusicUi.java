@@ -21,6 +21,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -246,6 +247,7 @@ public final class IosgramMusicUi {
         private Delegate delegate;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Path clipPath = new Path();
         private final int touchSlop;
         private boolean moved;
         private final float thin, thick;
@@ -398,9 +400,9 @@ public final class IosgramMusicUi {
             }
             canvas.save();
             rect.set(left, cy - h / 2, right, cy + h / 2);
-            final Path clip = new Path();
-            clip.addRoundRect(rect, h / 2, h / 2, Path.Direction.CW);
-            canvas.clipPath(clip);
+            clipPath.rewind();
+            clipPath.addRoundRect(rect, h / 2, h / 2, Path.Direction.CW);
+            canvas.clipPath(clipPath);
             paint.setColor(androidx.core.graphics.ColorUtils.blendARGB(fillIdleColor, fillColor, expand));
             canvas.drawRect(left, cy - h / 2, left + (right - left) * value, cy + h / 2, paint);
             canvas.restore();
@@ -518,8 +520,9 @@ public final class IosgramMusicUi {
             }
             drawLayer(canvas, current, currentAvg, t, (int) (255 * fade));
             canvas.drawColor(0x1F000000);
-            if (animating) {
-                postInvalidateDelayed(33);
+            if (animating && isAttachedToWindow() && getVisibility() == View.VISIBLE && getWindowVisibility() == View.VISIBLE
+                    && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused) {
+                postInvalidateDelayed(33L);
             }
         }
 

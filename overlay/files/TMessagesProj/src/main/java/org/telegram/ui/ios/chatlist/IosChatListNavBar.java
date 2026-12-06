@@ -407,45 +407,43 @@ public class IosChatListNavBar extends FrameLayout {
         if (title != null && title.getWidth() > 0) {
             final float textW = Math.min(title.getWidth(), title.getTextWidth());
             final float half = textW / 2f;
-            // #78 S2: the Premium star / emoji status after «чаты» is part of the centred group —
-            // with it the text sits a bit to the left, without it exactly in the middle
             float rightW = 0;
             try {
                 if (title.getRightDrawable() != null && title.getRightDrawable().getAlpha() != 0) rightW = title.getRightDrawableWidth();
             } catch (Throwable ignore) {
             }
-            // #83 X7: the mini story avatars are part of the centred group too (on the left)
             final float miniGap = dp(6);
             final float lead = storiesMini != null && storiesMiniFactor > 0 ? (storiesMini.getContentWidth() + miniGap) * storiesMiniFactor : 0;
-            // #97: the activity indicator («обновление…») is part of the centred group as well — without it the text
-            // was centred alone and the spinner + mini avatars pushed the group to the right, under the right pill
             float leftW = 0;
             try {
                 if (title.getLeftDrawable() != null) leftW = title.getLeftDrawable().getIntrinsicWidth() + title.getDrawablePadding();
             } catch (Throwable ignore) {
             }
-            // #102: the text itself stays in the middle while the state spinner turns — the spinner hangs on its left
-            // (user's choice, see ОТСТУПЛЕНИЯ_ОТ_IOS). It only counts for the collision check with the left button.
             final float before = lead + leftW;
             final float center = width / 2f - rightW / 2f + lead / 2f;
             float target = center;
             if (center - half - before < leftEnd + pad || center + half + rightW > rightStart - pad) {
                 target = (leftEnd + rightStart) / 2f - rightW / 2f + before / 2f;
             }
-            // #102: SimpleTextView.getTextStartX() leaves out the left drawable for centred text, but onDraw() puts the
-            // text after it — the drawn text was further right than computed (the spinner pushed «Соединение…» right)
             final float textLeftNoTranslation = title.getTextStartX() - title.getX() + title.getLeft() + leftW;
             final float offset = target - (textLeftNoTranslation + half);
             if (Math.abs(title.getTranslationX() - offset) > 0.5f) title.setTranslationX(offset);
             if (storiesMini != null) {
                 final float f = storiesMiniFactor;
-                storiesMini.setAlpha(f);
-                storiesMini.setScaleX(0.6f + 0.4f * f);
-                storiesMini.setScaleY(0.6f + 0.4f * f);
-                storiesMini.setPivotX(storiesMini.getMeasuredWidth());
-                storiesMini.setPivotY(storiesMini.getMeasuredHeight() / 2f);
-                storiesMini.setTranslationX(target - half - leftW - miniGap - storiesMini.getContentWidth());
-                storiesMini.setVisibility(f > 0.01f ? View.VISIBLE : View.INVISIBLE);
+                if (Math.abs(storiesMini.getAlpha() - f) > 0.005f) storiesMini.setAlpha(f);
+                final float sc = 0.6f + 0.4f * f;
+                if (Math.abs(storiesMini.getScaleX() - sc) > 0.005f) {
+                    storiesMini.setScaleX(sc);
+                    storiesMini.setScaleY(sc);
+                }
+                final float px = storiesMini.getMeasuredWidth();
+                final float py = storiesMini.getMeasuredHeight() / 2f;
+                if (Math.abs(storiesMini.getPivotX() - px) > 0.5f) storiesMini.setPivotX(px);
+                if (Math.abs(storiesMini.getPivotY() - py) > 0.5f) storiesMini.setPivotY(py);
+                final float tx = target - half - leftW - miniGap - storiesMini.getContentWidth();
+                if (Math.abs(storiesMini.getTranslationX() - tx) > 0.5f) storiesMini.setTranslationX(tx);
+                final int vis = f > 0.01f ? View.VISIBLE : View.INVISIBLE;
+                if (storiesMini.getVisibility() != vis) storiesMini.setVisibility(vis);
             }
             final View title2 = actionBar.getTitleTextView2();
             if (title2 != null && Math.abs(title2.getTranslationX() - offset) > 0.5f) {

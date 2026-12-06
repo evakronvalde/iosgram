@@ -93,7 +93,7 @@ public class IosgramQuickLook extends BaseFragment {
     public static boolean handlesExternally(File f, String name, String mime) {
         if (f == null || !f.exists()) return false;
         final int type = IosgramQuickLookContent.detect(f, name, mime);
-        // installing apps stays with the system installer; unknown files go to other apps
+        // APK installs stay with the system installer; unknown binary files get a bounded hex preview.
         return type != IosgramQuickLookContent.TYPE_UNKNOWN && type != IosgramQuickLookContent.TYPE_APK;
     }
 

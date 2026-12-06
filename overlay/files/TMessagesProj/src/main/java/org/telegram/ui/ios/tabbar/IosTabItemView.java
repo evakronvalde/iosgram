@@ -158,38 +158,49 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
     }
 
     public void setLottie(int i) {
-        if (this.lottieRes == i && this.lottieNormal != null && this.staticIcon == null) {
+        setLottie(i, null);
+    }
+
+    /** The iOS tab bar shows the static item image while idle and plays its Lottie only when selected. */
+    public void setLottie(int i, Drawable idleIcon) {
+        final Drawable nextIdleIcon = idleIcon == null ? null : idleIcon.mutate();
+        final boolean wantsIdleLottie = nextIdleIcon == null;
+        final boolean hasIdleLottie = this.lottieNormal != null;
+        if (this.lottieRes == i && (i == 0 || this.lottieSelected != null) && wantsIdleLottie == hasIdleLottie) {
+            this.staticIcon = nextIdleIcon;
+            this.staticIconFilter = null;
+            applyColors();
+            invalidateAll();
             return;
         }
-        this.staticIcon = null;
+        this.staticIcon = nextIdleIcon;
+        this.staticIconFilter = null;
         recycleLottie();
         this.lottieRes = i;
         if (i != 0) {
             int iDp = AndroidUtilities.dp(isPaddedIosTabLottie(i) ? 48.0f : 26.0f);
-            this.lottieNormal = new RLottieDrawable(i, iDp, iDp);
-            RLottieDrawable rLottieDrawable = new RLottieDrawable(i, iDp, iDp);
-            this.lottieSelected = rLottieDrawable;
-            RLottieDrawable[] rLottieDrawableArr = {this.lottieNormal, rLottieDrawable};
-            for (int i2 = 0; i2 < 2; i2++) {
-                RLottieDrawable rLottieDrawable2 = rLottieDrawableArr[i2];
-                rLottieDrawable2.setAutoRepeat(0);
-                rLottieDrawable2.setAllowDecodeSingleFrame(true);
-                rLottieDrawable2.setCallback(this.lottieCallback);
-                rLottieDrawable2.setCurrentFrame(i == R.raw.tab_news ? 0 : Math.max(0, rLottieDrawable2.getFramesCount() - 1), false);
+            if (wantsIdleLottie) {
+                this.lottieNormal = new RLottieDrawable(i, iDp, iDp);
+                this.lottieNormal.setAutoRepeat(0);
+                this.lottieNormal.setAllowDecodeSingleFrame(true);
+                this.lottieNormal.setCallback(this.lottieCallback);
+                this.lottieNormal.setCurrentFrame(i == R.raw.tab_news ? 0 : Math.max(0, this.lottieNormal.getFramesCount() - 1), false);
             }
+            this.lottieSelected = new RLottieDrawable(i, iDp, iDp);
+            this.lottieSelected.setAutoRepeat(0);
+            this.lottieSelected.setAllowDecodeSingleFrame(true);
+            this.lottieSelected.setCallback(this.lottieCallback);
+            this.lottieSelected.setCurrentFrame(i == R.raw.tab_news ? 0 : Math.max(0, this.lottieSelected.getFramesCount() - 1), false);
             applyColors();
         }
         invalidateAll();
     }
 
     public void setStaticIcon(Drawable drawable) {
-        Drawable drawableMutate;
-        if (drawable != null) {
-            recycleLottie();
-            drawableMutate = drawable.mutate();
-        } else {
-            drawableMutate = null;
-        }
+        recycleLottie();
+        Drawable drawableMutate = drawable == null ? null : drawable.mutate();
+        this.lottieRes = 0;
+        this.staticIconFilter = null;
         this.staticIcon = drawableMutate;
         applyColors();
         invalidateAll();
@@ -291,7 +302,10 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
         RLottieDrawable rLottieDrawable = this.lottieNormal;
         if (rLottieDrawable != null) {
             rLottieDrawable.setColorFilter(new PorterDuffColorFilter(this.colorUnselected, PorterDuff.Mode.SRC_IN));
-            this.lottieSelected.setColorFilter(new PorterDuffColorFilter(iBlendARGB, PorterDuff.Mode.SRC_IN));
+        }
+        RLottieDrawable rLottieDrawable2 = this.lottieSelected;
+        if (rLottieDrawable2 != null) {
+            rLottieDrawable2.setColorFilter(new PorterDuffColorFilter(iBlendARGB, PorterDuff.Mode.SRC_IN));
         }
     }
 
@@ -342,21 +356,17 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
     }
 
     public void playSelectionAnimation() {
-        RLottieDrawable rLottieDrawable;
-        if (this.avatarMode || ((rLottieDrawable = this.lottieNormal) == null && this.staticIcon != null)) {
+        RLottieDrawable rLottieDrawable = this.lottieSelected;
+        if (this.avatarMode || (rLottieDrawable == null && this.staticIcon != null)) {
             playBounce();
             return;
         }
         if (rLottieDrawable == null) {
             return;
         }
-        RLottieDrawable[] rLottieDrawableArr = {rLottieDrawable, this.lottieSelected};
-        for (int i = 0; i < 2; i++) {
-            RLottieDrawable rLottieDrawable2 = rLottieDrawableArr[i];
-            rLottieDrawable2.stop();
-            rLottieDrawable2.setCurrentFrame(0, false, true);
-            rLottieDrawable2.start();
-        }
+        rLottieDrawable.stop();
+        rLottieDrawable.setCurrentFrame(0, false, true);
+        rLottieDrawable.start();
         invalidateAll();
     }
 
@@ -437,11 +447,8 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
             f8 = 255.0f;
             f9 = 2.0f;
             f2 = 4.0f;
-            RLottieDrawable rLottieDrawable = this.lottieNormal;
-            if (rLottieDrawable != null && this.staticIcon == null) {
-                if (z) {
-                    rLottieDrawable = this.lottieSelected;
-                }
+            RLottieDrawable rLottieDrawable = z ? this.lottieSelected : this.lottieNormal;
+            if (rLottieDrawable != null && (z || this.staticIcon == null)) {
                 boolean zIsPaddedIosTabLottie = isPaddedIosTabLottie(this.lottieRes);
                 if (zIsPaddedIosTabLottie) {
                     iDp = (int) (AndroidUtilities.dp(48.0f) * 1.0f /* 33f #5: uniform SF-Symbol size, no 1.22x contacts inflation */);

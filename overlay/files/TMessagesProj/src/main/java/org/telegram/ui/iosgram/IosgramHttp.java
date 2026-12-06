@@ -152,6 +152,9 @@ public final class IosgramHttp {
         }
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> mtprotoMissCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.Semaphore mtprotoSemaphore = new java.util.concurrent.Semaphore(3);
+
     /**
      * 33b #0: downloads an image (cover art) through Telegram itself: messages.getWebPage → webpage.photo →
      * upload.getFile in 32 KB parts. Works under an MTProto-only proxy where direct HTTP is impossible.
@@ -161,7 +164,17 @@ public final class IosgramHttp {
         if (TextUtils.isEmpty(url) || out == null) {
             return false;
         }
+        final long now = android.os.SystemClock.elapsedRealtime();
+        final Long prevMiss = mtprotoMissCache.get(url);
+        if (prevMiss != null && now - prevMiss < 10 * 60_000L) {
+            return false;
+        }
+        boolean acquired = false;
         try {
+            acquired = mtprotoSemaphore.tryAcquire(12, TimeUnit.SECONDS);
+            if (!acquired) {
+                return false;
+            }
             final CountDownLatch pageLatch = new CountDownLatch(1);
             final TLRPC.Photo[] photoRef = new TLRPC.Photo[1];
             final TLRPC.TL_messages_getWebPage req = new TLRPC.TL_messages_getWebPage();
@@ -178,11 +191,18 @@ public final class IosgramHttp {
                 pageLatch.countDown();
             });
             final TLRPC.Photo photo;
-            if (!pageLatch.await(10, TimeUnit.SECONDS) || (photo = photoRef[0]) == null) {
+            if (!pageLatch.await(10, TimeUnit.SECONDS)) {
+                return false;
+            }
+            if ((photo = photoRef[0]) == null) {
+                if (mtprotoMissCache.size() > 512) mtprotoMissCache.clear();
+                mtprotoMissCache.put(url, android.os.SystemClock.elapsedRealtime());
                 return false;
             }
             final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 800);
             if (size == null) {
+                if (mtprotoMissCache.size() > 512) mtprotoMissCache.clear();
+                mtprotoMissCache.put(url, android.os.SystemClock.elapsedRealtime());
                 return false;
             }
             if (size.bytes != null && size.bytes.length > 0) {
@@ -233,6 +253,10 @@ public final class IosgramHttp {
             return out.length() > 0;
         } catch (Throwable e) {
             return false;
+        } finally {
+            if (acquired) {
+                mtprotoSemaphore.release();
+            }
         }
     }
 }

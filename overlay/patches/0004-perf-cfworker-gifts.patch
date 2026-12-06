@@ -1,0 +1,496 @@
+diff --git a/TMessagesProj/jni/CMakeLists.txt b/TMessagesProj/jni/CMakeLists.txt
+index 6a82daa..a295239 100644
+--- a/TMessagesProj/jni/CMakeLists.txt
++++ b/TMessagesProj/jni/CMakeLists.txt
+@@ -4,12 +4,12 @@ set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ set(CMAKE_CXX_EXTENSIONS OFF)
+ 
+-set(CMAKE_CXX_FLAGS "-DANDROID -g")
+-set(CMAKE_C_FLAGS "-w -std=c11 -DANDROID -D_LARGEFILE_SOURCE=1 -g -Wno-error=implicit-function-declaration")
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DANDROID -O2 -DNDEBUG -g0")
++set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -w -std=c11 -DANDROID -D_LARGEFILE_SOURCE=1 -O2 -DNDEBUG -g0 -Wno-error=implicit-function-declaration")
+ set(CMAKE_ASM_FLAGS "${CFLAGS} -x assembler-with-cpp")
+-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffunction-sections -fdata-sections -fvisibility=hidden -flto=full")
+-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffunction-sections -fdata-sections -fvisibility=hidden -fvisibility-inlines-hidden -flto=full")
+-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -flto=full -Wl,--gc-sections -Wl,--icf=safe -Wl,-Bsymbolic")
++set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffunction-sections -fdata-sections -fvisibility=hidden")
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffunction-sections -fdata-sections -fvisibility=hidden -fvisibility-inlines-hidden")
++set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--gc-sections -Wl,--icf=safe -Wl,-Bsymbolic")
+ 
+ if (${ANDROID_ABI} STREQUAL "armeabi-v7a" OR ${ANDROID_ABI} STREQUAL "arm64-v8a")
+     enable_language(ASM)
+@@ -136,7 +136,7 @@ add_library(tgnet STATIC
+         tgnet/Handshake.cpp
+         tgnet/Config.cpp)
+ target_compile_options(tgnet PUBLIC
+-        -Wall -frtti -finline-functions -ffast-math -Oz)
++        -Wall -frtti -finline-functions -ffast-math -O2)
+ set_target_properties(tgnet PROPERTIES
+         ANDROID_ARM_MODE arm)
+ target_compile_definitions(tgnet PUBLIC
+@@ -193,7 +193,7 @@ set_target_properties(sqlite PROPERTIES
+ # The in-tree sqlite target published these as PUBLIC, so every target linking it
+ # (tmessages) is compiled with them. Kept as they were so that code builds unchanged.
+ set_property(TARGET sqlite PROPERTY INTERFACE_COMPILE_OPTIONS
+-        -fno-strict-aliasing -Oz)
++        -fno-strict-aliasing -O2)
+ set_property(TARGET sqlite PROPERTY INTERFACE_COMPILE_DEFINITIONS
+         NULL=0 SOCKLEN_T=socklen_t LOCALE_NOT_USED ANDROID_NDK DISABLE_IMPORTGL AVOID_TABLES ANDROID_TILE_BASED_DECODE HAVE_STRCHRNUL=0 ANDROID_ARMV6_IDCT)
+ 
+diff --git a/TMessagesProj/jni/voip/CMakeLists.txt b/TMessagesProj/jni/voip/CMakeLists.txt
+index e8e1901..38cc1f4 100644
+--- a/TMessagesProj/jni/voip/CMakeLists.txt
++++ b/TMessagesProj/jni/voip/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ cmake_minimum_required(VERSION 3.6.0)
+ 
+ # the voip targets get C++20 from their CXX_STANDARD (end of file); these flags reach every later target too
+-set(CMAKE_CXX_FLAGS "-std=c++17 -DANDROID -g")
++set(CMAKE_CXX_FLAGS "-std=c++17 -DANDROID -O2 -DNDEBUG -g0 -ffunction-sections -fdata-sections -fvisibility=hidden -fvisibility-inlines-hidden")
+ 
+ include(${CMAKE_CURRENT_LIST_DIR}/webrtc_sources.cmake)
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+index 3740b10..31ddac6 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+@@ -273,6 +273,9 @@ public class ApplicationLoader extends Application {
+             } else {
+                 ConnectionsManager.getInstance(a);
+             }
++            if (!UserConfig.getInstance(a).isClientActivated() && ConnectionsManager.native_isTestBackend(a) != 0) {
++                ConnectionsManager.native_switchBackend(a, false);
++            }
+             TLRPC.User user = UserConfig.getInstance(a).getCurrentUser();
+             if (user != null) {
+                 MessagesController.getInstance(a).putUser(user, true);
+@@ -293,14 +296,7 @@ public class ApplicationLoader extends Application {
+             DownloadController.getInstance(a);
+         }
+         BillingController.getInstance().startConnection();
+-        // HTML widgets: prewarm lazily (15s after startup and only when not in Power Save mode — PERF-03).
+-        AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(() -> {
+-            try {
+-                android.os.PowerManager pm = (android.os.PowerManager) applicationContext.getSystemService(Context.POWER_SERVICE);
+-                if (pm != null && pm.isPowerSaveMode()) return;
+-                org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
+-            } catch (Throwable ignore) {}
+-        }), 15000);
++        // HTML widgets: do not prewarm `:widgets` WebView sandbox at startup (~105 MB RSS); create on demand only when a widget is opened.
+     }
+ 
+     public ApplicationLoader() {
+@@ -775,6 +771,7 @@ public class ApplicationLoader extends Application {
+                 org.telegram.ui.ChatActivity.trimSharedRecycledPool();
+                 org.telegram.ui.PhotoViewer.trimOffscreenImagesOnMemoryPressure();
+                 org.telegram.ui.iosgram.IosgramMusicLibrary.trimMemory();
++                org.telegram.ui.iosgram.IosgramVoiceSpeech.trimMemory();
+                 org.telegram.ui.ios.IosBoldIcons.clearCache();
+             }
+             org.telegram.ui.iosgram.IosgramWsProxy.onTrimMemory(level);
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
+index f45bf59..2066d97 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
+@@ -126,6 +126,22 @@ public class ImageLoader {
+     private SparseArray<String> waitingForQualityThumbByTag = new SparseArray<>();
+     private LinkedList<HttpImageTask> httpTasks = new LinkedList<>();
+     private LinkedList<ArtworkLoadTask> artworkTasks = new LinkedList<>();
++    private static final java.util.concurrent.ThreadPoolExecutor iosgramHttpExecutor;
++    private static final ConcurrentHashMap<String, Long> iosgramArtworkMissCache = new ConcurrentHashMap<>();
++    private static final ConcurrentHashMap<String, String> iosgramArtworkHitCache = new ConcurrentHashMap<>();
++    static {
++        java.util.concurrent.ThreadPoolExecutor ex = new java.util.concurrent.ThreadPoolExecutor(
++            3, 3, 15L, java.util.concurrent.TimeUnit.SECONDS,
++            new java.util.concurrent.LinkedBlockingQueue<>(),
++            r -> {
++                Thread t = new Thread(r, "iosgramArtworkHttp");
++                t.setPriority(Thread.NORM_PRIORITY - 2);
++                return t;
++            }
++        );
++        ex.allowCoreThreadTimeOut(true);
++        iosgramHttpExecutor = ex;
++    }
+     /** #85 P5: two decoder threads on average / high devices — chat media appear sooner while scrolling. */
+     private DispatchQueuePriority cacheOutQueue = new DispatchQueuePriority("cacheOutQueue")
+         .setLifoSamePriority(true)
+@@ -428,12 +444,28 @@ public class ImageLoader {
+         }
+ 
+         protected String doInBackground(Void... voids) {
++            final String rawLoc = cacheImage != null && cacheImage.imageLocation != null ? cacheImage.imageLocation.path : null;
++            if (rawLoc == null || isCancelled()) {
++                canRetry = false;
++                return null;
++            }
++            final String cachedHit = iosgramArtworkHitCache.get(rawLoc);
++            if (!TextUtils.isEmpty(cachedHit)) {
++                canRetry = false;
++                return cachedHit;
++            }
++            final Long prevMiss = iosgramArtworkMissCache.get(rawLoc);
++            if (prevMiss != null && SystemClock.elapsedRealtime() - prevMiss < 15 * 60_000L) {
++                canRetry = false;
++                return null;
++            }
++            String foundUrl = null;
+             ByteArrayOutputStream outbuf = null;
+             InputStream httpConnectionStream = null;
+             try {
+-                String location = cacheImage.imageLocation.path;
++                String location = rawLoc;
+                 // 33b: through the app's proxy (IosgramHttp) — never a direct socket under an MTProto proxy
+-                httpConnection = org.telegram.ui.iosgram.IosgramHttp.open(location.replace("athumb://", "https://"), 8000, 8000);
++                httpConnection = org.telegram.ui.iosgram.IosgramHttp.open(location.replace("athumb://", "https://"), 6000, 6000);
+                 httpConnection.setInstanceFollowRedirects(true);
+                 httpConnection.connect();
+                 try {
+@@ -470,31 +502,23 @@ public class ImageLoader {
+                 // #73 N12: iOSgram covers — the result that really is this song, in a big size; no guessing
+                 final Uri iosgramUri = Uri.parse(location);
+                 if (iosgramUri.getQueryParameter("strict") != null) {
+-                    return iosgramPickArtwork(array, iosgramUri.getQueryParameter("term"), small);
+-                }
+-                if (array.length() > 0) {
++                    foundUrl = iosgramPickArtwork(array, iosgramUri.getQueryParameter("term"), small);
++                } else if (array.length() > 0) {
+                     JSONObject media = array.getJSONObject(0);
+                     String artworkUrl100 = media.getString("artworkUrl100");
+                     if (small) {
+-                        return artworkUrl100;
++                        foundUrl = artworkUrl100;
+                     } else {
+-                        return artworkUrl100.replace("100x100", "600x600");
++                        foundUrl = artworkUrl100.replace("100x100", "600x600");
+                     }
+                 }
+-            } catch (Throwable e) {
+-                if (e instanceof SocketTimeoutException) {
+-                    if (ApplicationLoader.isNetworkOnline()) {
+-                        canRetry = false;
+-                    }
+-                } else if (e instanceof UnknownHostException) {
+-                    canRetry = false;
+-                } else if (e instanceof SocketException) {
+-                    if (e.getMessage() != null && e.getMessage().contains("ECONNRESET")) {
+-                        canRetry = false;
+-                    }
+-                } else if (e instanceof FileNotFoundException) {
+-                    canRetry = false;
++                if (!TextUtils.isEmpty(foundUrl)) {
++                    if (iosgramArtworkHitCache.size() > 1024) iosgramArtworkHitCache.clear();
++                    iosgramArtworkHitCache.put(rawLoc, foundUrl);
++                    return foundUrl;
+                 }
++            } catch (Throwable e) {
++                canRetry = false;
+                 FileLog.e(e, false);
+             } finally {
+                 try {
+@@ -521,16 +545,22 @@ public class ImageLoader {
+             }
+             // 33c: iTunes found nothing (or is unreachable) — try Deezer's catalogue
+             try {
+-                final Uri uri = Uri.parse(cacheImage.imageLocation.path);
++                final Uri uri = Uri.parse(rawLoc);
+                 final String term = uri.getQueryParameter("term");
+                 if (!TextUtils.isEmpty(term) && !isCancelled()) {
+                     final String deezer = iosgramLookupDeezerArtwork(term, small, uri.getQueryParameter("strict") != null);
+                     if (!TextUtils.isEmpty(deezer)) {
++                        if (iosgramArtworkHitCache.size() > 1024) iosgramArtworkHitCache.clear();
++                        iosgramArtworkHitCache.put(rawLoc, deezer);
+                         return deezer;
+                     }
+                 }
+             } catch (Throwable ignore) {
+             }
++            if (!isCancelled()) {
++                if (iosgramArtworkMissCache.size() > 1024) iosgramArtworkMissCache.clear();
++                iosgramArtworkMissCache.put(rawLoc, SystemClock.elapsedRealtime());
++            }
+             return null;
+         }
+ 
+@@ -627,6 +657,14 @@ public class ImageLoader {
+                 });
+             } else if (canRetry) {
+                 artworkLoadError(cacheImage.url);
++            } else {
++                imageLoadQueue.postRunnable(() -> {
++                    CacheImage img = imageLoadingByUrl.remove(cacheImage.url);
++                    imageLoadingByUrlPframe.remove(cacheImage.url);
++                    if (img != null) {
++                        img.setImageAndClear(null, null);
++                    }
++                });
+             }
+             imageLoadQueue.postRunnable(() -> runArtworkTasks(true));
+         }
+@@ -1191,6 +1229,9 @@ public class ImageLoader {
+                     } else {
+                         lottieDrawable = new RLottieDrawable(cacheImage.finalFilePath, null, w, h, cacheOptions, limitFps, null, fitzModifier, isSingleChannel);
+                     }
++                    if (precache && ((cacheImage.filter != null && cacheImage.filter.contains("nolimit")) || w > 160 || h > 160)) {
++                        lottieDrawable.setAllowDrawFramesWhileCacheGenerating(true);
++                    }
+                 }
+                 if (lastFrameBitmap || firstFrameBitmap) {
+                     loadLastFrame(lottieDrawable, h, w, lastFrameBitmap, lastFrameReactionScaleBitmap);
+@@ -3991,12 +4032,12 @@ public class ImageLoader {
+ 
+     private void runHttpTasks(boolean complete) {
+         if (complete) {
+-            currentHttpTasksCount--;
++            currentHttpTasksCount = Math.max(0, currentHttpTasksCount - 1);
+         }
+-        while (currentHttpTasksCount < 4 && !httpTasks.isEmpty()) {
++        while (currentHttpTasksCount < 3 && !httpTasks.isEmpty()) {
+             HttpImageTask task = httpTasks.poll();
+             if (task != null) {
+-                task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
++                task.executeOnExecutor(iosgramHttpExecutor, null, null, null);
+                 currentHttpTasksCount++;
+             }
+         }
+@@ -4004,15 +4045,17 @@ public class ImageLoader {
+ 
+     private void runArtworkTasks(boolean complete) {
+         if (complete) {
+-            currentArtworkTasksCount--;
++            currentArtworkTasksCount = Math.max(0, currentArtworkTasksCount - 1);
+         }
+-        while (currentArtworkTasksCount < 4 && !artworkTasks.isEmpty()) {
++        while (currentArtworkTasksCount < 3 && !artworkTasks.isEmpty()) {
+             try {
+                 ArtworkLoadTask task = artworkTasks.poll();
+-                task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
+-                currentArtworkTasksCount++;
++                if (task != null) {
++                    task.executeOnExecutor(iosgramHttpExecutor, null, null, null);
++                    currentArtworkTasksCount++;
++                }
+             } catch (Throwable ignore) {
+-                runArtworkTasks(false);
++                break;
+             }
+         }
+     }
+@@ -4086,8 +4129,10 @@ public class ImageLoader {
+             }
+             while (currentHttpFileLoadTasksCount < 2 && !httpFileLoadTasks.isEmpty()) {
+                 HttpFileTask task = httpFileLoadTasks.poll();
+-                task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
+-                currentHttpFileLoadTasksCount++;
++                if (task != null) {
++                    task.executeOnExecutor(iosgramHttpExecutor, null, null, null);
++                    currentHttpFileLoadTasksCount++;
++                }
+             }
+         });
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/postdrawcompat/ViewOnPostDraw.java b/TMessagesProj/src/main/java/org/telegram/messenger/postdrawcompat/ViewOnPostDraw.java
+index f144706..fc4d2eb 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/postdrawcompat/ViewOnPostDraw.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/postdrawcompat/ViewOnPostDraw.java
+@@ -51,7 +51,6 @@ class ViewOnPostDraw extends View {
+             }
+         } finally {
+             Trace.endSection();
+-            forceLayout();
+         }
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/utils/BitmapsCache.java b/TMessagesProj/src/main/java/org/telegram/messenger/utils/BitmapsCache.java
+index d448e6c..16fe5ab 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/utils/BitmapsCache.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/utils/BitmapsCache.java
+@@ -48,7 +48,7 @@ public class BitmapsCache {
+     static volatile boolean cleanupScheduled;
+     byte[] bufferTmp;
+ 
+-    private final static int N = Utilities.clamp(Runtime.getRuntime().availableProcessors() - 2, 6, 1);
++    private final static int N = Utilities.clamp(Runtime.getRuntime().availableProcessors() - 4, 2, 1);
+     private static ThreadPoolExecutor bitmapCompressExecutor;
+     private final Object mutex = new Object();
+     private int frameIndex;
+@@ -88,10 +88,10 @@ public class BitmapsCache {
+         compressQuality = options.compressQuality;
+         fileName = sourceFile.getName();
+         if (bitmapCompressExecutor == null) {
+-            // #93: WEBP frame compression for the disk cache — below normal priority (was default)
++            // #93: WEBP frame compression for the disk cache — background priority
+             bitmapCompressExecutor = new ThreadPoolExecutor(N, N, 60, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> new Thread(() -> {
+                 try {
+-                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT + 4);
++                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                 } catch (Throwable ignore) {}
+                 r.run();
+             }, "BitmapsCacheCompress"));
+@@ -105,8 +105,8 @@ public class BitmapsCache {
+         file = new File(fileTmo, fileName + "_" + w + "_" + h + (noLimit ? "_nolimit" : " ") + (fitz != 0 ? "_fitz" + fitz : "") + ".pcache2");
+         useSharedBuffers = w < AndroidUtilities.dp(60) && h < AndroidUtilities.dp(60);
+ 
+-        // check cache created in file load queue only for high devices
+-        if (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH) {
++        // check existing disk cache on all devices so pre-generated .pcache2 frames play immediately without 2s regeneration
++        if (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_LOW) {
+             fileExist = file.exists();
+             if (fileExist) {
+                 RandomAccessFile randomAccessFile = null;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/DrawingInBackgroundThreadDrawable.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/DrawingInBackgroundThreadDrawable.java
+index 78ec754..3cccb06 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/DrawingInBackgroundThreadDrawable.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/DrawingInBackgroundThreadDrawable.java
+@@ -91,6 +91,7 @@ public class DrawingInBackgroundThreadDrawable implements NotificationCenter.Not
+     };
+     private boolean reset;
+     private int lastFrameId;
++    private long lastBackgroundScheduleMs;
+     public final int threadIndex;
+ 
+     public DrawingInBackgroundThreadDrawable() {
+@@ -150,10 +151,14 @@ public class DrawingInBackgroundThreadDrawable implements NotificationCenter.Not
+         }
+ 
+         if (!bitmapUpdating && !paused) {
+-            bitmapUpdating = true;
+-            prepareDraw(time);
+-            lastFrameId = frameGuid;
+-            backgroundQueue.postRunnable(bitmapCreateTask);
++            final long nowMs = android.os.SystemClock.uptimeMillis();
++            if (nowMs - lastBackgroundScheduleMs >= 16L) {
++                lastBackgroundScheduleMs = nowMs;
++                bitmapUpdating = true;
++                prepareDraw(time);
++                lastFrameId = frameGuid;
++                backgroundQueue.postRunnable(bitmapCreateTask);
++            }
+         }
+ 
+         if (bitmap != null ) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+index 8d624d7..2fbf491 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+@@ -15843,6 +15843,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+      * generation, so the extra "other" bump is folded into it (at most once per 8 ms otherwise).
+      */
+     private long iosLastGlassBumpMs;
++    private int iosLastGlassStateHash;
+ 
+     private void iosInvalidateGlassEngineThrottled() {
+         if (glassEngine == null) {
+@@ -15851,10 +15852,29 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR) && !LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
+             return;
+         }
++        int state = fragmentView != null ? (fragmentView.getMeasuredWidth() * 31 + fragmentView.getMeasuredHeight()) : 0;
++        state = state * 31 + (int) (scrollYOffset * 4f);
++        state = state * 31 + Float.floatToIntBits(animatorSearchVisible != null ? animatorSearchVisible.getFloatValue() : 0f);
++        state = state * 31 + (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : -1);
++        state = state * 31 + (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE ? topPanelLayout.getSumHeightOfAllVisibleChild() : -1);
++        boolean animating = (animatorSearchVisible != null && animatorSearchVisible.isAnimating())
++            || (rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment());
++        if (viewPages != null) {
++            for (ViewPage vp : viewPages) {
++                if (vp != null && vp.listView != null && (vp.listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || vp.listView.isAnimating())) {
++                    animating = true;
++                    break;
++                }
++            }
++        }
++        if (!animating && state == iosLastGlassStateHash) {
++            return;
++        }
+         final long now = android.os.SystemClock.uptimeMillis();
+-        if (now - iosLastGlassBumpMs < 8) {
++        if (state == iosLastGlassStateHash && now - iosLastGlassBumpMs < 12) {
+             return;
+         }
++        iosLastGlassStateHash = state;
+         iosLastGlassBumpMs = now;
+         glassEngine.invalidate();
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
+index ec6f9ea..f900133 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
+@@ -1462,7 +1462,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
+ 
+         // ---- 33f #8: playback budget like EmojiView — at most 12 visible gifts decode at once, no new decoders while a
+         // fling settles, cells scrolled out of the viewport pause at once
+-        private static final int IOSGRAM_MAX_PLAYING = 12;
++        private static final int IOSGRAM_MAX_PLAYING = 15;
+         private static final java.util.WeakHashMap<androidx.recyclerview.widget.RecyclerView, Boolean> iosgramHooked = new java.util.WeakHashMap<>();
+ 
+         @Override
+@@ -1485,7 +1485,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
+                         }
+                     });
+                 }
+-                rv.post(() -> iosgramApplyBudget(rv));
++                iosgramApplyBudget(rv);
+             }
+         }
+ 
+@@ -1506,13 +1506,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
+                 final View child = rv.getChildAt(i);
+                 if (!(child instanceof GiftCell)) continue;
+                 final ImageReceiver r = ((GiftCell) child).imageView.getImageReceiver();
+-                final boolean visible = child.getBottom() > 0 && child.getTop() < h;
++                final boolean visible = h <= 0 || (child.getBottom() > 0 && child.getTop() < h);
+                 if (visible && playing < IOSGRAM_MAX_PLAYING) {
+                     playing++;
+                     if (settling) {
+                         r.setAllowStartAnimation(false); // the already running ones go on, no new decoders mid-fling
+                     } else {
+                         r.setAllowStartAnimation(true);
++                        r.setAllowStartLottieAnimation(true);
+                         r.startAnimation();
+                     }
+                 } else {
+@@ -2106,17 +2107,23 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
+             lastDocument = document;
+             lastDocumentId = document.id;
+ 
+-            TLRPC.PhotoSize photoSize = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(100));
++            TLRPC.PhotoSize photoSize = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(120));
+             SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundGray, 0.3f);
+ 
++            imageView.getImageReceiver().setAllowStartLottieAnimation(true);
++            imageView.getImageReceiver().setAllowStartAnimation(true);
++            imageView.getImageReceiver().setAutoRepeat(1);
++            imageView.getImageReceiver().setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
+             imageView.setImage(
+-                // 33f #8: «nolimit» decoded every gift at full size on its own thread — dozens of decoders froze the
+-                // grid and most gifts stayed still; the 80 dp pcache frames are shared and cheap
+-                ImageLocation.getForDocument(document), "80_80_pcache",
+-                ImageLocation.getForDocument(photoSize, document), "80_80_pcache",
++                ImageLocation.getForDocument(document), "120_120_nolimit_pcache",
++                ImageLocation.getForDocument(photoSize, document), "120_120",
+                 svgThumb,
+                 parentObject
+             );
++            final Drawable loadedDrawable = imageView.getImageReceiver().getLottieAnimation();
++            if (loadedDrawable instanceof org.telegram.ui.Components.RLottieDrawable) {
++                ((org.telegram.ui.Components.RLottieDrawable) loadedDrawable).setAllowDrawFramesWhileCacheGenerating(true);
++            }
+         }
+ 
+         public static final int[] PREMIUM_STROKE = new int[] { 0xFFD58F25, 0xFFC8851D };
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftPreviewSheet.java b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftPreviewSheet.java
+index 01ce4ae..a099a4a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftPreviewSheet.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftPreviewSheet.java
+@@ -651,7 +651,8 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
+             TLRPC.PhotoSize photoSize = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(100));
+             SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundGray, 0.3f);
+ 
+-            final String filter = sizeInDp + "_" + sizeInDp + (isBig ? "_nolimit_pcache" : "");
++            final String filter = sizeInDp + "_" + sizeInDp + "_nolimit_pcache";
++            imageView.getImageReceiver().setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
+             final int padding = (80 - sizeInDp) / 2;
+ 
+             imageView.setLayoutParams(LayoutHelper.createFrame(sizeInDp, sizeInDp,

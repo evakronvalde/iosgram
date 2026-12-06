@@ -89,20 +89,28 @@ public final class IosgramWsProxyWatchdog {
         final boolean paused = !ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused;
         if (paused) {
             pausedTick = true;
-        } else {
-            if (pausedTick) {
-                pausedTick = false;
-                resetState();
-            }
-            try {
-                check();
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
+            return;
+        }
+        if (pausedTick) {
+            pausedTick = false;
+            resetState();
+        }
+        try {
+            check();
+        } catch (Throwable e) {
+            FileLog.e(e);
         }
         if (scheduled) {
-            AndroidUtilities.runOnUIThread(TICK_RUNNABLE, paused ? Math.max(TICK_MS, 10_000L) : TICK_MS);
+            AndroidUtilities.runOnUIThread(TICK_RUNNABLE, TICK_MS);
         }
+    }
+
+    public static void onForeground() {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!scheduled || !enabled()) return;
+            AndroidUtilities.cancelRunOnUIThread(TICK_RUNNABLE);
+            AndroidUtilities.runOnUIThread(TICK_RUNNABLE, 250L);
+        });
     }
 
     private static void check() {

@@ -189,6 +189,24 @@ public final class IosgramWsProxy {
         return prefs().getString("worker", "");
     }
 
+    public static String workerTransport() {
+        String s = prefs().getString("worker_transport", "auto");
+        if ("chunk_relay".equals(s) || "legacy_websocket".equals(s) || "auto".equals(s)) {
+            return s;
+        }
+        return "auto";
+    }
+
+    public static String workerTransportTitle(String s) {
+        if ("chunk_relay".equals(s)) {
+            return "Chunk Relay (HTTPS / DO)";
+        }
+        if ("legacy_websocket".equals(s)) {
+            return "Flowseal WebSocket (/apiws)";
+        }
+        return IosgramConfig.t("Авто (Chunk Relay → WebSocket)", "Auto (Chunk Relay → WebSocket)");
+    }
+
     public static boolean cfNoTls() {
         return prefs().getBoolean("cf_no_tls", true);
     }
@@ -254,6 +272,7 @@ public final class IosgramWsProxy {
     }
 
     public static void probeAndHealAfterFreeze() {
+        IosgramWsProxyWatchdog.onForeground();
         if (enabled() && loaded) {
             long jUptimeMillis = SystemClock.uptimeMillis();
             if (jUptimeMillis - sLastProbeUptimeMs >= 5000) {
@@ -485,7 +504,19 @@ public final class IosgramWsProxy {
             lowerCase2 = lowerCase2.substring(0, lowerCase2.length() - 1);
         }
         arrayList.add("@worker_enabled=" + (!lowerCase2.isEmpty() ? 1 : 0));
-        arrayList.add("@worker_transport=chunk_relay");
+        String wTrans = workerTransport();
+        if ("legacy_websocket".equals(wTrans)) {
+            arrayList.add("@worker_transport=legacy_websocket");
+        } else if ("chunk_relay".equals(wTrans)) {
+            arrayList.add("@worker_transport=chunk_relay");
+        } else {
+            arrayList.add("@worker_transport=chunk_relay");
+            if (!lowerCase2.isEmpty()) {
+                arrayList.add("@worker_failover_enabled=1");
+                arrayList.add("@worker_failover_max_attempts=2");
+                arrayList.add("@worker_failover_candidates=cr:" + lowerCase2 + ":chunk_relay|ws:" + lowerCase2 + ":legacy_websocket");
+            }
+        }
         if (!lowerCase2.isEmpty()) {
             arrayList.add("@worker_domain=" + lowerCase2);
         }
@@ -518,7 +549,14 @@ public final class IosgramWsProxy {
                     err = IosgramConfig.t("Ядро прокси не загрузилось: ", "Proxy core failed to load: ") + loadErrorText();
                 } else {
                     if (running) {
-                        if (runningMt) nativeStopMt(); else nativeStop();
+                        try {
+                            if (runningMt) {
+                                nativeStopMt();
+                            } else {
+                                nativeStop();
+                            }
+                        } catch (Throwable ignoreStop) {
+                        }
                         running = false;
                     }
                     final int port = port();

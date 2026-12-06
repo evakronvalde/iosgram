@@ -64,6 +64,7 @@ import org.telegram.utils.recorder.audio.AudioRecordingSession;
 public final class IosgramMusicBots {
     private static final String KEY_CATALOG_ALBUMS = "catalog_album_search_v1";
     private static final String KEY_SOURCES = "custom_search_sources_v1";
+    private static final String KEY_YOUTUBE_SOURCES_SEEDED = "youtube_parser_sources_seeded_v1";
     private static final LinkedHashMap<String, Long> RECENT_SILENT_BOT_QUERIES = new LinkedHashMap<String, Long>(64, 0.75f, true) { // from class: org.telegram.ui.iosgram.IosgramMusicBots.1
         @Override // java.util.LinkedHashMap
         protected boolean removeEldestEntry(Map.Entry<String, Long> entry) {
@@ -80,6 +81,7 @@ public final class IosgramMusicBots {
         public final ArrayList<IosgramMusicLibrary.Track> telegramTracks = new ArrayList<>();
         public String title;
         public int trackCount;
+        public org.telegram.ui.iosgram.music.IosgramMusicAlbum nativeAlbum;
     }
 
     public static final class SearchBundle {
@@ -112,37 +114,26 @@ public final class IosgramMusicBots {
         prefs().edit().putBoolean(KEY_CATALOG_ALBUMS, z).apply();
     }
 
-    /** 33f #7: with a music bot connected «Моя музыка» asks only the bots (no public-channel noise). */
     public static boolean hasEnabledSources() {
-        for (Source source : getSources()) {
-            if (source.enabled && !TextUtils.isEmpty(source.username)) return true;
-        }
-        return false;
+        return org.telegram.ui.iosgram.music.IosgramMusicProviders.hasAnyActiveProvider();
     }
 
     public static synchronized ArrayList<Source> getSources() {
-        ArrayList<Source> arrayList;
-        arrayList = new ArrayList<>();
-        try {
-            JSONArray jSONArray = new JSONArray(prefs().getString(KEY_SOURCES, "[]"));
-            HashSet hashSet = new HashSet();
-            for (int i = 0; i < jSONArray.length(); i++) {
-                JSONObject jSONObjectOptJSONObject = jSONArray.optJSONObject(i);
-                if (jSONObjectOptJSONObject != null) {
-                    String strCleanUsername = cleanUsername(jSONObjectOptJSONObject.optString("u", ""));
-                    if (!TextUtils.isEmpty(strCleanUsername) && hashSet.add(strCleanUsername.toLowerCase(Locale.ROOT))) {
-                        Source source = new Source();
-                        source.username = strCleanUsername;
-                        source.label = jSONObjectOptJSONObject.optString(IosgramChatMenu.KIND_LINK, "@" + strCleanUsername);
-                        source.enabled = jSONObjectOptJSONObject.optBoolean("e", true);
-                        arrayList.add(source);
-                    }
-                }
+        return new ArrayList<>();
+    }
+
+    private static boolean addDefaultSource(ArrayList<Source> sources, String username, String label) {
+        for (Source source : sources) {
+            if (source.username != null && source.username.equalsIgnoreCase(username)) {
+                return false;
             }
-        } catch (Throwable th) {
-            FileLog.e(th);
         }
-        return arrayList;
+        Source source = new Source();
+        source.username = username;
+        source.label = label;
+        source.enabled = true;
+        sources.add(source);
+        return true;
     }
 
     public static synchronized void saveSources(ArrayList<Source> arrayList) {
@@ -190,17 +181,7 @@ public final class IosgramMusicBots {
     }
 
     public static String summary() {
-        Iterator<Source> it = getSources().iterator();
-        int i = 0;
-        while (it.hasNext()) {
-            if (it.next().enabled) {
-                i++;
-            }
-        }
-        if (i == 0) {
-            return IosgramConfig.t("Стандартный поиск", "Default Search");
-        }
-        return i + " " + IosgramConfig.t("источн.", "sources");
+        return IosgramMusicSourcesActivity.summary();
     }
 
     public static String cleanUsername(String str) {
@@ -224,7 +205,49 @@ public final class IosgramMusicBots {
         return strReplaceAll.length() >= 3 ? strReplaceAll : "";
     }
 
-    public static void search(int i, final String str, final ArrayList<IosgramMusicLibrary.Track> arrayList, final Utilities.Callback<SearchBundle> callback) {
+    public static void search(final int i, final String str, final ArrayList<IosgramMusicLibrary.Track> arrayList, final Utilities.Callback<SearchBundle> callback) {
+        final SearchBundle searchBundle = new SearchBundle();
+        if (TextUtils.isEmpty(str)) {
+            callback.run(searchBundle);
+            return;
+        }
+        // Native Multi-Source Music Engine (Yandex, VK, SoundCloud, YouTube Music) — zero bots
+        org.telegram.ui.iosgram.music.IosgramMusicProviders.searchFederated(str, fed -> {
+            if (fed != null) {
+                for (org.telegram.ui.iosgram.music.IosgramMusicTrack mtr : fed.tracks) {
+                    final IosgramMusicLibrary.Track dto = IosgramMusicLibrary.buildNativeTrackDto(i, mtr);
+                    if (dto != null) {
+                        searchBundle.botTracks.add(dto);
+                    }
+                }
+                if (catalogAlbumSearchEnabled()) {
+                    for (org.telegram.ui.iosgram.music.IosgramMusicAlbum mal : fed.albums) {
+                        final AlbumHit hit = new AlbumHit();
+                        hit.id = mal.albumId;
+                        hit.title = mal.title;
+                        hit.artist = mal.artist;
+                        hit.artworkUrl = mal.coverUrl;
+                        hit.sourceLabel = mal.providerBadge();
+                        hit.trackCount = mal.trackCount;
+                        hit.collectionId = Math.abs(mal.albumId != null ? mal.albumId.hashCode() : 0);
+                        hit.nativeAlbum = mal;
+                        if (!mal.tracks.isEmpty()) {
+                            for (org.telegram.ui.iosgram.music.IosgramMusicTrack mtr : mal.tracks) {
+                                final IosgramMusicLibrary.Track dto = IosgramMusicLibrary.buildNativeTrackDto(i, mtr);
+                                if (dto != null) hit.telegramTracks.add(dto);
+                            }
+                        }
+                        searchBundle.albums.add(hit);
+                    }
+                }
+            }
+            buildTelegramAlbumHits(str, arrayList, searchBundle.botTracks, searchBundle.albums);
+            callback.run(searchBundle);
+        });
+    }
+
+    @SuppressWarnings("unused")
+    private static void searchLegacyUnused(int i, final String str, final ArrayList<IosgramMusicLibrary.Track> arrayList, final Utilities.Callback<SearchBundle> callback) {
         final SearchBundle searchBundle = new SearchBundle();
         if (TextUtils.isEmpty(str)) {
             callback.run(searchBundle);
@@ -1343,6 +1366,43 @@ public final class IosgramMusicBots {
                    var7, var20, var24.toString(), var22.artistOrUnknown(), var3, var4, ((android.view.View.OnClickListener) (p0) -> IosgramMusicBots.lambda_showRemoteAlbumSheet_30(var22, var1, var6, var25, p0))
                 );
              }
+          } else if (var1.nativeAlbum != null) {
+             TextView var31 = new TextView(var7);
+             var31.setText(IosgramConfig.t("Загрузка списка песен альбома…", "Loading album tracklist…"));
+             var31.setTextColor(var4);
+             var31.setPadding(AndroidUtilities.dp(16.0F), AndroidUtilities.dp(16.0F), AndroidUtilities.dp(16.0F), AndroidUtilities.dp(16.0F));
+             var20.addView(var31);
+             org.telegram.ui.iosgram.music.IosgramMusicProviders.fetchAlbumAsync(var1.nativeAlbum, fullAlbum -> {
+                var20.removeAllViews();
+                var1.telegramTracks.clear();
+                if (fullAlbum != null && !fullAlbum.tracks.isEmpty()) {
+                   for (org.telegram.ui.iosgram.music.IosgramMusicTrack mtr : fullAlbum.tracks) {
+                      final IosgramMusicLibrary.Track dto = IosgramMusicLibrary.buildNativeTrackDto(var6, mtr);
+                      if (dto != null) var1.telegramTracks.add(dto);
+                   }
+                   TextView playAllBtn = new TextView(var7);
+                   playAllBtn.setText(IosgramConfig.t("▶ Слушать весь альбом", "▶ Play Full Album"));
+                   playAllBtn.setGravity(17);
+                   playAllBtn.setTextColor(-1);
+                   IosFonts.textViewSetTypeface(playAllBtn, IosFonts.semibold());
+                   IosFonts.textViewSetTextSize(playAllBtn, 1, 15.0F);
+                   GradientDrawable btnBg = new GradientDrawable();
+                   btnBg.setColor(IosColors.accent());
+                   btnBg.setCornerRadius(AndroidUtilities.dp(24.0F));
+                   playAllBtn.setBackground(btnBg);
+                   playAllBtn.setPadding(AndroidUtilities.dp(16.0F), AndroidUtilities.dp(11.0F), AndroidUtilities.dp(16.0F), AndroidUtilities.dp(11.0F));
+                   playAllBtn.setOnClickListener(p0 -> IosgramMusicBots.lambda_showRemoteAlbumSheet_29(var1, var25, p0));
+                   var8.addView(playAllBtn, 1, LayoutHelper.createLinear(-1, -2, 0.0F, 0.0F, 0.0F, 12.0F));
+                   for (int idx = 0; idx < var1.telegramTracks.size(); idx++) {
+                      final IosgramMusicLibrary.Track tr = var1.telegramTracks.get(idx);
+                      addSheetTrackRow(var7, var20, (idx + 1) + ". " + tr.title, tr.artistOrUnknown(), fv3, fv4,
+                         p0 -> IosgramMusicBots.lambda_showRemoteAlbumSheet_30(tr, var1, var6, var25, p0));
+                   }
+                } else {
+                   var31.setText(IosgramConfig.t("Список треков недоступен", "Tracklist unavailable"));
+                   var20.addView(var31);
+                }
+             });
           } else if (var1.collectionId > 0L) {
              TextView var31 = new TextView(var7);
              var31.setText(IosgramConfig.t("Загрузка списка песен альбома…", "Loading album tracklist…"));
@@ -1350,7 +1410,7 @@ public final class IosgramMusicBots {
              var31.setPadding(AndroidUtilities.dp(16.0F), AndroidUtilities.dp(16.0F), AndroidUtilities.dp(16.0F), AndroidUtilities.dp(16.0F));
              var20.addView(var31);
              TextView var29 = new TextView(var7);
-             var29.setText(IosgramConfig.t("Найти весь альбом в Telegram и ботах", "Find Full Album on Telegram & Bots"));
+             var29.setText(IosgramConfig.t("Найти весь альбом в источниках", "Find Full Album in Sources"));
              var29.setGravity(17);
              var29.setTextColor(-1);
              IosFonts.textViewSetTypeface(var29, IosFonts.semibold());
