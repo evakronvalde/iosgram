@@ -1,0 +1,173 @@
+Close	Fermer
+Cancel	Annuler
+Save	Enregistrer
+Done	Terminé
+Clear	Effacer
+Reset	Réinitialiser
+Delete	Supprimer
+Remove	Retirer
+Create	Créer
+Rename	Renommer
+Continue	Continuer
+Yes	Oui
+Proxy	Proxy
+Proxy & WS-Proxy	Proxy et WS-Proxy
+API Key	Clé API
+Custom API Key (api_id / api_hash)	Clé API personnalisée (api_id / api_hash)
+Is this the correct number?	Ce numéro est-il correct ?
+Slow connection	Connexion lente
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram ne répond pas encore. Si votre réseau est restreint, activez WS-Proxy ou un proxy.
+Wrapped	Rétrospective
+Review 	Bilan 
+All time	Tout le temps
+All Time	Tout
+All-Time Review	Bilan complet
+All	Tout
+Stop	Arrêter
+Sync	Synchro
+Sync From Server	Charger du serveur
+Syncing server: 	Synchronisation : 
+Fetching dialogs from server…	Récupération des chats…
+Collecting Your Year	Collecte de votre année
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Analyse des discussions depuis Telegram. Les résultats arrivent dans quelques secondes.
+No Messages Found	Aucun message trouvé
+Try selecting another year or tap Sync to fetch again from the server.	Essayez une autre année ou appuyez sur Synchro.
+Telegram server	Serveur Telegram
+Server (partial)	Serveur (partiel)
+Local cache	Cache local
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Chargé directement depuis votre compte Telegram et fusionné avec le cache local. Traité uniquement sur cet appareil.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Cache local affiché. Appuyez sur Synchro pour charger depuis le serveur.
+Total Messages	Total des messages
+messages across 	messages dans 
+across 	dans 
+conversations	discussions
+chats	chats
+msgs	msg
+min	min
+Active Days	Jours actifs
+Daily Average	Moy. par jour
+Per Day	Par jour
+Longest Streak	Plus longue série
+Best Streak	Meilleure série
+Words Written	Mots écrits
+Media Items	Médias
+Overview	Aperçu
+Chats	Chats
+Activity	Activité
+Media	Médias
+Words	Mots
+Card	Carte
+Chat	Chat
+Top People	Meilleurs contacts
+Top Groups	Meilleurs groupes
+Conversation Balance	Équilibre des échanges
+Sent	Envoyés
+Received	Reçus
+Hourly Rhythm	Rythme horaire
+Peak 	Pic 
+Peak hour: 	Heure de pic : 
+Most active around 	Plus actif vers 
+Monthly Activity	Par mois
+Busiest day: 	Jour record : 
+Media & Voice	Médias et voix
+Photos & Videos	Photos et vidéos
+Voice Messages	Messages vocaux
+Video Notes	Messages vidéo
+Total Voice & Video	Durée totale
+Stickers	Autocollants
+Characters Typed	Caractères saisis
+Top Emoji	Émojis fréquents
+Share Summary	Partager
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Exportez une carte minimaliste 1080×1920 style iOS 26 avec vos chiffres clés.
+Share PNG	Partager PNG
+Share Review	Partager le bilan
+Summary card saved to gallery	Carte enregistrée dans la galerie
+Statistics	Statistiques
+No Cached Messages	Aucun message en cache
+Load this chat's history from the server to view detailed statistics.	Chargez l’historique depuis le serveur pour voir les statistiques détaillées.
+Statistics are computed locally on this device. No data is sent anywhere.	Les statistiques sont calculées localement. Aucune donnée n’est envoyée.
+Load Entire History	Charger tout l’historique
+Delete Saved History	Supprimer l’historique
+Who writes more	Qui écrit le plus
+Activity by hour	Activité par heure
+By weekday	Par jour de la semaine
+By month	Par mois
+Streaks	Séries
+Replies and conversations	Réponses et échanges
+Frequent words	Mots fréquents
+Share	Partager
+Image	Image
+Text	Texte
+You	Vous
+Them	Interlocuteur
+Characters	Caractères
+Words per message	Mots par message
+Music Sources	Sources musicales
+My Music	Ma musique
+Search Music	Rechercher
+Music Proxy	Proxy musical
+Auto	Auto
+Music proxy cleared	Proxy musical effacé
+Invalid proxy format (host:port required)	Format de proxy invalide (host:port)
+Saved: 	Enregistré : 
+Tokens & Authorization	Jetons et autorisation
+Personal Library	Bibliothèque personnelle
+Import by Link	Importer par lien
+Import Track or Playlist	Importer un titre ou une playlist
+Catalog, Cache & Proxy	Catalogue, cache et proxy
+Search Albums Alongside Songs	Chercher les albums avec les titres
+Show Telegram Chats Search Tab	Afficher l’onglet de recherche Telegram
+Allow direct lookups with an MTProto proxy	Autoriser requêtes directes sous MTProto
+Clear Stream Audio Cache	Vider le cache audio
+Stream audio cache cleared	Cache audio vidé
+Renew	Renouveler
+Set	Défini
+Optional	Facultatif
+Encrypted	Chiffré
+Configure Token…	Configurer le jeton…
+Import My Library	Importer ma bibliothèque
+Sign In Required	Connexion requise
+Sign In Required: 	Connexion requise : 
+No Connection	Aucune connexion
+No Internet Connection	Pas de connexion Internet
+Unavailable	indisponible
+Nothing Here	Rien ici
+No Results	Aucun résultat
+Try again or set a Music Proxy in Sources.	Réessayez ou définissez un proxy musical dans Sources.
+Show More	Afficher plus
+tracks	titres
+sources	sources
+Playlist	Playlist
+Playlists	Playlists
+Artists	Artistes
+Albums	Albums
+All Songs	Tous les titres
+Downloaded	Téléchargés
+Favourite Songs	Favoris
+Local Folders	Dossiers locaux
+Add Music	Ajouter de la musique
+Play	Lire
+Shuffle	Aléatoire
+Play Next	Lire ensuite
+Play Later	Lire plus tard
+Add to Library	Ajouter à la bibliothèque
+Added to Library	Ajouté à la bibliothèque
+Go to Artist	Voir l’artiste
+Copy Track Link	Copier le lien
+Link copied	Lien copié
+Recently Played	Écoutés récemment
+Recently Added	Ajoutés récemment
+Your Playlists	Vos playlists
+New Playlist	Nouvelle playlist
+New Playlist…	Nouvelle playlist…
+Recommended	Recommandé
+Made for You	Pour vous
+Sort: 	Trier : 
+Mini-App Tab	Onglet mini-app
+MINI-APP OR BOT LINK	LIEN DU BOT OU MINI-APP
+Tab title (e.g. Wallet)	Nom de l’onglet (ex. Wallet)
+TAB BAR LABEL	NOM DANS LA BARRE
+TAB ICON	ICÔNE D’ONGLET
+Save Tab	Enregistrer l’onglet
+Open «Year in Review»	Ouvrir «Rétrospective»
+Force-Show «Year in Review» (Debug)	Forcer «Rétrospective» (Debug)

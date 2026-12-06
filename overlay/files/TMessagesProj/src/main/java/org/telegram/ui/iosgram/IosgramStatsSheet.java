@@ -97,6 +97,7 @@ public class IosgramStatsSheet extends BottomSheet {
     private boolean loadingServer;
     private int progressCount;
     private IosgramDialogStats.Result result;
+    private int activeSection = 0; // 0=All, 1=Activity, 2=Media, 3=Words
     private final NestedScrollView scroll;
     private int serverTotal;
     private final SheetView sheet;
@@ -262,12 +263,18 @@ public class IosgramStatsSheet extends BottomSheet {
         view.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{iEdgeColor, (-788529153) & iEdgeColor, 16777215 & iEdgeColor}));
         view.setClickable(false);
         sheetView.addView(view, LayoutHelper.createFrame(-1, IosColorTokens.chat_message_freeform_withoutWallpaper_reactionActiveMediaPlaceholder, 48));
-        sheetView.addView(frameLayout, LayoutHelper.createFrame(-1, 64.0f, 48, GlassRim.LIGHT_TOP, 6.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
+        View grabber = new View(context);
+        GradientDrawable grabBg = new GradientDrawable();
+        grabBg.setCornerRadius(AndroidUtilities.dp(2.5f));
+        grabBg.setColor(isDark() ? 0x4DFFFFFF : 0x2E000000);
+        grabber.setBackground(grabBg);
+        sheetView.addView(grabber, LayoutHelper.createFrame(36, 4.5f, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, 7f, 0, 0));
+        sheetView.addView(frameLayout, LayoutHelper.createFrame(-1, 60.0f, 48, GlassRim.LIGHT_TOP, 12.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
         NestedScrollView nestedScrollView = new NestedScrollView(context);
         this.scroll = nestedScrollView;
         nestedScrollView.setVerticalScrollBarEnabled(false);
         nestedScrollView.setClipToPadding(false);
-        nestedScrollView.setPadding(0, AndroidUtilities.dp(70.0f), 0, AndroidUtilities.dp(28.0f));
+        nestedScrollView.setPadding(0, AndroidUtilities.dp(76.0f), 0, AndroidUtilities.dp(28.0f));
         LinearLayout linearLayout2 = new LinearLayout(context);
         this.content = linearLayout2;
         linearLayout2.setOrientation(1);
@@ -572,21 +579,142 @@ public class IosgramStatsSheet extends BottomSheet {
             return;
         }
         if (result.total == 0 && result.calls == 0) {
-            addFooter(IosgramConfig.t("В кэше на устройстве нет сообщений этого чата. Загрузите историю с сервера, чтобы посчитать статистику.", "There are no cached messages for this chat on the device. Load the history from the server to compute the statistics."));
+            addEmptyCacheCard();
             return;
         }
-        addWho(result);
-        addHours(result);
-        addWeekdays(result);
-        addMonths(result);
-        addStreaks(result);
-        addReplies(result);
-        addMedia(result);
-        addWords(result);
-        addEmoji(result);
-        addStickers(result);
+        addKpiGrid(result);
+        addSectionFilterBar();
+        if (this.activeSection == 0 || this.activeSection == 1) {
+            addWho(result);
+            addHours(result);
+            addWeekdays(result);
+            addMonths(result);
+            addStreaks(result);
+            addReplies(result);
+        }
+        if (this.activeSection == 0 || this.activeSection == 2) {
+            addMedia(result);
+        }
+        if (this.activeSection == 0 || this.activeSection == 3) {
+            addWords(result);
+            addEmoji(result);
+            addStickers(result);
+        }
         addShare(result);
-        addFooter(IosgramConfig.t("Статистика считается на этом устройстве по сообщениям из кэша (и по истории, загруженной с сервера, если вы её загрузили). Никакие данные никуда не отправляются.", "Statistics are computed on this device from cached messages (and from the history loaded from the server, if you loaded it). No data is sent anywhere."));
+        addFooter(IosgramConfig.t("Статистика считается локально на устройстве. Данные никуда не передаются.", "Statistics are computed locally on this device. No data is sent anywhere."));
+    }
+
+    private void addEmptyCacheCard() {
+        final boolean dark = isDark();
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        box.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(false, dark, 0, 24));
+        box.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(26), AndroidUtilities.dp(24), AndroidUtilities.dp(24));
+        TextView t = text(17f, IosFonts.semibold(), textColor());
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setText(IosgramConfig.t("Нет сообщений в кэше", "No Cached Messages"));
+        box.addView(t, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        TextView s = text(14f, IosFonts.regular(), secondaryColor());
+        s.setGravity(android.view.Gravity.CENTER);
+        s.setLineSpacing(AndroidUtilities.dp(2.5f), 1f);
+        s.setText(IosgramConfig.t("Загрузите историю этого чата с сервера, чтобы увидеть подробную статистику.", "Load this chat's history from the server to view detailed statistics."));
+        box.addView(s, LayoutHelper.createLinear(-1, -2));
+        this.content.addView(box, LayoutHelper.createLinear(-1, -2, 16f, 12f, 16f, 0f));
+    }
+
+    private void addKpiGrid(IosgramDialogStats.Result result) {
+        final int days = Math.max(0, result.activeDays);
+        final int perDay = days > 0 ? Math.max(1, Math.round((float) result.total / days)) : result.total;
+        final int media = result.photos + result.videos + result.voices + result.rounds;
+
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(makeKpiTile(formatNumber(days), IosgramConfig.t("Активных дней", "Active Days"), accent()),
+            LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
+        row.addView(makeKpiTile(formatNumber(perDay), IosgramConfig.t("В день", "Per Day"), partnerColor()),
+            LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
+        this.content.addView(row, LayoutHelper.createLinear(-1, -2, 16f, 10f, 16f, 0f));
+
+        LinearLayout row2 = new LinearLayout(getContext());
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.addView(makeKpiTile(formatNumber(result.longestStreak), IosgramConfig.t("Серия дней", "Best Streak"), isDark() ? 0xFFFF9F0A : 0xFFFF9500),
+            LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
+        row2.addView(makeKpiTile(formatNumber(media), IosgramConfig.t("Медиафайлов", "Media Items"), isDark() ? 0xFF30D158 : 0xFF34C759),
+            LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
+        this.content.addView(row2, LayoutHelper.createLinear(-1, -2, 16f, 10f, 16f, 0f));
+    }
+
+    private View makeKpiTile(String value, String label, int dotColor) {
+        final boolean dark = isDark();
+        LinearLayout tile = new LinearLayout(getContext());
+        tile.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(cardColor());
+        bg.setCornerRadius(AndroidUtilities.dp(20f));
+        bg.setStroke(Math.max(1, AndroidUtilities.dp(0.67f)), dark ? 0x22FFFFFF : 0x10000000);
+        tile.setBackground(bg);
+        tile.setPadding(AndroidUtilities.dp(15f), AndroidUtilities.dp(13f), AndroidUtilities.dp(15f), AndroidUtilities.dp(13f));
+
+        LinearLayout top = new LinearLayout(getContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        View dot = new View(getContext());
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(dotColor);
+        dot.setBackground(d);
+        top.addView(dot, LayoutHelper.createLinear(7, 7, 0, 0, 6, 0));
+        TextView lbl = text(12f, IosFonts.medium(), secondaryColor());
+        lbl.setText(label);
+        lbl.setSingleLine(true);
+        lbl.setEllipsize(TextUtils.TruncateAt.END);
+        org.telegram.ui.ios.IosMarquee.enableOnce(lbl);
+        top.addView(lbl, LayoutHelper.createLinear(0, -2, 1f));
+        tile.addView(top, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
+
+        TextView val = text(24f, IosFonts.bold(), textColor());
+        val.setText(value);
+        val.setLetterSpacing(-0.02f);
+        val.setSingleLine(true);
+        tile.addView(val, LayoutHelper.createLinear(-1, -2));
+        return tile;
+    }
+
+    private void addSectionFilterBar() {
+        final boolean dark = isDark();
+        final String[] labels = new String[] {
+            IosgramConfig.t("Обзор", "Overview"),
+            IosgramConfig.t("Активность", "Activity"),
+            IosgramConfig.t("Медиа", "Media"),
+            IosgramConfig.t("Слова", "Words")
+        };
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(getContext());
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout bar = new LinearLayout(getContext());
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(2f));
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            final boolean sel = this.activeSection == idx;
+            TextView pill = text(13.5f, sel ? IosFonts.semibold() : IosFonts.medium(),
+                sel ? (dark ? 0xFFFFFFFF : accent()) : secondaryColor());
+            pill.setText(labels[i]);
+            pill.setGravity(android.view.Gravity.CENTER);
+            pill.setSingleLine(true);
+            pill.setPadding(AndroidUtilities.dp(15f), AndroidUtilities.dp(8f), AndroidUtilities.dp(15f), AndroidUtilities.dp(8f));
+            pill.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(sel, dark));
+            pill.setOnClickListener(v -> {
+                if (this.activeSection != idx) {
+                    this.activeSection = idx;
+                    rebuild();
+                }
+            });
+            bar.addView(pill, LayoutHelper.createLinear(-2, -2, 0, 0, i < labels.length - 1 ? 8 : 0, 0));
+        }
+        hs.addView(bar, new FrameLayout.LayoutParams(-2, -2));
+        this.content.addView(hs, LayoutHelper.createLinear(-1, -2));
     }
 
     private void addShare(final IosgramDialogStats.Result result) {
@@ -621,22 +749,22 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private View shareTile(int i, CharSequence charSequence, final Runnable runnable) {
+        final boolean dark = isDark();
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(1);
         linearLayout.setGravity(17);
-        GradientDrawable gradientDrawable = new GradientDrawable();
-        gradientDrawable.setColor(cardColor());
-        gradientDrawable.setCornerRadius(AndroidUtilities.dp(14.0f));
         Drawable[] drawableArr = new Drawable[2];
-        drawableArr[0] = gradientDrawable;
-        drawableArr[1] = Theme.createRadSelectorDrawable(isDark() ? 536870911 : 335544320, 14, 14);
+        drawableArr[0] = new org.telegram.ui.ios.IosLiquidPillDrawable(false, dark, accent(), 20);
+        drawableArr[1] = Theme.createRadSelectorDrawable(dark ? 0x1FFFFFFF : 0x12000000, 20, 20);
         linearLayout.setBackground(new LayerDrawable(drawableArr));
         ImageView imageView = new ImageView(getContext());
         imageView.setImageResource(i);
-        imageView.setColorFilter(new PorterDuffColorFilter(accent(), PorterDuff.Mode.SRC_IN));
-        linearLayout.addView(imageView, LayoutHelper.createLinear(26, 26, 1, 0, 0, 0, 3));
-        TextView textViewText = text(12.0f, IosFonts.medium(), accent());
+        imageView.setColorFilter(new PorterDuffColorFilter(dark ? 0xFFFFFFFF : accent(), PorterDuff.Mode.SRC_IN));
+        linearLayout.addView(imageView, LayoutHelper.createLinear(24, 24, 1, 0, 0, 0, 4));
+        TextView textViewText = text(12.5f, IosFonts.semibold(), dark ? 0xE6FFFFFF : accent());
         textViewText.setText(charSequence);
+        textViewText.setSingleLine(true);
+        textViewText.setEllipsize(TextUtils.TruncateAt.END);
         linearLayout.addView(textViewText, LayoutHelper.createLinear(-2, -2, 1));
         linearLayout.setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda11
             @Override // android.view.View.OnClickListener
@@ -1209,20 +1337,22 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private LinearLayout card(boolean z) {
+        final boolean dark = isDark();
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(1);
         GradientDrawable gradientDrawable = new GradientDrawable();
         gradientDrawable.setColor(cardColor());
-        gradientDrawable.setCornerRadius(AndroidUtilities.dp(26.0f));
+        gradientDrawable.setCornerRadius(AndroidUtilities.dp(22.0f));
+        gradientDrawable.setStroke(Math.max(1, AndroidUtilities.dp(0.67f)), dark ? 0x22FFFFFF : 0x10000000);
         linearLayout.setBackground(gradientDrawable);
         if (z) {
-            linearLayout.setPadding(AndroidUtilities.dp(16.0f), AndroidUtilities.dp(14.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(14.0f));
+            linearLayout.setPadding(AndroidUtilities.dp(16.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(16.0f));
         }
         linearLayout.setClipToOutline(true);
         linearLayout.setOutlineProvider(new ViewOutlineProvider() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet.4
             @Override // android.view.ViewOutlineProvider
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(26.0f));
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(22.0f));
             }
         });
         this.content.addView(linearLayout, LayoutHelper.createLinear(-1, -2, 16.0f, GlassRim.LIGHT_TOP, 16.0f, GlassRim.LIGHT_TOP));
@@ -1231,12 +1361,12 @@ public class IosgramStatsSheet extends BottomSheet {
 
     private void addHeader(String str) {
         TextView textView = new TextView(getContext());
-        IosFonts.textViewSetTypeface(textView, IosFonts.regular());
-        IosFonts.textViewSetTextSize(textView, 1, 13.0f);
-        textView.setTextColor(secondaryColor());
-        textView.setAllCaps(true);
+        IosFonts.textViewSetTypeface(textView, IosFonts.bold());
+        IosFonts.textViewSetTextSize(textView, 1, 18.0f);
+        textView.setTextColor(textColor());
+        textView.setLetterSpacing(-0.015f);
         textView.setText(str);
-        this.content.addView(textView, LayoutHelper.createLinear(-1, -2, 32.0f, 22.0f, 32.0f, 7.0f));
+        this.content.addView(textView, LayoutHelper.createLinear(-1, -2, 22.0f, 22.0f, 22.0f, 9.0f));
     }
 
     private void addFooter(String str) {
@@ -1377,18 +1507,65 @@ public class IosgramStatsSheet extends BottomSheet {
             updateProgressText();
             return;
         }
-        TextView textViewText2 = text(30.0f, IosFonts.bold(), textColor());
+        // Dual overlapping avatars (iOS 26 Health/Messages hero)
+        TLRPC.User meUser = UserConfig.getInstance(this.account).getCurrentUser();
+        if (meUser != null || this.user != null) {
+            FrameLayout pair = new FrameLayout(getContext());
+            int sz = AndroidUtilities.dp(50f);
+            int ring = AndroidUtilities.dp(2.5f);
+            int totalSz = sz + ring * 2;
+            BackupImageView leftAv = new BackupImageView(getContext());
+            leftAv.setRoundRadius(sz / 2);
+            AvatarDrawable leftAd = new AvatarDrawable();
+            if (meUser != null) { leftAd.setInfo(this.account, meUser); leftAv.setForUserOrChat(meUser, leftAd); }
+            FrameLayout leftRing = new FrameLayout(getContext());
+            GradientDrawable lr = new GradientDrawable();
+            lr.setShape(GradientDrawable.OVAL);
+            lr.setColor(cardColor());
+            leftRing.setBackground(lr);
+            leftRing.setPadding(ring, ring, ring, ring);
+            leftRing.addView(leftAv, LayoutHelper.createFrame(-1, -1));
+
+            BackupImageView rightAv = new BackupImageView(getContext());
+            rightAv.setRoundRadius(sz / 2);
+            AvatarDrawable rightAd = new AvatarDrawable();
+            if (this.user != null) { rightAd.setInfo(this.account, this.user); rightAv.setForUserOrChat(this.user, rightAd); }
+            FrameLayout rightRing = new FrameLayout(getContext());
+            GradientDrawable rr = new GradientDrawable();
+            rr.setShape(GradientDrawable.OVAL);
+            rr.setColor(cardColor());
+            rightRing.setBackground(rr);
+            rightRing.setPadding(ring, ring, ring, ring);
+            rightRing.addView(rightAv, LayoutHelper.createFrame(-1, -1));
+
+            pair.addView(leftRing, new FrameLayout.LayoutParams(totalSz, totalSz, android.view.Gravity.LEFT | android.view.Gravity.CENTER_VERTICAL));
+            FrameLayout.LayoutParams rpLp = new FrameLayout.LayoutParams(totalSz, totalSz, android.view.Gravity.LEFT | android.view.Gravity.CENTER_VERTICAL);
+            rpLp.leftMargin = AndroidUtilities.dp(36f);
+            pair.addView(rightRing, rpLp);
+            linearLayoutCard.addView(pair, LayoutHelper.createLinear(91, 55, android.view.Gravity.CENTER_HORIZONTAL, 0, 0, 0, 10));
+        }
+
+        TextView textViewText2 = text(42.0f, IosFonts.bold(), textColor());
         textViewText2.setGravity(17);
-        textViewText2.setText(count(result.total, "сообщение", "сообщения", "сообщений", "message", "messages"));
-        linearLayoutCard.addView(textViewText2, LayoutHelper.createLinear(-1, -2));
+        textViewText2.setLetterSpacing(-0.03f);
+        textViewText2.setText(formatNumber(result.total));
+        linearLayoutCard.addView(textViewText2, LayoutHelper.createLinear(-1, -2, 0f, 2f, 0f, 0f));
+        TextView unitTv = text(14.5f, IosFonts.medium(), secondaryColor());
+        unitTv.setGravity(17);
+        unitTv.setText(IosgramConfig.isRussian()
+            ? plural(result.total, "сообщение", "сообщения", "сообщений")
+            : (result.total == 1 ? "message" : "messages"));
+        linearLayoutCard.addView(unitTv, LayoutHelper.createLinear(-1, -2));
         if (result.firstDate > 0) {
-            TextView textViewText3 = text(15.0f, IosFonts.regular(), secondaryColor());
+            TextView textViewText3 = text(13.5f, IosFonts.regular(), secondaryColor());
             textViewText3.setGravity(17);
             textViewText3.setText(IosgramConfig.t("с ", "since ") + date(result.firstDate) + " (" + count(Math.max(1L, (((System.currentTimeMillis() / 1000) - ((long) result.firstDate)) / 86400) + 1), "день", "дня", "дней", "day", "days") + ")");
-            linearLayoutCard.addView(textViewText3, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, 3.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
+            linearLayoutCard.addView(textViewText3, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, 5.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
         }
-        TextView textViewText4 = text(13.0f, IosFonts.regular(), secondaryColor());
+        TextView textViewText4 = text(12.5f, IosFonts.medium(), secondaryColor());
         textViewText4.setGravity(17);
+        textViewText4.setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(5f), AndroidUtilities.dp(12f), AndroidUtilities.dp(5f));
+        textViewText4.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(false, isDark(), 0, -1));
         if (this.loadingServer) {
             this.heroProgressText = textViewText4;
             updateProgressText();
@@ -1414,7 +1591,7 @@ public class IosgramStatsSheet extends BottomSheet {
         } else {
             textViewText4.setText(IosgramConfig.t("Посчитано по кэшу на устройстве.", "Computed from the device cache."));
         }
-        linearLayoutCard.addView(textViewText4, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, 12.0f, GlassRim.LIGHT_TOP, 4.0f));
+        linearLayoutCard.addView(textViewText4, LayoutHelper.createLinear(-2, -2, android.view.Gravity.CENTER_HORIZONTAL, 0, 12, 0, 6));
         if (!this.encrypted && !this.loadingServer && result.archived > 0) {
             if (!result.fromServer || !result.archiveComplete) {
                 if (result.archiveComplete) {
@@ -1429,14 +1606,14 @@ public class IosgramStatsSheet extends BottomSheet {
                     public final void run() {
                         IosgramStatsSheet.this.loadServer();
                     }
-                }), LayoutHelper.createLinear(-1, -2));
+                }), LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 0f));
             }
             linearLayoutCard.addView(heroButton(IosgramConfig.t("Удалить сохранённую историю", "Delete Saved History"), -47814, new Runnable() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda12
                 @Override // java.lang.Runnable
                 public final void run() {
                     IosgramStatsSheet.this.lambda_addHero_10();
                 }
-            }), LayoutHelper.createLinear(-1, -2));
+            }), LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 2f));
             return;
         }
         if (this.encrypted || result.fromServer) {
@@ -1450,11 +1627,11 @@ public class IosgramStatsSheet extends BottomSheet {
                     IosgramStatsSheet.this.lambda_addHero_11(textViewHeroButton, view);
                 }
             });
-            linearLayoutCard.addView(textViewHeroButton, LayoutHelper.createLinear(-1, -2));
+            linearLayoutCard.addView(textViewHeroButton, LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 0f));
             TextView textViewText5 = text(12.0f, IosFonts.regular(), secondaryColor());
             textViewText5.setGravity(17);
             textViewText5.setText(IosgramConfig.t("Можно закрыть — загрузка продолжится, пока приложение работает.", "You can close this — loading continues while the app is running."));
-            linearLayoutCard.addView(textViewText5, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, 4.0f));
+            linearLayoutCard.addView(textViewText5, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, 6.0f, GlassRim.LIGHT_TOP, 4.0f));
             return;
         }
         linearLayoutCard.addView(heroButton(IosgramConfig.t("Загрузить всю историю", "Load Entire History"), accent(), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda10
@@ -1462,7 +1639,7 @@ public class IosgramStatsSheet extends BottomSheet {
             public final void run() {
                 IosgramStatsSheet.this.loadServer();
             }
-        }), LayoutHelper.createLinear(-1, -2));
+        }), LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 2f));
     }
 
         public void lambda_addHero_10() {
@@ -1485,10 +1662,16 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private TextView heroButton(CharSequence charSequence, int i, final Runnable runnable) {
-        TextView textViewText = text(17.0f, IosFonts.regular(), i);
+        final boolean dark = isDark();
+        final boolean destructive = i == -47814;
+        TextView textViewText = text(15.0f, IosFonts.semibold(), destructive ? (dark ? 0xFFFF453A : 0xFFFF3B30) : (dark ? 0xFFFFFFFF : accent()));
         textViewText.setGravity(17);
-        textViewText.setMinHeight(AndroidUtilities.dp(44.0f));
+        textViewText.setMinHeight(AndroidUtilities.dp(42.0f));
+        textViewText.setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(9f), AndroidUtilities.dp(18f), AndroidUtilities.dp(9f));
+        textViewText.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(!destructive, dark, destructive ? 0xFFFF3B30 : accent(), -1));
         textViewText.setText(charSequence);
+        LinearLayout.LayoutParams lp = LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 0f);
+        textViewText.setLayoutParams(lp);
         if (runnable != null) {
             textViewText.setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda2
                 @Override // android.view.View.OnClickListener
@@ -2304,12 +2487,20 @@ public class IosgramStatsSheet extends BottomSheet {
 
         @Override // android.view.View
         protected void onDraw(Canvas canvas) {
+            final boolean dark = IosgramStatsSheet.isDark();
             float width = getWidth() / 2.0f;
             float height = getHeight() / 2.0f;
-            this.fill.setColor(IosgramStatsSheet.isDark() ? 1031173760 : 527857280);
-            canvas.drawCircle(width, height, Math.min(width, height), this.fill);
-            this.stroke.setColor(IosgramStatsSheet.isDark() ? -1315851 : -12829629);
-            float fDp = AndroidUtilities.dp(6.5f);
+            float r = Math.min(width, height) - AndroidUtilities.dp(1f);
+            this.fill.setStyle(Paint.Style.FILL);
+            this.fill.setColor(dark ? 0x2EFFFFFF : 0xCCFFFFFF);
+            canvas.drawCircle(width, height, r, this.fill);
+            this.fill.setStyle(Paint.Style.STROKE);
+            this.fill.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(0.75f)));
+            this.fill.setColor(dark ? 0x3DFFFFFF : 0x1F000000);
+            canvas.drawCircle(width, height, r, this.fill);
+            this.stroke.setColor(dark ? 0xFFEBEBF5 : 0xFF1C1C1E);
+            this.stroke.setStrokeWidth(AndroidUtilities.dp(1.9f));
+            float fDp = AndroidUtilities.dp(5.6f);
             float f = width - fDp;
             float f2 = height - fDp;
             float f3 = width + fDp;

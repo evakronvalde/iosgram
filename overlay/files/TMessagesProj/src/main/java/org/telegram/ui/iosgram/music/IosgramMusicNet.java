@@ -1,8 +1,15 @@
 package org.telegram.ui.iosgram.music;
 
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.Base64;
 
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.iosgram.IosgramHttp;
@@ -288,6 +295,26 @@ final class IosgramMusicNet {
         }
     }
 
+    /** Returns true when the device reports an active internet-capable network. */
+    static boolean isDeviceOnline() {
+        try {
+            final Context ctx = ApplicationLoader.applicationContext;
+            if (ctx == null) return true;
+            final ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                final Network net = cm.getActiveNetwork();
+                if (net == null) return false;
+                final NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+                return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            }
+            final NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
     /** Converts any low-level network/TLS/HTTP/provider throwable into a clean, typed, localized exception. */
     static IosgramMusicProvider.ProviderException classifyError(Throwable t, String providerName) {
         final String name = !TextUtils.isEmpty(providerName) ? providerName : "Provider";
@@ -311,9 +338,16 @@ final class IosgramMusicNet {
                     LocaleController.formatString(R.string.IosMusicErrTimeout, name), t);
             }
             if (cur instanceof UnknownHostException) {
+                // Only report OFFLINE when the device genuinely has no active network;
+                // single-domain DNS failure / poisoning must be classified as NETWORK_RESET so mirrors run!
+                if (!isDeviceOnline()) {
+                    return new IosgramMusicProvider.ProviderException(
+                        IosgramMusicProvider.ErrorKind.OFFLINE, 0,
+                        LocaleController.getString(R.string.IosMusicErrOffline), t);
+                }
                 return new IosgramMusicProvider.ProviderException(
-                    IosgramMusicProvider.ErrorKind.OFFLINE, 0,
-                    LocaleController.getString(R.string.IosMusicErrOffline), t);
+                    IosgramMusicProvider.ErrorKind.NETWORK_RESET, 0,
+                    LocaleController.formatString(R.string.IosMusicErrNetworkReset, name), t);
             }
             if (cur instanceof SSLException || cur instanceof SocketException || cur instanceof EOFException || cur instanceof ConnectException) {
                 final String low = m != null ? m.toLowerCase(Locale.ROOT) : "";

@@ -601,19 +601,41 @@ public final class IosgramConfig {
     }
 
     /** Russian / English text of the IOSgram screens (the language packs know nothing of them). */
-    // External HTTP under an MTProto-only proxy is blocked unless the user explicitly opts in.
+    // External HTTP under an MTProto-only proxy: allowed by default because MTProto / WS-Proxy
+    // only tunnels Telegram DCs and cannot carry YouTube/SoundCloud/Bandcamp HTTPS traffic.
+    // Users who want strict fail-closed isolation can opt in from Music Sources.
     private static final String KEY_STRICT_MTPROTO_HTTP = "strict_no_http_mtproto";
+    private static final String KEY_MUSIC_PROXY_URL = "music_proxy_url";
 
     public static boolean strictNoDirectHttpUnderMtproto() {
         try {
-            return prefs().getBoolean(KEY_STRICT_MTPROTO_HTTP, true);
+            return prefs().getBoolean(KEY_STRICT_MTPROTO_HTTP, false);
         } catch (Throwable ignore) {
-            return true;
+            return false;
         }
     }
 
     public static void setStrictNoDirectHttpUnderMtproto(boolean v) {
         prefs().edit().putBoolean(KEY_STRICT_MTPROTO_HTTP, v).apply();
+    }
+
+    /** Optional dedicated proxy for music & external HTTP (e.g. socks5://user:pass@host:1080 or http://host:8080). */
+    public static String musicProxyUrl() {
+        try {
+            final String v = prefs().getString(KEY_MUSIC_PROXY_URL, "");
+            return v != null ? v.trim() : "";
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    public static void setMusicProxyUrl(String url) {
+        final String clean = url != null ? url.trim() : "";
+        if (clean.isEmpty()) {
+            prefs().edit().remove(KEY_MUSIC_PROXY_URL).apply();
+        } else {
+            prefs().edit().putString(KEY_MUSIC_PROXY_URL, clean).apply();
+        }
     }
 
     // ---- 33c: bubble / bubbleless message layout (default: bubbles on) ----
@@ -699,8 +721,98 @@ public final class IosgramConfig {
         prefs().edit().putBoolean(KEY_SERIF_MSG_FONT, v).apply();
     }
 
+    private static volatile String i18nCachedLang;
+    private static volatile java.util.HashMap<String, String> i18nCachedMap;
+
+    private static String normalizeI18nLang(String code) {
+        if (code == null || code.isEmpty()) return null;
+        final String l = code.toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        if (l.equals("ru") || l.startsWith("ru-")) return "ru";
+        if (l.equals("en") || l.startsWith("en-")) return "en";
+        if (l.equals("pt") || l.startsWith("pt-")) return "pt-br";
+        if (l.equals("uk") || l.startsWith("uk-")) return "uk";
+        if (l.equals("be") || l.startsWith("be-")) return "be";
+        if (l.equals("kk") || l.startsWith("kk-")) return "kk";
+        if (l.equals("uz") || l.startsWith("uz-")) return "uz";
+        if (l.equals("de") || l.startsWith("de-")) return "de";
+        if (l.equals("es") || l.startsWith("es-")) return "es";
+        if (l.equals("fr") || l.startsWith("fr-")) return "fr";
+        if (l.equals("it") || l.startsWith("it-")) return "it";
+        if (l.equals("pl") || l.startsWith("pl-")) return "pl";
+        if (l.equals("tr") || l.startsWith("tr-")) return "tr";
+        if (l.equals("ar") || l.startsWith("ar-")) return "ar";
+        if (l.equals("fa") || l.startsWith("fa-")) return "fa";
+        if (l.equals("ko") || l.startsWith("ko-")) return "ko";
+        if (l.equals("nl") || l.startsWith("nl-")) return "nl";
+        if (l.equals("id") || l.startsWith("id-") || l.equals("in") || l.startsWith("in-")) return "id";
+        return null;
+    }
+
+    public static String currentLangCode() {
+        try {
+            final org.telegram.messenger.LocaleController lc = org.telegram.messenger.LocaleController.getInstance();
+            final org.telegram.messenger.LocaleController.LocaleInfo info = lc.getCurrentLocaleInfo();
+            if (info != null) {
+                String n = normalizeI18nLang(info.baseLangCode);
+                if (n != null) return n;
+                n = normalizeI18nLang(info.pluralLangCode);
+                if (n != null) return n;
+                n = normalizeI18nLang(info.shortName);
+                if (n != null) return n;
+            }
+            final java.util.Locale loc = lc.getCurrentLocale();
+            if (loc != null) {
+                final String n = normalizeI18nLang(loc.getLanguage());
+                if (n != null) return n;
+            }
+        } catch (Throwable ignore) {
+        }
+        return "en";
+    }
+
+    private static java.util.HashMap<String, String> getI18nMap(String lang) {
+        if (lang.equals(i18nCachedLang) && i18nCachedMap != null) {
+            return i18nCachedMap;
+        }
+        synchronized (IosgramConfig.class) {
+            if (lang.equals(i18nCachedLang) && i18nCachedMap != null) {
+                return i18nCachedMap;
+            }
+            final java.util.HashMap<String, String> map = new java.util.HashMap<>();
+            final Context ctx = ApplicationLoader.applicationContext;
+            if (ctx != null) {
+                try (java.io.InputStream is = ctx.getAssets().open("iosgram_i18n/" + lang + ".tsv");
+                     java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        final int tab = line.indexOf('\t');
+                        if (tab <= 0) continue;
+                        final String key = line.substring(0, tab).replace("\\n", "\n").replace("\\t", "\t");
+                        final String val = line.substring(tab + 1).replace("\\n", "\n").replace("\\t", "\t");
+                        if (!val.isEmpty()) map.put(key, val);
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+            i18nCachedLang = lang;
+            i18nCachedMap = map;
+            return map;
+        }
+    }
+
     public static String t(String ru, String en) {
+        final String lang = currentLangCode();
+        final String resolved;
+        if ("ru".equals(lang)) {
+            resolved = ru;
+        } else if ("en".equals(lang) || en == null || en.isEmpty()) {
+            resolved = en;
+        } else {
+            final java.util.HashMap<String, String> map = getI18nMap(lang);
+            final String hit = map.get(en);
+            resolved = hit != null ? hit : en;
+        }
         // follows the user's lowercase language file (IosStrings, #51/#54) like the rest of the UI
-        return org.telegram.ui.ios.IosStrings.lowerServerText(isRussian() ? ru : en);
+        return org.telegram.ui.ios.IosStrings.lowerServerText(resolved);
     }
 }

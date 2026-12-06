@@ -239,7 +239,7 @@ public final class YouTubeProvider implements IosgramMusicProvider {
         // Tier 3: Time-budgeted Piped fallback (runs on empty/non-2xx as well as network errors!)
         if (TextUtils.isEmpty(rawCursor) && (page.category == SearchCategory.ALL || page.category == SearchCategory.TRACKS || page.category == SearchCategory.PLAYLISTS)) {
             final String pipedFilter = page.category == SearchCategory.PLAYLISTS ? "playlists" : "videos";
-            YouTubeMusicProvider.tryPipedSearch(query, pipedFilter, ID, tok, page.tracks, page.playlists, max, 5000L);
+            YouTubeMusicProvider.tryPipedSearch(query, pipedFilter, ID, tok, page.tracks, page.playlists, max, 8500L);
             if (!page.isEmpty()) return page;
         }
 

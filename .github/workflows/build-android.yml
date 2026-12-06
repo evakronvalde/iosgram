@@ -112,7 +112,7 @@ jobs:
           restore-keys: |
             iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
-      - name: Install signing material from repository secrets
+      - name: Install signing material and API keys from repository secrets
         shell: bash
         env:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.IOSGRAM_GOOGLE_SERVICES_JSON_B64 }}
@@ -120,6 +120,8 @@ jobs:
           RELEASE_KEYSTORE_B64: ${{ secrets.IOSGRAM_RELEASE_KEYSTORE_B64 }}
           RELEASE_KEY_PASSWORD_B64: ${{ secrets.IOSGRAM_RELEASE_KEY_PASSWORD_B64 }}
           SIGNING_LINEAGE_B64: ${{ secrets.IOSGRAM_SIGNING_LINEAGE_B64 }}
+          IOSGRAM_API_ID: ${{ secrets.IOSGRAM_API_ID }}
+          IOSGRAM_API_HASH: ${{ secrets.IOSGRAM_API_HASH }}
         run: |
           set -euo pipefail
           : "${GOOGLE_SERVICES_JSON_B64:?missing IOSGRAM_GOOGLE_SERVICES_JSON_B64 secret}"
@@ -134,6 +136,31 @@ jobs:
           printf '%s' "$RELEASE_KEY_PASSWORD_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password"
           printf '%s' "$SIGNING_LINEAGE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
           chmod 600 "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json" "$IOSGRAM_PROJECT_DIR/release.keystore" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password" "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
+          python3 - <<'PY'
+          import os, re, sys
+          api_id = os.environ.get("IOSGRAM_API_ID", "").strip()
+          api_hash = os.environ.get("IOSGRAM_API_HASH", "").strip()
+          if not api_id and not api_hash:
+              print("::warning::IOSGRAM_API_ID / IOSGRAM_API_HASH not set; keeping BuildVars default APP_ID")
+              sys.exit(0)
+          if not re.fullmatch(r"[1-9][0-9]{0,9}", api_id):
+              print("::error::IOSGRAM_API_ID must be a positive integer", file=sys.stderr)
+              sys.exit(1)
+          if not re.fullmatch(r"[0-9a-fA-F]{32}", api_hash):
+              print("::error::IOSGRAM_API_HASH must be a 32-character hex string", file=sys.stderr)
+              sys.exit(1)
+          path = os.path.join(os.environ["IOSGRAM_ANDROID_DIR"], "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
+          with open(path, "r", encoding="utf-8") as f:
+              src = f.read()
+          src_new, n1 = re.subn(r"(public\s+static\s+int\s+APP_ID\s*=\s*)\d+(\s*;)", rf"\g<1>{api_id}\g<2>", src, count=1)
+          src_new, n2 = re.subn(r'(public\s+static\s+String\s+APP_HASH\s*=\s*)"[^"]*"(\s*;)', rf'\g<1>"{api_hash.lower()}"\g<2>', src_new, count=1)
+          if n1 != 1 or n2 != 1:
+              print(f"::error::Failed to patch BuildVars.java (n1={n1}, n2={n2})", file=sys.stderr)
+              sys.exit(1)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(src_new)
+          print(f"Injected custom Telegram API credentials into BuildVars.java (id len={len(api_id)}, hash len={len(api_hash)})")
+          PY
 
       - name: Build or verify native arm64 libraries
         shell: bash

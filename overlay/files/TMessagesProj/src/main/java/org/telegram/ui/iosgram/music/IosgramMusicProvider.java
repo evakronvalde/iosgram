@@ -154,10 +154,10 @@ public interface IosgramMusicProvider {
             sb.append(LocaleController.getString(R.string.IosMusicCapNoKey));
         }
         if (caps.contains(Capability.HIGH_BITRATE) && (hasToken || !caps.contains(Capability.OPTIONAL_AUTH))) {
-            sb.append(" · HQ");
+            sb.append(", HQ");
         }
         if (caps.contains(Capability.USER_LIBRARY) && hasToken) {
-            sb.append(" · ").append(LocaleController.getString(R.string.IosMusicCapLibrary));
+            sb.append(", ").append(LocaleController.getString(R.string.IosMusicCapLibrary));
         }
         return sb.toString();
     }

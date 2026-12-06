@@ -1,0 +1,173 @@
+Close	Жабу
+Cancel	Болдырмау
+Save	Сақтау
+Done	Дайын
+Clear	Тазалау
+Reset	Қалпына келтіру
+Delete	Жою
+Remove	Алып тастау
+Create	Жасау
+Rename	Атын өзгерту
+Continue	Жалғастыру
+Yes	Иә
+Proxy	Прокси
+Proxy & WS-Proxy	Прокси және WS-Proxy
+API Key	API кілті
+Custom API Key (api_id / api_hash)	Жеке API кілті (api_id / api_hash)
+Is this the correct number?	Бұл нөмір дұрыс па?
+Slow connection	Баяу байланыс
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram әлі жауап бермеді. Желіңізде шектеу болса, WS-Proxy не прокси қосыңыз.
+Wrapped	Жыл қорытындысы
+Review 	Қорытынды 
+All time	Барлық уақыт
+All Time	Барлық уақыт
+All-Time Review	Барлық уақыт
+All	Бәрі
+Stop	Тоқтату
+Sync	Жаңарту
+Sync From Server	Серверден жүктеу
+Syncing server: 	Серверден жүктеу: 
+Fetching dialogs from server…	Серверден чаттар тізімі алынуда…
+Collecting Your Year	Статистикаңыз жиналуда
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Telegram серверінен диалогтар сканерленуде. Нәтиже бірнеше секундта шығады.
+No Messages Found	Бұл кезеңде хабарлама жоқ
+Try selecting another year or tap Sync to fetch again from the server.	Басқа жылды таңдап көріңіз немесе «Жаңарту» түймесін басыңыз.
+Telegram server	Telegram сервері
+Server (partial)	Сервер (жартылай)
+Local cache	Жергілікті кэш
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Деректер Telegram аккаунтыңыздан тікелей жүктеліп, кэшпен біріктірілді. Өңдеу тек құрылғыда жүреді.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Жергілікті кэш көрсетілді. Серверден жүктеу үшін «Жаңарту» түймесін басыңыз.
+Total Messages	Барлық хабарлама
+messages across 	хабарлама 
+across 	
+conversations	диалогта
+chats	чат
+msgs	хабар.
+min	мин
+Active Days	Белсенді күндер
+Daily Average	Күніне орташа
+Per Day	Күніне
+Longest Streak	Ең ұзақ серия
+Best Streak	Серия
+Words Written	Жазылған сөздер
+Media Items	Медиафайлдар
+Overview	Шолу
+Chats	Чаттар
+Activity	Белсенділік
+Media	Медиа
+Words	Сөздер
+Card	Карточка
+Chat	Чат
+Top People	Жақын адамдар
+Top Groups	Белсенді топтар
+Conversation Balance	Сөйлесу балансы
+Sent	Жіберілді
+Received	Алынды
+Hourly Rhythm	Тәулік сағаттары
+Peak 	Шыңы 
+Peak hour: 	Белсенді сағат: 
+Most active around 	Ең белсенді уақыт: 
+Monthly Activity	Айлар бойынша
+Busiest day: 	Ең белсенді күн: 
+Media & Voice	Медиа және дауыс
+Photos & Videos	Фото және видео
+Voice Messages	Дауыстық хабарламалар
+Video Notes	Бейнехабарламалар
+Total Voice & Video	Жалпы ұзақтығы
+Stickers	Стикерлер
+Characters Typed	Терілген таңбалар
+Top Emoji	Жиі эмодзилер
+Share Summary	Бөлісу
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Негізгі көрсеткіштермен iOS 26 стиліндегі 1080×1920 карточканы сақтаңыз.
+Share PNG	PNG бөлісу
+Share Review	Қорытындымен бөлісу
+Summary card saved to gallery	Карточка галереяға сақталды
+Statistics	Статистика
+No Cached Messages	Кэште хабарлама жоқ
+Load this chat's history from the server to view detailed statistics.	Толық статистиканы көру үшін осы чаттың тарихын серверден жүктеңіз.
+Statistics are computed locally on this device. No data is sent anywhere.	Статистика құрылғыда жергілікті есептеледі. Деректер ешқайда жіберілмейді.
+Load Entire History	Бүкіл тарихты жүктеу
+Delete Saved History	Сақталған тарихты жою
+Who writes more	Кім көбірек жазады
+Activity by hour	Сағат бойынша
+By weekday	Апта күндері бойынша
+By month	Айлар бойынша
+Streaks	Сериялар
+Replies and conversations	Жауаптар мен диалогтар
+Frequent words	Жиі сөздер
+Share	Бөлісу
+Image	Суретпен
+Text	Мәтінмен
+You	Сіз
+Them	Сұхбаттасушы
+Characters	Таңбалар
+Words per message	Хабарламадағы сөздер
+Music Sources	Музыка көздері
+My Music	Менің музыкам
+Search Music	Музыка іздеу
+Music Proxy	Музыка проксиі
+Auto	Авто
+Music proxy cleared	Музыка проксиі тазаланды
+Invalid proxy format (host:port required)	Прокси пішімі қате (host:port керек)
+Saved: 	Сақталды: 
+Tokens & Authorization	Токендер және авторизация
+Personal Library	Жеке медиатека
+Import by Link	Сілтеме арқылы импорт
+Import Track or Playlist	Трек не плейлист импорттау
+Catalog, Cache & Proxy	Каталог, кэш және прокси
+Search Albums Alongside Songs	Альбомдарды тректермен бірге іздеу
+Show Telegram Chats Search Tab	Чаттарда іздеу қойындысын көрсету
+Allow direct lookups with an MTProto proxy	MTProto проксимен тікелей сұрауға рұқсат
+Clear Stream Audio Cache	Аудио кэшін тазалау
+Stream audio cache cleared	Аудио кэші тазаланды
+Renew	Жаңарту
+Set	Қосылған
+Optional	Міндетті емес
+Encrypted	Шифрланған
+Configure Token…	Токенді баптау…
+Import My Library	Медиатеканы импорттау
+Sign In Required	Авторизация қажет
+Sign In Required: 	Авторизация қажет: 
+No Connection	Байланыс жоқ
+No Internet Connection	Интернет байланысы жоқ
+Unavailable	жауап бермейді
+Nothing Here	Тізім бос
+No Results	Ештеңе табылмады
+Try again or set a Music Proxy in Sources.	Қайта көріңіз немесе «Көздерде» музыка проксиін көрсетіңіз.
+Show More	Тағы көрсету
+tracks	трек
+sources	көз
+Playlist	Плейлист
+Playlists	Плейлисттер
+Artists	Орындаушылар
+Albums	Альбомдар
+All Songs	Барлық әндер
+Downloaded	Жүктелген
+Favourite Songs	Таңдаулы әндер
+Local Folders	Жергілікті қалталар
+Add Music	Музыка қосу
+Play	Ойнату
+Shuffle	Араластыру
+Play Next	Келесі
+Play Later	Кезек соңына
+Add to Library	Медиатекаға қосу
+Added to Library	Медиатекаға қосылды
+Go to Artist	Орындаушыға өту
+Copy Track Link	Сілтемені көшіру
+Link copied	Сілтеме көшірілді
+Recently Played	Жақында тыңдалған
+Recently Added	Жақында қосылған
+Your Playlists	Сіздің плейлисттер
+New Playlist	Жаңа плейлист
+New Playlist…	Жаңа плейлист…
+Recommended	Ұсыныстар
+Made for You	Сіз үшін
+Sort: 	Сұрыптау: 
+Mini-App Tab	Мини-қолданба қойындысы
+MINI-APP OR BOT LINK	БОТ НЕМЕСЕ МИНИ-ҚОЛДАНБА СІЛТЕМЕСІ
+Tab title (e.g. Wallet)	Қойынды атауы (мыс. Wallet)
+TAB BAR LABEL	ПАНЕЛЬДЕГІ ЖАЗУ
+TAB ICON	ҚОЙЫНДЫ БЕЛГІШЕСІ
+Save Tab	Қойындыны сақтау
+Open «Year in Review»	«Жыл қорытындысын» ашу
+Force-Show «Year in Review» (Debug)	«Жыл қорытындысын» қазір көрсету

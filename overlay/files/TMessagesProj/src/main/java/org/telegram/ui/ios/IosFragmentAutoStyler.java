@@ -336,6 +336,7 @@ public final class IosFragmentAutoStyler {
     }
 
     private static void styleLegacySettingsListIfApplicable(BaseFragment fragment, ViewGroup parent, RecyclerListView listView) {
+        attachMarqueeToList(listView);
         if (listView.hasSections()) {
             return;
         }
@@ -349,5 +350,24 @@ public final class IosFragmentAutoStyler {
             IosInsetGroups.page(parent);
             fragment.setHasOwnBackground(true);
         }
+    }
+
+    private static final int TAG_MARQUEE_LIST = 0x494F5302;
+
+    private static void attachMarqueeToList(RecyclerListView listView) {
+        if (listView == null || Boolean.TRUE.equals(listView.getTag(TAG_MARQUEE_LIST))) {
+            return;
+        }
+        listView.setTag(TAG_MARQUEE_LIST, Boolean.TRUE);
+        listView.addOnChildAttachStateChangeListener(new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
+            @Override
+            public void onChildViewAttachedToWindow(@androidx.annotation.NonNull View view) {
+                IosMarquee.applyToTree(view);
+            }
+
+            @Override
+            public void onChildViewDetachedFromWindow(@androidx.annotation.NonNull View view) {
+            }
+        });
     }
 }

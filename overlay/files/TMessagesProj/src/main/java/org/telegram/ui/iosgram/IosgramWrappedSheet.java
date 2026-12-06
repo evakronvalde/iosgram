@@ -3,56 +3,67 @@ package org.telegram.ui.iosgram;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.iosgram.IosgramConfig.t;
 
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AvatarDrawable;
+import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RadialProgressView;
+import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosLiquidPillDrawable;
+import org.telegram.ui.ios.IosMarquee;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -60,39 +71,29 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Festive New Year «Итоги года» (iOSgram Wrapped) — 8-slide animated Story deck
- * + 1080×1920 HD shareable Bento PNG card, computed 100% locally on device.
+ * Native iOS 26 «Итоги года» (Year in Review) — clean editorial report matching Apple Health /
+ * Screen Time / Apple Music Replay in adaptive Light & Dark mode with Liquid Glass controls.
  *
- * Covers exact range: Jan 1 00:00:00 of targetYear -> today (for current year) or Dec 31 (past years).
- * Unlocks automatically for everyone on December 25 (Dec 25 – Jan 15), or anytime via debug toggle
- * {@link #setForceShowEnabled(boolean)}.
+ * Collects real account history from Telegram servers (via {@code messages.getDialogs} +
+ * {@code messages.getHistory}) merged & deduplicated with local SQLite cache, plus exports a
+ * minimalist 1080×1920 PNG summary card.
  */
 public class IosgramWrappedSheet extends BottomSheet {
 
     private static final String KEY_FORCE_SHOW = "wrapped_force_show";
-    private static final int SLIDE_COUNT = 8;
-
-    private static final int GOLD = 0xFFFFD97D;
-    private static final int GOLD_SOFT = 0xCCFFE8A3;
-    private static final int CARD_GLASS = 0x24FFFFFF;
-    private static final int CARD_STROKE = 0x3DFFE8A3;
-
-    /** Luxury New Year & Northern Lights slide palettes: {topColor, midColor, bottomColor}. */
-    private static final int[][] SLIDE_BG = {
-        {0xFF0A1F1C, 0xFF12352E, 0xFF1D2432}, // 0: Midnight Pine & Gold (Intro & Totals)
-        {0xFF2B0E1D, 0xFF5A1D32, 0xFF1D1322}, // 1: Velvet Cranberry & Champagne (Top People)
-        {0xFF0A2330, 0xFF134857, 0xFF1E3A4A}, // 2: Frost Sapphire & Teal (Top Groups)
-        {0xFF0D1433, 0xFF1D2D66, 0xFF143C54}, // 3: Starlight Night (24h Rhythm)
-        {0xFF0B2A26, 0xFF18564B, 0xFF1C3552}, // 4: Aurora Borealis (12 Months & Records)
-        {0xFF26123B, 0xFF472566, 0xFF202042}, // 5: Spiced Plum & Glow (Voice, Rounds, Media)
-        {0xFF2C190C, 0xFF593118, 0xFF1C1826}, // 6: Warm Fireplace Amber (Emoji & Archetype)
-        {0xFF091614, 0xFF142A26, 0xFF0F1724}, // 7: Gold-Foil Bento Card & Export
-    };
+    private static final int MAX_DIALOG_PAGES = 3;         // up to 300 dialogs per folder
+    private static final int MAX_DIALOGS_TO_SCAN = 65;     // top active DMs & groups in period
+    private static final int MAX_PAGES_PER_DIALOG = 18;    // up to 1,800 msgs/dialog from server
+    private static final HashMap<String, WrappedData> SESSION_CACHE = new HashMap<>();
 
     public static boolean isForceShowEnabled() {
         return IosgramConfig.prefs().getBoolean(KEY_FORCE_SHOW, false);
@@ -115,17 +116,18 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     public static String dateRangeLabel(int year) {
         if (year <= 0) {
-            return t("За всю историю переписок", "All-time history");
+            return t("За всё время", "All time");
         }
         final Calendar now = Calendar.getInstance();
         final int curYear = now.get(Calendar.YEAR);
-        final Locale loc = IosgramConfig.isRussian() ? new Locale("ru") : Locale.US;
+        final Locale loc = currentLocale();
         if (year == curYear) {
-            final SimpleDateFormat df = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMMM yyyy" : "MMM d, yyyy", loc);
-            return (IosgramConfig.isRussian() ? "1 января — " : "Jan 1 – ") + df.format(now.getTime());
+            final SimpleDateFormat df = new SimpleDateFormat(
+                IosgramConfig.isRussian() ? "d MMMM yyyy" : "MMM d, yyyy", loc);
+            return (IosgramConfig.isRussian() ? "1 января – " : "Jan 1 – ") + df.format(now.getTime());
         }
         return IosgramConfig.isRussian()
-            ? ("1 января — 31 декабря " + year)
+            ? ("1 января – 31 декабря " + year)
             : ("Jan 1 – Dec 31, " + year);
     }
 
@@ -135,965 +137,1088 @@ public class IosgramWrappedSheet extends BottomSheet {
         public int totalMessages;
         public int sentByMe;
         public int received;
-        public long wordsWritten;
-        public long charsWritten;
-        public int activeDays;
         public int totalDialogs;
-        public int longestStreak;
-        public int busiestDayCount;
-        public int busiestDayTs;
+        public int serverDialogsScanned;
+        public int serverDialogsTotal;
+        public boolean fromServer;
+        public boolean partialServer;
+        public long charsWritten;
+        public long wordsWritten;
         public int voiceCount;
         public int roundCount;
         public int voiceRoundMinutes;
-        public int photosVideosCount;
         public int stickersCount;
-        public int nightMessages;   // 00:00..05:59
-        public int morningMessages; // 06:00..11:59
-        public int[] byHour = new int[24];
-        public int[] byMonth = new int[12];
-        public int peakHour = 21;
-        public int peakMonth = 0;
-        public ArrayList<PeerStat> topPeople = new ArrayList<>();
-        public ArrayList<PeerStat> topGroups = new ArrayList<>();
-        public ArrayList<Map.Entry<String, Integer>> topEmoji = new ArrayList<>();
+        public int photosVideosCount;
+        public int activeDays;
+        public int longestStreak;
+        public int busiestDayCount;
+        public int busiestDayTs;
+        public int peakHour;
+        public int peakMonth;
+        public int nightMessages;
+        public int morningMessages;
+        public final int[] byHour = new int[24];
+        public final int[] byMonth = new int[12];
+        public final List<PeerStat> topPeople = new ArrayList<>();
+        public final List<PeerStat> topGroups = new ArrayList<>();
+        public final List<Map.Entry<String, Integer>> topEmoji = new ArrayList<>();
     }
 
     public static final class PeerStat {
         public final long dialogId;
         public final String title;
-        public int count;
+        public final int count;
+        public final int sentCount;
 
-        PeerStat(long dialogId, String title, int count) {
+        public PeerStat(long dialogId, String title, int count) {
+            this(dialogId, title, count, 0);
+        }
+
+        public PeerStat(long dialogId, String title, int count, int sentCount) {
             this.dialogId = dialogId;
             this.title = title;
             this.count = count;
+            this.sentCount = sentCount;
         }
     }
 
     private final int account;
     private int targetYear;
+    private int activeTab = 0; // 0=Overview, 1=Chats, 2=Activity, 3=Media, 4=Card
     private WrappedData data;
-    private int currentSlide = 0;
+    private boolean syncingServer;
+    private boolean loadingLocal;
+    private int progressDialogsDone;
+    private int progressDialogsTotal;
+    private int progressMessages;
+    private AtomicBoolean activeCancel = new AtomicBoolean(false);
+    private AtomicBoolean stopRequested = new AtomicBoolean(false);
 
-    private final FrameLayout stageRoot;
-    private final LinearLayout progressRow;
-    private final FrameLayout slideHost;
-    private final TextView badgeView;
-    private final TextView pageCounterView;
-
-    // Zero-allocation ambient snow & golden bokeh particles for the New Year stage
-    private static final int FLAKE_COUNT = 24;
-    private static final int BOKEH_COUNT = 10;
-    private final float[] fx = new float[FLAKE_COUNT];
-    private final float[] fy = new float[FLAKE_COUNT];
-    private final float[] fSpd = new float[FLAKE_COUNT];
-    private final float[] fSize = new float[FLAKE_COUNT];
-    private final float[] fPhase = new float[FLAKE_COUNT];
-    private final float[] bx = new float[BOKEH_COUNT];
-    private final float[] by = new float[BOKEH_COUNT];
-    private final float[] bRad = new float[BOKEH_COUNT];
-    private final float[] bPhase = new float[BOKEH_COUNT];
-    private boolean particlesReady;
-    private long lastDrawMs;
-    private int cachedBgSlide = -1;
-    private int cachedBgW = -1;
-    private int cachedBgH = -1;
-    private LinearGradient cachedBgShader;
+    private final LinearLayout content;
+    private final ScrollView scroll;
+    private final TextView headerTitle;
+    private final TextView headerSub;
+    private final TextView rightActionBtn;
+    private TextView syncBannerText;
 
     public IosgramWrappedSheet(Context context, int account) {
         super(context, false);
         this.account = account;
-        final Calendar cal = Calendar.getInstance();
-        final int year = cal.get(Calendar.YEAR);
-        this.targetYear = (cal.get(Calendar.MONTH) == Calendar.JANUARY && cal.get(Calendar.DAY_OF_MONTH) <= 15)
-            ? year - 1 : year;
-        setApplyTopPadding(false);
+        final Calendar now = Calendar.getInstance();
+        this.targetYear = (now.get(Calendar.MONTH) == Calendar.JANUARY && now.get(Calendar.DAY_OF_MONTH) <= 20)
+            ? now.get(Calendar.YEAR) - 1
+            : now.get(Calendar.YEAR);
+
+        setDimBehindAlpha(96);
         setApplyBottomPadding(false);
-        fixNavigationBar(0xFF0A1F1C);
+        fixNavigationBar(surfaceBg());
 
-        stageRoot = new FrameLayout(context) {
-            final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            final Paint fxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            final Path fxPath = new Path();
-            final RectF r = new RectF();
-            float downX, downY;
-
+        final FrameLayout root = new FrameLayout(context) {
             @Override
-            protected void dispatchDraw(Canvas canvas) {
-                final int w = getWidth();
-                final int h = getHeight();
-                if (w > 0 && h > 0) {
-                    if (!particlesReady) initStageParticles(w, h);
-                    if (cachedBgShader == null || cachedBgSlide != currentSlide || cachedBgW != w || cachedBgH != h) {
-                        final int[] cols = SLIDE_BG[Math.max(0, Math.min(SLIDE_BG.length - 1, currentSlide))];
-                        cachedBgShader = new LinearGradient(0, 0, w * 0.45f, h, cols, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
-                        cachedBgSlide = currentSlide;
-                        cachedBgW = w;
-                        cachedBgH = h;
-                    }
-                    r.set(0, 0, w, h);
-                    bgPaint.setShader(cachedBgShader);
-                    canvas.drawRoundRect(r, dp(26), dp(26), bgPaint);
-                    bgPaint.setShader(null);
-
-                    // Subtle gold foil outer top rim
-                    fxPaint.setStyle(Paint.Style.STROKE);
-                    fxPaint.setStrokeWidth(dp(1f));
-                    fxPaint.setColor(0x38FFD97D);
-                    r.inset(dp(0.75f), dp(0.75f));
-                    canvas.drawRoundRect(r, dp(25.5f), dp(25.5f), fxPaint);
-
-                    // Ambient New Year bokeh, twinkling stars & falling geometric snowflakes
-                    drawStageAmbience(canvas, w, h, fxPaint, fxPath);
-                    if (isAttachedToWindow() && getWindowVisibility() == VISIBLE && ApplicationLoader.isScreenOn) {
-                        postInvalidateDelayed(55);
-                    }
-                }
-                super.dispatchDraw(canvas);
-            }
-
-            @Override
-            public boolean onInterceptTouchEvent(MotionEvent ev) {
-                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    downX = ev.getX();
-                    downY = ev.getY();
-                }
-                return super.onInterceptTouchEvent(ev);
-            }
-
-            @Override
-            public boolean onTouchEvent(MotionEvent ev) {
-                if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
-                    final float dx = ev.getX() - downX;
-                    final float dy = ev.getY() - downY;
-                    if (Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy)) {
-                        stepSlide(dx < 0 ? 1 : -1);
-                        return true;
-                    } else if (Math.abs(dx) < dp(14) && Math.abs(dy) < dp(14) && ev.getY() > dp(74) && ev.getY() < getHeight() - dp(86)) {
-                        stepSlide(ev.getX() < getWidth() * 0.34f ? -1 : 1);
-                        return true;
-                    }
-                }
-                return true;
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                final int h = Math.max(dp(320), MeasureSpec.getSize(heightMeasureSpec) - AndroidUtilities.statusBarHeight - dp(10));
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
             }
         };
-        stageRoot.setMinimumHeight(dp(610));
-
-        // Top Story progress bars + year switcher + close button
-        final LinearLayout topChrome = new LinearLayout(context);
-        topChrome.setOrientation(LinearLayout.VERTICAL);
-        topChrome.setPadding(dp(14), dp(14), dp(14), dp(4));
-
-        progressRow = new LinearLayout(context);
-        progressRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < SLIDE_COUNT; i++) {
-            final View seg = new View(context);
-            final GradientDrawable g = new GradientDrawable();
-            g.setCornerRadius(dp(2));
-            g.setColor(0x44FFFFFF);
-            seg.setBackground(g);
-            progressRow.addView(seg, LayoutHelper.createLinear(0, 3, 1f, i == 0 ? 0 : 3, 0, 0, 0));
-        }
-        topChrome.addView(progressRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
-
-        final LinearLayout headerLine = new LinearLayout(context);
-        headerLine.setOrientation(LinearLayout.HORIZONTAL);
-        headerLine.setGravity(Gravity.CENTER_VERTICAL);
-
-        badgeView = new TextView(context);
-        badgeView.setTypeface(IosFonts.bold());
-        badgeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        badgeView.setTextColor(GOLD);
-        badgeView.setPadding(dp(11), dp(5), dp(11), dp(5));
-        final GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(13));
-        badgeBg.setColor(0x28FFFFFF);
-        badgeBg.setStroke(dp(0.8f), 0x55FFD97D);
-        badgeView.setBackground(badgeBg);
-        updateYearBadge();
-        badgeView.setOnClickListener(v -> {
-            final int curY = Calendar.getInstance().get(Calendar.YEAR);
-            if (targetYear == curY) targetYear = curY - 1;
-            else if (targetYear == curY - 1) targetYear = 0;
-            else targetYear = curY;
-            updateYearBadge();
-            showLoadingSlide();
-            loadWrappedAsync();
+        final GradientDrawable sheetBg = new GradientDrawable();
+        sheetBg.setColor(surfaceBg());
+        final float cr = dp(34);
+        sheetBg.setCornerRadii(new float[]{cr, cr, cr, cr, 0, 0, 0, 0});
+        root.setBackground(sheetBg);
+        root.setClipToOutline(true);
+        root.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + dp(34), cr);
+            }
         });
-        headerLine.addView(badgeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
-        pageCounterView = new TextView(context);
-        pageCounterView.setTypeface(IosFonts.medium());
-        pageCounterView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        pageCounterView.setTextColor(0xAAFFFFFF);
-        pageCounterView.setGravity(Gravity.CENTER);
-        headerLine.addView(pageCounterView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        // Scrollable editorial body
+        this.scroll = new ScrollView(context);
+        this.scroll.setVerticalScrollBarEnabled(false);
+        this.scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        this.scroll.setClipToPadding(false);
+        this.scroll.setPadding(0, dp(76), 0, dp(32));
 
-        final TextView closeBtn = new TextView(context);
-        closeBtn.setText("✕");
-        closeBtn.setTypeface(IosFonts.bold());
-        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        closeBtn.setTextColor(Color.WHITE);
-        closeBtn.setGravity(Gravity.CENTER);
-        final GradientDrawable closeBg = new GradientDrawable();
-        closeBg.setShape(GradientDrawable.OVAL);
-        closeBg.setColor(0x30FFFFFF);
-        closeBtn.setBackground(closeBg);
+        this.content = new LinearLayout(context);
+        this.content.setOrientation(LinearLayout.VERTICAL);
+        this.scroll.addView(this.content, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(this.scroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        // Top translucent fade behind floating glass bar
+        final View topFade = new View(context);
+        final int bg = surfaceBg();
+        topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{bg, (bg & 0x00FFFFFF) | 0xE6000000, bg & 0x00FFFFFF}));
+        topFade.setClickable(false);
+        root.addView(topFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 86, Gravity.TOP));
+
+        // Grabber handle
+        final View grabber = new View(context);
+        final GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(2.5f));
+        gd.setColor(isDark() ? 0x4DFFFFFF : 0x29000000);
+        grabber.setBackground(gd);
+        root.addView(grabber, LayoutHelper.createFrame(36, 4.5f, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
+
+        // Floating iOS 26 header bar
+        final FrameLayout topBar = new FrameLayout(context);
+        final CloseCircle closeBtn = new CloseCircle(context);
+        closeBtn.setContentDescription(t("Закрыть", "Close"));
         closeBtn.setOnClickListener(v -> dismiss());
-        headerLine.addView(closeBtn, LayoutHelper.createLinear(30, 30));
+        topBar.addView(closeBtn, LayoutHelper.createFrame(38, 38, Gravity.LEFT | Gravity.CENTER_VERTICAL, 16, 0, 0, 0));
 
-        topChrome.addView(headerLine, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        final LinearLayout titleBox = new LinearLayout(context);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        titleBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        this.headerTitle = makeText(context, 17f, IosFonts.semibold(), inkPrimary());
+        this.headerTitle.setGravity(Gravity.CENTER);
+        titleBox.addView(this.headerTitle, LayoutHelper.createLinear(-2, -2));
 
-        slideHost = new FrameLayout(context);
-        stageRoot.addView(slideHost, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, 62, 0, 52));
-        stageRoot.addView(topChrome, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
+        this.headerSub = makeText(context, 12f, IosFonts.regular(), inkSecondary());
+        this.headerSub.setGravity(Gravity.CENTER);
+        this.headerSub.setSingleLine(true);
+        this.headerSub.setEllipsize(TextUtils.TruncateAt.END);
+        titleBox.addView(this.headerSub, LayoutHelper.createLinear(-2, -2));
+        topBar.addView(titleBox, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 96, 0, 96, 0));
 
-        // Bottom subtle prev/next nav bar
-        final LinearLayout bottomNav = new LinearLayout(context);
-        bottomNav.setOrientation(LinearLayout.HORIZONTAL);
-        bottomNav.setGravity(Gravity.CENTER_VERTICAL);
-        bottomNav.setPadding(dp(16), dp(4), dp(16), dp(12));
+        this.rightActionBtn = makeText(context, 12.5f, IosFonts.semibold(), isDark() ? Color.WHITE : accent());
+        this.rightActionBtn.setGravity(Gravity.CENTER);
+        this.rightActionBtn.setSingleLine(true);
+        this.rightActionBtn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        this.rightActionBtn.setBackground(IosLiquidPillDrawable.filterPill(false, isDark()));
+        this.rightActionBtn.setOnClickListener(v -> {
+            if (syncingServer) {
+                stopRequested.set(true);
+                rightActionBtn.setEnabled(false);
+                rightActionBtn.setAlpha(0.5f);
+            } else {
+                startLoad(true);
+            }
+        });
+        topBar.addView(this.rightActionBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 16, 0));
+        root.addView(topBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54, Gravity.TOP, 0, 16, 0, 0));
 
-        final TextView prevBtn = makeNavChip(context, "‹ " + t("Назад", "Back"));
-        prevBtn.setOnClickListener(v -> stepSlide(-1));
-        final TextView hintTv = new TextView(context);
-        hintTv.setTypeface(IosFonts.regular());
-        hintTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-        hintTv.setTextColor(0x88FFFFFF);
-        hintTv.setGravity(Gravity.CENTER);
-        hintTv.setText(t("Свайп или тап", "Swipe or tap"));
-        final TextView nextBtn = makeNavChip(context, t("Далее", "Next") + " ›");
-        nextBtn.setOnClickListener(v -> stepSlide(1));
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            final int nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+            scroll.setPadding(0, dp(76), 0, dp(32) + nav);
+            return insets;
+        });
 
-        bottomNav.addView(prevBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32));
-        bottomNav.addView(hintTv, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-        bottomNav.addView(nextBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32));
-        stageRoot.addView(bottomNav, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
-
-        final FrameLayout wrapper = new FrameLayout(context);
-        wrapper.setPadding(dp(8), dp(8), dp(8), dp(10));
-        wrapper.addView(stageRoot, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 610));
-        setCustomView(wrapper);
-
-        showLoadingSlide();
-        loadWrappedAsync();
+        this.containerView = root;
+        updateHeader();
+        startLoad(false);
     }
 
-    private TextView makeNavChip(Context ctx, String label) {
+    @Override
+    public void dismiss() {
+        activeCancel.set(true);
+        super.dismiss();
+    }
+
+    // -------------------------------------------------------------------------
+    // Palette & typography helpers (strict iOS 26 Light/Dark system tokens)
+    // -------------------------------------------------------------------------
+
+    private static boolean isDark() {
+        return Theme.isCurrentThemeDark();
+    }
+
+    private static int surfaceBg() {
+        return isDark() ? 0xFF000000 : 0xFFF2F2F7;
+    }
+
+    private static int cardBg() {
+        return isDark() ? 0xFF1C1C1E : 0xFFFFFFFF;
+    }
+
+    private static int cardStroke() {
+        return isDark() ? 0x22FFFFFF : 0x10000000;
+    }
+
+    private static int separatorColor() {
+        return isDark() ? 0x26FFFFFF : 0x14000000;
+    }
+
+    private static int inkPrimary() {
+        return isDark() ? 0xFFFFFFFF : 0xFF000000;
+    }
+
+    private static int inkSecondary() {
+        return isDark() ? 0xFF98989D : 0xFF6C6C70;
+    }
+
+    private static int accent() {
+        return IosColors.accent();
+    }
+
+    private static int secondaryAccent() {
+        return isDark() ? 0xFF64D2FF : 0xFF30B0C7;
+    }
+
+    private static int greenAccent() {
+        return isDark() ? 0xFF30D158 : 0xFF34C759;
+    }
+
+    private static int orangeAccent() {
+        return isDark() ? 0xFFFF9F0A : 0xFFFF9500;
+    }
+
+    private static Locale currentLocale() {
+        final Locale loc = LocaleController.getInstance().getCurrentLocale();
+        return loc != null ? loc : Locale.getDefault();
+    }
+
+    private static String fmt(long n) {
+        try {
+            return NumberFormat.getIntegerInstance(currentLocale()).format(n);
+        } catch (Throwable ignore) {
+            return String.valueOf(n);
+        }
+    }
+
+    private static TextView makeText(Context ctx, float sp, android.graphics.Typeface tf, int color) {
         final TextView tv = new TextView(ctx);
-        tv.setText(label);
-        tv.setTypeface(IosFonts.semibold());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        tv.setTextColor(0xEEFFFFFF);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(12), 0, dp(12), 0);
-        final GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(16));
-        g.setColor(0x22FFFFFF);
-        tv.setBackground(g);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp);
+        tv.setTypeface(tf);
+        tv.setTextColor(color);
         return tv;
     }
 
-    private void initStageParticles(int w, int h) {
-        final Random rnd = new Random(2026L);
-        for (int i = 0; i < FLAKE_COUNT; i++) {
-            fx[i] = rnd.nextFloat() * w;
-            fy[i] = rnd.nextFloat() * h;
-            fSpd[i] = dp(12f + rnd.nextFloat() * 18f);
-            fSize[i] = dp(2.0f + rnd.nextFloat() * 3.8f);
-            fPhase[i] = rnd.nextFloat() * 6.283f;
-        }
-        for (int i = 0; i < BOKEH_COUNT; i++) {
-            bx[i] = rnd.nextFloat() * w;
-            by[i] = rnd.nextFloat() * h;
-            bRad[i] = dp(18f + rnd.nextFloat() * 36f);
-            bPhase[i] = rnd.nextFloat() * 6.283f;
-        }
-        particlesReady = true;
-    }
-
-    private void drawStageAmbience(Canvas canvas, int w, int h, Paint p, Path path) {
-        final long now = SystemClock.uptimeMillis();
-        final float dt = lastDrawMs == 0 ? 0.016f : Math.min(0.06f, (now - lastDrawMs) / 1000f);
-        lastDrawMs = now;
-        final float tSec = now * 0.001f;
-
-        p.setStyle(Paint.Style.FILL);
-        // Warm golden bokeh glow orbs
-        for (int i = 0; i < BOKEH_COUNT; i++) {
-            final float pulse = 0.45f + 0.55f * (float) Math.sin(tSec * 0.65f + bPhase[i]);
-            final int col = (i % 3 == 0) ? 0x00FFD97D : (i % 3 == 1 ? 0x00FFFFFF : 0x007FE5D0);
-            p.setColor(col | ((int) (14 * pulse) << 24));
-            final float ox = bx[i] + (float) Math.sin(tSec * 0.25f + bPhase[i]) * dp(8);
-            final float oy = by[i] + (float) Math.cos(tSec * 0.2f + bPhase[i]) * dp(6);
-            canvas.drawCircle(ox, oy, bRad[i], p);
-        }
-
-        // Top subtle festive twinkling fairy-light dots across the sheet header edge
-        final int lights = 11;
-        final int[] bulbRgb = {0xFFD97D, 0xFF6B8A, 0x6EE7B7, 0x93C5FD, 0xFFF3C4};
-        for (int i = 0; i < lights; i++) {
-            final float u = (i + 0.5f) / lights;
-            final float lx = w * u;
-            final float ly = dp(4) + (float) Math.abs(Math.sin(u * Math.PI * 3f)) * dp(5);
-            final float tw = 0.45f + 0.55f * (float) Math.sin(tSec * 2.1f + i * 1.2f);
-            final int rgb = bulbRgb[i % bulbRgb.length];
-            p.setColor(rgb | ((int) (34 * tw) << 24));
-            canvas.drawCircle(lx, ly, dp(5.5f), p);
-            p.setColor(rgb | ((int) (150 * tw) << 24));
-            canvas.drawCircle(lx, ly, dp(1.6f), p);
-        }
-
-        // Falling snowflakes & 4-point sparkles
-        for (int i = 0; i < FLAKE_COUNT; i++) {
-            fy[i] += fSpd[i] * dt;
-            fx[i] += (float) Math.sin(tSec * 0.9f + fPhase[i]) * dp(7f) * dt;
-            if (fy[i] > h + dp(10)) {
-                fy[i] = -dp(10);
-                fx[i] = ((i * 73.1f + tSec * 31f) % Math.max(1, w));
-            }
-            final int a = (i % 4 == 0) ? 105 : 68;
-            if (i % 4 == 0) {
-                // Crisp 6-arm micro snowflake
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(dp(0.8f));
-                p.setColor(0x00FFFFFF | (a << 24));
-                final float r = fSize[i] * 1.4f;
-                canvas.save();
-                canvas.translate(fx[i], fy[i]);
-                canvas.rotate((tSec * 22f + i * 29f) % 360f);
-                for (int arm = 0; arm < 3; arm++) {
-                    canvas.drawLine(0, -r, 0, r, p);
-                    canvas.rotate(60f);
-                }
-                canvas.restore();
-                p.setStyle(Paint.Style.FILL);
-            } else if (i % 5 == 0) {
-                // Golden 4-point sparkle
-                final float tw = 0.5f + 0.5f * (float) Math.sin(tSec * 2.8f + fPhase[i]);
-                p.setColor(0x00FFD97D | ((int) (150 * tw) << 24));
-                final float r = fSize[i] * (0.9f + 0.45f * tw);
-                final float m = r * 0.25f;
-                path.reset();
-                path.moveTo(fx[i], fy[i] - r);
-                path.quadTo(fx[i] + m, fy[i] - m, fx[i] + r, fy[i]);
-                path.quadTo(fx[i] + m, fy[i] + m, fx[i], fy[i] + r);
-                path.quadTo(fx[i] - m, fy[i] + m, fx[i] - r, fy[i]);
-                path.quadTo(fx[i] - m, fy[i] - m, fx[i], fy[i] - r);
-                path.close();
-                canvas.drawPath(path, p);
-            } else {
-                p.setColor(0x00FFFFFF | (a << 24));
-                canvas.drawCircle(fx[i], fy[i], fSize[i] * 0.55f, p);
-            }
-        }
-    }
-
-    private void updateYearBadge() {
-        badgeView.setText("❄ " + (targetYear > 0
-            ? (t("Итоги ", "Wrapped ") + targetYear + " ▾")
-            : t("За всё время ▾", "All Time ▾")));
-    }
-
-    private void stepSlide(int delta) {
-        if (data == null) return;
-        final int next = Math.max(0, Math.min(SLIDE_COUNT - 1, currentSlide + delta));
-        if (next == currentSlide) return;
-        try { stageRoot.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignore) {}
-        currentSlide = next;
-        renderCurrentSlide(delta > 0);
-    }
-
-    private void showLoadingSlide() {
-        slideHost.removeAllViews();
-        pageCounterView.setText("");
-        final LinearLayout box = new LinearLayout(getContext());
+    private LinearLayout makeCard(Context ctx, boolean pad) {
+        final LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-
-        final TextView em = new TextView(getContext());
-        em.setText("🎄");
-        em.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 44);
-        em.setGravity(Gravity.CENTER);
-        box.addView(em);
-
-        final TextView tv = new TextView(getContext());
-        tv.setTypeface(IosFonts.semibold());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-        tv.setTextColor(Color.WHITE);
-        tv.setGravity(Gravity.CENTER);
-        tv.setText(t("Собираем новогодние итоги…", "Wrapping your New Year story…"));
-        box.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 6));
-
-        final TextView sub = new TextView(getContext());
-        sub.setTypeface(IosFonts.regular());
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        sub.setTextColor(GOLD_SOFT);
-        sub.setGravity(Gravity.CENTER);
-        sub.setText(dateRangeLabel(targetYear));
-        box.addView(sub);
-
-        slideHost.addView(box, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 24, 0, 24, 0));
+        final GradientDrawable bg = new GradientDrawable();
+        bg.setColor(cardBg());
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(Math.max(1, dp(0.67f)), cardStroke());
+        box.setBackground(bg);
+        if (pad) {
+            box.setPadding(dp(18), dp(18), dp(18), dp(18));
+        }
+        box.setClipToOutline(true);
+        box.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(22));
+            }
+        });
+        return box;
     }
 
-    private void loadWrappedAsync() {
-        final int reqYear = targetYear;
-        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-            final WrappedData wd = computeWrapped(account, reqYear);
+    private void addSectionTitle(Context ctx, String title, String trailing) {
+        final LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView tv = makeText(ctx, 19f, IosFonts.bold(), inkPrimary());
+        tv.setLetterSpacing(-0.02f);
+        tv.setText(title);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        IosMarquee.enableOnce(tv);
+        row.addView(tv, LayoutHelper.createLinear(0, -2, 1f));
+        if (!TextUtils.isEmpty(trailing)) {
+            final TextView sub = makeText(ctx, 13f, IosFonts.medium(), inkSecondary());
+            sub.setText(trailing);
+            sub.setSingleLine(true);
+            row.addView(sub, LayoutHelper.createLinear(-2, -2, 8, 0, 0, 0));
+        }
+        content.addView(row, LayoutHelper.createLinear(-1, -2, 22, 22, 22, 10));
+    }
+
+    private void updateHeader() {
+        headerTitle.setText(targetYear > 0
+            ? t("Итоги ", "Review ") + targetYear
+            : t("За всё время", "All-Time Review"));
+        headerSub.setText(dateRangeLabel(targetYear));
+        rightActionBtn.setEnabled(true);
+        rightActionBtn.setAlpha(1f);
+        rightActionBtn.setText(syncingServer
+            ? t("Стоп", "Stop")
+            : t("Обновить", "Sync"));
+    }
+
+    // -------------------------------------------------------------------------
+    // Hybrid local + live Telegram server loader
+    // -------------------------------------------------------------------------
+
+    private String cacheKey(int year) {
+        return account + ":" + year;
+    }
+
+    private void startLoad(boolean forceServer) {
+        activeCancel.set(true);
+        final AtomicBoolean cancel = new AtomicBoolean(false);
+        final AtomicBoolean stop = new AtomicBoolean(false);
+        this.activeCancel = cancel;
+        this.stopRequested = stop;
+        final int year = this.targetYear;
+
+        if (!forceServer) {
+            final WrappedData cached = SESSION_CACHE.get(cacheKey(year));
+            if (cached != null && cached.fromServer) {
+                this.data = cached;
+                this.loadingLocal = false;
+                this.syncingServer = false;
+                updateHeader();
+                rebuild();
+                return;
+            }
+        }
+
+        this.loadingLocal = true;
+        this.syncingServer = true;
+        this.progressDialogsDone = 0;
+        this.progressDialogsTotal = 0;
+        this.progressMessages = 0;
+        updateHeader();
+        rebuild();
+
+        Utilities.globalQueue.postRunnable(() -> {
+            final CollectorState state = new CollectorState(account, year);
+            // Step 1: instant local SQLite baseline
+            state.collectLocalSqlite();
+            if (cancel.get()) return;
+            final WrappedData localSnap = state.snapshot(false, false);
             AndroidUtilities.runOnUIThread(() -> {
-                if (!isShowing()) return;
-                data = wd;
-                currentSlide = 0;
-                renderCurrentSlide(true);
+                if (cancel.get()) return;
+                this.loadingLocal = false;
+                if (localSnap.totalMessages > 0) {
+                    this.data = localSnap;
+                }
+                rebuild();
+            });
+
+            // Step 2: real account scan via Telegram MTProto RPC
+            final long[] lastUiTick = {0L};
+            final boolean completed = state.collectFromServer(cancel, stop, (done, total, msgs) -> {
+                final long now = System.currentTimeMillis();
+                if (now - lastUiTick[0] < 220 && done < total) return;
+                lastUiTick[0] = now;
+                final WrappedData liveSnap = (done == 3 || done % 10 == 0) ? state.snapshot(true, true) : null;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (cancel.get()) return;
+                    progressDialogsDone = done;
+                    progressDialogsTotal = total;
+                    progressMessages = msgs;
+                    if (liveSnap != null && liveSnap.totalMessages > 0) {
+                        this.data = liveSnap;
+                        rebuild();
+                    } else {
+                        updateSyncBannerText();
+                    }
+                });
+            });
+            if (cancel.get()) return;
+            final WrappedData full = state.snapshot(state.serverDialogsScanned > 0, !completed);
+            if (full.fromServer) {
+                SESSION_CACHE.put(cacheKey(year), full);
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (cancel.get()) return;
+                this.loadingLocal = false;
+                this.syncingServer = false;
+                this.data = full;
+                updateHeader();
+                rebuild();
             });
         });
     }
 
-    private void renderCurrentSlide(boolean forward) {
-        for (int i = 0; i < progressRow.getChildCount(); i++) {
-            final GradientDrawable g = (GradientDrawable) progressRow.getChildAt(i).getBackground();
-            g.setColor(i < currentSlide ? 0xCCFFD97D : (i == currentSlide ? Color.WHITE : 0x3AFFFFFF));
-        }
-        pageCounterView.setText((currentSlide + 1) + " / " + SLIDE_COUNT);
-        cachedBgSlide = -1;
-        stageRoot.invalidate();
-        slideHost.removeAllViews();
-        if (data == null) return;
-
-        final Context ctx = getContext();
-        final ScrollView sv = new ScrollView(ctx);
-        sv.setVerticalScrollBarEnabled(false);
-        sv.setFillViewport(true);
-
-        final LinearLayout page = new LinearLayout(ctx);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setGravity(Gravity.CENTER_HORIZONTAL);
-        page.setPadding(dp(20), dp(12), dp(20), dp(14));
-
-        switch (currentSlide) {
-            case 0: buildSlideIntroTotals(ctx, page); break;
-            case 1: buildSlidePeers(ctx, page, true); break;
-            case 2: buildSlidePeers(ctx, page, false); break;
-            case 3: buildSlideRhythm24h(ctx, page); break;
-            case 4: buildSlideMonthsAndRecords(ctx, page); break;
-            case 5: buildSlideMediaVoice(ctx, page); break;
-            case 6: buildSlideEmojiArchetype(ctx, page); break;
-            default: buildSlideSummaryBento(ctx, page); break;
-        }
-
-        sv.addView(page, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-        slideHost.addView(sv, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-
-        page.setAlpha(0f);
-        page.setTranslationX(dp(forward ? 18 : -18));
-        page.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(new DecelerateInterpolator(2.2f)).start();
-
-        // Stagger subtle rise-in on direct child blocks
-        for (int i = 0; i < page.getChildCount(); i++) {
-            final View child = page.getChildAt(i);
-            child.setAlpha(0f);
-            child.setTranslationY(dp(12));
-            child.animate().alpha(1f).translationY(0f)
-                .setStartDelay(Math.min(i * 42L, 260L))
-                .setDuration(300)
-                .setInterpolator(new DecelerateInterpolator(2f))
-                .start();
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // SLIDE 0: New Year Intro & Totals
-    // -------------------------------------------------------------------------
-    private void buildSlideIntroTotals(Context ctx, LinearLayout page) {
-        addGoldRibbon(ctx, page, "✨ " + data.rangeText);
-
-        final TextView title = new TextView(ctx);
-        title.setTypeface(IosFonts.bold());
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 25);
-        title.setTextColor(Color.WHITE);
-        title.setGravity(Gravity.CENTER);
-        title.setText(targetYear > 0
-            ? t("С наступающим!\nТвой " + targetYear + " в Telegram", "Season's Greetings!\nYour " + targetYear + " in Telegram")
-            : t("Твоя история\nв Telegram", "Your All-Time\nTelegram Story"));
-        page.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 14, 0, 6));
-
-        final TextView bigNum = new TextView(ctx);
-        bigNum.setTypeface(IosFonts.bold());
-        bigNum.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 52);
-        bigNum.setTextColor(GOLD);
-        bigNum.setGravity(Gravity.CENTER);
-        bigNum.setSingleLine(true);
-        bigNum.setText("0");
-        page.addView(bigNum, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 14, 0, 0));
-        animateCountUp(bigNum, data.totalMessages, "", 850);
-
-        addSub(ctx, page, t("сообщений в локальной истории", "messages across your chats"));
-
-        // Sent vs Received proportion bar
-        final int tot = Math.max(1, data.totalMessages);
-        final int sentPct = Math.round(data.sentByMe * 100f / tot);
-        final LinearLayout splitCard = glassCard(ctx, 14);
-        final TextView splitHdr = new TextView(ctx);
-        splitHdr.setTypeface(IosFonts.semibold());
-        splitHdr.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        splitHdr.setTextColor(0xEEFFFFFF);
-        splitHdr.setText(t("Отправлено ", "Sent ") + fmt(data.sentByMe) + " (" + sentPct + "%)  ·  " + t("Получено ", "Received ") + fmt(data.received));
-        splitHdr.setGravity(Gravity.CENTER);
-        splitCard.addView(splitHdr, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
-        splitCard.addView(new MiniSplitBar(ctx, data.sentByMe, data.received, GOLD, 0xFF6EE7B7),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 10));
-        page.addView(splitCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 18, 0, 10));
-
-        // 2×2 festive KPI grid
-        final int bookPages = Math.max(1, (int) Math.round(data.wordsWritten / 280.0));
-        final LinearLayout row1 = twoColRow(ctx,
-            glassStatPill(ctx, fmt(data.activeDays), t("активных дней", "active days"), "📅"),
-            glassStatPill(ctx, fmt(data.longestStreak) + t(" дн.", " d"), t("рекордная серия", "longest streak"), "🔥"));
-        page.addView(row1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
-
-        final LinearLayout row2 = twoColRow(ctx,
-            glassStatPill(ctx, fmt(data.wordsWritten), t("написано слов", "words written"), "✍️"),
-            glassStatPill(ctx, "≈ " + fmt(bookPages) + t(" стр.", " pp"), t("как целая книга", "book pages worth"), "📖"));
-        page.addView(row2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-    }
-
-    // -------------------------------------------------------------------------
-    // SLIDE 1 & 2: Top People / Top Groups
-    // -------------------------------------------------------------------------
-    private void buildSlidePeers(Context ctx, LinearLayout page, boolean people) {
-        addGoldRibbon(ctx, page, people ? t("💛 БЛИЗКИЙ КРУГ", "💛 INNER CIRCLE") : t("🎄 СООБЩЕСТВА ГОДА", "🎄 TOP COMMUNITIES"));
-        addSlideHeading(ctx, page, people
-            ? t("Главные собеседники", "Your Top People")
-            : t("Любимые группы и чаты", "Top Groups & Channels"));
-        addSub(ctx, page, people
-            ? t("С кем ты общался чаще всего в этом году", "Who lit up your chats the most")
-            : t("Где кипели главные обсуждения", "Where the conversation happened"));
-
-        final ArrayList<PeerStat> list = people ? data.topPeople : data.topGroups;
-        if (list.isEmpty()) {
-            addEmptyNote(ctx, page, t("Пока мало локальных сообщений за этот период.", "Not enough cached messages for this period yet."));
-            return;
-        }
-        final int max = Math.max(1, list.get(0).count);
-        final int limit = Math.min(5, list.size());
-        final String[] medals = {"🥇", "🥈", "🥉", "4", "5"};
-        final int[] barColors = {0xFFFFD97D, 0xFFE5E7EB, 0xFFF4A261, 0xFF93C5FD, 0xFFA7F3D0};
-
-        final LinearLayout card = glassCard(ctx, 14);
-        for (int i = 0; i < limit; i++) {
-            final PeerStat ps = list.get(i);
-            final int pct = Math.max(1, Math.round(ps.count * 100f / Math.max(1, data.totalMessages)));
-            final LinearLayout row = new LinearLayout(ctx);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(0, i == 0 ? 0 : dp(10), 0, 0);
-
-            final LinearLayout topLine = new LinearLayout(ctx);
-            topLine.setOrientation(LinearLayout.HORIZONTAL);
-            topLine.setGravity(Gravity.CENTER_VERTICAL);
-
-            final TextView rank = new TextView(ctx);
-            rank.setText(medals[i]);
-            rank.setTypeface(IosFonts.bold());
-            rank.setTextSize(TypedValue.COMPLEX_UNIT_DIP, i < 3 ? 17 : 13.5f);
-            rank.setTextColor(GOLD);
-            rank.setGravity(Gravity.CENTER);
-            topLine.addView(rank, LayoutHelper.createLinear(28, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
-
-            final TextView name = new TextView(ctx);
-            name.setTypeface(i == 0 ? IosFonts.bold() : IosFonts.semibold());
-            name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, i == 0 ? 16 : 14.5f);
-            name.setTextColor(Color.WHITE);
-            name.setSingleLine(true);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setText(Emoji.replaceEmoji(ps.title, name.getPaint().getFontMetricsInt(), false));
-            topLine.addView(name, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-
-            final TextView cnt = new TextView(ctx);
-            cnt.setTypeface(IosFonts.semibold());
-            cnt.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            cnt.setTextColor(i == 0 ? GOLD : 0xDDFFFFFF);
-            cnt.setText(fmt(ps.count) + " · " + pct + "%");
-            topLine.addView(cnt, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 8, 0, 0, 0));
-
-            row.addView(topLine, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 5));
-            row.addView(new MiniProgressBar(ctx, ps.count / (float) max, barColors[i]),
-                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, i == 0 ? 9 : 7, 34, 0, 0, 0));
-            card.addView(row);
-        }
-        page.addView(card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 18, 0, 10));
-
-        if (list.size() > 0) {
-            final PeerStat top1 = list.get(0);
-            addFooterQuote(ctx, page, people
-                ? t("Главный человек года — ", "Your #1 person — ") + top1.title + " (" + fmt(top1.count) + " " + t("сообщ.", "msgs") + ")"
-                : t("Всего активных диалогов: ", "Active dialogs tracked: ") + fmt(data.totalDialogs));
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // SLIDE 3: 24-Hour Rhythm of the Day
-    // -------------------------------------------------------------------------
-    private void buildSlideRhythm24h(Context ctx, LinearLayout page) {
-        addGoldRibbon(ctx, page, t("🌙 РИТМ СУТОК", "🌙 DAILY RHYTHM"));
-        final String chrono;
-        final String chronoEmoji;
-        if (data.peakHour >= 0 && data.peakHour <= 4) {
-            chrono = t("Ночной философ", "Midnight Owl");
-            chronoEmoji = "🦉";
-        } else if (data.peakHour >= 5 && data.peakHour <= 11) {
-            chrono = t("Ранний жаворонок", "Early Bird");
-            chronoEmoji = "🌅";
-        } else if (data.peakHour >= 12 && data.peakHour <= 17) {
-            chrono = t("Дневной мотор", "Daytime Spark");
-            chronoEmoji = "☀️";
+    private void updateSyncBannerText() {
+        if (syncBannerText == null) return;
+        if (progressDialogsTotal > 0) {
+            syncBannerText.setText(t("Загрузка с сервера: ", "Syncing server: ")
+                + progressDialogsDone + "/" + progressDialogsTotal
+                + " · " + fmt(progressMessages) + " " + t("сообщ.", "msgs"));
         } else {
-            chrono = t("Вечерний собеседник", "Evening Storyteller");
-            chronoEmoji = "✨";
+            syncBannerText.setText(t("Получаем список диалогов с сервера…", "Fetching dialogs from server…"));
         }
-        addSlideHeading(ctx, page, chronoEmoji + " " + chrono);
-        addSub(ctx, page, String.format(Locale.US,
-            t("Твой пик активности — около %02d:00 (%s сообщ.)", "Peak hour is around %02d:00 (%s msgs)"),
-            data.peakHour, fmt(data.byHour[data.peakHour])));
-
-        final LinearLayout chartCard = glassCard(ctx, 14);
-        final String[] labels = new String[24];
-        final boolean[] show = new boolean[24];
-        for (int h = 0; h < 24; h++) {
-            labels[h] = String.format(Locale.US, "%02d", h);
-            show[h] = (h % 4 == 0 || h == 23);
-        }
-        chartCard.addView(new LightBarChart(ctx, data.byHour, labels, show, GOLD),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 168));
-        page.addView(chartCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 18, 0, 12));
-
-        final int tot = Math.max(1, data.totalMessages);
-        final int nightPct = Math.round(data.nightMessages * 100f / tot);
-        final int mornPct = Math.round(data.morningMessages * 100f / tot);
-        page.addView(twoColRow(ctx,
-            glassStatPill(ctx, nightPct + "%", t("после полуночи (00–06)", "after midnight (00–06)"), "🌌"),
-            glassStatPill(ctx, mornPct + "%", t("утром (06–12)", "in the morning (06–12)"), "☕")),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
     }
 
     // -------------------------------------------------------------------------
-    // SLIDE 4: 12 Months & Records
+    // UI rendering (iOS 26 Editorial)
     // -------------------------------------------------------------------------
-    private void buildSlideMonthsAndRecords(Context ctx, LinearLayout page) {
-        addGoldRibbon(ctx, page, t("❄️ СЕЗОНЫ И РЕКОРДЫ", "❄️ SEASONS & RECORDS"));
-        final String[] monthsFullRu = {"Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"};
-        final String[] monthsFullEn = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
-        final String[] monthsShortRu = {"Я", "Ф", "М", "А", "М", "И", "И", "А", "С", "О", "Н", "Д"};
-        final String[] monthsShortEn = {"J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"};
-        final String peakMonthName = (IosgramConfig.isRussian() ? monthsFullRu : monthsFullEn)[data.peakMonth];
 
-        addSlideHeading(ctx, page, peakMonthName);
-        addSub(ctx, page, t("Самый живой месяц — ", "Your busiest month — ") + fmt(data.byMonth[data.peakMonth]) + " " + t("сообщений", "messages"));
+    private void rebuild() {
+        final Context ctx = getContext();
+        content.removeAllViews();
+        syncBannerText = null;
 
-        final LinearLayout chartCard = glassCard(ctx, 14);
-        chartCard.addView(new LightBarChart(ctx, data.byMonth, IosgramConfig.isRussian() ? monthsShortRu : monthsShortEn, null, 0xFF6EE7B7),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 166));
-        page.addView(chartCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 18, 0, 12));
+        addYearSelectorBar(ctx);
 
-        String busiestDateStr = "—";
-        if (data.busiestDayTs > 0) {
-            final Locale loc = IosgramConfig.isRussian() ? new Locale("ru") : Locale.US;
-            busiestDateStr = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM" : "MMM d", loc)
-                .format(new Date(data.busiestDayTs * 1000L));
+        if (syncingServer) {
+            addSyncBanner(ctx);
         }
-        final int avgPerDay = data.activeDays > 0 ? Math.round(data.totalMessages / (float) data.activeDays) : 0;
-        page.addView(twoColRow(ctx,
-            glassStatPill(ctx, fmt(data.busiestDayCount) + " (" + busiestDateStr + ")", t("самый громкий день", "record single day"), "🏆"),
-            glassStatPill(ctx, fmt(avgPerDay) + t("/день", "/day"), t("в среднем в активный день", "avg per active day"), "⚡")),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-    }
 
-    // -------------------------------------------------------------------------
-    // SLIDE 5: Voice, Rounds & Media
-    // -------------------------------------------------------------------------
-    private void buildSlideMediaVoice(Context ctx, LinearLayout page) {
-        addGoldRibbon(ctx, page, t("🎙 ГОЛОС И МЕДИА", "🎙 VOICE & MEDIA"));
-        addSlideHeading(ctx, page, t("Не только текстом", "Beyond Just Text"));
-        final float episodes = data.voiceRoundMinutes / 42f;
-        addSub(ctx, page, data.voiceRoundMinutes >= 10
-            ? String.format(Locale.US, t("%s мин аудио и кружков — как %.1f серий сериала", "%s min of voice & rounds — like %.1f TV episodes"), fmt(data.voiceRoundMinutes), episodes)
-            : t("Вот чем были наполнены твои переписки", "What filled your chats all year"));
-
-        page.addView(twoColRow(ctx,
-            glassStatPill(ctx, fmt(data.voiceCount), t("голосовых", "voice messages"), "🎤"),
-            glassStatPill(ctx, fmt(data.roundCount), t("видеокружков", "video circles"), "🎥")),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 20, 0, 10));
-
-        page.addView(twoColRow(ctx,
-            glassStatPill(ctx, fmt(data.photosVideosCount), t("фото и видео", "photos & videos"), "📸"),
-            glassStatPill(ctx, fmt(data.stickersCount), t("стикеров", "stickers"), "✨")),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
-
-        final int avgLen = data.sentByMe > 0 ? Math.max(1, (int) Math.round(data.charsWritten / (double) data.sentByMe)) : 0;
-        page.addView(twoColRow(ctx,
-            glassStatPill(ctx, fmt(data.voiceRoundMinutes) + t(" мин", " min"), t("голоса суммарно", "total voice time"), "⏱"),
-            glassStatPill(ctx, avgLen + t(" симв.", " chars"), t("средняя длина сообщ.", "avg message length"), "💬")),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-    }
-
-    // -------------------------------------------------------------------------
-    // SLIDE 6: Top Emoji & Year Archetype
-    // -------------------------------------------------------------------------
-    private void buildSlideEmojiArchetype(Context ctx, LinearLayout page) {
-        final String[] arch = resolveArchetype(data);
-        addGoldRibbon(ctx, page, t("🎁 ТВОЙ АРХЕТИП ГОДА", "🎁 YOUR YEAR ARCHETYPE"));
-
-        final LinearLayout heroCard = glassCard(ctx, 18);
-        heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        final TextView icon = new TextView(ctx);
-        icon.setText(arch[0]);
-        icon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 48);
-        icon.setGravity(Gravity.CENTER);
-        icon.setScaleX(0.6f);
-        icon.setScaleY(0.6f);
-        icon.animate().scaleX(1f).scaleY(1f).setDuration(480).setInterpolator(new OvershootInterpolator(1.6f)).start();
-        heroCard.addView(icon);
-
-        final TextView aTitle = new TextView(ctx);
-        aTitle.setTypeface(IosFonts.bold());
-        aTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-        aTitle.setTextColor(GOLD);
-        aTitle.setGravity(Gravity.CENTER);
-        aTitle.setText(arch[1]);
-        heroCard.addView(aTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 4));
-
-        final TextView aDesc = new TextView(ctx);
-        aDesc.setTypeface(IosFonts.regular());
-        aDesc.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        aDesc.setTextColor(0xDDFFFFFF);
-        aDesc.setGravity(Gravity.CENTER);
-        aDesc.setText(arch[2]);
-        heroCard.addView(aDesc);
-        page.addView(heroCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 16));
-
-        final TextView emHdr = new TextView(ctx);
-        emHdr.setTypeface(IosFonts.semibold());
-        emHdr.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        emHdr.setTextColor(GOLD_SOFT);
-        emHdr.setGravity(Gravity.CENTER);
-        emHdr.setText(t("Любимые эмодзи", "Top Emojis"));
-        page.addView(emHdr, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
-
-        if (data.topEmoji.isEmpty()) {
-            addEmptyNote(ctx, page, t("Сдержанный стиль — почти без эмодзи!", "Minimalist style — almost no emojis!"));
+        if (data == null) {
+            addLoadingPlaceholder(ctx);
             return;
         }
-        final int lim = Math.min(8, data.topEmoji.size());
-        for (int row = 0; row < lim; row += 4) {
-            final LinearLayout line = new LinearLayout(ctx);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            for (int col = 0; col < 4 && row + col < lim; col++) {
-                final Map.Entry<String, Integer> e = data.topEmoji.get(row + col);
-                final LinearLayout pill = glassCard(ctx, 8);
-                pill.setGravity(Gravity.CENTER);
-                final TextView eTv = new TextView(ctx);
-                eTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26);
-                eTv.setGravity(Gravity.CENTER);
-                eTv.setText(Emoji.replaceEmoji(e.getKey(), eTv.getPaint().getFontMetricsInt(), false));
-                pill.addView(eTv);
-                final TextView cTv = new TextView(ctx);
-                cTv.setTypeface(IosFonts.semibold());
-                cTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-                cTv.setTextColor(GOLD_SOFT);
-                cTv.setText("×" + fmt(e.getValue()));
-                pill.addView(cTv);
-                line.addView(pill, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, col == 0 ? 0 : 6, 0, 0, 0));
-            }
-            page.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, row == 0 ? 0 : 6, 0, 0));
+
+        if (data.totalMessages == 0 && !syncingServer) {
+            addEmptyState(ctx);
+            return;
         }
+
+        addHeroCard(ctx, data);
+        addSectionPills(ctx);
+
+        if (activeTab == 0 || activeTab == 1) {
+            if (!data.topPeople.isEmpty()) {
+                addPeersSection(ctx, t("Близкие люди", "Top People"), data.topPeople, activeTab == 1 ? 10 : 5);
+            }
+            if (!data.topGroups.isEmpty()) {
+                addPeersSection(ctx, t("Активные группы", "Top Groups"), data.topGroups, activeTab == 1 ? 10 : 5);
+            }
+        }
+        if (activeTab == 0 || activeTab == 2) {
+            addBalanceCard(ctx, data);
+            addRhythm24hCard(ctx, data);
+            addMonthsCard(ctx, data);
+        }
+        if (activeTab == 0 || activeTab == 3) {
+            addMediaSection(ctx, data);
+            if (!data.topEmoji.isEmpty()) {
+                addEmojiSection(ctx, data);
+            }
+        }
+        if (activeTab == 0 || activeTab == 4) {
+            addShareCardSection(ctx, data);
+        }
+
+        final TextView foot = makeText(ctx, 12.5f, IosFonts.regular(), inkSecondary());
+        foot.setLineSpacing(dp(2), 1f);
+        foot.setGravity(Gravity.CENTER);
+        foot.setText(data.fromServer
+            ? t("Данные загружены напрямую из вашего аккаунта Telegram и объединены с локальным кэшем. Обработка выполняется только на устройстве.",
+                "Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.")
+            : t("Показан локальный кэш устройства. Нажмите «Обновить», чтобы загрузить историю с сервера.",
+                "Showing local device cache. Tap Sync to load history from Telegram servers."));
+        content.addView(foot, LayoutHelper.createLinear(-1, -2, 28, 18, 28, 4));
     }
 
-    // -------------------------------------------------------------------------
-    // SLIDE 7: Festive Bento Summary Card + Share / Save HD PNG
-    // -------------------------------------------------------------------------
-    private void buildSlideSummaryBento(Context ctx, LinearLayout page) {
-        final String[] arch = resolveArchetype(data);
-        final LinearLayout bento = new LinearLayout(ctx);
-        bento.setOrientation(LinearLayout.VERTICAL);
-        bento.setPadding(dp(18), dp(18), dp(18), dp(16));
-        final GradientDrawable bg = new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFF0E2923, 0xFF1A3A33, 0xFF141E2E}
-        );
-        bg.setCornerRadius(dp(22));
-        bg.setStroke(dp(1.4f), 0x88FFD97D);
-        bento.setBackground(bg);
-
-        final TextView brand = new TextView(ctx);
-        brand.setTypeface(IosFonts.bold());
-        brand.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        brand.setTextColor(GOLD);
-        brand.setText("❄  iOSgram WRAPPED · " + (targetYear > 0 ? targetYear : "ALL TIME"));
-        bento.addView(brand);
-
-        final TextView period = new TextView(ctx);
-        period.setTypeface(IosFonts.regular());
-        period.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-        period.setTextColor(0xAAFFFFFF);
-        period.setText(data.rangeText);
-        bento.addView(period, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 12));
-
-        final TextView big = new TextView(ctx);
-        big.setTypeface(IosFonts.bold());
-        big.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 36);
-        big.setTextColor(Color.WHITE);
-        big.setText(fmt(data.totalMessages));
-        bento.addView(big);
-
-        final TextView bigLbl = new TextView(ctx);
-        bigLbl.setTypeface(IosFonts.medium());
-        bigLbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        bigLbl.setTextColor(GOLD_SOFT);
-        bigLbl.setText(t("сообщений · ", "messages · ") + arch[0] + " " + arch[1]);
-        bento.addView(bigLbl, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 14));
-
-        final String topPerson = data.topPeople.isEmpty() ? "—" : data.topPeople.get(0).title;
-        final String topEmojiStr = data.topEmoji.isEmpty() ? "✨" : data.topEmoji.get(0).getKey();
-        bento.addView(twoColRow(ctx,
-            bentoMiniTile(ctx, topPerson, t("человек года", "#1 person")),
-            bentoMiniTile(ctx, String.format(Locale.US, "%02d:00", data.peakHour), t("пиковый час", "peak hour"))),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
-
-        bento.addView(twoColRow(ctx,
-            bentoMiniTile(ctx, fmt(data.activeDays) + t(" дн.", " d") + " / 🔥" + data.longestStreak, t("дни / серия", "days / streak")),
-            bentoMiniTile(ctx, fmt(data.voiceRoundMinutes) + t(" мин · ", " m · ") + topEmojiStr, t("голос · эмодзи", "voice · emoji"))),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        page.addView(bento, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 18));
-
-        final TextView shareBtn = makeActionPill(ctx, "✨ " + t("Поделиться открыткой", "Share Holiday Card"), true);
-        shareBtn.setOnClickListener(v -> exportSummaryPng(true));
-        page.addView(shareBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 10));
-
-        final TextView saveBtn = makeActionPill(ctx, t("Сохранить PNG в галерею", "Save PNG to Gallery"), false);
-        saveBtn.setOnClickListener(v -> exportSummaryPng(false));
-        page.addView(saveBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 46));
+    private void addYearSelectorBar(Context ctx) {
+        final int curYear = Calendar.getInstance().get(Calendar.YEAR);
+        final int[] years = new int[]{curYear, curYear - 1, curYear - 2, 0};
+        final HorizontalScrollView hs = new HorizontalScrollView(ctx);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        final LinearLayout bar = new LinearLayout(ctx);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(dp(16), dp(2), dp(16), dp(10));
+        final boolean dark = isDark();
+        for (int i = 0; i < years.length; i++) {
+            final int y = years[i];
+            final boolean sel = (targetYear == y);
+            final TextView pill = makeText(ctx, 13f, sel ? IosFonts.semibold() : IosFonts.medium(),
+                sel ? (dark ? Color.WHITE : accent()) : inkSecondary());
+            pill.setText(y > 0 ? String.valueOf(y) : t("Всё время", "All Time"));
+            pill.setSingleLine(true);
+            pill.setPadding(dp(14), dp(7), dp(14), dp(7));
+            pill.setBackground(IosLiquidPillDrawable.filterPill(sel, dark));
+            pill.setOnClickListener(v -> {
+                if (targetYear != y) {
+                    targetYear = y;
+                    data = null;
+                    updateHeader();
+                    startLoad(false);
+                }
+            });
+            bar.addView(pill, LayoutHelper.createLinear(-2, -2, 0, 0, i < years.length - 1 ? 8 : 0, 0));
+        }
+        hs.addView(bar, new FrameLayout.LayoutParams(-2, -2));
+        content.addView(hs, LayoutHelper.createLinear(-1, -2));
     }
 
-    private View bentoMiniTile(Context ctx, String value, String label) {
+    private void addSyncBanner(Context ctx) {
+        final LinearLayout banner = new LinearLayout(ctx);
+        banner.setOrientation(LinearLayout.HORIZONTAL);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setBackground(new IosLiquidPillDrawable(false, isDark(), accent(), 18));
+        banner.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+        final RadialProgressView spin = new RadialProgressView(ctx);
+        spin.setSize(dp(16));
+        spin.setProgressColor(isDark() ? Color.WHITE : accent());
+        banner.addView(spin, LayoutHelper.createLinear(18, 18, 0, 0, 10, 0));
+
+        final TextView tv = makeText(ctx, 13f, IosFonts.medium(), inkPrimary());
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        IosMarquee.enableOnce(tv);
+        this.syncBannerText = tv;
+        updateSyncBannerText();
+        banner.addView(tv, LayoutHelper.createLinear(0, -2, 1f));
+
+        content.addView(banner, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 12));
+    }
+
+    private void addLoadingPlaceholder(Context ctx) {
+        final LinearLayout box = makeCard(ctx, true);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), dp(42), dp(24), dp(42));
+        final RadialProgressView spin = new RadialProgressView(ctx);
+        spin.setSize(dp(28));
+        spin.setProgressColor(accent());
+        box.addView(spin, LayoutHelper.createLinear(32, 32, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
+        final TextView t1 = makeText(ctx, 17f, IosFonts.semibold(), inkPrimary());
+        t1.setText(t("Собираем вашу статистику", "Collecting Your Year"));
+        t1.setGravity(Gravity.CENTER);
+        box.addView(t1, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 5));
+        final TextView t2 = makeText(ctx, 13.5f, IosFonts.regular(), inkSecondary());
+        t2.setText(t("Сканируем диалоги с сервера Telegram. Первые цифры появятся через пару секунд.",
+            "Scanning dialogs from Telegram servers. Results appear in a few seconds."));
+        t2.setGravity(Gravity.CENTER);
+        t2.setLineSpacing(dp(2.5f), 1f);
+        box.addView(t2, LayoutHelper.createLinear(-1, -2));
+        content.addView(box, LayoutHelper.createLinear(-1, -2, 16, 4, 16, 0));
+    }
+
+    private void addEmptyState(Context ctx) {
         final LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(11), dp(9), dp(11), dp(9));
-        final GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(13));
-        g.setColor(0x1EFFFFFF);
-        box.setBackground(g);
-        final TextView v = new TextView(ctx);
-        v.setTypeface(IosFonts.bold());
-        v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
-        v.setTextColor(Color.WHITE);
-        v.setSingleLine(true);
-        v.setEllipsize(TextUtils.TruncateAt.END);
-        v.setText(Emoji.replaceEmoji(value, v.getPaint().getFontMetricsInt(), false));
-        box.addView(v);
-        final TextView l = new TextView(ctx);
-        l.setTypeface(IosFonts.regular());
-        l.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        l.setTextColor(0xB8FFFFFF);
-        l.setSingleLine(true);
-        l.setText(label);
-        box.addView(l);
-        return box;
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setBackground(new IosLiquidPillDrawable(false, isDark(), 0, 24));
+        box.setPadding(dp(24), dp(36), dp(24), dp(32));
+        final TextView t1 = makeText(ctx, 18f, IosFonts.semibold(), inkPrimary());
+        t1.setText(t("Нет сообщений за период", "No Messages Found"));
+        t1.setGravity(Gravity.CENTER);
+        box.addView(t1, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        final TextView t2 = makeText(ctx, 14f, IosFonts.regular(), inkSecondary());
+        t2.setText(t("Попробуйте выбрать другой год или нажмите «Обновить» для повторного запроса к серверу.",
+            "Try selecting another year or tap Sync to fetch again from the server."));
+        t2.setGravity(Gravity.CENTER);
+        t2.setLineSpacing(dp(2.5f), 1f);
+        box.addView(t2, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 18));
+
+        final TextView retry = makeText(ctx, 15f, IosFonts.semibold(), isDark() ? Color.WHITE : accent());
+        retry.setText(t("Загрузить с сервера", "Sync From Server"));
+        retry.setPadding(dp(20), dp(11), dp(20), dp(11));
+        retry.setBackground(IosLiquidPillDrawable.actionCapsule(true, isDark()));
+        retry.setOnClickListener(v -> startLoad(true));
+        box.addView(retry, LayoutHelper.createLinear(-2, -2));
+        content.addView(box, LayoutHelper.createLinear(-1, -2, 16, 8, 16, 0));
     }
 
-    /** Renders a crisp 1080×1920 festive Stories PNG card with vector snow & gold foil frame. */
+    private void addHeroCard(Context ctx, WrappedData d) {
+        final LinearLayout hero = makeCard(ctx, true);
+        hero.setPadding(dp(20), dp(22), dp(20), dp(20));
+
+        // User chip row (clean Apple Account style)
+        final TLRPC.User me = UserConfig.getInstance(account).getCurrentUser();
+        final LinearLayout topRow = new LinearLayout(ctx);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        if (me != null) {
+            final BackupImageView av = new BackupImageView(ctx);
+            av.setRoundRadius(dp(18));
+            final AvatarDrawable ad = new AvatarDrawable();
+            ad.setInfo(account, me);
+            av.setForUserOrChat(me, ad);
+            topRow.addView(av, LayoutHelper.createLinear(36, 36, 0, 0, 10, 0));
+        }
+        final LinearLayout meta = new LinearLayout(ctx);
+        meta.setOrientation(LinearLayout.VERTICAL);
+        final TextView nameTv = makeText(ctx, 14.5f, IosFonts.semibold(), inkPrimary());
+        nameTv.setText(me != null ? UserObject.getUserName(me) : IosgramConfig.APP_NAME);
+        nameTv.setSingleLine(true);
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
+        meta.addView(nameTv);
+        final TextView badgeTv = makeText(ctx, 12f, IosFonts.regular(), inkSecondary());
+        if (d.fromServer) {
+            badgeTv.setText((d.partialServer ? t("Сервер (частично)", "Server (partial)") : t("Сервер Telegram", "Telegram server"))
+                + " · " + fmt(d.serverDialogsScanned) + " " + t("чатов", "chats"));
+        } else {
+            badgeTv.setText(t("Локальный кэш", "Local cache"));
+        }
+        meta.addView(badgeTv);
+        topRow.addView(meta, LayoutHelper.createLinear(0, -2, 1f));
+
+        final TextView yearBadge = makeText(ctx, 12.5f, IosFonts.semibold(), isDark() ? Color.WHITE : accent());
+        yearBadge.setText(d.year > 0 ? String.valueOf(d.year) : t("Всё", "All"));
+        yearBadge.setPadding(dp(11), dp(5), dp(11), dp(5));
+        yearBadge.setBackground(new IosLiquidPillDrawable(true, isDark(), accent(), -1));
+        topRow.addView(yearBadge, LayoutHelper.createLinear(-2, -2));
+        hero.addView(topRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 18));
+
+        // Giant tabular total (no emoji clutter)
+        final TextView big = makeText(ctx, 48f, IosFonts.bold(), inkPrimary());
+        big.setLetterSpacing(-0.035f);
+        big.setText(fmt(d.totalMessages));
+        big.setSingleLine(true);
+        hero.addView(big, LayoutHelper.createLinear(-1, -2));
+
+        final TextView sub = makeText(ctx, 15.5f, IosFonts.medium(), inkSecondary());
+        sub.setText(t("сообщений в ", "messages across ") + fmt(d.totalDialogs) + " " + t("диалогах", "conversations"));
+        hero.addView(sub, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
+
+        content.addView(hero, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+
+        // 2×2 clean Bento KPI grid
+        final int avgPerDay = d.activeDays > 0 ? Math.max(1, Math.round((float) d.totalMessages / d.activeDays)) : d.totalMessages;
+        final LinearLayout g1 = new LinearLayout(ctx);
+        g1.setOrientation(LinearLayout.HORIZONTAL);
+        g1.addView(makeKpiTile(ctx, fmt(d.activeDays), t("Активных дней", "Active Days"), accent()),
+            LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
+        g1.addView(makeKpiTile(ctx, fmt(avgPerDay), t("В среднем / день", "Daily Average"), secondaryAccent()),
+            LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
+        content.addView(g1, LayoutHelper.createLinear(-1, -2, 16, 10, 16, 0));
+
+        final LinearLayout g2 = new LinearLayout(ctx);
+        g2.setOrientation(LinearLayout.HORIZONTAL);
+        g2.addView(makeKpiTile(ctx, fmt(d.longestStreak), t("Макс. серия дней", "Longest Streak"), orangeAccent()),
+            LayoutHelper.createLinear(0, -2, 1f, 0, 0, 5, 0));
+        g2.addView(makeKpiTile(ctx, fmt(d.wordsWritten), t("Слов написано", "Words Written"), greenAccent()),
+            LayoutHelper.createLinear(0, -2, 1f, 5, 0, 0, 0));
+        content.addView(g2, LayoutHelper.createLinear(-1, -2, 16, 10, 16, 0));
+    }
+
+    private View makeKpiTile(Context ctx, String value, String label, int dotColor) {
+        final LinearLayout tile = makeCard(ctx, false);
+        tile.setPadding(dp(16), dp(14), dp(16), dp(14));
+        final LinearLayout lblRow = new LinearLayout(ctx);
+        lblRow.setOrientation(LinearLayout.HORIZONTAL);
+        lblRow.setGravity(Gravity.CENTER_VERTICAL);
+        final View dot = new View(ctx);
+        final GradientDrawable dd = new GradientDrawable();
+        dd.setShape(GradientDrawable.OVAL);
+        dd.setColor(dotColor);
+        dot.setBackground(dd);
+        lblRow.addView(dot, LayoutHelper.createLinear(7, 7, 0, 0, 6, 0));
+        final TextView lbl = makeText(ctx, 12f, IosFonts.medium(), inkSecondary());
+        lbl.setText(label);
+        lbl.setSingleLine(true);
+        lbl.setEllipsize(TextUtils.TruncateAt.END);
+        IosMarquee.enableOnce(lbl);
+        lblRow.addView(lbl, LayoutHelper.createLinear(0, -2, 1f));
+        tile.addView(lblRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 5));
+
+        final TextView val = makeText(ctx, 25f, IosFonts.bold(), inkPrimary());
+        val.setLetterSpacing(-0.025f);
+        val.setText(value);
+        val.setSingleLine(true);
+        tile.addView(val, LayoutHelper.createLinear(-1, -2));
+        return tile;
+    }
+
+    private void addSectionPills(Context ctx) {
+        final String[] tabs = {
+            t("Обзор", "Overview"),
+            t("Чаты", "Chats"),
+            t("Ритм", "Activity"),
+            t("Медиа", "Media"),
+            t("Карточка", "Card")
+        };
+        final HorizontalScrollView hs = new HorizontalScrollView(ctx);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        final LinearLayout bar = new LinearLayout(ctx);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(dp(16), dp(16), dp(16), dp(2));
+        final boolean dark = isDark();
+        for (int i = 0; i < tabs.length; i++) {
+            final int idx = i;
+            final boolean sel = (activeTab == idx);
+            final TextView p = makeText(ctx, 13.5f, sel ? IosFonts.semibold() : IosFonts.medium(),
+                sel ? (dark ? Color.WHITE : accent()) : inkSecondary());
+            p.setText(tabs[i]);
+            p.setSingleLine(true);
+            p.setPadding(dp(15), dp(8), dp(15), dp(8));
+            p.setBackground(IosLiquidPillDrawable.filterPill(sel, dark));
+            p.setOnClickListener(v -> {
+                if (activeTab != idx) {
+                    activeTab = idx;
+                    rebuild();
+                }
+            });
+            bar.addView(p, LayoutHelper.createLinear(-2, -2, 0, 0, i < tabs.length - 1 ? 8 : 0, 0));
+        }
+        hs.addView(bar, new FrameLayout.LayoutParams(-2, -2));
+        content.addView(hs, LayoutHelper.createLinear(-1, -2));
+    }
+
+    private void addPeersSection(Context ctx, String title, List<PeerStat> peers, int limit) {
+        final int n = Math.min(limit, peers.size());
+        addSectionTitle(ctx, title, fmt(peers.size()));
+        final LinearLayout card = makeCard(ctx, false);
+        final int maxCount = Math.max(1, peers.get(0).count);
+        final MessagesController mc = MessagesController.getInstance(account);
+
+        for (int i = 0; i < n; i++) {
+            if (i > 0) {
+                final View sep = new View(ctx);
+                sep.setBackgroundColor(separatorColor());
+                card.addView(sep, LayoutHelper.createLinear(-1, Math.max(1, dp(0.5f)), 70, 0, 0, 0));
+            }
+            final PeerStat ps = peers.get(i);
+            final LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(11), dp(16), dp(11));
+
+            final TextView rank = makeText(ctx, 13f, IosFonts.semibold(), i == 0 ? accent() : inkSecondary());
+            rank.setText(String.valueOf(i + 1));
+            rank.setGravity(Gravity.CENTER);
+            row.addView(rank, LayoutHelper.createLinear(18, -2, 0, 0, 8, 0));
+
+            final BackupImageView av = new BackupImageView(ctx);
+            av.setRoundRadius(dp(20));
+            final AvatarDrawable ad = new AvatarDrawable();
+            if (DialogObject.isUserDialog(ps.dialogId)) {
+                final TLRPC.User u = mc.getUser(ps.dialogId);
+                if (u != null) {
+                    ad.setInfo(account, u);
+                    av.setForUserOrChat(u, ad);
+                } else {
+                    ad.setInfo(ps.dialogId, ps.title, null);
+                    av.setImageDrawable(ad);
+                }
+            } else {
+                final TLRPC.Chat c = mc.getChat(-ps.dialogId);
+                if (c != null) {
+                    ad.setInfo(account, c);
+                    av.setForUserOrChat(c, ad);
+                } else {
+                    ad.setInfo(ps.dialogId, ps.title, null);
+                    av.setImageDrawable(ad);
+                }
+            }
+            row.addView(av, LayoutHelper.createLinear(40, 40, 0, 0, 12, 0));
+
+            final LinearLayout mid = new LinearLayout(ctx);
+            mid.setOrientation(LinearLayout.VERTICAL);
+            final LinearLayout top = new LinearLayout(ctx);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            final TextView nm = makeText(ctx, 15.5f, IosFonts.medium(), inkPrimary());
+            nm.setText(!TextUtils.isEmpty(ps.title) ? ps.title : t("Чат", "Chat"));
+            nm.setSingleLine(true);
+            nm.setEllipsize(TextUtils.TruncateAt.END);
+            IosMarquee.enableOnce(nm);
+            top.addView(nm, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 8, 0));
+            final TextView cnt = makeText(ctx, 14f, IosFonts.semibold(), inkPrimary());
+            cnt.setText(fmt(ps.count));
+            cnt.setSingleLine(true);
+            top.addView(cnt, LayoutHelper.createLinear(-2, -2));
+            mid.addView(top, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 5));
+
+            final ProgressCapsule bar = new ProgressCapsule(ctx, (float) ps.count / maxCount,
+                i == 0 ? accent() : secondaryAccent());
+            mid.addView(bar, LayoutHelper.createLinear(-1, 5));
+            row.addView(mid, LayoutHelper.createLinear(0, -2, 1f));
+            card.addView(row, LayoutHelper.createLinear(-1, -2));
+        }
+        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+    }
+
+    private void addBalanceCard(Context ctx, WrappedData d) {
+        addSectionTitle(ctx, t("Баланс общения", "Conversation Balance"), null);
+        final LinearLayout card = makeCard(ctx, true);
+        final int total = Math.max(1, d.sentByMe + d.received);
+        final int sentPct = Math.round(d.sentByMe * 100f / total);
+        final int recvPct = 100 - sentPct;
+
+        final SplitCapsuleBar bar = new SplitCapsuleBar(ctx, (float) d.sentByMe / total, accent(), secondaryAccent());
+        card.addView(bar, LayoutHelper.createLinear(-1, 14, 0, 2, 0, 14));
+
+        final LinearLayout leg = new LinearLayout(ctx);
+        leg.setOrientation(LinearLayout.HORIZONTAL);
+        leg.addView(makeLegendCol(ctx, accent(), t("Отправлено", "Sent"), fmt(d.sentByMe) + " (" + sentPct + "%)"),
+            LayoutHelper.createLinear(0, -2, 1f));
+        leg.addView(makeLegendCol(ctx, secondaryAccent(), t("Получено", "Received"), fmt(d.received) + " (" + recvPct + "%)"),
+            LayoutHelper.createLinear(0, -2, 1f));
+        card.addView(leg, LayoutHelper.createLinear(-1, -2));
+        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+    }
+
+    private View makeLegendCol(Context ctx, int color, String label, String val) {
+        final LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final LinearLayout r = new LinearLayout(ctx);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        final View dot = new View(ctx);
+        final GradientDrawable dd = new GradientDrawable();
+        dd.setShape(GradientDrawable.OVAL);
+        dd.setColor(color);
+        dot.setBackground(dd);
+        r.addView(dot, LayoutHelper.createLinear(8, 8, 0, 0, 6, 0));
+        r.addView(makeText(ctx, 12.5f, IosFonts.medium(), inkSecondary()));
+        ((TextView) r.getChildAt(1)).setText(label);
+        col.addView(r, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 2));
+        final TextView v = makeText(ctx, 16f, IosFonts.semibold(), inkPrimary());
+        v.setText(val);
+        col.addView(v);
+        return col;
+    }
+
+    private void addRhythm24hCard(Context ctx, WrappedData d) {
+        final String peakStr = String.format(Locale.US, "%02d:00", d.peakHour);
+        addSectionTitle(ctx, t("По часам суток", "Hourly Rhythm"), t("Пик ", "Peak ") + peakStr);
+        final LinearLayout card = makeCard(ctx, true);
+        final String[] labels = new String[24];
+        labels[0] = "00";
+        labels[6] = "06";
+        labels[12] = "12";
+        labels[18] = "18";
+        labels[23] = "23";
+        card.addView(new CleanBarChart(ctx, d.byHour, d.peakHour, labels, accent()),
+            LayoutHelper.createLinear(-1, 132));
+        final TextView note = makeText(ctx, 13f, IosFonts.regular(), inkSecondary());
+        note.setText(t("Наибольшая активность приходится на ", "Most active around ") + peakStr
+            + " (" + fmt(d.byHour[d.peakHour]) + " " + t("сообщ.", "msgs") + ").");
+        card.addView(note, LayoutHelper.createLinear(-1, -2, 0, 10, 0, 0));
+        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+    }
+
+    private void addMonthsCard(Context ctx, WrappedData d) {
+        final String[] shortMonths = IosgramConfig.isRussian()
+            ? new String[]{"Я", "Ф", "М", "А", "М", "И", "И", "А", "С", "О", "Н", "Д"}
+            : new String[]{"J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"};
+        final String[] fullMonths = IosgramConfig.isRussian()
+            ? new String[]{"Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"}
+            : new String[]{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+        addSectionTitle(ctx, t("По месяцам", "Monthly Activity"), fullMonths[d.peakMonth]);
+        final LinearLayout card = makeCard(ctx, true);
+        card.addView(new CleanBarChart(ctx, d.byMonth, d.peakMonth, shortMonths, secondaryAccent()),
+            LayoutHelper.createLinear(-1, 132));
+        if (d.busiestDayCount > 0 && d.busiestDayTs > 0) {
+            final SimpleDateFormat df = new SimpleDateFormat(
+                IosgramConfig.isRussian() ? "d MMMM" : "MMM d", currentLocale());
+            final TextView note = makeText(ctx, 13f, IosFonts.regular(), inkSecondary());
+            note.setText(t("Рекордный день: ", "Busiest day: ") + df.format(new Date((long) d.busiestDayTs * 1000L))
+                + " — " + fmt(d.busiestDayCount) + " " + t("сообщ.", "msgs"));
+            card.addView(note, LayoutHelper.createLinear(-1, -2, 0, 10, 0, 0));
+        }
+        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+    }
+
+    private void addMediaSection(Context ctx, WrappedData d) {
+        addSectionTitle(ctx, t("Медиа и голос", "Media & Voice"), null);
+        final LinearLayout card = makeCard(ctx, false);
+        addStatRow(ctx, card, false, t("Фото и видео", "Photos & Videos"), fmt(d.photosVideosCount));
+        addStatRow(ctx, card, true, t("Голосовые сообщения", "Voice Messages"), fmt(d.voiceCount));
+        addStatRow(ctx, card, true, t("Видеосообщения", "Video Notes"), fmt(d.roundCount));
+        addStatRow(ctx, card, true, t("Суммарная длительность", "Total Voice & Video"), fmt(d.voiceRoundMinutes) + " " + t("мин", "min"));
+        addStatRow(ctx, card, true, t("Стикеры", "Stickers"), fmt(d.stickersCount));
+        addStatRow(ctx, card, true, t("Написано символов", "Characters Typed"), fmt(d.charsWritten));
+        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+    }
+
+    private void addStatRow(Context ctx, LinearLayout card, boolean sep, String label, String value) {
+        if (sep) {
+            final View line = new View(ctx);
+            line.setBackgroundColor(separatorColor());
+            card.addView(line, LayoutHelper.createLinear(-1, Math.max(1, dp(0.5f)), 18, 0, 0, 0));
+        }
+        final LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(18), dp(13), dp(18), dp(13));
+        final TextView l = makeText(ctx, 15.5f, IosFonts.regular(), inkPrimary());
+        l.setText(label);
+        l.setSingleLine(true);
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        IosMarquee.enableOnce(l);
+        row.addView(l, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 12, 0));
+        final TextView v = makeText(ctx, 15.5f, IosFonts.semibold(), inkSecondary());
+        v.setText(value);
+        v.setSingleLine(true);
+        row.addView(v, LayoutHelper.createLinear(-2, -2));
+        card.addView(row, LayoutHelper.createLinear(-1, -2));
+    }
+
+    private void addEmojiSection(Context ctx, WrappedData d) {
+        addSectionTitle(ctx, t("Частые эмодзи", "Top Emoji"), null);
+        final LinearLayout card = makeCard(ctx, true);
+        final LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        final int n = Math.min(5, d.topEmoji.size());
+        for (int i = 0; i < n; i++) {
+            final Map.Entry<String, Integer> e = d.topEmoji.get(i);
+            final LinearLayout col = new LinearLayout(ctx);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            final TextView em = makeText(ctx, 28f, IosFonts.regular(), inkPrimary());
+            em.setText(Emoji.replaceEmoji(e.getKey(), em.getPaint().getFontMetricsInt(), false));
+            col.addView(em);
+            final TextView c = makeText(ctx, 12f, IosFonts.semibold(), inkSecondary());
+            c.setText(fmt(e.getValue()));
+            col.addView(c, LayoutHelper.createLinear(-2, -2, 0, 4, 0, 0));
+            row.addView(col, LayoutHelper.createLinear(0, -2, 1f));
+        }
+        card.addView(row, LayoutHelper.createLinear(-1, -2));
+        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+    }
+
+    private void addShareCardSection(Context ctx, WrappedData d) {
+        addSectionTitle(ctx, t("Поделиться", "Share Summary"), null);
+        final LinearLayout card = makeCard(ctx, true);
+        final TextView desc = makeText(ctx, 14f, IosFonts.regular(), inkSecondary());
+        desc.setText(t("Сохраните аккуратную карточку 1080×1920 в стиле iOS 26 с главными цифрами периода.",
+            "Export a minimalist 1080×1920 iOS 26 summary card with your key highlights."));
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
+
+        final LinearLayout btns = new LinearLayout(ctx);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+
+        final TextView shareBtn = makeText(ctx, 14.5f, IosFonts.semibold(), isDark() ? Color.WHITE : accent());
+        shareBtn.setText(t("Поделиться PNG", "Share PNG"));
+        shareBtn.setGravity(Gravity.CENTER);
+        shareBtn.setPadding(dp(14), dp(12), dp(14), dp(12));
+        shareBtn.setBackground(IosLiquidPillDrawable.actionCapsule(true, isDark()));
+        shareBtn.setOnClickListener(v -> exportSummaryPng(true));
+        btns.addView(shareBtn, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 8, 0));
+
+        final TextView saveBtn = makeText(ctx, 14.5f, IosFonts.semibold(), inkPrimary());
+        saveBtn.setText(t("В галерею", "Save"));
+        saveBtn.setGravity(Gravity.CENTER);
+        saveBtn.setPadding(dp(14), dp(12), dp(14), dp(12));
+        saveBtn.setBackground(IosLiquidPillDrawable.actionCapsule(false, isDark()));
+        saveBtn.setOnClickListener(v -> exportSummaryPng(false));
+        btns.addView(saveBtn, LayoutHelper.createLinear(0, -2, 1f));
+
+        card.addView(btns, LayoutHelper.createLinear(-1, -2));
+        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
+    }
+
+    // -------------------------------------------------------------------------
+    // Minimalist 1080×1920 iOS 26 PNG Export (matches current Light/Dark theme)
+    // -------------------------------------------------------------------------
+
     private void exportSummaryPng(boolean share) {
         if (data == null) return;
         Bitmap bmp = null;
         try {
             final int W = 1080, H = 1920;
+            final boolean dark = isDark();
             bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
             final Canvas c = new Canvas(bmp);
             final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-            // Luxury emerald-midnight vertical gradient
-            p.setShader(new LinearGradient(0, 0, W * 0.4f, H,
-                new int[]{0xFF071A16, 0xFF12362D, 0xFF101C2C},
-                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, W, H, p);
-            p.setShader(null);
+            // Clean solid iOS grouped surface
+            c.drawColor(dark ? 0xFF000000 : 0xFFF2F2F7);
 
-            // Ambient golden bokeh & vector snowflakes
-            final Random rnd = new Random(20260101L);
-            for (int i = 0; i < 18; i++) {
-                p.setColor((i % 2 == 0 ? 0x16FFD97D : 0x10FFFFFF));
-                c.drawCircle(rnd.nextFloat() * W, rnd.nextFloat() * H, 40f + rnd.nextFloat() * 110f, p);
-            }
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2.4f);
-            p.setColor(0x38FFFFFF);
-            for (int i = 0; i < 28; i++) {
-                final float sx = rnd.nextFloat() * W;
-                final float sy = rnd.nextFloat() * H;
-                final float sr = 8f + rnd.nextFloat() * 18f;
-                c.save();
-                c.translate(sx, sy);
-                for (int arm = 0; arm < 3; arm++) {
-                    c.drawLine(0, -sr, 0, sr, p);
-                    c.rotate(60f);
-                }
-                c.restore();
-            }
+            final int cBg = dark ? 0xFF1C1C1E : 0xFFFFFFFF;
+            final int cStroke = dark ? 0x26FFFFFF : 0x12000000;
+            final int ink = dark ? 0xFFFFFFFF : 0xFF000000;
+            final int sub = dark ? 0xFF98989D : 0xFF6C6C70;
+            final int acc = accent();
+            final int pad = 72;
 
-            // Gold foil inner border
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(4f);
-            p.setColor(0x88FFD97D);
-            c.drawRoundRect(new RectF(54, 54, W - 54, H - 54), 56, 56, p);
-            p.setStyle(Paint.Style.FILL);
+            // Header kicker & year title
+            p.setTypeface(IosFonts.semibold());
+            p.setTextSize(34f);
+            p.setColor(acc);
+            c.drawText(IosgramConfig.APP_NAME.toUpperCase(Locale.US), pad, 170, p);
 
-            // Title & period
             p.setTypeface(IosFonts.bold());
-            p.setColor(GOLD);
-            p.setTextSize(38f);
-            c.drawText("❄  iOSgram WRAPPED · " + (targetYear > 0 ? targetYear : "ALL TIME"), 110, 190, p);
+            p.setTextSize(86f);
+            p.setColor(ink);
+            c.drawText(data.year > 0 ? (t("Итоги ", "Review ") + data.year) : t("За всё время", "All Time"), pad, 268, p);
 
             p.setTypeface(IosFonts.regular());
-            p.setColor(0xCCFFFFFF);
-            p.setTextSize(32f);
-            c.drawText(data.rangeText, 110, 245, p);
+            p.setTextSize(34f);
+            p.setColor(sub);
+            c.drawText(data.rangeText != null ? data.rangeText : "", pad, 326, p);
 
-            // Hero total count
-            p.setTypeface(IosFonts.bold());
-            p.setColor(Color.WHITE);
-            p.setTextSize(156f);
-            c.drawText(fmt(data.totalMessages), 110, 480, p);
-            p.setColor(GOLD_SOFT);
-            p.setTextSize(42f);
-            c.drawText(t("сообщений за год", "messages this year"), 110, 545, p);
-
-            // Archetype pill
-            final String[] arch = resolveArchetype(data);
-            p.setColor(0x24FFFFFF);
-            c.drawRoundRect(new RectF(108, 620, W - 108, 760), 34, 34, p);
-            p.setColor(GOLD);
-            p.setTypeface(IosFonts.bold());
-            p.setTextSize(46f);
-            c.drawText(arch[0] + "  " + arch[1], 150, 706, p);
-
-            // Bento stat boxes
-            final String topP = data.topPeople.isEmpty() ? "—" : data.topPeople.get(0).title;
-            final String topG = data.topGroups.isEmpty() ? "—" : data.topGroups.get(0).title;
-            drawExportTile(c, p, 108, 820, 520, 1050, fmt(data.sentByMe), t("отправлено", "sent"));
-            drawExportTile(c, p, 560, 820, W - 108, 1050, fmt(data.wordsWritten), t("написано слов", "words written"));
-            drawExportTile(c, p, 108, 1090, 520, 1320, fmt(data.activeDays) + t(" дн.", " d"), t("активных дней", "active days"));
-            drawExportTile(c, p, 560, 1090, W - 108, 1320, fmt(data.longestStreak) + t(" дн.", " d"), t("рекордная серия", "longest streak"));
-            drawExportTile(c, p, 108, 1360, W - 108, 1550, topP, t("🥇 Главный собеседник", "🥇 Top person"));
-            drawExportTile(c, p, 108, 1590, W - 108, 1740, topG, t("🎄 Топ чат / канал", "🎄 Top group / channel"));
-
+            // Hero total card
+            drawRoundedCard(c, p, pad, 396, W - pad, 700, 48, cBg, cStroke);
             p.setTypeface(IosFonts.medium());
-            p.setColor(0x99FFE8A3);
+            p.setTextSize(32f);
+            p.setColor(sub);
+            c.drawText(t("Всего сообщений", "Total Messages"), pad + 54, 476, p);
+            p.setTypeface(IosFonts.bold());
+            p.setTextSize(128f);
+            p.setColor(ink);
+            c.drawText(fmt(data.totalMessages), pad + 54, 608, p);
+            p.setTypeface(IosFonts.regular());
+            p.setTextSize(32f);
+            p.setColor(sub);
+            c.drawText(t("в ", "across ") + fmt(data.totalDialogs) + " " + t("диалогах", "conversations"), pad + 54, 662, p);
+
+            // 2×2 Bento grid
+            final float gap = 28;
+            final float tw = (W - pad * 2 - gap) / 2f;
+            final float th = 220;
+            final float y1 = 736;
+            final int avgDay = data.activeDays > 0 ? Math.max(1, Math.round((float) data.totalMessages / data.activeDays)) : data.totalMessages;
+            drawExportMetric(c, p, pad, y1, pad + tw, y1 + th, cBg, cStroke, ink, sub, acc,
+                fmt(data.activeDays), t("Активных дней", "Active Days"));
+            drawExportMetric(c, p, pad + tw + gap, y1, W - pad, y1 + th, cBg, cStroke, ink, sub, secondaryAccent(),
+                fmt(avgDay), t("В среднем / день", "Daily Average"));
+            final float y2 = y1 + th + gap;
+            drawExportMetric(c, p, pad, y2, pad + tw, y2 + th, cBg, cStroke, ink, sub, orangeAccent(),
+                fmt(data.longestStreak), t("Макс. серия", "Longest Streak"));
+            drawExportMetric(c, p, pad + tw + gap, y2, W - pad, y2 + th, cBg, cStroke, ink, sub, greenAccent(),
+                fmt(data.wordsWritten), t("Слов написано", "Words Written"));
+
+            // Top people card
+            final float y3 = y2 + th + 36;
+            drawRoundedCard(c, p, pad, y3, W - pad, y3 + 380, 44, cBg, cStroke);
+            p.setTypeface(IosFonts.semibold());
+            p.setTextSize(34f);
+            p.setColor(sub);
+            c.drawText(t("Близкие люди", "Top People"), pad + 48, y3 + 68, p);
+            final int topN = Math.min(3, data.topPeople.size());
+            if (topN == 0) {
+                p.setTypeface(IosFonts.regular());
+                p.setTextSize(36f);
+                p.setColor(sub);
+                c.drawText("—", pad + 48, y3 + 150, p);
+            } else {
+                for (int i = 0; i < topN; i++) {
+                    final PeerStat ps = data.topPeople.get(i);
+                    final float ry = y3 + 148 + i * 92;
+                    p.setTypeface(IosFonts.bold());
+                    p.setTextSize(38f);
+                    p.setColor(i == 0 ? acc : sub);
+                    c.drawText(String.valueOf(i + 1), pad + 48, ry, p);
+                    p.setTypeface(IosFonts.semibold());
+                    p.setTextSize(40f);
+                    p.setColor(ink);
+                    String nm = ps.title != null ? ps.title : "";
+                    if (nm.length() > 22) nm = nm.substring(0, 21) + "…";
+                    c.drawText(nm, pad + 106, ry, p);
+                    final String cv = fmt(ps.count);
+                    p.setTextSize(36f);
+                    p.setColor(sub);
+                    c.drawText(cv, W - pad - 48 - p.measureText(cv), ry, p);
+                }
+            }
+
+            // Monthly micro-chart card
+            final float y4 = y3 + 412;
+            drawRoundedCard(c, p, pad, y4, W - pad, y4 + 190, 40, cBg, cStroke);
+            int maxM = 1;
+            for (int v : data.byMonth) if (v > maxM) maxM = v;
+            final float bx0 = pad + 54;
+            final float bwArea = W - pad * 2 - 108;
+            final float slot = bwArea / 12f;
+            final float barW = slot * 0.56f;
+            for (int m = 0; m < 12; m++) {
+                final float bh = Math.max(12f, 110f * data.byMonth[m] / maxM);
+                final float bl = bx0 + m * slot + (slot - barW) / 2f;
+                p.setColor(m == data.peakMonth ? acc : (dark ? 0x44FFFFFF : 0x26000000));
+                c.drawRoundRect(new RectF(bl, y4 + 146 - bh, bl + barW, y4 + 146), barW / 2f, barW / 2f, p);
+            }
+
+            // Footer caption
+            p.setTypeface(IosFonts.regular());
             p.setTextSize(28f);
-            p.setTextAlign(Paint.Align.CENTER);
-            c.drawText(t("С Новым годом!  ·  Посчитано локально в iOSgram", "Happy New Year!  ·  Computed locally in iOSgram"), W / 2f, H - 104, p);
+            p.setColor(sub);
+            final String peakLabel = t("Пик активности: ", "Peak hour: ") + String.format(Locale.US, "%02d:00", data.peakHour);
+            c.drawText(peakLabel, pad, H - 82, p);
+            final String brand = IosgramConfig.APP_NAME;
+            c.drawText(brand, W - pad - p.measureText(brand), H - 82, p);
 
             final File dir = new File(getContext().getCacheDir(), "wrapped");
             if (!dir.exists()) dir.mkdirs();
-            final File f = new File(dir, "iosgram-wrapped-" + (targetYear > 0 ? targetYear : "all") + ".png");
+            final File f = new File(dir, "iosgram-review-" + (targetYear > 0 ? targetYear : "all") + ".png");
             try (FileOutputStream fos = new FileOutputStream(f)) {
                 bmp.compress(Bitmap.CompressFormat.PNG, 96, fos);
             }
@@ -1104,11 +1229,11 @@ public class IosgramWrappedSheet extends BottomSheet {
                 intent.putExtra(Intent.EXTRA_STREAM, uri);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 if (getContext() instanceof Activity) {
-                    getContext().startActivity(Intent.createChooser(intent, t("Поделиться итогами года", "Share Wrapped")));
+                    getContext().startActivity(Intent.createChooser(intent, t("Поделиться итогами", "Share Review")));
                 }
             } else {
                 MediaController.saveFile(f.getAbsolutePath(), getContext(), 0, null, "image/png", null);
-                android.widget.Toast.makeText(getContext(), t("Открытка сохранена в галерею", "Holiday card saved to gallery"), android.widget.Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), t("Карточка сохранена в галерею", "Summary card saved to gallery"), Toast.LENGTH_SHORT).show();
             }
         } catch (Throwable e) {
             FileLog.e(e);
@@ -1117,481 +1242,599 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
     }
 
-    private static void drawExportTile(Canvas c, Paint p, float l, float tY, float r, float b, String val, String lbl) {
-        p.setColor(0x20FFFFFF);
-        c.drawRoundRect(new RectF(l, tY, r, b), 32, 32, p);
+    private static void drawRoundedCard(Canvas c, Paint p, float l, float tY, float r, float b, float rad, int fill, int stroke) {
+        final RectF rf = new RectF(l, tY, r, b);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(fill);
+        c.drawRoundRect(rf, rad, rad, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2f);
-        p.setColor(0x30FFD97D);
-        c.drawRoundRect(new RectF(l, tY, r, b), 32, 32, p);
+        p.setColor(stroke);
+        c.drawRoundRect(rf, rad, rad, p);
         p.setStyle(Paint.Style.FILL);
+    }
 
+    private static void drawExportMetric(Canvas c, Paint p, float l, float tY, float r, float b,
+                                         int fill, int stroke, int ink, int sub, int dotColor,
+                                         String value, String label) {
+        drawRoundedCard(c, p, l, tY, r, b, 40, fill, stroke);
+        p.setColor(dotColor);
+        c.drawCircle(l + 52, tY + 62, 10f, p);
+        p.setTypeface(IosFonts.medium());
+        p.setTextSize(29f);
+        p.setColor(sub);
+        c.drawText(label, l + 76, tY + 72, p);
         p.setTypeface(IosFonts.bold());
-        p.setColor(Color.WHITE);
-        p.setTextSize(50f);
-        String clipped = val;
-        final float maxW = (r - l) - 72f;
-        while (clipped.length() > 3 && p.measureText(clipped) > maxW) {
-            clipped = clipped.substring(0, clipped.length() - 2) + "…";
-        }
-        c.drawText(clipped, l + 36, (tY + b) * 0.5f - 2, p);
-
-        p.setTypeface(IosFonts.regular());
-        p.setColor(0xBBFFFFFF);
-        p.setTextSize(30f);
-        c.drawText(lbl, l + 36, (tY + b) * 0.5f + 48, p);
+        p.setTextSize(68f);
+        p.setColor(ink);
+        c.drawText(value, l + 44, tY + 168, p);
     }
 
     // -------------------------------------------------------------------------
-    // UI Helpers & Compact White-on-Glass Mini Charts
+    // Minimal custom Swift-Charts-style vector views
     // -------------------------------------------------------------------------
 
-    private static String[] resolveArchetype(WrappedData d) {
-        final int tot = Math.max(1, d.totalMessages);
-        if (d.voiceCount + d.roundCount > Math.max(40, tot * 0.08)) {
-            return new String[]{"🎙", t("Голосовой подкастер", "Voice Podcaster"),
-                t("Твой голос звучал в чатах чаще, чем у большинства.", "Your friends probably know your voice notes by heart.")};
-        }
-        if (d.nightMessages > tot * 0.28) {
-            return new String[]{"🦉", t("Ночной философ", "Midnight Philosopher"),
-                t("Самые честные разговоры начинались после полуночи.", "Your deepest conversations kicked off after midnight.")};
-        }
-        if (d.stickersCount > Math.max(80, tot * 0.10)) {
-            return new String[]{"🎭", t("Мастер стикеров", "Sticker Maestro"),
-                t("Зачем писать абзац, когда есть идеальный стикер?", "Why write a paragraph when the perfect sticker exists?")};
-        }
-        if (d.longestStreak >= 60) {
-            return new String[]{"🔥", t("Хранитель ритма", "Streak Legend"),
-                t("На связи почти без выходных — удивительное постоянство!", "Showing up day after day with unstoppable consistency!")};
-        }
-        if (d.topGroups.size() >= 3 && !d.topPeople.isEmpty() && d.topGroups.get(0).count > d.topPeople.get(0).count) {
-            return new String[]{"🎄", t("Душа компании", "Life of the Chat"),
-                t("Больше всего энергии ты дарил общим чатам и компаниям.", "You brought the festive spark to group conversations.")};
-        }
-        if (d.sentByMe > 0 && d.charsWritten / (double) d.sentByMe < 18) {
-            return new String[]{"⚡", t("Мастер лаконичности", "Quick-Fire Texter"),
-                t("Коротко, ёмко и всегда по делу.", "Snappy, witty, and straight to the point.")};
-        }
-        return new String[]{"✨", t("Хранитель историй", "Storyteller"),
-            t("Тёплые, насыщенные переписки и живой интерес к близким.", "Warm, thoughtful conversations all year long.")};
-    }
+    private static final class CloseCircle extends View {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint cross = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    private void animateCountUp(TextView tv, int target, String suffix, long durationMs) {
-        if (target <= 0) {
-            tv.setText("0" + suffix);
-            return;
-        }
-        final ValueAnimator anim = ValueAnimator.ofInt(0, target);
-        anim.setDuration(durationMs);
-        anim.setInterpolator(new DecelerateInterpolator(2.4f));
-        anim.addUpdateListener(a -> tv.setText(fmt((Integer) a.getAnimatedValue()) + suffix));
-        anim.start();
-    }
-
-    private LinearLayout glassCard(Context ctx, int padDp) {
-        final LinearLayout box = new LinearLayout(ctx);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp));
-        final GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(18));
-        g.setColor(CARD_GLASS);
-        g.setStroke(dp(0.8f), CARD_STROKE);
-        box.setBackground(g);
-        return box;
-    }
-
-    private View glassStatPill(Context ctx, String value, String caption, String iconEmoji) {
-        final LinearLayout box = glassCard(ctx, 12);
-        final TextView v = new TextView(ctx);
-        v.setTypeface(IosFonts.bold());
-        v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18.5f);
-        v.setTextColor(Color.WHITE);
-        v.setSingleLine(true);
-        v.setEllipsize(TextUtils.TruncateAt.END);
-        v.setText(iconEmoji + " " + value);
-        box.addView(v);
-
-        final TextView c = new TextView(ctx);
-        c.setTypeface(IosFonts.regular());
-        c.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-        c.setTextColor(0xC8FFFFFF);
-        c.setSingleLine(true);
-        c.setEllipsize(TextUtils.TruncateAt.END);
-        c.setText(caption);
-        box.addView(c, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
-        return box;
-    }
-
-    private LinearLayout twoColRow(Context ctx, View left, View right) {
-        final LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.addView(left, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 4, 0));
-        row.addView(right, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 4, 0, 0, 0));
-        return row;
-    }
-
-    private void addGoldRibbon(Context ctx, LinearLayout page, String text) {
-        final TextView tv = new TextView(ctx);
-        tv.setTypeface(IosFonts.bold());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-        tv.setTextColor(GOLD);
-        tv.setPadding(dp(12), dp(4), dp(12), dp(4));
-        final GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(12));
-        g.setColor(0x22FFD97D);
-        g.setStroke(dp(0.75f), 0x55FFD97D);
-        tv.setBackground(g);
-        tv.setText(text);
-        page.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
-    }
-
-    private void addSlideHeading(Context ctx, LinearLayout page, String text) {
-        final TextView tv = new TextView(ctx);
-        tv.setTypeface(IosFonts.bold());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 25);
-        tv.setTextColor(Color.WHITE);
-        tv.setGravity(Gravity.CENTER);
-        tv.setText(text);
-        page.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 4));
-    }
-
-    private void addSub(Context ctx, LinearLayout page, String text) {
-        final TextView tv = new TextView(ctx);
-        tv.setTypeface(IosFonts.regular());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        tv.setTextColor(0xD8FFFFFF);
-        tv.setGravity(Gravity.CENTER);
-        tv.setText(text);
-        page.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-    }
-
-    private void addEmptyNote(Context ctx, LinearLayout page, String text) {
-        final LinearLayout card = glassCard(ctx, 22);
-        final TextView tv = new TextView(ctx);
-        tv.setTypeface(IosFonts.medium());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
-        tv.setTextColor(0xCCFFFFFF);
-        tv.setGravity(Gravity.CENTER);
-        tv.setText(text);
-        card.addView(tv);
-        page.addView(card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 28, 0, 0));
-    }
-
-    private void addFooterQuote(Context ctx, LinearLayout page, String text) {
-        final TextView tv = new TextView(ctx);
-        tv.setTypeface(IosFonts.medium());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        tv.setTextColor(GOLD_SOFT);
-        tv.setGravity(Gravity.CENTER);
-        tv.setText(text);
-        page.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
-    }
-
-    private TextView makeActionPill(Context ctx, String label, boolean goldSolid) {
-        final TextView tv = new TextView(ctx);
-        tv.setGravity(Gravity.CENTER);
-        tv.setTypeface(IosFonts.bold());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
-        final GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(16));
-        if (goldSolid) {
-            g.setColors(new int[]{0xFFFFE599, 0xFFFFCA58});
-            g.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-        } else {
-            g.setColor(0x2CFFFFFF);
-            g.setStroke(dp(0.9f), 0x55FFFFFF);
-        }
-        tv.setBackground(g);
-        tv.setTextColor(goldSolid ? 0xFF14201C : Color.WHITE);
-        tv.setText(label);
-        return tv;
-    }
-
-    private static final class MiniSplitBar extends View {
-        private final int a, b, colA, colB;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float prog = 0f;
-
-        MiniSplitBar(Context ctx, int a, int b, int colA, int colB) {
+        CloseCircle(Context ctx) {
             super(ctx);
-            this.a = Math.max(0, a);
-            this.b = Math.max(0, b);
-            this.colA = colA;
-            this.colB = colB;
-            final ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
-            va.setDuration(680);
-            va.setInterpolator(new DecelerateInterpolator(2.2f));
-            va.addUpdateListener(an -> { prog = (Float) an.getAnimatedValue(); invalidate(); });
-            va.start();
+            cross.setStyle(Paint.Style.STROKE);
+            cross.setStrokeCap(Paint.Cap.ROUND);
+            cross.setStrokeWidth(dp(1.9f));
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            final float w = getWidth(), h = getHeight();
-            final float r = h * 0.5f;
-            p.setColor(0x28FFFFFF);
-            c.drawRoundRect(0, 0, w, h, r, r, p);
-            final float tot = Math.max(1f, a + b);
-            final float splitW = w * (a / tot) * prog;
-            p.setColor(colB);
-            c.drawRoundRect(0, 0, w * prog, h, r, r, p);
-            if (splitW > dp(2)) {
-                p.setColor(colA);
-                c.drawRoundRect(0, 0, splitW, h, r, r, p);
-            }
+            final boolean dark = isDark();
+            final float cx = getWidth() / 2f;
+            final float cy = getHeight() / 2f;
+            final float r = Math.min(cx, cy) - dp(1);
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(dark ? 0x2BFFFFFF : 0xD9FFFFFF);
+            c.drawCircle(cx, cy, r, fill);
+            fill.setStyle(Paint.Style.STROKE);
+            fill.setStrokeWidth(Math.max(1f, dp(0.7f)));
+            fill.setColor(dark ? 0x3DFFFFFF : 0x1A000000);
+            c.drawCircle(cx, cy, r, fill);
+            cross.setColor(dark ? 0xFFEBEBF5 : 0xFF1C1C1E);
+            final float d = dp(5.2f);
+            c.drawLine(cx - d, cy - d, cx + d, cy + d, cross);
+            c.drawLine(cx + d, cy - d, cx - d, cy + d, cross);
         }
     }
 
-    private static final class MiniProgressBar extends View {
+    private static final class ProgressCapsule extends View {
         private final float ratio;
         private final int color;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float prog = 0f;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
 
-        MiniProgressBar(Context ctx, float ratio, int color) {
+        ProgressCapsule(Context ctx, float ratio, int color) {
             super(ctx);
             this.ratio = Math.max(0.04f, Math.min(1f, ratio));
             this.color = color;
-            final ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
-            va.setDuration(650);
-            va.setStartDelay(90);
-            va.setInterpolator(new DecelerateInterpolator(2.4f));
-            va.addUpdateListener(an -> { prog = (Float) an.getAnimatedValue(); invalidate(); });
-            va.start();
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            final float w = getWidth(), h = getHeight(), r = h * 0.5f;
-            p.setColor(0x24FFFFFF);
-            c.drawRoundRect(0, 0, w, h, r, r, p);
-            p.setColor(color);
-            c.drawRoundRect(0, 0, Math.max(h, w * ratio * prog), h, r, r, p);
+            final float h = getHeight();
+            final float r = h / 2f;
+            paint.setColor(isDark() ? 0x1FFFFFFF : 0x12000000);
+            rf.set(0, 0, getWidth(), h);
+            c.drawRoundRect(rf, r, r, paint);
+            paint.setColor(color);
+            rf.set(0, 0, Math.max(h, getWidth() * ratio), h);
+            c.drawRoundRect(rf, r, r, paint);
         }
     }
 
-    /** Crisp translucent white/gold bar chart tailored for the dark festive Wrapped canvas. */
-    private static final class LightBarChart extends View {
-        private final int[] vals;
-        private final String[] labels;
-        private final boolean[] show;
-        private final int peakColor;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint lblP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float prog = 0f;
+    private static final class SplitCapsuleBar extends View {
+        private final float leftRatio;
+        private final int leftColor;
+        private final int rightColor;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
+        private final Path clip = new Path();
 
-        LightBarChart(Context ctx, int[] vals, String[] labels, boolean[] show, int peakColor) {
+        SplitCapsuleBar(Context ctx, float leftRatio, int leftColor, int rightColor) {
             super(ctx);
-            this.vals = vals;
-            this.labels = labels;
-            this.show = show;
-            this.peakColor = peakColor;
-            lblP.setTypeface(IosFonts.medium());
-            lblP.setTextSize(dp(10.5f));
-            lblP.setTextAlign(Paint.Align.CENTER);
-            final ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
-            va.setDuration(720);
-            va.setStartDelay(100);
-            va.setInterpolator(new DecelerateInterpolator(2.6f));
-            va.addUpdateListener(an -> { prog = (Float) an.getAnimatedValue(); invalidate(); });
-            va.start();
+            this.leftRatio = Math.max(0f, Math.min(1f, leftRatio));
+            this.leftColor = leftColor;
+            this.rightColor = rightColor;
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            final int n = vals.length;
-            int max = 1, peakIdx = 0;
-            for (int i = 0; i < n; i++) {
-                if (vals[i] > max) { max = vals[i]; peakIdx = i; }
+            final float w = getWidth();
+            final float h = getHeight();
+            final float r = h / 2f;
+            final float gap = dp(2.5f);
+            final float split = w * leftRatio;
+            clip.reset();
+            rf.set(0, 0, w, h);
+            clip.addRoundRect(rf, r, r, Path.Direction.CW);
+            c.save();
+            c.clipPath(clip);
+            paint.setColor(rightColor);
+            c.drawRect(0, 0, w, h, paint);
+            paint.setColor(leftColor);
+            c.drawRect(0, 0, Math.max(0, split - gap / 2f), h, paint);
+            if (leftRatio > 0.02f && leftRatio < 0.98f) {
+                paint.setColor(cardBg());
+                c.drawRect(split - gap / 2f, 0, split + gap / 2f, h, paint);
             }
-            final float padL = dp(6), padR = dp(6), top = dp(18), bottom = getHeight() - dp(22);
-            final float chartH = bottom - top;
-            final float slot = (getWidth() - padL - padR) / n;
-            final float barW = Math.max(dp(4), slot * (n > 14 ? 0.62f : 0.56f));
-
-            // 2 subtle horizontal guidelines
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(dp(0.75f));
-            p.setColor(0x22FFFFFF);
-            c.drawLine(padL, bottom, getWidth() - padR, bottom, p);
-            c.drawLine(padL, top + chartH * 0.5f, getWidth() - padR, top + chartH * 0.5f, p);
-
-            p.setStyle(Paint.Style.FILL);
-            for (int i = 0; i < n; i++) {
-                final float cx = padL + slot * (i + 0.5f);
-                final float bh = vals[i] > 0 ? Math.max(dp(3), chartH * (vals[i] / (float) max) * prog) : 0f;
-                if (bh > 0) {
-                    final boolean isPeak = (i == peakIdx);
-                    if (isPeak) {
-                        p.setColor((peakColor & 0x00FFFFFF) | 0x44000000);
-                        c.drawRoundRect(cx - barW * 0.8f, bottom - bh - dp(2), cx + barW * 0.8f, bottom, barW, barW, p);
-                        p.setColor(peakColor);
-                    } else {
-                        p.setColor(0x88FFFFFF);
-                    }
-                    c.drawRoundRect(cx - barW * 0.5f, bottom - bh, cx + barW * 0.5f, bottom, dp(3.5f), dp(3.5f), p);
-                    if (isPeak && prog > 0.7f) {
-                        lblP.setColor(peakColor);
-                        c.drawText(fmt(vals[i]), cx, bottom - bh - dp(5), lblP);
-                    }
-                }
-                if (show == null || show[i]) {
-                    lblP.setColor(i == peakIdx ? peakColor : 0x99FFFFFF);
-                    c.drawText(labels[i], cx, getHeight() - dp(5), lblP);
-                }
-            }
+            c.restore();
         }
     }
 
-    private static String fmt(long n) {
-        return String.format(Locale.US, "%,d", n).replace(',', ' ');
-    }
+    private static final class CleanBarChart extends View {
+        private final int[] values;
+        private final int highlightIndex;
+        private final String[] labels;
+        private final int color;
+        private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
 
-    // -------------------------------------------------------------------------
-    // Local SQLite computation (API 23 safe — no Map.getOrDefault!)
-    // Exact bounds: Jan 1 00:00:00 of `year` -> `now` (for current year)
-    // -------------------------------------------------------------------------
+        CleanBarChart(Context ctx, int[] values, int highlightIndex, String[] labels, int color) {
+            super(ctx);
+            this.values = values;
+            this.highlightIndex = highlightIndex;
+            this.labels = labels;
+            this.color = color;
+            gridPaint.setStrokeWidth(Math.max(1f, dp(0.5f)));
+            labelPaint.setTypeface(IosFonts.regular());
+            labelPaint.setTextSize(dp(10.5f));
+            labelPaint.setTextAlign(Paint.Align.CENTER);
+        }
 
-    private static WrappedData computeWrapped(int account, int year) {
-        final WrappedData d = new WrappedData();
-        d.year = year;
-        d.rangeText = dateRangeLabel(year);
-        final long selfId = UserConfig.getInstance(account).getClientUserId();
-        int startTs = 0;
-        int endTs = (int) (System.currentTimeMillis() / 1000L) + 60;
-        if (year > 0) {
-            final Calendar now = Calendar.getInstance();
-            final Calendar cal = Calendar.getInstance();
-            cal.set(year, Calendar.JANUARY, 1, 0, 0, 0);
-            cal.set(Calendar.MILLISECOND, 0);
-            startTs = (int) (cal.getTimeInMillis() / 1000L);
-            if (year < now.get(Calendar.YEAR)) {
-                cal.set(year + 1, Calendar.JANUARY, 1, 0, 0, 0);
-                endTs = (int) (cal.getTimeInMillis() / 1000L);
+        @Override
+        protected void onDraw(Canvas c) {
+            final int n = values.length;
+            if (n == 0) return;
+            final boolean dark = isDark();
+            final float w = getWidth();
+            final float bottomAxis = dp(20);
+            final float topPad = dp(8);
+            final float chartH = Math.max(1f, getHeight() - bottomAxis - topPad);
+
+            gridPaint.setColor(dark ? 0x1AFFFFFF : 0x12000000);
+            c.drawLine(0, topPad + chartH, w, topPad + chartH, gridPaint);
+            c.drawLine(0, topPad + chartH * 0.5f, w, topPad + chartH * 0.5f, gridPaint);
+
+            int max = 1;
+            for (int v : values) if (v > max) max = v;
+
+            final float slot = w / n;
+            final float barW = Math.max(dp(3), slot * (n > 14 ? 0.58f : 0.52f));
+            final int mutedColor = dark ? 0x38FFFFFF : 0x24000000;
+            labelPaint.setColor(inkSecondary());
+
+            for (int i = 0; i < n; i++) {
+                final float cx = i * slot + slot / 2f;
+                final float frac = (float) values[i] / max;
+                final float bh = values[i] > 0 ? Math.max(dp(4), chartH * frac) : dp(2);
+                barPaint.setColor(i == highlightIndex ? color : (values[i] > 0 ? withAlpha(color, dark ? 0.42f : 0.34f) : mutedColor));
+                rf.set(cx - barW / 2f, topPad + chartH - bh, cx + barW / 2f, topPad + chartH);
+                c.drawRoundRect(rf, barW / 2f, barW / 2f, barPaint);
+                if (labels != null && i < labels.length && labels[i] != null) {
+                    c.drawText(labels[i], cx, getHeight() - dp(3), labelPaint);
+                }
             }
         }
 
+        private static int withAlpha(int c, float a) {
+            final int al = Math.max(0, Math.min(255, Math.round(a * 255f)));
+            return (c & 0x00FFFFFF) | (al << 24);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Hybrid SQLite + Telegram Server MTProto Collector (deduplicated by dialog+mid)
+    // -------------------------------------------------------------------------
+
+    private interface ProgressListener {
+        void onProgress(int dialogsDone, int dialogsTotal, int messagesCount);
+    }
+
+    private static final class DialogCandidate {
+        final long dialogId;
+        final TLRPC.InputPeer inputPeer;
+        final int lastDate;
+
+        DialogCandidate(long dialogId, TLRPC.InputPeer inputPeer, int lastDate) {
+            this.dialogId = dialogId;
+            this.inputPeer = inputPeer;
+            this.lastDate = lastDate;
+        }
+    }
+
+    private static final class CollectorState {
+        final int account;
+        final int year;
+        final long selfId;
+        final int startTs;
+        final int endTs;
+
+        final HashMap<Long, BitSet> seenIds = new HashMap<>();
         final HashMap<Long, Integer> peerCounts = new HashMap<>();
+        final HashMap<Long, Integer> peerSent = new HashMap<>();
         final HashMap<Integer, Integer> dayCounts = new HashMap<>();
         final HashMap<String, Integer> emojiCounts = new HashMap<>();
         final BitSet dayBits = new BitSet();
         final Calendar cal = Calendar.getInstance();
-        int totalVoiceSec = 0;
 
-        SQLiteCursor cursor = null;
-        try {
-            cursor = MessagesStorage.getInstance(account).getDatabase().queryFinalized(
-                "SELECT uid, out, date, data FROM messages_v2 WHERE date >= ? AND date <= ? ORDER BY date DESC LIMIT 120000",
-                startTs, endTs
-            );
-            while (cursor.next()) {
-                final long uid = cursor.longValue(0);
-                final boolean out = cursor.intValue(1) == 1;
-                final int date = cursor.intValue(2);
-                if (uid == selfId || uid == 777000L) continue;
+        int totalMessages;
+        int sentByMe;
+        int received;
+        long charsWritten;
+        long wordsWritten;
+        int voiceCount;
+        int roundCount;
+        int totalVoiceSec;
+        int stickersCount;
+        int photosVideosCount;
+        int busiestDayCount;
+        int busiestDayTs;
+        int nightMessages;
+        int morningMessages;
+        int serverDialogsScanned;
+        int serverDialogsTotal;
+        final int[] byHour = new int[24];
+        final int[] byMonth = new int[12];
 
-                d.totalMessages++;
-                if (out) d.sentByMe++;
-                else d.received++;
-                incLongMap(peerCounts, uid);
-
-                cal.setTimeInMillis((long) date * 1000L);
-                final int hour = cal.get(Calendar.HOUR_OF_DAY);
-                d.byHour[hour]++;
-                if (hour < 6) d.nightMessages++;
-                else if (hour < 12) d.morningMessages++;
-                d.byMonth[cal.get(Calendar.MONTH)]++;
-
-                final int dayKey = date / 86400;
-                if (dayKey > 0) {
-                    dayBits.set(dayKey);
-                    final Integer prevD = dayCounts.get(dayKey);
-                    final int nextD = prevD == null ? 1 : prevD + 1;
-                    dayCounts.put(dayKey, nextD);
-                    if (nextD > d.busiestDayCount) {
-                        d.busiestDayCount = nextD;
-                        d.busiestDayTs = date;
-                    }
-                }
-
-                final NativeByteBuffer buf = cursor.byteBufferValue(3);
-                if (buf != null) {
-                    try {
-                        final TLRPC.Message msg = TLRPC.Message.TLdeserialize(buf, buf.readInt32(false), false);
-                        if (msg != null) {
-                            if (out && !TextUtils.isEmpty(msg.message)) {
-                                final String txt = msg.message.trim();
-                                if (!txt.isEmpty()) {
-                                    d.charsWritten += txt.length();
-                                    d.wordsWritten += countWordsFast(txt);
-                                }
-                                collectEmojis(txt, emojiCounts);
-                            }
-                            if (MessageObject.isVoiceMessage(msg)) {
-                                d.voiceCount++;
-                                totalVoiceSec += (int) MessageObject.getDocumentDuration(MessageObject.getDocument(msg));
-                            } else if (MessageObject.isRoundVideoMessage(msg)) {
-                                d.roundCount++;
-                                totalVoiceSec += (int) MessageObject.getDocumentDuration(MessageObject.getDocument(msg));
-                            } else if (MessageObject.isStickerMessage(msg) || MessageObject.isAnimatedStickerMessage(msg)) {
-                                d.stickersCount++;
-                            } else if (msg.media instanceof TLRPC.TL_messageMediaPhoto || MessageObject.isVideoMessage(msg)) {
-                                d.photosVideosCount++;
-                            }
-                        }
-                    } catch (Throwable ignore) {
-                    } finally {
-                        buf.reuse();
-                    }
+        CollectorState(int account, int year) {
+            this.account = account;
+            this.year = year;
+            this.selfId = UserConfig.getInstance(account).getClientUserId();
+            int s = 0;
+            int e = (int) (System.currentTimeMillis() / 1000L) + 60;
+            if (year > 0) {
+                final Calendar now = Calendar.getInstance();
+                final Calendar c = Calendar.getInstance();
+                c.set(year, Calendar.JANUARY, 1, 0, 0, 0);
+                c.set(Calendar.MILLISECOND, 0);
+                s = (int) (c.getTimeInMillis() / 1000L);
+                if (year < now.get(Calendar.YEAR)) {
+                    c.set(year + 1, Calendar.JANUARY, 1, 0, 0, 0);
+                    e = (int) (c.getTimeInMillis() / 1000L);
                 }
             }
-        } catch (Throwable e) {
-            FileLog.e(e);
-        } finally {
-            if (cursor != null) cursor.dispose();
+            this.startTs = s;
+            this.endTs = e;
         }
 
-        d.totalDialogs = peerCounts.size();
-        d.voiceRoundMinutes = Math.max(0, Math.round(totalVoiceSec / 60f));
-        d.activeDays = dayBits.cardinality();
-        int curStreak = 0, bestStreak = 0, prevDay = -2;
-        for (int bit = dayBits.nextSetBit(0); bit >= 0; bit = dayBits.nextSetBit(bit + 1)) {
-            if (bit == prevDay + 1) curStreak++;
-            else curStreak = 1;
-            if (curStreak > bestStreak) bestStreak = curStreak;
-            prevDay = bit;
-        }
-        d.longestStreak = bestStreak;
-
-        int bestH = 0;
-        for (int h = 0; h < 24; h++) if (d.byHour[h] > d.byHour[bestH]) bestH = h;
-        d.peakHour = bestH;
-
-        int bestM = 0;
-        for (int m = 0; m < 12; m++) if (d.byMonth[m] > d.byMonth[bestM]) bestM = m;
-        d.peakMonth = bestM;
-
-        for (Map.Entry<Long, Integer> e : peerCounts.entrySet()) {
-            final long did = e.getKey();
-            final int cnt = e.getValue();
+        private boolean shouldSkipDialog(long did) {
+            if (did == 0 || did == selfId || did == 777000L) return true;
+            final MessagesController mc = MessagesController.getInstance(account);
             if (DialogObject.isUserDialog(did)) {
-                final TLRPC.User u = MessagesController.getInstance(account).getUser(did);
-                if (u != null && !u.bot) {
-                    d.topPeople.add(new PeerStat(did, UserObject.getUserName(u), cnt));
+                final TLRPC.User u = mc.getUser(did);
+                return u != null && u.bot;
+            }
+            if (DialogObject.isChatDialog(did)) {
+                final TLRPC.Chat c = mc.getChat(-did);
+                return c != null && ChatObject.isChannelAndNotMegaGroup(c);
+            }
+            return false;
+        }
+
+        private void recordMessage(long uid, int mid, boolean out, int date, TLRPC.Message msg) {
+            if (date < startTs || date > endTs) return;
+            if (shouldSkipDialog(uid)) return;
+            if (mid > 0) {
+                BitSet bs = seenIds.get(uid);
+                if (bs == null) {
+                    bs = new BitSet();
+                    seenIds.put(uid, bs);
                 }
-            } else if (DialogObject.isChatDialog(did)) {
-                final TLRPC.Chat c = MessagesController.getInstance(account).getChat(-did);
-                if (c != null && !TextUtils.isEmpty(c.title)) {
-                    d.topGroups.add(new PeerStat(did, c.title, cnt));
+                if (bs.get(mid)) return;
+                bs.set(mid);
+            }
+            totalMessages++;
+            if (out) {
+                sentByMe++;
+                incLong(peerSent, uid);
+            } else {
+                received++;
+            }
+            incLong(peerCounts, uid);
+
+            cal.setTimeInMillis((long) date * 1000L);
+            final int hour = cal.get(Calendar.HOUR_OF_DAY);
+            byHour[hour]++;
+            if (hour < 6) nightMessages++;
+            else if (hour < 12) morningMessages++;
+            byMonth[cal.get(Calendar.MONTH)]++;
+
+            final int dayKey = date / 86400;
+            if (dayKey > 0) {
+                dayBits.set(dayKey);
+                final Integer prevD = dayCounts.get(dayKey);
+                final int nextD = prevD == null ? 1 : prevD + 1;
+                dayCounts.put(dayKey, nextD);
+                if (nextD > busiestDayCount) {
+                    busiestDayCount = nextD;
+                    busiestDayTs = date;
+                }
+            }
+
+            if (msg != null) {
+                if (out && !TextUtils.isEmpty(msg.message)) {
+                    final String txt = msg.message.trim();
+                    if (!txt.isEmpty()) {
+                        charsWritten += txt.length();
+                        wordsWritten += countWordsFast(txt);
+                    }
+                    collectEmojis(txt, emojiCounts);
+                }
+                if (MessageObject.isVoiceMessage(msg)) {
+                    voiceCount++;
+                    totalVoiceSec += (int) MessageObject.getDocumentDuration(MessageObject.getDocument(msg));
+                } else if (MessageObject.isRoundVideoMessage(msg)) {
+                    roundCount++;
+                    totalVoiceSec += (int) MessageObject.getDocumentDuration(MessageObject.getDocument(msg));
+                } else if (MessageObject.isStickerMessage(msg) || MessageObject.isAnimatedStickerMessage(msg)) {
+                    stickersCount++;
+                } else if (msg.media instanceof TLRPC.TL_messageMediaPhoto || MessageObject.isVideoMessage(msg)) {
+                    photosVideosCount++;
                 }
             }
         }
-        Collections.sort(d.topPeople, (a, b) -> Integer.compare(b.count, a.count));
-        Collections.sort(d.topGroups, (a, b) -> Integer.compare(b.count, a.count));
 
-        d.topEmoji.addAll(emojiCounts.entrySet());
-        Collections.sort(d.topEmoji, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
-        return d;
+        void collectLocalSqlite() {
+            SQLiteCursor cursor = null;
+            try {
+                cursor = MessagesStorage.getInstance(account).getDatabase().queryFinalized(
+                    "SELECT uid, mid, out, date, data FROM messages_v2 WHERE date >= ? AND date <= ? ORDER BY date DESC LIMIT 120000",
+                    startTs, endTs
+                );
+                while (cursor.next()) {
+                    final long uid = cursor.longValue(0);
+                    final int mid = cursor.intValue(1);
+                    final boolean out = cursor.intValue(2) == 1;
+                    final int date = cursor.intValue(3);
+                    if (shouldSkipDialog(uid)) continue;
+                    TLRPC.Message msg = null;
+                    final NativeByteBuffer buf = cursor.byteBufferValue(4);
+                    if (buf != null) {
+                        try {
+                            msg = TLRPC.Message.TLdeserialize(buf, buf.readInt32(false), false);
+                        } catch (Throwable ignore) {
+                        } finally {
+                            buf.reuse();
+                        }
+                    }
+                    recordMessage(uid, mid, out, date, msg);
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            } finally {
+                if (cursor != null) cursor.dispose();
+            }
+        }
+
+        boolean collectFromServer(AtomicBoolean cancel, AtomicBoolean stop, ProgressListener listener) {
+            final MessagesController mc = MessagesController.getInstance(account);
+            final ConnectionsManager cm = ConnectionsManager.getInstance(account);
+            final HashMap<Long, DialogCandidate> map = new HashMap<>();
+
+            // Fetch active dialogs from main list (folder 0) and archive (folder 1)
+            final int[] folders = {0, 1};
+            for (int folder : folders) {
+                int offsetDate = 0;
+                int offsetId = 0;
+                TLRPC.InputPeer offsetPeer = new TLRPC.TL_inputPeerEmpty();
+                for (int page = 0; page < MAX_DIALOG_PAGES; page++) {
+                    if (cancel.get() || stop.get()) return false;
+                    final TLRPC.TL_messages_getDialogs req = new TLRPC.TL_messages_getDialogs();
+                    req.limit = 100;
+                    req.offset_date = offsetDate;
+                    req.offset_id = offsetId;
+                    req.offset_peer = offsetPeer;
+                    req.exclude_pinned = false;
+                    if (folder != 0) {
+                        req.flags |= 2;
+                        req.folder_id = folder;
+                    }
+                    final Object resp = sendSync(cm, req, 15);
+                    if (!(resp instanceof TLRPC.messages_Dialogs)) break;
+                    final TLRPC.messages_Dialogs res = (TLRPC.messages_Dialogs) resp;
+                    if (res.users != null && !res.users.isEmpty()) mc.putUsers(res.users, false);
+                    if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                    if (res.dialogs == null || res.dialogs.isEmpty()) break;
+
+                    final HashMap<Long, Integer> topDates = new HashMap<>();
+                    if (res.messages != null) {
+                        for (TLRPC.Message m : res.messages) {
+                            final long did = DialogObject.getPeerDialogId(m.peer_id);
+                            final Integer cur = topDates.get(did);
+                            if (cur == null || m.date > cur) topDates.put(did, m.date);
+                        }
+                    }
+
+                    int oldestDate = Integer.MAX_VALUE;
+                    int oldestId = 0;
+                    TLRPC.InputPeer oldestPeer = null;
+                    for (TLRPC.Dialog dlg : res.dialogs) {
+                        final long did = DialogObject.getPeerDialogId(dlg.peer);
+                        final Integer td = topDates.get(did);
+                        final int lastDate = td != null ? td : dlg.last_message_date;
+                        if (lastDate > 0 && lastDate < oldestDate) {
+                            oldestDate = lastDate;
+                            oldestId = dlg.top_message;
+                            oldestPeer = mc.getInputPeer(did);
+                        }
+                        if (shouldSkipDialog(did)) continue;
+                        if (year > 0 && lastDate > 0 && lastDate < startTs) continue;
+                        final TLRPC.InputPeer ip = mc.getInputPeer(did);
+                        if (ip != null && !(ip instanceof TLRPC.TL_inputPeerEmpty)) {
+                            map.put(did, new DialogCandidate(did, ip, lastDate));
+                        }
+                    }
+                    if (res.dialogs.size() < 100 || oldestPeer == null || oldestDate == Integer.MAX_VALUE) break;
+                    if (year > 0 && oldestDate < startTs) break;
+                    offsetDate = oldestDate;
+                    offsetId = oldestId;
+                    offsetPeer = oldestPeer;
+                }
+            }
+
+            final List<DialogCandidate> list = new ArrayList<>(map.values());
+            Collections.sort(list, (a, b) -> Integer.compare(b.lastDate, a.lastDate));
+            final int totalToScan = Math.min(list.size(), MAX_DIALOGS_TO_SCAN);
+            this.serverDialogsTotal = totalToScan;
+            if (listener != null) listener.onProgress(0, totalToScan, totalMessages);
+
+            boolean fullDone = (list.size() <= MAX_DIALOGS_TO_SCAN);
+            for (int i = 0; i < totalToScan; i++) {
+                if (cancel.get() || stop.get()) return false;
+                final DialogCandidate dc = list.get(i);
+                int offsetId = 0;
+                int offsetDate = (year > 0 && year < Calendar.getInstance().get(Calendar.YEAR)) ? endTs : 0;
+
+                for (int page = 0; page < MAX_PAGES_PER_DIALOG; page++) {
+                    if (cancel.get() || stop.get()) return false;
+                    final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                    req.peer = dc.inputPeer;
+                    req.offset_id = offsetId;
+                    req.offset_date = offsetDate;
+                    req.limit = 100;
+                    final Object resp = sendSync(cm, req, 15);
+                    if (resp instanceof TLRPC.TL_error) {
+                        final String err = ((TLRPC.TL_error) resp).text;
+                        if (err != null && err.startsWith("FLOOD_WAIT_")) {
+                            int sec = 3;
+                            try { sec = Integer.parseInt(err.substring(11)); } catch (Throwable ignore) {}
+                            if (sec > 15) {
+                                fullDone = false;
+                                return false;
+                            }
+                            try { Thread.sleep((sec + 1) * 1000L); } catch (InterruptedException ie) { return false; }
+                            page--;
+                            continue;
+                        }
+                        break;
+                    }
+                    if (!(resp instanceof TLRPC.messages_Messages)) break;
+                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
+                    if (res.users != null && !res.users.isEmpty()) mc.putUsers(res.users, false);
+                    if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                    if (res.messages == null || res.messages.isEmpty()) break;
+
+                    int minId = Integer.MAX_VALUE;
+                    boolean hitBeforeStart = false;
+                    for (TLRPC.Message m : res.messages) {
+                        if (m.id < minId) minId = m.id;
+                        if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
+                        if (year > 0 && m.date < startTs) {
+                            hitBeforeStart = true;
+                            continue;
+                        }
+                        final boolean out = m.out || (m.from_id != null && DialogObject.getPeerDialogId(m.from_id) == selfId);
+                        recordMessage(dc.dialogId, m.id, out, m.date, m);
+                    }
+                    if (hitBeforeStart || res.messages.size() < 100 || minId == Integer.MAX_VALUE) break;
+                    offsetId = minId;
+                    offsetDate = 0;
+                    if (page == MAX_PAGES_PER_DIALOG - 1) fullDone = false;
+                    try { Thread.sleep(35); } catch (InterruptedException ie) { return false; }
+                }
+                serverDialogsScanned = i + 1;
+                if (listener != null) listener.onProgress(serverDialogsScanned, totalToScan, totalMessages);
+            }
+            return fullDone;
+        }
+
+        private static Object sendSync(ConnectionsManager cm, org.telegram.tgnet.TLObject req, int timeoutSec) {
+            final AtomicReference<Object> ref = new AtomicReference<>();
+            final CountDownLatch latch = new CountDownLatch(1);
+            cm.sendRequest(req, (res, err) -> {
+                ref.set(err != null ? err : res);
+                latch.countDown();
+            });
+            try {
+                latch.await(timeoutSec, TimeUnit.SECONDS);
+            } catch (InterruptedException ignore) {
+            }
+            return ref.get();
+        }
+
+        WrappedData snapshot(boolean fromServer, boolean partial) {
+            final WrappedData d = new WrappedData();
+            d.year = year;
+            d.rangeText = dateRangeLabel(year);
+            d.totalMessages = totalMessages;
+            d.sentByMe = sentByMe;
+            d.received = received;
+            d.totalDialogs = peerCounts.size();
+            d.serverDialogsScanned = serverDialogsScanned;
+            d.serverDialogsTotal = serverDialogsTotal;
+            d.fromServer = fromServer;
+            d.partialServer = partial;
+            d.charsWritten = charsWritten;
+            d.wordsWritten = wordsWritten;
+            d.voiceCount = voiceCount;
+            d.roundCount = roundCount;
+            d.voiceRoundMinutes = Math.max(0, Math.round(totalVoiceSec / 60f));
+            d.stickersCount = stickersCount;
+            d.photosVideosCount = photosVideosCount;
+            d.busiestDayCount = busiestDayCount;
+            d.busiestDayTs = busiestDayTs;
+            d.nightMessages = nightMessages;
+            d.morningMessages = morningMessages;
+            System.arraycopy(byHour, 0, d.byHour, 0, 24);
+            System.arraycopy(byMonth, 0, d.byMonth, 0, 12);
+
+            d.activeDays = dayBits.cardinality();
+            int curStreak = 0, bestStreak = 0, prevDay = -2;
+            for (int bit = dayBits.nextSetBit(0); bit >= 0; bit = dayBits.nextSetBit(bit + 1)) {
+                if (bit == prevDay + 1) curStreak++;
+                else curStreak = 1;
+                if (curStreak > bestStreak) bestStreak = curStreak;
+                prevDay = bit;
+            }
+            d.longestStreak = bestStreak;
+
+            int bestH = 0;
+            for (int h = 0; h < 24; h++) if (byHour[h] > byHour[bestH]) bestH = h;
+            d.peakHour = bestH;
+
+            int bestM = 0;
+            for (int m = 0; m < 12; m++) if (byMonth[m] > byMonth[bestM]) bestM = m;
+            d.peakMonth = bestM;
+
+            final MessagesController mc = MessagesController.getInstance(account);
+            for (Map.Entry<Long, Integer> e : peerCounts.entrySet()) {
+                final long did = e.getKey();
+                final int cnt = e.getValue();
+                final Integer sc = peerSent.get(did);
+                final int sent = sc == null ? 0 : sc;
+                if (DialogObject.isUserDialog(did)) {
+                    final TLRPC.User u = mc.getUser(did);
+                    if (u != null && !u.bot) {
+                        d.topPeople.add(new PeerStat(did, UserObject.getUserName(u), cnt, sent));
+                    }
+                } else if (DialogObject.isChatDialog(did)) {
+                    final TLRPC.Chat c = mc.getChat(-did);
+                    if (c != null && !ChatObject.isChannelAndNotMegaGroup(c) && !TextUtils.isEmpty(c.title)) {
+                        d.topGroups.add(new PeerStat(did, c.title, cnt, sent));
+                    }
+                }
+            }
+            Collections.sort(d.topPeople, (a, b) -> Integer.compare(b.count, a.count));
+            Collections.sort(d.topGroups, (a, b) -> Integer.compare(b.count, a.count));
+            d.topEmoji.addAll(emojiCounts.entrySet());
+            Collections.sort(d.topEmoji, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
+            return d;
+        }
+    }
+
+    private static void incLong(HashMap<Long, Integer> map, long key) {
+        final Integer prev = map.get(key);
+        map.put(key, prev == null ? 1 : prev + 1);
     }
 
     private static int countWordsFast(String s) {
@@ -1608,11 +1851,6 @@ public class IosgramWrappedSheet extends BottomSheet {
             }
         }
         return count;
-    }
-
-    private static void incLongMap(HashMap<Long, Integer> map, long key) {
-        final Integer prev = map.get(key);
-        map.put(key, prev == null ? 1 : prev + 1);
     }
 
     private static void collectEmojis(String s, HashMap<String, Integer> map) {

@@ -217,12 +217,12 @@ public class IosgramHolidayView extends View {
             final boolean farLayer = (i % 3 == 0);
             px[i] = rnd.nextFloat() * w;
             py[i] = rnd.nextFloat() * h;
-            pSpeedY[i] = dp((headerOnly ? 10f : (farLayer ? 14f : 24f)) + rnd.nextFloat() * (headerOnly ? 10f : 18f));
+            pSpeedY[i] = dp((headerOnly ? 24f : (farLayer ? 28f : 48f)) + rnd.nextFloat() * (headerOnly ? 18f : 32f));
             pDriftPhase[i] = rnd.nextFloat() * 6.28318f;
-            pDriftAmp[i] = dp((farLayer ? 6f : 13f) + rnd.nextFloat() * 8f);
-            pSize[i] = dp((farLayer ? 3.2f : 5.2f) + rnd.nextFloat() * (headerOnly ? 2.2f : 4.6f));
-            pAlpha[i] = farLayer ? (0.24f + rnd.nextFloat() * 0.24f) : (0.38f + rnd.nextFloat() * 0.34f);
-            pRotSpeed[i] = (rnd.nextBoolean() ? 1f : -1f) * (14f + rnd.nextFloat() * 34f);
+            pDriftAmp[i] = dp((farLayer ? 12f : 24f) + rnd.nextFloat() * 14f);
+            pSize[i] = dp((farLayer ? 5.2f : 8.2f) + rnd.nextFloat() * (headerOnly ? 3.8f : 6.4f));
+            pAlpha[i] = farLayer ? (0.36f + rnd.nextFloat() * 0.26f) : (0.56f + rnd.nextFloat() * 0.34f);
+            pRotSpeed[i] = (rnd.nextBoolean() ? 1f : -1f) * (28f + rnd.nextFloat() * 58f);
             pRotOffset[i] = rnd.nextFloat() * 360f;
             pVariant[i] = i % 5;
         }
@@ -285,15 +285,15 @@ public class IosgramHolidayView extends View {
             drawHeaderComposition(canvas, w, h, effect, now, tSec, dt, dark);
             final boolean bouncing = effect == EFFECT_HALLOWEEN_SPIDER
                 && (Math.abs(spiderBounceImpulse) > 0.35f || Math.abs(spiderYOffset) > 0.35f);
-            postInvalidateDelayed(bouncing ? 32 : 66);
+            postInvalidateDelayed(bouncing ? 24 : 33);
         } else {
             drawChatBackgroundComposition(canvas, w, h, effect, now, tSec, dt, dark);
-            postInvalidateDelayed(60); // ~16.6 fps gentle wallpaper-layer motion
+            postInvalidateDelayed(33); // ~30 fps smooth wallpaper-layer motion
         }
     }
 
     // =========================================================================
-    // HEADER COMPOSITIONS (hugging top margin & far outer corners, behind pills)
+    // HEADER COMPOSITIONS (positioned cleanly below the status bar clock/icons)
     // =========================================================================
 
     private void drawHeaderComposition(Canvas canvas, int w, int h, int effect, long now, float tSec, float dt, boolean dark) {
@@ -302,9 +302,10 @@ public class IosgramHolidayView extends View {
                 drawNewYearGarland(canvas, w, h, tSec, dark);
                 break;
             case EFFECT_HALLOWEEN_SPIDER:
-                drawCornerCobweb(canvas, 0, 0, dp(38), 1, dark);
-                drawCornerCobweb(canvas, w, 0, dp(38), -1, dark);
-                drawMiniBat(canvas, w * 0.27f + (float) Math.sin(tSec * 1.1f) * dp(6), dp(9) + (float) Math.cos(tSec * 2.2f) * dp(2), dp(5.5f), tSec * 7f, dark ? 0x66D1D1D6 : 0x552C2C2E);
+                drawCornerCobweb(canvas, 0, 0, dp(58), 1, dark);
+                drawCornerCobweb(canvas, w, 0, dp(58), -1, dark);
+                drawMiniBat(canvas, w * 0.26f + (float) Math.sin(tSec * 2.1f) * dp(14), dp(15) + (float) Math.cos(tSec * 3.8f) * dp(4), dp(9.0f), tSec * 12f, dark ? 0x99E5E5EA : 0x802C2C2E);
+                drawMiniBat(canvas, w * 0.74f + (float) Math.cos(tSec * 1.8f) * dp(12), dp(12) + (float) Math.sin(tSec * 3.2f) * dp(3.5f), dp(7.2f), tSec * 11f + 1.4f, dark ? 0x80D1D1D6 : 0x6E2C2C2E);
                 drawHangingSpider(canvas, w, h, now, dt, dark);
                 break;
             case EFFECT_PETALS:
@@ -312,8 +313,8 @@ public class IosgramHolidayView extends View {
                 drawSakuraCornerBranch(canvas, w, dp(2), -1, tSec + 1.3f, dark);
                 break;
             case EFFECT_AUTUMN:
-                drawAutumnCornerCluster(canvas, 0, dp(1), 1, tSec);
-                drawAutumnCornerCluster(canvas, w, dp(1), -1, tSec + 0.9f);
+                drawAutumnCornerCluster(canvas, 0, dp(2), 1, tSec);
+                drawAutumnCornerCluster(canvas, w, dp(2), -1, tSec + 0.9f);
                 break;
             case EFFECT_MARCH_8:
                 drawMarch8CornerSprig(canvas, 0, dp(2), 1, tSec);
@@ -328,12 +329,12 @@ public class IosgramHolidayView extends View {
         }
     }
 
-    /** Delicate glowing garland hugging the very top edge (y <= 17dp) so buttons & centered title stay 100% clear. */
+    /** Crisp glowing garland draped cleanly below the status bar icons. */
     private void drawNewYearGarland(Canvas canvas, int w, int h, float tSec, boolean dark) {
-        final int swags = Math.max(3, w / dp(115));
+        final int swags = Math.max(3, w / dp(112));
         final float swagW = (float) w / swags;
-        final float wireTop = dp(1.5f);
-        final float wireSag = Math.min(dp(10.5f), h * 0.24f);
+        final float wireTop = dp(2.0f);
+        final float wireSag = Math.min(dp(15.5f), Math.max(dp(10f), h * 0.34f));
 
         // Dark green/charcoal thin braided cord
         workPath.reset();
@@ -345,8 +346,8 @@ public class IosgramHolidayView extends View {
             workPath.quadTo(xm, wireTop + wireSag * 1.45f, x1, wireTop);
         }
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(1.25f));
-        paint.setColor(dark ? 0x664A5D52 : 0x553B4E44);
+        paint.setStrokeWidth(dp(1.75f));
+        paint.setColor(dark ? 0x885C7466 : 0x773B4E44);
         canvas.drawPath(workPath, paint);
 
         // Glowing twinkling bulbs hanging right below the cord
@@ -361,41 +362,41 @@ public class IosgramHolidayView extends View {
                 // Quadratic bezier Y along the swag
                 final float by = wireTop + 2f * (1f - u) * u * (wireSag * 1.45f);
                 final int rgb = GARLAND_COLORS[idx % GARLAND_COLORS.length] & 0x00FFFFFF;
-                final float twinkle = 0.52f + 0.48f * (float) Math.sin(tSec * (1.8f + (idx % 3) * 0.55f) + idx * 1.37f);
+                final float twinkle = 0.45f + 0.55f * (float) Math.sin(tSec * (3.2f + (idx % 3) * 0.9f) + idx * 1.37f);
 
-                // Tiny socket cap
-                paint.setColor(dark ? 0x9938443E : 0x88323D37);
-                canvas.drawRect(bx - dp(1.1f), by, bx + dp(1.1f), by + dp(2.0f), paint);
+                // Socket cap
+                paint.setColor(dark ? 0xBB38443E : 0xAA323D37);
+                canvas.drawRect(bx - dp(1.5f), by, bx + dp(1.5f), by + dp(2.8f), paint);
 
-                final float cy = by + dp(4.1f);
+                final float cy = by + dp(5.8f);
                 // Soft concentric glow halo (zero blur-shader allocation!)
-                final int haloOuter = (int) ((dark ? 38 : 26) * twinkle);
-                final int haloInner = (int) ((dark ? 82 : 52) * twinkle);
+                final int haloOuter = (int) ((dark ? 56 : 38) * twinkle);
+                final int haloInner = (int) ((dark ? 115 : 78) * twinkle);
                 paint.setColor(rgb | (haloOuter << 24));
-                canvas.drawCircle(bx, cy, dp(7.6f), paint);
+                canvas.drawCircle(bx, cy, dp(11.5f), paint);
                 paint.setColor(rgb | (haloInner << 24));
-                canvas.drawCircle(bx, cy, dp(4.5f), paint);
+                canvas.drawCircle(bx, cy, dp(6.8f), paint);
 
                 // Bulb glass teardrop
-                final int coreA = (int) (170 + 85 * twinkle);
+                final int coreA = (int) (195 + 60 * twinkle);
                 paint.setColor(rgb | (coreA << 24));
-                canvas.drawOval(bx - dp(2.0f), by + dp(1.7f), bx + dp(2.0f), by + dp(6.4f), paint);
+                canvas.drawOval(bx - dp(3.0f), by + dp(2.4f), bx + dp(3.0f), by + dp(9.2f), paint);
 
                 // Crisp specular core glint
-                paint.setColor(0x00FFFFFF | ((int) (185 * twinkle) << 24));
-                canvas.drawCircle(bx - dp(0.45f), cy - dp(0.6f), dp(0.75f), paint);
+                paint.setColor(0x00FFFFFF | ((int) (215 * twinkle) << 24));
+                canvas.drawCircle(bx - dp(0.7f), cy - dp(0.9f), dp(1.15f), paint);
                 idx++;
             }
         }
     }
 
-    /** Delicate radial + catenary corner cobweb staying within radius <= 38dp of top corners. */
+    /** Crisp radial + catenary corner cobweb below status bar. */
     private void drawCornerCobweb(Canvas canvas, float ox, float oy, float radius, int dirX, boolean dark) {
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(0.8f));
-        paint.setColor(dark ? 0x48E5E5EA : 0x3D3C3C43);
+        paint.setStrokeWidth(dp(1.1f));
+        paint.setColor(dark ? 0x6EE5E5EA : 0x5A3C3C43);
 
-        final int spokes = 5;
+        final int spokes = 6;
         final float[] sx = new float[spokes];
         final float[] sy = new float[spokes];
         for (int i = 0; i < spokes; i++) {
@@ -404,7 +405,7 @@ public class IosgramHolidayView extends View {
             sy[i] = (float) Math.sin(ang);
             canvas.drawLine(ox, oy, ox + sx[i] * radius, oy + sy[i] * radius, paint);
         }
-        final float[] rings = {0.30f, 0.56f, 0.82f};
+        final float[] rings = {0.26f, 0.50f, 0.74f, 0.94f};
         for (float frac : rings) {
             final float r = radius * frac;
             for (int i = 0; i < spokes - 1; i++) {
@@ -422,106 +423,108 @@ public class IosgramHolidayView extends View {
         }
     }
 
-    /** Delicate arching sakura branch tucked strictly into far top corner. */
+    /** Expressive arching sakura branch framing top corners below the status bar. */
     private void drawSakuraCornerBranch(Canvas canvas, float ox, float oy, int dirX, float tSec, boolean dark) {
-        final float sway = (float) Math.sin(tSec * 0.9f) * dp(1.6f);
+        final float sway = (float) Math.sin(tSec * 1.8f) * dp(2.8f);
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(dirX, 1f);
 
         // Main twig
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(2.0f));
-        paint.setColor(dark ? 0x998C6255 : 0x996B443A);
+        paint.setStrokeWidth(dp(2.8f));
+        paint.setColor(dark ? 0xBB9C6E60 : 0xBB6B443A);
         workPath.reset();
-        workPath.moveTo(-dp(2), dp(4));
-        workPath.quadTo(dp(22), dp(6) + sway * 0.4f, dp(48), dp(14) + sway);
+        workPath.moveTo(-dp(2), dp(6));
+        workPath.quadTo(dp(34), dp(8) + sway * 0.4f, dp(74), dp(20) + sway);
         canvas.drawPath(workPath, paint);
 
         // Sub-twig
-        paint.setStrokeWidth(dp(1.25f));
+        paint.setStrokeWidth(dp(1.8f));
         workPath.reset();
-        workPath.moveTo(dp(16), dp(7));
-        workPath.quadTo(dp(26), dp(14), dp(34), dp(22) + sway * 0.8f);
+        workPath.moveTo(dp(24), dp(10));
+        workPath.quadTo(dp(39), dp(20), dp(52), dp(33) + sway * 0.8f);
         canvas.drawPath(workPath, paint);
 
         // Layered 5-petal sakura blossoms
-        drawFivePetalFlower(canvas, dp(12), dp(7), dp(5.2f), 0xDDFFB3C6, 0xEEFFE082, 12f);
-        drawFivePetalFlower(canvas, dp(29), dp(9) + sway * 0.5f, dp(6.0f), 0xE6FFCCD5, 0xEEFFD54F, 35f);
-        drawFivePetalFlower(canvas, dp(47), dp(14) + sway, dp(4.5f), 0xDDFF99B6, 0xEEFFE082, 54f);
-        drawFivePetalFlower(canvas, dp(33), dp(21) + sway * 0.7f, dp(4.0f), 0xCCFFB3C6, 0xEEFFD54F, 8f);
+        drawFivePetalFlower(canvas, dp(17), dp(10), dp(8.2f), 0xEEFFB3C6, 0xFFFFE082, 12f + sway);
+        drawFivePetalFlower(canvas, dp(43), dp(13) + sway * 0.5f, dp(9.4f), 0xF2FFCCD5, 0xFFFFD54F, 35f - sway);
+        drawFivePetalFlower(canvas, dp(71), dp(20) + sway, dp(7.4f), 0xEEFF99B6, 0xFFFFE082, 54f + sway);
+        drawFivePetalFlower(canvas, dp(50), dp(31) + sway * 0.7f, dp(6.8f), 0xE6FFB3C6, 0xFFFFD54F, 8f);
         canvas.restore();
     }
 
-    /** Warm maple & oak corner leaf cluster for Sep 1 / Golden Autumn. */
+    /** Rich maple & oak corner leaf cluster for Sep 1 / Golden Autumn. */
     private void drawAutumnCornerCluster(Canvas canvas, float ox, float oy, int dirX, float tSec) {
-        final float sway = (float) Math.sin(tSec * 1.1f) * 3.5f;
+        final float sway = (float) Math.sin(tSec * 2.1f) * 6.5f;
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(dirX, 1f);
-        drawMapleLeaf(canvas, dp(12), dp(10), dp(7.5f), -25f + sway, 0xCCE07A22);
-        drawMapleLeaf(canvas, dp(28), dp(8), dp(6.2f), 18f - sway * 0.7f, 0xCCD6453A);
-        drawMapleLeaf(canvas, dp(8), dp(22), dp(5.2f), -52f + sway * 0.6f, 0xCCE8B027);
-        drawMapleLeaf(canvas, dp(41), dp(11), dp(4.6f), 40f + sway, 0xB8C96420);
+        drawMapleLeaf(canvas, dp(18), dp(15), dp(12.2f), -25f + sway, 0xE6E07A22);
+        drawMapleLeaf(canvas, dp(43), dp(12), dp(10.2f), 18f - sway * 0.7f, 0xE6D6453A);
+        drawMapleLeaf(canvas, dp(13), dp(33), dp(8.8f), -52f + sway * 0.6f, 0xE6E8B027);
+        drawMapleLeaf(canvas, dp(64), dp(17), dp(7.8f), 40f + sway, 0xD8C96420);
         canvas.restore();
     }
 
-    /** Corner tulip & golden mimosa sprig for March 8. */
+    /** Corner floral & golden mimosa sprig for March 8. */
     private void drawMarch8CornerSprig(Canvas canvas, float ox, float oy, int dirX, float tSec) {
-        final float sway = (float) Math.sin(tSec * 1.0f) * dp(1.4f);
+        final float sway = (float) Math.sin(tSec * 1.9f) * dp(2.6f);
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(dirX, 1f);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(1.4f));
-        paint.setColor(0x994F9D69);
+        paint.setStrokeWidth(dp(2.1f));
+        paint.setColor(0xBB4F9D69);
         workPath.reset();
-        workPath.moveTo(0, dp(6));
-        workPath.quadTo(dp(20), dp(9), dp(42), dp(14) + sway);
+        workPath.moveTo(0, dp(9));
+        workPath.quadTo(dp(30), dp(13), dp(66), dp(21) + sway);
         canvas.drawPath(workPath, paint);
         // Fluffy golden mimosa puffs
         paint.setStyle(Paint.Style.FILL);
-        final float[][] puffs = {{10, 8}, {15, 13}, {22, 9}, {27, 14}, {34, 12}};
+        final float[][] puffs = {{14, 11}, {22, 19}, {33, 13}, {42, 21}, {52, 17}};
         for (int i = 0; i < puffs.length; i++) {
-            paint.setColor(i % 2 == 0 ? 0xDDFFD95A : 0xCCF7C948);
-            canvas.drawCircle(dp(puffs[i][0]), dp(puffs[i][1]) + sway * (i * 0.18f), dp(2.7f), paint);
+            paint.setColor(i % 2 == 0 ? 0xEEFFD95A : 0xE6F7C948);
+            canvas.drawCircle(dp(puffs[i][0]), dp(puffs[i][1]) + sway * (i * 0.18f), dp(4.5f), paint);
         }
-        drawFivePetalFlower(canvas, dp(40), dp(14) + sway, dp(5.2f), 0xE0FF8FAB, 0xFFFFF3B0, 18f);
-        drawFivePetalFlower(canvas, dp(14), dp(19) + sway * 0.4f, dp(4.2f), 0xD4CDB4DB, 0xFFFFE082, 42f);
+        drawFivePetalFlower(canvas, dp(63), dp(21) + sway, dp(8.6f), 0xF0FF8FAB, 0xFFFFF3B0, 18f + sway);
+        drawFivePetalFlower(canvas, dp(21), dp(29) + sway * 0.4f, dp(7.0f), 0xE8CDB4DB, 0xFFFFE082, 42f - sway);
         canvas.restore();
     }
 
-    /** Delicate micro-hearts & glints strictly along top 12dp rim. */
+    /** Vivid floating hearts & glints cleanly framed under the status bar. */
     private void drawValentineTopSparkles(Canvas canvas, int w, float tSec) {
-        final int count = 7;
+        final int count = 9;
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < count; i++) {
             final float fx = (i + 0.5f) / count;
-            // Keep center band very high so title stays crisp
-            final float x = w * fx;
-            final float y = dp(i == 0 || i == count - 1 ? 11f : 6.5f) + (float) Math.sin(tSec * 1.7f + i) * dp(1.5f);
-            final float pulse = 0.55f + 0.45f * (float) Math.sin(tSec * 2.2f + i * 1.1f);
-            final int a = (int) (135 * pulse);
+            final float x = w * fx + (float) Math.cos(tSec * 1.6f + i * 1.3f) * dp(4f);
+            final float y = dp((i == 0 || i == count - 1) ? 19f : (i % 2 == 0 ? 11f : 15f))
+                + (float) Math.sin(tSec * 3.1f + i) * dp(3.0f);
+            final float pulse = 0.55f + 0.45f * (float) Math.sin(tSec * 3.8f + i * 1.1f);
+            final int a = (int) (205 * pulse);
             if (i % 2 == 0) {
                 paint.setColor(0x00FF375F | (a << 24));
-                drawMiniHeart(canvas, x, y, dp(3.1f + 0.6f * pulse));
+                drawMiniHeart(canvas, x, y, dp(5.8f + 1.2f * pulse));
             } else {
                 paint.setColor(0x00FF85A1 | (a << 24));
-                drawFourPointStar(canvas, x, y, dp(2.8f + 0.8f * pulse));
+                drawFourPointStar(canvas, x, y, dp(5.0f + 1.4f * pulse));
             }
         }
     }
 
     private void drawHeaderFireflies(Canvas canvas, int w, int h, float tSec) {
         paint.setStyle(Paint.Style.FILL);
-        for (int i = 0; i < 6; i++) {
-            final float x = w * ((i + 0.4f) / 6f) + (float) Math.sin(tSec * 0.7f + i * 2.1f) * dp(10);
-            final float y = dp(6) + (i % 2) * dp(6) + (float) Math.cos(tSec * 0.9f + i) * dp(2.5f);
-            final float glow = 0.35f + 0.65f * (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * 1.9f + i * 1.6f), 2.0);
-            paint.setColor(0x00FFE066 | ((int) (55 * glow) << 24));
-            canvas.drawCircle(x, y, dp(5.5f), paint);
-            paint.setColor(0x00FFF6B3 | ((int) (190 * glow) << 24));
-            canvas.drawCircle(x, y, dp(1.8f), paint);
+        for (int i = 0; i < 9; i++) {
+            final float x = w * ((i + 0.45f) / 9f) + (float) Math.sin(tSec * 1.6f + i * 2.1f) * dp(18);
+            final float y = dp(11) + (i % 3) * dp(7) + (float) Math.cos(tSec * 1.9f + i) * dp(4.5f);
+            final float glow = 0.38f + 0.62f * (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * 3.4f + i * 1.6f), 1.8);
+            paint.setColor(0x00FFE066 | ((int) (95 * glow) << 24));
+            canvas.drawCircle(x, y, dp(10.5f), paint);
+            paint.setColor(0x00FFE066 | ((int) (150 * glow) << 24));
+            canvas.drawCircle(x, y, dp(5.8f), paint);
+            paint.setColor(0x00FFF8C8 | ((int) (235 * glow) << 24));
+            canvas.drawCircle(x, y, dp(3.1f), paint);
         }
     }
 
@@ -531,31 +534,29 @@ public class IosgramHolidayView extends View {
 
     private void drawChatBackgroundComposition(Canvas canvas, int w, int h, int effect, long now, float tSec, float dt, boolean dark) {
         if (effect == EFFECT_HALLOWEEN_SPIDER) {
-            // Subtle bottom corner carved pumpkins with gently flickering glowing eyes (kept low & far to corners)
+            // Bottom corner carved pumpkins with flickering glowing eyes
             final float baseY = h - dp(86);
-            final float flickerL = 0.72f + 0.28f * (float) Math.sin(tSec * 5.3f + (float) Math.sin(tSec * 11.7f));
-            final float flickerR = 0.72f + 0.28f * (float) Math.sin(tSec * 4.7f + 1.9f);
-            drawGlowingPumpkin(canvas, dp(30), baseY, dp(17), flickerL, dark);
-            drawGlowingPumpkin(canvas, w - dp(28), baseY + dp(4), dp(14), flickerR, dark);
+            final float flickerL = 0.70f + 0.30f * (float) Math.sin(tSec * 7.5f + (float) Math.sin(tSec * 15.7f));
+            final float flickerR = 0.70f + 0.30f * (float) Math.sin(tSec * 6.8f + 1.9f);
+            drawGlowingPumpkin(canvas, dp(36), baseY, dp(24), flickerL, dark);
+            drawGlowingPumpkin(canvas, w - dp(34), baseY + dp(4), dp(20), flickerR, dark);
 
-            // Drifting translucent ghosts & flapping bats behind messages
-            final int count = Math.min(12, maxParticles);
+            // Lively translucent ghosts & flapping bats behind messages
+            final int count = Math.min(14, maxParticles);
             for (int i = 0; i < count; i++) {
                 if (i % 2 == 0) {
-                    // Ghost floating gently upward & swaying
-                    py[i] -= pSpeedY[i] * 0.55f * dt;
-                    px[i] += (float) Math.sin(tSec * 1.1f + pDriftPhase[i]) * dp(12f) * dt;
-                    if (py[i] < -dp(24)) { py[i] = h + dp(20); px[i] = rnd.nextFloat() * w; }
-                    final int ga = (int) ((dark ? 54 : 44) * (0.7f + 0.3f * Math.sin(tSec * 1.5f + i)));
-                    drawCuteGhost(canvas, px[i], py[i], dp(8.5f + (i % 3) * 2.5f), ga, dark);
+                    py[i] -= pSpeedY[i] * 0.85f * dt;
+                    px[i] += (float) Math.sin(tSec * 1.9f + pDriftPhase[i]) * dp(20f) * dt;
+                    if (py[i] < -dp(32)) { py[i] = h + dp(28); px[i] = rnd.nextFloat() * w; }
+                    final int ga = (int) ((dark ? 78 : 64) * (0.7f + 0.3f * Math.sin(tSec * 2.4f + i)));
+                    drawCuteGhost(canvas, px[i], py[i], dp(12.5f + (i % 3) * 3.5f), ga, dark);
                 } else {
-                    // Bat gliding across
-                    px[i] += ((i % 4 == 1) ? 1f : -1f) * dp(18f + (i % 3) * 6f) * dt;
-                    py[i] += (float) Math.sin(tSec * 2.1f + pDriftPhase[i]) * dp(9f) * dt;
-                    if (px[i] > w + dp(20)) px[i] = -dp(18);
-                    else if (px[i] < -dp(20)) px[i] = w + dp(18);
-                    final int ba = (int) ((dark ? 62 : 46));
-                    drawMiniBat(canvas, px[i], py[i], dp(6.5f + (i % 3) * 1.8f), tSec * 7.5f + i, (dark ? 0x00C7C7CC : 0x002C2C2E) | (ba << 24));
+                    px[i] += ((i % 4 == 1) ? 1f : -1f) * dp(36f + (i % 3) * 12f) * dt;
+                    py[i] += (float) Math.sin(tSec * 3.4f + pDriftPhase[i]) * dp(16f) * dt;
+                    if (px[i] > w + dp(28)) px[i] = -dp(24);
+                    else if (px[i] < -dp(28)) px[i] = w + dp(24);
+                    final int ba = (dark ? 86 : 66);
+                    drawMiniBat(canvas, px[i], py[i], dp(10.0f + (i % 3) * 2.6f), tSec * 12.0f + i, (dark ? 0x00D1D1D6 : 0x002C2C2E) | (ba << 24));
                 }
             }
             return;
@@ -563,23 +564,23 @@ public class IosgramHolidayView extends View {
 
         if (effect == EFFECT_FIREFLIES) {
             paint.setStyle(Paint.Style.FILL);
-            final int count = Math.min(20, maxParticles);
+            final int count = Math.min(24, maxParticles);
             for (int i = 0; i < count; i++) {
-                px[i] += (float) Math.sin(tSec * 0.55f + pDriftPhase[i]) * dp(11f) * dt;
-                py[i] += (float) Math.cos(tSec * 0.45f + pDriftPhase[i] * 1.4f) * dp(9f) * dt;
-                if (px[i] < -dp(12)) px[i] = w + dp(10);
-                else if (px[i] > w + dp(12)) px[i] = -dp(10);
-                if (py[i] < -dp(12)) py[i] = h + dp(10);
-                else if (py[i] > h + dp(12)) py[i] = -dp(10);
+                px[i] += (float) Math.sin(tSec * 1.25f + pDriftPhase[i]) * dp(24f) * dt;
+                py[i] += (float) Math.cos(tSec * 1.05f + pDriftPhase[i] * 1.4f) * dp(20f) * dt;
+                if (px[i] < -dp(18)) px[i] = w + dp(14);
+                else if (px[i] > w + dp(18)) px[i] = -dp(14);
+                if (py[i] < -dp(18)) py[i] = h + dp(14);
+                else if (py[i] > h + dp(18)) py[i] = -dp(14);
 
-                final float pulse = (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * (1.3f + (i % 4) * 0.35f) + pDriftPhase[i]), 2.2);
-                final float r = dp(2.0f + (i % 3) * 0.7f);
+                final float pulse = (float) Math.pow(0.5 + 0.5 * Math.sin(tSec * (2.6f + (i % 4) * 0.65f) + pDriftPhase[i]), 1.9);
+                final float r = dp(3.4f + (i % 3) * 1.1f);
                 final int rgb = (i % 3 == 0) ? 0x00A7F3D0 : 0x00FFE066;
-                paint.setColor(rgb | ((int) ((dark ? 52 : 36) * pulse) << 24));
-                canvas.drawCircle(px[i], py[i], r * 3.8f, paint);
-                paint.setColor(rgb | ((int) ((dark ? 115 : 80) * pulse) << 24));
-                canvas.drawCircle(px[i], py[i], r * 2.0f, paint);
-                paint.setColor(0x00FFFBE6 | ((int) ((dark ? 210 : 165) * pulse) << 24));
+                paint.setColor(rgb | ((int) ((dark ? 74 : 52) * pulse) << 24));
+                canvas.drawCircle(px[i], py[i], r * 4.0f, paint);
+                paint.setColor(rgb | ((int) ((dark ? 150 : 108) * pulse) << 24));
+                canvas.drawCircle(px[i], py[i], r * 2.1f, paint);
+                paint.setColor(0x00FFFBE6 | ((int) ((dark ? 235 : 195) * pulse) << 24));
                 canvas.drawCircle(px[i], py[i], r, paint);
             }
             return;
@@ -888,39 +889,39 @@ public class IosgramHolidayView extends View {
     }
 
     private void drawHangingSpider(Canvas canvas, int w, int h, long now, float dt, boolean dark) {
-        spiderYOffset += spiderBounceImpulse * dt * 5f;
-        spiderBounceImpulse += (-spiderYOffset * 14f - spiderBounceImpulse * 4.5f) * dt;
-        final float baseDrop = Math.min(h * 0.48f, dp(24)) + (float) Math.sin(now * 0.0018) * dp(3.5f);
-        spiderCurrentDrop = Math.max(dp(10), baseDrop + spiderYOffset);
-        final float swayX = (float) Math.sin(now * 0.0013) * dp(3.0f);
+        spiderYOffset += spiderBounceImpulse * dt * 6.5f;
+        spiderBounceImpulse += (-spiderYOffset * 16f - spiderBounceImpulse * 4.2f) * dt;
+        final float baseDrop = Math.min(h * 0.62f, dp(34)) + (float) Math.sin(now * 0.0032) * dp(5.0f);
+        spiderCurrentDrop = Math.max(dp(14), baseDrop + spiderYOffset);
+        final float swayX = (float) Math.sin(now * 0.0024) * dp(4.5f);
         final float anchorX = spiderAnchorX(w);
         final float sx = anchorX + swayX;
         final float sy = spiderCurrentDrop;
 
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(0.95f));
-        paint.setColor(dark ? 0x66FFFFFF : 0x553C3C43);
-        canvas.drawLine(anchorX, 0, sx, sy - dp(3.5f), paint);
+        paint.setStrokeWidth(dp(1.25f));
+        paint.setColor(dark ? 0x77FFFFFF : 0x663C3C43);
+        canvas.drawLine(anchorX, 0, sx, sy - dp(5.0f), paint);
 
         final int bodyColor = dark ? 0xFFE5E5EA : 0xFF2C2C2E;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(bodyColor);
-        canvas.drawCircle(sx, sy, dp(4.2f), paint);
-        canvas.drawCircle(sx, sy + dp(4.0f), dp(2.8f), paint);
+        canvas.drawCircle(sx, sy, dp(6.0f), paint);
+        canvas.drawCircle(sx, sy + dp(5.6f), dp(4.0f), paint);
 
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(1.1f));
+        paint.setStrokeWidth(dp(1.45f));
         for (int side = -1; side <= 1; side += 2) {
             for (int leg = 0; leg < 4; leg++) {
-                final float ly = sy - dp(2.0f) + leg * dp(1.65f);
-                final float wiggle = (float) Math.sin(now * 0.006 + leg + side) * dp(0.75f);
-                canvas.drawLine(sx + side * dp(3.2f), ly, sx + side * dp(7.8f), ly - dp(1.4f - leg * 0.85f) + wiggle, paint);
+                final float ly = sy - dp(2.8f) + leg * dp(2.3f);
+                final float wiggle = (float) Math.sin(now * 0.009 + leg + side) * dp(1.1f);
+                canvas.drawLine(sx + side * dp(4.5f), ly, sx + side * dp(11.2f), ly - dp(2.0f - leg * 1.2f) + wiggle, paint);
             }
         }
 
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFFFF9500);
-        canvas.drawCircle(sx - dp(1.1f), sy + dp(4.5f), dp(0.85f), paint);
-        canvas.drawCircle(sx + dp(1.1f), sy + dp(4.5f), dp(0.85f), paint);
+        canvas.drawCircle(sx - dp(1.6f), sy + dp(6.2f), dp(1.2f), paint);
+        canvas.drawCircle(sx + dp(1.6f), sy + dp(6.2f), dp(1.2f), paint);
     }
 }

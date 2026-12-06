@@ -1,0 +1,173 @@
+Close	Sluiten
+Cancel	Annuleren
+Save	Opslaan
+Done	Gereed
+Clear	Wissen
+Reset	Resetten
+Delete	Verwijderen
+Remove	Verwijderen
+Create	Maken
+Rename	Hernoemen
+Continue	Doorgaan
+Yes	Ja
+Proxy	Proxy
+Proxy & WS-Proxy	Proxy & WS-Proxy
+API Key	API-sleutel
+Custom API Key (api_id / api_hash)	Eigen API-sleutel (api_id / api_hash)
+Is this the correct number?	Klopt dit nummer?
+Slow connection	Trage verbinding
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram reageert nog niet. Schakel WS-Proxy of een proxy in als de toegang beperkt is.
+Wrapped	Jaaroverzicht
+Review 	Overzicht 
+All time	Altijd
+All Time	Alles
+All-Time Review	Totaaloverzicht
+All	Alles
+Stop	Stop
+Sync	Sync
+Sync From Server	Laden van server
+Syncing server: 	Synchroniseren: 
+Fetching dialogs from server…	Chats ophalen van server…
+Collecting Your Year	Statistieken verzamelen
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Chats worden geladen van Telegram-servers. Resultaten verschijnen zo.
+No Messages Found	Geen berichten gevonden
+Try selecting another year or tap Sync to fetch again from the server.	Kies een ander jaar of tik op Sync.
+Telegram server	Telegram-server
+Server (partial)	Server (gedeeltelijk)
+Local cache	Lokale cache
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Direct geladen uit je Telegram-account en samengevoegd met de lokale cache. Alleen op dit apparaat verwerkt.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Lokale cache weergegeven. Tik op Sync om van de server te laden.
+Total Messages	Totaal berichten
+messages across 	berichten in 
+across 	in 
+conversations	chats
+chats	chats
+msgs	ber.
+min	min
+Active Days	Actieve dagen
+Daily Average	Gem. per dag
+Per Day	Per dag
+Longest Streak	Langste reeks
+Best Streak	Beste reeks
+Words Written	Woorden getypt
+Media Items	Media
+Overview	Overzicht
+Chats	Chats
+Activity	Activiteit
+Media	Media
+Words	Woorden
+Card	Kaart
+Chat	Chat
+Top People	Topcontacten
+Top Groups	Topgroepen
+Conversation Balance	Gespreksbalans
+Sent	Verzonden
+Received	Ontvangen
+Hourly Rhythm	Uurritme
+Peak 	Piek 
+Peak hour: 	Piekuur: 
+Most active around 	Meest actief rond 
+Monthly Activity	Per maand
+Busiest day: 	Drukste dag: 
+Media & Voice	Media & spraak
+Photos & Videos	Foto's & video's
+Voice Messages	Spraakberichten
+Video Notes	Videoberichten
+Total Voice & Video	Totale duur
+Stickers	Stickers
+Characters Typed	Getypte tekens
+Top Emoji	Top-emoji's
+Share Summary	Delen
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Exporteer een minimalistische 1080×1920 iOS 26-kaart met je hoogtepunten.
+Share PNG	PNG delen
+Share Review	Overzicht delen
+Summary card saved to gallery	Kaart opgeslagen in galerij
+Statistics	Statistieken
+No Cached Messages	Geen berichten in cache
+Load this chat's history from the server to view detailed statistics.	Laad de chatgeschiedenis van de server voor gedetailleerde statistieken.
+Statistics are computed locally on this device. No data is sent anywhere.	Statistieken worden lokaal berekend. Er worden geen gegevens verzonden.
+Load Entire History	Volledige geschiedenis laden
+Delete Saved History	Opgeslagen geschiedenis wissen
+Who writes more	Wie schrijft meer
+Activity by hour	Activiteit per uur
+By weekday	Per weekdag
+By month	Per maand
+Streaks	Reeksen
+Replies and conversations	Antwoorden & gesprekken
+Frequent words	Veelgebruikte woorden
+Share	Delen
+Image	Afbeelding
+Text	Tekst
+You	Jij
+Them	Ander
+Characters	Tekens
+Words per message	Woorden per bericht
+Music Sources	Muziekbronnen
+My Music	Mijn muziek
+Search Music	Muziek zoeken
+Music Proxy	Muziekproxy
+Auto	Auto
+Music proxy cleared	Muziekproxy gewist
+Invalid proxy format (host:port required)	Ongeldig proxyformaat (host:port)
+Saved: 	Opgeslagen: 
+Tokens & Authorization	Tokens & autorisatie
+Personal Library	Persoonlijke bibliotheek
+Import by Link	Importeren via link
+Import Track or Playlist	Nummer of lijst importeren
+Catalog, Cache & Proxy	Catalogus, cache & proxy
+Search Albums Alongside Songs	Albums naast nummers zoeken
+Show Telegram Chats Search Tab	Tabblad chatzoeken tonen
+Allow direct lookups with an MTProto proxy	Directe verzoeken bij MTProto toestaan
+Clear Stream Audio Cache	Audiostream-cache wissen
+Stream audio cache cleared	Audiocache gewist
+Renew	Vernieuwen
+Set	Ingesteld
+Optional	Optioneel
+Encrypted	Versleuteld
+Configure Token…	Token instellen…
+Import My Library	Bibliotheek importeren
+Sign In Required	Inloggen vereist
+Sign In Required: 	Inloggen vereist: 
+No Connection	Geen verbinding
+No Internet Connection	Geen internetverbinding
+Unavailable	niet beschikbaar
+Nothing Here	Niets hier
+No Results	Geen resultaten
+Try again or set a Music Proxy in Sources.	Probeer opnieuw of stel een muziekproxy in bij Bronnen.
+Show More	Meer tonen
+tracks	nummers
+sources	bronnen
+Playlist	Afspeellijst
+Playlists	Afspeellijsten
+Artists	Artiesten
+Albums	Albums
+All Songs	Alle nummers
+Downloaded	Gedownload
+Favourite Songs	Favorieten
+Local Folders	Lokale mappen
+Add Music	Muziek toevoegen
+Play	Afspelen
+Shuffle	Shuffle
+Play Next	Hierna afspelen
+Play Later	Later afspelen
+Add to Library	Toevoegen aan bibliotheek
+Added to Library	Toegevoegd aan bibliotheek
+Go to Artist	Ga naar artiest
+Copy Track Link	Link kopiëren
+Link copied	Link gekopieerd
+Recently Played	Recent afgespeeld
+Recently Added	Recent toegevoegd
+Your Playlists	Je afspeellijsten
+New Playlist	Nieuwe afspeellijst
+New Playlist…	Nieuwe afspeellijst…
+Recommended	Aanbevolen
+Made for You	Voor jou
+Sort: 	Sorteren: 
+Mini-App Tab	Mini-app-tab
+MINI-APP OR BOT LINK	MINI-APP- OF BOTLINK
+Tab title (e.g. Wallet)	Tabnaam (bijv. Wallet)
+TAB BAR LABEL	TABBALKLABEL
+TAB ICON	TABPICTOGRAM
+Save Tab	Tab opslaan
+Open «Year in Review»	«Jaaroverzicht» openen
+Force-Show «Year in Review» (Debug)	«Jaaroverzicht» forceren (debug)

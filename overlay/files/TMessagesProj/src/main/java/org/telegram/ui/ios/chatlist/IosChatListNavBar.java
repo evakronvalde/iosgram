@@ -271,7 +271,9 @@ public class IosChatListNavBar extends FrameLayout {
         rightCapsule.measure(ws, hs);
         doneCapsule.measure(ws, hs);
         if (holidayView != null) {
-            holidayView.measure(MeasureSpec.makeMeasureSpec(fullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
+            final int hTop = actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0;
+            final int hAvail = Math.max(0, fullH - hTop);
+            holidayView.measure(MeasureSpec.makeMeasureSpec(fullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(hAvail, MeasureSpec.EXACTLY));
         }
         if (ghostBadge != null) {
             ghostBadge.measure(MeasureSpec.makeMeasureSpec(dp(16), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(16), MeasureSpec.EXACTLY));
@@ -301,7 +303,7 @@ public class IosChatListNavBar extends FrameLayout {
         final int width = right - left;
         final int height = bottom - top;
         if (holidayView != null) {
-            holidayView.layout(0, 0, width, height);
+            holidayView.layout(0, additionalTop, width, height);
         }
         // 32c UIB-14: mirror Edit and Right capsules cleanly in RTL locales
         final boolean rtl = org.telegram.messenger.LocaleController.isRTL;

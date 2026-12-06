@@ -262,10 +262,10 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             }
         }
 
-        // Bounded Piped fallback on non-2xx, empty response, or error (first page only)
+        // Bounded Piped / Invidious fallback on non-2xx, empty response, or error (first page only)
         if (TextUtils.isEmpty(cursor) && (page.category == SearchCategory.ALL || page.category == SearchCategory.TRACKS || page.category == SearchCategory.PLAYLISTS)) {
             final String pFilter = page.category == SearchCategory.PLAYLISTS ? "music_playlists" : "music_songs";
-            tryPipedSearch(query, pFilter, ID, token, page.tracks, page.playlists, max, 5000L);
+            tryPipedSearch(query, pFilter, ID, token, page.tracks, page.playlists, max, 8500L);
             if (!page.isEmpty()) return page;
         }
 
@@ -727,6 +727,58 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                         final int dur = Math.max(0, it.optInt("duration", 0));
                         final String thumb = it.optString("thumbnail", null);
                         final String webBase = ID.equals(providerId) ? "https://music.youtube.com/watch?v=" : "https://www.youtube.com/watch?v=";
+                        final IosgramMusicTrack tr = new IosgramMusicTrack(providerId, vid, title, artist, null, dur, thumb, webBase + vid);
+                        tr.mimeType = "audio/mp4";
+                        outTracks.add(tr);
+                    }
+                }
+                if ((outTracks != null && !outTracks.isEmpty()) || (outPlaylists != null && !outPlaylists.isEmpty())) return;
+            } catch (Exception ignore) {
+            }
+        }
+        // Invidious public JSON search fallback when Piped instances are unreachable
+        final boolean wantPlaylists = filter != null && filter.contains("playlist");
+        final String invType = wantPlaylists ? "playlist" : "video";
+        final String webBase = ID.equals(providerId) ? "https://music.youtube.com/watch?v=" : "https://www.youtube.com/watch?v=";
+        final String plBase = ID.equals(providerId) ? "https://music.youtube.com/playlist?list=" : "https://www.youtube.com/playlist?list=";
+        for (String instRaw : INVIDIOUS_INSTANCES) {
+            final int rem = (int) (deadline - SystemClock.elapsedRealtime());
+            if (rem < 900 || Thread.currentThread().isInterrupted()) break;
+            try {
+                final String base = instRaw.endsWith("/") ? instRaw.substring(0, instRaw.length() - 1) : instRaw;
+                final String raw = IosgramMusicNet.get(
+                    base + "/api/v1/search?q=" + IosgramMusicNet.enc(query) + "&type=" + invType,
+                    null, Math.min(3500, rem), 512_000);
+                if (TextUtils.isEmpty(raw)) continue;
+                final JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    final JSONObject it = arr.optJSONObject(i);
+                    if (it == null) continue;
+                    final String t = it.optString("type", "");
+                    if ("playlist".equalsIgnoreCase(t) && outPlaylists != null && outPlaylists.size() < limit) {
+                        final String pid = it.optString("playlistId", "").trim();
+                        final String title = it.optString("title", "").trim();
+                        if (pid.isEmpty() || title.isEmpty()) continue;
+                        final String thumb = it.optString("playlistThumbnail", null);
+                        final IosgramMusicAlbum pl = new IosgramMusicAlbum(
+                            providerId, pid.startsWith("VL") ? pid : ("VL" + pid),
+                            IosgramMusicAlbum.Kind.PLAYLIST, title,
+                            it.optString("author", "").trim(), "", thumb, plBase + pid);
+                        pl.trackCount = Math.max(0, it.optInt("videoCount", 0));
+                        outPlaylists.add(pl);
+                    } else if ("video".equalsIgnoreCase(t) && outTracks != null && outTracks.size() < limit) {
+                        final String vid = it.optString("videoId", "").trim();
+                        final String title = it.optString("title", "").trim();
+                        if (vid.isEmpty() || title.isEmpty()) continue;
+                        String artist = it.optString("author", "").trim();
+                        if (artist.endsWith(" - Topic")) artist = artist.substring(0, artist.length() - 8).trim();
+                        final int dur = Math.max(0, it.optInt("lengthSeconds", 0));
+                        String thumb = null;
+                        final JSONArray thumbs = it.optJSONArray("videoThumbnails");
+                        if (thumbs != null && thumbs.length() > 0) {
+                            thumb = thumbs.optJSONObject(0) != null ? thumbs.optJSONObject(0).optString("url", null) : null;
+                        }
+                        if (TextUtils.isEmpty(thumb)) thumb = "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg";
                         final IosgramMusicTrack tr = new IosgramMusicTrack(providerId, vid, title, artist, null, dur, thumb, webBase + vid);
                         tr.mimeType = "audio/mp4";
                         outTracks.add(tr);

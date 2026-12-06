@@ -2865,13 +2865,15 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, compact ? 12.5f : 13.5f);
             tv.setTypeface(selected ? IosFonts.semibold() : IosFonts.medium());
             tv.setSingleLine(true);
-            final int bg = selected
-                ? accent()
-                : (dark() ? 0xFF2C2C2E : 0xFFE5E5EA);
-            final int fg = selected ? Color.WHITE : textColor();
+            final boolean isDark = dark();
+            // iOS 26 Liquid Glass capsule pills (never opaque solid accent blobs)
+            final int fg = selected
+                ? (isDark ? Color.WHITE : accent())
+                : (isDark ? 0xE6F2F2F7 : 0xD91C1C1E);
             tv.setTextColor(fg);
-            tv.setBackground(chipBg(bg, compact ? 14 : 16));
-            tv.setPadding(dp(compact ? 11 : 13), dp(compact ? 5.5f : 7), dp(compact ? 11 : 13), dp(compact ? 5.5f : 7));
+            tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
+            tv.setPadding(dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f), dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f));
+            tv.setElevation(selected ? dp(1.5f) : 0f);
             tv.setOnClickListener(v -> onTap.run());
             return tv;
         }
@@ -2881,10 +2883,8 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             providerRow.removeAllViews();
             for (IosgramMusicProvider p : IosgramMusicProviders.all()) {
                 if (!IosgramMusicProviders.isProviderEnabled(p.id())) continue;
-                final boolean needsKey = p.requiresToken() && !IosgramMusicProviders.hasToken(p.id());
-                final String label = needsKey ? (p.displayName() + " •") : p.displayName();
                 final String pid = p.id();
-                providerRow.addView(makePill(label, pid.equals(active), false, () -> selectSearchScope(pid)),
+                providerRow.addView(makePill(p.displayName(), pid.equals(active), false, () -> selectSearchScope(pid)),
                     LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 7, 0));
             }
             providerRow.addView(makePill(LocaleController.getString(R.string.IosMusicAllSources),
@@ -2917,35 +2917,43 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         }
     }
 
-    /** Inline non-overlapping iOS grouped error / auth / offline state card with direct action buttons. */
+    /** Native iOS ContentUnavailableView-style error / auth / offline state card with Liquid Glass actions. */
     private class StateCardCell extends FrameLayout {
         final LinearLayout card;
+        final FrameLayout iconBadge;
+        final ImageView iconIv;
         final TextView titleTv;
         final TextView messageTv;
         final LinearLayout actionsRow;
 
         StateCardCell(Context context) {
             super(context);
-            setPadding(dp(16), dp(14), dp(16), dp(14));
+            setPadding(dp(16), dp(22), dp(16), dp(22));
             card = new LinearLayout(context);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER_HORIZONTAL);
-            card.setPadding(dp(20), dp(18), dp(20), dp(18));
+            card.setPadding(dp(24), dp(28), dp(24), dp(24));
+
+            iconBadge = new FrameLayout(context);
+            iconIv = new ImageView(context);
+            iconIv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            iconBadge.addView(iconIv, LayoutHelper.createFrame(28, 28, Gravity.CENTER));
+            card.addView(iconBadge, LayoutHelper.createLinear(56, 56, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
 
             titleTv = new TextView(context);
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
             titleTv.setTypeface(IosFonts.semibold());
             titleTv.setTextColor(textColor());
             titleTv.setGravity(Gravity.CENTER);
             card.addView(titleTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
             messageTv = new TextView(context);
-            messageTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            messageTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             messageTv.setTypeface(IosFonts.regular());
             messageTv.setTextColor(grayColor());
             messageTv.setGravity(Gravity.CENTER);
-            messageTv.setLineSpacing(dp(2), 1f);
-            card.addView(messageTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 14));
+            messageTv.setLineSpacing(dp(2.5f), 1f);
+            card.addView(messageTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
 
             actionsRow = new LinearLayout(context);
             actionsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -2958,24 +2966,60 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         private TextView makeBtn(String label, boolean primary, Runnable tap) {
             final TextView tv = new TextView(getContext());
             tv.setText(label);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             tv.setTypeface(IosFonts.semibold());
-            tv.setTextColor(primary ? Color.WHITE : textColor());
-            tv.setBackground(chipBg(primary ? accent() : (dark() ? 0xFF3A3A3C : 0xFFE5E5EA), 12));
-            tv.setPadding(dp(16), dp(9), dp(16), dp(9));
+            final boolean isDark = dark();
+            tv.setTextColor(primary ? (isDark ? Color.WHITE : accent()) : textColor());
+            tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.actionCapsule(primary, isDark));
+            tv.setPadding(dp(18), dp(10), dp(18), dp(10));
             tv.setSingleLine(true);
             tv.setOnClickListener(v -> tap.run());
             return tv;
         }
 
         void bind(Item it) {
-            card.setBackground(chipBg(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()), 20));
+            final boolean isDark = dark();
+            card.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(false, isDark, 0, 26));
             final String scope = it.key != null ? it.key : ensureSearchScope();
             final IosgramMusicProvider.ErrorKind kind = it.errorKind != null ? it.errorKind : IosgramMusicProvider.ErrorKind.PROVIDER_ERROR;
-            titleTv.setText(IosgramMusicProviders.displayNameFor(scope));
-            final StringBuilder msg = new StringBuilder(!TextUtils.isEmpty(it.text) ? it.text : LocaleController.formatString(R.string.IosMusicNothingIn, IosgramMusicProviders.displayNameFor(scope)));
-            if (kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET) {
-                msg.append("\n\n").append(LocaleController.getString(R.string.IosMusicWsProxyNote));
+            final String provName = IosgramMusicProviders.displayNameFor(scope);
+
+            final int glyphRes;
+            final int badgeTint;
+            final String heading;
+            if (kind == IosgramMusicProvider.ErrorKind.AUTH_REQUIRED || kind == IosgramMusicProvider.ErrorKind.AUTH_EXPIRED) {
+                glyphRes = R.drawable.ios_item_list_icons_key;
+                badgeTint = 0xFFFF9F0A;
+                heading = t("Нужна авторизация: ", "Sign In Required: ") + provName;
+            } else if (kind == IosgramMusicProvider.ErrorKind.OFFLINE) {
+                glyphRes = R.drawable.ios_item_list_icons_proxy;
+                badgeTint = 0xFF8E8E93;
+                heading = t("Нет подключения к сети", "No Internet Connection");
+            } else if (kind == IosgramMusicProvider.ErrorKind.PROXY_BLOCKED || kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET || kind == IosgramMusicProvider.ErrorKind.TIMEOUT) {
+                glyphRes = R.drawable.ios_item_list_icons_proxy;
+                badgeTint = accent();
+                heading = provName + " " + t("не отвечает", "Unavailable");
+            } else if (kind == IosgramMusicProvider.ErrorKind.NONE) {
+                glyphRes = R.drawable.ios_chat_list_search_music;
+                badgeTint = 0xFF8E8E93;
+                heading = t("Ничего не найдено", "No Results");
+            } else {
+                glyphRes = R.drawable.ios_item_list_icons_data;
+                badgeTint = 0xFF8E8E93;
+                heading = provName;
+            }
+            iconBadge.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(true, isDark, badgeTint, 28));
+            iconIv.setImageResource(glyphRes);
+            iconIv.setColorFilter(isDark ? Color.WHITE : badgeTint, android.graphics.PorterDuff.Mode.SRC_IN);
+
+            titleTv.setText(heading);
+            final StringBuilder msg = new StringBuilder(!TextUtils.isEmpty(it.text)
+                ? it.text
+                : LocaleController.formatString(R.string.IosMusicNothingIn, provName));
+            if (kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET || kind == IosgramMusicProvider.ErrorKind.TIMEOUT) {
+                msg.append("\n").append(t(
+                    "Попробуйте повторить или указать прокси для музыки в «Источниках».",
+                    "Try again or set a Music Proxy in Sources."));
             }
             messageTv.setText(msg);
 
@@ -2985,18 +3029,18 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             if (isAuth && prov != null && prov.supportsAuth()) {
                 actionsRow.addView(makeBtn(LocaleController.getString(R.string.IosMusicConfigureToken), true,
                     () -> IosgramMusicCatalogSheets.showTokenDialog(IosgramMyMusicActivity.this, prov, IosgramMyMusicActivity.this::retryCurrentSearch)),
-                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 0));
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 5, 0, 5, 0));
             } else {
                 actionsRow.addView(makeBtn(LocaleController.getString(R.string.IosMusicRetry), true,
                     IosgramMyMusicActivity.this::retryCurrentSearch),
-                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 0));
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 5, 0, 5, 0));
             }
             actionsRow.addView(makeBtn(LocaleController.getString(R.string.IosMusicOpenSources), false,
                 () -> presentFragment(new IosgramMusicSourcesActivity(() -> {
                     ensureSearchScope();
                     retryCurrentSearch();
                 }))),
-                LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 0));
+                LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 5, 0, 5, 0));
         }
     }
 

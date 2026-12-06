@@ -1,0 +1,173 @@
+Close	Fechar
+Cancel	Cancelar
+Save	Salvar
+Done	Concluído
+Clear	Limpar
+Reset	Redefinir
+Delete	Excluir
+Remove	Remover
+Create	Criar
+Rename	Renomear
+Continue	Continuar
+Yes	Sim
+Proxy	Proxy
+Proxy & WS-Proxy	Proxy e WS-Proxy
+API Key	Chave API
+Custom API Key (api_id / api_hash)	Chave API personalizada (api_id / api_hash)
+Is this the correct number?	Este número está correto?
+Slow connection	Conexão lenta
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	O Telegram ainda não respondeu. Se sua rede limita o acesso, ative o WS-Proxy ou um proxy.
+Wrapped	Retrospectiva
+Review 	Resumo 
+All time	Todo o período
+All Time	Tudo
+All-Time Review	Resumo geral
+All	Tudo
+Stop	Parar
+Sync	Sincronizar
+Sync From Server	Carregar do servidor
+Syncing server: 	Sincronizando: 
+Fetching dialogs from server…	Buscando conversas no servidor…
+Collecting Your Year	Coletando seu ano
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Analisando conversas dos servidores do Telegram. Os resultados aparecerão em segundos.
+No Messages Found	Nenhuma mensagem encontrada
+Try selecting another year or tap Sync to fetch again from the server.	Tente outro ano ou toque em Sincronizar.
+Telegram server	Servidor Telegram
+Server (partial)	Servidor (parcial)
+Local cache	Cache local
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Carregado da sua conta do Telegram e combinado ao cache local. Processado apenas neste dispositivo.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Mostrando cache local. Toque em Sincronizar para carregar do servidor.
+Total Messages	Total de mensagens
+messages across 	mensagens em 
+across 	em 
+conversations	conversas
+chats	chats
+msgs	msgs
+min	min
+Active Days	Dias ativos
+Daily Average	Média diária
+Per Day	Por dia
+Longest Streak	Maior sequência
+Best Streak	Melhor sequência
+Words Written	Palavras escritas
+Media Items	Itens de mídia
+Overview	Visão geral
+Chats	Chats
+Activity	Atividade
+Media	Mídia
+Words	Palavras
+Card	Cartão
+Chat	Chat
+Top People	Principais pessoas
+Top Groups	Principais grupos
+Conversation Balance	Equilíbrio de mensagens
+Sent	Enviadas
+Received	Recebidas
+Hourly Rhythm	Por hora do dia
+Peak 	Pico 
+Peak hour: 	Hora de pico: 
+Most active around 	Mais ativo por volta de 
+Monthly Activity	Por mês
+Busiest day: 	Dia mais ativo: 
+Media & Voice	Mídia e voz
+Photos & Videos	Fotos e vídeos
+Voice Messages	Mensagens de voz
+Video Notes	Mensagens de vídeo
+Total Voice & Video	Duração total
+Stickers	Figurinhas
+Characters Typed	Caracteres digitados
+Top Emoji	Emojis favoritos
+Share Summary	Compartilhar
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Exporte um cartão minimalista 1080×1920 estilo iOS 26 com seus destaques.
+Share PNG	Compartilhar PNG
+Share Review	Compartilhar resumo
+Summary card saved to gallery	Cartão salvo na galeria
+Statistics	Estatísticas
+No Cached Messages	Sem mensagens no cache
+Load this chat's history from the server to view detailed statistics.	Carregue o histórico deste chat do servidor para ver as estatísticas.
+Statistics are computed locally on this device. No data is sent anywhere.	As estatísticas são calculadas localmente. Nenhum dado é enviado.
+Load Entire History	Carregar todo o histórico
+Delete Saved History	Excluir histórico salvo
+Who writes more	Quem escreve mais
+Activity by hour	Atividade por hora
+By weekday	Por dia da semana
+By month	Por mês
+Streaks	Sequências
+Replies and conversations	Respostas e conversas
+Frequent words	Palavras frequentes
+Share	Compartilhar
+Image	Imagem
+Text	Texto
+You	Você
+Them	Contato
+Characters	Caracteres
+Words per message	Palavras por mensagem
+Music Sources	Fontes de música
+My Music	Minha música
+Search Music	Buscar música
+Music Proxy	Proxy de música
+Auto	Auto
+Music proxy cleared	Proxy de música limpo
+Invalid proxy format (host:port required)	Formato de proxy inválido (host:port)
+Saved: 	Salvo: 
+Tokens & Authorization	Tokens e autorização
+Personal Library	Biblioteca pessoal
+Import by Link	Importar por link
+Import Track or Playlist	Importar faixa ou playlist
+Catalog, Cache & Proxy	Catálogo, cache e proxy
+Search Albums Alongside Songs	Buscar álbuns junto com faixas
+Show Telegram Chats Search Tab	Mostrar aba de busca em chats
+Allow direct lookups with an MTProto proxy	Permitir consultas diretas com MTProto
+Clear Stream Audio Cache	Limpar cache de áudio
+Stream audio cache cleared	Cache de áudio limpo
+Renew	Renovar
+Set	Definido
+Optional	Opcional
+Encrypted	Criptografado
+Configure Token…	Configurar token…
+Import My Library	Importar biblioteca
+Sign In Required	Login necessário
+Sign In Required: 	Login necessário: 
+No Connection	Sem conexão
+No Internet Connection	Sem conexão com a internet
+Unavailable	indisponível
+Nothing Here	Nada por aqui
+No Results	Sem resultados
+Try again or set a Music Proxy in Sources.	Tente novamente ou defina um proxy de música em Fontes.
+Show More	Mostrar mais
+tracks	faixas
+sources	fontes
+Playlist	Playlist
+Playlists	Playlists
+Artists	Artistas
+Albums	Álbuns
+All Songs	Todas as músicas
+Downloaded	Baixadas
+Favourite Songs	Favoritas
+Local Folders	Pastas locais
+Add Music	Adicionar música
+Play	Reproduzir
+Shuffle	Aleatório
+Play Next	Tocar em seguida
+Play Later	Tocar depois
+Add to Library	Adicionar à biblioteca
+Added to Library	Adicionado à biblioteca
+Go to Artist	Ir para o artista
+Copy Track Link	Copiar link
+Link copied	Link copiado
+Recently Played	Tocadas recentemente
+Recently Added	Adicionadas recentemente
+Your Playlists	Suas playlists
+New Playlist	Nova playlist
+New Playlist…	Nova playlist…
+Recommended	Recomendado
+Made for You	Feito para você
+Sort: 	Ordenar: 
+Mini-App Tab	Aba de mini-app
+MINI-APP OR BOT LINK	LINK DO MINI-APP OU BOT
+Tab title (e.g. Wallet)	Título da aba (ex. Wallet)
+TAB BAR LABEL	RÓTULO DA BARRA
+TAB ICON	ÍCONE DA ABA
+Save Tab	Salvar aba
+Open «Year in Review»	Abrir «Retrospectiva»
+Force-Show «Year in Review» (Debug)	Forçar «Retrospectiva» (Debug)

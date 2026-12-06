@@ -198,7 +198,8 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
             }
             final String[] pages = {
                 "https://soundcloud.com",
-                "https://soundcloud.com/discover"
+                "https://soundcloud.com/discover",
+                "https://m.soundcloud.com"
             };
             IOException lastIo = null;
             for (String pageUrl : pages) {
@@ -208,9 +209,8 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                     resp = IosgramMusicNet.getWithStatus(pageUrl, webPageHeaders(), 7000, 600_000);
                 } catch (IOException ioe) {
                     lastIo = ioe;
-                    // If TLS handshake itself was reset on soundcloud.com, fail fast instead of looping
                     final ProviderException classified = IosgramMusicNet.classifyError(ioe, displayName());
-                    if (classified.kind == ErrorKind.NETWORK_RESET || classified.kind == ErrorKind.PROXY_BLOCKED || classified.kind == ErrorKind.OFFLINE) {
+                    if (classified.kind == ErrorKind.PROXY_BLOCKED || classified.kind == ErrorKind.OFFLINE) {
                         throw classified;
                     }
                     continue;
@@ -226,41 +226,68 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                 if (vm.find()) {
                     cachedAppVersion = vm.group(1);
                 }
+                // Some pages inline client_id directly in hydration JSON
+                final Matcher inlineCm = CLIENT_ID_RE.matcher(html);
+                if (inlineCm.find()) {
+                    final String found = inlineCm.group(1);
+                    persistClientId(found);
+                    return found;
+                }
                 final Matcher m = SCRIPT_SRC.matcher(html);
                 final ArrayList<String> scripts = new ArrayList<>();
                 while (m.find()) {
                     scripts.add(m.group(1));
                 }
-                final Map<String, String> jsHeaders = new HashMap<>();
-                jsHeaders.put("User-Agent", IosgramMusicNet.DESKTOP_UA);
-                jsHeaders.put("Referer", "https://soundcloud.com/");
-                // Scan newest asset scripts first (client_id lives in the trailing app bundles)
+                final ArrayList<String> candidates = new ArrayList<>();
                 for (int i = scripts.size() - 1; i >= Math.max(0, scripts.size() - 10); i--) {
-                    IosgramMusicNet.checkNotCancelled();
-                    final String jsUrl = scripts.get(i);
-                    try {
-                        final String js = IosgramMusicNet.get(jsUrl, jsHeaders, 6500, 2_000_000);
-                        if (TextUtils.isEmpty(js)) continue;
-                        final Matcher cm = CLIENT_ID_RE.matcher(js);
-                        if (cm.find()) {
-                            final String found = cm.group(1);
-                            cachedClientId = found;
-                            clientIdWallMs = System.currentTimeMillis();
+                    candidates.add(scripts.get(i));
+                }
+                if (candidates.isEmpty()) continue;
+
+                // Fetch trailing JS bundles concurrently (up to 4 threads) and return on the first match
+                final java.util.concurrent.atomic.AtomicReference<String> foundRef = new java.util.concurrent.atomic.AtomicReference<>(null);
+                final java.util.concurrent.atomic.AtomicReference<IOException> errRef = new java.util.concurrent.atomic.AtomicReference<>(null);
+                final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(candidates.size());
+                final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, candidates.size()));
+                try {
+                    for (String jsUrl : candidates) {
+                        pool.execute(() -> {
                             try {
-                                final SharedPreferences.Editor ed = IosgramMusicProviders.prefs().edit()
-                                    .putString(PREF_CID, found)
-                                    .putLong(PREF_CID_TS, clientIdWallMs);
-                                if (!TextUtils.isEmpty(cachedAppVersion)) {
-                                    ed.putString(PREF_APP_VER, cachedAppVersion);
+                                if (foundRef.get() != null || Thread.currentThread().isInterrupted()) return;
+                                final Map<String, String> jsHeaders = new HashMap<>();
+                                jsHeaders.put("User-Agent", IosgramMusicNet.DESKTOP_UA);
+                                jsHeaders.put("Referer", "https://soundcloud.com/");
+                                final String js = IosgramMusicNet.get(jsUrl, jsHeaders, 6000, 2_000_000);
+                                if (TextUtils.isEmpty(js) || foundRef.get() != null) return;
+                                final Matcher cm = CLIENT_ID_RE.matcher(js);
+                                if (cm.find()) {
+                                    if (foundRef.compareAndSet(null, cm.group(1))) {
+                                        while (latch.getCount() > 0) latch.countDown();
+                                    }
                                 }
-                                ed.apply();
-                            } catch (Throwable ignore) {
+                            } catch (IOException ioe) {
+                                errRef.compareAndSet(null, ioe);
+                            } finally {
+                                latch.countDown();
                             }
-                            return found;
-                        }
-                    } catch (IOException ioe) {
-                        lastIo = ioe;
+                        });
                     }
+                    try {
+                        latch.await(9, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Cancelled", ie);
+                    }
+                } finally {
+                    pool.shutdownNow();
+                }
+                final String found = foundRef.get();
+                if (!TextUtils.isEmpty(found)) {
+                    persistClientId(found);
+                    return found;
+                }
+                if (errRef.get() != null) {
+                    lastIo = errRef.get();
                 }
             }
             if (lastIo != null) {
@@ -268,6 +295,21 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
             }
             throw new ProviderException(ErrorKind.PROVIDER_ERROR, 0,
                 IosgramConfig.t("SoundCloud: не удалось получить client_id", "SoundCloud: client_id discovery failed"));
+        }
+    }
+
+    private static void persistClientId(String found) {
+        cachedClientId = found;
+        clientIdWallMs = System.currentTimeMillis();
+        try {
+            final SharedPreferences.Editor ed = IosgramMusicProviders.prefs().edit()
+                .putString(PREF_CID, found)
+                .putLong(PREF_CID_TS, clientIdWallMs);
+            if (!TextUtils.isEmpty(cachedAppVersion)) {
+                ed.putString(PREF_APP_VER, cachedAppVersion);
+            }
+            ed.apply();
+        } catch (Throwable ignore) {
         }
     }
 

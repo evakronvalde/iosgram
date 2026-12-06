@@ -1,0 +1,173 @@
+Close	Schließen
+Cancel	Abbrechen
+Save	Speichern
+Done	Fertig
+Clear	Leeren
+Reset	Zurücksetzen
+Delete	Löschen
+Remove	Entfernen
+Create	Erstellen
+Rename	Umbenennen
+Continue	Weiter
+Yes	Ja
+Proxy	Proxy
+Proxy & WS-Proxy	Proxy & WS-Proxy
+API Key	API-Schlüssel
+Custom API Key (api_id / api_hash)	Eigener API-Schlüssel (api_id / api_hash)
+Is this the correct number?	Ist diese Nummer richtig?
+Slow connection	Langsame Verbindung
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram antwortet noch nicht. Aktiviere WS-Proxy oder einen Proxy, falls der Zugriff eingeschränkt ist.
+Wrapped	Rückblick
+Review 	Rückblick 
+All time	Gesamtzeit
+All Time	Gesamt
+All-Time Review	Gesamtübersicht
+All	Alle
+Stop	Stopp
+Sync	Sync
+Sync From Server	Vom Server laden
+Syncing server: 	Synchronisiere: 
+Fetching dialogs from server…	Lade Chats vom Server…
+Collecting Your Year	Deine Daten werden geladen
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Chats werden vom Telegram-Server geladen. Ergebnisse erscheinen gleich.
+No Messages Found	Keine Nachrichten gefunden
+Try selecting another year or tap Sync to fetch again from the server.	Wähle ein anderes Jahr oder tippe auf Sync.
+Telegram server	Telegram-Server
+Server (partial)	Server (teilweise)
+Local cache	Lokaler Cache
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Direkt aus deinem Telegram-Konto geladen und mit dem lokalen Cache zusammengeführt. Alles bleibt auf deinem Gerät.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Zeigt lokalen Cache. Tippe auf Sync, um Daten vom Server zu laden.
+Total Messages	Nachrichten gesamt
+messages across 	Nachrichten in 
+across 	in 
+conversations	Chats
+chats	Chats
+msgs	Nachr.
+min	Min.
+Active Days	Aktive Tage
+Daily Average	Pro Tag (Ø)
+Per Day	Pro Tag
+Longest Streak	Längste Serie
+Best Streak	Beste Serie
+Words Written	Geschr. Wörter
+Media Items	Mediendateien
+Overview	Übersicht
+Chats	Chats
+Activity	Aktivität
+Media	Medien
+Words	Wörter
+Card	Karte
+Chat	Chat
+Top People	Top-Kontakte
+Top Groups	Top-Gruppen
+Conversation Balance	Nachrichtenbalance
+Sent	Gesendet
+Received	Empfangen
+Hourly Rhythm	Nach Uhrzeit
+Peak 	Spitze 
+Peak hour: 	Aktivste Stunde: 
+Most active around 	Am aktivsten um 
+Monthly Activity	Nach Monaten
+Busiest day: 	Aktivster Tag: 
+Media & Voice	Medien & Sprache
+Photos & Videos	Fotos & Videos
+Voice Messages	Sprachnachrichten
+Video Notes	Videonachrichten
+Total Voice & Video	Gesamtdauer
+Stickers	Sticker
+Characters Typed	Getippte Zeichen
+Top Emoji	Top-Emojis
+Share Summary	Teilen
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Exportiere eine minimalistische 1080×1920 iOS-26-Karte mit deinen Highlights.
+Share PNG	PNG teilen
+Share Review	Rückblick teilen
+Summary card saved to gallery	Karte in Galerie gespeichert
+Statistics	Statistiken
+No Cached Messages	Keine Nachrichten im Cache
+Load this chat's history from the server to view detailed statistics.	Lade den Chatverlauf vom Server, um detaillierte Statistiken anzuzeigen.
+Statistics are computed locally on this device. No data is sent anywhere.	Statistiken werden lokal auf diesem Gerät berechnet. Keine Daten werden gesendet.
+Load Entire History	Gesamten Verlauf laden
+Delete Saved History	Gespeicherten Verlauf löschen
+Who writes more	Wer schreibt mehr
+Activity by hour	Aktivität nach Stunde
+By weekday	Nach Wochentag
+By month	Nach Monat
+Streaks	Serien
+Replies and conversations	Antworten & Gespräche
+Frequent words	Häufige Wörter
+Share	Teilen
+Image	Bild
+Text	Text
+You	Du
+Them	Kontakt
+Characters	Zeichen
+Words per message	Wörter pro Nachricht
+Music Sources	Musikquellen
+My Music	Meine Musik
+Search Music	Musik suchen
+Music Proxy	Musik-Proxy
+Auto	Auto
+Music proxy cleared	Musik-Proxy entfernt
+Invalid proxy format (host:port required)	Ungültiges Proxy-Format (host:port)
+Saved: 	Gespeichert: 
+Tokens & Authorization	Tokens & Anmeldung
+Personal Library	Eigene Mediathek
+Import by Link	Per Link importieren
+Import Track or Playlist	Titel oder Playlist importieren
+Catalog, Cache & Proxy	Katalog, Cache & Proxy
+Search Albums Alongside Songs	Alben zusammen mit Titeln suchen
+Show Telegram Chats Search Tab	Tab für Telegram-Chat-Suche zeigen
+Allow direct lookups with an MTProto proxy	Direkte Abfragen bei MTProto-Proxy erlauben
+Clear Stream Audio Cache	Audio-Stream-Cache leeren
+Stream audio cache cleared	Audio-Cache geleert
+Renew	Erneuern
+Set	Gesetzt
+Optional	Optional
+Encrypted	Verschlüsselt
+Configure Token…	Token einrichten…
+Import My Library	Mediathek importieren
+Sign In Required	Anmeldung erforderlich
+Sign In Required: 	Anmeldung erforderlich: 
+No Connection	Keine Verbindung
+No Internet Connection	Keine Internetverbindung
+Unavailable	nicht erreichbar
+Nothing Here	Nichts vorhanden
+No Results	Keine Ergebnisse
+Try again or set a Music Proxy in Sources.	Erneut versuchen oder einen Musik-Proxy unter Quellen festlegen.
+Show More	Mehr anzeigen
+tracks	Titel
+sources	Quellen
+Playlist	Playlist
+Playlists	Playlists
+Artists	Künstler
+Albums	Alben
+All Songs	Alle Titel
+Downloaded	Heruntergeladen
+Favourite Songs	Lieblingstitel
+Local Folders	Lokale Ordner
+Add Music	Musik hinzufügen
+Play	Abspielen
+Shuffle	Zufällig
+Play Next	Als Nächstes
+Play Later	Zuletzt spielen
+Add to Library	Zur Mediathek
+Added to Library	Zur Mediathek hinzugefügt
+Go to Artist	Zum Künstler
+Copy Track Link	Link kopieren
+Link copied	Link kopiert
+Recently Played	Zuletzt gehört
+Recently Added	Zuletzt hinzugefügt
+Your Playlists	Deine Playlists
+New Playlist	Neue Playlist
+New Playlist…	Neue Playlist…
+Recommended	Empfohlen
+Made for You	Für dich
+Sort: 	Sortieren: 
+Mini-App Tab	Mini-App-Tab
+MINI-APP OR BOT LINK	MINI-APP- ODER BOT-LINK
+Tab title (e.g. Wallet)	Tab-Titel (z. B. Wallet)
+TAB BAR LABEL	TAB-BESCHRIFTUNG
+TAB ICON	TAB-SYMBOL
+Save Tab	Tab speichern
+Open «Year in Review»	«Jahresrückblick» öffnen
+Force-Show «Year in Review» (Debug)	«Jahresrückblick» erzwingen (Debug)

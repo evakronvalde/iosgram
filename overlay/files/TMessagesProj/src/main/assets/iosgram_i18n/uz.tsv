@@ -1,0 +1,173 @@
+Close	Yopish
+Cancel	Bekor qilish
+Save	Saqlash
+Done	Tayyor
+Clear	Tozalash
+Reset	Tiklash
+Delete	O‘chirish
+Remove	Olib tashlash
+Create	Yaratish
+Rename	Nomini o‘zgartirish
+Continue	Davom etish
+Yes	Ha
+Proxy	Proksi
+Proxy & WS-Proxy	Proksi va WS-Proxy
+API Key	API kaliti
+Custom API Key (api_id / api_hash)	Shaxsiy API kaliti (api_id / api_hash)
+Is this the correct number?	Bu raqam to‘g‘rimi?
+Slow connection	Sekin ulanish
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram hali javob bermadi. Tarmog‘ingizda cheklov bo‘lsa, WS-Proxy yoki proksini yoqing.
+Wrapped	Yil yakunlari
+Review 	Yakunlar 
+All time	Barcha vaqt
+All Time	Barcha vaqt
+All-Time Review	Barcha vaqt
+All	Barchasi
+Stop	To‘xtatish
+Sync	Yangilash
+Sync From Server	Serverdan yuklash
+Syncing server: 	Server yuklanmoqda: 
+Fetching dialogs from server…	Serverdan chatlar olinmoqda…
+Collecting Your Year	Statistikangiz yig‘ilmoqda
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Telegram serveridan suhbatlar tekshirilmoqda. Natija bir necha soniyada chiqadi.
+No Messages Found	Bu davrda xabarlar yo‘q
+Try selecting another year or tap Sync to fetch again from the server.	Boshqa yilni tanlang yoki «Yangilash» tugmasini bosing.
+Telegram server	Telegram serveri
+Server (partial)	Server (qisman)
+Local cache	Mahalliy kesh
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Ma’lumotlar Telegram hisobingizdan yuklanib, mahalliy kesh bilan birlashtirildi. Faqat qurilmada qayta ishlanadi.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Mahalliy kesh ko‘rsatilmoqda. Serverdan yuklash uchun «Yangilash» ni bosing.
+Total Messages	Jami xabarlar
+messages across 	xabar 
+across 	ichida: 
+conversations	suhbatda
+chats	chat
+msgs	xabar
+min	daq
+Active Days	Faol kunlar
+Daily Average	Kunlik o‘rtacha
+Per Day	Kuniga
+Longest Streak	Eng uzun seriya
+Best Streak	Seriya
+Words Written	Yozilgan so‘zlar
+Media Items	Mediafayllar
+Overview	Umumiy
+Chats	Chatlar
+Activity	Faollik
+Media	Media
+Words	So‘zlar
+Card	Karta
+Chat	Chat
+Top People	Yaqin insonlar
+Top Groups	Faol guruhlar
+Conversation Balance	Suhbat balansi
+Sent	Yuborilgan
+Received	Qabul qilingan
+Hourly Rhythm	Soatlik ritm
+Peak 	Cho‘qqi 
+Peak hour: 	Faol soat: 
+Most active around 	Eng faol vaqt: 
+Monthly Activity	Oylik faollik
+Busiest day: 	Eng faol kun: 
+Media & Voice	Media va ovoz
+Photos & Videos	Foto va video
+Voice Messages	Ovozli xabarlar
+Video Notes	Videoxabarlar
+Total Voice & Video	Umumiy davomiylik
+Stickers	Stikerlar
+Characters Typed	Yozilgan belgilar
+Top Emoji	Ko‘p ishlatilgan emoji
+Share Summary	Ulashish
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Asosiy raqamlar bilan iOS 26 uslubidagi 1080×1920 kartani saqlang.
+Share PNG	PNG ulashish
+Share Review	Yakunlarni ulashish
+Summary card saved to gallery	Karta galereyaga saqlandi
+Statistics	Statistika
+No Cached Messages	Keshda xabarlar yo‘q
+Load this chat's history from the server to view detailed statistics.	Batafsil statistika uchun ushbu chat tarixini serverdan yuklang.
+Statistics are computed locally on this device. No data is sent anywhere.	Statistika qurilmada hisoblanadi. Ma’lumotlar hech qayerga yuborilmaydi.
+Load Entire History	Butun tarixni yuklash
+Delete Saved History	Saqlangan tarixni o‘chirish
+Who writes more	Kim ko‘proq yozadi
+Activity by hour	Soatlar bo‘yicha
+By weekday	Hafta kunlari bo‘yicha
+By month	Oylar bo‘yicha
+Streaks	Seriyalar
+Replies and conversations	Javoblar va suhbatlar
+Frequent words	Ko‘p so‘zlar
+Share	Ulashish
+Image	Rasm
+Text	Matn
+You	Siz
+Them	Suhbatdosh
+Characters	Belgilar
+Words per message	Xabardagi so‘zlar
+Music Sources	Musiqa manbalari
+My Music	Mening musiqam
+Search Music	Musiqa qidirish
+Music Proxy	Musiqa proksisi
+Auto	Avto
+Music proxy cleared	Musiqa proksisi tozalandi
+Invalid proxy format (host:port required)	Proksi formati noto‘g‘ri (host:port kerak)
+Saved: 	Saqlandi: 
+Tokens & Authorization	Tokenlar va avtorizatsiya
+Personal Library	Shaxsiy kutubxona
+Import by Link	Havola orqali import
+Import Track or Playlist	Trek yoki pleylist import qilish
+Catalog, Cache & Proxy	Katalog, kesh va proksi
+Search Albums Alongside Songs	Albomlarni treklar bilan qidirish
+Show Telegram Chats Search Tab	Chatlarda qidiruv tabini ko‘rsatish
+Allow direct lookups with an MTProto proxy	MTProto proksida to‘g‘ridan-to‘g‘ri so‘rov
+Clear Stream Audio Cache	Audio oqim keshini tozalash
+Stream audio cache cleared	Audio keshi tozalandi
+Renew	Yangilash
+Set	O‘rnatilgan
+Optional	Ixtiyoriy
+Encrypted	Shifrlangan
+Configure Token…	Tokenni sozlash…
+Import My Library	Kutubxonani import qilish
+Sign In Required	Kirish talab qilinadi
+Sign In Required: 	Kirish kerak: 
+No Connection	Ulanish yo‘q
+No Internet Connection	Internetga ulanish yo‘q
+Unavailable	mavjud emas
+Nothing Here	Bu yer bo‘sh
+No Results	Natija yo‘q
+Try again or set a Music Proxy in Sources.	Qayta urining yoki «Manbalar»da musiqa proksisini sozlang.
+Show More	Ko‘proq ko‘rsatish
+tracks	trek
+sources	manba
+Playlist	Pleylist
+Playlists	Pleylistlar
+Artists	Ijrochilar
+Albums	Albomlar
+All Songs	Barcha qo‘shiqlar
+Downloaded	Yuklab olingan
+Favourite Songs	Sevimli qo‘shiqlar
+Local Folders	Mahalliy jildlar
+Add Music	Musiqa qo‘shish
+Play	Ijro etish
+Shuffle	Aralashtirish
+Play Next	Keyingi
+Play Later	Navbat oxiriga
+Add to Library	Kutubxonaga qo‘shish
+Added to Library	Kutubxonaga qo‘shildi
+Go to Artist	Ijrochiga o‘tish
+Copy Track Link	Havolani nusxalash
+Link copied	Havola nusxalandi
+Recently Played	Yaqinda tinglangan
+Recently Added	Yaqinda qo‘shilgan
+Your Playlists	Pleylistlaringiz
+New Playlist	Yangi pleylist
+New Playlist…	Yangi pleylist…
+Recommended	Tavsiyalar
+Made for You	Siz uchun
+Sort: 	Saralash: 
+Mini-App Tab	Mini-ilova tabi
+MINI-APP OR BOT LINK	BOT YOKI MINI-ILOVA HAVOLASI
+Tab title (e.g. Wallet)	Tab nomi (mas. Wallet)
+TAB BAR LABEL	PANEL YORLIG‘I
+TAB ICON	TAB BELGISI
+Save Tab	Tabni saqlash
+Open «Year in Review»	«Yil yakunlari»ni ochish
+Force-Show «Year in Review» (Debug)	«Yil yakunlari»ni hozir ko‘rsatish

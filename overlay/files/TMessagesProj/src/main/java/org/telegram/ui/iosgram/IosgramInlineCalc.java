@@ -660,18 +660,17 @@ public final class IosgramInlineCalc {
     private static String rateFreshnessSuffix(boolean isCrypto) {
         final long ts = isCrypto ? lastCryptoSuccessMs : lastRatesSuccessMs;
         if (ts <= 0L) {
-            return " · " + IosgramConfig.t("офлайн-курс", "offline rate");
+            return " (" + IosgramConfig.t("офлайн-курс", "offline rate") + ")";
         }
         final long ageMin = Math.max(0L, (System.currentTimeMillis() - ts) / 60_000L);
-        final String tag = (!isCrypto && !TextUtils.isEmpty(ratesSourceLabel)) ? ratesSourceLabel : "";
         if (ageMin < 180) {
-            return tag.isEmpty() ? "" : (" · " + tag);
+            return "";
         }
         final long ageH = ageMin / 60L;
         if (ageH < 48) {
-            return " · " + (tag.isEmpty() ? "" : tag + " ") + "~" + ageH + IosgramConfig.t("ч", "h");
+            return " (~" + ageH + IosgramConfig.t("ч", "h") + ")";
         }
-        return " · " + (ageH / 24L) + IosgramConfig.t("д назад", "d old");
+        return " (" + (ageH / 24L) + IosgramConfig.t("д назад", "d old") + ")";
     }
 
     private static void applyRatesJson(JSONObject jSONObject) {

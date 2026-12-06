@@ -52,6 +52,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     private static final int ID_TG_CHANNELS = 5;
     private static final int ID_CLEAR_CACHE = 6;
     private static final int ID_CROSS_FALLBACK = 7;
+    private static final int ID_MUSIC_PROXY = 8;
     private static final int ID_PROVIDER_TOGGLE_BASE = 100;
     private static final int ID_PROVIDER_TOKEN_BASE = 200;
     private static final int ID_PROVIDER_LIBRARY_BASE = 300;
@@ -225,7 +226,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             }
             IosgramMusicProviders.saveTracksToLibrary(res.tracks);
             final IosgramMusicLibrary lib = IosgramMusicLibrary.get(currentAccount);
-            final IosgramMusicLibrary.Playlist pl = lib.createPlaylist(provider.displayName() + " · " + t("Избранное", "Library"));
+            final IosgramMusicLibrary.Playlist pl = lib.createPlaylist(provider.displayName() + " — " + t("Избранное", "Library"));
             final long uid = UserConfig.getInstance(currentAccount).getClientUserId();
             for (IosgramMusicTrack tr : res.tracks) {
                 lib.addToPlaylist(pl, new MessageObject(currentAccount, tr.buildSyntheticMessage(uid), false, false));
@@ -237,26 +238,109 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         });
     }
 
+    private static int iconForProvider(String id) {
+        if ("ytmusic".equals(id)) return R.drawable.ios_item_list_icons_play;
+        if ("youtube".equals(id)) return R.drawable.ios_item_list_icons_video;
+        if ("soundcloud".equals(id)) return R.drawable.ios_item_list_icons_data;
+        if ("yandex".equals(id)) return R.drawable.ios_item_list_icons_stars;
+        if ("vk".equals(id)) return R.drawable.ios_item_list_icons_channel;
+        if ("audius".equals(id)) return R.drawable.ios_item_list_icons_savedmessages;
+        if ("bandcamp".equals(id)) return R.drawable.ios_item_list_icons_folder;
+        return R.drawable.ios_item_list_icons_play;
+    }
+
+    private CharSequence formatProviderLabel(String name, String subtitle, boolean isError) {
+        if (TextUtils.isEmpty(subtitle)) return name;
+        final android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(name);
+        sb.append("  ");
+        final int start = sb.length();
+        sb.append(subtitle);
+        final int subColor = isError
+            ? Theme.getColor(Theme.key_text_RedRegular, getResourceProvider())
+            : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
+        sb.setSpan(new android.text.style.ForegroundColorSpan(subColor), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.RelativeSizeSpan(0.82f), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
+    private void showMusicProxyDialog() {
+        final Context ctx = getParentActivity();
+        if (ctx == null) return;
+        final Theme.ResourcesProvider rp = getResourceProvider();
+        final org.telegram.ui.Components.EditTextBoldCursor edit = new org.telegram.ui.Components.EditTextBoldCursor(ctx);
+        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_URI);
+        edit.setHint("socks5://user:pass@host:1080");
+        edit.setText(IosgramConfig.musicProxyUrl());
+        edit.setSingleLine(true);
+        edit.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, rp));
+        edit.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint, rp));
+
+        final android.widget.FrameLayout wrap = new android.widget.FrameLayout(ctx);
+        wrap.setPadding(dp(20), dp(12), dp(20), dp(4));
+        wrap.addView(edit, org.telegram.ui.Components.LayoutHelper.createFrame(
+            org.telegram.ui.Components.LayoutHelper.MATCH_PARENT,
+            org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT));
+
+        final org.telegram.ui.ActionBar.AlertDialog.Builder b = new org.telegram.ui.ActionBar.AlertDialog.Builder(ctx, rp)
+            .setTitle(t("Прокси для музыки", "Music Proxy"))
+            .setMessage(t(
+                "Отдельный SOCKS5 или HTTP прокси для YouTube, SoundCloud и Bandcamp с удалённым DNS (не затрагивает Telegram WS-прокси). Оставьте пустым для автовыбора.\n\nФормат: socks5://[user:pass@]host:port или http://[user:pass@]host:port",
+                "Optional SOCKS5 or HTTP proxy for YouTube, SoundCloud, and Bandcamp with remote DNS (keeps Telegram WS-Proxy untouched). Leave empty for automatic routing.\n\nFormat: socks5://[user:pass@]host:port or http://[user:pass@]host:port"))
+            .setView(wrap)
+            .setPositiveButton(LocaleController.getString(R.string.Save), (d, w) -> {
+                final String val = edit.getText() != null ? edit.getText().toString().trim() : "";
+                if (val.isEmpty()) {
+                    IosgramConfig.setMusicProxyUrl("");
+                    if (listView != null && listView.adapter != null) listView.adapter.update(true);
+                    if (onChanged != null) onChanged.run();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                        t("Прокси для музыки отключён", "Music proxy cleared")).show();
+                    return;
+                }
+                final IosgramHttp.ProxySpec spec = IosgramHttp.parseProxyUrl(val);
+                if (spec == null) {
+                    BulletinFactory.of(this).createErrorBulletin(
+                        t("Неверный формат прокси (нужен host:port)", "Invalid proxy format (host:port required)")).show();
+                    return;
+                }
+                IosgramConfig.setMusicProxyUrl(val);
+                if (listView != null && listView.adapter != null) listView.adapter.update(true);
+                if (onChanged != null) onChanged.run();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                    t("Сохранено: ", "Saved: ") + spec.summary()).show();
+            })
+            .setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        if (!TextUtils.isEmpty(IosgramConfig.musicProxyUrl())) {
+            b.setNeutralButton(t("Сбросить", "Clear"), (d, w) -> {
+                IosgramConfig.setMusicProxyUrl("");
+                if (listView != null && listView.adapter != null) listView.adapter.update(true);
+                if (onChanged != null) onChanged.run();
+            });
+        }
+        showDialog(b.create());
+    }
+
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         final List<IosgramMusicProvider> providers = IosgramMusicProviders.all();
         final boolean ru = IosgramConfig.isRussian();
 
-        items.add(UItem.asHeader(t("Прямые источники (без ботов)", "Direct Sources (Bot-Free)")));
+        items.add(UItem.asHeader(t("Источники музыки", "Music Sources")));
         for (int i = 0; i < providers.size(); i++) {
             final IosgramMusicProvider p = providers.get(i);
             final boolean enabled = IosgramMusicProviders.isProviderEnabled(p.id());
             final boolean hasTok = IosgramMusicProviders.hasToken(p.id());
             final String authErr = IosgramMusicProviders.getLastAuthError(p.id());
-            final String subtitle = !TextUtils.isEmpty(authErr)
+            final boolean isErr = !TextUtils.isEmpty(authErr);
+            final String subtitle = isErr
                 ? t("Ошибка токена", "Token error")
                 : p.capabilitySummary(ru, hasTok);
-            items.add(icon(UItem.asCheck(ID_PROVIDER_TOGGLE_BASE + i, p.displayName() + " · " + subtitle),
-                R.drawable.ios_item_list_icons_play).setChecked(enabled));
+            items.add(icon(UItem.asCheck(ID_PROVIDER_TOGGLE_BASE + i, formatProviderLabel(p.displayName(), subtitle, isErr)),
+                iconForProvider(p.id())).setChecked(enabled));
         }
         items.add(UItem.asShadow(t(
-            "Поиск, обложки и поток воспроизведения (включая HLS) идут напрямую по HTTPS в обход Telegram-ботов: YouTube Music, YouTube, SoundCloud, Яндекс Музыка, ВК Музыка, Audius и Bandcamp.",
-            "Search, artwork, and playback (including HLS) run directly over HTTPS with zero Telegram bots: YouTube Music, YouTube, SoundCloud, Yandex Music, VK Music, Audius, and Bandcamp.")));
+            "Поиск, обложки и потоковое воспроизведение (включая HLS) работают напрямую по HTTPS: YouTube Music, YouTube, SoundCloud, Яндекс Музыка, ВК Музыка, Audius и Bandcamp.",
+            "Search, artwork, and streaming playback (including HLS) run directly over HTTPS: YouTube Music, YouTube, SoundCloud, Yandex Music, VK Music, Audius, and Bandcamp.")));
 
         // Hide auth rows for providers that do not support authorization at all (e.g., Audius, Bandcamp)
         items.add(UItem.asHeader(t("Токены и авторизация", "Tokens & Authorization")));
@@ -320,9 +404,13 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             LocaleController.getString(R.string.IosMusicCrossFallbackToggle)),
             R.drawable.ios_item_list_icons_data)
             .setChecked(IosgramMusicProviders.allowCrossProviderFallback()));
+        final IosgramHttp.ProxySpec musicProxy = IosgramHttp.parseProxyUrl(IosgramConfig.musicProxyUrl());
+        items.add(UItem.asButton(ID_MUSIC_PROXY, R.drawable.ios_item_list_icons_proxy,
+            t("Прокси для музыки", "Music Proxy"),
+            musicProxy != null ? musicProxy.summary() : t("Авто", "Auto")));
         items.add(icon(UItem.asCheck(ID_STRICT_PROXY_HTTP,
             t("Разрешить прямые запросы при MTProto-прокси", "Allow direct lookups with an MTProto proxy")),
-            R.drawable.ios_item_list_icons_photo)
+            R.drawable.ios_item_list_icons_link)
             .setChecked(!IosgramConfig.strictNoDirectHttpUnderMtproto()));
 
         final String cacheLabel = cachedAudioBytes < 0L
@@ -374,6 +462,10 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(next);
             if (onChanged != null) onChanged.run();
             if (listView != null && listView.adapter != null) listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_MUSIC_PROXY) {
+            showMusicProxyDialog();
             return;
         }
         if (item.id == ID_STRICT_PROXY_HTTP) {
