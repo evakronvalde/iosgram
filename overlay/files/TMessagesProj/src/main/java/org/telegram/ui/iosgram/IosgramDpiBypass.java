@@ -245,7 +245,7 @@ public final class IosgramDpiBypass {
                 c.setConnectTimeout(timeoutMs);
                 c.setReadTimeout(timeoutMs);
                 c.setRequestProperty("Accept", "application/dns-json");
-                c.setRequestProperty("User-Agent", IosgramHttp.MOBILE_UA);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1");
                 if (c.getResponseCode() != 200) continue;
                 final ByteArrayOutputStream bos = new ByteArrayOutputStream();
                 try (InputStream is = c.getInputStream()) {
