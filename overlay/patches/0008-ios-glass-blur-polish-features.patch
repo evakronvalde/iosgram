@@ -422,13 +422,13 @@ index 3ede9ca..e08c8ae 100644
          listView.setVerticalScrollBarEnabled(false);
          listView.setAdapter(listAdapter);
 -        ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
-+        DefaultItemAnimator itemAnimator = (DefaultItemAnimator) listView.getItemAnimator();
-+        itemAnimator.setDelayAnimations(false);
-+        itemAnimator.setSupportsChangeAnimations(false);
-+        itemAnimator.setMoveDuration(260);
-+        itemAnimator.setAddDuration(220);
-+        itemAnimator.setRemoveDuration(200);
-+        itemAnimator.setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
++        DefaultItemAnimator iosgramListAnimator = (DefaultItemAnimator) listView.getItemAnimator();
++        iosgramListAnimator.setDelayAnimations(false);
++        iosgramListAnimator.setSupportsChangeAnimations(false);
++        iosgramListAnimator.setMoveDuration(260);
++        iosgramListAnimator.setAddDuration(220);
++        iosgramListAnimator.setRemoveDuration(200);
++        iosgramListAnimator.setTranslationInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
          frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
          listView.setOnItemClickListener((view, position, x, y) -> {
              if (position == iosgramColorsMoreRow && iosgramColorsMoreRow >= 0) {
