@@ -5,7 +5,7 @@
 **База Android:** `DrKLO/Telegram` `13.4.0` (`378037ad3c81fe838d8e16fbf3af0b4b58e9f0df`) + iOSgram overlay (`0001..0006`)  
 **Эталон iOS:** `TelegramMessenger/Telegram-iOS` `release-13.5` (`4334a025cfdfcbf10ed5d98d5f07914797e7c19f`)  
 **Эталон WS-прокси:** `evakronvalde/regstar` (`c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432`)  
-**CI сборка:** GitHub Actions `build-android.yml` run `47583883559` — **SUCCESS** (22 мин 51 с, warm native cache, все ворота пройдены), артефакт `iosgram-33e-candidate-arm64` (`72 366 853` байт, подписан v1/v2/v3 с lineage ротации `CN=iOSgram, O=iOSgram`).
+**CI сборка:** GitHub Actions `build-android.yml` run `47602022605` (коммит `dffcbee`) — **SUCCESS** (18 мин 20 с, warm native cache, все ворота пройдены), релиз `apk-arena-4e27fdef-iosgram-33e-recovery-dffcbee`: `iOSgram-33e-arm64.apk` (`79 329 091` байт, SHA-256 `20a1a97b266fe3c4e2287abf2b16dc323fb156137cda969d1e6ff54c0c7dee9f`, подписан v1/v2/v3 с lineage ротации `CN=iOSgram, O=iOSgram`).
 
 ---
 
@@ -155,3 +155,4 @@
 - **Результат прогона `47583883559` (ветка `arena/4e27fdef-iosgram-33e-recovery`, коммит `a4f8abe`):**
   - Все шаги и выходные ворота (`testOnly=false`, `resources.arsc >= 12000 strings`, `apk_rescheck.py`, `dex_regcheck.py`, `apk_classcheck.py`, `apk_native_pagecheck.py` 16-KB ELF alignment, подпись APK Signature Scheme v1/v2/v3 с proof-of-rotation lineage) успешно пройдены (`GATES_OK`).
   - Готовый подписанный артефакт опубликован в Actions: **`iosgram-33e-candidate-arm64`** (`72 366 853` байт).
+- **Прогон `47602022605` (коммит `dffcbee`, 18 мин 20 с):** шаги `Verify performance & parity gates on source tree` (**76/76**), `Compile Java & Android resources (Javac)`, `Run R8 minification & assemble debug APK`, `Repack, sign v3 lineage, and run verification gates` — **SUCCESS**. Подписанный APK опубликован в GitHub Release **`apk-arena-4e27fdef-iosgram-33e-recovery-dffcbee`** (`iOSgram-33e-arm64.apk`, `79 329 091` байт, SHA-256 `20a1a97b266fe3c4e2287abf2b16dc323fb156137cda969d1e6ff54c0c7dee9f`).
