@@ -712,7 +712,7 @@ public final class IosgramQuickLookContent {
             p.plainText = text;
             p.truncated = cut;
             final String note = "<p class=\"note\">" + esc(t("Распаковано из GZIP: ", "Decompressed from GZIP: ")
-                + AndroidUtilities.formatFileSize(f.length()) + " → " + AndroidUtilities.formatFileSize(out.length())
+                + AndroidUtilities.formatFileSize(f.length()) + " → " + AndroidUtilities.formatFileSize(out.length)
                 + (cut ? t(" (показаны первые 2 МБ).", " (first 2 MB shown).") : ".")) + "</p>";
             final String trimmed = text.trim();
             if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
@@ -733,7 +733,7 @@ public final class IosgramQuickLookContent {
             return p;
         }
         return binaryPreview(f, name, p, css, t("GZIP-архив с бинарным содержимым (", "GZIP archive with binary contents (")
-            + AndroidUtilities.formatFileSize(out.length()) + (cut ? "+" : "") + ").");
+            + AndroidUtilities.formatFileSize(out.length) + (cut ? "+" : "") + ").");
     }
 
     private static Page tarPreview(File f, String name, Page p, String css) throws Exception {

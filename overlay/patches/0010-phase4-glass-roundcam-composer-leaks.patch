@@ -58,7 +58,7 @@ index 00fc11a..a798e95 100644
              return pool.size() < CHAT_CELL_POOL_MAX;
          });
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
-index a5f5892..d486abd 100644
+index a5f5892..1d90db3 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
 @@ -11645,8 +11645,10 @@ public class ChatActivityEnterView extends FrameLayout implements
@@ -73,7 +73,15 @@ index a5f5892..d486abd 100644
          if (newVoiceActive) {
              setNewVoiceIslands(false, true);
          }
-@@ -12793,6 +12795,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+@@ -12025,6 +12027,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+                 return;
+             }
+             dismissSendPreviewSent = true;
++            pausePreviewPendingUntil = 0;
+             if (videoToSendMessageObject != null) {
+                 delegate.needStartRecordVideo(4, notify, scheduleDate, 0, voiceOnce ? 0x7FFFFFFF : 0, effectId, payStars);
+                 sendButton.setEffect(effectId = 0);
+@@ -12793,6 +12796,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                          public void onAnimationCancel(Animator animation) {
                              if (animation.equals(runningAnimation)) {
                                  runningAnimation = null;
@@ -81,7 +89,7 @@ index a5f5892..d486abd 100644
                              }
                          }
                      });
-@@ -13018,6 +13021,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+@@ -13018,6 +13022,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                          public void onAnimationCancel(Animator animation) {
                              if (animation.equals(runningAnimation)) {
                                  runningAnimation = null;
@@ -89,7 +97,7 @@ index a5f5892..d486abd 100644
                              }
                          }
                      });
-@@ -13232,6 +13236,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+@@ -13232,6 +13237,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                      public void onAnimationCancel(Animator animation) {
                          if (animation.equals(runningAnimation)) {
                              runningAnimation = null;
@@ -97,7 +105,7 @@ index a5f5892..d486abd 100644
                          }
                      }
                  });
-@@ -13393,15 +13398,18 @@ public class ChatActivityEnterView extends FrameLayout implements
+@@ -13393,15 +13399,18 @@ public class ChatActivityEnterView extends FrameLayout implements
                      animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.SCALE_X, 0.1f));
                      animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.SCALE_Y, 0.1f));
                      animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.ALPHA, 0.0f));
@@ -119,7 +127,7 @@ index a5f5892..d486abd 100644
                      animators.add(ObjectAnimator.ofFloat(getSendButtonInternal(), View.SCALE_X, 0.1f));
                      animators.add(ObjectAnimator.ofFloat(getSendButtonInternal(), View.SCALE_Y, 0.1f));
                      animators.add(ObjectAnimator.ofFloat(getSendButtonInternal(), View.ALPHA, 0.0f));
-@@ -13413,6 +13421,11 @@ public class ChatActivityEnterView extends FrameLayout implements
+@@ -13413,6 +13422,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                      @Override
                      public void onAnimationEnd(Animator animation) {
                          if (animation.equals(runningAnimation)) {
@@ -131,7 +139,7 @@ index a5f5892..d486abd 100644
                              setSlowModeButtonVisible(false);
                              runningAnimation = null;
                              runningAnimationType = 0;
-@@ -13427,6 +13440,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+@@ -13427,6 +13441,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                      public void onAnimationCancel(Animator animation) {
                          if (animation.equals(runningAnimation)) {
                              runningAnimation = null;
@@ -139,7 +147,7 @@ index a5f5892..d486abd 100644
                          }
                      }
                  });
-@@ -14518,6 +14532,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+@@ -14518,6 +14533,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                              if (recordCircle != null) {
                                  recordCircle.setSendButtonInvisible();
                              }
