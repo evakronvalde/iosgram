@@ -109,9 +109,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class IosgramWrappedSheet extends BottomSheet {
 
     private static final String KEY_FORCE_SHOW = "wrapped_force_show";
-    private static final int MAX_DIALOG_PAGES = 15;       // up to 1,500 dialogs per folder
-    private static final int FULL_DIALOGS_TO_SCAN = 800;  // scan ALL active dialogs for the year
-    private static final int FULL_PAGES_PER_DIALOG = 500; // up to 50,000 msgs/dialog
+    // Phase 9 #1: no artificial caps on dialogs, pages, or SQLite rows — count ALL messages across ALL chats & channels.
     private static final int CARD_COUNT = 8;
     private static final HashMap<String, WrappedData> SESSION_CACHE = new HashMap<>();
 
@@ -247,6 +245,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         public final int[] byWeekday = new int[7];
         public final List<PeerStat> topPeople = new ArrayList<>();
         public final List<PeerStat> topGroups = new ArrayList<>();
+        public final List<PeerStat> topChannels = new ArrayList<>();
         public final List<Map.Entry<String, Integer>> topEmoji = new ArrayList<>();
         public final List<StickerStat> topStickers = new ArrayList<>();
         public final List<Map.Entry<String, Integer>> topWords = new ArrayList<>();
@@ -300,6 +299,22 @@ public class IosgramWrappedSheet extends BottomSheet {
     private org.telegram.utils.glass.GlassEngine glassEngine;
     private org.telegram.utils.glass.BaseFragmentSimpleGlass simpleGlass;
     private Drawable cachedCloseGlassBg;
+    private int floodWaitRemainingSec;
+
+    /** Phase 9 #1: redraw TextViews as soon as Telegram's async emoji sprite sheets finish loading (no gray circles!). */
+    private final org.telegram.messenger.NotificationCenter.NotificationCenterDelegate emojiLoadedDelegate =
+        (id, acc, args) -> invalidateTree(rootView);
+
+    private static void invalidateTree(View v) {
+        if (v == null) return;
+        v.invalidate();
+        if (v instanceof ViewGroup) {
+            final ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                invalidateTree(vg.getChildAt(i));
+            }
+        }
+    }
 
     private final Runnable captionRotateRunnable = new Runnable() {
         @Override
@@ -385,7 +400,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         storyBarsRow = new LinearLayout(context);
         storyBarsRow.setOrientation(LinearLayout.HORIZONTAL);
         storyBarsRow.setGravity(Gravity.CENTER_VERTICAL);
-        cardsContainer.addView(storyBarsRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 4, Gravity.TOP, 16, 16, 16, 0));
+        cardsContainer.addView(storyBarsRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 4, Gravity.TOP, 16, 24, 16, 0));
 
         cardHost = new FrameLayout(context) {
             @Override
@@ -499,12 +514,16 @@ public class IosgramWrappedSheet extends BottomSheet {
         });
         statsScroll.setPadding(0, dp(76), 0, dp(28));
 
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().addObserver(
+            emojiLoadedDelegate, org.telegram.messenger.NotificationCenter.emojiLoaded);
         applyChromeTheme();
         startLoad(false);
     }
 
     @Override
     public void dismiss() {
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().removeObserver(
+            emojiLoadedDelegate, org.telegram.messenger.NotificationCenter.emojiLoaded);
         activeCancel.set(true);
         winterView.setAnimating(false);
         AndroidUtilities.cancelRunOnUIThread(captionRotateRunnable);
@@ -572,24 +591,43 @@ public class IosgramWrappedSheet extends BottomSheet {
         return tv;
     }
 
+    /** Phase 9 #2: deep dark frosted glass scrim so snowflakes &amp; fir trees never reduce text legibility. */
     private static Drawable makeGlassCardBg(float radiusDp, int fillAlpha) {
+        final int topA = Math.min(232, Math.max(198, 178 + fillAlpha));
+        final int midA = Math.min(224, Math.max(188, 168 + fillAlpha));
         final GradientDrawable fill = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             new int[]{
-                Color.argb(fillAlpha + 16, 255, 255, 255),
-                Color.argb(Math.max(18, fillAlpha - 8), 215, 232, 255),
-                Color.argb(fillAlpha, 255, 255, 255)
+                Color.argb(topA, 11, 19, 38),
+                Color.argb(midA, 14, 24, 46),
+                Color.argb(topA, 9, 15, 32)
             });
         fill.setCornerRadius(dp(radiusDp));
-        fill.setStroke(Math.max(1, dp(1f)), 0x4DFFFFFF);
+        fill.setStroke(Math.max(1, dp(1f)), 0x45FFFFFF);
         return fill;
+    }
+
+    private Drawable makeFrostedStoryCardBg(View target, float radiusDp, int fillAlpha) {
+        final Drawable scrim = makeGlassCardBg(radiusDp, fillAlpha);
+        if (simpleGlass != null && simpleGlass.frostedFactory != null) {
+            try {
+                final org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable bd =
+                    simpleGlass.frostedFactory.create(target)
+                        .setColorProvider(org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.simpleActionBar(null));
+                bd.setRadius(dp(radiusDp));
+                bd.setPadding(0);
+                return new LayerDrawable(new Drawable[]{bd, scrim});
+            } catch (Throwable ignore) {
+            }
+        }
+        return scrim;
     }
 
     private static Drawable makeFestiveChipBg(boolean selected, float radiusDp) {
         final GradientDrawable d = new GradientDrawable();
         d.setCornerRadius(dp(radiusDp));
-        d.setColor(selected ? 0x45FFFFFF : 0x1FFFFFFF);
-        d.setStroke(Math.max(1, dp(0.8f)), selected ? 0x99FFFFFF : 0x33FFFFFF);
+        d.setColor(selected ? 0x48FFFFFF : 0x660B1326);
+        d.setStroke(Math.max(1, dp(0.8f)), selected ? 0x99FFFFFF : 0x38FFFFFF);
         return d;
     }
 
@@ -709,7 +747,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(28), dp(36), dp(28), dp(32));
-        box.setBackground(makeGlassCardBg(28, 32));
+        box.setBackground(makeFrostedStoryCardBg(box, 28, 32));
 
         // Glowing animated emblem
         final TextView badge = label(ctx, 48f, IosFonts.regular(), Color.WHITE);
@@ -773,16 +811,19 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void updateLoadingProgressUi() {
         if (loadingCounterView != null) {
+            final String floodSuffix = floodWaitRemainingSec > 0
+                ? ("\n" + t("Пауза Telegram: ждём ", "Telegram rate-limit wait: ") + floodWaitRemainingSec + t(" с…", "s…"))
+                : "";
             if (progressDialogsTotal > 0) {
                 loadingCounterView.setText(
-                    t("Диалогов: ", "Dialogs: ") + progressDialogsDone + " / " + progressDialogsTotal
-                        + " · " + fmt(progressMessages) + " " + t("сообщ.", "msgs"));
+                    t("Диалогов и каналов: ", "Chats & channels: ") + progressDialogsDone + " / " + progressDialogsTotal
+                        + " · " + fmt(progressMessages) + " " + t("сообщ.", "msgs") + floodSuffix);
             } else if (progressMessages > 0) {
                 loadingCounterView.setText(
                     t("В кэше найдено: ", "Local cache: ") + fmt(progressMessages)
-                        + " " + t("сообщ., подключаемся к серверу…", "msgs, syncing server…"));
+                        + " " + t("сообщ., загружаем все чаты и каналы…", "msgs, syncing all chats & channels…") + floodSuffix);
             } else {
-                loadingCounterView.setText(t("Получаем список диалогов…", "Fetching your dialogs…"));
+                loadingCounterView.setText(t("Получаем список всех чатов и каналов…", "Fetching all chats & channels…") + floodSuffix);
             }
         }
         if (loadingProgressFill != null && loadingProgressFill.getParent() instanceof View) {
@@ -800,11 +841,14 @@ public class IosgramWrappedSheet extends BottomSheet {
             loadingEarlyBtn.setVisibility(data != null && data.totalMessages > 0 ? View.VISIBLE : View.GONE);
         }
         if (syncInlineBanner != null) {
-            if (progressDialogsTotal > 0) {
+            if (floodWaitRemainingSec > 0) {
+                syncInlineBanner.setText(t("Пауза Telegram ", "Wait ") + floodWaitRemainingSec + t(" с · ", "s · ")
+                    + progressDialogsDone + "/" + progressDialogsTotal + " · " + fmt(progressMessages));
+            } else if (progressDialogsTotal > 0) {
                 syncInlineBanner.setText(t("Догружаем год: ", "Syncing full year: ")
                     + progressDialogsDone + "/" + progressDialogsTotal + " · " + fmt(progressMessages));
             } else {
-                syncInlineBanner.setText(t("Догружаем чаты за весь год…", "Syncing full year…"));
+                syncInlineBanner.setText(t("Догружаем все чаты и каналы…", "Syncing all chats & channels…"));
             }
         }
     }
@@ -850,6 +894,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         this.progressDialogsDone = 0;
         this.progressDialogsTotal = 0;
         this.progressMessages = 0;
+        this.floodWaitRemainingSec = 0;
         this.loadingCaptionIdx = 0;
         render();
 
@@ -869,19 +914,20 @@ public class IosgramWrappedSheet extends BottomSheet {
                 updateLoadingProgressUi();
             });
 
-            // Step 2: full-year MTProto scan across ALL real account dialogs (main + archive)
+            // Step 2: unlimited full-year MTProto scan across ALL chats AND channels (main + archive)
             final long[] lastUiTick = {0L};
-            final boolean completed = state.collectFromServer(cancel, stop, (done, total, msgs) -> {
+            final boolean completed = state.collectFromServer(cancel, stop, (done, total, msgs, waitSec) -> {
                 final long now = System.currentTimeMillis();
-                if (now - lastUiTick[0] < 220 && done < total) return;
+                if (waitSec == 0 && now - lastUiTick[0] < 220 && done < total) return;
                 lastUiTick[0] = now;
-                final WrappedData liveSnap = (showPartialEarly && (done == 3 || done % 12 == 0))
+                final WrappedData liveSnap = (showPartialEarly && waitSec == 0 && (done == 3 || done % 10 == 0))
                     ? state.snapshot(true, true) : null;
                 AndroidUtilities.runOnUIThread(() -> {
                     if (cancel.get()) return;
                     progressDialogsDone = done;
                     progressDialogsTotal = total;
                     progressMessages = msgs;
+                    floodWaitRemainingSec = waitSec;
                     if (liveSnap != null && liveSnap.totalMessages > 0) {
                         this.data = liveSnap;
                         render();
@@ -892,13 +938,15 @@ public class IosgramWrappedSheet extends BottomSheet {
             });
             if (cancel.get()) return;
             final WrappedData full = state.snapshot(state.serverDialogsScanned > 0, !completed);
-            if (full.fromServer) {
+            // Phase 9 #1: cache ONLY complete scans so a stopped/interrupted scan does not stick with partial counts
+            if (full.fromServer && !full.partialServer) {
                 SESSION_CACHE.put(cacheKey(year), full);
             }
             AndroidUtilities.runOnUIThread(() -> {
                 if (cancel.get()) return;
                 this.loadingLocal = false;
                 this.syncingServer = false;
+                this.floodWaitRemainingSec = 0;
                 this.data = full;
                 render();
             });
@@ -1064,7 +1112,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         final ScrollView cardScroll = new ScrollView(ctx);
         cardScroll.setVerticalScrollBarEnabled(false);
         cardScroll.setFillViewport(true);
-        cardScroll.setBackground(makeGlassCardBg(28, 30));
+        cardScroll.setBackground(makeFrostedStoryCardBg(cardScroll, 28, 30));
         cardScroll.setClipToOutline(true);
         cardScroll.setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -1222,7 +1270,18 @@ public class IosgramWrappedSheet extends BottomSheet {
                             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 9));
                     }
                 }
-                if (d.topPeople.isEmpty() && d.topGroups.isEmpty()) {
+                if (!d.topChannels.isEmpty()) {
+                    final TextView sh = label(ctx, 13f, IosFonts.semibold(), 0xB8FFFFFF);
+                    sh.setText(t("Каналы", "Channels"));
+                    box.addView(sh, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 8));
+                    final int max = Math.min(3, d.topChannels.size());
+                    final int topCnt = Math.max(1, d.topChannels.get(0).count);
+                    for (int i = 0; i < max; i++) {
+                        box.addView(makePeerRow(ctx, i + 1, d.topChannels.get(i), topCnt, d.totalMessages, true),
+                            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 9));
+                    }
+                }
+                if (d.topPeople.isEmpty() && d.topGroups.isEmpty() && d.topChannels.isEmpty()) {
                     final TextView emp = label(ctx, 15f, IosFonts.regular(), 0xB8FFFFFF);
                     emp.setText(t("Недостаточно данных о собеседниках.", "Not enough chat data yet."));
                     box.addView(emp);
@@ -1594,6 +1653,17 @@ public class IosgramWrappedSheet extends BottomSheet {
             final int topCnt = Math.max(1, d.topGroups.get(0).count);
             for (int i = 0; i < max; i++) {
                 gc.addView(makePeerRow(ctx, i + 1, d.topGroups.get(i), topCnt, d.totalMessages, false),
+                    LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, i < max - 1 ? 10 : 0));
+            }
+        }
+
+        if (!d.topChannels.isEmpty()) {
+            addStatsHeader(ctx, t("Активные каналы", "Top Channels"));
+            final LinearLayout cc = addStatsCard(ctx, true);
+            final int max = Math.min(5, d.topChannels.size());
+            final int topCnt = Math.max(1, d.topChannels.get(0).count);
+            for (int i = 0; i < max; i++) {
+                cc.addView(makePeerRow(ctx, i + 1, d.topChannels.get(i), topCnt, d.totalMessages, false),
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, i < max - 1 ? 10 : 0));
             }
         }
@@ -2205,7 +2275,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     // ---- Full-year Real Account Collector (SQLite + MTProto RPC) ------------------------------
 
     private interface ProgressListener {
-        void onProgress(int done, int total, int messages);
+        void onProgress(int done, int total, int messages, int floodWaitSec);
     }
 
     private static final class DialogCandidate {
@@ -2228,7 +2298,8 @@ public class IosgramWrappedSheet extends BottomSheet {
         final int endTs;
         final Calendar cal = Calendar.getInstance();
 
-        final HashSet<Long> seenKeys = new HashSet<>(8192);
+        // Phase 9 #1: lossless per-dialog message ID deduplication (replaces colliding (uid<<24)^mid key)
+        final HashMap<Long, HashSet<Integer>> seenByDialog = new HashMap<>(256);
         final HashMap<Long, Integer> peerCounts = new HashMap<>();
         final HashMap<Long, Integer> peerSent = new HashMap<>();
         final HashMap<String, Integer> emojiCounts = new HashMap<>();
@@ -2283,23 +2354,21 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
 
         boolean shouldSkipDialog(long did) {
-            if (did == 0 || did == 777000L || did == selfId) return true;
+            // Phase 9 #1: count ALL real chats AND ALL channels (and Saved Messages / bots); skip only system 777000 & secret chats.
+            if (did == 0 || did == 777000L) return true;
             if (DialogObject.isEncryptedDialog(did)) return true;
-            final MessagesController mc = MessagesController.getInstance(account);
-            if (DialogObject.isChatDialog(did)) {
-                final TLRPC.Chat c = mc.getChat(-did);
-                if (c != null && ChatObject.isChannelAndNotMegaGroup(c)) return true;
-            } else if (DialogObject.isUserDialog(did)) {
-                final TLRPC.User u = mc.getUser(did);
-                if (u != null && u.bot) return true;
-            }
             return false;
         }
 
         void recordMessage(long uid, int mid, boolean out, int date, TLRPC.Message msg) {
             if (date < startTs || date > endTs) return;
-            final long key = (uid << 24) ^ (mid & 0xFFFFFFL);
-            if (!seenKeys.add(key)) return;
+            HashSet<Integer> mids = seenByDialog.get(uid);
+            if (mids == null) {
+                mids = new HashSet<>(64);
+                seenByDialog.put(uid, mids);
+            }
+            if (!mids.add(mid)) return;
+            if (uid == selfId) out = true;
 
             totalMessages++;
             if (out) sentByMe++; else received++;
@@ -2392,7 +2461,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             SQLiteCursor cursor = null;
             try {
                 cursor = MessagesStorage.getInstance(account).getDatabase().queryFinalized(
-                    "SELECT uid, mid, out, date, data FROM messages_v2 WHERE date >= ? AND date <= ? ORDER BY date DESC LIMIT 200000",
+                    "SELECT uid, mid, out, date, data FROM messages_v2 WHERE date >= ? AND date <= ? ORDER BY date DESC",
                     startTs, endTs);
                 while (cursor.next()) {
                     final long uid = cursor.longValue(0);
@@ -2424,25 +2493,35 @@ public class IosgramWrappedSheet extends BottomSheet {
             final ConnectionsManager cm = ConnectionsManager.getInstance(account);
             final HashMap<Long, DialogCandidate> map = new HashMap<>();
 
-            // Fetch ALL dialogs from main list (folder 0) and archive (folder 1)
+            // Fetch ALL dialogs (chats, groups, AND channels) from main list (folder 0) and archive (folder 1) — NO page cap!
             final int[] folders = {0, 1};
             for (int folder : folders) {
                 int offsetDate = 0;
                 int offsetId = 0;
                 TLRPC.InputPeer offsetPeer = new TLRPC.TL_inputPeerEmpty();
-                for (int page = 0; page < MAX_DIALOG_PAGES; page++) {
+                int page = 0;
+                while (true) {
                     if (cancel.get() || stop.get()) return false;
                     final TLRPC.TL_messages_getDialogs req = new TLRPC.TL_messages_getDialogs();
                     req.limit = 100;
                     req.offset_date = offsetDate;
                     req.offset_id = offsetId;
                     req.offset_peer = offsetPeer;
-                    req.exclude_pinned = false;
+                    req.exclude_pinned = (page > 0);
                     if (folder != 0) {
                         req.flags |= 2;
                         req.folder_id = folder;
                     }
-                    final Object resp = sendSync(cm, req, 15);
+                    final Object resp = sendSync(cm, req, 20);
+                    if (resp instanceof TLRPC.TL_error) {
+                        final String err = ((TLRPC.TL_error) resp).text;
+                        final int waitSec = parseFloodWaitSeconds(err);
+                        if (waitSec > 0) {
+                            if (!sleepFloodWait(waitSec, cancel, stop, listener, 0, map.size())) return false;
+                            continue;
+                        }
+                        break;
+                    }
                     if (!(resp instanceof TLRPC.messages_Dialogs)) break;
                     final TLRPC.messages_Dialogs res = (TLRPC.messages_Dialogs) resp;
                     if (res.users != null && !res.users.isEmpty()) mc.putUsers(res.users, false);
@@ -2458,17 +2537,28 @@ public class IosgramWrappedSheet extends BottomSheet {
                         }
                     }
 
-                    int oldestDate = Integer.MAX_VALUE;
-                    int oldestId = 0;
-                    TLRPC.InputPeer oldestPeer = null;
+                    // Paginate strictly using non-pinned dialogs so an old pinned dialog never halts enumeration!
+                    int oldestUnpinnedDate = Integer.MAX_VALUE;
+                    int oldestUnpinnedId = 0;
+                    TLRPC.InputPeer oldestUnpinnedPeer = null;
+                    int oldestAnyDate = Integer.MAX_VALUE;
+                    int oldestAnyId = 0;
+                    TLRPC.InputPeer oldestAnyPeer = null;
                     for (TLRPC.Dialog dlg : res.dialogs) {
                         final long did = DialogObject.getPeerDialogId(dlg.peer);
                         final Integer td = topDates.get(did);
                         final int lastDate = td != null ? td : dlg.last_message_date;
-                        if (lastDate > 0 && lastDate < oldestDate) {
-                            oldestDate = lastDate;
-                            oldestId = dlg.top_message;
-                            oldestPeer = mc.getInputPeer(did);
+                        if (lastDate > 0) {
+                            if (lastDate < oldestAnyDate) {
+                                oldestAnyDate = lastDate;
+                                oldestAnyId = dlg.top_message;
+                                oldestAnyPeer = mc.getInputPeer(did);
+                            }
+                            if (!dlg.pinned && lastDate < oldestUnpinnedDate) {
+                                oldestUnpinnedDate = lastDate;
+                                oldestUnpinnedId = dlg.top_message;
+                                oldestUnpinnedPeer = mc.getInputPeer(did);
+                            }
                         }
                         if (shouldSkipDialog(did)) continue;
                         if (year > 0 && lastDate > 0 && lastDate < startTs) continue;
@@ -2477,47 +2567,60 @@ public class IosgramWrappedSheet extends BottomSheet {
                             map.put(did, new DialogCandidate(did, ip, lastDate));
                         }
                     }
-                    if (res.dialogs.size() < 100 || oldestPeer == null || oldestDate == Integer.MAX_VALUE) break;
-                    if (year > 0 && oldestDate < startTs) break;
-                    offsetDate = oldestDate;
-                    offsetId = oldestId;
-                    offsetPeer = oldestPeer;
+                    final int nextDate = oldestUnpinnedPeer != null ? oldestUnpinnedDate : oldestAnyDate;
+                    final int nextId = oldestUnpinnedPeer != null ? oldestUnpinnedId : oldestAnyId;
+                    final TLRPC.InputPeer nextPeer = oldestUnpinnedPeer != null ? oldestUnpinnedPeer : oldestAnyPeer;
+                    if (res.dialogs.size() < 100 || nextPeer == null || nextDate == Integer.MAX_VALUE) break;
+                    if (year > 0 && oldestUnpinnedPeer != null && oldestUnpinnedDate < startTs) break;
+                    if (nextDate == offsetDate && nextId == offsetId) break;
+                    offsetDate = nextDate;
+                    offsetId = nextId;
+                    offsetPeer = nextPeer;
+                    page++;
+                    if (listener != null) listener.onProgress(0, map.size(), totalMessages, 0);
+                    try { Thread.sleep(60); } catch (InterruptedException ie) { return false; }
                 }
             }
 
+            // Unlimited scan across ALL discovered dialogs & channels
             final List<DialogCandidate> list = new ArrayList<>(map.values());
             Collections.sort(list, (a, b) -> Integer.compare(b.lastDate, a.lastDate));
-            final int totalToScan = Math.min(list.size(), FULL_DIALOGS_TO_SCAN);
+            final int totalToScan = list.size();
             this.serverDialogsTotal = totalToScan;
-            if (listener != null) listener.onProgress(0, totalToScan, totalMessages);
+            if (listener != null) listener.onProgress(0, totalToScan, totalMessages, 0);
 
-            boolean fullDone = (list.size() <= FULL_DIALOGS_TO_SCAN);
             final int curYear = Calendar.getInstance().get(Calendar.YEAR);
             for (int i = 0; i < totalToScan; i++) {
                 if (cancel.get() || stop.get()) return false;
                 final DialogCandidate dc = list.get(i);
                 int offsetId = 0;
                 int offsetDate = (year > 0 && year < curYear) ? endTs : 0;
+                int consecutiveTimeouts = 0;
 
-                for (int page = 0; page < FULL_PAGES_PER_DIALOG; page++) {
+                while (true) {
                     if (cancel.get() || stop.get()) return false;
                     final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
                     req.peer = dc.inputPeer;
                     req.offset_id = offsetId;
                     req.offset_date = offsetDate;
                     req.limit = 100;
-                    final Object resp = sendSync(cm, req, 15);
+                    final Object resp = sendSync(cm, req, 22);
+                    if (resp == null) {
+                        if (++consecutiveTimeouts <= 2) {
+                            try { Thread.sleep(1000); } catch (InterruptedException ie) { return false; }
+                            continue;
+                        }
+                        break;
+                    }
+                    consecutiveTimeouts = 0;
                     if (resp instanceof TLRPC.TL_error) {
                         final String err = ((TLRPC.TL_error) resp).text;
-                        if (err != null && err.startsWith("FLOOD_WAIT_")) {
-                            int sec = 3;
-                            try { sec = Integer.parseInt(err.substring(11)); } catch (Throwable ignore) {}
-                            if (sec > 18) {
-                                fullDone = false;
+                        final int waitSec = parseFloodWaitSeconds(err);
+                        if (waitSec > 0) {
+                            // Phase 9 #1: NEVER abort on FLOOD_WAIT > 18s! Sleep with live 1-second countdown & resume cleanly.
+                            if (!sleepFloodWait(waitSec, cancel, stop, listener, serverDialogsScanned, totalToScan)) {
                                 return false;
                             }
-                            try { Thread.sleep((sec + 1) * 1000L); } catch (InterruptedException ie) { return false; }
-                            page--;
                             continue;
                         }
                         break;
@@ -2540,16 +2643,39 @@ public class IosgramWrappedSheet extends BottomSheet {
                         final boolean out = m.out || (m.from_id != null && DialogObject.getPeerDialogId(m.from_id) == selfId);
                         recordMessage(dc.dialogId, m.id, out, m.date, m);
                     }
-                    if (hitBeforeStart || res.messages.size() < 100 || minId == Integer.MAX_VALUE) break;
+                    if (hitBeforeStart || res.messages.size() < 100 || minId == Integer.MAX_VALUE || minId == offsetId) break;
                     offsetId = minId;
                     offsetDate = 0;
-                    if (page == FULL_PAGES_PER_DIALOG - 1) fullDone = false;
-                    try { Thread.sleep(28); } catch (InterruptedException ie) { return false; }
+                    if (listener != null) listener.onProgress(serverDialogsScanned, totalToScan, totalMessages, 0);
+                    try { Thread.sleep(55); } catch (InterruptedException ie) { return false; }
                 }
                 serverDialogsScanned = i + 1;
-                if (listener != null) listener.onProgress(serverDialogsScanned, totalToScan, totalMessages);
+                if (listener != null) listener.onProgress(serverDialogsScanned, totalToScan, totalMessages, 0);
             }
-            return fullDone;
+            return true;
+        }
+
+        private static int parseFloodWaitSeconds(String err) {
+            if (err == null) return 0;
+            if (err.startsWith("FLOOD_WAIT_")) {
+                try { return Math.max(1, Integer.parseInt(err.substring(11))); } catch (Throwable ignore) { return 5; }
+            }
+            if (err.startsWith("FLOOD_PREMIUM_WAIT_")) {
+                try { return Math.max(1, Integer.parseInt(err.substring(19))); } catch (Throwable ignore) { return 5; }
+            }
+            return 0;
+        }
+
+        private boolean sleepFloodWait(int sec, AtomicBoolean cancel, AtomicBoolean stop,
+                                       ProgressListener listener, int done, int total) {
+            final int totalWait = Math.min(Math.max(1, sec) + 1, 600);
+            for (int rem = totalWait; rem > 0; rem--) {
+                if (cancel.get() || stop.get()) return false;
+                if (listener != null) listener.onProgress(done, total, totalMessages, rem);
+                try { Thread.sleep(1000L); } catch (InterruptedException ie) { return false; }
+            }
+            if (listener != null) listener.onProgress(done, total, totalMessages, 0);
+            return !cancel.get() && !stop.get();
         }
 
         private static Object sendSync(ConnectionsManager cm, org.telegram.tgnet.TLObject req, int timeoutSec) {
@@ -2633,18 +2759,26 @@ public class IosgramWrappedSheet extends BottomSheet {
                 final int sent = sc == null ? 0 : sc;
                 if (DialogObject.isUserDialog(did)) {
                     final TLRPC.User u = mc.getUser(did);
-                    if (u != null && !u.bot) {
-                        d.topPeople.add(new PeerStat(did, UserObject.getUserName(u), cnt, sent));
+                    if (did == selfId) {
+                        d.topPeople.add(new PeerStat(did, t("Избранное", "Saved Messages"), cnt, sent));
+                    } else if (u != null && !u.bot) {
+                        d.topPeople.add(new PeerStat(did, resolveUserDisplayName(u, did), cnt, sent));
+                    } else if (u == null) {
+                        d.topPeople.add(new PeerStat(did, "ID " + did, cnt, sent));
                     }
                 } else if (DialogObject.isChatDialog(did)) {
                     final TLRPC.Chat c = mc.getChat(-did);
-                    if (c != null && !ChatObject.isChannelAndNotMegaGroup(c) && !TextUtils.isEmpty(c.title)) {
-                        d.topGroups.add(new PeerStat(did, c.title, cnt, sent));
+                    final String cname = resolveChatDisplayName(c, -did);
+                    if (c != null && ChatObject.isChannelAndNotMegaGroup(c)) {
+                        d.topChannels.add(new PeerStat(did, cname, cnt, sent));
+                    } else {
+                        d.topGroups.add(new PeerStat(did, cname, cnt, sent));
                     }
                 }
             }
             Collections.sort(d.topPeople, (a, b) -> Integer.compare(b.count, a.count));
             Collections.sort(d.topGroups, (a, b) -> Integer.compare(b.count, a.count));
+            Collections.sort(d.topChannels, (a, b) -> Integer.compare(b.count, a.count));
             d.topEmoji.addAll(emojiCounts.entrySet());
             Collections.sort(d.topEmoji, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
             d.topStickers.addAll(stickerCounts.values());
@@ -2684,17 +2818,120 @@ public class IosgramWrappedSheet extends BottomSheet {
         return count;
     }
 
+    /** Phase 9 #1: strip Unicode invisible/filler characters so blank-name profiles fall back to @username / phone / ID. */
+    private static String stripInvisible(String raw) {
+        if (raw == null) return "";
+        final StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); ) {
+            final int cp = raw.codePointAt(i);
+            final int cc = Character.charCount(cp);
+            final int type = Character.getType(cp);
+            final boolean invisible =
+                type == Character.FORMAT
+                || type == Character.CONTROL
+                || type == Character.UNASSIGNED
+                || cp == 0x3164 // Hangul Filler
+                || cp == 0x115F || cp == 0x1160 // Hangul Choseong/Jungseong Filler
+                || cp == 0xFFA0 // Halfwidth Hangul Filler
+                || cp == 0x2800 // Braille Pattern Blank
+                || cp == 0x034F // Combining Grapheme Joiner
+                || cp == 0xFEFF || cp == 0x00A0;
+            if (!invisible) {
+                sb.appendCodePoint(cp);
+            }
+            i += cc;
+        }
+        return sb.toString().trim();
+    }
+
+    private static String resolveUserDisplayName(TLRPC.User u, long uid) {
+        if (u == null) return "ID " + uid;
+        if (u.deleted) return t("Удалённый аккаунт", "Deleted Account");
+        final String raw = UserObject.getUserName(u);
+        if (!stripInvisible(raw).isEmpty()) return raw.trim();
+        final String pub = UserObject.getPublicUsername(u);
+        if (!TextUtils.isEmpty(pub)) return "@" + pub;
+        if (!TextUtils.isEmpty(u.phone)) return "+" + u.phone;
+        return "ID " + uid;
+    }
+
+    private static String resolveChatDisplayName(TLRPC.Chat c, long cid) {
+        if (c == null) return "ID " + cid;
+        if (!stripInvisible(c.title).isEmpty()) return c.title.trim();
+        if (!TextUtils.isEmpty(c.username)) return "@" + c.username;
+        return "ID " + cid;
+    }
+
+    private static boolean isEmojiStart(int cp) {
+        return (cp >= 0x1F300 && cp <= 0x1FAFF)
+            || (cp >= 0x2600 && cp <= 0x27BF)
+            || (cp >= 0x231A && cp <= 0x23FF)
+            || (cp >= 0x2B05 && cp <= 0x2B55)
+            || cp == 0x00A9 || cp == 0x00AE || cp == 0x203C || cp == 0x2049
+            || cp == 0x2122 || cp == 0x2139 || (cp >= 0x2194 && cp <= 0x21AA)
+            || cp == 0x3030 || cp == 0x303D || cp == 0x3297 || cp == 0x3299;
+    }
+
+    private static boolean isSkinTone(int cp) {
+        return cp >= 0x1F3FB && cp <= 0x1F3FF;
+    }
+
+    private static boolean isRegionalIndicator(int cp) {
+        return cp >= 0x1F1E6 && cp <= 0x1F1FF;
+    }
+
+    /** Phase 9 #1: preserve full emoji grapheme clusters (FE0F, skin tones, ZWJ sequences, regional flags, keycaps). */
     private static void collectEmojis(String s, HashMap<String, Integer> map) {
+        if (s == null || s.isEmpty()) return;
         final int len = s.length();
         for (int i = 0; i < len; ) {
             final int cp = s.codePointAt(i);
-            final int charCount = Character.charCount(cp);
-            if ((cp >= 0x1F300 && cp <= 0x1FAFF) || (cp >= 0x2600 && cp <= 0x27BF)) {
-                final String em = new String(Character.toChars(cp));
+            final int cc = Character.charCount(cp);
+
+            // Regional indicator pair (flags)
+            if (isRegionalIndicator(cp) && i + cc < len) {
+                final int next = s.codePointAt(i + cc);
+                if (isRegionalIndicator(next)) {
+                    final int end = i + cc + Character.charCount(next);
+                    final String em = s.substring(i, end);
+                    final Integer prev = map.get(em);
+                    map.put(em, prev == null ? 1 : prev + 1);
+                    i = end;
+                    continue;
+                }
+            }
+
+            if (isEmojiStart(cp) && !isSkinTone(cp)) {
+                int end = i + cc;
+                boolean hasVs = false;
+                while (end < len) {
+                    final int next = s.codePointAt(end);
+                    final int ncc = Character.charCount(next);
+                    if (next == 0xFE0F || next == 0xFE0E) {
+                        hasVs = true;
+                        end += ncc;
+                    } else if (isSkinTone(next) || next == 0x20E3) {
+                        end += ncc;
+                    } else if (next == 0x200D && end + ncc < len) {
+                        // ZWJ joiner: attach following codepoint and keep consuming modifiers
+                        end += ncc;
+                        final int joined = s.codePointAt(end);
+                        end += Character.charCount(joined);
+                    } else {
+                        break;
+                    }
+                }
+                String em = s.substring(i, end);
+                // BMP symbols like U+2764 / U+2744 need U+FE0F to match Telegram's color emoji atlas cleanly
+                if (!hasVs && end == i + cc && cp <= 0x3299) {
+                    em = em + "\uFE0F";
+                }
                 final Integer prev = map.get(em);
                 map.put(em, prev == null ? 1 : prev + 1);
+                i = end;
+                continue;
             }
-            i += charCount;
+            i += cc;
         }
     }
 }

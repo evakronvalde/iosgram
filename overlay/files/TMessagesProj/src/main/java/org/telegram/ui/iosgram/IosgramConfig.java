@@ -607,8 +607,14 @@ public final class IosgramConfig {
     private static final String KEY_STRICT_MTPROTO_HTTP = "strict_no_http_mtproto";
     private static final String KEY_MUSIC_PROXY_URL = "music_proxy_url";
     private static final String KEY_MUSIC_DPI_BYPASS_MODE = "music_dpi_bypass_mode";
+    private static final String KEY_BYEDPI_PRESET_ID = "byedpi_preset_id";
+    private static final String KEY_BYEDPI_CUSTOM_ARGS = "byedpi_custom_args";
+    private static final String KEY_BYEDPI_USE_CUSTOM = "byedpi_use_custom";
+    private static final String KEY_BYEDPI_IPV4_ONLY = "byedpi_ipv4_only";
+    private static final String KEY_BYEDPI_DOH_ENABLED = "byedpi_doh_enabled";
+    private static final String KEY_BYEDPI_PROXY_ALL = "byedpi_proxy_all";
 
-    /** Built-in DPI bypass mode for external music connectors (0=Auto, 1=TLS Record Split, 2=SNI TCP Split, 3=Off). */
+    /** Built-in DPI bypass mode (0=Auto/ByeDPI, 1=TLS Record Split, 2=SNI TCP Split, 3=Off, 4=OOB+TLS Split). */
     public static int musicDpiBypassMode() {
         try {
             return prefs().getInt(KEY_MUSIC_DPI_BYPASS_MODE, IosgramDpiBypass.MODE_AUTO);
@@ -618,8 +624,87 @@ public final class IosgramConfig {
     }
 
     public static void setMusicDpiBypassMode(int mode) {
-        final int clamped = Math.max(IosgramDpiBypass.MODE_AUTO, Math.min(IosgramDpiBypass.MODE_OFF, mode));
-        prefs().edit().putInt(KEY_MUSIC_DPI_BYPASS_MODE, clamped).apply();
+        // Phase 9 #6: MODE_OOB_SPLIT is 4 (> MODE_OFF=3), so validate explicitly instead of clamping to MODE_OFF
+        final int safe = (mode == IosgramDpiBypass.MODE_AUTO
+            || mode == IosgramDpiBypass.MODE_RECORD_SPLIT
+            || mode == IosgramDpiBypass.MODE_TCP_SPLIT
+            || mode == IosgramDpiBypass.MODE_OFF
+            || mode == IosgramDpiBypass.MODE_OOB_SPLIT) ? mode : IosgramDpiBypass.MODE_AUTO;
+        prefs().edit().putInt(KEY_MUSIC_DPI_BYPASS_MODE, safe).apply();
+    }
+
+    public static String byeDpiPresetId() {
+        try {
+            final String v = prefs().getString(KEY_BYEDPI_PRESET_ID, IosgramDpiBypass.DEFAULT_PRESET_ID);
+            return TextUtils.isEmpty(v) ? IosgramDpiBypass.DEFAULT_PRESET_ID : v;
+        } catch (Throwable ignore) {
+            return IosgramDpiBypass.DEFAULT_PRESET_ID;
+        }
+    }
+
+    public static void setByeDpiPresetId(String id) {
+        prefs().edit().putString(KEY_BYEDPI_PRESET_ID, TextUtils.isEmpty(id) ? IosgramDpiBypass.DEFAULT_PRESET_ID : id).apply();
+    }
+
+    public static String byeDpiCustomArgs() {
+        try {
+            final String v = prefs().getString(KEY_BYEDPI_CUSTOM_ARGS, "");
+            return v != null ? v.trim() : "";
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    public static void setByeDpiCustomArgs(String args) {
+        prefs().edit().putString(KEY_BYEDPI_CUSTOM_ARGS, args != null ? args.trim() : "").apply();
+    }
+
+    public static boolean byeDpiUseCustomArgs() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_USE_CUSTOM, false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    public static void setByeDpiUseCustomArgs(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_USE_CUSTOM, v).apply();
+    }
+
+    public static boolean byeDpiIpv4Only() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_IPV4_ONLY, true);
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
+    public static void setByeDpiIpv4Only(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_IPV4_ONLY, v).apply();
+    }
+
+    public static boolean byeDpiDohEnabled() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_DOH_ENABLED, true);
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
+    public static void setByeDpiDohEnabled(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_DOH_ENABLED, v).apply();
+    }
+
+    public static boolean byeDpiProxyAllHosts() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_PROXY_ALL, false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    public static void setByeDpiProxyAllHosts(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_PROXY_ALL, v).apply();
     }
 
     public static boolean strictNoDirectHttpUnderMtproto() {

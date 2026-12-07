@@ -11,6 +11,7 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -57,6 +58,234 @@ public final class IosgramDpiBypass {
     public static final int MODE_TCP_SPLIT = 2;
     public static final int MODE_OFF = 3;
     public static final int MODE_OOB_SPLIT = 4;
+
+    public static final String DEFAULT_PRESET_ID = "universal_rf";
+
+    /** Immutable ByeDPI (ciadpi v0.17.3) CLI strategy preset verified directly against hufrea/byedpi@97bdf6b4. */
+    public static final class Preset {
+        public final String id;
+        public final String nameRu;
+        public final String nameEn;
+        public final String descRu;
+        public final String descEn;
+        public final String args;
+
+        Preset(String id, String nameRu, String nameEn, String descRu, String descEn, String args) {
+            this.id = id;
+            this.nameRu = nameRu;
+            this.nameEn = nameEn;
+            this.descRu = descRu;
+            this.descEn = descEn;
+            this.args = args;
+        }
+
+        public String name() {
+            return IosgramConfig.isRussian() ? nameRu : nameEn;
+        }
+
+        public String description() {
+            return IosgramConfig.isRussian() ? descRu : descEn;
+        }
+    }
+
+    /** 14 popular working ciadpi v0.17.3 strategies sourced from ByeDPIAndroid, ByeByeDPI, Better-ByeDpi &amp; hufrea/byedpi. */
+    private static final Preset[] PRESETS = {
+        new Preset("universal_rf",
+            "Универсальная (6 групп, авто)", "Universal RF (6-group auto)",
+            "Автоперебор 6 проверенных стратегий при сбросе, таймауте, редиректе или TLS-ошибке",
+            "Auto-rotates 6 proven strategies on timeout, RST, redirect, or TLS error",
+            "-T 3 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -q1+s -s25+s -o5+s -At,r,s -f-1 -t5 -n www.google.com -r1+s -At,r,s -d1 -s1+s -r1+s -At,r,s -s1 -q1 -Y -r1+s"),
+        new Preset("classic_t2_big4",
+            "Т2 / Мегафон / Билайн / МТС / Yota", "T2 / Megafon / Beeline / MTS / Yota",
+            "Самая популярная мобильная стратегия (ByeDPIAndroid #267): split+oob+disorder+fake",
+            "Most popular mobile strategy (ByeDPIAndroid #267): split+oob+disorder+fake",
+            "-s0 -o1 -d1 -r1+s -Ar -o1 -At -f-1 -r1+s -As"),
+        new Preset("byebyedpi_default",
+            "ByeByeDPI (по умолчанию)", "ByeByeDPI Default",
+            "Стандартная стратегия romanvht/ByeByeDPI: OOB + disorder при любых сбоях",
+            "Standard romanvht/ByeByeDPI preset: OOB + disorder on any block",
+            "-Ku -a1 -An -o1 -At,r,s -d1"),
+        new Preset("better_byedpi",
+            "Better-ByeDPI (строгий ТСПУ)", "Better-ByeDPI (Strict DPI)",
+            "Для жёсткой фильтрации TCP/HTTPS: disorder + split SNI + TLS record split",
+            "Strict DPI preset: disorder + SNI split + TLS record split",
+            "-Kt,h -d1 -s1+s -r1+s -An -Ku -a1 -An"),
+        new Preset("rostelecom_end",
+            "Ростелеком (TLS rec end)", "Rostelecom (TLS rec end)",
+            "Домашний Ростелеком (byedpi #155): OOB + разрыв конца SNI (-r-5+se)",
+            "Home Rostelecom (byedpi #155): OOB + tail-SNI TLS record split",
+            "-o1 -r-5+se -T3 -At -r1+s"),
+        new Preset("rostelecom_oob25",
+            "Ростелеком (OOB 25+s)", "Rostelecom (OOB 25+s)",
+            "Альтернатива для Ростелекома и региональных провайдеров",
+            "Alternative for Rostelecom and regional home ISPs",
+            "-o1 -o25+s -T3 -At -r1+s"),
+        new Preset("megafon_2026",
+            "Мегафон 2026 (disoob + split)", "Megafon 2026 (disoob + split)",
+            "Свежая стратегия для YouTube / YT Music (ByeDPIAndroid #441)",
+            "Recent YouTube / YT Music preset (ByeDPIAndroid #441)",
+            "-q1+s -s25+s -o5+s -As"),
+        new Preset("megafon_yota_sack",
+            "Мегафон / Yota (drop-sack)", "Megafon / Yota (drop-sack)",
+            "5-групповая стратегия с отключением TCP SACK (-Y) и fake",
+            "5-group ladder with TCP SACK drop (-Y) and fake ClientHello",
+            "-s1 -q1 -Y -Ar -s5 -o1+s -At -f-1 -r1+s -As -s1 -o1+s -s-1 -An"),
+        new Preset("mts_fake_tls",
+            "МТС / YouTube 2026 (Fake TLS)", "MTS / YouTube 2026 (Fake TLS)",
+            "OOB + поддельный рандомизированный TLS ClientHello (-Qr -n google.com)",
+            "OOB + randomized fake TLS ClientHello (-Qr -n google.com)",
+            "-o1 -r-5+se -a1 -At,r,s -d1 -n google.com -Qr -f-1 -r2 -a1 -An"),
+        new Preset("ladder_aggressive",
+            "Лесенка (агрессивный multi-split)", "Aggressive Ladder Multi-Split",
+            "Нарезка ClientHello на 10+ фрагментов + MD5SIG (-S) для упрямого ТСПУ",
+            "Slices ClientHello into 10+ tiny segments + MD5SIG (-S)",
+            "-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -As"),
+        new Preset("fake_sni_ttl5",
+            "Fake SNI google.com (TTL 5)", "Fake SNI google.com (TTL 5)",
+            "Подмена SNI с малым TTL=5 + disoob + offset (YouTube / SoundCloud)",
+            "Low-TTL=5 fake SNI + disoob + offset (YouTube / SoundCloud)",
+            "-n www.google.com -q1+s -O1 -s25+s -t5"),
+        new Preset("soundcloud_ttl7",
+            "SoundCloud / Дом.ру (TTL 7)", "SoundCloud / Dom.ru (TTL 7)",
+            "Фейковый пакет TTL=7 с SNI www.google.com + disorder SNI",
+            "Fake TTL=7 packet with www.google.com SNI + SNI disorder",
+            "-f-1 -t7 -n www.google.com -d1+s -r1+s"),
+        new Preset("disorder3_split25",
+            "Disorder 3 + Split 25+s", "Disorder 3 + Split 25+s",
+            "Лёгкая и быстрая стратегия для кабельных провайдеров и Wi-Fi",
+            "Lightweight fast strategy for wired ISPs and Wi-Fi",
+            "-d3 -s25+s -r1+s"),
+        new Preset("oob_http_mix",
+            "OOB 1 + TLS + HTTP Host mix", "OOB 1 + TLS + HTTP Host mix",
+            "Классический OOB + изменение регистра HTTP Host (-M h,d)",
+            "Classic OOB + HTTP Host case randomization (-M h,d)",
+            "-o1 -r1+s -M h,d -At,r,s -d1+s -r1+s")
+    };
+
+    public static Preset[] presets() {
+        return PRESETS;
+    }
+
+    public static Preset findPreset(String id) {
+        if (!TextUtils.isEmpty(id)) {
+            for (Preset p : PRESETS) {
+                if (p.id.equals(id)) return p;
+            }
+        }
+        return PRESETS[0];
+    }
+
+    public static Preset activePreset() {
+        return findPreset(IosgramConfig.byeDpiPresetId());
+    }
+
+    /** Returns the raw user-visible strategy string (excluding internal -i/-p/-c). */
+    public static String activeStrategyString() {
+        if (IosgramConfig.byeDpiUseCustomArgs()) {
+            final String custom = IosgramConfig.byeDpiCustomArgs();
+            if (!TextUtils.isEmpty(custom)) return custom;
+        }
+        return activePreset().args;
+    }
+
+    /** Compact label shown on the "DPI Bypass" row in Music Sources / Features. */
+    public static String shortStatusLabel() {
+        final int mode = IosgramConfig.musicDpiBypassMode();
+        if (mode == MODE_OFF) return IosgramConfig.t("Выкл.", "Off");
+        if (mode != MODE_AUTO) return modeLabel(mode);
+        if (IosgramConfig.byeDpiUseCustomArgs() && !TextUtils.isEmpty(IosgramConfig.byeDpiCustomArgs())) {
+            return IosgramConfig.t("ByeDPI · Своя", "ByeDPI · Custom");
+        }
+        return "ByeDPI · " + activePreset().name();
+    }
+
+    /**
+     * Parses a shell-like ciadpi command line into argv tokens (supporting single/double quotes and
+     * backslash escapes). Automatically strips leading {@code ciadpi} executable name and any
+     * user-pasted {@code -i/--ip/-p/--port} flags so strategies copied from the web work verbatim.
+     */
+    public static List<String> tokenizeArgs(String cmdLine) {
+        final ArrayList<String> raw = new ArrayList<>();
+        if (TextUtils.isEmpty(cmdLine)) return raw;
+        final StringBuilder cur = new StringBuilder();
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean hasToken = false;
+        for (int i = 0; i < cmdLine.length(); i++) {
+            final char ch = cmdLine.charAt(i);
+            if (inSingle) {
+                if (ch == '\'') inSingle = false;
+                else cur.append(ch);
+            } else if (inDouble) {
+                if (ch == '"') inDouble = false;
+                else if (ch == '\\' && i + 1 < cmdLine.length()) {
+                    cur.append(cmdLine.charAt(++i));
+                } else {
+                    cur.append(ch);
+                }
+            } else if (ch == '\'') {
+                inSingle = true;
+                hasToken = true;
+            } else if (ch == '"') {
+                inDouble = true;
+                hasToken = true;
+            } else if (ch == '\\' && i + 1 < cmdLine.length()) {
+                cur.append(cmdLine.charAt(++i));
+                hasToken = true;
+            } else if (Character.isWhitespace(ch)) {
+                if (hasToken || cur.length() > 0) {
+                    raw.add(cur.toString());
+                    cur.setLength(0);
+                    hasToken = false;
+                }
+            } else {
+                cur.append(ch);
+                hasToken = true;
+            }
+        }
+        if (hasToken || cur.length() > 0) {
+            raw.add(cur.toString());
+        }
+        final ArrayList<String> cleaned = new ArrayList<>(raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            final String tok = raw.get(i);
+            if (i == 0 && (tok.equals("ciadpi") || tok.endsWith("/ciadpi") || tok.equals("ciadpi.exe") || tok.equals("byedpi"))) {
+                continue;
+            }
+            if (tok.equals("-i") || tok.equals("--ip") || tok.equals("-p") || tok.equals("--port") || tok.equals("-D") || tok.equals("--daemon")) {
+                if (!tok.equals("-D") && !tok.equals("--daemon") && i + 1 < raw.size()) i++;
+                continue;
+            }
+            if (tok.startsWith("--ip=") || tok.startsWith("--port=") || tok.startsWith("-i127.") || tok.startsWith("-p1")) {
+                continue;
+            }
+            cleaned.add(tok);
+        }
+        return cleaned;
+    }
+
+    private static String[] buildFinalArgv(int port, String strategyCmd, boolean ipv4Only) {
+        final ArrayList<String> out = new ArrayList<>();
+        out.add("-i");
+        out.add("127.0.0.1");
+        out.add("-p");
+        out.add(String.valueOf(port));
+        out.add("-c");
+        out.add("256");
+        final List<String> user = tokenizeArgs(strategyCmd);
+        boolean hasX = false;
+        for (String t : user) {
+            if ("-X".equals(t) || "--no-ipv6".equals(t)) {
+                hasX = true;
+                break;
+            }
+        }
+        if (ipv4Only && !hasX) {
+            out.add("-X");
+        }
+        out.addAll(user);
+        return out.toArray(new String[0]);
+    }
 
     private static final long DOH_TTL_MS = 10 * 60_000L;
     private static final long HOST_TTL_MS = 30 * 60_000L;
@@ -112,10 +341,16 @@ public final class IosgramDpiBypass {
     private static volatile boolean sLibLoaded;
     private static volatile int sByeDpiPort;
     private static volatile long sLastStartFailMs;
+    private static volatile String sActiveSignature = "";
+    private static volatile String sLastStartError = "";
+    private static final ConcurrentHashMap<String, String> poisonedHostDohIp = new ConcurrentHashMap<>();
 
     private static native int nativeStartByeDpi(int port, String[] args);
     private static native void nativeStopByeDpi();
     private static native boolean nativeIsByeDpiRunning();
+    private static native boolean nativeIsByeDpiStarting();
+    private static native String nativeGetLastError();
+    private static native String nativeGetByeDpiVersion();
 
     private IosgramDpiBypass() {
     }
@@ -178,15 +413,19 @@ public final class IosgramDpiBypass {
     }
 
     /**
-     * Ensures the embedded ByeDPI SOCKS5 server is listening on {@code 127.0.0.1:<port>}.
-     * Returns the bound port (&gt; 0) or {@code 0} if native ByeDPI is unavailable.
+     * Ensures the embedded ByeDPI (ciadpi v0.17.3) SOCKS5 + HTTP CONNECT proxy is listening on
+     * {@code 127.0.0.1:<port>} with the active preset or user custom strategy.
+     * Automatically restarts if the strategy or IPv4-only flag changed.
      */
     public static int ensureByeDpiPort() {
-        if (IosgramConfig.musicDpiBypassMode() == MODE_OFF) {
+        if (IosgramConfig.musicDpiBypassMode() != MODE_AUTO) {
             return 0;
         }
+        final String strategy = activeStrategyString();
+        final boolean ipv4 = IosgramConfig.byeDpiIpv4Only();
+        final String sig = (ipv4 ? "4|" : "6|") + strategy;
         final int cur = sByeDpiPort;
-        if (cur > 0 && sLibLoaded) {
+        if (cur > 0 && sLibLoaded && sig.equals(sActiveSignature)) {
             try {
                 if (nativeIsByeDpiRunning()) {
                     return cur;
@@ -195,69 +434,78 @@ public final class IosgramDpiBypass {
             }
         }
         final long now = System.currentTimeMillis();
-        if (sLastStartFailMs != 0L && now - sLastStartFailMs < 20_000L) {
+        if (sLastStartFailMs != 0L && sig.equals(sActiveSignature) && now - sLastStartFailMs < 8_000L) {
             return 0;
         }
+        return startByeDpiWithStrategy(strategy, ipv4);
+    }
+
+    /** Starts (or cleanly restarts) the embedded ciadpi instance using the supplied strategy string. */
+    public static int startByeDpiWithStrategy(String strategyCmd, boolean ipv4Only) {
+        final String sig = (ipv4Only ? "4|" : "6|") + (strategyCmd != null ? strategyCmd : "");
         synchronized (BYEDPI_LOCK) {
-            if (sByeDpiPort > 0 && sLibLoaded) {
-                try {
-                    if (nativeIsByeDpiRunning()) return sByeDpiPort;
-                } catch (Throwable ignore) {
-                }
-            }
             if (!loadNativeLocked()) {
+                sLastStartError = "libiosgramdpi.so not loaded";
                 sLastStartFailMs = System.currentTimeMillis();
+                sActiveSignature = sig;
                 return 0;
             }
+            if (sByeDpiPort > 0) {
+                try {
+                    nativeStopByeDpi();
+                } catch (Throwable ignore) {
+                }
+                sByeDpiPort = 0;
+            }
             final int port = pickFreeLoopbackPort();
-            // Tested directly against hufrea/byedpi (ciadpi) 97bdf6b4:
-            // auto-rotates across 6 proven RF TSPU bypass groups on timeout, RST, or ISP redirect.
-            final String[] args = new String[]{
-                "-i", "127.0.0.1",
-                "-p", String.valueOf(port),
-                "-c", "256",
-                "-T", "3",
-                "--def-ttl", "64",
-                // Group 1: TLS record split inside SNI + TCP MSG_OOB urgent byte (top RF preset for YouTube/SoundCloud)
-                "-r", "1+s", "-o", "1",
-                // Group 2: TTL=1 TCP disorder inside SNI + TLS record split
-                "-A", "torst,redirect", "-d", "1+s", "-r", "1+s",
-                // Group 3: Combined disorder + OOB + deeper TLS record split
-                "-A", "torst,redirect", "-q", "1+s", "-r", "3+s",
-                // Group 4: Multi-segment TCP split + TLS record split
-                "-A", "torst,redirect", "-s", "1", "-s", "2+s", "-r", "1+s",
-                // Group 5: Fake ClientHello (low TTL, neutral SNI) + disorder
-                "-A", "torst,redirect", "-f", "-1", "-t", "5", "-n", "www.google.com", "-d", "1+s",
-                // Group 6: HTTP Host modification + OOB (fallback for plain HTTP / redirects)
-                "-A", "torst,redirect", "-M", "h,d", "-o", "2"
-            };
+            final String[] args = buildFinalArgv(port, strategyCmd, ipv4Only);
+            sActiveSignature = sig;
+            sLastStartError = "";
             try {
                 final int rc = nativeStartByeDpi(port, args);
                 if (rc <= 0) {
+                    sLastStartError = readNativeErrorSafe();
                     sLastStartFailMs = System.currentTimeMillis();
                     return 0;
                 }
-                // Wait up to ~350 ms for the pthread to bind & listen on 127.0.0.1:port
-                for (int attempt = 0; attempt < 14; attempt++) {
-                    if (isLoopbackListening(rc)) {
+                // Wait up to ~600 ms for worker_thread to parse_args + bind + listen
+                for (int attempt = 0; attempt < 30; attempt++) {
+                    if (nativeIsByeDpiRunning() && isLoopbackListening(rc)) {
                         sByeDpiPort = rc;
                         sLastStartFailMs = 0L;
-                        FileLog.d("iosgram dpi: embedded ByeDPI SOCKS5 listening on 127.0.0.1:" + rc);
+                        sLastStartError = "";
+                        FileLog.d("iosgram dpi: embedded ciadpi listening on 127.0.0.1:" + rc + " args=" + strategyCmd);
                         return rc;
                     }
-                    if (!nativeIsByeDpiRunning()) break;
-                    try { Thread.sleep(25L); } catch (InterruptedException ie) {
+                    boolean stillStarting = false;
+                    try {
+                        stillStarting = nativeIsByeDpiStarting();
+                    } catch (Throwable ignore) {
+                        stillStarting = nativeIsByeDpiRunning();
+                    }
+                    if (!stillStarting) {
+                        sLastStartError = readNativeErrorSafe();
+                        if (TextUtils.isEmpty(sLastStartError)) {
+                            sLastStartError = "ciadpi exited during startup";
+                        }
+                        FileLog.e("iosgram dpi: " + sLastStartError);
+                        break;
+                    }
+                    try {
+                        Thread.sleep(20L);
+                    } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
                     }
                 }
-                // If thread is still alive, accept the port (socket bind can lag briefly under cold start)
                 if (nativeIsByeDpiRunning()) {
                     sByeDpiPort = rc;
                     sLastStartFailMs = 0L;
+                    sLastStartError = "";
                     return rc;
                 }
             } catch (Throwable t) {
+                sLastStartError = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
                 FileLog.e(t);
             }
             sLastStartFailMs = System.currentTimeMillis();
@@ -265,24 +513,179 @@ public final class IosgramDpiBypass {
         }
     }
 
+    /** Stops and immediately restarts ByeDPI with current saved settings; returns new port or 0. */
+    public static int restartByeDpi() {
+        hostStrategy.clear();
+        sLastStartFailMs = 0L;
+        if (IosgramConfig.musicDpiBypassMode() != MODE_AUTO) {
+            stopByeDpi();
+            return 0;
+        }
+        return startByeDpiWithStrategy(activeStrategyString(), IosgramConfig.byeDpiIpv4Only());
+    }
+
+    private static String readNativeErrorSafe() {
+        if (!sLibLoaded) return "libiosgramdpi.so unavailable";
+        try {
+            final String e = nativeGetLastError();
+            return e != null ? e : "";
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    public static String lastError() {
+        if (!TextUtils.isEmpty(sLastStartError)) return sLastStartError;
+        return readNativeErrorSafe();
+    }
+
+    public static String engineVersion() {
+        synchronized (BYEDPI_LOCK) {
+            if (!loadNativeLocked()) return "Java fallback";
+        }
+        try {
+            final String v = nativeGetByeDpiVersion();
+            return !TextUtils.isEmpty(v) ? v : "ciadpi 0.17.3";
+        } catch (Throwable ignore) {
+            return "ciadpi 0.17.3";
+        }
+    }
+
+    public static int activePort() {
+        return isByeDpiActive() ? sByeDpiPort : 0;
+    }
+
+    public static boolean isNativeLoaded() {
+        synchronized (BYEDPI_LOCK) {
+            return loadNativeLocked();
+        }
+    }
+
     /** Stops the embedded ByeDPI listener (e.g., if user switches DPI bypass to Off). */
     public static void stopByeDpi() {
         synchronized (BYEDPI_LOCK) {
-            if (sLibLoaded && sByeDpiPort > 0) {
+            if (sLibLoaded) {
                 try {
                     nativeStopByeDpi();
                 } catch (Throwable ignore) {
                 }
             }
             sByeDpiPort = 0;
+            sActiveSignature = "";
         }
     }
 
     public static boolean isByeDpiActive() {
-        return sLibLoaded && sByeDpiPort > 0;
+        if (!sLibLoaded || sByeDpiPort <= 0) return false;
+        try {
+            return nativeIsByeDpiRunning();
+        } catch (Throwable ignore) {
+            return false;
+        }
     }
 
-    /** Returns true if this host should be routed through our embedded ByeDPI SOCKS5 proxy. */
+    /** Returns a cached clean DoH IPv4 address if system DNS was previously seen returning a sinkhole for {@code host}. */
+    public static String peekDohIpv4ForHost(String host) {
+        if (!IosgramConfig.byeDpiDohEnabled() || TextUtils.isEmpty(host)) return null;
+        return poisonedHostDohIp.get(host.toLowerCase(Locale.ROOT));
+    }
+
+    /** Resolves a clean IPv4 via DoH (for fallback when system DNS inside ciadpi is poisoned or blocked). */
+    public static String resolveCleanDohIpv4(String host, int timeoutMs) {
+        if (!IosgramConfig.byeDpiDohEnabled() || TextUtils.isEmpty(host) || isIpLiteral(host)) return null;
+        final String low = host.toLowerCase(Locale.ROOT);
+        final String prev = poisonedHostDohIp.get(low);
+        if (!TextUtils.isEmpty(prev)) return prev;
+        try {
+            final InetAddress[] doh = queryDoh(low, Math.max(2500, timeoutMs));
+            if (doh != null) {
+                for (InetAddress a : doh) {
+                    if (a != null && a.getAddress() != null && a.getAddress().length == 4 && !isSinkhole(a)) {
+                        final String ip = a.getHostAddress();
+                        if (!TextUtils.isEmpty(ip)) {
+                            poisonedHostDohIp.put(low, ip);
+                            return ip;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    /** Single host probe result for the in-app ByeDPI tester. */
+    public static final class ProbeResult {
+        public final String host;
+        public final boolean ok;
+        public final int httpCode;
+        public final long elapsedMs;
+        public final String error;
+        public final boolean usedDoh;
+
+        ProbeResult(String host, boolean ok, int httpCode, long elapsedMs, String error, boolean usedDoh) {
+            this.host = host;
+            this.ok = ok;
+            this.httpCode = httpCode;
+            this.elapsedMs = elapsedMs;
+            this.error = error;
+            this.usedDoh = usedDoh;
+        }
+    }
+
+    /** Probes one HTTPS URL directly through a running local ByeDPI HTTP CONNECT port (with DoH retry). */
+    public static ProbeResult probeUrlViaPort(String urlStr, int byePort, int timeoutMs) {
+        final long t0 = System.currentTimeMillis();
+        String host = urlStr;
+        try {
+            final URL u = new URL(urlStr);
+            host = u.getHost();
+            final HttpURLConnection c = IosgramHttp.openDirectlyViaByeDpi(u, byePort, timeoutMs, timeoutMs, null);
+            c.setRequestMethod("HEAD");
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", SAFARI_UA);
+            try {
+                final int code = c.getResponseCode();
+                final long dt = System.currentTimeMillis() - t0;
+                if (code > 0 && code < 500) {
+                    return new ProbeResult(host, true, code, dt, null, false);
+                }
+            } finally {
+                try { c.disconnect(); } catch (Throwable ignore) {}
+            }
+        } catch (Throwable firstErr) {
+            // If system DNS inside ciadpi returned a sinkhole/error, retry via DoH IPv4 through the SAME ciadpi port
+            if (IosgramConfig.byeDpiDohEnabled()) {
+                final String dohIp = resolveCleanDohIpv4(host, Math.min(3000, timeoutMs));
+                if (!TextUtils.isEmpty(dohIp)) {
+                    try {
+                        final URL u = new URL(urlStr);
+                        final HttpURLConnection c2 = IosgramHttp.openDirectlyViaByeDpi(u, byePort, timeoutMs, timeoutMs, dohIp);
+                        c2.setRequestMethod("HEAD");
+                        c2.setInstanceFollowRedirects(false);
+                        c2.setRequestProperty("User-Agent", SAFARI_UA);
+                        try {
+                            final int code2 = c2.getResponseCode();
+                            final long dt2 = System.currentTimeMillis() - t0;
+                            if (code2 > 0 && code2 < 500) {
+                                return new ProbeResult(host, true, code2, dt2, null, true);
+                            }
+                        } finally {
+                            try { c2.disconnect(); } catch (Throwable ignore) {}
+                        }
+                    } catch (Throwable secondErr) {
+                        final long dt = System.currentTimeMillis() - t0;
+                        return new ProbeResult(host, false, 0, dt, secondErr.getMessage(), true);
+                    }
+                }
+            }
+            final long dt = System.currentTimeMillis() - t0;
+            return new ProbeResult(host, false, 0, dt, firstErr.getMessage(), false);
+        }
+        return new ProbeResult(host, false, 0, System.currentTimeMillis() - t0, "HTTP 5xx", false);
+    }
+
+    /** Returns true if this host should be routed through our embedded ByeDPI proxy. */
     public static boolean shouldRouteViaByeDpi(String host) {
         if (IosgramConfig.musicDpiBypassMode() != MODE_AUTO || TextUtils.isEmpty(host)) {
             return false;
@@ -290,6 +693,9 @@ public final class IosgramDpiBypass {
         final String low = host.toLowerCase(Locale.ROOT);
         if (isIpLiteral(low) || "localhost".equals(low) || low.endsWith(".local")) {
             return false;
+        }
+        if (IosgramConfig.byeDpiProxyAllHosts()) {
+            return true;
         }
         final StrategyEntry cached = hostStrategy.get(low);
         if (cached != null && System.currentTimeMillis() < cached.expiresAt) {
@@ -351,17 +757,18 @@ public final class IosgramDpiBypass {
 
         final long exp = System.currentTimeMillis() + HOST_TTL_MS;
         final StrategyEntry prev = hostStrategy.get(low);
-        if (prev == null) {
-            // First failure: promote onto ByeDPI first (or retry once so ciadpi advances its auto group).
-            hostStrategy.put(low, new StrategyEntry(MODE_OOB_SPLIT, false, exp));
-            return true;
-        }
-        if (!prev.bypassNative && isByeDpiActive()) {
-            // Retry one step in ByeDPI or fall back to Java OOB + multi-record split
-            if (prev.mode == MODE_OOB_SPLIT) {
-                hostStrategy.put(low, new StrategyEntry(MODE_RECORD_SPLIT, false, exp));
-                return true;
+        if (IosgramConfig.musicDpiBypassMode() == MODE_AUTO && isByeDpiActive()) {
+            // Phase 9 #6: keep routing through native ciadpi so its --auto=torst,redirect,ssl_err
+            // group chain can actually advance! Never disable ByeDPI for 30 minutes after 2 retries.
+            // Also resolve a clean DoH IPv4 in case ISP DNS poisoned ciadpi's getaddrinfo().
+            if (IosgramConfig.byeDpiDohEnabled() && !poisonedHostDohIp.containsKey(low)) {
+                resolveCleanDohIpv4(low, 2500);
             }
+            final int attemptCount = prev == null ? 1 : (prev.mode + 1);
+            hostStrategy.put(low, new StrategyEntry(attemptCount, false, exp));
+            return attemptCount <= 6;
+        }
+        if (prev == null) {
             hostStrategy.put(low, new StrategyEntry(MODE_OOB_SPLIT, true, exp));
             return true;
         }
@@ -371,8 +778,7 @@ public final class IosgramDpiBypass {
         } else if (prev.mode == MODE_RECORD_SPLIT) {
             next = MODE_TCP_SPLIT;
         } else {
-            // Cycle back to ByeDPI if available
-            hostStrategy.put(low, new StrategyEntry(MODE_OOB_SPLIT, !isByeDpiActive(), exp));
+            hostStrategy.put(low, new StrategyEntry(MODE_OOB_SPLIT, true, exp));
             return true;
         }
         hostStrategy.put(low, new StrategyEntry(next, true, exp));

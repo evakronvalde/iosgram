@@ -387,41 +387,84 @@ public final class IosgramProfileV2Views {
                 nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged);
                 this.observedAccount = -1;
             }
+            stopEqTick();
+        }
+
+        private boolean eqTickerPosted;
+        private final Runnable eqTickRunnable = () -> {
+            this.eqTickerPosted = false;
+            if (!isAttachedToWindow() || getWindowVisibility() != View.VISIBLE || getVisibility() != View.VISIBLE) {
+                this.lastEqFrameMs = 0L;
+                return;
+            }
+            if (isPlayingThisTrack() && org.telegram.messenger.ApplicationLoader.isScreenOn && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+                stepEqBars(true);
+                invalidate();
+                scheduleEqTick();
+            } else {
+                this.lastEqFrameMs = 0L;
+                invalidate();
+            }
+        };
+
+        private void scheduleEqTick() {
+            if (!this.eqTickerPosted && isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
+                this.eqTickerPosted = true;
+                postDelayed(this.eqTickRunnable, 16L);
+            }
+        }
+
+        private void stopEqTick() {
+            if (this.eqTickerPosted) {
+                removeCallbacks(this.eqTickRunnable);
+                this.eqTickerPosted = false;
+            }
             this.lastEqFrameMs = 0L;
         }
 
         private void stepEqBars(boolean activePlaying) {
-            final long now = android.os.SystemClock.uptimeMillis();
-            final float dt = this.lastEqFrameMs == 0L ? 0.016f : Math.min(0.05f, (now - this.lastEqFrameMs) / 1000f);
-            this.lastEqFrameMs = now;
-            final float t = (now % 100000L) / 1000f;
-            final float k = 175f;
-            final float c = 16.5f;
-            boolean moving = activePlaying;
-            for (int i = 0; i < 3; i++) {
-                final float target;
-                if (activePlaying) {
-                    final float w1 = (float) Math.sin(t * (7.2f + i * 2.1f) + i * 1.35f);
-                    final float w2 = (float) Math.cos(t * (4.3f + i * 1.7f) + i * 0.8f);
-                    target = 3.2f + 8.3f * IosgramProfileV2Effects.UtilitiesClamp01(0.5f + 0.34f * w1 + 0.24f * w2);
-                } else {
-                    target = (i == 0) ? 10.5f : (i == 1 ? 6.5f : 3.8f);
-                }
-                final float force = k * (target - this.eqHeightsDp[i]) - c * this.eqVel[i];
-                this.eqVel[i] += force * dt;
-                this.eqHeightsDp[i] = Math.max(2.6f, Math.min(12.2f, this.eqHeightsDp[i] + this.eqVel[i] * dt));
-                if (Math.abs(target - this.eqHeightsDp[i]) > 0.15f || Math.abs(this.eqVel[i]) > 0.2f) {
-                    moving = true;
-                }
-            }
-            if (!moving) {
+            if (!activePlaying) {
+                this.eqHeightsDp[0] = 10.5f;
+                this.eqHeightsDp[1] = 6.5f;
+                this.eqHeightsDp[2] = 3.8f;
+                this.eqVel[0] = this.eqVel[1] = this.eqVel[2] = 0f;
                 this.lastEqFrameMs = 0L;
+                return;
+            }
+            final long now = android.os.SystemClock.uptimeMillis();
+            this.lastEqFrameMs = now;
+            final double t = (now % 600000L) / 1000.0;
+            final double[] freqA = {6.8, 9.1, 7.7};
+            final double[] freqB = {3.9, 5.2, 11.3};
+            final double[] phase = {0.2, 2.05, 4.15};
+            for (int i = 0; i < 3; i++) {
+                final double s1 = Math.sin(t * freqA[i] + phase[i]);
+                final double s2 = Math.cos(t * freqB[i] - phase[i] * 0.7);
+                final float norm = IosgramProfileV2Effects.UtilitiesClamp01((float) (0.52 + 0.34 * s1 + 0.22 * s2));
+                this.eqHeightsDp[i] = 2.6f + 9.6f * norm;
             }
         }
 
         public boolean isPlayingThisTrack() {
-            MessageObject playingMessageObject;
-            return (this.currentDocumentId == 0 || (playingMessageObject = MediaController.getInstance().getPlayingMessageObject()) == null || playingMessageObject.getDocument() == null || playingMessageObject.getDocument().id != this.currentDocumentId || MediaController.getInstance().isMessagePaused()) ? false : true;
+            final MediaController mc = MediaController.getInstance();
+            final MessageObject playingMessageObject = mc.getPlayingMessageObject();
+            if (this.currentDocumentId == 0 || playingMessageObject == null || playingMessageObject.getDocument() == null || mc.isMessagePaused()) {
+                return false;
+            }
+            if (mc.isDownloadingCurrentMessage() && playingMessageObject.audioProgress <= 0.0005f && playingMessageObject.audioProgressSec <= 0) {
+                return false;
+            }
+            if (playingMessageObject.getDocument().id == this.currentDocumentId) {
+                return true;
+            }
+            if (this.titleText != null) {
+                final CharSequence pt = org.telegram.ui.Components.ProfileMusicView.getTitle(playingMessageObject.getDocument());
+                final CharSequence ct = this.titleText.getText();
+                if (!TextUtils.isEmpty(pt) && !TextUtils.isEmpty(ct) && pt.toString().trim().equalsIgnoreCase(ct.toString().trim())) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public float currentPlaybackProgress() {
@@ -575,7 +618,7 @@ public final class IosgramProfileV2Views {
                 canvas2.drawRoundRect(this.rect, f5, f5, this.borderPaint);
                 boolean isPlaying = isPlayingThisTrack();
                 stepEqBars(isPlaying);
-                boolean barsActive = isPlaying || this.lastEqFrameMs != 0L;
+                boolean barsActive = isPlaying;
                 int noteSize = AndroidUtilities.dp(16.0f);
                 int noteLeft = AndroidUtilities.dp(9.0f);
                 int noteTop = (height - noteSize) / 2;
@@ -608,11 +651,13 @@ public final class IosgramProfileV2Views {
                     }
                 }
                 canvas.restore();
-                if (barsActive && isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                if (barsActive && isAttachedToWindow() && getWindowVisibility() == View.VISIBLE
                         && org.telegram.messenger.ApplicationLoader.isScreenOn
                         && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                    // Smooth animated spring equalizer while playing
-                    postInvalidateOnAnimation();
+                    // Phase 9 #3: reliable 60fps handler ticker immune to clipped parent / animator_duration_scale
+                    scheduleEqTick();
+                } else {
+                    stopEqTick();
                 }
             }
         }

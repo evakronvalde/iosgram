@@ -272,18 +272,111 @@ public final class IosgramHttp {
         final int byePort = IosgramDpiBypass.ensureByeDpiPort();
         if (byePort <= 0) return null;
         try {
-            return openViaProxy(url, new ProxySpec(true, "127.0.0.1", byePort, "", ""), connectTimeoutMs, readTimeoutMs);
+            final String dohIp = IosgramDpiBypass.peekDohIpv4ForHost(host);
+            return openDirectlyViaByeDpi(url, byePort, connectTimeoutMs, readTimeoutMs, dohIp);
         } catch (Throwable ignore) {
             return null;
         }
     }
 
+    /**
+     * Phase 9 #6: Opens an HTTP/HTTPS connection STRICTLY through the local embedded ByeDPI
+     * HTTP CONNECT proxy ({@code 127.0.0.1:byePort}) using {@link Proxy.Type#HTTP}.
+     *
+     * Unlike {@code Proxy.NO_PROXY} + custom {@link SSLSocketFactory} (where Android's OkHttp
+     * HttpsURLConnection performs system DNS and opens a direct TCP connection to the blocked
+     * remote IP *before* calling createSocket!), {@link Proxy.Type#HTTP} connects strictly to
+     * {@code 127.0.0.1:byePort} and sends {@code CONNECT host:443 HTTP/1.1} directly to ciadpi.
+     *
+     * When {@code dohIpv4Override} is supplied (poisoned ISP DNS fallback), the CONNECT target
+     * is the clean DoH IPv4 while {@code Host}, TLS SNI, and HTTPS hostname verification still
+     * use the real domain name so ciadpi parses the SNI and TLS certificate checks pass intact.
+     */
+    static HttpURLConnection openDirectlyViaByeDpi(URL url, int byePort, int connectTimeoutMs, int readTimeoutMs, String dohIpv4Override) throws IOException {
+        final Proxy httpProxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", byePort));
+        final boolean isHttps = "https".equalsIgnoreCase(url.getProtocol());
+        if (isHttps && !TextUtils.isEmpty(dohIpv4Override)) {
+            final String realHost = url.getHost();
+            final int realPort = url.getPort() > 0 ? url.getPort() : 443;
+            final URL ipUrl = new URL("https", dohIpv4Override, realPort, url.getFile());
+            final HttpsURLConnection conn = (HttpsURLConnection) ipUrl.openConnection(httpProxy);
+            conn.setRequestProperty("Host", url.getPort() > 0 ? (realHost + ":" + realPort) : realHost);
+            conn.setSSLSocketFactory(new SniOverrideSslSocketFactory(realHost, realPort));
+            conn.setHostnameVerifier((hostname, session) ->
+                HttpsURLConnection.getDefaultHostnameVerifier().verify(realHost, session));
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            return conn;
+        }
+        final HttpURLConnection conn = (HttpURLConnection) url.openConnection(httpProxy);
+        conn.setConnectTimeout(connectTimeoutMs);
+        conn.setReadTimeout(readTimeoutMs);
+        return conn;
+    }
+
+    /** Wraps the already-connected HTTP CONNECT tunnel socket with the true domain SNI + cert check. */
+    private static final class SniOverrideSslSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        private final String sniHost;
+        private final int sniPort;
+
+        SniOverrideSslSocketFactory(String sniHost, int sniPort) {
+            this.sniHost = sniHost;
+            this.sniPort = sniPort;
+        }
+
+        private Socket applySni(Socket raw, int port) throws IOException {
+            final Socket ssl = delegate.createSocket(raw, sniHost, port > 0 ? port : sniPort, true);
+            if (ssl instanceof SSLSocket) {
+                try {
+                    final SSLParameters p = ((SSLSocket) ssl).getSSLParameters();
+                    if (p != null) {
+                        p.setEndpointIdentificationAlgorithm("HTTPS");
+                        ((SSLSocket) ssl).setSSLParameters(p);
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+            return ssl;
+        }
+
+        @Override public String[] getDefaultCipherSuites() { return delegate.getDefaultCipherSuites(); }
+        @Override public String[] getSupportedCipherSuites() { return delegate.getSupportedCipherSuites(); }
+        @Override public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return applySni(s, port);
+        }
+        @Override public Socket createSocket(String host, int port) throws IOException {
+            return delegate.createSocket(sniHost, port);
+        }
+        @Override public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            return delegate.createSocket(sniHost, port, localHost, localPort);
+        }
+        @Override public Socket createSocket(InetAddress host, int port) throws IOException {
+            return delegate.createSocket(host, port);
+        }
+        @Override public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            return delegate.createSocket(address, port, localAddress, localPort);
+        }
+    }
+
     private static HttpURLConnection openViaProxy(URL url, ProxySpec spec, int connectTimeoutMs, int readTimeoutMs) throws IOException {
         final boolean isHttps = "https".equalsIgnoreCase(url.getProtocol());
+        if (isHttps && !spec.isSocks5) {
+            // For HTTP CONNECT proxies, use native Proxy.Type.HTTP so Android OkHttp tunnels via
+            // CONNECT without performing local DNS or opening a direct blocked TCP connection first.
+            final Proxy javaProxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(spec.host, spec.port));
+            final HttpsURLConnection conn = (HttpsURLConnection) url.openConnection(javaProxy);
+            if (!TextUtils.isEmpty(spec.user)) {
+                final String creds = Base64.encodeToString(
+                        (spec.user + ":" + spec.pass).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+                conn.setRequestProperty("Proxy-Authorization", "Basic " + creds);
+            }
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            return conn;
+        }
         if (isHttps) {
-            // Open with NO_PROXY so HttpURLConnection does NOT attempt local DNS or Java's broken
-            // IP-only SOCKS implementation; our SSLSocketFactory dials the proxy and sends the
-            // target hostname directly (SOCKS5 ATYP=0x03 or HTTP CONNECT) with proper TLS SNI.
+            // SOCKS5 remote DNS tunnel (ATYP=0x03)
             final String targetHost = url.getHost();
             final int targetPort = url.getPort() > 0 ? url.getPort() : 443;
             final HttpsURLConnection conn = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);

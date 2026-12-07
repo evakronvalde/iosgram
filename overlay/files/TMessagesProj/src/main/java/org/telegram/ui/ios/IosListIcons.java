@@ -128,15 +128,9 @@ public final class IosListIcons {
     private static final SparseArray<int[]> cache = new SparseArray<>();
     private static final int[] NONE = new int[0];
 
-    /** Phase 8 #17: brand-colored music provider icons stay in their official brand colors even with Accent Icons enabled. */
+    /** Phase 9 #7: music provider icons now obey the user's single-color Accent Icons setting too. */
     public static boolean isBrandColored(int resId) {
-        if (resId == 0) return false;
-        try {
-            final String entry = ApplicationLoader.applicationContext.getResources().getResourceEntryName(resId);
-            return entry != null && entry.startsWith("ic_music_prov_");
-        } catch (Exception ignore) {
-            return false;
-        }
+        return false;
     }
 
     /** {iOS glyph res, top colour, bottom colour} for a coloured-square row icon, or null. */

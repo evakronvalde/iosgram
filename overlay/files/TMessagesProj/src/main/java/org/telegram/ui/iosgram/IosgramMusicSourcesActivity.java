@@ -322,39 +322,10 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     }
 
     private void showDpiBypassDialog() {
-        final Context ctx = getContext();
-        if (ctx == null) return;
-        final int[] modes = {
-            IosgramDpiBypass.MODE_AUTO,
-            IosgramDpiBypass.MODE_OOB_SPLIT,
-            IosgramDpiBypass.MODE_RECORD_SPLIT,
-            IosgramDpiBypass.MODE_TCP_SPLIT,
-            IosgramDpiBypass.MODE_OFF
-        };
-        final int cur = IosgramConfig.musicDpiBypassMode();
-        final CharSequence[] labels = new CharSequence[modes.length];
-        for (int i = 0; i < modes.length; i++) {
-            labels[i] = (modes[i] == cur ? "✓ " : "") + IosgramDpiBypass.modeLabel(modes[i]);
-        }
-        final org.telegram.ui.ActionBar.AlertDialog.Builder b = new org.telegram.ui.ActionBar.AlertDialog.Builder(ctx, getResourceProvider());
-        b.setTitle(t("Обход блокировок (ByeDPI + DoH)", "ByeDPI & DoH Bypass"));
-        b.setSubtitle(t(
-            "Встроенный движок ByeDPI (OOB, disorder, TLS record split) и DNS-over-HTTPS для работы YouTube и SoundCloud в РФ без VPN и ручного прокси.",
-            "Embedded ByeDPI engine (OOB, disorder, TLS record split) and DNS-over-HTTPS so YouTube and SoundCloud work without a VPN or manual proxy."));
-        b.setItems(labels, (d, which) -> {
-            if (which >= 0 && which < modes.length) {
-                IosgramConfig.setMusicDpiBypassMode(modes[which]);
-                if (modes[which] != IosgramDpiBypass.MODE_AUTO) {
-                    IosgramDpiBypass.stopByeDpi();
-                }
-                if (listView != null && listView.adapter != null) listView.adapter.update(true);
-                if (onChanged != null) onChanged.run();
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
-                    IosgramDpiBypass.modeLabel(modes[which])).show();
-            }
-        });
-        b.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        showDialog(b.create());
+        presentFragment(new IosgramByeDpiActivity(() -> {
+            if (listView != null && listView.adapter != null) listView.adapter.update(true);
+            if (onChanged != null) onChanged.run();
+        }));
     }
 
     @Override
@@ -369,34 +340,18 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             final boolean hasTok = IosgramMusicProviders.hasToken(p.id());
             final String authErr = IosgramMusicProviders.getLastAuthError(p.id());
             final boolean isErr = !TextUtils.isEmpty(authErr);
-            // Phase 8 #17: remove noisy "без ключа" / "превью 30 с" inline hints; show only "нужен ключ" on VK (same size, muted gray) or token error
+            // Phase 9 #7: separate Tokens section removed — tokens are managed via long-press on each source row
             final String subtitle = isErr
                 ? t("Ошибка токена", "Token error")
-                : (p.requiresToken() && !hasTok ? t("Нужен ключ", "Key required") : null);
+                : (p.requiresToken() && !hasTok
+                    ? t("Нужен ключ", "Key required")
+                    : (p.supportsAuth() && hasTok ? t("Токен ✓", "Token ✓") : null));
             items.add(icon(UItem.asCheck(ID_PROVIDER_TOGGLE_BASE + i, formatProviderLabel(p.displayName(), subtitle, isErr)),
                 iconForProvider(p.id())).setChecked(enabled));
         }
         items.add(UItem.asShadow(t(
-            "Поиск, обложки и потоковое воспроизведение (включая HLS) работают напрямую по HTTPS: YouTube Music, YouTube, SoundCloud, Яндекс Музыка, ВК Музыка, Audius и Bandcamp.",
-            "Search, artwork, and streaming playback (including HLS) run directly over HTTPS: YouTube Music, YouTube, SoundCloud, Yandex Music, VK Music, Audius, and Bandcamp.")));
-
-        // Hide auth rows for providers that do not support authorization at all (e.g., Audius, Bandcamp)
-        items.add(UItem.asHeader(t("Токены и авторизация", "Tokens & Authorization")));
-        for (int i = 0; i < providers.size(); i++) {
-            final IosgramMusicProvider p = providers.get(i);
-            if (!p.supportsAuth()) continue;
-            final boolean hasTok = IosgramMusicProviders.hasToken(p.id());
-            final String authErr = IosgramMusicProviders.getLastAuthError(p.id());
-            final String state = !TextUtils.isEmpty(authErr)
-                ? t("Обновить", "Renew")
-                : (hasTok ? t("Зашифрован", "Encrypted")
-                    : (p.requiresToken() ? t("Указать", "Set") : t("Необязательно", "Optional")));
-            items.add(UItem.asButton(ID_PROVIDER_TOKEN_BASE + i, iconForProvider(p.id()),
-                p.displayName(), state));
-        }
-        items.add(UItem.asShadow(t(
-            "Все токены и cookies шифруются ключом AES-256-GCM в Android Keystore и никогда не сохраняются в открытом виде. Токен ВК передаётся только в теле HTTPS POST.",
-            "All tokens and cookies are encrypted with AES-256-GCM inside Android Keystore and are never saved in plaintext. VK tokens are sent only in HTTPS POST bodies.")));
+            "Поиск, обложки и потоковое воспроизведение (включая HLS) работают напрямую по HTTPS.\n\nЧтобы добавить, обновить или удалить токен (cookies / ключ авторизации), удерживайте нужный источник в списке выше. Все токены шифруются ключом AES-256-GCM в Android Keystore и не сохраняются в открытом виде; токен ВК передаётся только в теле HTTPS POST.",
+            "Search, artwork, and streaming playback (including HLS) run directly over HTTPS.\n\nLong-press any source above to add, update, or remove its token (cookies / auth key). All tokens are encrypted with AES-256-GCM inside Android Keystore and are never stored in plaintext; VK tokens are sent only in HTTPS POST bodies.")));
 
         // Only show "Import My Library" controls for providers that support USER_LIBRARY AND have a configured token
         boolean hasLibraryActions = false;
@@ -444,7 +399,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             .setChecked(IosgramMusicProviders.allowCrossProviderFallback()));
         items.add(UItem.asButton(ID_DPI_BYPASS, R.drawable.ios_item_list_icons_privacy,
             t("Обход блокировок", "DPI Bypass"),
-            IosgramDpiBypass.modeLabel(IosgramConfig.musicDpiBypassMode())));
+            IosgramDpiBypass.shortStatusLabel()));
         final IosgramHttp.ProxySpec musicProxy = IosgramHttp.parseProxyUrl(IosgramConfig.musicProxyUrl());
         items.add(UItem.asButton(ID_MUSIC_PROXY, R.drawable.ios_item_list_icons_proxy,
             t("Свой прокси", "Custom Proxy"),
@@ -557,13 +512,20 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         final List<IosgramMusicProvider> providers = IosgramMusicProviders.all();
         if (item != null && item.id >= ID_PROVIDER_TOGGLE_BASE && item.id < ID_PROVIDER_TOGGLE_BASE + providers.size()) {
             final IosgramMusicProvider p = providers.get(item.id - ID_PROVIDER_TOGGLE_BASE);
-            if (!p.supportsAuth()) return false;
-            final ItemOptions opts = ItemOptions.makeOptions(this, view)
-                .add(R.drawable.msg_settings, t("Настроить токен…", "Configure Token…"), () -> showTokenDialog(p));
-            if (p.capabilities().contains(IosgramMusicProvider.Capability.USER_LIBRARY) && IosgramMusicProviders.hasToken(p.id())) {
-                opts.add(R.drawable.msg_download, t("Импортировать медиатеку", "Import My Library"), () -> importPersonalLibrary(p));
+            try { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignore) {}
+            if (!p.supportsAuth()) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                    p.displayName() + ": " + t("токен не требуется", "no token required")).show();
+                return true;
             }
-            opts.setGravity(Gravity.RIGHT).show();
+            if (p.capabilities().contains(IosgramMusicProvider.Capability.USER_LIBRARY) && IosgramMusicProviders.hasToken(p.id())) {
+                ItemOptions.makeOptions(this, view)
+                    .add(R.drawable.msg_settings, t("Изменить / удалить токен…", "Edit / Remove Token…"), () -> showTokenDialog(p))
+                    .add(R.drawable.msg_download, t("Импортировать медиатеку", "Import My Library"), () -> importPersonalLibrary(p))
+                    .setGravity(Gravity.RIGHT).show();
+            } else {
+                showTokenDialog(p);
+            }
             return true;
         }
         return false;

@@ -102,6 +102,9 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     private Adapter adapter;
     private GridLayoutManager layoutManager;
     private MiniPlayer miniPlayer;
+    private ScopeBarCell floatingScopeBar;
+    private int lastTopInset;
+    private int lastScopeBarHeightPx;
     private SearchField searchField;
     private String query = "";
     private final ArrayList<Item> items = new ArrayList<>();
@@ -685,6 +688,11 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         if (pinnedSearch()) {
             frame.addView(searchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, PINNED_SEARCH_H, Gravity.TOP));
+            // Phase 9 #4: keep ScopeBarCell as a floating sibling overlay of listView (NEVER inside listView!)
+            // so every filter pill gets real live GPU Liquid Glass without RenderNode recursion / SIGSEGV.
+            floatingScopeBar = new ScopeBarCell(context, true);
+            floatingScopeBar.setVisibility(View.GONE);
+            frame.addView(floatingScopeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         }
 
         miniPlayer = new MiniPlayer(context);
@@ -711,15 +719,44 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         return true;
     }
 
-    @Override
-    public void onInsets(int left, int top, int right, int bottom) {
-        lastBottomInset = bottom;
-        super.onInsets(left, top, right, bottom);
+    private void syncFloatingScopeBar(boolean show) {
+        if (floatingScopeBar == null) {
+            return;
+        }
+        if (show) {
+            floatingScopeBar.bind();
+            if (floatingScopeBar.getVisibility() != View.VISIBLE) {
+                floatingScopeBar.setVisibility(View.VISIBLE);
+            }
+            final boolean twoRows = floatingScopeBar.categoryScroll.getVisibility() == View.VISIBLE;
+            final int wantH = dp(twoRows ? 82 : 44);
+            if (wantH != lastScopeBarHeightPx) {
+                lastScopeBarHeightPx = wantH;
+                applyOverlayInsets();
+            }
+        } else {
+            if (floatingScopeBar.getVisibility() != View.GONE) {
+                floatingScopeBar.setVisibility(View.GONE);
+            }
+            if (lastScopeBarHeightPx != 0) {
+                lastScopeBarHeightPx = 0;
+                applyOverlayInsets();
+            }
+        }
+    }
+
+    private void applyOverlayInsets() {
+        final int top = lastTopInset;
+        final int bottom = lastBottomInset;
         final int addition = tabMode ? org.telegram.ui.ios.tabbar.IosTabBarMetrics.contentBottomInsetAdditionPx(bottom) : 0;
         final int searchH = pinnedSearch() ? dp(PINNED_SEARCH_H) : 0;
+        final int scopeH = (floatingScopeBar != null && floatingScopeBar.getVisibility() == View.VISIBLE) ? lastScopeBarHeightPx : 0;
         if ((tabMode || searchH > 0) && listView != null) {
-            // the stock call (before onInsets) has no tab bar addition / pinned search
-            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH, (tabMode ? addition : 0) + dp(76));
+            final int oldPadTop = listView.getPaddingTop();
+            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH + scopeH, (tabMode ? addition : 0) + dp(76));
+            if (oldPadTop != listView.getPaddingTop() && layoutManager != null && layoutManager.findFirstVisibleItemPosition() <= 1) {
+                listView.scrollToPosition(0);
+            }
         }
         if (searchH > 0 && searchField != null && searchField.getParent() instanceof FrameLayout) {
             final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) searchField.getLayoutParams();
@@ -728,12 +765,28 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 lp.topMargin = tm;
                 searchField.setLayoutParams(lp);
             }
+            if (floatingScopeBar != null && floatingScopeBar.getParent() instanceof FrameLayout) {
+                final ViewGroup.MarginLayoutParams slp = (ViewGroup.MarginLayoutParams) floatingScopeBar.getLayoutParams();
+                final int stm = tm + searchH - dp(2);
+                if (slp.topMargin != stm) {
+                    slp.topMargin = stm;
+                    floatingScopeBar.setLayoutParams(slp);
+                }
+            }
         }
         if (miniPlayer != null) {
             final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) miniPlayer.getLayoutParams();
             lp.bottomMargin = bottom + addition + dp(10);
             miniPlayer.setLayoutParams(lp);
         }
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        lastTopInset = top;
+        lastBottomInset = bottom;
+        super.onInsets(left, top, right, bottom);
+        applyOverlayInsets();
     }
 
     @Override
@@ -924,11 +977,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         items.clear();
         final IosgramMusicLibrary lib = lib();
         ArrayList<IosgramMusicLibrary.Track> tracks = new ArrayList<>();
+        if (mode != MODE_LIBRARY && floatingScopeBar != null) {
+            syncFloatingScopeBar(false);
+        }
         switch (mode) {
             case MODE_LIBRARY: {
                 if (!pinnedSearch()) items.add(new Item(T_SEARCH));
                 final String activeScope = ensureSearchScope();
-                if (searchFocused || !TextUtils.isEmpty(query)) {
+                final boolean showScope = searchFocused || !TextUtils.isEmpty(query);
+                if (floatingScopeBar != null) {
+                    syncFloatingScopeBar(showScope);
+                } else if (showScope) {
                     items.add(new Item(T_SCOPE_BAR));
                 }
                 if (!TextUtils.isEmpty(query)) {
@@ -2845,22 +2904,34 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         return d;
     }
 
-    /** Horizontal iOS pill switcher for strict single-provider selection + capability-gated category tabs. */
+    /** Horizontal iOS 26 Liquid Glass pill switcher for single-provider selection + category tabs. */
     private class ScopeBarCell extends LinearLayout {
         final LinearLayout providerRow;
         final LinearLayout categoryRow;
         final HorizontalScrollView categoryScroll;
+        final boolean allowLiveGlass;
 
         ScopeBarCell(Context context) {
+            this(context, false);
+        }
+
+        ScopeBarCell(Context context, boolean allowLiveGlass) {
             super(context);
+            this.allowLiveGlass = allowLiveGlass;
             setOrientation(VERTICAL);
-            setPadding(0, dp(2), 0, dp(8));
+            setPadding(0, dp(2), 0, dp(6));
+            setClipChildren(false);
+            setClipToPadding(false);
 
             final HorizontalScrollView pScroll = new HorizontalScrollView(context);
             pScroll.setHorizontalScrollBarEnabled(false);
             pScroll.setOverScrollMode(OVER_SCROLL_NEVER);
+            pScroll.setClipChildren(false);
+            pScroll.setClipToPadding(false);
             providerRow = new LinearLayout(context);
             providerRow.setOrientation(HORIZONTAL);
+            providerRow.setClipChildren(false);
+            providerRow.setClipToPadding(false);
             providerRow.setPadding(dp(16), dp(2), dp(16), dp(4));
             pScroll.addView(providerRow, new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
             addView(pScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -2868,30 +2939,95 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             categoryScroll = new HorizontalScrollView(context);
             categoryScroll.setHorizontalScrollBarEnabled(false);
             categoryScroll.setOverScrollMode(OVER_SCROLL_NEVER);
+            categoryScroll.setClipChildren(false);
+            categoryScroll.setClipToPadding(false);
             categoryRow = new LinearLayout(context);
             categoryRow.setOrientation(HORIZONTAL);
+            categoryRow.setClipChildren(false);
+            categoryRow.setClipToPadding(false);
             categoryRow.setPadding(dp(16), dp(2), dp(16), dp(2));
             categoryScroll.addView(categoryRow, new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
             addView(categoryScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
         }
 
         private TextView makePill(String label, boolean selected, boolean compact, Runnable onTap) {
-            final TextView tv = new TextView(getContext());
+            final boolean isDark = dark();
+            final int acc = accent();
+            final float radiusPx = dp(compact ? 15f : 17f);
+            final TextView tv = new TextView(getContext()) {
+                private final Paint tintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final RectF rf = new RectF();
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    final float w = getWidth();
+                    final float h = getHeight();
+                    if (w > 0 && h > 0) {
+                        final float r = h * 0.5f;
+                        if (selected) {
+                            // Clear, unmistakable translucent accent liquid-glass tint + bright top specular rim
+                            rf.set(0f, 0f, w, h);
+                            tintPaint.setStyle(Paint.Style.FILL);
+                            tintPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(acc, isDark ? 0xC8 : 0xE2));
+                            canvas.drawRoundRect(rf, r, r, tintPaint);
+                            final float sw = AndroidUtilities.dpf2(0.85f);
+                            rf.set(sw * 0.5f, sw * 0.5f, w - sw * 0.5f, h - sw * 0.5f);
+                            rimPaint.setStyle(Paint.Style.STROKE);
+                            rimPaint.setStrokeWidth(sw);
+                            rimPaint.setColor(isDark ? 0x66FFFFFF : 0x80FFFFFF);
+                            canvas.drawRoundRect(rf, r, r, rimPaint);
+                        } else if (allowLiveGlass) {
+                            // Crisp glass specular rim on unselected Liquid Glass pills
+                            final float sw = AndroidUtilities.dpf2(0.75f);
+                            rf.set(sw * 0.5f, sw * 0.5f, w - sw * 0.5f, h - sw * 0.5f);
+                            rimPaint.setStyle(Paint.Style.STROKE);
+                            rimPaint.setStrokeWidth(sw);
+                            rimPaint.setColor(isDark ? 0x33FFFFFF : 0x26000000);
+                            canvas.drawRoundRect(rf, r, r, rimPaint);
+                        }
+                    }
+                    super.onDraw(canvas);
+                }
+            };
             tv.setText(label);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, compact ? 12.5f : 13.5f);
             tv.setTypeface(selected ? IosFonts.semibold() : IosFonts.medium());
             tv.setSingleLine(true);
-            final boolean isDark = dark();
             final int fg = selected
-                ? (isDark ? Color.WHITE : accent())
-                : (isDark ? 0xE6F2F2F7 : 0xD91C1C1E);
+                ? Color.WHITE
+                : (isDark ? 0xD9F2F2F7 : 0xCC1C1C1E);
             tv.setTextColor(fg);
-            // Phase 8 #16 CRITICAL FIX: NEVER attach getBaseSimpleGlass().factory.create(tv, ...) to a child inside listView!
-            // listView IS recorded into GlassSourceRenderNode; drawing that RenderNode from inside a RecyclerView item
-            // triggers infinite RenderNode recursion in HWUI -> SIGSEGV SEGV_ACCERR (stack overflow) on music search focus!
-            tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
-            tv.setPadding(dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f), dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f));
-            tv.setElevation(selected ? dp(1.5f) : 0f);
+
+            org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable pillGlass = null;
+            if (allowLiveGlass) {
+                // Safe! floatingScopeBar is a sibling OVER listView (never recorded into listView's RenderNode).
+                try {
+                    final org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+                    if (sg != null && sg.factory != null) {
+                        pillGlass = sg.factory.create(tv,
+                            org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider()));
+                        pillGlass.setRadius(radiusPx);
+                        pillGlass.setPadding(0);
+                    }
+                } catch (Throwable ignore) {
+                    pillGlass = null;
+                }
+            }
+            if (pillGlass != null) {
+                tv.setBackground(pillGlass);
+                tv.setClipToOutline(true);
+                tv.setOutlineProvider(new ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.5f);
+                    }
+                });
+                tv.setElevation(0f);
+            } else {
+                tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
+                tv.setElevation(selected ? dp(1.5f) : 0f);
+            }
+            tv.setPadding(dp(compact ? 13 : 15), dp(compact ? 6 : 7.5f), dp(compact ? 13 : 15), dp(compact ? 6 : 7.5f));
             tv.setOnClickListener(v -> onTap.run());
             return tv;
         }
@@ -3070,7 +3206,11 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER);
             setPadding(dp(24), dp(36), dp(24), dp(36));
-            addView(new ProgressBar(context), LayoutHelper.createLinear(28, 28));
+            // Phase 9 bonus fix: stock android.widget.ProgressBar rendered as a tiny 3px gray dot on dark OneUI
+            final org.telegram.ui.Components.RadialProgressView spinner = new org.telegram.ui.Components.RadialProgressView(context);
+            spinner.setSize(dp(26));
+            spinner.setProgressColor(accent());
+            addView(spinner, LayoutHelper.createLinear(34, 34));
             label = new TextView(context);
             label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             label.setTypeface(IosFonts.regular());
@@ -3215,14 +3355,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             post(this::ensureGlass);
         }
 
-        /** #77 R2: context-menu-style frosted blur pill over the scrolling track list (kept across all material modes). */
+        /** Phase 9 #5: true live GPU Liquid Glass pill (same sg.factory + mainTabs provider as tab bar &amp; search bar, NOT frosted blur). */
         private void ensureGlass() {
             if (glass != null || getHeight() <= 0) return;
             try {
                 final org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
-                if (sg != null && sg.frostedFactory != null) {
+                if (sg != null && sg.factory != null) {
+                    glass = sg.factory.create(this,
+                        org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider()));
+                } else if (sg != null && sg.frostedFactory != null) {
                     glass = sg.frostedFactory.create(this)
-                        .setColorProvider(org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.simpleActionBar(getResourceProvider()));
+                        .setColorProvider(org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider()));
                 } else if (simpleActionBar != null) {
                     glass = simpleActionBar.createMenuGlass(this);
                 }
@@ -3234,6 +3377,13 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 glass.setRadius(getHeight() / 2f);
                 glass.setPadding(0);
                 setBackground(glass);
+                setClipToOutline(true);
+                setOutlineProvider(new ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.5f);
+                    }
+                });
                 setElevation(0);
             }
         }

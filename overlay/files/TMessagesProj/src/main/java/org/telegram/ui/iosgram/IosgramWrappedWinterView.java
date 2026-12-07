@@ -123,33 +123,34 @@ public final class IosgramWrappedWinterView extends View {
             seed = nextSeed(seed);
             final float f = frac(seed);
             if (p.depth == 0) {
-                p.rDp = 1.2f + f * 1.1f;
-                p.speed = 0.024f + f * 0.016f;
-                p.alpha = 70 + (int) (f * 55);
+                p.rDp = 1.1f + f * 0.9f;
+                p.speed = 0.022f + f * 0.014f;
+                p.alpha = 44 + (int) (f * 36);
                 p.drift = 0.008f;
             } else if (p.depth == 1) {
-                p.rDp = 2.1f + f * 1.5f;
-                p.speed = 0.042f + f * 0.024f;
-                p.alpha = 115 + (int) (f * 65);
-                p.drift = 0.016f;
+                p.rDp = 1.8f + f * 1.2f;
+                p.speed = 0.038f + f * 0.020f;
+                p.alpha = 70 + (int) (f * 42);
+                p.drift = 0.015f;
             } else {
-                p.rDp = 3.5f + f * 2.2f;
-                p.speed = 0.064f + f * 0.032f;
-                p.alpha = 140 + (int) (f * 75);
-                p.drift = 0.024f;
+                p.rDp = 2.8f + f * 1.6f;
+                p.speed = 0.056f + f * 0.028f;
+                p.alpha = 88 + (int) (f * 48);
+                p.drift = 0.022f;
             }
             seed = nextSeed(seed);
             p.phase = frac(seed) * 6.28318f;
             snow[i] = p;
         }
 
-        // 5 floating 3D liquid-glass crystalline snowflakes positioned around card edges
+        // Phase 9 #2: push large 3D crystalline snowflakes strictly to outer corners/margins with soft alpha
+        // so they frame the story card gracefully and NEVER overlap or obscure card text/chips.
         final float[][] flakeSpecs = {
-            {0.12f, 0.17f, 44f, 6.5f, 10f, 0.55f, 0.0f, 0.9f, 155f},
-            {0.89f, 0.22f, 54f, -5.2f, 12f, 0.48f, 1.8f, 1.1f, 168f},
-            {0.14f, 0.72f, 36f, 8.0f, 9f, 0.62f, 3.1f, 0.75f, 130f},
-            {0.86f, 0.66f, 42f, -7.0f, 11f, 0.52f, 4.5f, 0.85f, 140f},
-            {0.52f, 0.10f, 28f, 9.5f, 7f, 0.70f, 2.4f, 0.55f, 105f},
+            {0.04f, 0.08f, 34f, 6.5f, 7f, 0.55f, 0.0f, 0.85f, 92f},
+            {0.96f, 0.11f, 38f, -5.2f, 8f, 0.48f, 1.8f, 0.95f, 96f},
+            {0.03f, 0.68f, 28f, 8.0f, 6f, 0.62f, 3.1f, 0.70f, 78f},
+            {0.97f, 0.64f, 32f, -7.0f, 7f, 0.52f, 4.5f, 0.80f, 82f},
+            {0.05f, 0.36f, 22f, 9.5f, 5f, 0.70f, 2.4f, 0.55f, 64f},
         };
         for (int i = 0; i < flakes.length; i++) {
             final LiquidFlake3D fl = new LiquidFlake3D();
@@ -166,11 +167,11 @@ public final class IosgramWrappedWinterView extends View {
             flakes[i] = fl;
         }
 
-        // 3 floating 3D liquid-glass fir trees softly rising along bottom corners
+        // Phase 9 #2: tuck 3D fir trees strictly into the outer bottom corners below the card text area
         final float[][] treeSpecs = {
-            {0.11f, 0.89f, 82f, -7f, 2.8f, 0.45f, 0.4f, 0.95f},
-            {0.90f, 0.88f, 92f, 6f, 2.5f, 0.39f, 2.2f, 1.1f},
-            {0.50f, 0.95f, 66f, 1.5f, 2.0f, 0.52f, 4.0f, 0.65f},
+            {0.05f, 0.96f, 62f, -6f, 2.2f, 0.45f, 0.4f, 0.85f},
+            {0.95f, 0.95f, 68f, 5f, 2.0f, 0.39f, 2.2f, 0.95f},
+            {0.18f, 0.99f, 42f, -2.5f, 1.6f, 0.52f, 4.0f, 0.55f},
         };
         final int[] treeTints = {0xFF5EEAD4, 0xFF7DD3FC, 0xFFA7F3D0};
         for (int i = 0; i < trees.length; i++) {

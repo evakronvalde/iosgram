@@ -352,11 +352,11 @@ public final class IosFonts {
     }
 
     /**
-     * Phase 8 #17: static SF Pro Text cuts already bake optical width; full variable-font HIG negative
-     * tracking (-26‰ at 17pt) made TextView rows visibly squeezed/condensed compared to SimpleTextView
-     * and AnimatedTextView rows. 0.35 preserves crisp iOS density without horizontal squishing.
+     * Phase 9 #9: static SF Pro Text cuts already carry baked optical sidebearings and kerning;
+     * negative HIG variable-font tracking squeezed Cyrillic TextView rows (especially with Bold Text).
+     * 0f keeps every glyph natural and identical across TextView, SimpleTextView, and AnimatedTextView.
      */
-    public static final float TEXT_TRACKING_FACTOR = 0.35f;
+    public static final float TEXT_TRACKING_FACTOR = 0f;
 
     // ---------------------------------------------------------------------------------------------
     // Paint helpers: one call reproduces Font.xxx(size) of Telegram iOS
