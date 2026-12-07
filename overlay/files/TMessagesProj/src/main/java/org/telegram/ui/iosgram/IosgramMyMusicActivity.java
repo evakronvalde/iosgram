@@ -2882,7 +2882,22 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 ? (isDark ? Color.WHITE : accent())
                 : (isDark ? 0xE6F2F2F7 : 0xD91C1C1E);
             tv.setTextColor(fg);
-            tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
+            android.graphics.drawable.Drawable pillBg = null;
+            if (!selected && getBaseSimpleGlass() != null && getBaseSimpleGlass().factory != null) {
+                try {
+                    final org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable bd =
+                        getBaseSimpleGlass().factory.create(
+                            tv,
+                            org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider())
+                        );
+                    bd.setRadius(dp(18));
+                    bd.setPadding(0);
+                    pillBg = bd;
+                } catch (Throwable ignore) {
+                    pillBg = null;
+                }
+            }
+            tv.setBackground(pillBg != null ? pillBg : org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
             tv.setPadding(dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f), dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f));
             tv.setElevation(selected ? dp(1.5f) : 0f);
             tv.setOnClickListener(v -> onTap.run());

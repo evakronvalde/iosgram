@@ -316,7 +316,14 @@ public final class IosgramProfileV2Effects {
         private int cachedW;
         private int centerColor;
         private float clubBeatPulse;
+        private float clubBassLevel;
         private final Paint clubPaint;
+        private final Paint clubDimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float[] clubDropPos = new float[32];  // 8 * (x, y, radiusPx, glow)
+        private final float[] clubDropTint = new float[32]; // 8 * (r, g, b, 0)
+        private int clubDropCount;
+        private Object clubRuntimeShader; // android.graphics.RuntimeShader on API 33+
+        private boolean clubShaderTried;
         private float collapseProgress;
         private final int currentAccount;
         private int edgeColor;
@@ -442,6 +449,135 @@ public final class IosgramProfileV2Effects {
             postInvalidateDelayed(50L);
         }
 
+        public float getClubFactor() {
+            return this.musicClubFactor;
+        }
+
+        public float getClubBass() {
+            return this.clubBassLevel;
+        }
+
+        public float getClubBeat() {
+            return this.clubBeatPulse;
+        }
+
+        public void setClubGiftDrops(int count, float[] pos, float[] tint) {
+            final int clamped = Math.max(0, Math.min(8, count));
+            this.clubDropCount = clamped;
+            if (clamped > 0 && pos != null && tint != null) {
+                System.arraycopy(pos, 0, this.clubDropPos, 0, Math.min(clamped * 4, pos.length));
+                System.arraycopy(tint, 0, this.clubDropTint, 0, Math.min(clamped * 4, tint.length));
+            }
+        }
+
+        private void drawProfileClubLight(Canvas canvas, int w, float middleY, float presence) {
+            final float club = UtilitiesClamp01(this.musicClubFactor * presence * (1f - this.expandProgress));
+            if (club <= 0.005f) {
+                return;
+            }
+            final float cx = avatarCenterX > 0 ? avatarCenterX : w * 0.5f;
+            final float cy = avatarCenterY > 0 ? avatarCenterY : dpf2(130f);
+            final float avR = dpf2(CANONICAL_AVATAR_RADIUS);
+            final int fallbackColor = hasActiveColor ? centerColor : org.telegram.ui.ios.IosColors.accent();
+            final float fbR = Color.red(fallbackColor) / 255f;
+            final float fbG = Color.green(fallbackColor) / 255f;
+            final float fbB = Color.blue(fallbackColor) / 255f;
+
+            // API 33+: exact AGSL port of Telegram-iOS ProfileClubLight.metal (profileClubFragment)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                if (!this.clubShaderTried) {
+                    this.clubShaderTried = true;
+                    try (java.io.InputStream is = getResources().openRawResource(org.telegram.messenger.R.raw.ios_profile_club)) {
+                        final java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        final byte[] buf = new byte[1024];
+                        int n;
+                        while ((n = is.read(buf)) > 0) {
+                            bos.write(buf, 0, n);
+                        }
+                        final String src = bos.toString("UTF-8");
+                        this.clubRuntimeShader = new android.graphics.RuntimeShader(src);
+                    } catch (Throwable ignore) {
+                        this.clubRuntimeShader = null;
+                    }
+                }
+                if (this.clubRuntimeShader instanceof android.graphics.RuntimeShader) {
+                    try {
+                        final android.graphics.RuntimeShader sh = (android.graphics.RuntimeShader) this.clubRuntimeShader;
+                        sh.setFloatUniform("uSize", (float) w, middleY);
+                        sh.setFloatUniform("uCenter", cx, cy);
+                        sh.setFloatUniform("uAvatarR", avR);
+                        sh.setFloatUniform("uClub", club);
+                        sh.setFloatUniform("uBass", this.clubBassLevel);
+                        sh.setFloatUniform("uBeat", this.clubBeatPulse);
+                        sh.setFloatUniform("uFallback", fbR, fbG, fbB);
+                        sh.setIntUniform("uCount", this.clubDropCount);
+                        sh.setFloatUniform("uDropPos", this.clubDropPos);
+                        sh.setFloatUniform("uDropTint", this.clubDropTint);
+                        clubPaint.setShader(sh);
+                        clubPaint.setAlpha(255);
+                        canvas.drawRect(0f, 0f, w, middleY, clubPaint);
+                        clubPaint.setShader(null);
+                        return;
+                    } catch (Throwable ignore) {
+                        this.clubRuntimeShader = null;
+                    }
+                }
+            }
+
+            // API < 33 fallback: exact same math as ProfileClubLight.metal using Gaussian-approximated RadialGradients
+            final float dim = UtilitiesClamp01(club * (0.50f - 0.14f * this.clubBassLevel));
+            clubDimPaint.setColor(Color.argb(Math.round(dim * 255f), 0, 0, 0));
+            canvas.drawRect(0f, 0f, w, middleY, clubDimPaint);
+
+            float sumR = 0f, sumG = 0f, sumB = 0f;
+            for (int i = 0; i < this.clubDropCount; i++) {
+                final int k = i * 4;
+                final float dx = this.clubDropPos[k];
+                final float dy = this.clubDropPos[k + 1];
+                final float dr = Math.max(dpf2(12f), this.clubDropPos[k + 2]);
+                final float glow = UtilitiesClamp01(this.clubDropPos[k + 3]);
+                final float tr = this.clubDropTint[k];
+                final float tg = this.clubDropTint[k + 1];
+                final float tb = this.clubDropTint[k + 2];
+                sumR += tr;
+                sumG += tg;
+                sumB += tb;
+                final float reach = dr * 2.6f;
+                final float peak = UtilitiesClamp01((0.10f + 0.32f * glow) * club);
+                final int rgb = Color.rgb(Math.round(tr * 255f), Math.round(tg * 255f), Math.round(tb * 255f));
+                clubPaint.setShader(new RadialGradient(
+                    dx, dy, reach * 1.9f,
+                    new int[]{
+                        ColorUtils.setAlphaComponent(rgb, Math.round(peak * 255f)),
+                        ColorUtils.setAlphaComponent(rgb, Math.round(peak * 0.37f * 255f)),
+                        Color.TRANSPARENT
+                    },
+                    new float[]{0f, 0.52f, 1f},
+                    Shader.TileMode.CLAMP
+                ));
+                canvas.drawCircle(dx, dy, reach * 1.9f, clubPaint);
+            }
+
+            final int flashRgb = this.clubDropCount > 0
+                ? Color.rgb(
+                    Math.round((sumR / this.clubDropCount) * 255f),
+                    Math.round((sumG / this.clubDropCount) * 255f),
+                    Math.round((sumB / this.clubDropCount) * 255f))
+                : fallbackColor;
+            final float flashPeak = UtilitiesClamp01(0.22f * this.clubBeatPulse * club);
+            if (flashPeak > 0.004f) {
+                final float flashR = avR * 3.2f;
+                clubPaint.setShader(new RadialGradient(
+                    cx, cy, flashR,
+                    ColorUtils.setAlphaComponent(flashRgb, Math.round(flashPeak * 255f)),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                ));
+                canvas.drawCircle(cx, cy, flashR, clubPaint);
+            }
+            clubPaint.setShader(null);
+        }
+
         public float getAvatarBeatScale() {
             if (this.musicClubFactor <= 0.005f || !LiteMode.isEnabled(4112)
                     || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f) {
@@ -505,9 +641,12 @@ public final class IosgramProfileV2Effects {
                 final double tSec = now / 1000.0;
                 final float wave1 = (float) Math.max(0.0, Math.sin(tSec * 6.8));
                 final float wave2 = (float) Math.max(0.0, Math.sin(tSec * 3.4 + 1.1));
+                final float slowBass = 0.5f + 0.5f * (float) Math.sin(tSec * 2.55 + 0.4);
                 clubBeatPulse = UtilitiesClamp01(0.65f * wave1 * wave1 + 0.35f * wave2);
+                clubBassLevel = UtilitiesClamp01(0.55f * slowBass + 0.45f * wave2 * wave2);
             } else {
                 clubBeatPulse = 0f;
+                clubBassLevel = 0f;
             }
 
             final boolean discoActive = musicClubFactor > 0.005f;
@@ -584,28 +723,9 @@ public final class IosgramProfileV2Effects {
                 }
             }
 
-            // 3. Disco / Night Club beat-reactive light pools (works on ANY profile, even without profile color!)
+            // 3. Authentic Telegram-iOS Disco Mode (ProfileClubLight.metal port: dim + per-gift Gaussian pools + behind-avatar beat flash)
             if (discoActive && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT)) {
-                final double t = now / 1000.0;
-                final int baseA = hasActiveColor ? centerColor : org.telegram.ui.ios.IosColors.accent();
-                final int baseB = hasActiveColor ? edgeColor : 0xFFAF52DE;
-                final float hueShift = hasActiveColor ? 28f : (float) ((t * 48.0) % 360.0);
-                final int neonA = boostNeon(baseA, hueShift);
-                final int neonB = boostNeon(baseB, -hueShift * 0.7f - 34f);
-                final float poolR = w * (0.44f + 0.09f * clubBeatPulse);
-                final float lx1 = w * (0.30f + 0.18f * (float) Math.sin(t * 1.7));
-                final float ly1 = (avatarCenterY > 0 ? avatarCenterY : dpf2(130f)) + dpf2(22f) * (float) Math.cos(t * 2.1);
-                clubPaint.setShader(new RadialGradient(lx1, ly1, poolR,
-                    ColorUtils.setAlphaComponent(neonA, (int) (120 * musicClubFactor * presence * (0.55f + 0.45f * clubBeatPulse))),
-                    Color.TRANSPARENT, Shader.TileMode.CLAMP));
-                canvas.drawRect(0f, 0f, w, middleY, clubPaint);
-
-                final float lx2 = w * (0.70f + 0.16f * (float) Math.cos(t * 1.4 + 0.8));
-                final float ly2 = (avatarCenterY > 0 ? avatarCenterY : dpf2(130f)) + dpf2(26f) * (float) Math.sin(t * 1.9);
-                clubPaint.setShader(new RadialGradient(lx2, ly2, poolR * 0.92f,
-                    ColorUtils.setAlphaComponent(neonB, (int) (105 * musicClubFactor * presence * (0.50f + 0.50f * clubBeatPulse))),
-                    Color.TRANSPARENT, Shader.TileMode.CLAMP));
-                canvas.drawRect(0f, 0f, w, middleY, clubPaint);
+                drawProfileClubLight(canvas, w, middleY, presence);
             }
 
             // 4. Radial background emoji pattern halo OR ambient star orbits when user has no NFT gifts/pattern
@@ -679,6 +799,9 @@ public final class IosgramProfileV2Effects {
         public float offsetY;
         public float baseScale = 1.0f;
         public float animationPhase;
+        public float drawGlow;
+        public float ringSizeDp = 28.0f;
+        public int backdropTint = 0xFF7CB8FF;
         public boolean hasPosition;
         public final ImageReceiver imageReceiver;
         public final TL_stars.SavedStarGift savedGift;
@@ -690,10 +813,27 @@ public final class IosgramProfileV2Effects {
             this.slotIndex = i;
             this.totalSlots = Math.max(1, i2);
             this.animationPhase = i * 1.5f;
+            this.backdropTint = extractBackdropTint(savedStarGift, i);
             ImageReceiver imageReceiver = new ImageReceiver(view);
             this.imageReceiver = imageReceiver;
             imageReceiver.setAllowStartLottieAnimation(true);
             imageReceiver.setAutoRepeat(1);
+        }
+
+        private static int extractBackdropTint(TL_stars.SavedStarGift saved, int idx) {
+            if (saved != null && saved.gift instanceof TL_stars.TL_starGiftUnique && saved.gift.attributes != null) {
+                for (TL_stars.StarGiftAttribute attr : saved.gift.attributes) {
+                    if (attr instanceof TL_stars.starGiftAttributeBackdrop) {
+                        final TL_stars.starGiftAttributeBackdrop bd = (TL_stars.starGiftAttributeBackdrop) attr;
+                        final int c = bd.center_color != 0 ? bd.center_color : bd.edge_color;
+                        if (c != 0) {
+                            return c | 0xFF000000;
+                        }
+                    }
+                }
+            }
+            final int[] palette = {0xFF64D2FF, 0xFFFF9F0A, 0xFFBF5AF2, 0xFF30D158, 0xFFFF375F, 0xFF5E5CE6};
+            return palette[Math.abs(idx) % palette.length];
         }
     }
 
@@ -711,9 +851,50 @@ public final class IosgramProfileV2Effects {
         private OrbitGiftSlot pressedSlot;
         private float downX;
         private float downY;
+        // Exact Telegram-iOS ProfileOrbit.swift 3-ring geometry
+        private static final float[] RING_RADIUS_PT = {96.0f, 138.0f, 176.0f};
+        private static final float[] RING_TILT_DEG = {30.0f, 26.0f, 22.0f};
+        private static final float[] RING_ROLL_DEG = {14.0f, -10.0f, 6.0f};
+        private static final float[] RING_SIZE_PT = {30.0f, 26.0f, 22.0f};
+        private static final float[] RING_SPEED_RAD = {0.24f, -0.17f, 0.12f};
+        private static final int[] RING_ORDER = {1, 0, 2};
+
         private final Paint sparklePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float[] clubPosBuf = new float[32];
+        private final float[] clubTintBuf = new float[32];
+        private float clubFactor;
+        private float clubBass;
+        private float clubBeat;
         private float animationSeconds;
         private boolean reduceMotion;
+
+        public void setClubPulse(float club, float bass, float beat) {
+            this.clubFactor = UtilitiesClamp01(club);
+            this.clubBass = UtilitiesClamp01(bass);
+            this.clubBeat = UtilitiesClamp01(beat);
+        }
+
+        public void fillClubDrops(HeaderBackdropView backdrop) {
+            if (backdrop == null) return;
+            int out = 0;
+            final int n = this.slots.size();
+            for (int i = 0; i < n && out < 8; i++) {
+                final OrbitGiftSlot s = this.slots.get(i);
+                if (!s.hasPosition || s.drawAlpha <= 0.05f) continue;
+                final int k = out * 4;
+                clubPosBuf[k] = s.drawX;
+                clubPosBuf[k + 1] = s.drawY;
+                clubPosBuf[k + 2] = Math.max(AndroidUtilities.dpf2(14f), AndroidUtilities.dpf2(s.ringSizeDp) * s.drawScale * 0.65f);
+                clubPosBuf[k + 3] = s.drawGlow * s.drawAlpha;
+                clubTintBuf[k] = Color.red(s.backdropTint) / 255f;
+                clubTintBuf[k + 1] = Color.green(s.backdropTint) / 255f;
+                clubTintBuf[k + 2] = Color.blue(s.backdropTint) / 255f;
+                clubTintBuf[k + 3] = 0f;
+                out++;
+            }
+            backdrop.setClubGiftDrops(out, clubPosBuf, clubTintBuf);
+        }
 
         private static final class OrbitPosition {
             final float x;
@@ -918,7 +1099,8 @@ public final class IosgramProfileV2Effects {
         }
 
         public void stepAndProject(float cx, float cy, float avatarRadius, float minY, float collapse, float expand) {
-            if (this.slots.isEmpty()) {
+            final int count = this.slots.size();
+            if (count == 0) {
                 return;
             }
             final long now = SystemClock.uptimeMillis();
@@ -927,10 +1109,12 @@ public final class IosgramProfileV2Effects {
             }
             final int width = this.hostView.getWidth();
             final int height = this.hostView.getHeight();
-            updatePositions(cx, cy, avatarRadius, minY, width, height);
+            if (width <= 0 || height <= 0) {
+                return;
+            }
             final boolean reduceMotion = org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW
                 || !org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_ANIMATED_EMOJI_CHAT);
-            final float open = UtilitiesClamp01((now - this.openStartMs) / 400.0f);
+            final float open = UtilitiesClamp01((now - this.openStartMs) / 420.0f);
             final float openEase = 1.0f - ((float) Math.pow(1.0d - open, 3.0d));
             final float collapseK = UtilitiesClamp01(collapse / 0.7f);
             final float shrink = 1.0f - (collapseK * collapseK);
@@ -939,22 +1123,77 @@ public final class IosgramProfileV2Effects {
             final float seconds = (now - this.openStartMs) / 1000.0f;
             this.animationSeconds = seconds;
             this.reduceMotion = reduceMotion;
+
+            // Count gifts per ring using ProfileOrbit.swift assignment: ring = [1, 0, 2][i % 3]
+            final int[] ringTotals = new int[3];
+            final int[] ringCursors = new int[3];
+            for (int i = 0; i < count; i++) {
+                ringTotals[RING_ORDER[i % 3]]++;
+            }
+            // ProfileOrbit.swift crowdScale: 1.0 (<=3), max(0.5, 0.92 - 0.06*(n-4))
+            final float crowdScale = count <= 3 ? 1.0f : Math.max(0.5f, 0.92f - 0.06f * (count - 4));
+            final float maxHalfW = Math.max(avatarRadius * 1.45f, width * 0.46f);
+            final float widthScale = Math.min(1.0f, maxHalfW / AndroidUtilities.dpf2(RING_RADIUS_PT[2]));
+            final float edge = AndroidUtilities.dpf2(8.0f);
+            final float liveGlow = Math.min(1.0f, 0.25f * clubFactor * clubBass + 0.55f * clubFactor * clubBeat);
+            final float speedBoost = 1.0f + 0.45f * clubFactor;
+
             int playing = 0;
-            for (int i = 0; i < this.slots.size(); i++) {
+            for (int i = 0; i < count; i++) {
                 final OrbitGiftSlot slot = this.slots.get(i);
-                if (!slot.hasPosition) {
-                    slot.drawAlpha = 0.0f;
-                    continue;
-                }
-                final float scale = ((0.45f * shrink) + 0.55f) * expandGrow;
-                final float hover = reduceMotion ? 0.0f : AndroidUtilities.dpf2(1.5f) * (float) Math.sin(seconds * (Math.PI * 2.0d / 4.0d) + slot.animationPhase);
-                final float edge = AndroidUtilities.dpf2(5.0f);
-                slot.drawX = Math.max(edge, Math.min(width - edge, cx + slot.offsetX * openEase * shrink * expandGrow));
-                slot.drawY = Math.max(edge, Math.min(height - edge, cy + slot.offsetY * openEase * shrink * expandGrow + hover));
-                slot.depthZ = slot.baseScale;
-                slot.drawScale = slot.baseScale * scale;
-                slot.drawAlpha = visibility;
-                slot.drawRotation = reduceMotion ? 0.0f : (float) Math.sin(seconds * (Math.PI * 2.0d / 2.7d) + slot.animationPhase) * 2.0f;
+                final int ring = RING_ORDER[i % 3];
+                final int inRingIdx = ringCursors[ring]++;
+                final int inRingTotal = Math.max(1, ringTotals[ring]);
+
+                // Distribute evenly around each tilted ring with a nice asymmetrical seed phase
+                final float baseAngle = (float) ((2.0 * Math.PI * inRingIdx) / inRingTotal)
+                    + (ring == 0 ? 0.35f : (ring == 1 ? -0.52f : 1.05f));
+                final float angle = reduceMotion ? baseAngle : (baseAngle + seconds * RING_SPEED_RAD[ring] * speedBoost);
+
+                final float baseRadiusPx = AndroidUtilities.dpf2(RING_RADIUS_PT[ring]) * widthScale;
+                // profileGiftLiveBeat ripple propagating outward from avatar center
+                final float delay = baseRadiusPx / Math.max(1f, AndroidUtilities.dpf2(650f));
+                final float lag = Math.max(0f, (seconds % 1.25f) - delay);
+                final float ripple = clubFactor > 0.01f
+                    ? (float) (Math.exp(-lag / 0.32f) * Math.sin(lag * 13.0f)) * clubFactor * (0.35f + 0.65f * clubBeat)
+                    : 0f;
+                final float radiusFactor = (1.0f + 0.12f * ripple + 0.02f * clubFactor * clubBass) * openEase * shrink * expandGrow;
+                final float rPx = baseRadiusPx * radiusFactor;
+
+                final double tiltRad = Math.toRadians(RING_TILT_DEG[ring]);
+                final double rollRad = Math.toRadians(RING_ROLL_DEG[ring]);
+                final float cosA = (float) Math.cos(angle);
+                final float sinA = (float) Math.sin(angle);
+                final float sinT = (float) Math.sin(tiltRad);
+                final float cosT = (float) Math.cos(tiltRad);
+
+                final float x0 = cosA * rPx;
+                final float y0 = sinA * rPx * sinT;
+                final float z0 = sinA * rPx * cosT; // >= 0 near half (frontContainer, in front of avatar), < 0 far half (back)
+
+                final float cosR = (float) Math.cos(rollRad);
+                final float sinR = (float) Math.sin(rollRad);
+                final float rx = x0 * cosR - y0 * sinR;
+                final float ry = x0 * sinR + y0 * cosR;
+
+                // Subtle vertical compression so lower front orbit frames bottom of avatar cleanly without colliding with name
+                final float zNorm = rPx > 1f ? (z0 / Math.max(1f, rPx * cosT)) : 0f; // -1 (far) .. +1 (near)
+                final float perspScale = 0.84f + 0.24f * (0.5f + 0.5f * zNorm);
+                final float collapseScale = ((0.45f * shrink) + 0.55f) * expandGrow;
+
+                slot.hasPosition = true;
+                slot.ringSizeDp = RING_SIZE_PT[ring];
+                slot.offsetX = rx;
+                slot.offsetY = ry;
+                slot.drawX = Math.max(edge, Math.min(width - edge, cx + rx));
+                slot.drawY = Math.max(Math.max(edge, AndroidUtilities.statusBarHeight + AndroidUtilities.dpf2(4f)), Math.min(height - edge, cy + ry));
+                slot.depthZ = z0;
+                slot.drawScale = crowdScale * perspScale * collapseScale * (1.0f + 0.08f * liveGlow);
+                // Gently dim far-back gifts slightly for natural 3D depth separation
+                final float depthAlpha = zNorm < 0f ? (0.76f + 0.24f * (1.0f + zNorm)) : 1.0f;
+                slot.drawAlpha = visibility * depthAlpha;
+                slot.drawGlow = liveGlow;
+                slot.drawRotation = reduceMotion ? 0.0f : (float) Math.sin(seconds * 2.1 + slot.animationPhase) * (3.0f + 2.5f * clubFactor);
                 final org.telegram.ui.Components.RLottieDrawable lottie = slot.imageReceiver.getLottieAnimation();
                 final boolean play = !reduceMotion && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS
                         && this.hostView.isAttachedToWindow() && this.hostView.getVisibility() == View.VISIBLE
@@ -982,38 +1221,53 @@ public final class IosgramProfileV2Effects {
                     && this.hostView.getVisibility() == View.VISIBLE && this.hostView.getWindowVisibility() == View.VISIBLE
                     && org.telegram.messenger.ApplicationLoader.isScreenOn
                     && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                if (open < 0.999f) {
+                if (open < 0.999f || clubFactor > 0.01f) {
                     this.hostView.postInvalidateOnAnimation();
                 } else {
-                    // Settled idle gift orbit hover runs at ~20 fps instead of unbounded 120 Hz full header redraws
-                    this.hostView.postInvalidateDelayed(50L);
+                    // Smooth ~30 fps idle 3D elliptical orbit rotation
+                    this.hostView.postInvalidateDelayed(33L);
                 }
             }
         }
 
-        public void drawHemisphere(Canvas canvas, boolean z) {
-            if (z || this.slots.isEmpty()) {
+        public void drawHemisphere(Canvas canvas, boolean front) {
+            if (this.slots.isEmpty()) {
                 return;
             }
-            final float iconDp = AndroidUtilities.dpf2(32.0f);
             for (int i = 0; i < this.slots.size(); i++) {
                 final OrbitGiftSlot slot = this.slots.get(i);
                 if (!slot.hasPosition || slot.drawAlpha <= 0.02f) {
                     continue;
                 }
-                final float size = slot.drawScale * iconDp;
+                // Near half (z >= 0) draws in front of avatar; far half (z < 0) behind avatar (ProfileOrbit.swift)
+                final boolean isNear = slot.depthZ >= 0.0f;
+                if (isNear != front) {
+                    continue;
+                }
+                final float size = slot.drawScale * AndroidUtilities.dpf2(slot.ringSizeDp);
                 final float half = size * 0.5f;
                 canvas.save();
+                if (slot.drawGlow > 0.02f) {
+                    final float haloR = size * (0.95f + 0.25f * slot.drawGlow);
+                    glowPaint.setShader(new RadialGradient(
+                        slot.drawX, slot.drawY, haloR,
+                        ColorUtils.setAlphaComponent(slot.backdropTint, Math.round(92f * slot.drawGlow * slot.drawAlpha)),
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP
+                    ));
+                    canvas.drawCircle(slot.drawX, slot.drawY, haloR, glowPaint);
+                    glowPaint.setShader(null);
+                }
                 if (slot.drawRotation != 0.0f) {
                     canvas.rotate(slot.drawRotation, slot.drawX, slot.drawY);
                 }
                 if (!this.reduceMotion) {
-                    for (int spark = 0; spark < 4; spark++) {
-                        final float phase = this.animationSeconds * (float) (Math.PI * 2.0d / 2.8d) + slot.animationPhase + spark * 1.57f;
-                        final float distance = size * (0.66f + 0.10f * (float) Math.sin(phase * 0.7f));
+                    for (int spark = 0; spark < 3; spark++) {
+                        final float phase = this.animationSeconds * (float) (Math.PI * 2.0d / 2.8d) + slot.animationPhase + spark * 2.094f;
+                        final float distance = size * (0.64f + 0.10f * (float) Math.sin(phase * 0.7f));
                         final float sx = slot.drawX + distance * (float) Math.cos(phase);
                         final float sy = slot.drawY + distance * (float) Math.sin(phase);
-                        sparklePaint.setAlpha((int) ((35 + 95 * (0.5f + 0.5f * (float) Math.sin(phase))) * slot.drawAlpha));
+                        sparklePaint.setAlpha((int) ((28 + 82 * (0.5f + 0.5f * (float) Math.sin(phase))) * slot.drawAlpha));
                         canvas.drawCircle(sx, sy, AndroidUtilities.dpf2(0.75f), sparklePaint);
                     }
                 }

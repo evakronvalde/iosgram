@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Deny global cleartext HTTP (reduces AV/security-scanner heuristics); allow loopback for local WS proxy only -->
-    <base-config cleartextTrafficPermitted="false">
+    <!-- Allow in-app browser & user-opened links to fall back to http:// when a site lacks HTTPS
+         (IosgramBrowser still prefers auto-upgrading http:// -> https:// first). -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">localhost</domain>
-        <domain includeSubdomains="false">127.0.0.1</domain>
-    </domain-config>
 </network-security-config>

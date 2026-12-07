@@ -37,7 +37,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     static final String YTM_API = "https://music.youtube.com/youtubei/v1/";
     static final String YT_API = "https://www.youtube.com/youtubei/v1/";
 
-    private static final String WEB_REMIX_VERSION = "1.20260401.01.00";
+    private static final String WEB_REMIX_VERSION = "1.20261118.01.00";
     // Raw Base64 protobuf search filter tokens (never URL-encoded %3D inside JSON body)
     private static final String PARAMS_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
     private static final String PARAMS_ALBUMS = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
@@ -47,12 +47,12 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
 
     static final String ANDROID_VR_VERSION = "1.65.10";
     static final String ANDROID_VR_UA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
-    static final String IOS_VERSION = "20.10.4";
-    static final String IOS_UA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X;)";
-    static final String ANDROID_MUSIC_VERSION = "8.12.53";
-    static final String ANDROID_MUSIC_UA = "com.google.android.apps.youtube.music/8.12.53 (Linux; U; Android 15; en_US; SM-A556E Build/AP3A.240905.015.A2) gzip";
-    static final String ANDROID_VERSION = "20.10.38";
-    static final String ANDROID_UA = "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US; SM-A556E Build/AP3A.240905.015.A2) gzip";
+    static final String IOS_VERSION = "20.45.3";
+    static final String IOS_UA = "com.google.ios.youtube/20.45.3 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)";
+    static final String ANDROID_MUSIC_VERSION = "8.40.51";
+    static final String ANDROID_MUSIC_UA = "com.google.android.apps.youtube.music/8.40.51 (Linux; U; Android 16; en_US; SM-A556E Build/BP2A.250605.031) gzip";
+    static final String ANDROID_VERSION = "20.45.36";
+    static final String ANDROID_UA = "com.google.android.youtube/20.45.36 (Linux; U; Android 16; en_US; SM-A556E Build/BP2A.250605.031) gzip";
     static final String TV_EMBED_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
 
     static final Pattern VIDEO_ID_RE = Pattern.compile("(?:v=|youtu\\.be/|shorts/|embed/|live/)([a-zA-Z0-9_-]{11})");

@@ -342,6 +342,15 @@ public final class IosgramWsProxyLog {
                 "Carrier IPv6 route is broken; prefer IPv4 or switch route."
             );
         }
+        if (s.contains("down_bytes=0") && (s.contains("awg_warp") || s.contains("app_down_bytes=0") || s.contains("duplex blackhole"))) {
+            return new Cause(
+                "WARP_DUPLEX_BLACKHOLE", "ERROR",
+                "WARP подключился, но сервер не отвечает (down_bytes=0)",
+                "WARP TCP connected but no downlink data arrived (down_bytes=0)",
+                "Туннель AmneziaWG установил TCP с DC Telegram, но обратные пакеты не приходят (блокировка/PMTU провайдера). Автопереход на Worker/CF включится после 3 попыток, либо попробуйте перегенерировать профиль WARP / сменить endpoint.",
+                "AmneziaWG tunnel connected TCP to Telegram DC, but zero downlink bytes returned (ISP filtering or PMTU). Automatic failover to Worker/CF triggers after 3 attempts, or refresh your WARP profile/endpoint."
+            );
+        }
         if (s.contains("connection reset") || s.contains("econnreset") || s.contains("rst") || s.contains("broken pipe")) {
             return new Cause(
                 "DPI_SNI_RST", "ERROR",

@@ -31,9 +31,9 @@ import java.util.regex.Matcher;
 public final class YouTubeProvider implements IosgramMusicProvider {
 
     public static final String ID = "youtube";
-    private static final String WEB_CLIENT_VERSION = "2.20260401.01.00";
-    private static final String ANDROID_CLIENT_VERSION = "20.10.38";
-    private static final String ANDROID_UA = "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US; SM-A556E Build/AP3A.240905.015.A2) gzip";
+    private static final String WEB_CLIENT_VERSION = "2.20261118.01.00";
+    private static final String ANDROID_CLIENT_VERSION = "20.45.36";
+    private static final String ANDROID_UA = "com.google.android.youtube/20.45.36 (Linux; U; Android 16; en_US; SM-A556E Build/BP2A.250605.031) gzip";
 
     // Raw Base64 protobuf tokens for InnerTube JSON body (NEVER URL-encode '=' as %3D inside JSON)
     private static final String PARAMS_VIDEOS = "EgIQAQ==";

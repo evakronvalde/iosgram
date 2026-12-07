@@ -3292,8 +3292,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               if (IosgramProfileV2Activity.this.giftOrbits != null && IosgramProfileV2Activity.this.giftOrbits.hasGifts()) {
                  float var11 = this.rowCenterY;
                  float var10 = AndroidUtilities.dpf2(36.0F);
+                 if (IosgramProfileV2Activity.this.backdropView != null) {
+                    IosgramProfileV2Activity.this.giftOrbits.setClubPulse(
+                       IosgramProfileV2Activity.this.backdropView.getClubFactor(),
+                       IosgramProfileV2Activity.this.backdropView.getClubBass(),
+                       IosgramProfileV2Activity.this.backdropView.getClubBeat()
+                    );
+                 }
                  IosgramProfileV2Activity.this.giftOrbits.stepAndProject(var5, var9 - IosgramProfileV2Activity.this.scrollOffsetY * 0.35F, var4, var11 + var10, var6, IosgramProfileV2Activity.this.expandProgress);
+                 if (IosgramProfileV2Activity.this.backdropView != null) {
+                    IosgramProfileV2Activity.this.giftOrbits.fillClubDrops(IosgramProfileV2Activity.this.backdropView);
+                 }
                  IosgramProfileV2Activity.this.giftOrbits.drawHemisphere(var1, false);
+              } else if (IosgramProfileV2Activity.this.backdropView != null) {
+                 IosgramProfileV2Activity.this.backdropView.setClubGiftDrops(0, null, null);
               }
 
               long var17 = this.getDrawingTime();

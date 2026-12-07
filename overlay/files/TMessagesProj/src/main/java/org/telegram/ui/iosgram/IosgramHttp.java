@@ -211,6 +211,11 @@ public final class IosgramHttp {
                 if (IosgramConfig.strictNoDirectHttpUnderMtproto()) {
                     throw new IOException("Blocked external HTTP request while MTProto-only proxy is active (strict mode)");
                 }
+                final HttpURLConnection byeConn = tryOpenViaByeDpi(url, cTimeout, rTimeout);
+                if (byeConn != null) {
+                    byeConn.setRequestProperty("User-Agent", MOBILE_UA);
+                    return byeConn;
+                }
                 final HttpURLConnection conn = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
                 if (conn instanceof HttpsURLConnection) {
                     IosgramDpiBypass.applyIfNeeded((HttpsURLConnection) conn, url, cTimeout);
@@ -225,6 +230,10 @@ public final class IosgramHttp {
                 // Local tgwsproxy SOCKS5 only tunnels Telegram DC CIDRs — bypass it for external music/web hosts!
                 if (IosgramConfig.strictNoDirectHttpUnderMtproto()) {
                     throw new IOException("Blocked external HTTP request while Telegram-only WS-Proxy is active (strict mode)");
+                }
+                final HttpURLConnection byeConn = tryOpenViaByeDpi(url, cTimeout, rTimeout);
+                if (byeConn != null) {
+                    return byeConn;
                 }
                 final HttpURLConnection conn = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
                 if (conn instanceof HttpsURLConnection) {
@@ -242,7 +251,11 @@ public final class IosgramHttp {
             }
         }
 
-        // 3. Direct HTTPS (bypassing any dead local tgwsproxy) with built-in native DPI bypass when needed
+        // 3. Direct HTTPS (bypassing any dead local tgwsproxy) — prefer embedded ByeDPI SOCKS5 for RF-blocked hosts
+        final HttpURLConnection byeConn = tryOpenViaByeDpi(url, cTimeout, rTimeout);
+        if (byeConn != null) {
+            return byeConn;
+        }
         final HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         if (conn instanceof HttpsURLConnection) {
             IosgramDpiBypass.applyIfNeeded((HttpsURLConnection) conn, url, cTimeout);
@@ -250,6 +263,19 @@ public final class IosgramHttp {
         conn.setConnectTimeout(cTimeout);
         conn.setReadTimeout(rTimeout);
         return conn;
+    }
+
+    private static HttpURLConnection tryOpenViaByeDpi(URL url, int connectTimeoutMs, int readTimeoutMs) {
+        if (url == null) return null;
+        final String host = url.getHost();
+        if (!IosgramDpiBypass.shouldRouteViaByeDpi(host)) return null;
+        final int byePort = IosgramDpiBypass.ensureByeDpiPort();
+        if (byePort <= 0) return null;
+        try {
+            return openViaProxy(url, new ProxySpec(true, "127.0.0.1", byePort, "", ""), connectTimeoutMs, readTimeoutMs);
+        } catch (Throwable ignore) {
+            return null;
+        }
     }
 
     private static HttpURLConnection openViaProxy(URL url, ProxySpec spec, int connectTimeoutMs, int readTimeoutMs) throws IOException {

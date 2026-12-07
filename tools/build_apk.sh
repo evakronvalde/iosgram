@@ -36,7 +36,7 @@ if [ "${1:-}" = "--native" ] || [ ! -f $NATIVE/arm64-v8a/libtmessages.49.so ]; t
   for l in libtmessages.49.so libtwidget.so; do $STRIP --strip-unneeded -o "$NATIVE/arm64-v8a/$l" "$CXX_REL/$l" || $STRIP --strip-unneeded -o "$NATIVE/arm64-v8a/$l" "$CXX_REL/twidget/$l"; done
   rm -rf "$CXX_REL"
 fi
-if [ ! -f "$NATIVE/arm64-v8a/libtgwsproxy.so" ] || [ ! -f "$NATIVE/arm64-v8a/libiosgramws.so" ]; then
+if [ ! -f "$NATIVE/arm64-v8a/libtgwsproxy.so" ] || [ ! -f "$NATIVE/arm64-v8a/libiosgramws.so" ] || [ ! -f "$NATIVE/arm64-v8a/libiosgramdpi.so" ]; then
   bash $T/tools/build_wsproxy.sh
 fi
 # libs extracted from an old APK that come from AARs → "2 files found with path" in mergeNativeLibs

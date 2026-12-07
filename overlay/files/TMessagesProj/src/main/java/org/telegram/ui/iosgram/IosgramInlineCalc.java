@@ -694,8 +694,92 @@ public final class IosgramInlineCalc {
         }
     }
 
+    private static final String KEY_CALC_COUNTRY = "inline_calc_country_iso2";
+
+    /** Country override options: {@code {iso2, flag, currency, nameRu, nameEn}}. Empty iso2 = Auto (phone number). */
+    public static final String[][] COUNTRY_OPTIONS = {
+        {"",   "🌐", "",    "Авто (по номеру)", "Auto (Phone Number)"},
+        {"RU", "🇷🇺", "RUB", "Россия",           "Russia"},
+        {"US", "🇺🇸", "USD", "США (мили, °F)",   "United States (mi, °F)"},
+        {"DE", "🇩🇪", "EUR", "Германия",         "Germany"},
+        {"FR", "🇫🇷", "EUR", "Франция",          "France"},
+        {"ES", "🇪🇸", "EUR", "Испания",          "Spain"},
+        {"IT", "🇮🇹", "EUR", "Италия",           "Italy"},
+        {"NL", "🇳🇱", "EUR", "Нидерланды",       "Netherlands"},
+        {"GB", "🇬🇧", "GBP", "Великобритания",   "United Kingdom"},
+        {"KZ", "🇰🇿", "KZT", "Казахстан",        "Kazakhstan"},
+        {"BY", "🇧🇾", "BYN", "Беларусь",         "Belarus"},
+        {"UA", "🇺🇦", "UAH", "Украина",          "Ukraine"},
+        {"TR", "🇹🇷", "TRY", "Турция",           "Turkey"},
+        {"AE", "🇦🇪", "AED", "ОАЭ",              "UAE"},
+        {"GE", "🇬🇪", "GEL", "Грузия",           "Georgia"},
+        {"AM", "🇦🇲", "AMD", "Армения",          "Armenia"},
+        {"UZ", "🇺🇿", "UZS", "Узбекистан",       "Uzbekistan"},
+        {"AZ", "🇦🇿", "AZN", "Азербайджан",      "Azerbaijan"},
+        {"KG", "🇰🇬", "KGS", "Кыргызстан",       "Kyrgyzstan"},
+        {"MD", "🇲🇩", "MDL", "Молдова",          "Moldova"},
+        {"RS", "🇷🇸", "RSD", "Сербия",           "Serbia"},
+        {"PL", "🇵🇱", "PLN", "Польша",           "Poland"},
+        {"CZ", "🇨🇿", "CZK", "Чехия",            "Czechia"},
+        {"CH", "🇨🇭", "CHF", "Швейцария",        "Switzerland"},
+        {"SE", "🇸🇪", "SEK", "Швеция",           "Sweden"},
+        {"NO", "🇳🇴", "NOK", "Норвегия",         "Norway"},
+        {"IL", "🇮🇱", "ILS", "Израиль",          "Israel"},
+        {"TH", "🇹🇭", "THB", "Таиланд",          "Thailand"},
+        {"VN", "🇻🇳", "VND", "Вьетнам",          "Vietnam"},
+        {"ID", "🇮🇩", "IDR", "Индонезия",        "Indonesia"},
+        {"CN", "🇨🇳", "CNY", "Китай",            "China"},
+        {"JP", "🇯🇵", "JPY", "Япония",           "Japan"},
+        {"KR", "🇰🇷", "KRW", "Южная Корея",      "South Korea"},
+        {"CA", "🇨🇦", "CAD", "Канада",           "Canada"},
+        {"AU", "🇦🇺", "AUD", "Австралия",        "Australia"},
+        {"BR", "🇧🇷", "BRL", "Бразилия",         "Brazil"},
+        {"AR", "🇦🇷", "ARS", "Аргентина",        "Argentina"},
+        {"MX", "🇲🇽", "MXN", "Мексика",          "Mexico"},
+        {"IN", "🇮🇳", "INR", "Индия",            "India"}
+    };
+
+    public static String overrideCountryIso2() {
+        final String v = IosgramConfig.prefs().getString(KEY_CALC_COUNTRY, "");
+        return v == null ? "" : v.trim().toUpperCase(Locale.ROOT);
+    }
+
+    public static void setOverrideCountryIso2(String iso2) {
+        final String clean = iso2 == null ? "" : iso2.trim().toUpperCase(Locale.ROOT);
+        IosgramConfig.prefs().edit().putString(KEY_CALC_COUNTRY, clean).apply();
+    }
+
+    public static String effectiveCountryIso2() {
+        final String ov = overrideCountryIso2();
+        return !ov.isEmpty() ? ov : IosgramPhoneCountry.currentUserIso2();
+    }
+
+    public static String countryDisplayLabel(String iso2) {
+        final String clean = iso2 == null ? "" : iso2.trim().toUpperCase(Locale.ROOT);
+        for (String[] row : COUNTRY_OPTIONS) {
+            if (row[0].equals(clean)) {
+                final String name = IosgramConfig.t(row[3], row[4]);
+                return row[2].isEmpty() ? name : (row[1] + " " + name + " · " + row[2]);
+            }
+        }
+        return clean.isEmpty() ? IosgramConfig.t("Авто (по номеру)", "Auto (Phone Number)") : clean;
+    }
+
+    public static String countryShortValue() {
+        final String ov = overrideCountryIso2();
+        if (ov.isEmpty()) {
+            return IosgramConfig.t("Авто", "Auto") + " (" + regionalCurrency() + ")";
+        }
+        for (String[] row : COUNTRY_OPTIONS) {
+            if (row[0].equals(ov)) {
+                return row[1] + " " + IosgramConfig.t(row[3], row[4]) + " (" + row[2] + ")";
+            }
+        }
+        return ov + " (" + regionalCurrency() + ")";
+    }
+
     public static String regionalCurrency() {
-        String strCurrentUserIso2 = IosgramPhoneCountry.currentUserIso2();
+        String strCurrentUserIso2 = effectiveCountryIso2();
         strCurrentUserIso2.hashCode();
         switch (strCurrentUserIso2) {
             case "AE":
@@ -867,7 +951,7 @@ public final class IosgramInlineCalc {
     }
 
     private static boolean userPrefersImperial() {
-        String strCurrentUserIso2 = IosgramPhoneCountry.currentUserIso2();
+        String strCurrentUserIso2 = effectiveCountryIso2();
         return "US".equals(strCurrentUserIso2) || "LR".equals(strCurrentUserIso2) || "MM".equals(strCurrentUserIso2);
     }
 

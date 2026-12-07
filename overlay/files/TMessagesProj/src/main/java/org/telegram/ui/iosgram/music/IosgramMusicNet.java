@@ -93,18 +93,22 @@ final class IosgramMusicNet {
 
     static Response getWithStatus(String url, Map<String, String> headers, int timeoutMs, int maxBytes) throws IOException {
         checkNotCancelled();
-        try {
-            return executeGet(url, headers, timeoutMs, maxBytes, false);
-        } catch (IOException first) {
-            if (!Thread.currentThread().isInterrupted()) {
-                final boolean dpiTriggered = isTlsOrDpiReset(first) && org.telegram.ui.iosgram.IosgramDpiBypass.noteHandshakeFailure(url);
-                if (dpiTriggered || isStaleKeepAliveReset(first)) {
-                    // Single fresh-socket retry (either with newly escalated DPI TLS split or Connection: close).
-                    return executeGet(url, headers, timeoutMs, maxBytes, true);
+        IOException last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return executeGet(url, headers, timeoutMs, maxBytes, attempt > 0);
+            } catch (IOException err) {
+                last = err;
+                if (attempt < 2 && !Thread.currentThread().isInterrupted()) {
+                    final boolean dpiTriggered = isTlsOrDpiReset(err) && org.telegram.ui.iosgram.IosgramDpiBypass.noteHandshakeFailure(url);
+                    if (dpiTriggered || (attempt == 0 && isStaleKeepAliveReset(err))) {
+                        continue;
+                    }
                 }
+                throw err;
             }
-            throw first;
         }
+        throw last;
     }
 
     private static Response executeGet(String url, Map<String, String> headers, int timeoutMs, int maxBytes, boolean forceClose) throws IOException {
@@ -147,17 +151,22 @@ final class IosgramMusicNet {
 
     static Response postWithStatus(String url, String contentType, String body, Map<String, String> headers, int timeoutMs, int maxBytes) throws IOException {
         checkNotCancelled();
-        try {
-            return executePost(url, contentType, body, headers, timeoutMs, maxBytes, false);
-        } catch (IOException first) {
-            if (!Thread.currentThread().isInterrupted()) {
-                final boolean dpiTriggered = isTlsOrDpiReset(first) && org.telegram.ui.iosgram.IosgramDpiBypass.noteHandshakeFailure(url);
-                if (dpiTriggered || isStaleKeepAliveReset(first)) {
-                    return executePost(url, contentType, body, headers, timeoutMs, maxBytes, true);
+        IOException last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return executePost(url, contentType, body, headers, timeoutMs, maxBytes, attempt > 0);
+            } catch (IOException err) {
+                last = err;
+                if (attempt < 2 && !Thread.currentThread().isInterrupted()) {
+                    final boolean dpiTriggered = isTlsOrDpiReset(err) && org.telegram.ui.iosgram.IosgramDpiBypass.noteHandshakeFailure(url);
+                    if (dpiTriggered || (attempt == 0 && isStaleKeepAliveReset(err))) {
+                        continue;
+                    }
                 }
+                throw err;
             }
-            throw first;
         }
+        throw last;
     }
 
     private static boolean isTlsOrDpiReset(IOException e) {

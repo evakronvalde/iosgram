@@ -268,6 +268,9 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(icon(UItem.asCheck(64, IosgramConfig.t("Праздничные эффекты", "Holiday Effects")), R.drawable.ios_item_list_icons_appearance).setChecked(IosgramConfig.holidayEffectsEnabled()));
         if (IosgramConfig.holidayEffectsEnabled()) {
             arrayList.add(UItem.asButton(65, R.drawable.ios_item_list_icons_view, IosgramConfig.t("Эффект", "Seasonal Effect"), IosgramHolidayView.previewModeName(IosgramHolidayView.previewMode())));
+            if (IosgramHolidayView.previewMode() != IosgramHolidayView.EFFECT_AUTO) {
+                arrayList.add(UItem.asButton(105, R.drawable.ios_item_list_icons_folders, IosgramConfig.t("Где показывать", "Display Area"), IosgramHolidayView.placementName(IosgramHolidayView.placement())));
+            }
         }
         arrayList.add(UItem.asShadow(IosgramConfig.t("ID и дата регистрации видны в профиле: удержите имя пользователя (@…) — в меню будет «Скопировать ID» и примерная дата регистрации. «Праздничные эффекты» включают композиции в шапке (не перекрывая кнопки) и на фоне чатов позади сообщений: Новый год (гирлянда и снежинки), 14 февраля (сердечки), 8 Марта (цветы и мимоза), Весна (сакура), Лето (светлячки), 1 сентября / Осень (листопад) и Хэллоуин (паутина, паучок, тыквы, привидения, летучие мыши).", "ID and join date are in the profile: hold the username (@…) — the menu has «Copy ID» and the approximate join date. «Holiday Effects» render top-edge header accents (clear of buttons) and ambient chat backgrounds behind messages: New Year (garland & snowflakes), Feb 14 (hearts), March 8 (flowers & mimosa), Spring (sakura), Summer (fireflies), Sep 1 / Autumn (falling leaves), and Halloween (cobwebs, spider, pumpkins, ghosts, bats).")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Браузер и защита", "Browser & Protection")));
@@ -330,6 +333,9 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(44, R.drawable.ios_item_list_icons_hand, withNew(IosgramConfig.t("Двойное нажатие", "Double Tap"), IosgramHints.HINT_F_DOUBLE_TAP), IosgramConfig.doubleTapActionName(IosgramConfig.doubleTapAction())));
         arrayList.add(icon(UItem.asCheck(67, IosgramConfig.t("Меню только по удержанию", "Context Menu on Hold Only")), R.drawable.ios_item_list_icons_messages).setChecked(IosgramConfig.holdMenuOnly()));
         arrayList.add(icon(UItem.asCheck(66, IosgramConfig.t("Вычисления в поле ввода", "Inline Input Calculations")), R.drawable.ios_item_list_icons_richtext).setChecked(IosgramConfig.inlineCalcEnabled()));
+        if (IosgramConfig.inlineCalcEnabled()) {
+            arrayList.add(UItem.asButton(106, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Страна и валюта", "Country & Currency"), IosgramInlineCalc.countryShortValue()));
+        }
         arrayList.add(icon(UItem.asCheck(45, withNew(IosgramConfig.t("Подтверждать отправку", "Confirm Sending"), IosgramHints.HINT_F_CONFIRM_SEND)), R.drawable.ios_item_list_icons_checkbox).setChecked(IosgramConfig.confirmSendMedia()));
         arrayList.add(icon(UItem.asCheck(46, withNew(IosgramConfig.t("Счётчик символов", "Character Counter"), IosgramHints.HINT_F_CHAR_COUNTER)), R.drawable.ios_item_list_icons_tag).setChecked(IosgramConfig.inputCharCounter()));
         arrayList.add(icon(UItem.asCheck(63, IosgramConfig.t("Сохранять историю для статистики", "Keep History for Statistics")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramDialogStats.keepHistory()));
@@ -825,6 +831,42 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                         }
                         itemOptionsMakeOptions7.setGravity(5).show();
                         break;
+                    case 105: {
+                        ItemOptions placementOpts = ItemOptions.makeOptions(this, view);
+                        for (final int pId : IosgramHolidayView.ALL_PLACEMENTS) {
+                            placementOpts.addIosChoice(pId == IosgramHolidayView.placement(), IosgramHolidayView.placementName(pId), () -> {
+                                IosgramHolidayView.setPlacement(pId);
+                                if (this.listView != null && this.listView.adapter != null) {
+                                    this.listView.adapter.update(true);
+                                }
+                            });
+                        }
+                        placementOpts.setGravity(5).show();
+                        break;
+                    }
+                    case 106: {
+                        if (getContext() == null) break;
+                        final String curIso = IosgramInlineCalc.overrideCountryIso2();
+                        final String[][] opts = IosgramInlineCalc.COUNTRY_OPTIONS;
+                        final CharSequence[] labels = new CharSequence[opts.length];
+                        for (int ci = 0; ci < opts.length; ci++) {
+                            final boolean sel = opts[ci][0].equals(curIso);
+                            labels[ci] = (sel ? "✓ " : "") + IosgramInlineCalc.countryDisplayLabel(opts[ci][0]);
+                        }
+                        new AlertDialog.Builder(getContext(), getResourceProvider())
+                            .setTitle(IosgramConfig.t("Страна и валюта", "Country & Currency"))
+                            .setItems(labels, (d, which) -> {
+                                if (which >= 0 && which < opts.length) {
+                                    IosgramInlineCalc.setOverrideCountryIso2(opts[which][0]);
+                                    if (this.listView != null && this.listView.adapter != null) {
+                                        this.listView.adapter.update(true);
+                                    }
+                                }
+                            })
+                            .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+                            .show();
+                        break;
+                    }
                     case 66:
                         IosgramConfig.setInlineCalcEnabled(!IosgramConfig.inlineCalcEnabled());
                         if (this.listView != null && this.listView.adapter != null) {

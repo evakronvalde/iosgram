@@ -56,6 +56,11 @@ public class IosgramHolidayView extends View {
     };
 
     private static final String KEY_PREVIEW_MODE = "holiday_preview_mode";
+    private static final String KEY_PLACEMENT = "holiday_placement";
+    public static final int PLACEMENT_BOTH = 0;
+    public static final int PLACEMENT_HEADER = 1;
+    public static final int PLACEMENT_CHAT = 2;
+    public static final int[] ALL_PLACEMENTS = { PLACEMENT_BOTH, PLACEMENT_HEADER, PLACEMENT_CHAT };
     private static final long EFFECT_CACHE_TTL_MS = 15_000L;
     private static volatile int cachedEffect = Integer.MIN_VALUE;
     private static volatile long cachedEffectAtMs;
@@ -92,6 +97,39 @@ public class IosgramHolidayView extends View {
     public static void setPreviewMode(int mode) {
         IosgramConfig.prefs().edit().putInt(KEY_PREVIEW_MODE, mode).apply();
         invalidateEffectCache();
+    }
+
+    /** Placement when a holiday effect is forced manually: both (default), header only, or chat dialog only. */
+    public static int placement() {
+        final int v = IosgramConfig.prefs().getInt(KEY_PLACEMENT, PLACEMENT_BOTH);
+        return (v == PLACEMENT_HEADER || v == PLACEMENT_CHAT) ? v : PLACEMENT_BOTH;
+    }
+
+    public static void setPlacement(int placement) {
+        final int clamped = (placement == PLACEMENT_HEADER || placement == PLACEMENT_CHAT) ? placement : PLACEMENT_BOTH;
+        IosgramConfig.prefs().edit().putInt(KEY_PLACEMENT, clamped).apply();
+    }
+
+    public static String placementName(int placement) {
+        switch (placement) {
+            case PLACEMENT_HEADER:
+                return t("Только в шапке списка чатов", "Chat List Header Only");
+            case PLACEMENT_CHAT:
+                return t("Только в диалоге (фон чата)", "Chat Dialog Only");
+            case PLACEMENT_BOTH:
+            default:
+                return t("И в шапке, и в чате", "Header & Chat");
+        }
+    }
+
+    public static boolean isAllowedIn(boolean headerOnly) {
+        if (previewMode() == EFFECT_AUTO) {
+            return true;
+        }
+        final int p = placement();
+        if (p == PLACEMENT_HEADER) return headerOnly;
+        if (p == PLACEMENT_CHAT) return !headerOnly;
+        return true;
     }
 
     public static void invalidateEffectCache() {
@@ -229,11 +267,12 @@ public class IosgramHolidayView extends View {
             final boolean farLayer = (i % 3 == 0);
             px[i] = rnd.nextFloat() * w;
             py[i] = rnd.nextFloat() * h;
-            pSpeedY[i] = dp((headerOnly ? 24f : (farLayer ? 28f : 48f)) + rnd.nextFloat() * (headerOnly ? 18f : 32f));
+            pSpeedY[i] = dp((headerOnly ? 26f : (farLayer ? 30f : 50f)) + rnd.nextFloat() * (headerOnly ? 18f : 32f));
             pDriftPhase[i] = rnd.nextFloat() * 6.28318f;
-            pDriftAmp[i] = dp((farLayer ? 12f : 24f) + rnd.nextFloat() * 14f);
-            pSize[i] = dp((farLayer ? 2.2f : 3.4f) + rnd.nextFloat() * (headerOnly ? 1.8f : 2.6f));
-            pAlpha[i] = farLayer ? (0.34f + rnd.nextFloat() * 0.24f) : (0.54f + rnd.nextFloat() * 0.30f);
+            pDriftAmp[i] = dp((farLayer ? 15f : 28f) + rnd.nextFloat() * 16f);
+            // Phase 7: noticeably larger, crisp petals / blossoms / snowflakes / leaves
+            pSize[i] = dp((farLayer ? 4.4f : 6.8f) + rnd.nextFloat() * (headerOnly ? 3.2f : 4.8f));
+            pAlpha[i] = farLayer ? (0.42f + rnd.nextFloat() * 0.24f) : (0.64f + rnd.nextFloat() * 0.28f);
             pRotSpeed[i] = (rnd.nextBoolean() ? 1f : -1f) * (28f + rnd.nextFloat() * 58f);
             pRotOffset[i] = rnd.nextFloat() * 360f;
             pVariant[i] = i % 5;
@@ -277,7 +316,7 @@ public class IosgramHolidayView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         final int effect = resolveActiveEffect();
-        if (effect == EFFECT_NONE || !isAttachedToWindow() || !isShown()
+        if (effect == EFFECT_NONE || !isAllowedIn(headerOnly) || !isAttachedToWindow() || !isShown()
                 || getWindowVisibility() != View.VISIBLE || !ApplicationLoader.isScreenOn
                 || ApplicationLoader.mainInterfacePaused) {
             return;
@@ -446,72 +485,105 @@ public class IosgramHolidayView extends View {
         }
     }
 
-    /** Expressive arching sakura branch framing top corners below the status bar. */
+    /** Expressive longer arching sakura branch framing top corners below the status bar (clears header buttons). */
     private void drawSakuraCornerBranch(Canvas canvas, float ox, float oy, int dirX, float tSec, boolean dark) {
-        final float sway = (float) Math.sin(tSec * 1.8f) * dp(2.8f);
+        final float sway = (float) Math.sin(tSec * 1.8f) * dp(3.0f);
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(dirX, 1f);
 
-        // Main twig
+        // Long main arching twig
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(2.8f));
-        paint.setColor(dark ? 0xBB9C6E60 : 0xBB6B443A);
+        paint.setStrokeWidth(dp(3.1f));
+        paint.setColor(dark ? 0xCC9C6E60 : 0xCC6B443A);
         workPath.reset();
-        workPath.moveTo(-dp(2), dp(6));
-        workPath.quadTo(dp(34), dp(8) + sway * 0.4f, dp(74), dp(20) + sway);
+        workPath.moveTo(-dp(6), dp(4));
+        workPath.quadTo(dp(56), dp(7) + sway * 0.4f, dp(122), dp(22) + sway);
         canvas.drawPath(workPath, paint);
 
-        // Sub-twig
-        paint.setStrokeWidth(dp(1.8f));
+        // First descending sub-twig
+        paint.setStrokeWidth(dp(2.0f));
         workPath.reset();
-        workPath.moveTo(dp(24), dp(10));
-        workPath.quadTo(dp(39), dp(20), dp(52), dp(33) + sway * 0.8f);
+        workPath.moveTo(dp(32), dp(8));
+        workPath.quadTo(dp(54), dp(20), dp(72), dp(36) + sway * 0.75f);
         canvas.drawPath(workPath, paint);
 
-        // Layered 5-petal sakura blossoms
-        drawFivePetalFlower(canvas, dp(17), dp(10), dp(8.2f), 0xEEFFB3C6, 0xFFFFE082, 12f + sway);
-        drawFivePetalFlower(canvas, dp(43), dp(13) + sway * 0.5f, dp(9.4f), 0xF2FFCCD5, 0xFFFFD54F, 35f - sway);
-        drawFivePetalFlower(canvas, dp(71), dp(20) + sway, dp(7.4f), 0xEEFF99B6, 0xFFFFE082, 54f + sway);
-        drawFivePetalFlower(canvas, dp(50), dp(31) + sway * 0.7f, dp(6.8f), 0xE6FFB3C6, 0xFFFFD54F, 8f);
+        // Second outer sub-twig reaching gently along the top edge
+        paint.setStrokeWidth(dp(1.6f));
+        workPath.reset();
+        workPath.moveTo(dp(74), dp(13) + sway * 0.5f);
+        workPath.quadTo(dp(96), dp(22) + sway * 0.7f, dp(108), dp(34) + sway * 0.9f);
+        canvas.drawPath(workPath, paint);
+
+        // Rich layered 5-petal sakura blossoms + buds
+        drawFivePetalFlower(canvas, dp(18), dp(9), dp(9.5f), 0xF2FFB3C6, 0xFFFFE082, 12f + sway);
+        drawFivePetalFlower(canvas, dp(48), dp(11) + sway * 0.35f, dp(11.0f), 0xF5FFCCD5, 0xFFFFD54F, 35f - sway);
+        drawFivePetalFlower(canvas, dp(82), dp(14) + sway * 0.55f, dp(10.0f), 0xF0FFA8C2, 0xFFFFE082, 22f + sway);
+        drawFivePetalFlower(canvas, dp(118), dp(22) + sway, dp(8.8f), 0xF0FF99B6, 0xFFFFE082, 54f + sway);
+        drawFivePetalFlower(canvas, dp(69), dp(34) + sway * 0.75f, dp(8.4f), 0xECFFB3C6, 0xFFFFD54F, 8f);
+        drawFivePetalFlower(canvas, dp(105), dp(32) + sway * 0.85f, dp(7.6f), 0xE8FFCCD5, 0xFFFFE082, 41f - sway);
         canvas.restore();
     }
 
-    /** Rich maple & oak corner leaf cluster for Sep 1 / Golden Autumn. */
+    /** Rich longer maple & oak corner branch for Sep 1 / Golden Autumn. */
     private void drawAutumnCornerCluster(Canvas canvas, float ox, float oy, int dirX, float tSec) {
         final float sway = (float) Math.sin(tSec * 2.1f) * 6.5f;
-        canvas.save();
-        canvas.translate(ox, oy);
-        canvas.scale(dirX, 1f);
-        drawMapleLeaf(canvas, dp(18), dp(15), dp(12.2f), -25f + sway, 0xE6E07A22);
-        drawMapleLeaf(canvas, dp(43), dp(12), dp(10.2f), 18f - sway * 0.7f, 0xE6D6453A);
-        drawMapleLeaf(canvas, dp(13), dp(33), dp(8.8f), -52f + sway * 0.6f, 0xE6E8B027);
-        drawMapleLeaf(canvas, dp(64), dp(17), dp(7.8f), 40f + sway, 0xD8C96420);
-        canvas.restore();
-    }
-
-    /** Corner floral & golden mimosa sprig for March 8. */
-    private void drawMarch8CornerSprig(Canvas canvas, float ox, float oy, int dirX, float tSec) {
-        final float sway = (float) Math.sin(tSec * 1.9f) * dp(2.6f);
+        final float dy = (float) Math.sin(tSec * 1.7f) * dp(2.4f);
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(dirX, 1f);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(2.1f));
-        paint.setColor(0xBB4F9D69);
+        paint.setStrokeWidth(dp(2.6f));
+        paint.setColor(0xB8704328);
         workPath.reset();
-        workPath.moveTo(0, dp(9));
-        workPath.quadTo(dp(30), dp(13), dp(66), dp(21) + sway);
+        workPath.moveTo(-dp(6), dp(5));
+        workPath.quadTo(dp(54), dp(8) + dy * 0.4f, dp(116), dp(21) + dy);
         canvas.drawPath(workPath, paint);
-        // Fluffy golden mimosa puffs
+        paint.setStrokeWidth(dp(1.7f));
+        workPath.reset();
+        workPath.moveTo(dp(36), dp(9));
+        workPath.quadTo(dp(56), dp(21), dp(74), dp(33) + dy * 0.7f);
+        canvas.drawPath(workPath, paint);
+
+        drawMapleLeaf(canvas, dp(20), dp(14), dp(14.0f), -25f + sway, 0xEEE07A22);
+        drawMapleLeaf(canvas, dp(50), dp(12) + dy * 0.35f, dp(12.6f), 18f - sway * 0.7f, 0xEED6453A);
+        drawMapleLeaf(canvas, dp(16), dp(34), dp(10.8f), -52f + sway * 0.6f, 0xECE8B027);
+        drawMapleLeaf(canvas, dp(72), dp(31) + dy * 0.7f, dp(11.2f), 28f - sway * 0.5f, 0xE8F0B429);
+        drawMapleLeaf(canvas, dp(84), dp(15) + dy * 0.6f, dp(11.6f), -12f + sway * 0.8f, 0xE6C96420);
+        drawMapleLeaf(canvas, dp(114), dp(21) + dy, dp(10.0f), 40f + sway, 0xE4D6453A);
+        canvas.restore();
+    }
+
+    /** Longer corner floral & golden mimosa sprig for March 8. */
+    private void drawMarch8CornerSprig(Canvas canvas, float ox, float oy, int dirX, float tSec) {
+        final float sway = (float) Math.sin(tSec * 1.9f) * dp(2.8f);
+        canvas.save();
+        canvas.translate(ox, oy);
+        canvas.scale(dirX, 1f);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(2.5f));
+        paint.setColor(0xC84F9D69);
+        workPath.reset();
+        workPath.moveTo(-dp(6), dp(7));
+        workPath.quadTo(dp(54), dp(11), dp(118), dp(23) + sway);
+        canvas.drawPath(workPath, paint);
+        paint.setStrokeWidth(dp(1.7f));
+        workPath.reset();
+        workPath.moveTo(dp(34), dp(10));
+        workPath.quadTo(dp(55), dp(22), dp(76), dp(35) + sway * 0.7f);
+        canvas.drawPath(workPath, paint);
+        // Fluffy golden mimosa puffs along the full branch
         paint.setStyle(Paint.Style.FILL);
-        final float[][] puffs = {{14, 11}, {22, 19}, {33, 13}, {42, 21}, {52, 17}};
+        final float[][] puffs = {{14, 11}, {24, 19}, {36, 12}, {48, 21}, {60, 15}, {74, 21}, {88, 17}, {100, 24}};
         for (int i = 0; i < puffs.length; i++) {
-            paint.setColor(i % 2 == 0 ? 0xEEFFD95A : 0xE6F7C948);
-            canvas.drawCircle(dp(puffs[i][0]), dp(puffs[i][1]) + sway * (i * 0.18f), dp(4.5f), paint);
+            paint.setColor(i % 2 == 0 ? 0xF2FFD95A : 0xECF7C948);
+            canvas.drawCircle(dp(puffs[i][0]), dp(puffs[i][1]) + sway * (i * 0.12f), dp(5.4f), paint);
         }
-        drawFivePetalFlower(canvas, dp(63), dp(21) + sway, dp(8.6f), 0xF0FF8FAB, 0xFFFFF3B0, 18f + sway);
-        drawFivePetalFlower(canvas, dp(21), dp(29) + sway * 0.4f, dp(7.0f), 0xE8CDB4DB, 0xFFFFE082, 42f - sway);
+        drawFivePetalFlower(canvas, dp(42), dp(13) + sway * 0.3f, dp(9.6f), 0xF2FFB3C6, 0xFFFFF3B0, 10f - sway);
+        drawFivePetalFlower(canvas, dp(84), dp(17) + sway * 0.65f, dp(10.2f), 0xF2FF8FAB, 0xFFFFF3B0, 26f + sway);
+        drawFivePetalFlower(canvas, dp(115), dp(23) + sway, dp(9.4f), 0xF0FF8FAB, 0xFFFFF3B0, 18f + sway);
+        drawFivePetalFlower(canvas, dp(24), dp(30) + sway * 0.4f, dp(8.4f), 0xECCDB4DB, 0xFFFFE082, 42f - sway);
+        drawFivePetalFlower(canvas, dp(73), dp(33) + sway * 0.7f, dp(8.8f), 0xEEFFC8A2, 0xFFFFE082, 30f - sway);
         canvas.restore();
     }
 

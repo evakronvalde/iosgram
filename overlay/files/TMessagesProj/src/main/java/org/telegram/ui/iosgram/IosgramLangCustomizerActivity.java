@@ -170,8 +170,17 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
         searchBox.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         searchBox.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
         searchBox.setHintTextColor(dark ? 0xFF8E8E93 : 0xFF8E8E93);
-        searchBox.setHint("🔍  " + t("Найти слово или строку (напр. «В сети»)", "Search label or word (e.g. «Online»)"));
-        searchBox.setPadding(dp(14), dp(10), dp(14), dp(10));
+        searchBox.setHint(t("Найти слово или строку (напр. «В сети»)", "Search label or word (e.g. «Online»)"));
+        try {
+            final android.graphics.drawable.Drawable searchIcon = context.getResources().getDrawable(R.drawable.msg_search).mutate();
+            final int sz = dp(17);
+            searchIcon.setBounds(0, 0, sz, sz);
+            searchIcon.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFF8E8E93, android.graphics.PorterDuff.Mode.SRC_IN));
+            searchBox.setCompoundDrawablesRelative(searchIcon, null, null, null);
+            searchBox.setCompoundDrawablePadding(dp(8));
+        } catch (Throwable ignore) {
+        }
+        searchBox.setPadding(dp(12), dp(10), dp(14), dp(10));
         final GradientDrawable sBg = new GradientDrawable();
         sBg.setCornerRadius(dp(14));
         sBg.setColor(dark ? 0xFF1C1C1E : 0xFFE5E5EA);
@@ -273,7 +282,7 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
         if (baseLangValueView == null) return;
         final LocaleController.LocaleInfo li = LocaleController.getInstance().getCurrentLocaleInfo();
         final String name = li != null && !TextUtils.isEmpty(li.name) ? li.name : "English";
-        baseLangValueView.setText(name + "  ▾");
+        baseLangValueView.setText(org.telegram.ui.ios.IosStrings.lowerUiText(name) + "  ▾");
     }
 
     private void showBaseLanguagePicker() {
@@ -356,9 +365,12 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
             final TextView titleTv = new TextView(ctx);
             titleTv.setTypeface(IosFonts.semibold());
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            titleTv.setAllCaps(true);
+            final boolean isLower = IosgramConfig.getLowercaseMode() != 0
+                || !"А".equals(String.valueOf(org.telegram.ui.ios.IosStrings.lowerUiText("А")));
+            titleTv.setAllCaps(!isLower);
             titleTv.setTextColor(dark ? 0xFF98989F : 0xFF6D6D72);
-            titleTv.setText(cat.title() + (cat.pinnedExpanded ? "  ★" : ""));
+            final CharSequence catTitle = org.telegram.ui.ios.IosStrings.lowerUiText(cat.title());
+            titleTv.setText(catTitle + (cat.pinnedExpanded ? "  ★" : ""));
             hdrText.addView(titleTv);
 
             if (!isExpanded) {
@@ -366,7 +378,7 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
                 subTv.setTypeface(IosFonts.regular());
                 subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
                 subTv.setTextColor(0xFF8E8E93);
-                subTv.setText(cat.subtitle());
+                subTv.setText(org.telegram.ui.ios.IosStrings.lowerUiText(cat.subtitle()));
                 hdrText.addView(subTv);
             }
             hdr.addView(hdrText, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));

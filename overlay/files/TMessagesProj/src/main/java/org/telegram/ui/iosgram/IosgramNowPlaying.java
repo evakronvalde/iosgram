@@ -220,7 +220,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         }
         coverPlaceholder = new ImageView(context);
         coverPlaceholder.setScaleType(ImageView.ScaleType.CENTER);
-        coverPlaceholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 72, S));
+        coverPlaceholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 112, S));
         final GradientDrawable pg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{org.telegram.ui.ios.IosColors.multAlpha(A, 0.30f), org.telegram.ui.ios.IosColors.multAlpha(A, 0.12f)});
         coverPlaceholder.setBackground(pg);
         coverWrap.addView(coverPlaceholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -1839,7 +1839,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             cover.setClipToOutline(true);
             placeholder = new ImageView(context);
             placeholder.setScaleType(ImageView.ScaleType.CENTER);
-            placeholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 22, S));
+            placeholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 26, S));
             placeholder.setBackgroundColor(F);
             cover.addView(placeholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             image = new BackupImageView(context);

@@ -19,8 +19,10 @@ public final class IosUiScale {
     public static final int IPHONE = 1;      // 393 pt (iPhone 15/16/17, 15/16 Pro)
     public static final int IPHONE_MAX = 2;  // #56: 420 pt (between 16 Pro 402 and Pro Max 440 — 440 felt too small)
     public static final int CUSTOM = 3;      // #58 J15: user-defined logical width (pt), KEY_CUSTOM_PT
+    /** Phase 7 #7: default interface scale across the whole app (including IntroActivity & LoginActivity) is 415 pt. */
+    public static final int DEFAULT_MODE = CUSTOM;
     public static final String KEY_CUSTOM_PT = "ui_scale_custom_pt";
-    public static final int CUSTOM_MIN_PT = 320, CUSTOM_MAX_PT = 600, CUSTOM_DEFAULT_PT = 402;
+    public static final int CUSTOM_MIN_PT = 320, CUSTOM_MAX_PT = 600, CUSTOM_DEFAULT_PT = 415;
     private static int cachedCustomPt = -1;
 
     private static final String PREFS = "ios_ui";
@@ -62,10 +64,11 @@ public final class IosUiScale {
         if (cachedMode < 0) {
             try {
                 final SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                cachedMode = p.getInt(KEY, SYSTEM);
+                cachedMode = p.getInt(KEY, DEFAULT_MODE);
                 cachedCustomPt = Math.max(CUSTOM_MIN_PT, Math.min(CUSTOM_MAX_PT, p.getInt(KEY_CUSTOM_PT, CUSTOM_DEFAULT_PT)));
             } catch (Throwable e) {
-                cachedMode = SYSTEM;
+                cachedMode = DEFAULT_MODE;
+                cachedCustomPt = CUSTOM_DEFAULT_PT;
             }
         }
         return cachedMode;
@@ -74,9 +77,9 @@ public final class IosUiScale {
     /** The mode stored now (the running process keeps the one it started with until the restart). */
     public static int storedMode(Context context) {
         try {
-            return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, SYSTEM);
+            return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, DEFAULT_MODE);
         } catch (Throwable e) {
-            return SYSTEM;
+            return DEFAULT_MODE;
         }
     }
 

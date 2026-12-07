@@ -65,6 +65,11 @@ public final class IosgramWsProxy {
     private static volatile int runningPort;
     private static volatile boolean sFreezerWatchdogInstalled;
     private static volatile long sLastProbeUptimeMs;
+    private static volatile boolean sProbing;
+
+    public static boolean isProbing() {
+        return sProbing;
+    }
     public static final String MODE_AUTO = "auto";
     public static final String MODE_DIRECT = "direct_with_fallback";
     public static final String MODE_CF_FIRST = "cf_first";
@@ -430,11 +435,12 @@ public final class IosgramWsProxy {
                 if (objArr2) {
                     arrayList2.add("awg_warp");
                 }
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
+                // If the user configured their own CF Worker, try it before public CF domains on WARP blackhole
                 if (!zIsEmpty) {
                     arrayList2.add("worker_ws");
                 }
+                arrayList2.add("cf_proxy_ws");
+                arrayList2.add("direct_ws");
                 objArr = true;
                 break;
             case "worker_first":
@@ -508,8 +514,19 @@ public final class IosgramWsProxy {
         String wTrans = workerTransport();
         if ("legacy_websocket".equals(wTrans)) {
             arrayList.add("@worker_transport=legacy_websocket");
+            if (!lowerCase2.isEmpty()) {
+                arrayList.add("@worker_failover_enabled=1");
+                arrayList.add("@worker_failover_max_attempts=2");
+                arrayList.add("@worker_failover_candidates=ws:" + lowerCase2 + ":legacy_websocket|cr:" + lowerCase2 + ":chunk_relay");
+            }
         } else if ("chunk_relay".equals(wTrans)) {
             arrayList.add("@worker_transport=chunk_relay");
+            if (!lowerCase2.isEmpty()) {
+                // Phase 7: auto-fallback to legacy_websocket if the deployed Worker script does not speak chunk_relay
+                arrayList.add("@worker_failover_enabled=1");
+                arrayList.add("@worker_failover_max_attempts=2");
+                arrayList.add("@worker_failover_candidates=cr:" + lowerCase2 + ":chunk_relay|ws:" + lowerCase2 + ":legacy_websocket");
+            }
         } else {
             arrayList.add("@worker_transport=chunk_relay");
             if (!lowerCase2.isEmpty()) {
@@ -803,6 +820,15 @@ public final class IosgramWsProxy {
     }
 
     public static Diagnostics diagnose() {
+        sProbing = true;
+        try {
+            return diagnoseLocked();
+        } finally {
+            sProbing = false;
+        }
+    }
+
+    private static Diagnostics diagnoseLocked() {
         final Diagnostics d = new Diagnostics();
         final StringBuilder sum = new StringBuilder();
         final StringBuilder rep = new StringBuilder();

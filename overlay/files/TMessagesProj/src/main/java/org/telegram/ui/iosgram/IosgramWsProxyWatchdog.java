@@ -21,10 +21,12 @@ import org.telegram.tgnet.ConnectionsManager;
 public final class IosgramWsProxyWatchdog {
 
     private static final long TICK_MS = 3000;
-    private static final long CONNECTING_STALL_MS = 15_000;
-    private static final long DOWN_STALL_MS = 12_000;
-    private static final long MIN_BACKOFF_MS = 15_000;
-    private static final long MAX_BACKOFF_MS = 120_000;
+    // Phase 7: calmer stall thresholds so WARP handshake, Worker chunk_relay failover, and on-demand DC probes
+    // finish cleanly without getting killed mid-flight every 18 seconds.
+    private static final long CONNECTING_STALL_MS = 32_000;
+    private static final long DOWN_STALL_MS = 26_000;
+    private static final long MIN_BACKOFF_MS = 30_000;
+    private static final long MAX_BACKOFF_MS = 180_000;
 
     private static boolean scheduled;
     private static long connectingSince;
@@ -118,7 +120,12 @@ public final class IosgramWsProxyWatchdog {
             scheduled = false;
             return;
         }
-        if (restarting || !IosgramWsProxy.isRunning()) return;
+        if (restarting || !IosgramWsProxy.isRunning() || IosgramWsProxy.isProbing()) {
+            // Do not kill the loopback listener in the middle of an active on-demand DC probe.
+            connectingSince = 0;
+            upGrowingSince = 0;
+            return;
+        }
         // #97: switched off from Telegram's proxy screen — do not bring it back, stop the core and keep it off
         if (IosgramWsProxy.turnedOffInTelegram()) {
             scheduled = false;
@@ -203,7 +210,8 @@ public final class IosgramWsProxyWatchdog {
         restartCount++;
         lastRestartWallTime = System.currentTimeMillis();
         lastRestartReason = reason;
-        FileLog.d("iosgram ws-proxy watchdog: restart (" + reason + ")");
+        FileLog.d("iosgram ws-proxy watchdog: restart (" + reason + "), nextBackoff=" + backoffMs + "ms");
+        IosgramWsProxyLog.recordWarn("WATCHDOG_RESTART", "restart #" + restartCount + ": " + reason + " (backoff=" + (backoffMs / 1000L) + "s)");
         IosgramWsProxy.start((ok, err) -> {
             restarting = false;
             resetState();

@@ -108,7 +108,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/iosgram-native
-          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_wsproxy.sh', 'overlay/patches/0001-upstream.patch') }}
+          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
           restore-keys: |
             iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
@@ -171,7 +171,8 @@ jobs:
           if [ -s "$native_dir/libtmessages.49.so" ] \
             && [ -s "$native_dir/libtwidget.so" ] \
             && [ -s "$native_dir/libtgwsproxy.so" ] \
-            && [ -s "$native_dir/libiosgramws.so" ]; then
+            && [ -s "$native_dir/libiosgramws.so" ] \
+            && [ -s "$native_dir/libiosgramdpi.so" ]; then
             echo "Warm native cache hit: $(ls -lh "$native_dir")"
           else
             bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/01-native.log"

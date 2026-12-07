@@ -2015,6 +2015,7 @@ TMessagesProj/src/main/res/raw/ios_input_anim_smiletokey.json
 TMessagesProj/src/main/res/raw/ios_input_anim_smiletosticker.json
 TMessagesProj/src/main/res/raw/ios_input_anim_stickertokey.json
 TMessagesProj/src/main/res/raw/ios_input_anim_stickertosmile.json
+TMessagesProj/src/main/res/raw/ios_profile_club.agsl
 TMessagesProj/src/main/res/raw/ios_reveal_archive.json
 TMessagesProj/src/main/res/raw/ios_reveal_delete.json
 TMessagesProj/src/main/res/raw/ios_reveal_hide.json

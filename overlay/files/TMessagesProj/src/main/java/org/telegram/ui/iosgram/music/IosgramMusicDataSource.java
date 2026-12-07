@@ -136,33 +136,54 @@ public final class IosgramMusicDataSource extends BaseDataSource {
                                        long position, long length, boolean trackRedirectHost) throws IOException {
         String current = url;
         for (int hop = 0; hop < 6; hop++) {
-            final HttpURLConnection conn = IosgramHttp.open(current, 10000, 15000);
-            conn.setInstanceFollowRedirects(false);
-            conn.setRequestMethod("GET");
-            conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
-            if (!trackRedirectHost) {
-                conn.setRequestProperty("Accept-Encoding", "identity");
-            }
-            final String origHost = Uri.parse(url).getHost();
-            final String curHost = Uri.parse(current).getHost();
-            final boolean sameHost = origHost != null && origHost.equalsIgnoreCase(curHost);
-            if (headers != null) {
-                for (Map.Entry<String, String> e : headers.entrySet()) {
-                    if (TextUtils.isEmpty(e.getKey()) || e.getValue() == null) continue;
-                    if (!sameHost && ("Authorization".equalsIgnoreCase(e.getKey()) || "Cookie".equalsIgnoreCase(e.getKey()))) {
+            HttpURLConnection conn = null;
+            int code = -1;
+            IOException lastDpiErr = null;
+            for (int attempt = 0; attempt < 3; attempt++) {
+                conn = IosgramHttp.open(current, 9000, 15000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+                if (!trackRedirectHost) {
+                    conn.setRequestProperty("Accept-Encoding", "identity");
+                }
+                if (attempt > 0) {
+                    conn.setRequestProperty("Connection", "close");
+                }
+                final String origHost = Uri.parse(url).getHost();
+                final String curHost = Uri.parse(current).getHost();
+                final boolean sameHost = origHost != null && origHost.equalsIgnoreCase(curHost);
+                if (headers != null) {
+                    for (Map.Entry<String, String> e : headers.entrySet()) {
+                        if (TextUtils.isEmpty(e.getKey()) || e.getValue() == null) continue;
+                        if (!sameHost && ("Authorization".equalsIgnoreCase(e.getKey()) || "Cookie".equalsIgnoreCase(e.getKey()))) {
+                            continue;
+                        }
+                        conn.setRequestProperty(e.getKey(), e.getValue());
+                    }
+                }
+                if (position > 0 || length != C.LENGTH_UNSET) {
+                    String range = "bytes=" + position + "-";
+                    if (length != C.LENGTH_UNSET) {
+                        range += (position + length - 1);
+                    }
+                    conn.setRequestProperty("Range", range);
+                }
+                try {
+                    code = conn.getResponseCode();
+                    lastDpiErr = null;
+                    break;
+                } catch (IOException ioe) {
+                    try { conn.disconnect(); } catch (Throwable ignore) {}
+                    lastDpiErr = ioe;
+                    if (attempt < 2 && !Thread.currentThread().isInterrupted()
+                            && org.telegram.ui.iosgram.IosgramDpiBypass.noteHandshakeFailure(current)) {
                         continue;
                     }
-                    conn.setRequestProperty(e.getKey(), e.getValue());
+                    throw ioe;
                 }
             }
-            if (position > 0 || length != C.LENGTH_UNSET) {
-                String range = "bytes=" + position + "-";
-                if (length != C.LENGTH_UNSET) {
-                    range += (position + length - 1);
-                }
-                conn.setRequestProperty("Range", range);
-            }
-            final int code = conn.getResponseCode();
+            if (lastDpiErr != null) throw lastDpiErr;
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 final String loc = conn.getHeaderField("Location");
                 conn.disconnect();

@@ -1,0 +1,55 @@
+// Port of Telegram-iOS ProfileClubLight.metal (profileClubFragment) for Android 13+ AGSL RuntimeShader.
+// Renders Disco Mode backdrop dimming, per-gift Gaussian light pools, and behind-avatar beat flash
+// in premultiplied alpha so it composites cleanly over the profile header backdrop.
+
+uniform float2 uSize;
+uniform float2 uCenter;
+uniform float uAvatarR;
+uniform float uClub;
+uniform float uBass;
+uniform float uBeat;
+uniform float3 uFallback;
+uniform int uCount;
+// Up to 8 orbiting gift drops: posRadius = (x, y, radiusPx, glow), tint = (r, g, b, 0)
+uniform float4 uDropPos[8];
+uniform float4 uDropTint[8];
+
+half4 main(float2 fragCoord) {
+    float club = clamp(uClub, 0.0, 1.0);
+    if (club <= 0.001) {
+        return half4(0.0);
+    }
+    float dim = club * (0.50 - 0.14 * clamp(uBass, 0.0, 1.0));
+    float3 light = float3(0.0);
+    float3 mixed = float3(0.0);
+    float countF = 0.0;
+
+    for (int i = 0; i < 8; i++) {
+        if (i >= uCount) {
+            break;
+        }
+        float4 pr = uDropPos[i];
+        float3 tint = uDropTint[i].rgb;
+        mixed += tint;
+        countF += 1.0;
+
+        float reach = max(pr.z * 2.6, 1.0);
+        float reach2 = reach * reach;
+        float2 d = fragCoord - pr.xy;
+        float far2 = dot(d, d);
+        if (far2 <= 9.0 * reach2) {
+            float g = exp(-far2 / reach2);
+            light += tint * g * (0.10 + 0.32 * clamp(pr.w, 0.0, 1.0));
+        }
+    }
+
+    float3 flashColor = countF > 0.0 ? (mixed / countF) : uFallback;
+    float avR = max(uAvatarR, 1.0);
+    float2 dc = (fragCoord - uCenter) / (avR * 1.45);
+    float dist2 = dot(dc, dc);
+    light += flashColor * exp(-dist2 * 0.20) * (0.22 * clamp(uBeat, 0.0, 1.0));
+
+    // Premultiplied output matching ProfileClubLight.metal half4(light * club, dim)
+    float3 premul = clamp(light * club, 0.0, 1.0);
+    return half4(half3(premul), half(clamp(dim, 0.0, 0.85)));
+}

@@ -239,7 +239,7 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                     scripts.add(m.group(1));
                 }
                 final ArrayList<String> candidates = new ArrayList<>();
-                for (int i = scripts.size() - 1; i >= Math.max(0, scripts.size() - 10); i--) {
+                for (int i = scripts.size() - 1; i >= Math.max(0, scripts.size() - 16); i--) {
                     candidates.add(scripts.get(i));
                 }
                 if (candidates.isEmpty()) continue;

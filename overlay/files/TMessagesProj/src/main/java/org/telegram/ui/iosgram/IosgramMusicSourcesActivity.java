@@ -326,6 +326,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         if (ctx == null) return;
         final int[] modes = {
             IosgramDpiBypass.MODE_AUTO,
+            IosgramDpiBypass.MODE_OOB_SPLIT,
             IosgramDpiBypass.MODE_RECORD_SPLIT,
             IosgramDpiBypass.MODE_TCP_SPLIT,
             IosgramDpiBypass.MODE_OFF
@@ -336,13 +337,16 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             labels[i] = (modes[i] == cur ? "✓ " : "") + IosgramDpiBypass.modeLabel(modes[i]);
         }
         final org.telegram.ui.ActionBar.AlertDialog.Builder b = new org.telegram.ui.ActionBar.AlertDialog.Builder(ctx, getResourceProvider());
-        b.setTitle(t("Обход блокировок (DPI + DoH)", "DPI & DoH Bypass"));
+        b.setTitle(t("Обход блокировок (ByeDPI + DoH)", "ByeDPI & DoH Bypass"));
         b.setSubtitle(t(
-            "Встроенная фрагментация TLS ClientHello (SNI) и DNS-over-HTTPS для работы YouTube, SoundCloud и Bandcamp без VPN и ручного прокси.",
-            "Built-in TLS ClientHello (SNI) fragmentation and DNS-over-HTTPS so YouTube, SoundCloud, and Bandcamp work without a VPN or manual proxy."));
+            "Встроенный движок ByeDPI (OOB, disorder, TLS record split) и DNS-over-HTTPS для работы YouTube и SoundCloud в РФ без VPN и ручного прокси.",
+            "Embedded ByeDPI engine (OOB, disorder, TLS record split) and DNS-over-HTTPS so YouTube and SoundCloud work without a VPN or manual proxy."));
         b.setItems(labels, (d, which) -> {
             if (which >= 0 && which < modes.length) {
                 IosgramConfig.setMusicDpiBypassMode(modes[which]);
+                if (modes[which] != IosgramDpiBypass.MODE_AUTO) {
+                    IosgramDpiBypass.stopByeDpi();
+                }
                 if (listView != null && listView.adapter != null) listView.adapter.update(true);
                 if (onChanged != null) onChanged.run();
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
