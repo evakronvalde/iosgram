@@ -2643,7 +2643,7 @@ index cc015f1..62b25db 100644
              passkeysRow = rowCount++;
          }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-index 0b97646..4a59ad7 100644
+index 0b97646..12298ea 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 @@ -15942,6 +15942,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
@@ -2652,19 +2652,19 @@ index 0b97646..4a59ad7 100644
                      new SearchResult(404, getString(R.string.PrivacyPolicy), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> Browser.openUrl(f.getParentActivity(), getString(R.string.PrivacyPolicyUrl))).withLink("tg://settings/privacy-policy"),
 +
 +                    // Phase 8 #3b: index iOSgram features in global settings search
-+                    new SearchResult(9001, org.telegram.ui.iosgram.IosgramFeaturesActivity.title(), "iOSgram", R.drawable.iosgram_settings_features, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
++                    new SearchResult(9001, org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), "iOSgram", R.drawable.iosgram_settings_features, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
 +                    new SearchResult(9002, org.telegram.ui.iosgram.IosgramMyMusicActivity.title(), "iOSgram", R.drawable.iosgram_settings_music, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMyMusicActivity())),
-+                    new SearchResult(9003, org.telegram.ui.iosgram.IosgramMusicSourcesActivity.title(), org.telegram.ui.iosgram.IosgramFeaturesActivity.title(), R.drawable.ios_item_list_icons_play, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMusicSourcesActivity())),
++                    new SearchResult(9003, org.telegram.ui.iosgram.IosgramMusicSourcesActivity.title(), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_play, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMusicSourcesActivity())),
 +                    new SearchResult(9004, org.telegram.ui.iosgram.IosgramStickerCatalogActivity.title(), "iOSgram", R.drawable.ios_item_list_icons_sticker, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramStickerCatalogActivity())),
 +                    new SearchResult(9005, org.telegram.ui.iosgram.IosgramGiftCatalogActivity.title(), "iOSgram", R.drawable.ios_item_list_icons_gift, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramGiftCatalogActivity())),
-+                    new SearchResult(9006, org.telegram.ui.iosgram.IosgramMaterialActivity.title(), org.telegram.ui.iosgram.IosgramFeaturesActivity.title(), R.drawable.ios_item_list_icons_appearance, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMaterialActivity())),
++                    new SearchResult(9006, org.telegram.ui.iosgram.IosgramMaterialActivity.title().toString(), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_appearance, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMaterialActivity())),
 +                    new SearchResult(9007, org.telegram.ui.iosgram.IosgramConfig.t("Свой язык (быстрый редактор)", "Custom Language (Quick Editor)"), getString(R.string.Language), R.drawable.ios_item_list_icons_language, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramLangCustomizerActivity())),
 +                    new SearchResult(9008, org.telegram.ui.iosgram.IosgramConfig.t("Строчные буквы (лапслок)", "Lowercase UI"), getString(R.string.Language), R.drawable.ios_item_list_icons_richtext, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramLangCustomizerActivity())),
 +                    new SearchResult(9009, org.telegram.ui.iosgram.IosgramConfig.t("Голос в текст / Распознавание речи", "Speech to Text"), getString(R.string.Language), R.drawable.ios_item_list_icons_microphone, () -> f.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity())),
 +                    new SearchResult(9010, org.telegram.ui.iosgram.IosgramConfig.t("Итоги года (Wrapped)", "Year in Review (Wrapped)"), "iOSgram", R.drawable.ios_item_list_icons_stats, () -> { if (f.getParentActivity() != null) new org.telegram.ui.iosgram.IosgramWrappedSheet(f.getParentActivity(), f.getCurrentAccount()).show(); }),
-+                    new SearchResult(9011, org.telegram.ui.iosgram.IosgramConfig.t("Режим призрака", "Ghost Mode"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title(), R.drawable.ios_item_list_icons_eyeslash, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
++                    new SearchResult(9011, org.telegram.ui.iosgram.IosgramConfig.t("Режим призрака", "Ghost Mode"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_eyeslash, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
 +                    new SearchResult(9012, org.telegram.ui.iosgram.IosgramConfig.t("Скрытые чаты", "Hidden Chats"), getString(R.string.PrivacySettings), R.drawable.ios_item_list_icons_privacy, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramHiddenChatsSetupActivity())),
-+                    new SearchResult(9013, org.telegram.ui.iosgram.IosgramConfig.t("Все настройки iOSgram в одном месте", "Consolidate iOSgram Settings"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title(), R.drawable.ios_item_list_icons_settings, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
++                    new SearchResult(9013, org.telegram.ui.iosgram.IosgramConfig.t("Все настройки iOSgram в одном месте", "Consolidate iOSgram Settings"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_settings, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
 +                    new SearchResult(9014, org.telegram.ui.iosgram.IosgramConfig.t("Лента новостей каналов", "Channel News Feed"), getString(R.string.SettingsFolders), R.drawable.ios_item_list_icons_channel, () -> f.presentFragment(new org.telegram.ui.NewsActivity())),
              };
          }

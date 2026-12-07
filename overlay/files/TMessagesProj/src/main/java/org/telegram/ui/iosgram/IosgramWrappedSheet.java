@@ -428,7 +428,13 @@ public class IosgramWrappedSheet extends BottomSheet {
             simpleGlass.setViews(rootView, (View) null, null);
             simpleGlass.setCapture((canvas, position) -> {
                 final View src = (cardMode || loadingOverlay.getVisibility() == View.VISIBLE) ? winterView : statsScroll;
-                org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(src, canvas, position, src, rootView);
+                org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(
+                    (c, pos) -> {
+                        c.save();
+                        c.translate(-src.getScrollX(), -src.getScrollY());
+                        src.draw(c);
+                        c.restore();
+                    }, canvas, position, src, rootView);
             });
             statsScroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
                 if (!cardMode && glassEngine != null) glassEngine.invalidateScroll();

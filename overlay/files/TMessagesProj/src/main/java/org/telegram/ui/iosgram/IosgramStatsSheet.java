@@ -294,7 +294,13 @@ public class IosgramStatsSheet extends BottomSheet {
             this.statsSimpleGlass.setViews(sheetView, (View) null, rp);
             this.statsSimpleGlass.setClipView(nestedScrollView);
             this.statsSimpleGlass.setCapture((canvas, position) ->
-                org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(nestedScrollView, canvas, position, nestedScrollView, sheetView));
+                org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(
+                    (c, pos) -> {
+                        c.save();
+                        c.translate(-nestedScrollView.getScrollX(), -nestedScrollView.getScrollY());
+                        nestedScrollView.draw(c);
+                        c.restore();
+                    }, canvas, position, nestedScrollView, sheetView));
             topFade.setBackground(this.statsSimpleGlass.createActionBarFadeDrawable(topFade));
 
             final org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable closeGlass =
@@ -616,6 +622,13 @@ public class IosgramStatsSheet extends BottomSheet {
         this.content.removeAllViews();
         this.heroProgressText = null;
         addHero();
+        if (this.statsGlassEngine != null) {
+            this.content.post(() -> {
+                if (this.statsGlassEngine != null) {
+                    this.statsGlassEngine.invalidate();
+                }
+            });
+        }
         IosgramDialogStats.Result result = this.result;
         if (result == null) {
             return;

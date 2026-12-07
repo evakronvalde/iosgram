@@ -165,14 +165,6 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         super.onFragmentDestroy();
     }
 
-    @Override
-    public void onResume() {
-        super.onResume();
-        if (this.fragmentView != null) {
-            this.fragmentView.postDelayed(IosgramHints::markFeatureBadgesSeen, 1500);
-        }
-    }
-
         public void showSearchDialog() {
         if (getParentActivity() == null) {
             return;
@@ -256,8 +248,12 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         return this.listView;
     }
 
+    @Override
     public void onResume() {
         super.onResume();
+        if (this.fragmentView != null) {
+            this.fragmentView.postDelayed(IosgramHints::markFeatureBadgesSeen, 1500);
+        }
         if (this.listView == null || this.listView.adapter == null) {
             return;
         }
