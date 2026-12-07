@@ -128,6 +128,17 @@ public final class IosListIcons {
     private static final SparseArray<int[]> cache = new SparseArray<>();
     private static final int[] NONE = new int[0];
 
+    /** Phase 8 #17: brand-colored music provider icons stay in their official brand colors even with Accent Icons enabled. */
+    public static boolean isBrandColored(int resId) {
+        if (resId == 0) return false;
+        try {
+            final String entry = ApplicationLoader.applicationContext.getResources().getResourceEntryName(resId);
+            return entry != null && entry.startsWith("ic_music_prov_");
+        } catch (Exception ignore) {
+            return false;
+        }
+    }
+
     /** {iOS glyph res, top colour, bottom colour} for a coloured-square row icon, or null. */
     public static int[] colored(int resId) {
         if (!org.telegram.ui.ios.chat.IosChatMetrics.ENABLED || resId == 0) {
@@ -141,17 +152,34 @@ public final class IosListIcons {
         try {
             final Resources res = ApplicationLoader.applicationContext.getResources();
             final String entry = res.getResourceEntryName(resId);
-            Object[] m = MAP.get(entry);
-            if (m == null && entry.startsWith("ios_item_list_icons_")) {
-                // #97: every iOS glyph gets its coloured square — rows whose glyph was missing from MAP drew a bare
-                // outline (or nothing) next to coloured squares in the same list
-                final String glyphName = entry.substring("ios_item_list_icons_".length());
-                m = new Object[]{glyphName, glyphColor(glyphName)};
-            }
-            if (m != null) {
-                final int glyph = res.getIdentifier("ios_item_list_icons_" + m[0], "drawable", ApplicationLoader.applicationContext.getPackageName());
-                if (glyph != 0) {
-                    result = new int[]{glyph, (Integer) m[1], (Integer) m[1]};
+            // Phase 8 #17: official brand-colored squares for native music providers
+            if ("ic_music_prov_ytm".equals(entry)) {
+                result = new int[]{resId, 0xFFFF1A3C, 0xFFE5002B};
+            } else if ("ic_music_prov_yt".equals(entry)) {
+                result = new int[]{resId, 0xFFFF1F1F, 0xFFCC0000};
+            } else if ("ic_music_prov_sc".equals(entry)) {
+                result = new int[]{resId, 0xFFFF7A00, 0xFFFF3B00};
+            } else if ("ic_music_prov_ym".equals(entry)) {
+                result = new int[]{resId, 0xFFFFC400, 0xFFFF9500};
+            } else if ("ic_music_prov_vk".equals(entry)) {
+                result = new int[]{resId, 0xFF0A84FF, 0xFF0066E6};
+            } else if ("ic_music_prov_audius".equals(entry)) {
+                result = new int[]{resId, 0xFFD926F0, 0xFF8C14CC};
+            } else if ("ic_music_prov_bc".equals(entry)) {
+                result = new int[]{resId, 0xFF22B8CF, 0xFF15849E};
+            } else {
+                Object[] m = MAP.get(entry);
+                if (m == null && entry.startsWith("ios_item_list_icons_")) {
+                    // #97: every iOS glyph gets its coloured square — rows whose glyph was missing from MAP drew a bare
+                    // outline (or nothing) next to coloured squares in the same list
+                    final String glyphName = entry.substring("ios_item_list_icons_".length());
+                    m = new Object[]{glyphName, glyphColor(glyphName)};
+                }
+                if (m != null) {
+                    final int glyph = res.getIdentifier("ios_item_list_icons_" + m[0], "drawable", ApplicationLoader.applicationContext.getPackageName());
+                    if (glyph != 0) {
+                        result = new int[]{glyph, (Integer) m[1], (Integer) m[1]};
+                    }
                 }
             }
         } catch (Exception ignore) {

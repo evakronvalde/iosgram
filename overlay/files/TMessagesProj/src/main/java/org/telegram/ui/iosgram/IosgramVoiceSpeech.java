@@ -879,17 +879,23 @@ public final class IosgramVoiceSpeech {
                 messageObject.audioProgress = fMax;
                 messageObject.audioProgressSec = i;
                 mediaController.playMessage(messageObject);
-                AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramVoiceSpeech$$ExternalSyntheticLambda11
-                    @Override // java.lang.Runnable
-                    public final void run() {
+                final Runnable retrySeek = () -> {
+                    if (mediaController.isPlayingMessage(messageObject)) {
                         mediaController.seekToProgress(messageObject, fMax);
                     }
-                }, 120L);
+                };
+                AndroidUtilities.runOnUIThread(retrySeek, 120L);
+                AndroidUtilities.runOnUIThread(retrySeek, 320L);
                 return;
             }
             mediaController.seekToProgress(messageObject, fMax);
             if (mediaController.isMessagePaused()) {
                 mediaController.playMessage(messageObject);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (mediaController.isPlayingMessage(messageObject)) {
+                        mediaController.seekToProgress(messageObject, fMax);
+                    }
+                }, 120L);
             }
         }
     }

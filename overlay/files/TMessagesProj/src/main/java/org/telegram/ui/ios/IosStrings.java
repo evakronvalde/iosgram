@@ -425,6 +425,21 @@ public final class IosStrings {
         return sb;
     }
 
+    /** Phase 8 #3d: true when either the built-in lowercase UI setting or a lowercase langpack is active. */
+    public static boolean isLowercaseActive() {
+        if (!ENABLED) return false;
+        if (org.telegram.ui.iosgram.IosgramConfig.getLowercaseMode() > 0) {
+            return true;
+        }
+        try {
+            final LocaleController lc = LocaleController.getInstance();
+            final String extMode = lc != null ? lc.getExternalIosLowercaseMode() : null;
+            return "all".equals(extMode) || "first".equals(extMode);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
     /** iOS Common.Edit в навбаре списка чатов: «Изм.» / "Edit". */
     public static String editShort() {
         return ios("Common.Edit", R.string.Edit);

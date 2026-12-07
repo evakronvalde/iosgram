@@ -147,20 +147,33 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     static int cardColor() {
-        return IosgramExportSheet.cardColor();
+        // Phase 8 #1: match Settings inset-grouped card surface exactly
+        return Theme.getColor(Theme.key_windowBackgroundWhite);
     }
 
     static int sheetTint() {
-        return IosgramExportSheet.sheetTint();
+        return sheetOpaque();
     }
 
     static int sheetOpaque() {
-        return isDark() ? -14935010 : -855305;
+        // Phase 8 #1: match Settings base page background exactly (pure black in Night, tinted in Night Tinted, grouped gray in Day)
+        return Theme.getColor(Theme.key_windowBackgroundGray);
     }
 
     static int separatorColor() {
-        return isDark() ? 1549030488 : 1245461571;
+        final int d = Theme.getColor(Theme.key_divider);
+        if ((d >>> 24) >= 16) {
+            return d;
+        }
+        return isDark() ? 0x26FFFFFF : 0x1F000000;
     }
+
+    private static int accentOnTextColor() {
+        return androidx.core.graphics.ColorUtils.calculateLuminance(accent()) > 0.52 ? 0xFF000000 : 0xFFFFFFFF;
+    }
+
+    private org.telegram.utils.glass.GlassEngine statsGlassEngine;
+    private org.telegram.utils.glass.BaseFragmentSimpleGlass statsSimpleGlass;
 
     static int partnerColor() {
         final int purple = isDark() ? 0xFFBF5AF2 : IosListIcons.PURPLE;
@@ -258,18 +271,6 @@ public class IosgramStatsSheet extends BottomSheet {
                 return IosgramStatsSheet.lambda_new_1(view, motionEvent);
             }
         });
-        View view = new View(context);
-        int iEdgeColor = IosgramExportSheet.edgeColor();
-        view.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{iEdgeColor, (-788529153) & iEdgeColor, 16777215 & iEdgeColor}));
-        view.setClickable(false);
-        sheetView.addView(view, LayoutHelper.createFrame(-1, IosColorTokens.chat_message_freeform_withoutWallpaper_reactionActiveMediaPlaceholder, 48));
-        View grabber = new View(context);
-        GradientDrawable grabBg = new GradientDrawable();
-        grabBg.setCornerRadius(AndroidUtilities.dp(2.5f));
-        grabBg.setColor(isDark() ? 0x4DFFFFFF : 0x2E000000);
-        grabber.setBackground(grabBg);
-        sheetView.addView(grabber, LayoutHelper.createFrame(36, 4.5f, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, 7f, 0, 0));
-        sheetView.addView(frameLayout, LayoutHelper.createFrame(-1, 60.0f, 48, GlassRim.LIGHT_TOP, 12.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
         NestedScrollView nestedScrollView = new NestedScrollView(context);
         this.scroll = nestedScrollView;
         nestedScrollView.setVerticalScrollBarEnabled(false);
@@ -280,6 +281,47 @@ public class IosgramStatsSheet extends BottomSheet {
         linearLayout2.setOrientation(1);
         nestedScrollView.addView(this.content, new FrameLayout.LayoutParams(-1, -2));
         sheetView.addView(nestedScrollView, 0, LayoutHelper.createFrame(-1, -1, 48));
+
+        // Phase 8 #1: REAL GPU Liquid Glass (GlassEngine + BaseFragmentSimpleGlass) capturing ONLY the sibling
+        // NestedScrollView (never floating header/close button -> zero RenderNode recursion).
+        View topFade = new View(context);
+        topFade.setClickable(false);
+        try {
+            final Theme.ResourcesProvider rp = baseFragment.getResourceProvider();
+            this.statsGlassEngine = new org.telegram.utils.glass.GlassEngine();
+            this.statsSimpleGlass = new org.telegram.utils.glass.BaseFragmentSimpleGlass(this.statsGlassEngine, IosgramStatsSheet::sheetOpaque);
+            this.statsGlassEngine.setRoot(sheetView);
+            this.statsSimpleGlass.setViews(sheetView, (View) null, rp);
+            this.statsSimpleGlass.setClipView(nestedScrollView);
+            this.statsSimpleGlass.setCapture((canvas, position) ->
+                org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(nestedScrollView, canvas, position, nestedScrollView, sheetView));
+            topFade.setBackground(this.statsSimpleGlass.createActionBarFadeDrawable(topFade));
+
+            final org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable closeGlass =
+                this.statsSimpleGlass.factory.create(
+                    closeButton,
+                    org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.simpleActionBar(rp));
+            closeGlass.setRadius(AndroidUtilities.dp(22.0f));
+            closeGlass.setPadding(0);
+            closeButton.setRealGlass(closeGlass);
+
+            nestedScrollView.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener) (v, sx, sy, osx, osy) -> {
+                if (this.statsGlassEngine != null) {
+                    this.statsGlassEngine.invalidateScroll();
+                }
+            });
+        } catch (Throwable ignore) {
+            int iEdgeColor = sheetOpaque();
+            topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{iEdgeColor, (-788529153) & iEdgeColor, 16777215 & iEdgeColor}));
+        }
+        sheetView.addView(topFade, LayoutHelper.createFrame(-1, IosColorTokens.chat_message_freeform_withoutWallpaper_reactionActiveMediaPlaceholder, 48));
+        View grabber = new View(context);
+        GradientDrawable grabBg = new GradientDrawable();
+        grabBg.setCornerRadius(AndroidUtilities.dp(2.5f));
+        grabBg.setColor(isDark() ? 0x4DFFFFFF : 0x2E000000);
+        grabber.setBackground(grabBg);
+        sheetView.addView(grabber, LayoutHelper.createFrame(36, 4.5f, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL, 0, 7f, 0, 0));
+        sheetView.addView(frameLayout, LayoutHelper.createFrame(-1, 60.0f, 48, GlassRim.LIGHT_TOP, 12.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
         HashMap<String, Job> map = JOBS;
         Job job = map.get(jobKey());
         if (job != null && job.collector != null && !job.collector.isCancelled()) {
@@ -605,11 +647,13 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void addEmptyCacheCard() {
-        final boolean dark = isDark();
         LinearLayout box = new LinearLayout(getContext());
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        box.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(false, dark, 0, 24));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(cardColor());
+        bg.setCornerRadius(AndroidUtilities.dp(20f));
+        box.setBackground(bg);
         box.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(26), AndroidUtilities.dp(24), AndroidUtilities.dp(24));
         TextView t = text(17f, IosFonts.semibold(), textColor());
         t.setGravity(android.view.Gravity.CENTER);
@@ -697,13 +741,17 @@ public class IosgramStatsSheet extends BottomSheet {
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             final boolean sel = this.activeSection == idx;
+            final int acc = accent();
             TextView pill = text(13.5f, sel ? IosFonts.semibold() : IosFonts.medium(),
-                sel ? (dark ? 0xFFFFFFFF : accent()) : secondaryColor());
+                sel ? accentOnTextColor() : secondaryColor());
             pill.setText(labels[i]);
             pill.setGravity(android.view.Gravity.CENTER);
             pill.setSingleLine(true);
             pill.setPadding(AndroidUtilities.dp(15f), AndroidUtilities.dp(8f), AndroidUtilities.dp(15f), AndroidUtilities.dp(8f));
-            pill.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(sel, dark));
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setCornerRadius(AndroidUtilities.dp(18f));
+            pillBg.setColor(sel ? acc : cardColor());
+            pill.setBackground(pillBg);
             pill.setOnClickListener(v -> {
                 if (this.activeSection != idx) {
                     this.activeSection = idx;
@@ -749,18 +797,22 @@ public class IosgramStatsSheet extends BottomSheet {
 
     private View shareTile(int i, CharSequence charSequence, final Runnable runnable) {
         final boolean dark = isDark();
+        final int acc = accent();
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(1);
         linearLayout.setGravity(17);
+        GradientDrawable tileBg = new GradientDrawable();
+        tileBg.setColor(cardColor());
+        tileBg.setCornerRadius(AndroidUtilities.dp(18f));
         Drawable[] drawableArr = new Drawable[2];
-        drawableArr[0] = new org.telegram.ui.ios.IosLiquidPillDrawable(false, dark, accent(), 20);
-        drawableArr[1] = Theme.createRadSelectorDrawable(dark ? 0x1FFFFFFF : 0x12000000, 20, 20);
+        drawableArr[0] = tileBg;
+        drawableArr[1] = Theme.createRadSelectorDrawable(dark ? 0x1FFFFFFF : 0x12000000, 18, 18);
         linearLayout.setBackground(new LayerDrawable(drawableArr));
         ImageView imageView = new ImageView(getContext());
         imageView.setImageResource(i);
-        imageView.setColorFilter(new PorterDuffColorFilter(dark ? 0xFFFFFFFF : accent(), PorterDuff.Mode.SRC_IN));
+        imageView.setColorFilter(new PorterDuffColorFilter(acc, PorterDuff.Mode.SRC_IN));
         linearLayout.addView(imageView, LayoutHelper.createLinear(24, 24, 1, 0, 0, 0, 4));
-        TextView textViewText = text(12.5f, IosFonts.semibold(), dark ? 0xE6FFFFFF : accent());
+        TextView textViewText = text(12.5f, IosFonts.semibold(), acc);
         textViewText.setText(charSequence);
         textViewText.setSingleLine(true);
         textViewText.setEllipsize(TextUtils.TruncateAt.END);
@@ -1336,13 +1388,11 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private LinearLayout card(boolean z) {
-        final boolean dark = isDark();
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(1);
         GradientDrawable gradientDrawable = new GradientDrawable();
         gradientDrawable.setColor(cardColor());
-        gradientDrawable.setCornerRadius(AndroidUtilities.dp(22.0f));
-        gradientDrawable.setStroke(Math.max(1, AndroidUtilities.dp(0.67f)), dark ? 0x22FFFFFF : 0x10000000);
+        gradientDrawable.setCornerRadius(AndroidUtilities.dp(20.0f));
         linearLayout.setBackground(gradientDrawable);
         if (z) {
             linearLayout.setPadding(AndroidUtilities.dp(16.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(16.0f));
@@ -1351,7 +1401,7 @@ public class IosgramStatsSheet extends BottomSheet {
         linearLayout.setOutlineProvider(new ViewOutlineProvider() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet.4
             @Override // android.view.ViewOutlineProvider
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(22.0f));
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(20.0f));
             }
         });
         this.content.addView(linearLayout, LayoutHelper.createLinear(-1, -2, 16.0f, GlassRim.LIGHT_TOP, 16.0f, GlassRim.LIGHT_TOP));
@@ -1360,12 +1410,13 @@ public class IosgramStatsSheet extends BottomSheet {
 
     private void addHeader(String str) {
         TextView textView = new TextView(getContext());
-        IosFonts.textViewSetTypeface(textView, IosFonts.bold());
-        IosFonts.textViewSetTextSize(textView, 1, 18.0f);
-        textView.setTextColor(textColor());
-        textView.setLetterSpacing(-0.015f);
-        textView.setText(str);
-        this.content.addView(textView, LayoutHelper.createLinear(-1, -2, 22.0f, 22.0f, 22.0f, 9.0f));
+        IosFonts.textViewSetTypeface(textView, IosFonts.regular());
+        IosFonts.textViewSetTextSize(textView, 1, 13.0f);
+        textView.setTextColor(secondaryColor());
+        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
+        textView.setAllCaps(!lower);
+        textView.setText(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(str) : str);
+        this.content.addView(textView, LayoutHelper.createLinear(-1, -2, 32.0f, 22.0f, 32.0f, 7.0f));
     }
 
     private void addFooter(String str) {
@@ -1561,10 +1612,13 @@ public class IosgramStatsSheet extends BottomSheet {
             textViewText3.setText(IosgramConfig.t("с ", "since ") + date(result.firstDate) + " (" + count(Math.max(1L, (((System.currentTimeMillis() / 1000) - ((long) result.firstDate)) / 86400) + 1), "день", "дня", "дней", "day", "days") + ")");
             linearLayoutCard.addView(textViewText3, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, 5.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
         }
-        TextView textViewText4 = text(12.5f, IosFonts.medium(), secondaryColor());
+        TextView textViewText4 = text(12.5f, IosFonts.medium(), accent());
         textViewText4.setGravity(17);
         textViewText4.setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(5f), AndroidUtilities.dp(12f), AndroidUtilities.dp(5f));
-        textViewText4.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(false, isDark(), 0, -1));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setCornerRadius(AndroidUtilities.dp(99f));
+        badgeBg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent(), isDark() ? 0x26 : 0x18));
+        textViewText4.setBackground(badgeBg);
         if (this.loadingServer) {
             this.heroProgressText = textViewText4;
             updateProgressText();
@@ -1663,11 +1717,19 @@ public class IosgramStatsSheet extends BottomSheet {
     private TextView heroButton(CharSequence charSequence, int i, final Runnable runnable) {
         final boolean dark = isDark();
         final boolean destructive = i == -47814;
-        TextView textViewText = text(15.0f, IosFonts.semibold(), destructive ? (dark ? 0xFFFF453A : 0xFFFF3B30) : (dark ? 0xFFFFFFFF : accent()));
+        final int red = dark ? 0xFFFF453A : 0xFFFF3B30;
+        final int acc = accent();
+        TextView textViewText = text(15.0f, IosFonts.semibold(), destructive ? red : accentOnTextColor());
         textViewText.setGravity(17);
-        textViewText.setMinHeight(AndroidUtilities.dp(42.0f));
-        textViewText.setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(9f), AndroidUtilities.dp(18f), AndroidUtilities.dp(9f));
-        textViewText.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(!destructive, dark, destructive ? 0xFFFF3B30 : accent(), -1));
+        textViewText.setMinHeight(AndroidUtilities.dp(44.0f));
+        textViewText.setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(10f), AndroidUtilities.dp(18f), AndroidUtilities.dp(10f));
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setCornerRadius(AndroidUtilities.dp(14f));
+        btnBg.setColor(destructive ? androidx.core.graphics.ColorUtils.setAlphaComponent(red, dark ? 0x2A : 0x1A) : acc);
+        textViewText.setBackground(new LayerDrawable(new Drawable[]{
+            btnBg,
+            Theme.createRadSelectorDrawable(dark ? 0x24FFFFFF : 0x18000000, 14, 14)
+        }));
         textViewText.setText(charSequence);
         LinearLayout.LayoutParams lp = LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 0f);
         textViewText.setLayoutParams(lp);
@@ -2469,6 +2531,7 @@ public class IosgramStatsSheet extends BottomSheet {
     private static class CloseButton extends View {
         private final Paint fill;
         private final Paint stroke;
+        private Drawable realGlass;
 
         CloseButton(Context context) {
             super(context);
@@ -2484,19 +2547,32 @@ public class IosgramStatsSheet extends BottomSheet {
             setBackground(Theme.createCircleSelectorDrawable(IosgramStatsSheet.isDark() ? 536870911 : 335544320, 0, 0));
         }
 
+        void setRealGlass(Drawable glass) {
+            this.realGlass = glass;
+            if (glass != null) {
+                setBackground(new LayerDrawable(new Drawable[]{
+                    glass,
+                    Theme.createCircleSelectorDrawable(IosgramStatsSheet.isDark() ? 0x1FFFFFFF : 0x14000000, 0, 0)
+                }));
+            }
+            invalidate();
+        }
+
         @Override // android.view.View
         protected void onDraw(Canvas canvas) {
             final boolean dark = IosgramStatsSheet.isDark();
             float width = getWidth() / 2.0f;
             float height = getHeight() / 2.0f;
-            float r = Math.min(width, height) - AndroidUtilities.dp(1f);
-            this.fill.setStyle(Paint.Style.FILL);
-            this.fill.setColor(dark ? 0x2EFFFFFF : 0xCCFFFFFF);
-            canvas.drawCircle(width, height, r, this.fill);
-            this.fill.setStyle(Paint.Style.STROKE);
-            this.fill.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(0.75f)));
-            this.fill.setColor(dark ? 0x3DFFFFFF : 0x1F000000);
-            canvas.drawCircle(width, height, r, this.fill);
+            if (realGlass == null) {
+                float r = Math.min(width, height) - AndroidUtilities.dp(1f);
+                this.fill.setStyle(Paint.Style.FILL);
+                this.fill.setColor(IosgramStatsSheet.cardColor());
+                canvas.drawCircle(width, height, r, this.fill);
+                this.fill.setStyle(Paint.Style.STROKE);
+                this.fill.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(0.67f)));
+                this.fill.setColor(dark ? 0x29FFFFFF : 0x18000000);
+                canvas.drawCircle(width, height, r, this.fill);
+            }
             this.stroke.setColor(dark ? 0xFFEBEBF5 : 0xFF1C1C1E);
             this.stroke.setStrokeWidth(AndroidUtilities.dp(1.9f));
             float fDp = AndroidUtilities.dp(5.6f);

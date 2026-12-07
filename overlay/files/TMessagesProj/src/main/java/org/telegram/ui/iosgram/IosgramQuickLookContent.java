@@ -2237,8 +2237,34 @@ public final class IosgramQuickLookContent {
         }
     }
 
+    private static boolean fontSupportsCyrillic(File f) {
+        if (f == null || !f.exists() || android.os.Build.VERSION.SDK_INT < 23) {
+            return true; // JS canvas check refines woff/woff2 & older APIs
+        }
+        final String lower = f.getName().toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".woff") || lower.endsWith(".woff2")) {
+            return true; // Typeface cannot parse WOFF containers; JS canvas handles them accurately
+        }
+        try {
+            final android.graphics.Typeface tf = android.graphics.Typeface.createFromFile(f);
+            if (tf == null) return true;
+            final android.graphics.Paint paint = new android.graphics.Paint();
+            paint.setTypeface(tf);
+            // Distinct Cyrillic glyphs absent from Latin/Greek: Ж, Д, Ф, я, щ
+            final String[] probes = {"Ж", "Д", "Ф", "я", "щ"};
+            int hit = 0;
+            for (String g : probes) {
+                if (paint.hasGlyph(g)) hit++;
+            }
+            return hit >= 3;
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
     private static Page font(File f, String name, Page p, String css) {
         final FontMeta meta = readFontMeta(f, name);
+        final boolean hasCyr = fontSupportsCyrillic(f);
         p.assetFile = f;
         p.assetMime = meta.mime;
         p.fontFallback = true;
@@ -2248,9 +2274,12 @@ public final class IosgramQuickLookContent {
             + ".hero .big.fbig{font-family:'QLPreviewFont',serif;font-weight:400;font-style:normal;font-synthesis:none;font-size:44px;align-items:center;padding:0}"
             + ".fx{font-family:'QLPreviewFont',serif;font-weight:400;font-style:normal;font-synthesis:none;padding:0 20px 28px;max-width:760px;margin:0 auto}"
             + ".fx p{margin:0 0 14px;overflow-wrap:anywhere;line-height:1.35}"
-            + ".fx .lb{font:13px/1.3 -apple-system,system-ui,sans-serif;color:var(--sec);margin:20px 0 6px}"
-            + ".fbox{width:100%;min-height:84px;padding:12px 14px;border-radius:14px;border:.5px solid var(--sep);background:var(--card);color:var(--label);"
-            + "font-family:'QLPreviewFont',serif;font-size:24px;line-height:1.35;font-weight:400;font-style:normal;font-synthesis:none;resize:vertical;outline:none}"
+            + ".fx .lb{font:13px/1.3 -apple-system,system-ui,sans-serif;color:var(--sec);margin:20px 0 6px;display:flex;justify-content:space-between;align-items:center}"
+            + ".fbox-wrap{position:relative}"
+            + ".fbox{width:100%;min-height:76px;height:96px;padding:12px 14px 20px;border-radius:14px;border:.5px solid var(--sep);background:var(--card);color:var(--label);box-sizing:border-box;"
+            + "font-family:'QLPreviewFont',serif;font-size:24px;line-height:1.3;font-weight:400;font-style:normal;font-synthesis:none;resize:vertical;outline:none}"
+            + ".fbox-grip{position:absolute;left:0;right:0;bottom:0;height:20px;display:flex;align-items:center;justify-content:center;cursor:ns-resize;touch-action:none}"
+            + ".fbox-grip::after{content:'';width:36px;height:4px;border-radius:2px;background:var(--sep)}"
             + ".fmeta{max-width:760px;margin:10px auto 4px;padding:0 16px}"
             + ".fmeta .mr{display:flex;justify-content:space-between;gap:12px;padding:9px 16px;font-size:14px;position:relative}"
             + ".fmeta .mr+.mr::before{content:'';position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}"
@@ -2259,13 +2288,15 @@ public final class IosgramQuickLookContent {
             + "#fst{text-align:center;font-size:12.5px;color:var(--sec);margin:6px 20px 4px}</style>";
         final String pangramRu = "Съешь же ещё этих мягких французских булок, да выпей чаю.";
         final String pangramEn = "The quick brown fox jumps over the lazy dog.";
+        final boolean useCyr = IosgramConfig.isRussian() && hasCyr;
         final String displayTitle = meta.family != null && !meta.family.isEmpty()
             ? (meta.style != null && !meta.style.isEmpty() ? meta.family + " — " + meta.style : meta.family)
             : name;
         final StringBuilder b = new StringBuilder();
-        b.append("<div class=\"hero\"><div class=\"big fbig\" id=\"fhero\">Аа</div><h1>")
+        b.append("<div class=\"hero\"><div class=\"big fbig\" id=\"fhero\">").append(useCyr ? "Аа" : "Aa").append("</div><h1>")
             .append(esc(displayTitle)).append("</h1><p>")
             .append(esc(meta.formatLabel)).append(" · ").append(esc(AndroidUtilities.formatFileSize(f.length())))
+            .append(!hasCyr ? " · " + esc(t("только латиница", "Latin only")) : "")
             .append("</p></div><div id=\"fst\"></div>");
         if (meta.family != null || meta.glyphCount > 0 || meta.version != null) {
             b.append("<div class=\"fmeta\"><div class=\"list\" style=\"background:var(--code)\">");
@@ -2277,30 +2308,60 @@ public final class IosgramQuickLookContent {
             b.append("</div></div>");
         }
         b.append("<div class=\"fx\" id=\"fweb\">");
-        b.append("<div class=\"lb\">").append(esc(t("Свой текст", "Custom text"))).append("</div>")
-            .append("<textarea class=\"fbox\" rows=\"2\" spellcheck=\"false\" placeholder=\"")
+        b.append("<div class=\"lb\"><span>").append(esc(t("Свой текст", "Custom text")))
+            .append("</span><span id=\"fboxSz\">24 pt</span></div>")
+            .append("<div class=\"fbox-wrap\"><textarea class=\"fbox\" id=\"fbox\" rows=\"2\" spellcheck=\"false\" placeholder=\"")
             .append(escAttr(t("Введите текст для проверки шрифта…", "Type here to test the font…"))).append("\">")
-            .append(esc(IosgramConfig.isRussian() ? "Привет, мир! 0123456789" : "Hello, world! 0123456789"))
-            .append("</textarea>");
-        b.append("<div class=\"lb\">ABC · АБВ · 123</div><p style=\"font-size:26px\">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ<br>абвгдеёжзийклмнопрстуфхцчшщъыьэюя<br>0123456789 !?&amp;@#%₽$€()[]{}</p>");
-        final String primary = IosgramConfig.isRussian() ? pangramRu : pangramEn;
-        final String secondary = IosgramConfig.isRussian() ? pangramEn : pangramRu;
-        b.append("<div class=\"lb\">22 pt · ").append(IosgramConfig.isRussian() ? "Latin" : "Кириллица")
-            .append("</div><p style=\"font-size:22px\">").append(esc(secondary)).append("</p>");
+            .append(esc(useCyr ? "Привет, мир! 0123456789" : "Hello, world! 0123456789"))
+            .append("</textarea><div class=\"fbox-grip\" id=\"fboxGrip\" title=\"")
+            .append(escAttr(t("Потяните для изменения размера шрифта", "Drag to resize font"))).append("\"></div></div>");
+        b.append("<div class=\"lb\" id=\"falphaLb\">").append(hasCyr ? "ABC · АБВ · 123" : "ABC · 123")
+            .append("</div><p id=\"falpha\" style=\"font-size:26px\">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>")
+            .append(hasCyr ? "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ<br>абвгдеёжзийклмнопрстуфхцчшщъыьэюя<br>0123456789 !?&amp;@#%₽$€()[]{}</p>"
+                           : "0123456789 !?&amp;@#%$€()[]{}</p>");
+        final String primary = useCyr ? pangramRu : pangramEn;
+        if (hasCyr) {
+            final String secondary = useCyr ? pangramEn : pangramRu;
+            b.append("<div class=\"lb\" id=\"fsecLb\">22 pt · ").append(useCyr ? "Latin" : "Кириллица")
+                .append("</div><p id=\"fsec\" style=\"font-size:22px\">").append(esc(secondary)).append("</p>");
+        }
         for (int size : new int[]{12, 16, 20, 28, 40, 56}) {
-            b.append("<div class=\"lb\">").append(size).append(" pt</div><p style=\"font-size:").append(size).append("px\">").append(esc(primary)).append("</p>");
+            b.append("<div class=\"lb\">").append(size).append(" pt</div><p class=\"fscale\" style=\"font-size:").append(size).append("px\">").append(esc(primary)).append("</p>");
         }
         b.append("</div><div id=\"ffb\"><img id=\"ffbImg\" alt=\"\"></div>");
         final String errMsg = esc(t("Не удалось декодировать этот файл шрифта.", "Could not decode this font file.")).replace("'", "\\'");
         final String fbMsg = esc(t("Отрисовано системным движком FreeType.", "Rendered via native FreeType engine.")).replace("'", "\\'");
-        final String script = "<script>(function(){function fallback(){var st=document.getElementById('fst'),fw=document.getElementById('fweb'),fb=document.getElementById('ffb'),im=document.getElementById('ffbImg');"
+        final String noCyrNote = esc(t("Шрифт без кириллицы — показана латиница.", "No Cyrillic glyphs — showing Latin.")).replace("'", "\\'");
+        final String enEsc = esc(pangramEn).replace("'", "\\'");
+        final String script = "<script>(function(){"
+            + "var box=document.getElementById('fbox'),grip=document.getElementById('fboxGrip'),szLb=document.getElementById('fboxSz');"
+            + "function syncFontSize(h){if(!box)return;var pt=Math.round(Math.max(14,Math.min(96,24*(h/96))));box.style.fontSize=pt+'px';if(szLb)szLb.textContent=pt+' pt';}"
+            + "if(box&&window.ResizeObserver){var ro=new ResizeObserver(function(){syncFontSize(box.offsetHeight);});ro.observe(box);}"
+            + "if(box&&grip){var sy=0,sh=96,drag=false;"
+            + "grip.addEventListener('pointerdown',function(e){drag=true;sy=e.clientY;sh=box.offsetHeight;try{grip.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();});"
+            + "grip.addEventListener('pointermove',function(e){if(!drag)return;var nh=Math.max(64,Math.min(420,sh+(e.clientY-sy)));box.style.height=nh+'px';syncFontSize(nh);e.preventDefault();});"
+            + "grip.addEventListener('pointerup',function(){drag=false;});grip.addEventListener('pointercancel',function(){drag=false;});}"
+            + "function switchToLatin(){"
+            + "var h=document.getElementById('fhero');if(h)h.textContent='Aa';"
+            + "if(box&&box.value==='Привет, мир! 0123456789')box.value='Hello, world! 0123456789';"
+            + "var al=document.getElementById('falphaLb');if(al)al.textContent='ABC · 123';"
+            + "var ap=document.getElementById('falpha');if(ap)ap.innerHTML='ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 !?&amp;@#%$€()[]{}';"
+            + "var sl=document.getElementById('fsecLb'),sp=document.getElementById('fsec');if(sl)sl.style.display='none';if(sp)sp.style.display='none';"
+            + "var sc=document.querySelectorAll('.fscale');for(var i=0;i<sc.length;i++)sc[i].textContent='" + enEsc + "';"
+            + "var st=document.getElementById('fst');if(st&&!st.textContent)st.textContent='" + noCyrNote + "';}"
+            + "function detectCyrCanvas(){try{var c=document.createElement('canvas');c.width=240;c.height=64;var g=c.getContext('2d');"
+            + "function snap(fam){g.clearRect(0,0,240,64);g.fillStyle='#000';g.font='40px '+fam;g.fillText('ЖДФящ',4,48);return g.getImageData(0,0,240,64).data;}"
+            + "var a=snap('\"QLPreviewFont\",monospace'),b=snap('monospace');var d=0;for(var i=3;i<a.length;i+=4){if(Math.abs(a[i]-b[i])>16)d++;}"
+            + "var a2=snap('\"QLPreviewFont\",serif'),b2=snap('serif');var d2=0;for(var j=3;j<a2.length;j+=4){if(Math.abs(a2[j]-b2[j])>16)d2++;}"
+            + "if(d<12&&d2<12)switchToLatin();}catch(_){}}"
+            + "function fallback(){var st=document.getElementById('fst'),fw=document.getElementById('fweb'),fb=document.getElementById('ffb'),im=document.getElementById('ffbImg');"
             + "im.onload=function(){if(fw)fw.style.display='none';if(fb)fb.style.display='block';if(st)st.textContent='" + fbMsg + "'};"
             + "im.onerror=function(){if(st){st.style.color='#FF453A';st.textContent='" + errMsg + "'}};"
             + "im.src='" + FONT_FALLBACK_URL + "';}"
             + "if(!document.fonts||!document.fonts.load){fallback();return;}"
             + "document.fonts.load('28px \"QLPreviewFont\"').then(function(list){"
             + "var ok=false;for(var i=0;i<list.length;i++){if(list[i].status==='loaded')ok=true;}"
-            + "if(!ok)fallback();},fallback);})();</script>";
+            + "if(!ok){fallback();}else{" + (hasCyr ? "detectCyrCanvas();" : "") + "}},fallback);})();</script>";
         p.html = frame(css, b.toString() + script, head);
         p.searchable = false;
         p.javascript = true;

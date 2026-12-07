@@ -262,14 +262,37 @@ public final class IosgramSearchTags {
             return editText;
         }
 
+        private Runnable pendingRetry;
+
         public void onTextChanged(CharSequence s) {
-            if (editText == null || !editText.isAttachedToWindow() || !editText.isShown() || !editText.hasFocus()) {
+            if (editText == null) {
                 dismiss();
                 return;
             }
-            final ArrayList<TagDef> suggestions = suggestCommands(s != null ? s.toString() : "");
+            if (pendingRetry != null) {
+                editText.removeCallbacks(pendingRetry);
+                pendingRetry = null;
+            }
+            final String raw = s != null ? s.toString() : "";
+            final ArrayList<TagDef> suggestions = suggestCommands(raw);
             if (suggestions.isEmpty()) {
                 dismiss();
+                return;
+            }
+            // Phase 8 #3c: on the very first search open / keystroke, editText may still be attaching/laying out/focusing
+            if (!editText.isAttachedToWindow() || !editText.isShown() || !editText.hasFocus() || editText.getWidth() <= 0) {
+                pendingRetry = () -> {
+                    pendingRetry = null;
+                    if (editText == null || !editText.isAttachedToWindow() || !editText.isShown()) {
+                        return;
+                    }
+                    final Editable cur = editText.getText();
+                    final ArrayList<TagDef> retry = suggestCommands(cur != null ? cur.toString() : "");
+                    if (!retry.isEmpty() && (editText.hasFocus() || (cur != null && cur.length() > 0 && cur.charAt(0) == '/'))) {
+                        showOrUpdate(retry);
+                    }
+                };
+                editText.postDelayed(pendingRetry, 60);
                 return;
             }
             showOrUpdate(suggestions);
@@ -373,6 +396,10 @@ public final class IosgramSearchTags {
         }
 
         public void dismiss() {
+            if (pendingRetry != null && editText != null) {
+                editText.removeCallbacks(pendingRetry);
+                pendingRetry = null;
+            }
             if (sActive == this) {
                 sActive = null;
             }

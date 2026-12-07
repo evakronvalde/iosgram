@@ -96,8 +96,12 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
         });
         final ActionBarMenuItem more = actionBar.createMenu().addItem(0, R.drawable.ic_ab_other);
         more.addSubItem(MENU_ADD_KEY, R.drawable.msg_add, t("Добавить ключ вручную", "Add Custom Key"));
-        more.addSubItem(MENU_EXPORT_JSON, R.drawable.msg_copy, t("Скопировать JSON-пакет", "Copy JSON Pack"));
-        more.addSubItem(MENU_IMPORT_JSON, R.drawable.msg_download, t("Импортировать JSON", "Import JSON Pack"));
+        more.addSubItem(MENU_EXPORT_JSON, R.drawable.msg_copy, org.telegram.ui.ios.IosStrings.isLowercaseActive()
+                ? org.telegram.ui.ios.IosStrings.lowerUiText(t("Скопировать JSON-пакет", "Copy JSON Pack"))
+                : t("Скопировать JSON-пакет", "Copy JSON Pack"));
+        more.addSubItem(MENU_IMPORT_JSON, R.drawable.msg_download, org.telegram.ui.ios.IosStrings.isLowercaseActive()
+                ? org.telegram.ui.ios.IosStrings.lowerUiText(t("Импортировать JSON", "Import JSON Pack"))
+                : t("Импортировать JSON", "Import JSON Pack"));
         more.addSubItem(MENU_RESET_ALL, R.drawable.msg_delete, t("Сбросить все правки", "Reset All Edits"));
 
         final FrameLayout root = new FrameLayout(context);
@@ -354,40 +358,51 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
             final boolean isExpanded = searching || expandedIds.contains(cat.id);
             final int editedCnt = IosgramLangCustomizer.customCountInCategory(cat);
 
-            // Accordion section header button
+            // Phase 8 #14: iOS inset-grouped accordion card header (replaces flat Android text rows)
             final LinearLayout hdr = new LinearLayout(ctx);
             hdr.setOrientation(LinearLayout.HORIZONTAL);
             hdr.setGravity(Gravity.CENTER_VERTICAL);
-            hdr.setPadding(dp(8), dp(14), dp(8), dp(6));
+            if (!isExpanded) {
+                final GradientDrawable cardBg = new GradientDrawable();
+                cardBg.setCornerRadius(dp(18));
+                cardBg.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
+                hdr.setBackground(cardBg);
+                hdr.setPadding(dp(16), dp(13), dp(14), dp(13));
+            } else {
+                hdr.setPadding(dp(10), dp(16), dp(10), dp(6));
+            }
 
             final LinearLayout hdrText = new LinearLayout(ctx);
             hdrText.setOrientation(LinearLayout.VERTICAL);
             final TextView titleTv = new TextView(ctx);
-            titleTv.setTypeface(IosFonts.semibold());
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            final boolean isLower = IosgramConfig.getLowercaseMode() != 0
-                || !"А".equals(String.valueOf(org.telegram.ui.ios.IosStrings.lowerUiText("А")));
-            titleTv.setAllCaps(!isLower);
-            titleTv.setTextColor(dark ? 0xFF98989F : 0xFF6D6D72);
-            final CharSequence catTitle = org.telegram.ui.ios.IosStrings.lowerUiText(cat.title());
+            titleTv.setTypeface(isExpanded ? IosFonts.semibold() : IosFonts.medium());
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, isExpanded ? 13 : 16);
+            final boolean isLower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
+            titleTv.setAllCaps(isExpanded && !isLower);
+            titleTv.setTextColor(isExpanded
+                ? (dark ? 0xFF98989F : 0xFF6D6D72)
+                : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+            final CharSequence catTitle = isLower ? org.telegram.ui.ios.IosStrings.lowerUiText(cat.title()) : cat.title();
             titleTv.setText(catTitle + (cat.pinnedExpanded ? "  ★" : ""));
             hdrText.addView(titleTv);
 
             if (!isExpanded) {
                 final TextView subTv = new TextView(ctx);
                 subTv.setTypeface(IosFonts.regular());
-                subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-                subTv.setTextColor(0xFF8E8E93);
-                subTv.setText(org.telegram.ui.ios.IosStrings.lowerUiText(cat.subtitle()));
-                hdrText.addView(subTv);
+                subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                subTv.setTextColor(dark ? 0xFF8E8E93 : 0xFF6D6D72);
+                subTv.setText(isLower ? org.telegram.ui.ios.IosStrings.lowerUiText(cat.subtitle()) : cat.subtitle());
+                hdrText.addView(subTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 8, 0));
             }
             hdr.addView(hdrText, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
 
             final TextView badge = new TextView(ctx);
             badge.setTypeface(IosFonts.medium());
-            badge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, isExpanded ? 13 : 14);
             badge.setTextColor(editedCnt > 0 ? IosColors.accent() : 0xFF8E8E93);
-            badge.setText((editedCnt > 0 ? (editedCnt + t(" изм. ", " edited ")) : (matching.size() + " ")) + (isExpanded ? "▴" : "▾"));
+            final String badgeRaw = (editedCnt > 0 ? (editedCnt + t(" изм.", " edited")) : String.valueOf(matching.size()))
+                + (isExpanded ? "  ▴" : "  ›");
+            badge.setText(isLower ? org.telegram.ui.ios.IosStrings.lowerUiText(badgeRaw) : badgeRaw);
             hdr.addView(badge);
 
             hdr.setOnClickListener(v -> {
@@ -396,7 +411,7 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
                 else expandedIds.add(cat.id);
                 rebuildSections();
             });
-            listContainer.addView(hdr, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            listContainer.addView(hdr, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, isExpanded ? 4 : 8, 0, 0));
 
             if (!isExpanded) {
                 continue;
@@ -595,16 +610,41 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
         }
     }
 
+    private EditText makeIosDialogField(Context ctx, String hint, boolean multiline) {
+        final boolean dark = Theme.isCurrentThemeDark();
+        final EditText et = new EditText(ctx);
+        et.setTypeface(IosFonts.regular());
+        et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, multiline ? 14 : 16);
+        et.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        et.setHintTextColor(dark ? 0xFF8E8E93 : 0xFF8E8E93);
+        final boolean isLower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
+        et.setHint(isLower ? org.telegram.ui.ios.IosStrings.lowerUiText(hint) : hint);
+        if (multiline) {
+            et.setMinLines(4);
+            et.setMaxLines(8);
+            et.setGravity(Gravity.TOP | Gravity.LEFT);
+        } else {
+            et.setSingleLine(true);
+        }
+        final GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(dark ? 0xFF2C2C2E : 0xFFEFEFF4);
+        bg.setStroke(Math.max(1, dp(0.5f)), dark ? 0x26FFFFFF : 0x16000000);
+        et.setBackground(bg);
+        et.setPadding(dp(14), dp(11), dp(14), dp(11));
+        return et;
+    }
+
     private void showImportJsonDialog() {
         if (getParentActivity() == null) return;
-        final EditText et = new EditText(getParentActivity());
-        et.setHint("{\"strings\": {\"Online\": \"тут\"}}");
-        et.setMinLines(4);
-        et.setMaxLines(8);
-        et.setPadding(dp(16), dp(10), dp(16), dp(10));
+        final LinearLayout box = new LinearLayout(getParentActivity());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(10), dp(20), dp(4));
+        final EditText et = makeIosDialogField(getParentActivity(), "{\"strings\": {\"Online\": \"тут\"}}", true);
+        box.addView(et, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         final AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
         b.setTitle(t("Импорт JSON-пакета", "Import JSON Pack"));
-        b.setView(et);
+        b.setView(box);
         b.setPositiveButton(t("Импортировать", "Import"), (d, w) -> {
             final int n = IosgramLangCustomizer.importJson(et.getText().toString());
             if (n >= 0) {
@@ -623,15 +663,13 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
         if (getParentActivity() == null) return;
         final LinearLayout box = new LinearLayout(getParentActivity());
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        final EditText keyEt = new EditText(getParentActivity());
-        keyEt.setHint(t("Ключ Telegram (напр. Online или @Common.Edit)", "Telegram key (e.g. Online or @Common.Edit)"));
-        keyEt.setSingleLine(true);
-        final EditText valEt = new EditText(getParentActivity());
-        valEt.setHint(t("Новое название", "New text"));
-        valEt.setSingleLine(true);
-        box.addView(keyEt);
-        box.addView(valEt, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+        box.setPadding(dp(20), dp(10), dp(20), dp(4));
+        final EditText keyEt = makeIosDialogField(getParentActivity(),
+                t("Ключ Telegram (напр. Online или @Common.Edit)", "Telegram key (e.g. Online or @Common.Edit)"), false);
+        final EditText valEt = makeIosDialogField(getParentActivity(),
+                t("Новое название", "New text"), false);
+        box.addView(keyEt, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        box.addView(valEt, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
 
         final AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
         b.setTitle(t("Добавить ключ", "Add Custom Key"));

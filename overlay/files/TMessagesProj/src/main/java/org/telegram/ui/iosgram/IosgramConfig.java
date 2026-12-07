@@ -820,6 +820,15 @@ public final class IosgramConfig {
         }
     }
 
+    /** Phase 8 #10: when true, hide non-stock iOSgram rows in stock Telegram settings screens (except Debug) and consolidate them inside «Функции iOSgram». */
+    public static boolean consolidateSettings() {
+        return prefs().getBoolean("consolidate_settings", false);
+    }
+
+    public static void setConsolidateSettings(boolean value) {
+        prefs().edit().putBoolean("consolidate_settings", value).apply();
+    }
+
     public static String t(String ru, String en) {
         final String lang = currentLangCode();
         final String resolved;

@@ -158,6 +158,21 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         return this.fragmentView;
     }
 
+    @Override
+    public void onFragmentDestroy() {
+        // Phase 8 #8: clear "новое" badges permanently after the user has visited iOSgram Settings
+        IosgramHints.markFeatureBadgesSeen();
+        super.onFragmentDestroy();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (this.fragmentView != null) {
+            this.fragmentView.postDelayed(IosgramHints::markFeatureBadgesSeen, 1500);
+        }
+    }
+
         public void showSearchDialog() {
         if (getParentActivity() == null) {
             return;
@@ -354,9 +369,8 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(ID_MUSIC_BOTS, R.drawable.ios_item_list_icons_play, IosgramMusicSourcesActivity.title(), IosgramMusicSourcesActivity.summary()));
         arrayList.add(icon(UItem.asCheck(49, withNew(IosgramConfig.t("Фото в HD", "Photos in HD"), IosgramHints.HINT_F_MEDIA)), R.drawable.ios_item_list_icons_photo).setChecked(SharedConfig.photoHighQualityDefault));
         arrayList.add(icon(UItem.asCheck(58, withNew(IosgramConfig.t("HD-аватары", "HD Avatars"), IosgramHints.HINT_F_HQ_AVATARS)), R.drawable.ios_item_list_icons_profile).setChecked(IosgramConfig.hqAvatars()));
-        arrayList.add(icon(UItem.asCheck(47, withNew(IosgramConfig.t("Автозапуск видео", "Autoplay Videos"), IosgramHints.HINT_F_MEDIA)), R.drawable.ios_item_list_icons_play).setChecked(SharedConfig.isAutoplayVideo()));
-        arrayList.add(icon(UItem.asCheck(48, withNew(IosgramConfig.t("Автозапуск GIF и кружков", "Autoplay GIFs & Videos"), IosgramHints.HINT_F_MEDIA)), R.drawable.ios_item_list_icons_gif).setChecked(SharedConfig.isAutoplayGifs()));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("«Фото в HD» — фото отправляются в высоком качестве (до 2560 пикс.), пока вы не переключите HD в редакторе; без сжатия совсем — «Отправить как файл» в меню вложений. «HD-аватары» — в списке чатов грузятся большие аватары (640 пикс. вместо 160): чётче на экранах с высокой плотностью, но больше трафика и памяти. «Автозапуск» — то же, что в «Энергосбережении»: выключите, чтобы видео, GIF и кружки в чатах не запускались сами.", "«Photos in HD» sends photos in high quality (up to 2560 px) until you switch HD off in the editor; fully uncompressed — «Send as File» in the attachment menu. «HD Avatars» loads big avatars (640 px instead of 160) in the chat list: sharper on dense screens, but more traffic and memory. «Autoplay» is the same as in Power Saving: turn it off so videos, GIFs and video messages in chats don't start by themselves.")));
+        // Phase 8 #8: removed duplicate autoplay toggles (id 47/48) already provided in stock Telegram settings
+        arrayList.add(UItem.asShadow(IosgramConfig.t("«Фото в HD» — фото отправляются в высоком качестве (до 2560 пикс.), пока вы не переключите HD в редакторе; без сжатия совсем — «Отправить как файл» в меню вложений. «HD-аватары» — в списке чатов грузятся большие аватары (640 пикс. вместо 160): чётче на экранах с высокой плотностью, но больше трафика и памяти.", "«Photos in HD» sends photos in high quality (up to 2560 px) until you switch HD off in the editor; fully uncompressed — «Send as File» in the attachment menu. «HD Avatars» loads big avatars (640 px instead of 160) in the chat list: sharper on dense screens, but more traffic and memory.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Видеосообщения (кружки)", "Video Messages")));
         arrayList.add(icon(UItem.asCheck(16, IosgramConfig.t("Своя камера iOSgram", "iOSgram Camera")), R.drawable.ios_item_list_icons_video).setChecked(IosgramRoundCamera.enabled()));
         if (IosgramRoundCamera.enabled()) {
@@ -380,10 +394,42 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(43, R.drawable.ios_item_list_icons_add, withNew(IosgramConfig.t("Своя кнопка в чате", "Custom Chat Button"), IosgramHints.HINT_F_HEADER_BTN), IosgramConfig.chatHeaderButtonName(IosgramConfig.chatHeaderButton())));
         arrayList.add(UItem.asShadow(IosgramConfig.t("«Подтверждать звонки» — перед аудио- и видеозвонком спросит «Позвонить?». «Своя кнопка в чате» — круглая кнопка слева от аватара в шапке чата для действия, которым вы пользуетесь чаще всего; в меню чата это действие больше не дублируется.", "«Confirm Calls» asks «Call?» before a voice or video call. «Custom Chat Button» is a round button left of the avatar in the chat header for the action you use most; it is no longer repeated in the chat menu.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Приложение", "App")));
+        arrayList.add(icon(UItem.asCheck(110, IosgramConfig.t("Все настройки iOSgram здесь", "Consolidate iOSgram Settings")), R.drawable.ios_item_list_icons_settings).setChecked(IosgramConfig.consolidateSettings()));
         arrayList.add(UItem.asButton(9, R.drawable.ios_item_list_icons_update, withNew(IosgramConfig.t("Обновление ПО", "Software Update"), IosgramHints.HINT_FEATURES_UPDATES)));
         arrayList.add(UItem.asButton(69, R.drawable.ios_item_list_icons_upload, IosgramConfig.t("Экспорт настроек iOSgram", "Export iOSgram Settings")));
         arrayList.add(UItem.asButton(70, R.drawable.ios_item_list_icons_download, IosgramConfig.t("Импорт настроек iOSgram", "Import iOSgram Settings")));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Обновления iOSgram из HTTPS JSON-манифеста с проверкой SHA-256 и подписи APK, а также перенос настроек iOSgram в JSON-файл.", "iOSgram updates from an HTTPS JSON manifest with APK SHA-256 and signing-identity checks, plus JSON backup/restore of your iOSgram settings.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("«Все настройки iOSgram здесь» переносит не-стоковые пункты из стандартных экранов Telegram (кроме меню отладки) в разделы ниже. Также доступны обновления iOSgram с проверкой SHA-256 и перенос настроек в JSON.", "«Consolidate iOSgram Settings» moves non-stock options out of standard Telegram screens (excluding Debug) into categorized sections below. Also includes SHA-256 verified updates and JSON backup/restore.")));
+        if (IosgramConfig.consolidateSettings()) {
+            arrayList.add(UItem.asHeader(IosgramConfig.t("Каталоги и сервисы", "Catalogs & Services")));
+            arrayList.add(UItem.asButton(111, R.drawable.ios_item_list_icons_play, IosgramMyMusicActivity.title()));
+            arrayList.add(UItem.asButton(112, R.drawable.ios_item_list_icons_sticker, IosgramStickerCatalogActivity.title()));
+            if (!IosgramConfig.sectionHidden(IosgramConfig.SECTION_GIFTS)) {
+                arrayList.add(UItem.asButton(113, R.drawable.ios_item_list_icons_gift, IosgramGiftCatalogActivity.title()));
+            }
+            arrayList.add(UItem.asButton(114, R.drawable.ios_item_list_icons_channel, IosgramConfig.t("Лента новостей каналов", "Channel News Feed")));
+            arrayList.add(UItem.asButton(115, R.drawable.ios_item_list_icons_privacy, IosgramHiddenChatsSetupActivity.title()));
+            arrayList.add(UItem.asShadow(null));
+
+            arrayList.add(UItem.asHeader(IosgramConfig.t("Язык и речь", "Language & Speech")));
+            final int lm = IosgramConfig.getLowercaseMode();
+            final String lmVal = lm == 2 ? IosgramConfig.t("Все строчные", "All lowercase")
+                : lm == 1 ? IosgramConfig.t("Предложение", "Sentence")
+                : IosgramConfig.t("Выкл.", "Off");
+            arrayList.add(UItem.asButton(117, R.drawable.ios_item_list_icons_richtext, IosgramConfig.t("Строчные буквы", "Lowercase UI"), lmVal));
+            arrayList.add(UItem.asButton(118, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Свой язык (быстрый редактор)", "Custom Language (Quick Editor)"), IosgramLangCustomizer.summaryBadge()));
+            arrayList.add(UItem.asButton(119, R.drawable.ios_item_list_icons_microphone, IosgramConfig.t("Голос в текст", "Speech to Text")));
+            arrayList.add(UItem.asShadow(null));
+
+            arrayList.add(UItem.asHeader(IosgramConfig.t("Интерфейс iOS", "iOS Interface")));
+            arrayList.add(icon(UItem.asCheck(120, IosgramConfig.t("Вкладки App Store 13.3", "App Store 13.3 Tabs")), R.drawable.ios_item_list_icons_folder).setChecked(org.telegram.ui.ios.IosConfig.appStoreTabBar()));
+            arrayList.add(icon(UItem.asCheck(121, IosgramConfig.t("Профиль v2 (новый экран)", "Profile v2 (New Screen)")), R.drawable.ios_item_list_icons_profile).setChecked(org.telegram.ui.ios.IosConfig.profileV2()));
+            arrayList.add(icon(UItem.asCheck(122, IosgramConfig.t("Жирный шрифт", "Bold Text")), R.drawable.ios_item_list_icons_richtext).setChecked(org.telegram.ui.ios.IosConfig.boldText()));
+            arrayList.add(icon(UItem.asCheck(123, IosgramConfig.t("Камера в галерее по нажатию", "Gallery Camera on Tap")), R.drawable.ios_item_list_icons_photo).setChecked(org.telegram.ui.ios.IosConfig.lazyAttachCamera()));
+            arrayList.add(UItem.asButton(124, R.drawable.ios_item_list_icons_view, IosgramConfig.t("Масштаб интерфейса", "Interface Scale"), org.telegram.ui.ios.IosUiScale.label(org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext))));
+            arrayList.add(UItem.asButton(125, R.drawable.ios_item_list_icons_appearance, IosgramMaterialActivity.title(), IosgramMaterial.name(IosgramMaterial.get())));
+            arrayList.add(icon(UItem.asCheck(126, IosgramConfig.t("Значки в цвет акцента", "Accent-Colored Icons")), R.drawable.ios_item_list_icons_icons).setChecked(IosgramAccent.accentIcons()));
+            arrayList.add(UItem.asShadow(IosgramConfig.t("Скрытые настройки внешнего вида (акцент, цвета пузырей, шрифт, размер стикеров) возвращаются в «Оформление» при выключении этого переключателя.", "Extra appearance controls (accent, bubble colors, font, sticker size) reappear in Appearance when this toggle is turned off.")));
+        }
         arrayList.add(UItem.asHeader(IosgramConfig.t("Загрузка", "Downloads")));
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
@@ -998,6 +1044,93 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                         if (this.listView != null && this.listView.adapter != null) {
                                             this.listView.adapter.update(true);
                                         }
+                                        break;
+                                    case 110:
+                                        IosgramConfig.setConsolidateSettings(!IosgramConfig.consolidateSettings());
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                                        if (this.parentLayout != null) {
+                                            this.parentLayout.rebuildAllFragmentViews(false, false);
+                                        }
+                                        break;
+                                    case 111:
+                                        presentFragment(new IosgramMyMusicActivity());
+                                        break;
+                                    case 112:
+                                        presentFragment(new IosgramStickerCatalogActivity());
+                                        break;
+                                    case 113:
+                                        presentFragment(new IosgramGiftCatalogActivity());
+                                        break;
+                                    case 114:
+                                        presentFragment(new org.telegram.ui.NewsActivity());
+                                        break;
+                                    case 115:
+                                        presentFragment(new IosgramHiddenChatsSetupActivity());
+                                        break;
+                                    case 117: {
+                                        final int curMode = IosgramConfig.getLowercaseMode();
+                                        final int nextMode = (curMode + 1) % 3;
+                                        IosgramConfig.setLowercaseMode(nextMode);
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                                        if (this.parentLayout != null) {
+                                            this.parentLayout.rebuildAllFragmentViews(false, false);
+                                        }
+                                        break;
+                                    }
+                                    case 118:
+                                        presentFragment(new IosgramLangCustomizerActivity());
+                                        break;
+                                    case 119:
+                                        presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity());
+                                        break;
+                                    case 120:
+                                        org.telegram.ui.ios.IosConfig.setAppStoreTabBar(!org.telegram.ui.ios.IosConfig.appStoreTabBar());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 121:
+                                        org.telegram.ui.ios.IosConfig.setProfileV2(!org.telegram.ui.ios.IosConfig.profileV2());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 122:
+                                        org.telegram.ui.ios.IosConfig.setBoldText(!org.telegram.ui.ios.IosConfig.boldText());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 123:
+                                        org.telegram.ui.ios.IosConfig.setLazyAttachCamera(!org.telegram.ui.ios.IosConfig.lazyAttachCamera());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 124: {
+                                        if (getParentActivity() != null) {
+                                            final int cur = org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext);
+                                            final int[] modes = {org.telegram.ui.ios.IosUiScale.SYSTEM, org.telegram.ui.ios.IosUiScale.IPHONE, org.telegram.ui.ios.IosUiScale.IPHONE_MAX};
+                                            final CharSequence[] labels = new CharSequence[modes.length];
+                                            for (int k = 0; k < modes.length; k++) {
+                                                labels[k] = (modes[k] == cur ? "✓ " : "") + org.telegram.ui.ios.IosUiScale.label(modes[k]);
+                                            }
+                                            new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                                                .setTitle(IosgramConfig.t("Масштаб интерфейса", "Interface Scale"))
+                                                .setItems(labels, (d, which) -> {
+                                                    org.telegram.ui.ios.IosUiScale.setMode(ApplicationLoader.applicationContext, modes[which]);
+                                                    if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                                })
+                                                .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+                                                .show();
+                                        }
+                                        break;
+                                    }
+                                    case 125:
+                                        presentFragment(new IosgramMaterialActivity());
+                                        break;
+                                    case 126:
+                                        IosgramAccent.setAccentIcons(!IosgramAccent.accentIcons());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
                                         break;
                                     case 97:
                                         IosgramAdBlock.setEnabled(!IosgramAdBlock.enabled());

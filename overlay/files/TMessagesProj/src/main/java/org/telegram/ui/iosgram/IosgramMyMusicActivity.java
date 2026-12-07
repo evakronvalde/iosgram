@@ -2768,7 +2768,12 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 if (mode == MODE_LIBRARY && searchFocused != hasFocus) {
                     searchFocused = hasFocus;
                     if (TextUtils.isEmpty(query)) {
-                        rebuild();
+                        // Phase 8 #16: defer rebuild out of synchronous focus callback to prevent RecyclerView re-entrancy
+                        v.post(() -> {
+                            if (listView != null && TextUtils.isEmpty(query)) {
+                                rebuild();
+                            }
+                        });
                     }
                 }
             });
@@ -2877,27 +2882,14 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             tv.setTypeface(selected ? IosFonts.semibold() : IosFonts.medium());
             tv.setSingleLine(true);
             final boolean isDark = dark();
-            // iOS 26 Liquid Glass capsule pills (never opaque solid accent blobs)
             final int fg = selected
                 ? (isDark ? Color.WHITE : accent())
                 : (isDark ? 0xE6F2F2F7 : 0xD91C1C1E);
             tv.setTextColor(fg);
-            android.graphics.drawable.Drawable pillBg = null;
-            if (!selected && getBaseSimpleGlass() != null && getBaseSimpleGlass().factory != null) {
-                try {
-                    final org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable bd =
-                        getBaseSimpleGlass().factory.create(
-                            tv,
-                            org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider())
-                        );
-                    bd.setRadius(dp(18));
-                    bd.setPadding(0);
-                    pillBg = bd;
-                } catch (Throwable ignore) {
-                    pillBg = null;
-                }
-            }
-            tv.setBackground(pillBg != null ? pillBg : org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
+            // Phase 8 #16 CRITICAL FIX: NEVER attach getBaseSimpleGlass().factory.create(tv, ...) to a child inside listView!
+            // listView IS recorded into GlassSourceRenderNode; drawing that RenderNode from inside a RecyclerView item
+            // triggers infinite RenderNode recursion in HWUI -> SIGSEGV SEGV_ACCERR (stack overflow) on music search focus!
+            tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
             tv.setPadding(dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f), dp(compact ? 12 : 14), dp(compact ? 6 : 7.5f));
             tv.setElevation(selected ? dp(1.5f) : 0f);
             tv.setOnClickListener(v -> onTap.run());

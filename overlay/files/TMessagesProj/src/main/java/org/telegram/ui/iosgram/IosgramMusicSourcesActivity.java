@@ -256,11 +256,11 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         sb.append("  ");
         final int start = sb.length();
         sb.append(subtitle);
+        // Phase 8 #17: same font size & weight as the provider name, muted gray matching the Tokens value labels
         final int subColor = isError
             ? Theme.getColor(Theme.key_text_RedRegular, getResourceProvider())
-            : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, getResourceProvider());
+            : Theme.getColor(Theme.key_windowBackgroundWhiteValueText, getResourceProvider());
         sb.setSpan(new android.text.style.ForegroundColorSpan(subColor), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.setSpan(new android.text.style.RelativeSizeSpan(0.82f), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;
     }
 
@@ -369,9 +369,10 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
             final boolean hasTok = IosgramMusicProviders.hasToken(p.id());
             final String authErr = IosgramMusicProviders.getLastAuthError(p.id());
             final boolean isErr = !TextUtils.isEmpty(authErr);
+            // Phase 8 #17: remove noisy "без ключа" / "превью 30 с" inline hints; show only "нужен ключ" on VK (same size, muted gray) or token error
             final String subtitle = isErr
                 ? t("Ошибка токена", "Token error")
-                : p.capabilitySummary(ru, hasTok);
+                : (p.requiresToken() && !hasTok ? t("Нужен ключ", "Key required") : null);
             items.add(icon(UItem.asCheck(ID_PROVIDER_TOGGLE_BASE + i, formatProviderLabel(p.displayName(), subtitle, isErr)),
                 iconForProvider(p.id())).setChecked(enabled));
         }
@@ -390,7 +391,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
                 ? t("Обновить", "Renew")
                 : (hasTok ? t("Зашифрован", "Encrypted")
                     : (p.requiresToken() ? t("Указать", "Set") : t("Необязательно", "Optional")));
-            items.add(UItem.asButton(ID_PROVIDER_TOKEN_BASE + i, R.drawable.ios_item_list_icons_key,
+            items.add(UItem.asButton(ID_PROVIDER_TOKEN_BASE + i, iconForProvider(p.id()),
                 p.displayName(), state));
         }
         items.add(UItem.asShadow(t(
@@ -430,34 +431,34 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
 
         items.add(UItem.asHeader(t("Каталог, кэш и прокси", "Catalog, Cache & Proxy")));
         items.add(icon(UItem.asCheck(ID_ALBUM_CATALOG,
-            t("Искать альбомы наряду с песнями", "Search Albums Alongside Songs")),
+            t("Альбомы в поиске", "Albums in Search")),
             R.drawable.ios_item_list_icons_folder)
             .setChecked(IosgramMusicBots.catalogAlbumSearchEnabled()));
         items.add(icon(UItem.asCheck(ID_TG_CHANNELS,
-            t("Вкладка поиска по чатам Telegram", "Show Telegram Chats Search Tab")),
+            t("Поиск по чатам Telegram", "Telegram Chats Tab")),
             R.drawable.ios_item_list_icons_messages)
             .setChecked(IosgramMusicProviders.telegramChannelSearchEnabled()));
         items.add(icon(UItem.asCheck(ID_CROSS_FALLBACK,
-            LocaleController.getString(R.string.IosMusicCrossFallbackToggle)),
+            t("Подмена 30-с превью", "Replace 30s Previews")),
             R.drawable.ios_item_list_icons_data)
             .setChecked(IosgramMusicProviders.allowCrossProviderFallback()));
         items.add(UItem.asButton(ID_DPI_BYPASS, R.drawable.ios_item_list_icons_privacy,
-            t("Обход блокировок (DPI + DoH)", "DPI & DoH Bypass"),
+            t("Обход блокировок", "DPI Bypass"),
             IosgramDpiBypass.modeLabel(IosgramConfig.musicDpiBypassMode())));
         final IosgramHttp.ProxySpec musicProxy = IosgramHttp.parseProxyUrl(IosgramConfig.musicProxyUrl());
         items.add(UItem.asButton(ID_MUSIC_PROXY, R.drawable.ios_item_list_icons_proxy,
-            t("Свой прокси (необязательно)", "Custom Proxy (Optional)"),
+            t("Свой прокси", "Custom Proxy"),
             musicProxy != null ? musicProxy.summary() : t("Не задан", "None")));
         items.add(icon(UItem.asCheck(ID_STRICT_PROXY_HTTP,
-            t("Разрешить прямые запросы при MTProto-прокси", "Allow direct lookups with an MTProto proxy")),
+            t("Прямые запросы", "Direct Requests")),
             R.drawable.ios_item_list_icons_link)
             .setChecked(!IosgramConfig.strictNoDirectHttpUnderMtproto()));
 
         final String cacheLabel = cachedAudioBytes < 0L
             ? "…"
-            : String.format(Locale.US, "%.1f MB / 512 MB", cachedAudioBytes / (1024.0 * 1024.0));
+            : String.format(Locale.US, "%.1f / 512 MB", cachedAudioBytes / (1024.0 * 1024.0));
         items.add(UItem.asButton(ID_CLEAR_CACHE, R.drawable.ios_item_list_icons_delete,
-            t("Очистить аудиокэш потоков", "Clear Stream Audio Cache"), cacheLabel));
+            t("Очистить аудиокэш", "Clear Audio Cache"), cacheLabel));
         items.add(UItem.asShadow(
             LocaleController.getString(R.string.IosMusicCrossFallbackNote) + "\n\n"
             + LocaleController.getString(R.string.IosMusicWsProxyNote) + "\n\n"
