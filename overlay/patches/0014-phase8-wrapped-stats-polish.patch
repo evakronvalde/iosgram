@@ -346,7 +346,7 @@ index c3a500d..a3d9098 100644
          applyIosSquareMargins(true);
      }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index c6b5d9a..9face98 100644
+index c6b5d9a..dbf8585 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 @@ -1166,39 +1166,45 @@ public class ChatActivity extends BaseFragment implements
@@ -1421,6 +1421,15 @@ index c6b5d9a..9face98 100644
                  if (isReactionsAvailableFinal && finalReactionsLayout != null) {
                      finalReactionsLayout.startEnterAnimation(true);
                  }
+@@ -39338,7 +39783,7 @@ public class ChatActivity extends BaseFragment implements
+             } else {
+                 openClickableLink(url, str, longPress, cell, messageObject, false);
+             }
+-        } else {
++        } else if (url instanceof URLSpan) {
+             final String urlFinal = ((URLSpan) url).getURL();
+             if (urlFinal != null && urlFinal.startsWith("tel:")) {
+                 didPressPhoneNumber(cell, url, urlFinal.substring(4));
 @@ -39381,6 +39826,18 @@ public class ChatActivity extends BaseFragment implements
                  }
                  processExternalUrl(2, urlFinal, url, cell, forceAlert, false);
