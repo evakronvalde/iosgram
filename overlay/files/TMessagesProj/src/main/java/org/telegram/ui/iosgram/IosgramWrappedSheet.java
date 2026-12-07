@@ -303,7 +303,12 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     /** Phase 9 #1: redraw TextViews as soon as Telegram's async emoji sprite sheets finish loading (no gray circles!). */
     private final org.telegram.messenger.NotificationCenter.NotificationCenterDelegate emojiLoadedDelegate =
-        (id, acc, args) -> invalidateTree(rootView);
+        new org.telegram.messenger.NotificationCenter.NotificationCenterDelegate() {
+            @Override
+            public void didReceivedNotification(int id, int acc, Object... args) {
+                invalidateTree(IosgramWrappedSheet.this.rootView);
+            }
+        };
 
     private static void invalidateTree(View v) {
         if (v == null) return;
