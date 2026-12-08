@@ -87,7 +87,14 @@
 - `python3 tools/gen_year_review.py --check` — без расхождений.
 - `REPO=<дерево с overlay> bash tools/perf_audit_check.sh` — 0 FAIL.
 
-## 5. Ручная регрессия (после установки сборки)
+## 5. Сборка
+
+- CI `build-android.yml` run `48157514990` (коммит `eddab97`) — **SUCCESS**, все ворота пройдены
+  (`Compile Java & Android resources (Javac)`, R8, подпись v3 + lineage, perf/parity gates).
+- Релиз `apk-arena-a71b2c69-iosgram-33e-recovery-eddab97`: `iOSgram-33e-arm64.apk` (86 901 333 байт) и
+  `iOSgram-33e-arm64-upgrade-lineage.apk` (86 901 335 байт), с `.sha256`.
+
+## 6. Ручная регрессия (после установки сборки)
 
 1. Обрезка JPEG → отправить (с подписью и без): уходит обрезанное фото, не исходное.
 2. Обрезка PNG/прозрачного PNG (стикер-режим) → отправить: файл на месте, альфа сохранена.
