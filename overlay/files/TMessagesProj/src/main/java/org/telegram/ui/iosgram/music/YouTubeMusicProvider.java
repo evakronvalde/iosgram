@@ -811,12 +811,13 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         final String cleanA = normalizeMatchKey(artist);
         if (cleanT.isEmpty()) return null;
         try {
-            final JSONObject req = webRemixContext();
+            final JSONObject req = new JSONObject();
+            req.put("context", webRemixContext());
             final String q = TextUtils.isEmpty(artist) ? org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(title)
                 : (artist + " " + org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(title));
             req.put("query", q);
             req.put("params", PARAMS_SONGS);
-            final IosgramMusicNet.HttpResponse resp = IosgramMusicNet.postDetailed(
+            final IosgramMusicNet.Response resp = IosgramMusicNet.postWithStatus(
                 YTM_API + "search?prettyPrint=false", "application/json", req.toString(),
                 webRemixHeaders(token), timeoutMs, 512_000);
             if (!resp.isSuccess() || TextUtils.isEmpty(resp.body)) return null;

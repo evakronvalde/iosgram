@@ -209,7 +209,10 @@ public final class IosgramMusicCatalogSheets {
             org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
                 java.net.HttpURLConnection conn = null;
                 try {
-                    conn = IosgramMusicNet.openHttpConnectionOnly(normUrl, "GET", null, 4500, 6000, true);
+                    conn = org.telegram.ui.iosgram.IosgramHttp.open(normUrl, 4500, 6000);
+                    conn.setRequestMethod("GET");
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
                     final int code = conn.getResponseCode();
                     if (code >= 200 && code < 300) {
                         final java.io.InputStream is = conn.getInputStream();
