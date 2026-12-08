@@ -342,13 +342,35 @@ public final class IosgramWsProxyLog {
                 "Carrier IPv6 route is broken; prefer IPv4 or switch route."
             );
         }
-        if (s.contains("down_bytes=0") && (s.contains("awg_warp") || s.contains("app_down_bytes=0") || s.contains("duplex blackhole"))) {
+        if (s.contains("awg_warp_duplex_cooldown") || s.contains("zero-downlink")
+                || (s.contains("down_bytes=0") && (s.contains("awg_warp") || s.contains("app_down_bytes=0") || s.contains("duplex blackhole")))) {
             return new Cause(
                 "WARP_DUPLEX_BLACKHOLE", "ERROR",
                 "WARP подключился, но сервер не отвечает (down_bytes=0)",
                 "WARP TCP connected but no downlink data arrived (down_bytes=0)",
                 "Туннель AmneziaWG установил TCP с DC Telegram, но обратные пакеты не приходят (блокировка/PMTU провайдера). Автопереход на Worker/CF включится после 3 попыток, либо попробуйте перегенерировать профиль WARP / сменить endpoint.",
                 "AmneziaWG tunnel connected TCP to Telegram DC, but zero downlink bytes returned (ISP filtering or PMTU). Automatic failover to Worker/CF triggers after 3 attempts, or refresh your WARP profile/endpoint."
+            );
+        }
+        if (s.contains("quota_exhausted") || s.contains("do-quota-exhausted")) {
+            return new Cause(
+                "WORKER_QUOTA_EXHAUSTED", "ERROR",
+                "Исчерпан дневной лимит CF Worker / Durable Objects",
+                "CF Worker / Durable Objects daily quota exhausted",
+                "Подождите сброса лимита (00:01 UTC), переключите протокол Worker на legacy_websocket или выберите другой маршрут.",
+                "Wait for quota reset (00:01 UTC), switch Worker protocol to legacy_websocket, or change route."
+            );
+        }
+        if (s.contains("relay_error=transport_error") || s.contains("open chunk relay:")
+                || s.contains("worker_connect_timeout") || s.contains("all_workers_circuit_open")
+                || s.contains("worker circuit opened") || s.contains("worker chunk_relay transport cooldown")
+                || s.contains("worker domain transport circuit opened")) {
+            return new Cause(
+                "WORKER_TRANSPORT_FAIL", "ERROR",
+                "CF Worker не отвечает (таймаут / блокировка ТСПУ)",
+                "CF Worker transport error (timeout / DPI block)",
+                "Не удалось установить соединение с доменом Worker (возможно, ТСПУ режет workers.dev). Прокси автоматически переключится на legacy_websocket, Cloudflare или Direct WS; для стабильности привяжите к Worker свой домен.",
+                "Could not reach the Worker domain (possible ISP/DPI drop). Proxy auto-fails over to legacy_websocket, Cloudflare, or Direct WS; attaching a custom domain helps."
             );
         }
         if (s.contains("connection reset") || s.contains("econnreset") || s.contains("rst") || s.contains("broken pipe")) {
@@ -358,6 +380,15 @@ public final class IosgramWsProxyLog {
                 "TCP/TLS connection reset by peer (likely TSPU/DPI SNI block)",
                 "Провайдер сбрасывает соединение по имени домена. Попробуйте свой CF Worker (chunk_relay), свой домен, «CF без TLS (порт 80)» или WARP AmneziaWG.",
                 "ISP likely resets connection on TLS SNI. Try own CF Worker (chunk_relay), custom domain, port 80, or WARP AmneziaWG."
+            );
+        }
+        if (s.contains("нет ответа за") || s.contains("no reply in")) {
+            return new Cause(
+                "PROBE_TIMEOUT", "ERROR",
+                "Нет ответа от DC Telegram за время проверки",
+                "Telegram DC probe timed out",
+                "Ни один из маршрутов цепочки не успел ответить. Смотрите конкретные причины выше (WARP / Worker / DPI) и попробуйте сменить маршрут.",
+                "No route in the chain answered within the probe timeout. Inspect specific WARP/Worker/DPI causes above or switch route."
             );
         }
         if (s.contains("handshake timeout") || s.contains("tls:") || s.contains("i/o timeout") || s.contains("context deadline exceeded") || s.contains("timeout")) {
@@ -396,7 +427,20 @@ public final class IosgramWsProxyLog {
                 "Check Wi-Fi / mobile data or airplane mode."
             );
         }
-        if (s.contains("handshake_rejected") || s.contains("reject")) {
+        // Empty local TCP connect+close (e.g. loopback freeze-thaw check or cancelled client socket) is NOT a secret mismatch.
+        if (s.contains("handshake_read_failed") || s.contains("mtproto handshake read failed: eof")) {
+            return new Cause(
+                "LOCAL_PROBE_EOF", "INFO",
+                "Локальный сокет закрыт до рукопожатия (EOF)",
+                "Local socket closed before handshake (EOF)",
+                "Обычная локальная проверка порта или отмена подключения клиентом — секрет MTProto в порядке.",
+                "Benign local loopback check or client-cancelled socket — MTProto secret is fine."
+            );
+        }
+        if (s.contains("unsupported_transport") || s.contains("invalid_dc")
+                || s.contains("invalid_fake_tls") || s.contains("unexpected_client_hello")
+                || s.contains("fake tls client hello verification failed")
+                || s.contains("other_handshake_failure")) {
             return new Cause(
                 "MTPROTO_REJECT", "ERROR",
                 "Отклонено MTProto-рукопожатие",
@@ -429,7 +473,7 @@ public final class IosgramWsProxyLog {
                 continue;
             }
             final Cause c = classify(line);
-            if (!"UNKNOWN_NET_ERR".equals(c.code) && !found.containsKey(c.code)) {
+            if (!"UNKNOWN_NET_ERR".equals(c.code) && !"LOCAL_PROBE_EOF".equals(c.code) && !found.containsKey(c.code)) {
                 found.put(c.code, c);
             }
         }
@@ -547,7 +591,7 @@ public final class IosgramWsProxyLog {
                         || low.contains("timeout") || low.contains("403") || low.contains("522")
                         || low.contains("1101") || low.contains("nxdomain") || low.contains("bad handshake")) {
                     final Cause c = classify(line);
-                    if (!"UNKNOWN_NET_ERR".equals(c.code)) {
+                    if (!"UNKNOWN_NET_ERR".equals(c.code) && !"LOCAL_PROBE_EOF".equals(c.code)) {
                         sb.append("[!").append(c.code).append("] ");
                     }
                 }

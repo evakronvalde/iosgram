@@ -222,6 +222,6 @@ public final class IosgramWsProxyWatchdog {
     public static String statusLine() {
         if (restartCount == 0 || lastRestartReason == null) return null;
         final String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date(lastRestartWallTime));
-        return IosgramConfig.t("Автоперезапуск: ", "Auto-restart: ") + restartCount + " · " + time + " · " + lastRestartReason;
+        return IosgramConfig.t("Автоперезапуск: ", "Auto-restart: ") + restartCount + ", " + time + ", " + lastRestartReason;
     }
 }

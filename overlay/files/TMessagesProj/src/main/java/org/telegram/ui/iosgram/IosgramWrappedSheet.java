@@ -427,7 +427,9 @@ public class IosgramWrappedSheet extends BottomSheet {
             seg.setBackground(sg);
             progressSegs.addView(seg, LayoutHelper.createLinear(0, 3, 1f, i == 0 ? 0 : 2, 0, i == CARD_COUNT - 1 ? 0 : 2, 0));
         }
-        cardsContainer.addView(progressSegs, LayoutHelper.createFrame(-1, 8, Gravity.TOP, 16, topInset + 10, 16, 0));
+        final FrameLayout.LayoutParams segLp = new FrameLayout.LayoutParams(-1, dp(8), Gravity.TOP);
+        segLp.setMargins(dp(16), topInset + dp(8), dp(16), 0);
+        cardsContainer.addView(progressSegs, segLp);
 
         // Frosted story card host (horizontal swipe deck; does not fight vertical scroll or buttons)
         cardHost = new FrameLayout(context) {
@@ -455,8 +457,9 @@ public class IosgramWrappedSheet extends BottomSheet {
         cardScroll.addView(cardContent, new FrameLayout.LayoutParams(-1, -2));
         cardHost.addView(cardScroll, LayoutHelper.createFrame(-1, -1));
 
-        cardsContainer.addView(cardHost, LayoutHelper.createFrame(-1, -1, Gravity.TOP,
-            14, topInset + 102, 14, botInset + 72));
+        final FrameLayout.LayoutParams hostLp = new FrameLayout.LayoutParams(-1, -1, Gravity.TOP);
+        hostLp.setMargins(dp(14), topInset + dp(104), dp(14), botInset + dp(70));
+        cardsContainer.addView(cardHost, hostLp);
 
         // Bottom navigation bar (<  1 / 12  >)
         final LinearLayout bottomNav = new LinearLayout(context);
@@ -471,13 +474,15 @@ public class IosgramWrappedSheet extends BottomSheet {
         bottomNav.addView(prevBtn, LayoutHelper.createLinear(-2, 42));
         bottomNav.addView(cardNavCounter, LayoutHelper.createLinear(-2, -2));
         bottomNav.addView(nextBtn, LayoutHelper.createLinear(-2, 42));
-        cardsContainer.addView(bottomNav, LayoutHelper.createFrame(-1, 52, Gravity.BOTTOM, 16, 0, 16, botInset + 12));
+        final FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM);
+        navLp.setMargins(dp(16), 0, dp(16), botInset + dp(10));
+        cardsContainer.addView(bottomNav, navLp);
         rootView.addView(cardsContainer, LayoutHelper.createFrame(-1, -1));
 
         // 4. Floating top bar (Close | Mode toggle | Sync status banner)
         final LinearLayout topChrome = new LinearLayout(context);
         topChrome.setOrientation(LinearLayout.VERTICAL);
-        topChrome.setPadding(dp(14), topInset + dp(22), dp(14), 0);
+        topChrome.setPadding(dp(14), topInset + dp(20), dp(14), 0);
 
         final FrameLayout topRow = new FrameLayout(context);
         final TextView closeBtn = makeGlassPillBtn(context, "✕", 14.5f, this::dismiss);
@@ -517,6 +522,21 @@ public class IosgramWrappedSheet extends BottomSheet {
                 store.startSync(targetYear > 0 ? targetYear : defaultYear, true);
                 updateSyncBanner(store.getSyncState());
             }
+        });
+        syncActionBtn.setOnLongClickListener(v -> {
+            final int y = targetYear > 0 ? targetYear : defaultYear;
+            new AlertDialog.Builder(getContext())
+                .setTitle(t("Пересобрать ", "Rebuild ") + y + t(" заново?", " from scratch?"))
+                .setMessage(t(
+                    "Очистит сохранённую статистику только за " + y + " год и заново соберёт ВСЕ ваши отправленные сообщения с сервера.",
+                    "Clears saved stats for " + y + " only and re-collects ALL of your sent messages from Telegram servers."))
+                .setPositiveButton(t("Пересобрать", "Rebuild"), (d, w) -> {
+                    store.resyncYearFromScratch(y);
+                    updateSyncBanner(store.getSyncState());
+                })
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .show();
+            return true;
         });
         syncBanner.addView(syncActionBtn, LayoutHelper.createLinear(-2, -2));
         topChrome.addView(syncBanner, LayoutHelper.createLinear(-1, 28, 0, 6, 0, 0));
@@ -675,15 +695,21 @@ public class IosgramWrappedSheet extends BottomSheet {
             syncPillText.setText(sb.toString());
             syncActionBtn.setText(t("Пауза", "Pause"));
         } else {
+            final int y = targetYear > 0 ? targetYear : defaultYear;
+            final int pending = store.getPendingDialogsCount(y);
             final long ts = store.getLastSyncTs();
-            if (ts > 0) {
+            if (pending > 0) {
+                syncPillText.setText(t("Недокачано чатов: ", "Chats left to finish: ") + pending);
+                syncActionBtn.setText(t("Докачать", "Resume"));
+            } else if (ts > 0) {
                 final String dt = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM, HH:mm" : "MMM d, HH:mm", currentLocale())
                     .format(new Date(ts * 1000L));
                 syncPillText.setText(t("Сохранено на устройстве, обновлено ", "Saved locally, updated ") + dt);
+                syncActionBtn.setText(t("Обновить", "Sync"));
             } else {
                 syncPillText.setText(t("Только ваши отправленные сообщения", "Your sent messages only"));
+                syncActionBtn.setText(t("Обновить", "Sync"));
             }
-            syncActionBtn.setText(t("Обновить", "Sync"));
         }
     }
 
@@ -910,8 +936,8 @@ public class IosgramWrappedSheet extends BottomSheet {
     private void buildCard1CloseCircle(Context ctx, IosgramWrappedStore.PeriodStats st) {
         addKicker(ctx, t("БЛИЗКИЙ КРУГ", "CLOSE CIRCLE"));
         addCardTitle(ctx, t("Кому ты писал чаще всего", "Who you texted most"));
-        addCardSub(ctx, t("Считаются только твои отправленные сообщения (баланс диалога загружается 1 лёгким запросом)",
-            "Counts your sent messages only (dialog balance fetched via 1 lightweight count query)"));
+        addCardSub(ctx, t("Считаются только твои отправленные сообщения",
+            "Counts your sent messages only"));
 
         if (st.topPeople.isEmpty() && st.topGroups.isEmpty()) {
             addEmptyCardNote(ctx);

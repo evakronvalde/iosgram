@@ -49,7 +49,6 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.ui.ios.IosColorTokens;
 import org.telegram.utils.proxy.ProxySettings;
 
 public final class IosgramWsProxy {
@@ -303,7 +302,7 @@ public final class IosgramWsProxy {
             try {
                 Socket socket = new Socket();
                 try {
-                    socket.connect(new InetSocketAddress("127.0.0.1", iPort), IosColorTokens.list_itemDisclosureActions_accent_foregroundColor);
+                    socket.connect(new InetSocketAddress("127.0.0.1", iPort), 500);
                     try {
                         socket.close();
                     } catch (Throwable unused) {
@@ -558,8 +557,18 @@ public final class IosgramWsProxy {
         }
     }
 
+    private static volatile long lastStartOkElapsedMs;
+    private static volatile String lastStartSignature;
+
     public static void start(Callback cb) {
         Utilities.globalQueue.postRunnable(() -> {
+            final String sig = mode() + "|" + mtFrontend() + "|" + port() + "|" + poolSize()
+                + "|" + workerTransport() + "|" + cfNoTls() + "|" + workerDomain().trim() + "|" + cfDomains().trim();
+            final long nowElapsed = android.os.SystemClock.elapsedRealtime();
+            // Deduplicate redundant back-to-back background starts (e.g. autoStart + VPN guard) within 2s
+            if (cb == null && running && sig.equals(lastStartSignature) && (nowElapsed - lastStartOkElapsedMs) < 2000L) {
+                return;
+            }
             String err = null;
             boolean ok = false;
             IosgramWsProxyLog.beginInitWindow("start mode=" + mode()
@@ -572,6 +581,7 @@ public final class IosgramWsProxy {
                     err = IosgramConfig.t("Ядро прокси не загрузилось: ", "Proxy core failed to load: ") + loadErrorText();
                     IosgramWsProxyLog.recordError("start.load", err);
                 } else {
+                    final boolean wasRunning = running;
                     if (running) {
                         try {
                             if (runningMt) {
@@ -588,6 +598,15 @@ public final class IosgramWsProxy {
                     repairWarpEndpoint(); // #79
                     final boolean warp = MODE_WARP.equals(mode()) && hasWarpProfile();
                     if (warp) {
+                        // Upstream ConfigureAWGWarp skips recreating the UDP dialer when configPath is unchanged;
+                        // reset first on restart so Wi-Fi <-> mobile switches and manual restarts get a fresh socket
+                        // and clear any stale duplex-blackhole cooldown.
+                        if (wasRunning) {
+                            try {
+                                nativeResetWarp();
+                            } catch (Throwable ignoreReset) {
+                            }
+                        }
                         nativeConfigureWarp(warpConfigFile().getAbsolutePath(), 1, 1, 1);
                     } else {
                         nativeResetWarp();
@@ -601,6 +620,8 @@ public final class IosgramWsProxy {
                         running = true;
                         runningMt = mt;
                         runningPort = port;
+                        lastStartOkElapsedMs = android.os.SystemClock.elapsedRealtime();
+                        lastStartSignature = sig;
                         IosgramWsProxyLog.recordConnectedOk("listening 127.0.0.1:" + port + " (" + (mt ? "MTProto" : "SOCKS5") + ")");
                     } else if (r == -1) {
                         err = IosgramConfig.t("Прокси уже запущен", "Proxy is already running");

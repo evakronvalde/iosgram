@@ -39,7 +39,7 @@ OUT="$NATIVE/arm64-v8a"
 mkdir -p "$OUT"
 
 cd "$EXT/native/tgwsproxy"
-git checkout -- mtproxyfrontend/runtime.go mtproxyfrontend/session.go mtproto_worker_route.go mtproto_awg_route.go 2>/dev/null || true
+git checkout -- mtproxyfrontend/runtime.go mtproxyfrontend/session.go mtproto_worker_route.go mtproto_awg_route.go mtproto_chunk_relay.go mtproto_chunk_relay_status.go flowseal_websocket_connect.go awg_warp_export.go 2>/dev/null || true
 python3 - <<'PY'
 with open("mtproto_worker_route.go", "r") as f:
     mw = f.read()
@@ -49,7 +49,12 @@ old_loop_top = """\tvar lastErr error
 new_loop_top = """\tvar lastErr error
 \tvar lastReason string
 \tfor i := 0; i < maxAttempts; i++ {
-\t\tif candidates[i].Transport == workerTransportChunkRelay && workerChunkRelayIncompatible(candidates[i].Domain) {
+\t\tif state, blocked := activeWorkerCircuit(candidates[i].Domain, time.Now()); blocked {
+\t\t\tlastErr = &workerCircuitOpenError{Domain: candidates[i].Domain, Reason: state.Reason, Until: state.Until}
+\t\t\tlastReason = "all_workers_circuit_open"
+\t\t\tcontinue
+\t\t}
+\t\tif candidates[i].Transport == workerTransportChunkRelay && (workerChunkRelayIncompatible(candidates[i].Domain) || workerChunkRelayInTransportCooldown(candidates[i].Domain)) {
 \t\t\tfor j := i + 1; j < maxAttempts; j++ {
 \t\t\t\tif candidates[j].Domain == candidates[i].Domain && candidates[j].Transport == workerTransportLegacyWebSocket {
 \t\t\t\t\tgoto skipIncompatibleChunkRelay
@@ -71,6 +76,13 @@ new_err_block = """\t\tif err != nil {
 \t\t\tif transport == workerTransportChunkRelay && isChunkRelayProtocolIncompatible(err) {
 \t\t\t\tmarkWorkerChunkRelayIncompatible(candidate.Domain)
 \t\t\t\tlastReason = "worker_protocol_incompatible"
+\t\t\t} else if _, circuitOpen := workerCircuitError(err); !circuitOpen && isWorkerTransportFailure(err) {
+\t\t\t\tif transport == workerTransportChunkRelay {
+\t\t\t\t\tnoteWorkerChunkRelayTransportFail(candidate.Domain, err)
+\t\t\t\t}
+\t\t\t\tif noteWorkerDomainTransportFail(candidate.Domain, err) {
+\t\t\t\t\tlastReason = "all_workers_circuit_open"
+\t\t\t\t}
 \t\t\t}"""
 assert old_err_block in mw, "mtproto_worker_route err block not found"
 
@@ -80,6 +92,8 @@ old_success_block = """\t\tif logInfo != nil {
 new_success_block = """\t\tif transport == workerTransportChunkRelay {
 \t\t\tclearWorkerChunkRelayIncompatible(candidate.Domain)
 \t\t}
+\t\tclearWorkerTransportFailures(candidate.Domain)
+\t\tclearWorkerCircuit(candidate.Domain)
 \t\tif logInfo != nil {
 \t\t\tlogInfo.Printf("MTProto Worker connected session_id=%s worker_transport=%s worker_host=%s worker_dst=%s", sessionID, transport, candidate.Domain, target)
 \t\t}"""
@@ -88,6 +102,137 @@ assert old_success_block in mw, "mtproto_worker_route success block not found"
 mw = mw.replace(old_loop_top, new_loop_top, 1).replace(old_err_block, new_err_block, 1).replace(old_success_block, new_success_block, 1)
 with open("mtproto_worker_route.go", "w") as f:
     f.write(mw)
+
+# Phase 11: fail fast on chunk_relay open (4s x 2 attempts = <=8.3s instead of 10s x 4 = 42.1s)
+# so unreachable Worker domains quickly fail over to legacy_websocket -> cf_proxy_ws -> direct_ws
+# instead of stalling 35+ concurrent sessions and timing out every 15s DC probe.
+with open("mtproto_chunk_relay.go", "r") as f:
+    cr = f.read()
+old_cr_const = """\tmtProtoChunkRelayMaxRetries   = 3
+\tmtProtoChunkRelayOpenTimeout  = 10 * time.Second"""
+new_cr_const = """\tmtProtoChunkRelayMaxRetries     = 3
+\tmtProtoChunkRelayOpenMaxRetries = 1
+\tmtProtoChunkRelayOpenTimeout    = 4 * time.Second"""
+assert old_cr_const in cr, "mtproto_chunk_relay consts not found"
+
+old_cr_tls = """\t\tDialTLSContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+\t\t\treturn dialWorkerTLS(ctx, network, address, tlsConfig, 10*time.Second, &c.tlsProfileState)
+\t\t},"""
+new_cr_tls = """\t\tDialTLSContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+\t\t\ttlsTimeout := 10 * time.Second
+\t\t\tif dl, ok := ctx.Deadline(); ok {
+\t\t\t\tif rem := time.Until(dl); rem > 0 && rem < tlsTimeout {
+\t\t\t\t\ttlsTimeout = rem
+\t\t\t\t}
+\t\t\t}
+\t\t\treturn dialWorkerTLS(ctx, network, address, tlsConfig, tlsTimeout, &c.tlsProfileState)
+\t\t},"""
+assert old_cr_tls in cr, "mtproto_chunk_relay DialTLSContext not found"
+
+old_cr_loop = """\tfor attempt := 0; attempt <= mtProtoChunkRelayMaxRetries; attempt++ {"""
+new_cr_loop = """\tmaxRetries := mtProtoChunkRelayMaxRetries
+\tif action == "open" {
+\t\tmaxRetries = mtProtoChunkRelayOpenMaxRetries
+\t}
+\tfor attempt := 0; attempt <= maxRetries; attempt++ {"""
+assert old_cr_loop in cr, "mtproto_chunk_relay retry loop not found"
+
+old_cr_break = """\t\tif attempt >= mtProtoChunkRelayMaxRetries {
+\t\t\tbreak
+\t\t}"""
+new_cr_break = """\t\tif attempt >= maxRetries {
+\t\t\tbreak
+\t\t}"""
+assert old_cr_break in cr, "mtproto_chunk_relay retry break not found"
+
+cr = (cr.replace(old_cr_const, new_cr_const, 1)
+        .replace(old_cr_tls, new_cr_tls, 1)
+        .replace(old_cr_loop, new_cr_loop, 1)
+        .replace(old_cr_break, new_cr_break, 1))
+with open("mtproto_chunk_relay.go", "w") as f:
+    f.write(cr)
+
+# Log actual underlying transport error & accurate open attempt denominator in chunk_relay logs.
+with open("mtproto_chunk_relay_status.go", "r") as f:
+    crs = f.read()
+old_crs_log = """\tlogInfo.Printf(
+\t\t"MTProto Worker chunk relay response session_id=%s action=%s direction=%s seq=%d status=%d relay_error=%s retry_decision=%s attempt=%d/%d",
+\t\tc.sessionID,
+\t\taction,
+\t\tdirection,
+\t\tseq,
+\t\tstatus,
+\t\tmtProtoStatusField(relayError),
+\t\tchunkRelayRetryDecision(err, attempt),
+\t\tattempt+1,
+\t\tmtProtoChunkRelayMaxRetries+1,
+\t)"""
+new_crs_log = """\tmaxRetries := mtProtoChunkRelayMaxRetries
+\tif action == "open" {
+\t\tmaxRetries = mtProtoChunkRelayOpenMaxRetries
+\t}
+\tdecision := chunkRelayRetryDecision(err, attempt)
+\tif decision == "retry" && attempt >= maxRetries {
+\t\tdecision = "fail"
+\t}
+\tlogInfo.Printf(
+\t\t"MTProto Worker chunk relay response session_id=%s action=%s direction=%s seq=%d status=%d relay_error=%s retry_decision=%s attempt=%d/%d error=%s",
+\t\tc.sessionID,
+\t\taction,
+\t\tdirection,
+\t\tseq,
+\t\tstatus,
+\t\tmtProtoStatusField(relayError),
+\t\tdecision,
+\t\tattempt+1,
+\t\tmaxRetries+1,
+\t\tmtProtoStatusField(err.Error()),
+\t)"""
+assert old_crs_log in crs, "mtproto_chunk_relay_status log block not found"
+crs = crs.replace(old_crs_log, new_crs_log, 1)
+with open("mtproto_chunk_relay_status.go", "w") as f:
+    f.write(crs)
+
+# Tighten legacy_websocket dial timeout from 10s to 5s so full route failover fits within Telegram/probe timeouts.
+with open("flowseal_websocket_connect.go", "r") as f:
+    fwc = f.read()
+old_fwc = """\tws, err := connectFlowsealRawWebSocketContext(ctx, domain, domain, path, 10)"""
+new_fwc = """\tws, err := connectFlowsealRawWebSocketContext(ctx, domain, domain, path, 5)"""
+assert old_fwc in fwc, "flowseal_websocket_connect dial line not found"
+fwc = fwc.replace(old_fwc, new_fwc, 1)
+with open("flowseal_websocket_connect.go", "w") as f:
+    f.write(fwc)
+
+# Clear AWG/WARP blackhole cooldown on explicit ResetAWGWarp (manual restart / network switch).
+with open("awg_warp_export.go", "r") as f:
+    awe = f.read()
+old_awe = """func ResetAWGWarp() C.int {
+\tglobalAWGWarpRouteRuntime.Reset()
+\treturn 0
+}"""
+new_awe = """func ResetAWGWarp() C.int {
+\tglobalAWGWarpRouteRuntime.Reset()
+\tnoteAwgWarpDownlinkOK()
+\treturn 0
+}"""
+assert old_awe in awe, "awg_warp_export ResetAWGWarp not found"
+awe = awe.replace(old_awe, new_awe, 1)
+with open("awg_warp_export.go", "w") as f:
+    f.write(awe)
+
+# Bound overall outbound Connect() duration per client socket so stale/aborted attempts do not pile up (active=35+).
+with open("mtproxyfrontend/runtime.go", "r") as f:
+    mfr = f.read()
+old_mfr = """\tconnectStarted := time.Now()
+\toutbound, result := r.connector.Connect(ctx, request)"""
+new_mfr = """\tconnectStarted := time.Now()
+\tconnectCtx, cancelConnect := context.WithTimeout(ctx, 18*time.Second)
+\toutbound, result := r.connector.Connect(connectCtx, request)
+\tcancelConnect()"""
+assert old_mfr in mfr, "mtproxyfrontend/runtime.go Connect call not found"
+mfr = mfr.replace(old_mfr, new_mfr, 1)
+with open("mtproxyfrontend/runtime.go", "w") as f:
+    f.write(mfr)
 
 # NOTE (Phase 7): keep upstream mtproxyfrontend/session.go (chainStreams) and runtime.go (copyTransformed)
 # fresh-slice copies intact — reusing a sync.Pool slice across gvisor netstack (AWG/WARP) or async
@@ -264,6 +409,121 @@ func isChunkRelayProtocolIncompatible(err error) bool {
 		strings.Contains(msg, "open chunk relay: http 404") ||
 		strings.Contains(msg, "open chunk relay: http 405") ||
 		strings.Contains(msg, "open chunk relay: http 426")
+}
+
+// Phase 11: Transport-error circuit breaker for CF Worker domains (status=0 / TCP/TLS timeout / RST / DNS).
+// Upstream opens workerCircuitRuntime ONLY for HTTP >= 500, leaving 35+ concurrent sessions retrying
+// a dead/blocked Worker domain forever and preventing fallback to legacy_websocket / cf_proxy_ws / direct_ws.
+var workerTransportHealth = struct {
+	sync.Mutex
+	chunkStreak   map[string]int
+	chunkCooldown map[string]time.Time
+	domStreak     map[string]int
+}{
+	chunkStreak:   make(map[string]int),
+	chunkCooldown: make(map[string]time.Time),
+	domStreak:     make(map[string]int),
+}
+
+func isWorkerTransportFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	if _, _, ok := chunkRelayHTTPErrorDetails(err); ok {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "context canceled") {
+		return false
+	}
+	return strings.Contains(msg, "deadline exceeded") ||
+		strings.Contains(msg, "timeout") ||
+		strings.Contains(msg, "timed out") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "eof") ||
+		strings.Contains(msg, "no such host") ||
+		strings.Contains(msg, "connection refused") ||
+		strings.Contains(msg, "network is unreachable") ||
+		strings.Contains(msg, "no route to host") ||
+		strings.Contains(msg, "tls_handshake") ||
+		strings.Contains(msg, "tcp_dial")
+}
+
+func workerChunkRelayInTransportCooldown(domain string) bool {
+	key := workerCircuitKey(domain)
+	if key == "" {
+		return false
+	}
+	now := time.Now()
+	workerTransportHealth.Lock()
+	defer workerTransportHealth.Unlock()
+	exp, ok := workerTransportHealth.chunkCooldown[key]
+	if !ok {
+		return false
+	}
+	if !now.Before(exp) {
+		delete(workerTransportHealth.chunkCooldown, key)
+		delete(workerTransportHealth.chunkStreak, key)
+		return false
+	}
+	return true
+}
+
+func noteWorkerChunkRelayTransportFail(domain string, err error) {
+	key := workerCircuitKey(domain)
+	if key == "" {
+		return
+	}
+	workerTransportHealth.Lock()
+	workerTransportHealth.chunkStreak[key]++
+	streak := workerTransportHealth.chunkStreak[key]
+	triggered := false
+	if streak >= 2 {
+		until := time.Now().Add(45 * time.Second)
+		if cur, ok := workerTransportHealth.chunkCooldown[key]; !ok || until.After(cur) {
+			workerTransportHealth.chunkCooldown[key] = until
+			triggered = true
+		}
+	}
+	workerTransportHealth.Unlock()
+	if triggered && logWarn != nil {
+		logWarn.Printf("Worker chunk_relay transport cooldown domain=%s streak=%d ttl=45s error=%v", key, streak, err)
+	}
+}
+
+func noteWorkerDomainTransportFail(domain string, err error) bool {
+	key := workerCircuitKey(domain)
+	if key == "" {
+		return false
+	}
+	workerTransportHealth.Lock()
+	workerTransportHealth.domStreak[key]++
+	streak := workerTransportHealth.domStreak[key]
+	open := streak >= 3
+	if open {
+		workerTransportHealth.domStreak[key] = 0
+	}
+	workerTransportHealth.Unlock()
+	if open {
+		markWorkerTemporaryFailure(domain, time.Now())
+		if logWarn != nil {
+			logWarn.Printf("Worker domain transport circuit opened domain=%s streak=%d ttl=45s error=%v", key, streak, err)
+		}
+	}
+	return open
+}
+
+func clearWorkerTransportFailures(domain string) {
+	key := workerCircuitKey(domain)
+	if key == "" {
+		return
+	}
+	workerTransportHealth.Lock()
+	delete(workerTransportHealth.chunkStreak, key)
+	delete(workerTransportHealth.chunkCooldown, key)
+	delete(workerTransportHealth.domStreak, key)
+	workerTransportHealth.Unlock()
 }
 
 // Phase 7: AWG/WARP duplex-blackhole tracker.

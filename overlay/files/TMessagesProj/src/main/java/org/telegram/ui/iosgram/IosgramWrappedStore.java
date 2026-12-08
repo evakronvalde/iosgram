@@ -18,6 +18,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.SerializedData;
@@ -69,14 +70,17 @@ import java.util.regex.Pattern;
 public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
-    private static final int DB_VERSION = 1;
+    // v2 (Phase 11): wipes sparse v1 local-cache-seeded watermarks so every active dialog is
+    // rebuilt cleanly and completely (zero mid-range gaps, still strictly user's own sent data).
+    private static final int DB_VERSION = 2;
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
     private static final int MAX_WORDS_PER_DAY_COMMIT = 120;
-    private static final int MAX_DIALOGS_MANUAL = 220;
-    private static final int MAX_DIALOGS_AUTO = 70;
-    private static final int MAX_PAGES_PER_DIALOG_YEAR = 160; // up to 16,000 own sent msgs/dialog/year
-    private static final int MAX_PAGES_PER_DIALOG_DAILY = 6;
+    private static final int MAX_DIALOGS_MANUAL = 2000;
+    private static final int MAX_DIALOGS_AUTO = 200;
+    private static final int MAX_PAGES_PER_DIALOG_YEAR = 5000; // up to 500,000 own sent msgs/dialog/year
+    private static final int MAX_PAGES_PER_DIALOG_DAILY = 25;
+    private static final int CHECKPOINT_EVERY_PAGES = 10;
 
     private static final Pattern URL_RE = Pattern.compile("(https?://\\S+|www\\.\\S+|t\\.me/\\S+|@\\w+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern LAUGH_RE = Pattern.compile(
@@ -1384,118 +1388,51 @@ public final class IosgramWrappedStore {
         startSyncInternal(curYear, false, true, earlyJan ? (curYear - 1) : 0);
     }
 
-    /** Starts fast background sync (3 parallel workers) for the requested year. Keeps running after sheet closes. */
+    /** Starts fast background sync (4 parallel workers) for the requested year. Keeps running after sheet closes. */
     public void startSync(int year, boolean fullBackfill) {
         final int target = year > 0 ? year : currentYear();
         startSyncInternal(target, fullBackfill, false, 0);
     }
 
-    /** Seeds instantly from local Telegram messages_v2 cache if this year hasn't been seeded yet. */
+    /** Wipes a single year's aggregates/watermarks and immediately rebuilds it completely from server. */
+    public void resyncYearFromScratch(int year) {
+        final int target = year > 0 ? year : currentYear();
+        Utilities.globalQueue.postRunnable(() -> {
+            pauseSync();
+            final long deadline = System.currentTimeMillis() + 6000L;
+            while (syncRunning.get() && System.currentTimeMillis() < deadline) {
+                try { Thread.sleep(80L); } catch (InterruptedException ignore) { break; }
+            }
+            deleteYear(target);
+            startSyncInternal(target, true, false, 0);
+        });
+    }
+
+    /** Number of tracked dialogs in {@code year} whose full year backfill is not finished yet. */
+    public int getPendingDialogsCount(int year) {
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return 0;
+            try (Cursor c = db().rawQuery(
+                "SELECT COUNT(*) FROM dialog_watermarks WHERE year = ? AND backfill_done = 0",
+                new String[]{String.valueOf(year)})) {
+                return c.moveToFirst() ? c.getInt(0) : 0;
+            } catch (Throwable ignore) {
+                return 0;
+            }
+        }
+    }
+
+    /**
+     * Previously seeded aggregates and [minMid..maxMid] watermarks from sparse Telegram {@code messages_v2},
+     * which permanently hid mid-year messages whenever a dialog had cached items near both ends of the year.
+     * Now only scans local chosen reactions on foreign channels (lightweight favorite-channel signal);
+     * all own sent messages come from contiguous, checkpointed server watermarks with zero mid-range gaps.
+     */
     public void seedFromLocalCacheBlocking(int year) {
         final int target = year > 0 ? year : currentYear();
-        if ("1".equals(getMeta("local_seed_" + target))) return;
         if (!UserConfig.getInstance(account).isClientActivated()) return;
-        final long selfId = UserConfig.getInstance(account).getClientUserId();
-        final MessagesStorage storage = MessagesStorage.getInstance(account);
-        final MessagesController mc = MessagesController.getInstance(account);
         final int[] bounds = yearUnixBounds(target);
-        final int minDate = bounds[0], maxDate = bounds[1];
-
-        final HashMap<Long, Long> linkedGroupToChannel = buildLinkedGroupMap(mc);
-        final HashMap<Long, ArrayList<TLRPC.Message>> perDialog = new HashMap<>();
-        final DayBucketStore favReactionsOnly = new DayBucketStore();
-        final Calendar cal = Calendar.getInstance();
-        final CountDownLatch latch = new CountDownLatch(1);
-
-        storage.getStorageQueue().postRunnable(() -> {
-            SQLiteCursor cursor = null;
-            try {
-                cursor = storage.getDatabase().queryFinalized(String.format(Locale.US,
-                    "SELECT uid, mid, out, date, data FROM messages_v2 WHERE mid > 0 AND date >= %d AND date <= %d ORDER BY date ASC LIMIT 12000",
-                    minDate, maxDate));
-                while (cursor.next()) {
-                    final long uid = cursor.longValue(0);
-                    final int mid = cursor.intValue(1);
-                    final int outCol = cursor.intValue(2);
-                    final int date = cursor.intValue(3);
-                    final NativeByteBuffer buf = cursor.byteBufferValue(4);
-                    if (buf == null) continue;
-                    TLRPC.Message msg = null;
-                    try {
-                        msg = TLRPC.Message.TLdeserialize(buf, buf.readInt32(false), false);
-                    } catch (Throwable ignore) {
-                    } finally {
-                        buf.reuse();
-                    }
-                    if (msg == null || msg instanceof TLRPC.TL_messageEmpty || msg instanceof TLRPC.TL_messageService) {
-                        continue;
-                    }
-                    if (msg.id <= 0) msg.id = mid;
-                    if (msg.date <= 0) msg.date = date;
-
-                    if (DialogObject.isChatDialog(uid)) {
-                        final TLRPC.Chat ch = mc.getChat(-uid);
-                        if (ch != null && ChatObject.isChannelAndNotMegaGroup(ch)) {
-                            if (isOwnChannel(ch)) {
-                                ArrayList<TLRPC.Message> list = perDialog.get(uid);
-                                if (list == null) perDialog.put(uid, list = new ArrayList<>());
-                                list.add(msg);
-                            } else if (hasChosenReaction(msg)) {
-                                // Lightweight foreign channel signal: chosen reaction in local cache only!
-                                final String dk = dayKeyFromUnix(msg.date, cal);
-                                favReactionsOnly.addFavChannel(dk, target, ch.id, ch.title, 0, 0, 1);
-                            }
-                            continue;
-                        }
-                    }
-
-                    final boolean isOut = outCol != 0 || msg.out
-                        || (msg.from_id != null && msg.from_id.user_id == selfId && selfId != uid);
-                    if (!isOut) continue;
-                    ArrayList<TLRPC.Message> list = perDialog.get(uid);
-                    if (list == null) perDialog.put(uid, list = new ArrayList<>());
-                    list.add(msg);
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            } finally {
-                if (cursor != null) cursor.dispose();
-                latch.countDown();
-            }
-        });
-
-        try { latch.await(12, TimeUnit.SECONDS); } catch (InterruptedException ignore) {}
-
-        // Only write dialogs that do not yet have a watermark for this year (avoids double counting with server sync)
-        for (Map.Entry<Long, ArrayList<TLRPC.Message>> e : perDialog.entrySet()) {
-            final long did = e.getKey();
-            if (getWatermark(target, did) != null) continue;
-            final ArrayList<TLRPC.Message> msgs = e.getValue();
-            if (msgs.isEmpty()) continue;
-            final boolean ownCh = isOwnChannelDialog(mc, did);
-            final boolean isGroup = DialogObject.isChatDialog(did) && !ownCh;
-            final String title = resolvePeerTitle(did, null);
-            final Long linkedChId = linkedGroupToChannel.get(did);
-            final DayBucketStore acc = new DayBucketStore();
-            final YearHighlight hl = new YearHighlight();
-            int minMid = Integer.MAX_VALUE, maxMid = 0;
-            for (TLRPC.Message m : msgs) {
-                if (m.id < minMid) minMid = m.id;
-                if (m.id > maxMid) maxMid = m.id;
-                if (ownCh) {
-                    acc.addOwnChannelPost(m, target, did, title, cal);
-                } else {
-                    acc.addOwnMessage(m, target, did, isGroup, title, linkedChId, mc, cal, hl);
-                }
-            }
-            if (minMid != Integer.MAX_VALUE) {
-                commitDeltaAndWatermark(acc, target, did, ownCh, maxMid, minMid, false, hl);
-            }
-        }
-        if (!favReactionsOnly.favChannels.isEmpty()) {
-            commitFavChannelsOnly(favReactionsOnly);
-        }
-        setMeta("local_seed_" + target, "1");
+        scanLocalForeignReactions(target, bounds[0], bounds[1]);
     }
 
     private void startSyncInternal(int year, boolean fullBackfill, boolean softAuto, int secondaryYear) {
@@ -1572,7 +1509,7 @@ public final class IosgramWrappedStore {
 
         emitProgress(new SyncState(true, softAuto, year, 0, total, 0, "", 0, getLastSyncTs()));
 
-        final int workerCount = softAuto ? 1 : Math.min(3, total);
+        final int workerCount = softAuto ? 1 : Math.min(4, total);
         final CountDownLatch workersLatch = new CountDownLatch(workerCount);
         for (int w = 0; w < workerCount; w++) {
             final Thread worker = new Thread(() -> {
@@ -1582,15 +1519,22 @@ public final class IosgramWrappedStore {
                         final int i = nextIdx.getAndIncrement();
                         if (i >= total) break;
                         final DialogTarget dt = targets.get(i);
-                        final int added = syncSingleDialog(dt, year, minDate, maxDate, fullBackfill, softAuto,
-                            linkedGroupToChannel, cal);
-                        final int aSum = addedCount.addAndGet(added);
+                        syncSingleDialog(dt, year, minDate, maxDate, fullBackfill, softAuto,
+                            linkedGroupToChannel, cal, delta -> {
+                                final int aSum = addedCount.addAndGet(delta);
+                                final long now = System.currentTimeMillis();
+                                final int fwSec = (int) Math.max(0L, (floodUntilMs.get() - now + 999L) / 1000L);
+                                if (now - lastEmitMs.get() >= 250L || fwSec > 0) {
+                                    lastEmitMs.set(now);
+                                    emitProgress(new SyncState(true, softAuto, year, doneCount.get(), total, aSum, dt.title, fwSec, getLastSyncTs()));
+                                }
+                            });
                         final int done = doneCount.incrementAndGet();
                         final long now = System.currentTimeMillis();
                         final int fwSec = (int) Math.max(0L, (floodUntilMs.get() - now + 999L) / 1000L);
                         if (now - lastEmitMs.get() >= 140L || done == total || fwSec > 0) {
                             lastEmitMs.set(now);
-                            emitProgress(new SyncState(true, softAuto, year, done, total, aSum, dt.title, fwSec, getLastSyncTs()));
+                            emitProgress(new SyncState(true, softAuto, year, done, total, addedCount.get(), dt.title, fwSec, getLastSyncTs()));
                         }
                         if (softAuto && !cancelRequested.get()) {
                             sleepInterruptible(120L);
@@ -1606,20 +1550,24 @@ public final class IosgramWrappedStore {
             worker.start();
         }
 
-        try { workersLatch.await(30, TimeUnit.MINUTES); } catch (InterruptedException ignore) {}
+        try { workersLatch.await(90, TimeUnit.MINUTES); } catch (InterruptedException ignore) {}
 
-        // 2. Refresh lightweight 50/50 peer_balance (1 RPC limit=1 per top-8 private chat, NO message download!)
+        // 2. Refresh lightweight 50/50 peer_balance (1 RPC limit=1 per top-12 private chat, NO message download!)
         if (!cancelRequested.get()) {
             refreshTopPeerBalances(year, minDate, maxDate);
         }
         return addedCount.get();
     }
 
+    private interface ChunkCallback {
+        void onCommitted(int addedDelta);
+    }
+
     private List<DialogTarget> fetchCandidateDialogs(int minDate, int maxDialogs) {
         final MessagesController mc = MessagesController.getInstance(account);
         final HashMap<Long, DialogTarget> map = new HashMap<>();
 
-        // Seed from already-loaded dialogs in memory first
+        // Seed from already-loaded dialogs in memory first (main + archive)
         for (int folder = 0; folder <= 1; folder++) {
             final ArrayList<TLRPC.Dialog> mem = mc.getDialogs(folder);
             if (mem == null) continue;
@@ -1628,24 +1576,50 @@ public final class IosgramWrappedStore {
             }
         }
 
-        // Fetch fresh dialog headers via TL_messages_getDialogs (main + archive folders)
-        for (int folder = 0; folder <= 1 && !cancelRequested.get() && map.size() < maxDialogs; folder++) {
+        // Also seed from local Telegram dialogs table (covers chats not yet paged into memory)
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        final ArrayList<long[]> localDlgs = new ArrayList<>();
+        final CountDownLatch localLatch = new CountDownLatch(1);
+        storage.getStorageQueue().postRunnable(() -> {
+            SQLiteCursor c = null;
+            try {
+                c = storage.getDatabase().queryFinalized(String.format(Locale.US,
+                    "SELECT did, date, last_mid FROM dialogs WHERE date >= %d", minDate));
+                while (c.next()) {
+                    localDlgs.add(new long[]{c.longValue(0), c.intValue(1), c.intValue(2)});
+                }
+            } catch (Throwable ignore) {
+            } finally {
+                if (c != null) c.dispose();
+                localLatch.countDown();
+            }
+        });
+        try { localLatch.await(4, TimeUnit.SECONDS); } catch (InterruptedException ignore) {}
+        for (long[] row : localDlgs) {
+            addCandidateDialog(map, mc, row[0], (int) row[2], (int) row[1], minDate);
+        }
+
+        // Always scan BOTH main (folder=0) and archived (folder=1) folders so main never starves archive.
+        // Paginate strictly on NON-pinned dialogs: a single old pinned chat would otherwise abort on page 0.
+        for (int folder = 0; folder <= 1 && !cancelRequested.get(); folder++) {
             int offsetDate = 0;
             int offsetId = 0;
             TLRPC.InputPeer offsetPeer = new TLRPC.TL_inputPeerEmpty();
-            for (int page = 0; page < 5 && !cancelRequested.get() && map.size() < maxDialogs; page++) {
+            for (int page = 0; page < 60 && !cancelRequested.get(); page++) {
                 waitForFlood();
                 if (cancelRequested.get()) break;
                 final TLRPC.TL_messages_getDialogs req = new TLRPC.TL_messages_getDialogs();
                 req.folder_id = folder;
                 req.flags |= TLObject.FLAG_1;
+                req.exclude_pinned = page > 0;
                 req.offset_date = offsetDate;
                 req.offset_id = offsetId;
                 req.offset_peer = offsetPeer;
-                req.limit = 80;
-                final Object resp = sendSync(req, 20_000L);
+                req.limit = 100;
+                final Object resp = sendSyncWithRetry(req, 22_000L, 2);
                 if (resp instanceof TLRPC.TL_error) {
                     if (!handleFlood((TLRPC.TL_error) resp)) break;
+                    page--;
                     continue;
                 }
                 if (!(resp instanceof TLRPC.messages_Dialogs)) break;
@@ -1662,28 +1636,44 @@ public final class IosgramWrappedStore {
                         if (prev == null || m.date > prev) msgDates.put(did, m.date);
                     }
                 }
-                int oldestDate = Integer.MAX_VALUE;
-                long lastDid = 0;
-                int lastTopMid = 0;
+                int oldestNonPinnedDate = Integer.MAX_VALUE;
+                long lastNonPinnedDid = 0;
+                int lastNonPinnedTopMid = 0;
                 for (TLRPC.Dialog d : res.dialogs) {
+                    if (!(d instanceof TLRPC.TL_dialog)) continue;
                     final long did = DialogObject.getPeerDialogId(d.peer);
                     final Integer md = msgDates.get(did);
                     final int topD = md != null ? md : d.last_message_date;
                     addCandidateDialog(map, mc, did, d.top_message, topD, minDate);
-                    if (topD > 0 && topD < oldestDate) {
-                        oldestDate = topD;
-                        lastDid = did;
-                        lastTopMid = d.top_message;
+                    if (!d.pinned && topD > 0 && topD <= oldestNonPinnedDate) {
+                        oldestNonPinnedDate = topD;
+                        lastNonPinnedDid = did;
+                        lastNonPinnedTopMid = d.top_message;
                     }
                 }
-                if (res.dialogs.size() < 80 || oldestDate == Integer.MAX_VALUE || (oldestDate < minDate - 86400 * 7)) {
+                if (!(res instanceof TLRPC.TL_messages_dialogsSlice)) {
                     break;
                 }
-                offsetDate = oldestDate;
-                offsetId = lastTopMid;
-                final TLRPC.InputPeer np = mc.getInputPeer(lastDid);
-                if (np == null) break;
+                if (oldestNonPinnedDate == Integer.MAX_VALUE || (oldestNonPinnedDate < minDate - 86400 * 7)) {
+                    break;
+                }
+                if (oldestNonPinnedDate == offsetDate && lastNonPinnedTopMid == offsetId) {
+                    break;
+                }
+                offsetDate = oldestNonPinnedDate;
+                offsetId = lastNonPinnedTopMid;
+                final TLRPC.InputPeer np = mc.getInputPeer(lastNonPinnedDid);
+                if (np == null || np instanceof TLRPC.TL_inputPeerEmpty) break;
                 offsetPeer = np;
+            }
+        }
+
+        // Ensure Saved Messages (selfId) is included when active in case it scrolled or had empty peer date
+        final long selfId = UserConfig.getInstance(account).getClientUserId();
+        if (selfId != 0 && !map.containsKey(selfId)) {
+            final TLRPC.Dialog selfDlg = mc.dialogs_dict.get(selfId);
+            if (selfDlg != null && (selfDlg.last_message_date == 0 || selfDlg.last_message_date >= minDate)) {
+                addCandidateDialog(map, mc, selfId, selfDlg.top_message, selfDlg.last_message_date, minDate);
             }
         }
 
@@ -1754,13 +1744,11 @@ public final class IosgramWrappedStore {
 
     private int syncSingleDialog(DialogTarget dt, int year, int minDate, int maxDate,
                                  boolean fullBackfill, boolean softAuto,
-                                 HashMap<Long, Long> linkedGroupToChannel, Calendar cal) {
+                                 HashMap<Long, Long> linkedGroupToChannel, Calendar cal,
+                                 ChunkCallback onChunk) {
         final Watermark wm = getWatermark(year, dt.dialogId);
-        // Zero-RPC skip when dialog has not received any newer message and backfill is done
+        // Zero-RPC skip ONLY when backfill is 100% done and no newer message exists
         if (wm != null && wm.backfillDone && dt.topMessage > 0 && dt.topMessage <= wm.maxMid) {
-            return 0;
-        }
-        if (wm != null && !fullBackfill && dt.topMessage > 0 && dt.topMessage <= wm.maxMid) {
             return 0;
         }
 
@@ -1769,91 +1757,33 @@ public final class IosgramWrappedStore {
         if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) return 0;
 
         final long selfId = UserConfig.getInstance(account).getClientUserId();
+        final boolean isSavedMessages = (dt.dialogId == selfId);
         final Long linkedChId = linkedGroupToChannel.get(dt.dialogId);
         final int pageBudget = softAuto ? MAX_PAGES_PER_DIALOG_DAILY : MAX_PAGES_PER_DIALOG_YEAR;
         final HashSet<Integer> seenMids = new HashSet<>();
-        final DayBucketStore acc = new DayBucketStore();
-        final YearHighlight hl = new YearHighlight();
 
-        int newMaxMid = wm != null ? wm.maxMid : 0;
-        int newMinMid = wm != null ? wm.minMid : Integer.MAX_VALUE;
-        boolean backfillDone = wm != null && wm.backfillDone;
+        int totalAdded = 0;
         int pagesUsed = 0;
-        int added = 0;
-        boolean useHistoryFallback = dt.isOwnChannel;
+        // Own channels & Saved Messages use getHistory directly (100% of items are user's own,
+        // and search(from_id=self) can miss forwarded posts inside Saved Messages).
+        boolean useHistoryFallback = dt.isOwnChannel || isSavedMessages;
 
-        // Phase A: fetch new messages strictly above wm.maxMid (or full top-down if no watermark)
-        int offsetId = 0;
-        boolean reachedOldEnd = false;
-        while (!cancelRequested.get() && pagesUsed < pageBudget) {
-            waitForFlood();
-            if (cancelRequested.get()) break;
+        if (wm == null) {
+            // === Initial clean top-down scan: guarantees a strictly contiguous [lastDoneMinMid .. anchorMaxMid] ===
+            DayBucketStore acc = new DayBucketStore();
+            YearHighlight hl = new YearHighlight();
+            int chunkAdded = 0;
+            int chunkPages = 0;
+            int anchorMaxMid = dt.topMessage;
+            int lastDoneMinMid = Integer.MAX_VALUE;
+            int offsetId = 0;
+            int expectedSelfCount = -1;
+            int ownSearchSeen = 0;
+            boolean searchInexact = false;
+            boolean reachedOldEnd = false;
+            boolean hadError = false;
+            boolean everUsedHistory = useHistoryFallback;
 
-            final Object resp = fetchPage(peer, offsetId, minDate, maxDate, useHistoryFallback);
-            if (resp instanceof TLRPC.TL_error) {
-                final TLRPC.TL_error err = (TLRPC.TL_error) resp;
-                if (handleFlood(err)) continue;
-                if (!useHistoryFallback) {
-                    // Fallback to getHistory + local out filter on non-flood search error
-                    useHistoryFallback = true;
-                    continue;
-                }
-                break;
-            }
-            if (!(resp instanceof TLRPC.messages_Messages)) break;
-            pagesUsed++;
-            final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
-            if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
-            if (res.messages == null || res.messages.isEmpty()) {
-                if (wm == null) reachedOldEnd = true;
-                break;
-            }
-            int pageMinId = Integer.MAX_VALUE;
-            boolean hitWatermark = false;
-            boolean passedMinDate = false;
-            for (TLRPC.Message m : res.messages) {
-                if (m.id <= 0) continue;
-                if (m.id < pageMinId) pageMinId = m.id;
-                if (wm != null && m.id <= wm.maxMid) {
-                    hitWatermark = true;
-                    continue;
-                }
-                if (m.date > maxDate) continue;
-                if (m.date < minDate) {
-                    passedMinDate = true;
-                    continue;
-                }
-                if (!seenMids.add(m.id)) continue;
-                if (m.id > newMaxMid) newMaxMid = m.id;
-                if (m.id < newMinMid) newMinMid = m.id;
-                if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
-
-                if (dt.isOwnChannel) {
-                    acc.addOwnChannelPost(m, year, dt.dialogId, dt.title, cal);
-                    added++;
-                } else {
-                    final boolean isOut = m.out || (m.from_id != null && m.from_id.user_id == selfId && selfId != dt.dialogId);
-                    if (!isOut) continue;
-                    acc.addOwnMessage(m, year, dt.dialogId, dt.isGroup, dt.title, linkedChId, mc, cal, hl);
-                    added++;
-                }
-            }
-            if (hitWatermark) break;
-            if (passedMinDate || pageMinId == Integer.MAX_VALUE || pageMinId <= 1 || pageMinId == offsetId) {
-                if (wm == null) reachedOldEnd = true;
-                break;
-            }
-            if (!useHistoryFallback && res.messages.size() < 40) {
-                if (wm == null) reachedOldEnd = true;
-                break;
-            }
-            offsetId = pageMinId;
-        }
-
-        // Phase B: backfill older messages strictly below wm.minMid (only when fullBackfill == true)
-        if (!cancelRequested.get() && wm != null && !backfillDone && fullBackfill
-            && wm.minMid > 1 && wm.minMid != Integer.MAX_VALUE) {
-            offsetId = wm.minMid;
             while (!cancelRequested.get() && pagesUsed < pageBudget) {
                 waitForFlood();
                 if (cancelRequested.get()) break;
@@ -1864,12 +1794,295 @@ public final class IosgramWrappedStore {
                     if (handleFlood(err)) continue;
                     if (!useHistoryFallback) {
                         useHistoryFallback = true;
+                        everUsedHistory = true;
                         continue;
                     }
+                    hadError = true;
                     break;
                 }
-                if (!(resp instanceof TLRPC.messages_Messages)) break;
+                if (!(resp instanceof TLRPC.messages_Messages)) {
+                    hadError = true;
+                    break;
+                }
                 pagesUsed++;
+                chunkPages++;
+                final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
+                if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                if (!useHistoryFallback && expectedSelfCount < 0) {
+                    if (res instanceof TLRPC.TL_messages_messagesSlice || res instanceof TLRPC.TL_messages_channelMessages) {
+                        expectedSelfCount = res.count;
+                        searchInexact = res.inexact;
+                    } else if (res.messages != null) {
+                        expectedSelfCount = res.messages.size();
+                    }
+                }
+                if (res.messages == null || res.messages.isEmpty()) {
+                    reachedOldEnd = true;
+                    break;
+                }
+                int pageMinId = Integer.MAX_VALUE;
+                boolean passedMinDate = false;
+                for (TLRPC.Message m : res.messages) {
+                    if (m.id <= 0) continue;
+                    if (m.id < pageMinId) pageMinId = m.id;
+                    if (m.id > anchorMaxMid) anchorMaxMid = m.id;
+                    if (m.date > maxDate) continue;
+                    if (m.date < minDate) {
+                        passedMinDate = true;
+                        continue;
+                    }
+                    if (!seenMids.add(m.id)) continue;
+                    if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
+
+                    if (dt.isOwnChannel) {
+                        acc.addOwnChannelPost(m, year, dt.dialogId, dt.title, cal);
+                        chunkAdded++;
+                        totalAdded++;
+                    } else if (isOwnOutgoingMessage(m, selfId, isSavedMessages)) {
+                        acc.addOwnMessage(m, year, dt.dialogId, dt.isGroup, dt.title, linkedChId, mc, cal, hl);
+                        chunkAdded++;
+                        totalAdded++;
+                        if (!useHistoryFallback) ownSearchSeen++;
+                    }
+                }
+                if (pageMinId != Integer.MAX_VALUE && pageMinId < lastDoneMinMid) {
+                    lastDoneMinMid = pageMinId;
+                }
+
+                final boolean isNonSliceFull = (res instanceof TLRPC.TL_messages_messages);
+                if (passedMinDate || isNonSliceFull || pageMinId == Integer.MAX_VALUE || pageMinId <= 1 || pageMinId == offsetId) {
+                    reachedOldEnd = true;
+                    break;
+                }
+                offsetId = pageMinId;
+
+                if (chunkPages >= CHECKPOINT_EVERY_PAGES && anchorMaxMid > 0 && lastDoneMinMid != Integer.MAX_VALUE) {
+                    commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel, anchorMaxMid, lastDoneMinMid, false, hl);
+                    if (chunkAdded > 0 && onChunk != null) onChunk.onCommitted(chunkAdded);
+                    acc = new DayBucketStore();
+                    hl = new YearHighlight();
+                    chunkAdded = 0;
+                    chunkPages = 0;
+                }
+            }
+
+            // Safety verification: if server search(from_id=self) finished early with fewer hits than its
+            // own reported count (or returned 0 in an active private chat), walk getHistory with the SAME
+            // seenMids set so any missed own messages are recovered with zero duplicates and zero incoming saved.
+            final boolean underCounted = !everUsedHistory && reachedOldEnd && !hadError && !cancelRequested.get()
+                && !searchInexact && expectedSelfCount > 0 && (ownSearchSeen + 5 < expectedSelfCount)
+                && (!dt.isGroup || expectedSelfCount <= 20_000);
+            final boolean emptyActivePrivate = !everUsedHistory && !dt.isGroup && reachedOldEnd && !hadError
+                && !cancelRequested.get() && ownSearchSeen == 0 && dt.topDate >= minDate && dt.topMessage > 0;
+            if ((underCounted || emptyActivePrivate) && pagesUsed < pageBudget) {
+                int hOffset = 0;
+                int hBudget = dt.isGroup ? Math.min(pageBudget - pagesUsed, 250) : (pageBudget - pagesUsed);
+                int hUsed = 0;
+                boolean hEnded = false;
+                boolean hError = false;
+                while (!cancelRequested.get() && hUsed < hBudget) {
+                    waitForFlood();
+                    if (cancelRequested.get()) break;
+                    final Object resp = fetchPage(peer, hOffset, minDate, maxDate, true);
+                    if (resp instanceof TLRPC.TL_error) {
+                        if (handleFlood((TLRPC.TL_error) resp)) continue;
+                        hError = true;
+                        break;
+                    }
+                    if (!(resp instanceof TLRPC.messages_Messages)) {
+                        hError = true;
+                        break;
+                    }
+                    hUsed++;
+                    pagesUsed++;
+                    chunkPages++;
+                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
+                    if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                    if (res.messages == null || res.messages.isEmpty()) {
+                        hEnded = true;
+                        break;
+                    }
+                    int pageMinId = Integer.MAX_VALUE;
+                    boolean passedMinDate = false;
+                    for (TLRPC.Message m : res.messages) {
+                        if (m.id <= 0) continue;
+                        if (m.id < pageMinId) pageMinId = m.id;
+                        if (m.id > anchorMaxMid) anchorMaxMid = m.id;
+                        if (m.date > maxDate) continue;
+                        if (m.date < minDate) {
+                            passedMinDate = true;
+                            continue;
+                        }
+                        if (!seenMids.add(m.id)) continue;
+                        if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
+                        if (isOwnOutgoingMessage(m, selfId, isSavedMessages)) {
+                            acc.addOwnMessage(m, year, dt.dialogId, dt.isGroup, dt.title, linkedChId, mc, cal, hl);
+                            chunkAdded++;
+                            totalAdded++;
+                        }
+                    }
+                    if (pageMinId != Integer.MAX_VALUE && pageMinId < lastDoneMinMid) {
+                        lastDoneMinMid = pageMinId;
+                    }
+                    if (passedMinDate || (res instanceof TLRPC.TL_messages_messages)
+                        || pageMinId == Integer.MAX_VALUE || pageMinId <= 1 || pageMinId == hOffset) {
+                        hEnded = true;
+                        break;
+                    }
+                    hOffset = pageMinId;
+                    if (chunkPages >= CHECKPOINT_EVERY_PAGES && chunkAdded > 0 && anchorMaxMid > 0 && lastDoneMinMid != Integer.MAX_VALUE) {
+                        commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel, anchorMaxMid, lastDoneMinMid, false, hl);
+                        if (onChunk != null) onChunk.onCommitted(chunkAdded);
+                        acc = new DayBucketStore();
+                        hl = new YearHighlight();
+                        chunkAdded = 0;
+                        chunkPages = 0;
+                    }
+                }
+                if (underCounted && !dt.isGroup && (!hEnded || hError)) {
+                    reachedOldEnd = false;
+                    hadError = hadError || hError;
+                }
+            }
+
+            // Never record a watermark if page 0 failed with a network error!
+            if (pagesUsed > 0) {
+                final boolean done = reachedOldEnd && !hadError && !cancelRequested.get();
+                final int finalMax = anchorMaxMid > 0 ? anchorMaxMid : (lastDoneMinMid != Integer.MAX_VALUE ? lastDoneMinMid : 0);
+                final int finalMin = lastDoneMinMid != Integer.MAX_VALUE ? lastDoneMinMid : (done ? 1 : finalMax);
+                if (finalMax > 0 || done) {
+                    commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel,
+                        Math.max(1, finalMax), Math.max(1, finalMin), done, hl);
+                    if (chunkAdded > 0 && onChunk != null) onChunk.onCommitted(chunkAdded);
+                }
+            }
+            return totalAdded;
+        }
+
+        // === Existing contiguous watermark [wm.minMid .. wm.maxMid] ===
+        int curMaxMid = wm.maxMid;
+        int curMinMid = wm.minMid;
+        boolean backfillDone = wm.backfillDone;
+
+        // Phase A: fetch new messages strictly above wm.maxMid.
+        // Atomic commit ONLY when Phase A cleanly meets <= wm.maxMid (prevents creating a gap!).
+        if (!cancelRequested.get() && (dt.topMessage == 0 || dt.topMessage > wm.maxMid)) {
+            final DayBucketStore accA = new DayBucketStore();
+            final YearHighlight hlA = new YearHighlight();
+            int addedA = 0;
+            int maxSeenA = Math.max(wm.maxMid, dt.topMessage);
+            int offsetId = 0;
+            boolean phaseAComplete = false;
+            boolean phaseAError = false;
+            boolean phaseAUseHistory = useHistoryFallback;
+
+            while (!cancelRequested.get() && pagesUsed < pageBudget) {
+                waitForFlood();
+                if (cancelRequested.get()) break;
+
+                final Object resp = fetchPage(peer, offsetId, minDate, maxDate, phaseAUseHistory);
+                if (resp instanceof TLRPC.TL_error) {
+                    final TLRPC.TL_error err = (TLRPC.TL_error) resp;
+                    if (handleFlood(err)) continue;
+                    if (!phaseAUseHistory) {
+                        phaseAUseHistory = true;
+                        continue;
+                    }
+                    phaseAError = true;
+                    break;
+                }
+                if (!(resp instanceof TLRPC.messages_Messages)) {
+                    phaseAError = true;
+                    break;
+                }
+                pagesUsed++;
+                final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
+                if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                if (res.messages == null || res.messages.isEmpty()) {
+                    phaseAComplete = true;
+                    break;
+                }
+                int pageMinId = Integer.MAX_VALUE;
+                boolean hitWatermark = false;
+                boolean passedMinDate = false;
+                for (TLRPC.Message m : res.messages) {
+                    if (m.id <= 0) continue;
+                    if (m.id < pageMinId) pageMinId = m.id;
+                    if (m.id <= wm.maxMid) {
+                        hitWatermark = true;
+                        continue;
+                    }
+                    if (m.id > maxSeenA) maxSeenA = m.id;
+                    if (m.date > maxDate) continue;
+                    if (m.date < minDate) {
+                        passedMinDate = true;
+                        continue;
+                    }
+                    if (!seenMids.add(m.id)) continue;
+                    if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
+
+                    if (dt.isOwnChannel) {
+                        accA.addOwnChannelPost(m, year, dt.dialogId, dt.title, cal);
+                        addedA++;
+                    } else if (isOwnOutgoingMessage(m, selfId, isSavedMessages)) {
+                        accA.addOwnMessage(m, year, dt.dialogId, dt.isGroup, dt.title, linkedChId, mc, cal, hlA);
+                        addedA++;
+                    }
+                }
+                if (hitWatermark || passedMinDate || (res instanceof TLRPC.TL_messages_messages)
+                    || pageMinId == Integer.MAX_VALUE || pageMinId <= 1 || pageMinId == offsetId) {
+                    phaseAComplete = true;
+                    break;
+                }
+                offsetId = pageMinId;
+            }
+
+            if (phaseAComplete && !phaseAError && !cancelRequested.get()) {
+                curMaxMid = Math.max(curMaxMid, maxSeenA);
+                if (addedA > 0 || curMaxMid != wm.maxMid) {
+                    commitDeltaAndWatermark(accA, year, dt.dialogId, dt.isOwnChannel, curMaxMid, curMinMid, backfillDone, hlA);
+                    if (addedA > 0) {
+                        totalAdded += addedA;
+                        if (onChunk != null) onChunk.onCommitted(addedA);
+                    }
+                }
+            }
+        }
+
+        // Phase B: resume older backfill strictly below wm.minMid (also advances gently during softAuto!).
+        if (!cancelRequested.get() && !backfillDone && curMinMid > 1 && curMinMid != Integer.MAX_VALUE
+            && (fullBackfill || softAuto) && pagesUsed < pageBudget) {
+            DayBucketStore accB = new DayBucketStore();
+            YearHighlight hlB = new YearHighlight();
+            int chunkAdded = 0;
+            int chunkPages = 0;
+            int offsetId = curMinMid;
+            int lastDoneMinMid = curMinMid;
+            boolean reachedOldEnd = false;
+            boolean phaseBError = false;
+            boolean phaseBUseHistory = useHistoryFallback;
+
+            while (!cancelRequested.get() && pagesUsed < pageBudget) {
+                waitForFlood();
+                if (cancelRequested.get()) break;
+
+                final Object resp = fetchPage(peer, offsetId, minDate, maxDate, phaseBUseHistory);
+                if (resp instanceof TLRPC.TL_error) {
+                    final TLRPC.TL_error err = (TLRPC.TL_error) resp;
+                    if (handleFlood(err)) continue;
+                    if (!phaseBUseHistory) {
+                        phaseBUseHistory = true;
+                        continue;
+                    }
+                    phaseBError = true;
+                    break;
+                }
+                if (!(resp instanceof TLRPC.messages_Messages)) {
+                    phaseBError = true;
+                    break;
+                }
+                pagesUsed++;
+                chunkPages++;
                 final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
                 if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
                 if (res.messages == null || res.messages.isEmpty()) {
@@ -1881,52 +2094,62 @@ public final class IosgramWrappedStore {
                 for (TLRPC.Message m : res.messages) {
                     if (m.id <= 0) continue;
                     if (m.id < pageMinId) pageMinId = m.id;
-                    if (m.id >= wm.minMid) continue;
+                    if (m.id >= curMinMid) continue;
                     if (m.date > maxDate) continue;
                     if (m.date < minDate) {
                         passedMinDate = true;
                         continue;
                     }
                     if (!seenMids.add(m.id)) continue;
-                    if (m.id > newMaxMid) newMaxMid = m.id;
-                    if (m.id < newMinMid) newMinMid = m.id;
                     if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
 
                     if (dt.isOwnChannel) {
-                        acc.addOwnChannelPost(m, year, dt.dialogId, dt.title, cal);
-                        added++;
-                    } else {
-                        final boolean isOut = m.out || (m.from_id != null && m.from_id.user_id == selfId && selfId != dt.dialogId);
-                        if (!isOut) continue;
-                        acc.addOwnMessage(m, year, dt.dialogId, dt.isGroup, dt.title, linkedChId, mc, cal, hl);
-                        added++;
+                        accB.addOwnChannelPost(m, year, dt.dialogId, dt.title, cal);
+                        chunkAdded++;
+                        totalAdded++;
+                    } else if (isOwnOutgoingMessage(m, selfId, isSavedMessages)) {
+                        accB.addOwnMessage(m, year, dt.dialogId, dt.isGroup, dt.title, linkedChId, mc, cal, hlB);
+                        chunkAdded++;
+                        totalAdded++;
                     }
                 }
-                if (passedMinDate || pageMinId == Integer.MAX_VALUE || pageMinId <= 1 || pageMinId == offsetId) {
-                    reachedOldEnd = true;
-                    break;
+                if (pageMinId != Integer.MAX_VALUE && pageMinId < lastDoneMinMid) {
+                    lastDoneMinMid = pageMinId;
                 }
-                if (!useHistoryFallback && res.messages.size() < 40) {
+                if (passedMinDate || (res instanceof TLRPC.TL_messages_messages)
+                    || pageMinId == Integer.MAX_VALUE || pageMinId <= 1 || pageMinId == offsetId) {
                     reachedOldEnd = true;
                     break;
                 }
                 offsetId = pageMinId;
+
+                if (chunkPages >= CHECKPOINT_EVERY_PAGES && lastDoneMinMid < curMinMid) {
+                    curMinMid = lastDoneMinMid;
+                    commitDeltaAndWatermark(accB, year, dt.dialogId, dt.isOwnChannel, curMaxMid, curMinMid, false, hlB);
+                    if (chunkAdded > 0 && onChunk != null) onChunk.onCommitted(chunkAdded);
+                    accB = new DayBucketStore();
+                    hlB = new YearHighlight();
+                    chunkAdded = 0;
+                    chunkPages = 0;
+                }
+            }
+
+            final boolean nowDone = reachedOldEnd && !phaseBError && !cancelRequested.get();
+            if (chunkAdded > 0 || lastDoneMinMid < curMinMid || nowDone) {
+                curMinMid = Math.min(curMinMid, lastDoneMinMid);
+                backfillDone = backfillDone || nowDone;
+                commitDeltaAndWatermark(accB, year, dt.dialogId, dt.isOwnChannel, curMaxMid, curMinMid, backfillDone, hlB);
+                if (chunkAdded > 0 && onChunk != null) onChunk.onCommitted(chunkAdded);
             }
         }
 
-        if (reachedOldEnd && !cancelRequested.get()) {
-            backfillDone = true;
-        }
-        if (dt.topMessage > newMaxMid && !cancelRequested.get()) {
-            newMaxMid = dt.topMessage;
-        }
-        if (newMinMid == Integer.MAX_VALUE) {
-            newMinMid = dt.topMessage > 0 ? dt.topMessage : 1;
-        }
-        if (added > 0 || wm == null || backfillDone != wm.backfillDone || newMaxMid != wm.maxMid) {
-            commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel, newMaxMid, newMinMid, backfillDone, hl);
-        }
-        return added;
+        return totalAdded;
+    }
+
+    private static boolean isOwnOutgoingMessage(TLRPC.Message m, long selfId, boolean isSavedMessages) {
+        if (isSavedMessages) return true;
+        if (m.out) return true;
+        return m.from_id != null && m.from_id.user_id == selfId;
     }
 
     private Object fetchPage(TLRPC.InputPeer peer, int offsetId, int minDate, int maxDate, boolean useHistory) {
@@ -1936,22 +2159,23 @@ public final class IosgramWrappedStore {
             req.offset_id = offsetId;
             req.offset_date = offsetId == 0 ? (maxDate + 1) : 0;
             req.limit = 100;
-            return sendSync(req, 22_000L);
+            return sendSyncWithRetry(req, 24_000L, 2);
         }
         final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
         req.peer = peer;
         req.q = "";
         req.from_id = new TLRPC.TL_inputPeerSelf();
+        req.flags |= TLObject.FLAG_0;
         req.saved_reaction = null; // CRITICAL: default is non-null ArrayList which sets FLAG_3!
         req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
-        req.min_date = minDate;
+        req.min_date = Math.max(0, minDate - 1); // guard against strict > min_date on some DCs
         req.max_date = maxDate + 1;
         req.offset_id = offsetId;
         req.limit = 100;
-        return sendSync(req, 22_000L);
+        return sendSyncWithRetry(req, 24_000L, 2);
     }
 
-    /** Lightweight 1-RPC (limit=1) total count in top-8 private chats for honest 50/50 compatibility reciprocity. */
+    /** Lightweight 1-RPC (limit=1) total count in top-12 private chats for honest 50/50 compatibility reciprocity. */
     private void refreshTopPeerBalances(int year, int minDate, int maxDate) {
         final List<Long> topPrivate = new ArrayList<>();
         final long selfId = UserConfig.getInstance(account).getClientUserId();
@@ -1959,16 +2183,18 @@ public final class IosgramWrappedStore {
         synchronized (dbLock) {
             if (!dbFile.exists()) return;
             try (Cursor c = db().rawQuery(
-                "SELECT dp.dialog_id, COALESCE(pb.updated_ts, 0) "
+                "SELECT dp.dialog_id, COALESCE(pb.updated_ts, 0), SUM(dp.msg_count), COALESCE(pb.total_in_dialog, 0) "
                     + "FROM daily_peers dp "
                     + "LEFT JOIN peer_balance pb ON pb.year = ? AND pb.dialog_id = dp.dialog_id "
                     + "WHERE dp.year = ? AND dp.is_group = 0 AND dp.dialog_id != ? "
-                    + "GROUP BY dp.dialog_id ORDER BY SUM(dp.msg_count) DESC LIMIT 8",
+                    + "GROUP BY dp.dialog_id ORDER BY SUM(dp.msg_count) DESC LIMIT 12",
                 new String[]{String.valueOf(year), String.valueOf(year), String.valueOf(selfId)})) {
                 while (c.moveToNext()) {
                     final long did = c.getLong(0);
                     final long upd = c.getLong(1);
-                    if (nowSec - upd >= BALANCE_TTL_SEC) {
+                    final int myCnt = c.getInt(2);
+                    final int cachedTotal = c.getInt(3);
+                    if (nowSec - upd >= BALANCE_TTL_SEC || cachedTotal <= 0 || myCnt > cachedTotal) {
                         topPrivate.add(did);
                     }
                 }
@@ -1987,10 +2213,10 @@ public final class IosgramWrappedStore {
             req.from_id = null; // count both sides without downloading messages (limit=1)
             req.saved_reaction = null;
             req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
-            req.min_date = minDate;
+            req.min_date = Math.max(0, minDate - 1);
             req.max_date = maxDate + 1;
             req.limit = 1;
-            final Object resp = sendSync(req, 15_000L);
+            final Object resp = sendSyncWithRetry(req, 15_000L, 1);
             if (resp instanceof TLRPC.TL_error) {
                 handleFlood((TLRPC.TL_error) resp);
                 continue;
@@ -2074,16 +2300,32 @@ public final class IosgramWrappedStore {
     private Object sendSync(TLObject req, long timeoutMs) {
         final Object[] box = new Object[1];
         final CountDownLatch latch = new CountDownLatch(1);
-        ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
+        final ConnectionsManager cm = ConnectionsManager.getInstance(account);
+        final int reqId = cm.sendRequest(req, (res, err) -> {
             box[0] = err != null ? err : res;
             latch.countDown();
         });
         try {
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS);
+            if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                cm.cancelRequest(reqId, true);
+                return null;
+            }
         } catch (InterruptedException e) {
+            cm.cancelRequest(reqId, true);
             return null;
         }
         return box[0];
+    }
+
+    private Object sendSyncWithRetry(TLObject req, long timeoutMs, int maxRetries) {
+        for (int attempt = 0; attempt <= maxRetries && !cancelRequested.get(); attempt++) {
+            final Object resp = sendSync(req, timeoutMs);
+            if (resp != null) return resp;
+            if (attempt < maxRetries && !sleepInterruptible(1400L * (attempt + 1))) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private boolean handleFlood(TLRPC.TL_error err) {
@@ -2162,6 +2404,24 @@ public final class IosgramWrappedStore {
         return map;
     }
 
+    private static boolean hasVisibleChars(String s) {
+        if (TextUtils.isEmpty(s)) return false;
+        final int len = s.length();
+        for (int i = 0; i < len; ) {
+            final int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) continue;
+            final int type = Character.getType(cp);
+            if (type == Character.FORMAT || type == Character.CONTROL || type == Character.UNASSIGNED) continue;
+            // Common Telegram "blank name" filler code points (Hangul filler, Braille blank, Halfwidth Hangul filler, Mongolian vowel separator)
+            if (cp == 0x3164 || cp == 0x2800 || cp == 0xFFA0 || cp == 0x115F || cp == 0x1160 || cp == 0x180E || cp == 0x034F || cp == 0xFEFF) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
     private String resolvePeerTitle(long did, String fallback) {
         final MessagesController mc = MessagesController.getInstance(account);
         if (DialogObject.isUserDialog(did)) {
@@ -2171,13 +2431,21 @@ public final class IosgramWrappedStore {
             final TLRPC.User u = mc.getUser(did);
             if (u != null) {
                 final String n = UserObject.getUserName(u);
-                if (!TextUtils.isEmpty(n)) return n;
+                if (hasVisibleChars(n)) return n.trim();
+                final String uname = UserObject.getPublicUsername(u);
+                if (hasVisibleChars(uname)) return "@" + uname.trim();
+                if (u.deleted) return IosgramConfig.t("Удалённый аккаунт", "Deleted Account");
             }
         } else if (DialogObject.isChatDialog(did)) {
             final TLRPC.Chat c = mc.getChat(-did);
-            if (c != null && !TextUtils.isEmpty(c.title)) return c.title;
+            if (c != null) {
+                if (hasVisibleChars(c.title)) return c.title.trim();
+                final String uname = ChatObject.getPublicUsername(c);
+                if (hasVisibleChars(uname)) return "@" + uname.trim();
+            }
         }
-        return !TextUtils.isEmpty(fallback) ? fallback : ("#" + Math.abs(did));
+        if (hasVisibleChars(fallback)) return fallback.trim();
+        return IosgramConfig.t("Без имени", "Unnamed") + " (#" + Math.abs(did) + ")";
     }
 
     private static byte[] serializeDocument(TLRPC.Document doc) {
@@ -2966,6 +3234,18 @@ public final class IosgramWrappedStore {
 
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            if (oldVersion < 2) {
+                // One-time clean rebuild: v1 could leave mid-year gaps from sparse messages_v2 seeding
+                // and premature search < 40 cutoffs. Future cache clears still never touch this DB.
+                final String[] tables = {
+                    "daily_totals", "daily_peers", "peer_balance", "daily_emoji",
+                    "sticker_meta", "daily_stickers", "daily_words", "daily_own_channels",
+                    "daily_fav_channels", "year_highlights", "dialog_watermarks", "sync_meta"
+                };
+                for (String t : tables) {
+                    try { db.execSQL("DELETE FROM " + t); } catch (Throwable ignore) {}
+                }
+            }
             onCreate(db);
         }
     }
