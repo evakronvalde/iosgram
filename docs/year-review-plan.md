@@ -57,3 +57,14 @@
   `IosgramWrappedYearCore` против стабов Android/Telegram — ловит реальные ошибки типов.
 - GitHub Actions: полная сборка APK (javac + R8 + гейты) на каждый push.
 - Ручной чек-лист из задания — в `docs/year-review-checklist.md`.
+
+## Состояние после переработки (см. `reports/year-review-2024-redesign.md`)
+
+- `IosgramWrappedYearCore` — анализ года (темы/сезоны/музыка/наблюдения/прогнозы/квиз).
+- `IosgramWrappedAppearances` — 8 ролей × 2 темы.
+- `IosgramWrappedYearUi` — 7 новых карточек + мост `loadProfile()/render()`.
+- `IosgramWrappedStore` — `DB_VERSION = 4`, `music_year`, `LocalPlayback`, `openForYearReview()`, `account()`.
+- `IosgramMusicLibrary` — `yearReviewTags()`, `yearReviewGenre()`, `yearReviewPlayCounts()`,
+  `yearReviewPlayMonths()` (месяцы прослушиваний пишутся с этой версии).
+- `IosgramWrappedSheet` — переключатель набора карточек, загрузка профиля года, фон из палитры.
+- Исходники новых классов ведутся в `tools/year_review/*.part`, сборка — `python3 tools/gen_year_review.py`.
