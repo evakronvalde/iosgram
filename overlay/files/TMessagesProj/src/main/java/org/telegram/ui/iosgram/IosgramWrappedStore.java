@@ -72,7 +72,7 @@ public final class IosgramWrappedStore {
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
     // v3 (Phase 15): non-destructively clears stale all-time peer_balance rows (fixes bogus 1% balance)
     // and marks non-channel dialogs with min_mid > 1 for backfill verification without deleting saved stats.
-    private static final int DB_VERSION = 3;
+    private static final int DB_VERSION = 4;
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
     private static final int MAX_WORDS_PER_DAY_COMMIT = 120;
@@ -461,6 +461,28 @@ public final class IosgramWrappedStore {
     private IosgramWrappedStore(int account) {
         this.account = account;
         this.dbFile = new File(storageDir(), "wrapped_u" + account + ".db");
+    }
+
+    /**
+     * Только для «Итогов года»: доступ к локальным агрегатам без RPC. Вызывать на фоновом потоке —
+     * SQLite-запросы идут под тем же {@link #dbLock}, что и синхронизация.
+     */
+    public SQLiteDatabase openForYearReview() {
+        return db();
+    }
+
+    /** Количество музыкальных записей года — для честной проверки «есть ли данные». */
+    public int countMusicRows(int year) {
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return 0;
+            try (Cursor c = db().rawQuery(
+                "SELECT COUNT(*) FROM music_year WHERE year = ?",
+                new String[]{String.valueOf(year)})) {
+                return c.moveToFirst() ? c.getInt(0) : 0;
+            } catch (Throwable e) {
+                return 0;
+            }
+        }
     }
 
     private SQLiteDatabase db() {
@@ -2502,7 +2524,7 @@ public final class IosgramWrappedStore {
         }
     }
 
-    private static TLRPC.Document deserializeDocument(byte[] blob) {
+    public static TLRPC.Document deserializeDocument(byte[] blob) {
         if (blob == null || blob.length < 4) return null;
         SerializedData sd = null;
         try {
@@ -2566,6 +2588,22 @@ public final class IosgramWrappedStore {
         }
     }
 
+    /** Агрегат музыкального файла за день: только метаданные, без текста сообщений. */
+    private static final class DayMusicDelta {
+        final String dayKey;
+        final int year;
+        final long docId;
+        final String performer;
+        final String title;
+        final String genre;
+        final int docDate;
+        int cnt;
+        DayMusicDelta(String dk, int y, long id, String perf, String ttl, String gen, int date) {
+            this.dayKey = dk; this.year = y; this.docId = id;
+            this.performer = perf; this.title = ttl; this.genre = gen; this.docDate = date;
+        }
+    }
+
     private static final class StickerMetaEntry {
         final String alt;
         final byte[] blob;
@@ -2581,6 +2619,7 @@ public final class IosgramWrappedStore {
         final HashMap<String, HashMap<String, Integer>> words = new HashMap<>();
         final HashMap<String, DayOwnChDelta> ownChannels = new HashMap<>();
         final HashMap<String, DayFavChDelta> favChannels = new HashMap<>();
+        final HashMap<String, DayMusicDelta> music = new HashMap<>();
 
         void addFavChannel(String dk, int year, long chId, String title, int fwd, int comment, int react) {
             if (chId <= 0) return;
@@ -2724,6 +2763,21 @@ public final class IosgramWrappedStore {
                     p.mediaSticker++;
                 } else if (MessageObject.isMusicMessage(m)) {
                     t.music++;
+                    // Музыкальный след года: только метаданные документа (исполнитель, название,
+                    // жанр из тегов), без текста сообщения и без скачивания файла.
+                    if (doc != null && doc.id != 0) {
+                        final String perf = audioTagValue(doc, 1);
+                        final String ttl = audioTagValue(doc, 0);
+                        final String gen = audioTagValue(doc, 2);
+                        if (!TextUtils.isEmpty(perf) || !TextUtils.isEmpty(ttl)) {
+                            final String mk2 = dk + "|" + doc.id;
+                            DayMusicDelta md = music.get(mk2);
+                            if (md == null) {
+                                music.put(mk2, md = new DayMusicDelta(dk, year, doc.id, perf, ttl, gen, m.date));
+                            }
+                            md.cnt++;
+                        }
+                    }
                 } else if (doc != null) {
                     t.files++;
                 }
@@ -2948,6 +3002,23 @@ public final class IosgramWrappedStore {
                 // 7. daily_fav_channels
                 insertFavChannelsInTx(d, acc);
 
+                // 7b. music_year: метаданные музыкальных файлов (исполнитель/название/жанр)
+                for (DayMusicDelta md : acc.music.values()) {
+                    d.execSQL(
+                        "INSERT OR IGNORE INTO music_year(day_key,year,doc_id,performer,title,genre,doc_date,cnt) "
+                            + "VALUES(?,?,?,'','','',?,0)",
+                        new Object[]{md.dayKey, md.year, md.docId, md.docDate});
+                    d.execSQL(
+                        "UPDATE music_year SET "
+                            + "performer=CASE WHEN performer='' THEN ? ELSE performer END,"
+                            + "title=CASE WHEN title='' THEN ? ELSE title END,"
+                            + "genre=CASE WHEN genre='' THEN ? ELSE genre END,"
+                            + "doc_date=CASE WHEN doc_date=0 THEN ? ELSE doc_date END,"
+                            + "cnt=cnt+? WHERE day_key=? AND doc_id=?",
+                        new Object[]{md.performer, md.title, md.genre, md.docDate, md.cnt,
+                            md.dayKey, md.docId});
+                }
+
                 // 8. year_highlights
                 if (hl != null && (hl.firstTs > 0 || hl.longestLen > 0)) {
                     d.execSQL(
@@ -3152,6 +3223,22 @@ public final class IosgramWrappedStore {
         }
     }
 
+    /**
+     * Читает тег музыкального документа: 0 — название, 1 — исполнитель, 2 — жанр.
+     * Жанр в Telegram хранится в {@code TL_documentAttributeAudio} и может быть пустым.
+     */
+    private static String audioTagValue(TLRPC.Document doc, int what) {
+        if (doc == null || doc.attributes == null) return "";
+        for (TLRPC.DocumentAttribute a : doc.attributes) {
+            if (a instanceof TLRPC.TL_documentAttributeAudio) {
+                final TLRPC.TL_documentAttributeAudio au = (TLRPC.TL_documentAttributeAudio) a;
+                final String v = what == 0 ? au.title : (what == 1 ? au.performer : au.genre);
+                return v == null ? "" : v.trim();
+            }
+        }
+        return "";
+    }
+
     private static boolean isRegionalIndicator(int cp) {
         return cp >= 0x1F1E6 && cp <= 0x1F1FF;
     }
@@ -3268,6 +3355,16 @@ public final class IosgramWrappedStore {
                     + "max_mid INTEGER DEFAULT 0, min_mid INTEGER DEFAULT 0, backfill_done INTEGER DEFAULT 0, "
                     + "last_sync_ts INTEGER DEFAULT 0, PRIMARY KEY(year, dialog_id))");
 
+            // v4: музыкальный след года для «Итогов года». Хранятся только метаданные
+            // (исполнитель/название/жанр/дата), без текстов сообщений и без ссылок.
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS music_year("
+                    + "day_key TEXT NOT NULL, year INTEGER NOT NULL, doc_id INTEGER NOT NULL, "
+                    + "performer TEXT DEFAULT '', title TEXT DEFAULT '', genre TEXT DEFAULT '', "
+                    + "doc_date INTEGER DEFAULT 0, cnt INTEGER DEFAULT 0, "
+                    + "PRIMARY KEY(day_key, doc_id))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_my_year ON music_year(year)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_my_doc ON music_year(doc_id)");
             db.execSQL("CREATE TABLE IF NOT EXISTS sync_meta(k TEXT PRIMARY KEY, v TEXT)");
         }
 
@@ -3279,11 +3376,16 @@ public final class IosgramWrappedStore {
                 final String[] tables = {
                     "daily_totals", "daily_peers", "peer_balance", "daily_emoji",
                     "sticker_meta", "daily_stickers", "daily_words", "daily_own_channels",
-                    "daily_fav_channels", "year_highlights", "dialog_watermarks", "sync_meta"
+                    "daily_fav_channels", "music_year", "year_highlights", "dialog_watermarks", "sync_meta"
                 };
                 for (String t : tables) {
                     try { db.execSQL("DELETE FROM " + t); } catch (Throwable ignore) {}
                 }
+            }
+            if (oldVersion < 4) {
+                // v4: music_year появилась вместе с карточкой музыки. Старые агрегаты не удаляем —
+                // жанры/исполнители дособерутся при следующем проходе синхронизации диалогов.
+                try { db.execSQL("DELETE FROM music_year"); } catch (Throwable ignore) {}
             }
             if (oldVersion < 3) {
                 // Phase 15: clear stale all-time peer_balance rows (previously inflated by TL_messages_search count)
