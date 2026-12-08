@@ -18,3 +18,6 @@ local.properties
 
 # Local source reports and preflight copy
 /README-upstream-33h8.md
+
+# Local verification toolchain and generated evidence
+/.arena/
