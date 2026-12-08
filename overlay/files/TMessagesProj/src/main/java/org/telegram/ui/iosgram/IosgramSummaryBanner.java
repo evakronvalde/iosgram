@@ -96,8 +96,8 @@ public final class IosgramSummaryBanner {
                     KIND_YEAR,
                     yKey,
                     String.valueOf(targetYear),
-                    IosgramConfig.t("Итоги " + targetYear + " года готовы", targetYear + " Year in Review is ready"),
-                    IosgramConfig.t("Посмотрите карточки и статистику за год", "Tap to view your yearly cards and stats")
+                    IosgramConfig.t("Итоги · " + targetYear, "Year · " + targetYear),
+                    IosgramConfig.t("Год в сообщениях", "A year in messages")
                 );
             }
         }
@@ -121,8 +121,8 @@ public final class IosgramSummaryBanner {
                     KIND_MONTH,
                     dKey,
                     mk,
-                    IosgramConfig.t("Сводка месяца готова", "Monthly summary is ready"),
-                    IosgramConfig.t("Итоги активности за " + mName, "Your activity recap for " + mName)
+                    IosgramConfig.t("Месяц · " + mName, "Month · " + mName),
+                    IosgramConfig.t("Посмотреть цифры", "View stats")
                 );
             }
         }
@@ -134,12 +134,16 @@ public final class IosgramSummaryBanner {
             final String wk = IosgramWrappedStore.mondayOfKey(dayFmt.format(prevW.getTime()));
             final String dKey = "week_" + wk;
             if (!isDismissed(account, dKey)) {
+                final Calendar weekEnd = (Calendar) prevW.clone();
+                weekEnd.add(Calendar.DAY_OF_MONTH, 6);
+                final SimpleDateFormat weekFmt = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM" : "MMM d", ruLoc);
+                final String weekLabel = weekFmt.format(prevW.getTime()) + "–" + weekFmt.format(weekEnd.getTime());
                 return new DueBanner(
                     KIND_WEEK,
                     dKey,
                     wk,
-                    IosgramConfig.t("Сводка недели готова", "Weekly summary is ready"),
-                    IosgramConfig.t("Посмотрите итоги за прошлую неделю", "Tap to open last week's recap")
+                    IosgramConfig.t("Неделя · " + weekLabel, "Week · " + weekLabel),
+                    IosgramConfig.t("Посмотреть цифры", "View stats")
                 );
             }
         }
@@ -150,13 +154,13 @@ public final class IosgramSummaryBanner {
         final String dk = dayFmt.format(yest.getTime());
         final String dKey = "day_" + dk;
         if (!isDismissed(account, dKey)) {
-            final String label = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMMM" : "MMM d", ruLoc).format(yest.getTime());
+            final String label = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM" : "MMM d", ruLoc).format(yest.getTime());
             return new DueBanner(
                 KIND_DAY,
                 dKey,
                 dk,
-                IosgramConfig.t("Сводка дня готова", "Daily summary is ready"),
-                IosgramConfig.t("Ваша активность за вчера (" + label + ")", "Your activity for yesterday (" + label + ")")
+                IosgramConfig.t("Вчера · " + label, "Yesterday · " + label),
+                IosgramConfig.t("Посмотреть цифры", "View stats")
             );
         }
         return null;

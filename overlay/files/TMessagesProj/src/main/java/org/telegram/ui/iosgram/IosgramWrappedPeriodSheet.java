@@ -58,18 +58,8 @@ import java.util.Map;
  * Optional on-demand viewer for Day, Week, and Month summaries built directly from
  * {@link IosgramWrappedStore}'s daily SQLite aggregates (never shown automatically by default).
  *
- * <p>Each granularity shows its own tailored set of charts &amp; depth:
- * <ul>
- *   <li><b>Day:</b> concise daily brief (KPI + delta vs yesterday &amp; 30-day avg, 24h bar chart,
- *       top-5 chats, compact media chips, top emoji &amp; words, channels note if active).</li>
- *   <li><b>Week:</b> medium summary (7-day Mon–Sun bar chart, delta vs previous week, 4-part day strip +
- *       24h rhythm, close circle, weekly #1 compatibility highlight, media breakdown, stickers/emoji/words,
- *       channels summary, next-week pace cue).</li>
- *   <li><b>Month:</b> rich monthly report (mini-archetype, streak &amp; best day, delta vs previous month,
- *       1..31 daily bar chart, Mon–Sun weekday chart, weekdays vs weekends split bar, 24h chronotype,
- *       top people &amp; groups, interactive top-4 compatibility selector with 5 factor bars &amp; reasons,
- *       full media &amp; style matrix, stickers/emoji/words, own channels + best post + favorite channel).</li>
- * </ul>
+ * <p>Day, week, and month views use concrete counts, time patterns, active-day changes,
+ * conversation counts, media, words, and owned-channel data. No compatibility scores or personality labels.
  */
 public final class IosgramWrappedPeriodSheet extends BottomSheet {
 
@@ -81,7 +71,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private final IosgramWrappedStore store;
     private int mode;
     private int selectedIndex; // index into current keys list (0 = latest)
-    private int selectedCompatIdx;
 
     private List<String> keys = new ArrayList<>();
     private IosgramWrappedStore.PeriodStats currentStats;
@@ -228,18 +217,20 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         rightActions.setGravity(Gravity.CENTER_VERTICAL);
 
         recalcBtn = txt(context, 12f, IosFonts.semibold(), textColor());
-        recalcBtn.setText(t("Пересчитать", "Recalc"));
+        recalcBtn.setText("↻");
+        recalcBtn.setContentDescription(t("Обновить статистику", "Refresh statistics"));
         recalcBtn.setGravity(Gravity.CENTER);
-        recalcBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        recalcBtn.setPadding(dp(6), dp(5), dp(6), dp(5));
         final GradientDrawable rcBg = new GradientDrawable();
         rcBg.setCornerRadius(dp(16));
         rcBg.setColor(isDark() ? 0x1FFFFFFF : 0x10000000);
         recalcBtn.setBackground(rcBg);
         recalcBtn.setOnClickListener(v -> onRecalculateClick());
-        rightActions.addView(recalcBtn, LayoutHelper.createLinear(-2, 34, 0, 0, 6, 0));
+        rightActions.addView(recalcBtn, LayoutHelper.createLinear(34, 34, 0, 0, 5, 0));
 
         final TextView shareBtn = txt(context, 12f, IosFonts.semibold(), accent());
-        shareBtn.setText(t("Копия", "Copy"));
+        shareBtn.setText("⧉");
+        shareBtn.setContentDescription(t("Скопировать итоги", "Copy recap"));
         shareBtn.setGravity(Gravity.CENTER);
         shareBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
         final GradientDrawable shBg = new GradientDrawable();
@@ -247,7 +238,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         shBg.setColor(isDark() ? 0x26FFFFFF : 0x14000000);
         shareBtn.setBackground(shBg);
         shareBtn.setOnClickListener(v -> copyCurrentRecap());
-        rightActions.addView(shareBtn, LayoutHelper.createLinear(-2, 34));
+        rightActions.addView(shareBtn, LayoutHelper.createLinear(34, 34));
 
         titleRow.addView(rightActions, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         headerWrap.addView(titleRow, LayoutHelper.createLinear(-1, 46));
@@ -271,7 +262,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         prevBtn.setOnClickListener(v -> {
             if (selectedIndex + 1 < keys.size()) {
                 selectedIndex++;
-                selectedCompatIdx = 0;
                 loadAndRender();
             }
         });
@@ -283,7 +273,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         nextBtn.setOnClickListener(v -> {
             if (selectedIndex > 0) {
                 selectedIndex--;
-                selectedCompatIdx = 0;
                 loadAndRender();
             }
         });
@@ -329,10 +318,11 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private void updateRecalcLabel(IosgramWrappedStore.SyncState st) {
         if (recalcBtn == null) return;
         if (st != null && st.running) {
-            final String p = st.dialogsTotal > 0 ? (" " + st.dialogsDone + "/" + st.dialogsTotal) : "…";
-            recalcBtn.setText(t("Сбор", "Sync") + p);
+            recalcBtn.setText("Ⅱ");
+            recalcBtn.setContentDescription(t("Пауза синхронизации", "Pause sync"));
         } else {
-            recalcBtn.setText(t("Пересчитать", "Recalc"));
+            recalcBtn.setText("↻");
+            recalcBtn.setContentDescription(t("Обновить статистику", "Refresh statistics"));
         }
     }
 
@@ -382,7 +372,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     }
 
     private static int cardColor() {
-        return isDark() ? 0x1AFFFFFF : 0xB3FFFFFF;
+        return isDark() ? 0xFF29292D : 0xFFFFFFFF;
     }
 
     private static int textColor() {
@@ -436,7 +426,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private void switchMode(int newMode) {
         this.mode = newMode;
         this.selectedIndex = 0;
-        this.selectedCompatIdx = 0;
         if (this.titleTv != null) {
             this.titleTv.setText(modeHeaderTitle(newMode));
         }
@@ -623,7 +612,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         // Compact media chips + emoji + words
         addCompactMediaChips(ctx, st);
         if (!st.topEmoji.isEmpty() || !st.topWords.isEmpty()) {
-            addSectionHeader(ctx, t("Настроение и слова дня", "Mood & words"));
+            addSectionHeader(ctx, t("Слова и эмодзи", "Words & emoji"));
             final LinearLayout mc = makeCard(ctx, 16);
             if (!st.topEmoji.isEmpty()) {
                 mc.addView(makeEmojiStrip(ctx, st.topEmoji, 6), LayoutHelper.createLinear(-1, -2));
@@ -648,7 +637,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     }
 
     // ============================================================================================
-    // 2. WEEK RECAP — medium summary with 7-day Mon–Sun bar chart & weekly ally
+    // 2. WEEK RECAP — day-by-day patterns and conversation counts
     // ============================================================================================
 
     private void renderWeekView(Context ctx, IosgramWrappedStore.PeriodStats st) {
@@ -702,7 +691,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         // Time of day strip + 24h mini chart
         addDayPartsAndHours(ctx, st, 110);
 
-        // Close circle + top weekly compatibility highlight
+        // Conversations with the most outgoing messages
         if (!st.topPeople.isEmpty()) {
             addSectionHeader(ctx, t("Люди недели", "People of the week"));
             final LinearLayout pc = makeCard(ctx, 14);
@@ -712,20 +701,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
                 pc.addView(makePeerRow(ctx, i + 1, st.topPeople.get(i), max, false), LayoutHelper.createLinear(-1, -2));
             }
             content.addView(pc, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
-        }
-        if (!st.compatibility.isEmpty()) {
-            final IosgramWrappedStore.CompatInfo top = st.compatibility.get(0);
-            final LinearLayout cc = makeCard(ctx, 16);
-            final TextView ck = txt(ctx, 12f, IosFonts.semibold(), accent());
-            ck.setText(t("ГЛАВНЫЙ СОБЕСЕДНИК НЕДЕЛИ", "TOP WEEKLY MATCH"));
-            cc.addView(ck, LayoutHelper.createLinear(-2, -2));
-            final TextView ct = txt(ctx, 18f, IosFonts.bold(), textColor());
-            ct.setText(top.peer.name + " — " + top.score + "%");
-            cc.addView(ct, LayoutHelper.createLinear(-1, -2, 0, 3, 0, 2));
-            final TextView cv = txt(ctx, 13.5f, IosFonts.medium(), secondaryColor());
-            cv.setText(top.verdict + (top.reasons.isEmpty() ? "" : ("\n" + top.reasons.get(0))));
-            cc.addView(cv, LayoutHelper.createLinear(-1, -2));
-            content.addView(cc, LayoutHelper.createLinear(-1, -2, 16, 10, 16, 0));
         }
         if (!st.topGroups.isEmpty()) {
             addSectionHeader(ctx, t("Группы недели", "Groups of the week"));
@@ -767,13 +742,11 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     }
 
     // ============================================================================================
-    // 3. MONTH RECAP — rich monthly report (daily 1..31 chart, weekdays vs weekends, compat, channels)
+    // 3. MONTH RECAP — daily activity, weekday/weekend split, people, media and channels
     // ============================================================================================
 
     private void renderMonthView(Context ctx, IosgramWrappedStore.PeriodStats st) {
-        final String[] arch = computeMiniArchetype(st);
-
-        // Hero + mini archetype
+        // Hero: show the count and change, without assigning a personality label.
         final LinearLayout hero = makeCard(ctx, 20);
         final TextView kicker = txt(ctx, 12f, IosFonts.semibold(), accent());
         kicker.setText(t("ПОДРОБНЫЕ ИТОГИ МЕСЯЦА", "MONTHLY REPORT"));
@@ -790,20 +763,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
             + (delta != Integer.MIN_VALUE ? (", " + (delta >= 0 ? "+" : "") + delta + "% " + t("к прошлому месяцу", "vs previous month")) : ""));
         hero.addView(sub, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 12));
 
-        final LinearLayout archPill = new LinearLayout(ctx);
-        archPill.setOrientation(LinearLayout.VERTICAL);
-        archPill.setPadding(dp(12), dp(10), dp(12), dp(10));
-        final GradientDrawable apBg = new GradientDrawable();
-        apBg.setCornerRadius(dp(14));
-        apBg.setColor(isDark() ? 0x16FFFFFF : 0x0D000000);
-        archPill.setBackground(apBg);
-        final TextView at = txt(ctx, 14.5f, IosFonts.semibold(), textColor());
-        at.setText(Emoji.replaceEmoji(arch[0], at.getPaint().getFontMetricsInt(), false));
-        archPill.addView(at, LayoutHelper.createLinear(-1, -2));
-        final TextView ad = txt(ctx, 12.5f, IosFonts.regular(), secondaryColor());
-        ad.setText(arch[1]);
-        archPill.addView(ad, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
-        hero.addView(archPill, LayoutHelper.createLinear(-1, -2));
         content.addView(hero, LayoutHelper.createLinear(-1, -2, 16, 4, 16, 0));
 
         addKpiGrid(ctx, new String[][]{
@@ -854,12 +813,12 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
             LayoutHelper.createLinear(-1, 8));
         content.addView(wdCard, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
 
-        // 24h chronotype
+        // 24h message timing
         addDayPartsAndHours(ctx, st, 136);
 
         // People & Groups
         if (!st.topPeople.isEmpty()) {
-            addSectionHeader(ctx, t("Близкий круг", "Close circle"));
+            addSectionHeader(ctx, t("Чаты с наибольшим числом сообщений", "Chats with the most messages"));
             final LinearLayout pc = makeCard(ctx, 14);
             final int max = Math.max(1, st.topPeople.get(0).sentCount);
             for (int i = 0; i < Math.min(8, st.topPeople.size()); i++) {
@@ -867,11 +826,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
                 pc.addView(makePeerRow(ctx, i + 1, st.topPeople.get(i), max, true), LayoutHelper.createLinear(-1, -2));
             }
             content.addView(pc, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
-        }
-
-        // Interactive compatibility block (top 4)
-        if (!st.compatibility.isEmpty()) {
-            addInteractiveCompatBlock(ctx, st);
         }
 
         if (!st.topGroups.isEmpty()) {
@@ -898,60 +852,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     }
 
     // ---- Shared modular sections --------------------------------------------------------------
-
-    private void addInteractiveCompatBlock(Context ctx, IosgramWrappedStore.PeriodStats st) {
-        addSectionHeader(ctx, t("Совместимость месяца", "Monthly compatibility"));
-        final LinearLayout card = makeCard(ctx, 16);
-        final int lim = Math.min(4, st.compatibility.size());
-        if (selectedCompatIdx >= lim) selectedCompatIdx = 0;
-
-        final HorizontalScrollView hs = new HorizontalScrollView(ctx);
-        hs.setHorizontalScrollBarEnabled(false);
-        final LinearLayout chipRow = new LinearLayout(ctx);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < lim; i++) {
-            final int idx = i;
-            final IosgramWrappedStore.CompatInfo ci = st.compatibility.get(i);
-            final boolean sel = (idx == selectedCompatIdx);
-            final TextView chip = txt(ctx, 12.5f, sel ? IosFonts.semibold() : IosFonts.medium(), textColor());
-            chip.setText(ci.peer.name + " " + ci.score + "%");
-            chip.setSingleLine(true);
-            chip.setPadding(dp(12), dp(7), dp(12), dp(7));
-            final GradientDrawable cbg = new GradientDrawable();
-            cbg.setCornerRadius(dp(16));
-            cbg.setColor(sel ? accent() : (isDark() ? 0x22FFFFFF : 0x12000000));
-            if (sel) chip.setTextColor(contrastOn(accent()));
-            chip.setBackground(cbg);
-            chip.setOnClickListener(v -> {
-                if (selectedCompatIdx != idx) {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    selectedCompatIdx = idx;
-                    renderStats(st, keys.get(Math.max(0, Math.min(selectedIndex, keys.size() - 1))));
-                }
-            });
-            chipRow.addView(chip, LayoutHelper.createLinear(-2, -2, 0, 0, i < lim - 1 ? 8 : 0, 0));
-        }
-        hs.addView(chipRow);
-        card.addView(hs, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
-
-        final IosgramWrappedStore.CompatInfo selCi = st.compatibility.get(selectedCompatIdx);
-        final TextView scoreTv = txt(ctx, 26f, IosFonts.bold(), textColor());
-        scoreTv.setText(selCi.score + "% — " + selCi.verdict);
-        card.addView(scoreTv, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
-
-        addFactorBar(ctx, card, t("Взаимность", "Reciprocity"), selCi.reciprocity, accent());
-        addFactorBar(ctx, card, t("Ритм часов", "Hour rhythm"), selCi.rhythm, 0xFF64D2FF);
-        addFactorBar(ctx, card, t("Постоянство", "Consistency"), selCi.consistency, 0xFF30D158);
-        addFactorBar(ctx, card, t("Глубина", "Depth"), selCi.depth, 0xFFFF9F0A);
-        addFactorBar(ctx, card, t("Эмоции", "Emotion"), selCi.emotion, 0xFFFF375F);
-
-        for (String reason : selCi.reasons) {
-            final TextView rv = txt(ctx, 12.8f, IosFonts.regular(), secondaryColor());
-            rv.setText("— " + reason);
-            card.addView(rv, LayoutHelper.createLinear(-1, -2, 0, 5, 0, 0));
-        }
-        content.addView(card, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
-    }
 
     private void addFactorBar(Context ctx, LinearLayout parent, String label, int pct, int color) {
         final LinearLayout r = new LinearLayout(ctx);
@@ -1448,10 +1348,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
             sb.append(t("Топ собеседник: ", "Top person: ")).append(st.topPeople.get(0).name)
                 .append(" (").append(fmt(st.topPeople.get(0).sentCount)).append(")\n");
         }
-        if (!st.compatibility.isEmpty() && mode != MODE_DAY) {
-            final IosgramWrappedStore.CompatInfo ci = st.compatibility.get(0);
-            sb.append(t("Совместимость #1: ", "Top match: ")).append(ci.peer.name).append(" ").append(ci.score).append("%\n");
-        }
         if (!st.topEmoji.isEmpty()) {
             sb.append(t("Эмодзи: ", "Emoji: "));
             for (int i = 0; i < Math.min(5, st.topEmoji.size()); i++) sb.append(st.topEmoji.get(i).getKey()).append(' ');
@@ -1499,32 +1395,6 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     }
 
     // ---- Formatting ---------------------------------------------------------------------------
-
-    private static String[] computeMiniArchetype(IosgramWrappedStore.PeriodStats st) {
-        final int tot = Math.max(1, st.sentMessages);
-        if (st.nightMessages * 100 / tot >= 25) {
-            return new String[]{t("🦉 Ночной собеседник", "🦉 Night Owl"),
-                t("Больше четверти сообщений отправлено после полуночи", "Over a quarter of your messages happened after midnight")};
-        }
-        if ((st.voiceCount + st.roundCount) * 100 / tot >= 12) {
-            return new String[]{t("🎙️ Голос месяца", "🎙️ Live Storyteller"),
-                t("Живой голос и кружки в этом месяце решали всё", "Voice and video notes led your style this month")};
-        }
-        if (st.stickersCount * 100 / tot >= 18) {
-            return new String[]{t("🎨 Мастер стикеров", "🎨 Sticker Virtuoso"),
-                t("Эмоции без лишних слов", "Expressing feelings faster than typing")};
-        }
-        if (st.laughsCount * 100 / tot >= 10) {
-            return new String[]{t("😄 Генератор позитива", "😄 Good Vibes Engine"),
-                t("Один из самых весёлых и лёгких месяцев", "Full of humor and warm laughs")};
-        }
-        if (st.questionsCount * 100 / tot >= 14) {
-            return new String[]{t("🧭 Исследователь", "🧭 Curious Mind"),
-                t("Много живых вопросов и глубоких тем", "Driven by genuine curiosity and conversation")};
-        }
-        return new String[]{t("⚡ В ритме момента", "⚡ Always in Sync"),
-            t("Ровный баланс переписок, медиа и живых диалогов", "Steady blend of chats, media, and momentum")};
-    }
 
     private static Locale loc() {
         return IosgramConfig.isRussian() ? new Locale("ru") : Locale.US;
