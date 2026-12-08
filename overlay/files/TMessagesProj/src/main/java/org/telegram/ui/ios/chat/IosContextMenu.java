@@ -38,7 +38,7 @@ public final class IosContextMenu {
     /** Отступ текста от левого поля 18 при наличии иконки: 60 − 18. */
     public static final int TEXT_WITH_ICON = 42;
     public static final int CORNER_RADIUS = 30;
-    public static final int VERTICAL_INSET = 10;
+    public static final int VERTICAL_INSET = 5;
     public static final int MIN_WIDTH = 220;
     public static final int HIGHLIGHT_INSET = 10;
     public static final int HIGHLIGHT_RADIUS = 20;

@@ -319,7 +319,20 @@ public class IosgramWrappedSheet extends BottomSheet {
     private TextView modeToggleBtn;
     private TextView syncPillText;
     private TextView syncActionBtn;
+    private TextView recalcActionBtn;
     private LinearLayout syncBanner;
+
+    // Restored «Готовим итоги…» frosted preparing overlay
+    private FrameLayout preparingOverlay;
+    private TextView prepTitleTv;
+    private TextView prepSubTv;
+    private TextView prepStatsTv;
+    private View prepBarFill;
+    private View prepBarTrack;
+    private TextView prepOpenNowBtn;
+    private TextView prepPauseBtn;
+    private boolean userSkippedPreparing;
+    private boolean forcePreparingVisible;
 
     private GlassEngine wrappedGlassEngine;
     private BaseFragmentSimpleGlass simpleGlass;
@@ -359,6 +372,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             @Override
             public void onSyncFinished(int year, int addedMessages, boolean completed) {
                 if (!isShowing()) return;
+                forcePreparingVisible = false;
                 updateSyncBanner(store.getSyncState());
                 reloadFromStore(false);
             }
@@ -524,24 +538,92 @@ public class IosgramWrappedSheet extends BottomSheet {
             }
         });
         syncActionBtn.setOnLongClickListener(v -> {
-            final int y = targetYear > 0 ? targetYear : defaultYear;
-            new AlertDialog.Builder(getContext())
-                .setTitle(t("Пересобрать ", "Rebuild ") + y + t(" заново?", " from scratch?"))
-                .setMessage(t(
-                    "Очистит сохранённую статистику только за " + y + " год и заново соберёт ВСЕ ваши отправленные сообщения с сервера.",
-                    "Clears saved stats for " + y + " only and re-collects ALL of your sent messages from Telegram servers."))
-                .setPositiveButton(t("Пересобрать", "Rebuild"), (d, w) -> {
-                    store.resyncYearFromScratch(y);
-                    updateSyncBanner(store.getSyncState());
-                })
-                .setNegativeButton(t("Отмена", "Cancel"), null)
-                .show();
+            confirmAndRecalculateYear();
             return true;
         });
-        syncBanner.addView(syncActionBtn, LayoutHelper.createLinear(-2, -2));
+        syncBanner.addView(syncActionBtn, LayoutHelper.createLinear(-2, -2, 0, 0, 5, 0));
+
+        recalcActionBtn = label(context, 11.5f, IosFonts.semibold(), 0xFFFFFFFF);
+        recalcActionBtn.setText(t("Пересчитать", "Recalculate"));
+        recalcActionBtn.setPadding(dp(9), dp(3), dp(9), dp(3));
+        recalcActionBtn.setBackground(makeNeutralChipBg(false, 12));
+        recalcActionBtn.setOnClickListener(v -> confirmAndRecalculateYear());
+        syncBanner.addView(recalcActionBtn, LayoutHelper.createLinear(-2, -2));
         topChrome.addView(syncBanner, LayoutHelper.createLinear(-1, 28, 0, 6, 0, 0));
 
         rootView.addView(topChrome, LayoutHelper.createFrame(-1, -2, Gravity.TOP));
+
+        // 4b. Frosted «Готовим итоги…» preparing overlay (shown during initial sync & explicit recalculation)
+        preparingOverlay = new FrameLayout(context);
+        preparingOverlay.setClickable(true);
+        preparingOverlay.setFocusable(true);
+        preparingOverlay.setBackgroundColor(0xB80E0E12);
+        preparingOverlay.setVisibility(View.GONE);
+
+        final LinearLayout prepCard = new LinearLayout(context);
+        prepCard.setOrientation(LinearLayout.VERTICAL);
+        prepCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        prepCard.setPadding(dp(24), dp(28), dp(24), dp(24));
+        prepCard.setBackground(makeNeutralFrostedFallback());
+
+        final android.widget.ProgressBar prepSpinner = new android.widget.ProgressBar(context);
+        prepSpinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        prepCard.addView(prepSpinner, LayoutHelper.createLinear(38, 38, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 16));
+
+        prepTitleTv = label(context, 22f, IosFonts.bold(), 0xFFFFFFFF);
+        prepTitleTv.setGravity(Gravity.CENTER);
+        prepTitleTv.setText(t("Готовим итоги…", "Preparing your review…"));
+        prepCard.addView(prepTitleTv, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+
+        prepSubTv = label(context, 13.5f, IosFonts.regular(), 0xCCFFFFFF);
+        prepSubTv.setGravity(Gravity.CENTER);
+        prepSubTv.setText(t("Считаем только ваши отправленные сообщения", "Counting only your sent messages"));
+        prepCard.addView(prepSubTv, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 18));
+
+        prepBarTrack = new FrameLayout(context);
+        final GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setCornerRadius(dp(4));
+        trackBg.setColor(0x33FFFFFF);
+        prepBarTrack.setBackground(trackBg);
+        prepBarFill = new View(context);
+        final GradientDrawable fillBg = new GradientDrawable();
+        fillBg.setCornerRadius(dp(4));
+        fillBg.setColor(0xFFFFFFFF);
+        prepBarFill.setBackground(fillBg);
+        ((FrameLayout) prepBarTrack).addView(prepBarFill, new FrameLayout.LayoutParams(dp(16), dp(6), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        prepCard.addView(prepBarTrack, LayoutHelper.createLinear(-1, 6, 0, 0, 0, 10));
+
+        prepStatsTv = label(context, 12.5f, IosFonts.medium(), 0xB8FFFFFF);
+        prepStatsTv.setGravity(Gravity.CENTER);
+        prepCard.addView(prepStatsTv, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 20));
+
+        prepOpenNowBtn = makeGlassActionBtn(context, t("Открыть уже собранное", "Open collected so far"), () -> {
+            userSkippedPreparing = true;
+            forcePreparingVisible = false;
+            preparingOverlay.setVisibility(View.GONE);
+        });
+        prepOpenNowBtn.setVisibility(View.GONE);
+        prepCard.addView(prepOpenNowBtn, LayoutHelper.createLinear(-1, 42, 0, 0, 0, 8));
+
+        final LinearLayout prepBtnRow = new LinearLayout(context);
+        prepBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        prepBtnRow.setGravity(Gravity.CENTER);
+        prepPauseBtn = makeGlassPillBtn(context, t("Свернуть в фон", "Run in background"), 13f, this::dismiss);
+        prepBtnRow.addView(prepPauseBtn, LayoutHelper.createLinear(-2, 36, 0, 0, 8, 0));
+        final TextView prepStopBtn = makeGlassPillBtn(context, t("Пауза", "Pause"), 13f, () -> {
+            store.pauseSync();
+            userSkippedPreparing = true;
+            forcePreparingVisible = false;
+            preparingOverlay.setVisibility(View.GONE);
+            updateSyncBanner(store.getSyncState());
+        });
+        prepBtnRow.addView(prepStopBtn, LayoutHelper.createLinear(-2, 36));
+        prepCard.addView(prepBtnRow, LayoutHelper.createLinear(-1, -2));
+
+        final FrameLayout.LayoutParams prepLp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        prepLp.setMargins(dp(22), topInset + dp(40), dp(22), botInset + dp(24));
+        preparingOverlay.addView(prepCard, prepLp);
+        rootView.addView(preparingOverlay, LayoutHelper.createFrame(-1, -1));
 
         // 5. Real GPU neutral frosted blur matching context menus & audio player (API 31+)
         setupFrostedCardBlur();
@@ -624,7 +706,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                 if (!isShowing() || targetYear != reqYear) return;
                 this.stats = loaded;
                 this.availableYears = yrs;
-                if (quizYear != reqYear) {
+                if (quizYear != reqYear && quizChosen == -1) {
                     rebuildQuiz(loaded, reqYear);
                 }
                 renderAll();
@@ -632,6 +714,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                     // Kick off incremental background sync (0 RPC for unchanged dialogs!)
                     store.startSync(reqYear > 0 ? reqYear : defaultYear, true);
                 }
+                updateSyncBanner(store.getSyncState());
             });
         });
     }
@@ -676,6 +759,9 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
         syncPillText.setTextColor(cardMode ? 0xE6FFFFFF : statsSecondaryColor());
         syncActionBtn.setTextColor(cardMode ? 0xFFFFFFFF : statsTextColor());
+        if (recalcActionBtn != null) {
+            recalcActionBtn.setTextColor(cardMode ? 0xFFFFFFFF : statsTextColor());
+        }
         renderAll();
         if (cardMode && wrappedGlassEngine != null) wrappedGlassEngine.invalidate();
     }
@@ -704,13 +790,90 @@ public class IosgramWrappedSheet extends BottomSheet {
             } else if (ts > 0) {
                 final String dt = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM, HH:mm" : "MMM d, HH:mm", currentLocale())
                     .format(new Date(ts * 1000L));
-                syncPillText.setText(t("Сохранено на устройстве, обновлено ", "Saved locally, updated ") + dt);
+                syncPillText.setText(t("Обновлено ", "Updated ") + dt);
                 syncActionBtn.setText(t("Обновить", "Sync"));
             } else {
                 syncPillText.setText(t("Только ваши отправленные сообщения", "Your sent messages only"));
                 syncActionBtn.setText(t("Обновить", "Sync"));
             }
         }
+        updatePreparingOverlay(st);
+    }
+
+    private void confirmAndRecalculateYear() {
+        final int y = targetYear > 0 ? targetYear : defaultYear;
+        new AlertDialog.Builder(getContext())
+            .setTitle(t("Пересчитать ", "Recalculate ") + y + t(" заново?", " from scratch?"))
+            .setMessage(t(
+                "Очистит сохранённую статистику только за " + y + " год и заново соберёт ВСЕ ваши отправленные сообщения с сервера.",
+                "Clears saved stats for " + y + " only and re-collects ALL of your sent messages from Telegram servers."))
+            .setPositiveButton(t("Пересчитать", "Recalculate"), (d, w) -> {
+                userSkippedPreparing = false;
+                forcePreparingVisible = true;
+                stats = null;
+                quizYear = -1;
+                store.resyncYearFromScratch(y);
+                updateSyncBanner(store.getSyncState());
+                updatePreparingOverlay(store.getSyncState());
+            })
+            .setNegativeButton(t("Отмена", "Cancel"), null)
+            .show();
+    }
+
+    private void updatePreparingOverlay(IosgramWrappedStore.SyncState st) {
+        if (preparingOverlay == null) return;
+        final int y = targetYear > 0 ? targetYear : defaultYear;
+        final boolean hasData = stats != null && stats.sentMessages > 0;
+        final boolean syncing = st != null && st.running;
+        if (!syncing && forcePreparingVisible && hasData) {
+            forcePreparingVisible = false;
+        }
+        final boolean show = !userSkippedPreparing && (forcePreparingVisible || (syncing && !hasData));
+        preparingOverlay.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        prepTitleTv.setText(t("Готовим итоги ", "Preparing ") + y + "…");
+        if (st != null && st.floodWaitSec > 0) {
+            prepSubTv.setText(t("Telegram просит подождать ", "Telegram flood wait: ") + st.floodWaitSec + t(" сек…", "s…"));
+        } else if (st != null && !TextUtils.isEmpty(st.currentName)) {
+            prepSubTv.setText(t("Проверяем чат: ", "Scanning: ") + st.currentName);
+        } else {
+            prepSubTv.setText(t("Считаем только ваши отправленные сообщения. Можно свернуть — сбор продолжится в фоне.",
+                "Counting only your sent messages. You can close — sync continues in the background."));
+        }
+        final int done = st != null ? st.dialogsDone : 0;
+        final int tot = st != null ? Math.max(done, st.dialogsTotal) : 0;
+        final int collected = (stats != null ? stats.sentMessages : 0);
+        final int added = st != null ? st.messagesAdded : 0;
+        final int shownMsgs = Math.max(collected, added);
+        if (tot > 0) {
+            prepStatsTv.setText(t("Чаты: ", "Chats: ") + done + " / " + tot
+                + (shownMsgs > 0 ? (", " + t("сообщений: ", "messages: ") + fmt(shownMsgs)) : ""));
+            final float frac = Math.max(0.05f, Math.min(1f, done / (float) tot));
+            prepBarTrack.post(() -> {
+                final int tw = prepBarTrack.getWidth();
+                if (tw > 0 && prepBarFill.getLayoutParams() != null) {
+                    prepBarFill.getLayoutParams().width = Math.max(dp(12), Math.round(tw * frac));
+                    prepBarFill.requestLayout();
+                }
+            });
+        } else {
+            prepStatsTv.setText(t("Загружаем список диалогов…", "Loading dialog list…"));
+        }
+        prepOpenNowBtn.setVisibility(hasData ? View.VISIBLE : View.GONE);
+    }
+
+    private static String pluralRu(int n, String one, String few, String many) {
+        final int a = Math.abs(n) % 100;
+        final int b = a % 10;
+        if (a > 10 && a < 20) return many;
+        if (b == 1) return one;
+        if (b >= 2 && b <= 4) return few;
+        return many;
+    }
+
+    private static String stripEmojiVs(String s) {
+        if (s == null) return "";
+        return s.replace("\uFE0F", "").replace("\uFE0E", "");
     }
 
     // ---- Navigation & swipe gestures ----------------------------------------------------------
@@ -1529,7 +1692,8 @@ public class IosgramWrappedSheet extends BottomSheet {
         if (quizChosen != -1) {
             final boolean ok = (quizChosen == q.correctIdx);
             final TextView fb = label(ctx, 13.5f, IosFonts.medium(), ok ? 0xFFBBF7D0 : 0xFFFECACA);
-            fb.setText((ok ? t("✓ Верно! ", "✓ Correct! ") : t("✕ Мимо. ", "✕ Not quite. ")) + q.explanation);
+            final String fbRaw = (ok ? t("✓ Верно! ", "✓ Correct! ") : t("✕ Мимо. ", "✕ Not quite. ")) + q.explanation;
+            fb.setText(Emoji.replaceEmoji(fbRaw, fb.getPaint().getFontMetricsInt(), false));
             qBox.addView(fb, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 12));
 
             final boolean isLast = quizStep + 1 >= quizQuestions.size();
@@ -1597,25 +1761,31 @@ public class IosgramWrappedSheet extends BottomSheet {
                 t("В ", "During ") + ans + t(" отправлено ", " you sent ") + fmt(st.byHour[st.peakHour]) + "."));
         }
 
-        // Q3: Top emoji
+        // Q3: Top emoji (deduplicated ignoring variation selectors so ❤️ and ❤ never collide)
         if (st.topEmoji.size() >= 2) {
             final String ans = st.topEmoji.get(0).getKey();
+            final int ansCnt = st.topEmoji.get(0).getValue();
             final List<String> opts = new ArrayList<>();
+            final LinkedHashSet<String> seenBase = new LinkedHashSet<>();
             opts.add(ans);
+            seenBase.add(stripEmojiVs(ans));
             for (int i = 1; i < st.topEmoji.size() && opts.size() < 4; i++) {
                 final String em = st.topEmoji.get(i).getKey();
-                if (!opts.contains(em)) opts.add(em);
+                if (seenBase.add(stripEmojiVs(em))) opts.add(em);
             }
             final String[] decoys = {"😂", "❤️", "🔥", "😭", "✨", "👍"};
             for (String dc : decoys) {
                 if (opts.size() >= 4) break;
-                if (!opts.contains(dc)) opts.add(dc);
+                if (seenBase.add(stripEmojiVs(dc))) opts.add(dc);
             }
             Collections.shuffle(opts, rnd);
+            final String timesWord = IosgramConfig.isRussian()
+                ? (" " + pluralRu(ansCnt, "раз", "раза", "раз") + ".")
+                : (ansCnt == 1 ? " time." : " times.");
             quizQuestions.add(new QuizQuestion(
                 t("Какой эмодзи стал твоим #1?", "Which emoji was your #1?"),
                 opts.toArray(new String[0]), opts.indexOf(ans),
-                ans + t(" встретился ", " appeared ") + fmt(st.topEmoji.get(0).getValue()) + t(" раз.", " times.")));
+                ans + t(" встретился ", " appeared ") + fmt(ansCnt) + timesWord));
         }
 
         // Q4: Busiest month

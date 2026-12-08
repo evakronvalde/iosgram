@@ -692,7 +692,17 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 b.setTitle(IosgramConfig.t("Проверка CF Worker", "CF Worker Check"));
                 b.setMessage(res.detailedReport());
                 final String rec = res.recommendedTransport();
-                if (rec != null && !rec.equals(IosgramWsProxy.workerTransport())) {
+                if (res.recommendsPort80NoTls()) {
+                    b.setPositiveButton(IosgramConfig.t("Включить WS (порт 80)", "Enable WS (port 80)"), (d, w) -> {
+                        IosgramWsProxy.prefs().edit()
+                            .putString("worker_transport", "legacy_websocket")
+                            .putBoolean("cf_no_tls", true)
+                            .apply();
+                        refresh();
+                        restartIfRunning();
+                    });
+                    b.setNegativeButton(IosgramConfig.t("Закрыть", "Close"), null);
+                } else if (rec != null && !rec.equals(IosgramWsProxy.workerTransport())) {
                     b.setPositiveButton(IosgramConfig.t("Включить ", "Switch to ") + IosgramWsProxy.workerTransportTitle(rec), (d, w) -> {
                         IosgramWsProxy.prefs().edit().putString("worker_transport", rec).apply();
                         refresh();

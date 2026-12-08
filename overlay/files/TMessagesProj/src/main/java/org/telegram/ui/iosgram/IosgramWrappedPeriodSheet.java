@@ -90,8 +90,29 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private final TextView periodLabel;
     private final TextView prevBtn;
     private final TextView nextBtn;
+    private final TextView recalcBtn;
+    private final TextView titleTv;
     private final ScrollView scroll;
     private final LinearLayout content;
+    private String pendingSelectKey;
+    private boolean recalculating;
+
+    private final IosgramWrappedStore.SyncListener syncListener =
+        new IosgramWrappedStore.SyncListener() {
+            @Override
+            public void onSyncProgress(IosgramWrappedStore.SyncState state) {
+                if (!isShowing()) return;
+                updateRecalcLabel(state);
+            }
+
+            @Override
+            public void onSyncFinished(int year, int addedMessages, boolean completed) {
+                if (!isShowing()) return;
+                recalculating = false;
+                updateRecalcLabel(store.getSyncState());
+                switchMode(mode);
+            }
+        };
 
     private final NotificationCenter.NotificationCenterDelegate emojiDelegate =
         new NotificationCenter.NotificationCenterDelegate() {
@@ -104,15 +125,24 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         };
 
     public static void show(Context context, int account, int initialMode) {
+        show(context, account, initialMode, null);
+    }
+
+    public static void show(Context context, int account, int initialMode, String preferredKey) {
         if (context == null) return;
-        new IosgramWrappedPeriodSheet(context, account, initialMode).show();
+        new IosgramWrappedPeriodSheet(context, account, initialMode, preferredKey).show();
     }
 
     public IosgramWrappedPeriodSheet(Context context, int account, int initialMode) {
+        this(context, account, initialMode, null);
+    }
+
+    public IosgramWrappedPeriodSheet(Context context, int account, int initialMode, String preferredKey) {
         super(context, false);
         this.account = account;
         this.store = IosgramWrappedStore.getInstance(account);
         this.mode = (initialMode >= MODE_DAY && initialMode <= MODE_MONTH) ? initialMode : MODE_DAY;
+        this.pendingSelectKey = preferredKey;
 
         setDimBehindAlpha(0x5C);
         fixNavigationBar(bgColor());
@@ -185,24 +215,41 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         final LinearLayout titleBox = new LinearLayout(context);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleBox.setGravity(Gravity.CENTER_HORIZONTAL);
-        final TextView titleTv = txt(context, 17f, IosFonts.semibold(), textColor());
-        titleTv.setText(t("Сводки активности", "Activity Recaps"));
+        titleTv = txt(context, 17f, IosFonts.semibold(), textColor());
+        titleTv.setText(modeHeaderTitle(this.mode));
         titleBox.addView(titleTv, LayoutHelper.createLinear(-2, -2));
         final TextView subTv = txt(context, 12f, IosFonts.regular(), secondaryColor());
         subTv.setText(t("Только ваши отправленные сообщения", "Your sent messages only"));
         titleBox.addView(subTv, LayoutHelper.createLinear(-2, -2));
         titleRow.addView(titleBox, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
 
-        final TextView shareBtn = txt(context, 13f, IosFonts.semibold(), accent());
+        final LinearLayout rightActions = new LinearLayout(context);
+        rightActions.setOrientation(LinearLayout.HORIZONTAL);
+        rightActions.setGravity(Gravity.CENTER_VERTICAL);
+
+        recalcBtn = txt(context, 12f, IosFonts.semibold(), textColor());
+        recalcBtn.setText(t("Пересчитать", "Recalc"));
+        recalcBtn.setGravity(Gravity.CENTER);
+        recalcBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        final GradientDrawable rcBg = new GradientDrawable();
+        rcBg.setCornerRadius(dp(16));
+        rcBg.setColor(isDark() ? 0x1FFFFFFF : 0x10000000);
+        recalcBtn.setBackground(rcBg);
+        recalcBtn.setOnClickListener(v -> onRecalculateClick());
+        rightActions.addView(recalcBtn, LayoutHelper.createLinear(-2, 34, 0, 0, 6, 0));
+
+        final TextView shareBtn = txt(context, 12f, IosFonts.semibold(), accent());
         shareBtn.setText(t("Копия", "Copy"));
         shareBtn.setGravity(Gravity.CENTER);
-        shareBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+        shareBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
         final GradientDrawable shBg = new GradientDrawable();
         shBg.setCornerRadius(dp(16));
         shBg.setColor(isDark() ? 0x26FFFFFF : 0x14000000);
         shareBtn.setBackground(shBg);
         shareBtn.setOnClickListener(v -> copyCurrentRecap());
-        titleRow.addView(shareBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        rightActions.addView(shareBtn, LayoutHelper.createLinear(-2, 34));
+
+        titleRow.addView(rightActions, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         headerWrap.addView(titleRow, LayoutHelper.createLinear(-1, 46));
 
         // iOS 26 Segmented Control: День | Неделя | Месяц
@@ -248,14 +295,75 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         root.addView(headerWrap, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
 
         NotificationCenter.getGlobalInstance().addObserver(emojiDelegate, NotificationCenter.emojiLoaded);
+        store.addListener(syncListener);
+        updateRecalcLabel(store.getSyncState());
         rebuildSegments();
         switchMode(this.mode);
     }
 
     @Override
     public void dismiss() {
+        store.removeListener(syncListener);
         NotificationCenter.getGlobalInstance().removeObserver(emojiDelegate, NotificationCenter.emojiLoaded);
         super.dismiss();
+    }
+
+    private static String modeHeaderTitle(int m) {
+        if (m == MODE_WEEK) return t("Сводка недели", "Weekly Summary");
+        if (m == MODE_MONTH) return t("Сводка месяца", "Monthly Summary");
+        return t("Сводка дня", "Daily Summary");
+    }
+
+    private int activeYearFromSelection() {
+        if (!keys.isEmpty()) {
+            final String k = keys.get(Math.max(0, Math.min(selectedIndex, keys.size() - 1)));
+            if (k != null && k.length() >= 4) {
+                try {
+                    return Integer.parseInt(k.substring(0, 4));
+                } catch (NumberFormatException ignore) {}
+            }
+        }
+        return IosgramWrappedStore.currentYear();
+    }
+
+    private void updateRecalcLabel(IosgramWrappedStore.SyncState st) {
+        if (recalcBtn == null) return;
+        if (st != null && st.running) {
+            final String p = st.dialogsTotal > 0 ? (" " + st.dialogsDone + "/" + st.dialogsTotal) : "…";
+            recalcBtn.setText(t("Сбор", "Sync") + p);
+        } else {
+            recalcBtn.setText(t("Пересчитать", "Recalc"));
+        }
+    }
+
+    private void onRecalculateClick() {
+        final int y = activeYearFromSelection();
+        if (store.isSyncing()) {
+            store.pauseSync();
+            recalculating = false;
+            updateRecalcLabel(store.getSyncState());
+            Toast.makeText(getContext(), t("Сбор поставлен на паузу", "Sync paused"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext())
+            .setTitle(t("Пересчитать сводку?", "Recalculate summary?"))
+            .setMessage(t(
+                "Обновит данные за " + y + " год с сервера Telegram (учитываются только ваши отправленные сообщения). Можно выбрать быстрое дособирание или полный пересчёт года.",
+                "Updates data for " + y + " from Telegram servers (only your sent messages). Choose quick refresh or full year rebuild."))
+            .setPositiveButton(t("Полный пересчёт", "Full rebuild"), (d, w) -> {
+                recalculating = true;
+                store.resyncYearFromScratch(y);
+                updateRecalcLabel(store.getSyncState());
+                Toast.makeText(getContext(), t("Пересчёт запущен…", "Recalculating…"), Toast.LENGTH_SHORT).show();
+            })
+            .setNeutralButton(t("Обновить", "Refresh"), (d, w) -> {
+                recalculating = true;
+                store.startSync(y, true);
+                updateRecalcLabel(store.getSyncState());
+                Toast.makeText(getContext(), t("Обновление запущено…", "Refreshing…"), Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton(t("Отмена", "Cancel"), null)
+            .show();
     }
 
     // ---- Neutral palette matching IosgramExportSheet ------------------------------------------
@@ -329,6 +437,11 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         this.mode = newMode;
         this.selectedIndex = 0;
         this.selectedCompatIdx = 0;
+        if (this.titleTv != null) {
+            this.titleTv.setText(modeHeaderTitle(newMode));
+        }
+        final String wantKey = this.pendingSelectKey;
+        this.pendingSelectKey = null;
         rebuildSegments();
         Utilities.globalQueue.postRunnable(() -> {
             store.seedFromLocalCacheBlocking(IosgramWrappedStore.currentYear());
@@ -343,10 +456,20 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
                 list = store.getAvailableMonths();
                 if (list.isEmpty()) list.add(IosgramWrappedStore.todayKey().substring(0, 7));
             }
+            if (!TextUtils.isEmpty(wantKey) && !list.contains(wantKey)) {
+                list.add(wantKey);
+                java.util.Collections.sort(list, java.util.Collections.reverseOrder());
+            }
+            int pickIdx = 0;
+            if (!TextUtils.isEmpty(wantKey)) {
+                final int found = list.indexOf(wantKey);
+                if (found >= 0) pickIdx = found;
+            }
+            final int finalPick = pickIdx;
             AndroidUtilities.runOnUIThread(() -> {
                 if (!isShowing()) return;
                 this.keys = list;
-                this.selectedIndex = 0;
+                this.selectedIndex = finalPick;
                 loadAndRender();
             });
         });

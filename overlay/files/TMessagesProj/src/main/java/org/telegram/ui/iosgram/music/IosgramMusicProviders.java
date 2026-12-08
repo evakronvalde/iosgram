@@ -176,6 +176,15 @@ public final class IosgramMusicProviders {
     }
 
     /** Backfills real duration into a synthetic iosmusic:// MessageObject when search omitted lengthSeconds. */
+    /** Returns cached duration (seconds) from runtimeTracks when MessageObject's own audioAttr still holds stub 1s. */
+    public static int lookupKnownDuration(org.telegram.messenger.MessageObject mo) {
+        if (mo == null) return 0;
+        final org.telegram.tgnet.TLRPC.Document doc = mo.getDocument();
+        if (doc == null) return 0;
+        final IosgramMusicTrack rt = runtimeTracks.get(doc.id);
+        return rt != null && rt.durationSec > 1 ? rt.durationSec : 0;
+    }
+
     public static void backfillMessageDuration(org.telegram.messenger.MessageObject mo, int durationSec) {
         if (mo == null || durationSec <= 1) return;
         final org.telegram.tgnet.TLRPC.Document doc = mo.getDocument();
@@ -192,6 +201,10 @@ public final class IosgramMusicProviders {
                 }
             }
         }
+        if (mo.audioPlayerDuration <= 1 || Math.abs(mo.audioPlayerDuration - durationSec) > 3) {
+            mo.audioPlayerDuration = durationSec;
+            changed = true;
+        }
         if (changed) {
             if (doc.size <= 0) {
                 doc.size = Math.max(256_000L, durationSec * 24_000L);
@@ -200,6 +213,15 @@ public final class IosgramMusicProviders {
             if (rt != null && rt.durationSec <= 1) {
                 rt.durationSec = durationSec;
             }
+            final int acc = mo.currentAccount;
+            final int mid = mo.getId();
+            final float prog = mo.audioProgress;
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    org.telegram.messenger.NotificationCenter.getInstance(acc)
+                        .postNotificationName(org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged, mid, prog);
+                } catch (Throwable ignore) {}
+            });
         }
     }
 

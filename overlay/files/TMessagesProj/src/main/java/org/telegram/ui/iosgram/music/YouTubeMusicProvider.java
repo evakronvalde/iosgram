@@ -599,21 +599,40 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 final JSONObject h = headers.get(0);
                 final String t = joinRuns(optRuns(h.optJSONObject("title")));
                 if (!TextUtils.isEmpty(t)) stub.name = t;
-                final String av = extractMusicThumbnail(h.optJSONObject("thumbnail"));
+                // Prefer square foregroundThumbnail (musicVisualHeaderRenderer avatar), then header thumbnail
+                String av = extractMusicThumbnail(h.optJSONObject("foregroundThumbnail"));
+                if (TextUtils.isEmpty(av)) av = extractMusicThumbnail(h.optJSONObject("thumbnail"));
                 if (!TextUtils.isEmpty(av)) stub.avatarUrl = av;
                 final String sub = joinRuns(optRuns(h.optJSONObject("monthlyListenerCount")));
                 if (!TextUtils.isEmpty(sub)) stub.subtitle = sub;
                 final String desc = joinRuns(optRuns(h.optJSONObject("description")));
                 if (!TextUtils.isEmpty(desc)) stub.description = desc;
             }
+            if (TextUtils.isEmpty(stub.avatarUrl)) {
+                final JSONObject mf = root.optJSONObject("microformat");
+                final JSONObject mdr = mf != null ? mf.optJSONObject("microformatDataRenderer") : null;
+                final String mfAv = mdr != null ? bestThumbnail(mdr.optJSONObject("thumbnail")) : null;
+                if (!TextUtils.isEmpty(mfAv)) stub.avatarUrl = mfAv;
+            }
             stub.topTracks.clear();
             final HashSet<String> seenVids = new HashSet<>();
+            final HashMap<String, Integer> topSongKeyToIdx = new HashMap<>();
             final ArrayList<JSONObject> items = new ArrayList<>();
             findObjectsByKey(root, "musicResponsiveListItemRenderer", items);
             for (JSONObject r : items) {
                 if (stub.topTracks.size() >= 25) break;
                 final IosgramMusicTrack tr = parseResponsiveSong(r, stub.name, null);
-                if (tr != null && seenVids.add(tr.trackId)) stub.topTracks.add(tr);
+                if (tr != null && seenVids.add(tr.trackId)) {
+                    addPreferringAtv(stub.topTracks, topSongKeyToIdx, tr);
+                }
+            }
+            if (TextUtils.isEmpty(stub.avatarUrl) && !stub.topTracks.isEmpty()) {
+                for (IosgramMusicTrack t0 : stub.topTracks) {
+                    if (!TextUtils.isEmpty(t0.coverUrl)) {
+                        stub.avatarUrl = t0.coverUrl;
+                        break;
+                    }
+                }
             }
             stub.albums.clear();
             stub.singles.clear();
@@ -764,7 +783,87 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
                 IosgramConfig.t("Некорректный трек YouTube Music", "Invalid YouTube Music track"));
         }
-        return resolveYouTubeAudioStream(track.trackId, token, ID);
+        String targetVideoId = track.trackId;
+        // Phase 15: If track came from an OMV/UGC music-video item (e.g. artist Top Songs),
+        // quickly look up its official ATV album audio version so album audio plays & synced lyrics match.
+        if (track.isMusicVideo && !TextUtils.isEmpty(track.title)) {
+            try {
+                final IosgramMusicTrack atv = findMatchingAtvTrack(track.title, track.artist, token, 1600);
+                if (atv != null && !TextUtils.isEmpty(atv.trackId)) {
+                    targetVideoId = atv.trackId;
+                    if (atv.durationSec > 1) {
+                        track.durationSec = atv.durationSec;
+                    }
+                    track.isMusicVideo = false;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        final IosgramMusicStream st = resolveYouTubeAudioStream(targetVideoId, token, ID);
+        if (st != null && st.knownDurationSec > 1 && track.durationSec <= 1) {
+            track.durationSec = st.knownDurationSec;
+        }
+        return st;
+    }
+
+    private IosgramMusicTrack findMatchingAtvTrack(String title, String artist, String token, int timeoutMs) {
+        final String cleanT = normalizeMatchKey(org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(title));
+        final String cleanA = normalizeMatchKey(artist);
+        if (cleanT.isEmpty()) return null;
+        try {
+            final JSONObject req = webRemixContext();
+            final String q = TextUtils.isEmpty(artist) ? org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(title)
+                : (artist + " " + org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(title));
+            req.put("query", q);
+            req.put("params", PARAMS_SONGS);
+            final IosgramMusicNet.HttpResponse resp = IosgramMusicNet.postDetailed(
+                YTM_API + "search?prettyPrint=false", "application/json", req.toString(),
+                webRemixHeaders(token), timeoutMs, 512_000);
+            if (!resp.isSuccess() || TextUtils.isEmpty(resp.body)) return null;
+            final JSONObject root = new JSONObject(resp.body);
+            final ArrayList<JSONObject> renderers = new ArrayList<>();
+            findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
+            for (int i = 0; i < renderers.size() && i < 8; i++) {
+                final IosgramMusicTrack cand = parseResponsiveSong(renderers.get(i), null, null);
+                if (cand == null || cand.isMusicVideo || TextUtils.isEmpty(cand.trackId)) continue;
+                final String ct = normalizeMatchKey(org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(cand.title));
+                final String ca = normalizeMatchKey(cand.artist);
+                if (!ct.equals(cleanT)) continue;
+                if (cleanA.isEmpty() || ca.contains(cleanA) || cleanA.contains(ca)) {
+                    return cand;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String normalizeMatchKey(String s) {
+        if (TextUtils.isEmpty(s)) return "";
+        return s.toLowerCase(Locale.ROOT)
+            .replaceAll("[^\\p{L}\\p{Nd}]+", " ")
+            .trim();
+    }
+
+    private static void addPreferringAtv(ArrayList<IosgramMusicTrack> list, HashMap<String, Integer> keyToIdx, IosgramMusicTrack tr) {
+        final String k = normalizeMatchKey(org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(tr.title))
+            + "|" + normalizeMatchKey(tr.artist);
+        if (k.length() > 1) {
+            final Integer prevIdx = keyToIdx.get(k);
+            if (prevIdx != null && prevIdx >= 0 && prevIdx < list.size()) {
+                final IosgramMusicTrack prev = list.get(prevIdx);
+                // Prefer official album audio (ATV) over music video (OMV), or copy known duration
+                if (prev.isMusicVideo && !tr.isMusicVideo) {
+                    if (tr.durationSec <= 0 && prev.durationSec > 0) tr.durationSec = prev.durationSec;
+                    list.set(prevIdx, tr);
+                } else if (prev.durationSec <= 0 && tr.durationSec > 0) {
+                    prev.durationSec = tr.durationSec;
+                }
+                return;
+            }
+            keyToIdx.put(k, list.size());
+        }
+        list.add(tr);
     }
 
     /** Client profile describing an InnerTube /player identity (2026-12 verified catalog). */
@@ -844,14 +943,16 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         "Oculus", "Quest 3", "Android", "12L", null,
         32, true, false, true, false, true, true);
 
+    // Phase 15 ordering (device-verified on ByeDPI Rostelecom): VIS1.02 (~505ms) & VIS1.04 (~401ms explicit)
+    // succeed immediately; VIS0.1 and IOSP0.147 consistently hit PROBE_0 (~3.1s each) so they are demoted last.
     private static final PlayerProfile[] ALL_PROFILES = new PlayerProfile[]{
-        PROF_VISIONOS_0_1,
         PROF_VISIONOS_1_02,
         PROF_VISIONOS_1_04,
         PROF_IOS_PRODUCER_0_10,
-        PROF_IOS_PRODUCER_0_147,
+        PROF_ANDROID_VR,
         PROF_ANDROID_KIDS,
-        PROF_ANDROID_VR
+        PROF_VISIONOS_0_1,
+        PROF_IOS_PRODUCER_0_147
     };
 
     private static boolean isProfileOnCooldown(String id) {
@@ -1238,7 +1339,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             if (!TextUtils.isEmpty(bestUrl)) {
                 final String finalUrl = appendCpn(bestUrl, cpn);
                 final int probeRes = probeStreamUrl(finalUrl, prof.omitMediaUa ? null : prof.userAgent,
-                    prof.omitMediaUa, prof.verifySecondRange, Math.min(2800, timeoutMs));
+                    prof.omitMediaUa, prof.verifySecondRange, Math.min(2200, timeoutMs));
                 if (probeRes == 200) {
                     final IosgramMusicStream s = new IosgramMusicStream(finalUrl, bestMime, false, 45 * 60_000L, false, bestKbps, knownDur);
                     s.resolvedFromProviderId = providerId;
@@ -1784,6 +1885,13 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         }
 
         // Categorize every musicResponsiveListItemRenderer across shelves by its real navigation target
+        final HashMap<String, Integer> trackKeyToIdx = new HashMap<>();
+        for (int ti = 0; ti < page.tracks.size(); ti++) {
+            final IosgramMusicTrack et = page.tracks.get(ti);
+            final String ek = normalizeMatchKey(org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(et.title))
+                + "|" + normalizeMatchKey(et.artist);
+            if (ek.length() > 1 && !trackKeyToIdx.containsKey(ek)) trackKeyToIdx.put(ek, ti);
+        }
         final ArrayList<JSONObject> renderers = new ArrayList<>();
         findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
         for (JSONObject r : renderers) {
@@ -1806,7 +1914,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             } else if (page.tracks.size() < maxTracks) {
                 final IosgramMusicTrack tr = parseResponsiveSong(r, null, null);
                 if (tr != null && seenTracks.add(tr.trackId)) {
-                    page.tracks.add(tr);
+                    addPreferringAtv(page.tracks, trackKeyToIdx, tr);
                 }
             }
         }
@@ -1820,13 +1928,20 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
 
     private static void parseWebRemixSongs(JSONObject root, ArrayList<IosgramMusicTrack> out, int limit) {
         final HashSet<String> seen = new HashSet<>();
-        for (IosgramMusicTrack t : out) seen.add(t.trackId);
+        final HashMap<String, Integer> keyToIdx = new HashMap<>();
+        for (int i = 0; i < out.size(); i++) {
+            final IosgramMusicTrack t = out.get(i);
+            seen.add(t.trackId);
+            final String k = normalizeMatchKey(org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(t.title))
+                + "|" + normalizeMatchKey(t.artist);
+            if (k.length() > 1 && !keyToIdx.containsKey(k)) keyToIdx.put(k, i);
+        }
         final ArrayList<JSONObject> renderers = new ArrayList<>();
         findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
         for (JSONObject r : renderers) {
             if (out.size() >= limit) break;
             final IosgramMusicTrack tr = parseResponsiveSong(r, null, null);
-            if (tr != null && seen.add(tr.trackId)) out.add(tr);
+            if (tr != null && seen.add(tr.trackId)) addPreferringAtv(out, keyToIdx, tr);
         }
     }
 
@@ -2110,7 +2225,25 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             ID, videoId, title, artist, album, durationSec,
             thumb, "https://music.youtube.com/watch?v=" + videoId);
         tr.mimeType = "audio/mp4";
+        // Flag official music video (OMV) / user-generated video (UGC) so we prefer ATV album audio
+        final String mvType = extractMusicVideoType(r);
+        if ("MUSIC_VIDEO_TYPE_OMV".equals(mvType) || "MUSIC_VIDEO_TYPE_UGC".equals(mvType)) {
+            tr.isMusicVideo = true;
+        } else if (TextUtils.isEmpty(mvType) && thumb != null && thumb.contains("i.ytimg.com") && TextUtils.isEmpty(album)) {
+            tr.isMusicVideo = true;
+        }
         return tr;
+    }
+
+    private static String extractMusicVideoType(JSONObject r) {
+        if (r == null) return "";
+        final ArrayList<JSONObject> cfgs = new ArrayList<>();
+        findObjectsByKey(r, "watchEndpointMusicConfig", cfgs);
+        for (JSONObject c : cfgs) {
+            final String t = c.optString("musicVideoType", "");
+            if (!TextUtils.isEmpty(t)) return t;
+        }
+        return "";
     }
 
     private static int parseAccessibilityDuration(String label) {
@@ -2217,10 +2350,27 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         if (inner == null) return null;
         final JSONArray arr = inner.optJSONArray("thumbnails");
         if (arr == null || arr.length() == 0) return null;
-        final JSONObject last = arr.optJSONObject(arr.length() - 1);
-        String url = last != null ? last.optString("url", null) : null;
-        if (url != null && url.contains("=w") && url.contains("-h")) {
-            url = url.replaceAll("=w\\d+-h\\d+[^&]*", "=w600-h600-l90-rj");
+        // Prefer high-res entry (up to ~1200px wide) without corrupting signed/cropped FIFE artist URLs
+        JSONObject chosen = arr.optJSONObject(arr.length() - 1);
+        for (int i = arr.length() - 1; i >= 0; i--) {
+            final JSONObject o = arr.optJSONObject(i);
+            if (o == null || TextUtils.isEmpty(o.optString("url", null))) continue;
+            chosen = o;
+            final int w = o.optInt("width", 0);
+            if (w >= 400 && w <= 1200) break;
+        }
+        String url = chosen != null ? chosen.optString("url", null) : null;
+        if (url != null) {
+            url = url.trim();
+            if (url.startsWith("//")) url = "https:" + url;
+            // Only normalize simple unsignatured =wN-hM(-p)?(-l90)?(-rj)? suffixes; never strip -fcrop64/-k-no/-nd tokens
+            if (url.contains("googleusercontent.com") && !url.contains("fcrop64") && !url.contains("-k-no")) {
+                if (url.matches(".*=w\\d+-h\\d+-p(?:-l\\d+)?(?:-rj)?$")) {
+                    url = url.replaceFirst("=w\\d+-h\\d+-p(?:-l\\d+)?(?:-rj)?$", "=w600-h600-p-l90-rj");
+                } else {
+                    url = url.replaceFirst("=w\\d+-h\\d+(?:-l\\d+)?(?:-rj)?$", "=w600-h600-l90-rj");
+                }
+            }
         }
         return url;
     }

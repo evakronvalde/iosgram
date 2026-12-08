@@ -286,9 +286,11 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         titleBlock = new LinearLayout(context);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
         titleView = text(context, 24, IosFonts.semibold(), P);
+        titleView.setLetterSpacing(-0.02f);
         // #72 M3: the author one step heavier than Regular — but with Bold Text Medium and Semibold both become Bold,
         // so the title and the author looked the same (#80): there the author stays one step under the title
         artistView = text(context, 19, IosFonts.boldText() ? IosFonts.regular() : IosFonts.medium(), S);
+        artistView.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.TEXT, 19f));
         // #69: centred under the big artwork (OverlayAudioPlayerControlsNode: expanded → title centred)
         titleView.setGravity(Gravity.CENTER_HORIZONTAL);
         artistView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1032,13 +1034,27 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
 
     private void updateTimes(float progress) {
         final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
-        final int duration = mo != null ? (int) Math.round(mo.getDuration()) : 0;
+        int duration = mo != null ? (int) Math.round(mo.getDuration()) : 0;
+        if (duration <= 1 && mo != null) {
+            if (mo.audioPlayerDuration > 1) {
+                duration = mo.audioPlayerDuration;
+            } else {
+                final int known = org.telegram.ui.iosgram.music.IosgramMusicProviders.lookupKnownDuration(mo);
+                if (known > 1) {
+                    duration = known;
+                }
+            }
+            if (duration > 1) {
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.backfillMessageDuration(mo, duration);
+            }
+        }
         final String ap = mo != null && mo.messageOwner != null ? mo.messageOwner.attachPath : null;
         final boolean unknownStreamDur = ap != null && ap.startsWith("iosmusic://") && duration <= 1;
         if (unknownStreamDur) {
-            if (lastElapsedSec != 0) {
-                lastElapsedSec = 0;
-                elapsedView.setText("0:00");
+            final int livePos = mo != null ? Math.max(0, mo.audioProgressSec) : 0;
+            if (lastElapsedSec != livePos) {
+                lastElapsedSec = livePos;
+                elapsedView.setText(AndroidUtilities.formatShortDuration(livePos));
             }
             if (lastRemainingSec != -999) {
                 lastRemainingSec = -999;
@@ -1046,7 +1062,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
             return;
         }
-        final int pos = Math.round(duration * progress);
+        final int pos = Math.max(0, Math.min(duration, Math.round(duration * progress)));
         final int rem = Math.max(0, duration - pos);
         if (pos != lastElapsedSec) {
             lastElapsedSec = pos;
@@ -1517,11 +1533,13 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             if (viewType == TYPE_LINE) {
                 tv.setTypeface(IosFonts.bold());
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 27);
+                tv.setLetterSpacing(-0.025f);
                 tv.setLineSpacing(0, 1.05f);
                 tv.setPadding(dp(30), dp(9), dp(30), dp(9));
             } else {
                 tv.setTypeface(IosFonts.regular());
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                tv.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.TEXT, 13f));
                 tv.setPadding(dp(30), dp(18), dp(30), dp(18));
             }
             tv.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

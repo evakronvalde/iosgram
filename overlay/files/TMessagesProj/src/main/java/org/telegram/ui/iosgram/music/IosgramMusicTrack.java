@@ -41,6 +41,8 @@ public final class IosgramMusicTrack {
     public String resolvedFromProviderId;
     public int addedDateSec;
     public long docId;
+    /** True when YT Music flagged this item as an OMV/UGC music video rather than an official ATV album audio track. */
+    public transient boolean isMusicVideo;
 
     public IosgramMusicTrack() {
     }

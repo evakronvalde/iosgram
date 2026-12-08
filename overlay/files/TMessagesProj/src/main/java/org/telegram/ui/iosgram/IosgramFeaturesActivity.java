@@ -5,9 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableStringBuilder;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import java.util.Objects;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -114,9 +116,14 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_WRAPPED_WEEK = 143;
     private static final int ID_WRAPPED_MONTH = 144;
     private static final int ID_WRAPPED_DELETE = 145;
+    private static final int ID_SUMMARY_BANNER = 146;
     private static final int REQ_EXPORT_JSON = 9101;
     private static final int REQ_IMPORT_JSON = 9102;
     private String filterQuery = "";
+
+    private LinearLayout inlineSearchBar;
+    private EditText inlineSearchInput;
+    private boolean inlineSearchVisible;
 
     private IosgramAccentCell cachedAccentCell;
     private IosgramAccentCell cachedBubbleCell;
@@ -152,28 +159,36 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                         }
                         return;
                     }
-                    boolean zIsEmpty = IosgramFeaturesActivity.this.filterQuery.isEmpty();
-                    IosgramFeaturesActivity iosgramFeaturesActivity = IosgramFeaturesActivity.this;
-                    if (!zIsEmpty) {
-                        iosgramFeaturesActivity.filterQuery = "";
-                        IosgramFeaturesActivity.this.simpleActionBar.setTitle(IosgramFeaturesActivity.title());
-                        if (IosgramFeaturesActivity.this.listView == null || IosgramFeaturesActivity.this.listView.adapter == null) {
-                            return;
-                        }
-                        IosgramFeaturesActivity.this.listView.adapter.update(true);
+                    if (IosgramFeaturesActivity.this.inlineSearchVisible || !IosgramFeaturesActivity.this.filterQuery.isEmpty()) {
+                        IosgramFeaturesActivity.this.hideInlineSearch(true);
                         return;
                     }
                     iosgramFeaturesActivity.finishFragment();
                 }
             });
         }
+        setupInlineSearchBar(context);
         return this.fragmentView;
+    }
+
+    @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (this.inlineSearchVisible || !this.filterQuery.isEmpty()) {
+            if (invoked) {
+                hideInlineSearch(true);
+            }
+            return false;
+        }
+        return super.onBackPressed(invoked);
     }
 
     @Override
     public void onFragmentDestroy() {
         // Phase 8 #8: clear "новое" badges permanently after the user has visited iOSgram Settings
         IosgramHints.markFeatureBadgesSeen();
+        this.inlineSearchBar = null;
+        this.inlineSearchInput = null;
+        this.inlineSearchVisible = false;
         this.cachedAccentCell = null;
         this.cachedBubbleCell = null;
         this.cachedInBubbleCell = null;
@@ -181,65 +196,179 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         super.onFragmentDestroy();
     }
 
-        public void showSearchDialog() {
-        if (getParentActivity() == null) {
+    private void setupInlineSearchBar(Context context) {
+        if (!(this.fragmentView instanceof FrameLayout)) {
             return;
         }
-        Activity parentActivity = getParentActivity();
-        final EditText editText = new EditText(parentActivity);
-        editText.setSingleLine(true);
-        editText.setText(this.filterQuery);
-        editText.setSelection(editText.getText().length());
-        editText.setHint(IosgramConfig.t("Поиск настроек iOSgram…", "Search iOSgram features…"));
-        IosFonts.textViewSetTextSize(editText, 1, 16.0f);
-        IosFonts.textViewSetTypeface(editText, IosFonts.regular());
-        editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        editText.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray3));
-        int iDp = AndroidUtilities.dp(14.0f);
-        editText.setPadding(iDp, AndroidUtilities.dp(10.0f), iDp, AndroidUtilities.dp(10.0f));
-        GradientDrawable gradientDrawable = new GradientDrawable();
-        gradientDrawable.setCornerRadius(AndroidUtilities.dp(10.0f));
-        gradientDrawable.setColor(Theme.isCurrentThemeDark() ? -13882322 : -1052684);
-        editText.setBackground(gradientDrawable);
-        FrameLayout frameLayout = new FrameLayout(parentActivity);
-        frameLayout.setPadding(AndroidUtilities.dp(20.0f), AndroidUtilities.dp(8.0f), AndroidUtilities.dp(20.0f), 0);
-        frameLayout.addView(editText, LayoutHelper.createFrame(-1, -2.0f));
-        AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity);
-        builder.setTitle(IosgramConfig.t("Поиск по функциям", "Search Features"));
-        builder.setView(frameLayout);
-        builder.setPositiveButton(IosgramConfig.t("Найти", "Filter"), new AlertDialog.OnButtonClickListener() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda0
-            public final void onClick(AlertDialog alertDialog, int i) {
-                IosgramFeaturesActivity.this.lambda_showSearchDialog_0(editText, alertDialog, i);
+        final FrameLayout root = (FrameLayout) this.fragmentView;
+        final boolean dark = Theme.isCurrentThemeDark();
+        final LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(10) + AndroidUtilities.navigationBarHeight);
+        bar.setVisibility(View.GONE);
+        bar.setAlpha(0f);
+        bar.setTranslationY(AndroidUtilities.dp(24));
+
+        // Translucent iOS 26 floating search pill matching chat search (104712)
+        final LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(10), 0);
+        final GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setCornerRadius(AndroidUtilities.dp(22));
+        pillBg.setColor(dark ? 0xEB222226 : 0xF2FFFFFF);
+        pillBg.setStroke(Math.max(1, AndroidUtilities.dp(0.6f)), dark ? 0x2EFFFFFF : 0x1F000000);
+        pill.setBackground(pillBg);
+        pill.setElevation(AndroidUtilities.dp(6));
+
+        final android.widget.ImageView lens = new android.widget.ImageView(context);
+        lens.setImageResource(R.drawable.msg_search);
+        lens.setColorFilter(dark ? 0x99EBEBF5 : 0x993C3C43, android.graphics.PorterDuff.Mode.SRC_IN);
+        pill.addView(lens, LayoutHelper.createLinear(19, 19, 0, 0, 8, 0));
+
+        final EditText input = new EditText(context);
+        input.setSingleLine(true);
+        input.setBackground(null);
+        input.setHint(IosgramConfig.t("Поиск", "Search"));
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        IosFonts.textViewSetTextSize(input, 1, 16.0f);
+        IosFonts.textViewSetTypeface(input, IosFonts.regular());
+        input.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
+        input.setHintTextColor(dark ? 0x80EBEBF5 : 0x803C3C43);
+        input.setPadding(0, AndroidUtilities.dp(9), 0, AndroidUtilities.dp(9));
+
+        final android.widget.TextView clearTextBtn = new android.widget.TextView(context);
+        clearTextBtn.setText("×");
+        clearTextBtn.setGravity(Gravity.CENTER);
+        clearTextBtn.setTextColor(dark ? 0xFF1C1C1E : 0xFFFFFFFF);
+        IosFonts.textViewSetTextSize(clearTextBtn, 1, 13.0f);
+        IosFonts.textViewSetTypeface(clearTextBtn, IosFonts.semibold());
+        final GradientDrawable clrBg = new GradientDrawable();
+        clrBg.setShape(GradientDrawable.OVAL);
+        clrBg.setColor(dark ? 0x80EBEBF5 : 0x663C3C43);
+        clearTextBtn.setBackground(clrBg);
+        clearTextBtn.setVisibility(View.GONE);
+        clearTextBtn.setOnClickListener(v -> {
+            input.setText("");
+            applyFilterQuery("");
+        });
+
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                final String q = s == null ? "" : s.toString();
+                clearTextBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                applyFilterQuery(q);
             }
         });
-        if (!this.filterQuery.isEmpty()) {
-            builder.setNeutralButton(IosgramConfig.t("Сбросить", "Clear"), new AlertDialog.OnButtonClickListener() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda11
-                public final void onClick(AlertDialog alertDialog, int i) {
-                    IosgramFeaturesActivity.this.lambda_showSearchDialog_1(alertDialog, i);
-                }
-            });
-        }
-        builder.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (AlertDialog.OnButtonClickListener) null);
-        showDialog(builder.create());
-        AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda15
-            @Override // java.lang.Runnable
-            public final void run() {
-                IosgramFeaturesActivity.lambda_showSearchDialog_2(editText);
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                AndroidUtilities.hideKeyboard(input);
+                return true;
             }
-        }, 120L);
+            return false;
+        });
+
+        pill.addView(input, LayoutHelper.createLinear(0, 44, 1f));
+        pill.addView(clearTextBtn, LayoutHelper.createLinear(18, 18, 6, 0, 2, 0));
+        bar.addView(pill, LayoutHelper.createLinear(0, 44, 1f, 0, 0, 10, 0));
+
+        // Circular × dismiss button matching iOS 26 chat search bar
+        final android.widget.TextView closeBtn = new android.widget.TextView(context);
+        closeBtn.setText("✕");
+        closeBtn.setGravity(Gravity.CENTER);
+        closeBtn.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
+        IosFonts.textViewSetTextSize(closeBtn, 1, 16.0f);
+        IosFonts.textViewSetTypeface(closeBtn, IosFonts.medium());
+        final GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(dark ? 0xEB222226 : 0xF2FFFFFF);
+        closeBg.setStroke(Math.max(1, AndroidUtilities.dp(0.6f)), dark ? 0x2EFFFFFF : 0x1F000000);
+        closeBtn.setBackground(closeBg);
+        closeBtn.setElevation(AndroidUtilities.dp(6));
+        closeBtn.setOnClickListener(v -> hideInlineSearch(true));
+        bar.addView(closeBtn, LayoutHelper.createLinear(44, 44));
+
+        bar.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottomInset = AndroidUtilities.navigationBarHeight;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                final int ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                final int nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                bottomInset = Math.max(ime, nav);
+            } else {
+                bottomInset = Math.max(bottomInset, insets.getSystemWindowInsetBottom());
+            }
+            v.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(10) + bottomInset);
+            if (this.listView != null && this.inlineSearchVisible) {
+                this.listView.setPadding(this.listView.getPaddingLeft(), this.listView.getPaddingTop(),
+                    this.listView.getPaddingRight(), AndroidUtilities.dp(68) + bottomInset);
+            }
+            return insets;
+        });
+
+        root.addView(bar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        this.inlineSearchBar = bar;
+        this.inlineSearchInput = input;
     }
 
-        public void lambda_showSearchDialog_0(EditText editText, AlertDialog alertDialog, int i) {
-        applyFilterQuery(editText.getText().toString());
+    public void showSearchDialog() {
+        if (this.inlineSearchBar == null || this.inlineSearchInput == null) {
+            return;
+        }
+        if (this.inlineSearchVisible) {
+            this.inlineSearchInput.requestFocus();
+            AndroidUtilities.showKeyboard(this.inlineSearchInput);
+            return;
+        }
+        this.inlineSearchVisible = true;
+        this.inlineSearchBar.setVisibility(View.VISIBLE);
+        this.inlineSearchBar.requestApplyInsets();
+        this.inlineSearchBar.animate().alpha(1f).translationY(0f).setDuration(180).start();
+        if (this.listView != null) {
+            this.listView.setClipToPadding(false);
+            this.listView.setPadding(this.listView.getPaddingLeft(), this.listView.getPaddingTop(),
+                this.listView.getPaddingRight(), AndroidUtilities.dp(68) + AndroidUtilities.navigationBarHeight);
+        }
+        if (!this.filterQuery.equals(this.inlineSearchInput.getText().toString())) {
+            this.inlineSearchInput.setText(this.filterQuery);
+        }
+        this.inlineSearchInput.setSelection(this.inlineSearchInput.getText().length());
+        this.inlineSearchInput.requestFocus();
+        AndroidUtilities.runOnUIThread(() -> {
+            if (this.inlineSearchInput != null && this.inlineSearchVisible) {
+                this.inlineSearchInput.requestFocus();
+                AndroidUtilities.showKeyboard(this.inlineSearchInput);
+            }
+        }, 60L);
     }
 
-        public void lambda_showSearchDialog_1(AlertDialog alertDialog, int i) {
-        applyFilterQuery("");
-    }
-
-    static void lambda_showSearchDialog_2(EditText editText) {
-        editText.requestFocus();
-        AndroidUtilities.showKeyboard(editText);
+    private void hideInlineSearch(boolean clearFilter) {
+        this.inlineSearchVisible = false;
+        if (this.inlineSearchInput != null) {
+            AndroidUtilities.hideKeyboard(this.inlineSearchInput);
+            if (clearFilter && this.inlineSearchInput.length() > 0) {
+                this.inlineSearchInput.setText("");
+            }
+        }
+        if (clearFilter && !this.filterQuery.isEmpty()) {
+            applyFilterQuery("");
+        }
+        if (this.listView != null) {
+            this.listView.setPadding(this.listView.getPaddingLeft(), this.listView.getPaddingTop(),
+                this.listView.getPaddingRight(), AndroidUtilities.navigationBarHeight);
+        }
+        if (this.inlineSearchBar != null) {
+            this.inlineSearchBar.animate().alpha(0f).translationY(AndroidUtilities.dp(24)).setDuration(150).withEndAction(() -> {
+                if (!this.inlineSearchVisible && this.inlineSearchBar != null) {
+                    this.inlineSearchBar.setVisibility(View.GONE);
+                }
+            }).start();
+        }
     }
 
     private void applyFilterQuery(String str) {
@@ -501,7 +630,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asHeader(IosgramConfig.t("Загрузка", "Downloads")));
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
-        arrayList.add(UItem.asHeader(IosgramConfig.t("Итоги года (Wrapped)", "Year in Review (Wrapped)")));
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Сводки", "Summaries")));
         final java.util.Calendar wrappedCal = java.util.Calendar.getInstance();
         final int wrappedDefaultYear = (wrappedCal.get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY && wrappedCal.get(java.util.Calendar.DAY_OF_MONTH) <= 15)
             ? (wrappedCal.get(java.util.Calendar.YEAR) - 1)
@@ -510,7 +639,11 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         final IosgramWrappedStore.SyncState wrappedSync = wrappedStore.getSyncState();
         final long wrappedBytes = wrappedStore.getStorageSizeBytes();
         final int wrappedDays = wrappedStore.getTotalTrackedDays();
-        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Открыть «Итоги года»", "Open «Year in Review»"), String.valueOf(wrappedDefaultYear)));
+        arrayList.add(UItem.asButton(ID_WRAPPED_DAY, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка дня", "Daily Summary")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_WEEK, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка недели", "Weekly Summary")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка месяца", "Monthly Summary")));
+        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Итоги года", "Year in Review"), String.valueOf(wrappedDefaultYear)));
+        arrayList.add(icon(UItem.asCheck(ID_SUMMARY_BANNER, IosgramConfig.t("Утренний баннер сводок", "Morning Summary Banner")), R.drawable.ios_item_list_icons_view).setChecked(IosgramSummaryBanner.isEnabled()));
         arrayList.add(icon(UItem.asCheck(ID_WRAPPED_AUTO_DAILY, IosgramConfig.t("Ежедневный фоновый сбор", "Automatic Daily Collection")), R.drawable.ios_item_list_icons_clock).setChecked(IosgramWrappedStore.isAutoDailySyncEnabled()));
         final String syncVal;
         if (wrappedSync != null && wrappedSync.running) {
@@ -522,19 +655,14 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         }
         arrayList.add(UItem.asButton(ID_WRAPPED_SYNC_NOW, R.drawable.ios_item_list_icons_update,
             (wrappedSync != null && wrappedSync.running)
-                ? IosgramConfig.t("Пауза сбора итогов", "Pause Wrapped Sync")
+                ? IosgramConfig.t("Пауза сбора сводок", "Pause Summary Sync")
                 : IosgramConfig.t("Собрать данные в фоне", "Sync Data in Background"),
             syncVal));
         arrayList.add(icon(UItem.asCheck(101, IosgramConfig.t("Показать в настройках (отладка)", "Show in Settings (Debug)")), R.drawable.ios_item_list_icons_view).setChecked(IosgramWrappedSheet.isForceShowEnabled()));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Каждый день незаметно сохраняются только ваши отправленные сообщения и статистика ваших каналов (чужие каналы не скачиваются). В конце каждого года итоги откроются мгновенно (25 декабря – 15 января).", "Silently aggregates only your own sent messages and your own channels each day (foreign channel histories are never downloaded). Year in Review unlocks automatically Dec 25 – Jan 15 for every year.")));
-        arrayList.add(UItem.asHeader(IosgramConfig.t("Дополнительные сводки", "Optional Recaps")));
-        arrayList.add(UItem.asButton(ID_WRAPPED_DAY, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Итоги дня", "Day Recap")));
-        arrayList.add(UItem.asButton(ID_WRAPPED_WEEK, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Итоги недели", "Week Recap")));
-        arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Итоги месяца", "Month Recap")));
         arrayList.add(UItem.asButton(ID_WRAPPED_DELETE, R.drawable.ios_item_list_icons_delete,
-            IosgramConfig.t("Стереть статистику для итогов года", "Erase Year in Review Data"),
+            IosgramConfig.t("Стереть статистику сводок", "Erase Summary Data"),
             org.telegram.messenger.AndroidUtilities.formatFileSize(wrappedBytes)).red());
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Сводки за день, неделю и месяц скрыты по умолчанию и открываются только здесь по желанию. Обычная очистка кэша Telegram не удаляет эту базу — стереть её можно только кнопкой выше.", "Day, week, and month recaps are optional and never shown by default. Regular Telegram cache clearing never deletes this database — use the button above to erase it.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("С 8:00 утра в списке чатов показывается баннер сводки за вчера (в понедельник — за прошлую неделю, 1-го числа — за прошлый месяц, с 25 декабря по 7 января — итоги года, пока вы не закроете). Сохраняются только ваши отправленные сообщения и статистика ваших каналов; обычная очистка кэша Telegram эту базу не трогает.", "From 8:00 AM a banner appears in your chat list for yesterday's summary (Mondays: last week, 1st of month: last month, Dec 25 – Jan 7: Year in Review until dismissed). Only your own sent messages and own channels are stored; regular Telegram cache clearing never deletes this database.")));
         if (this.filterQuery.isEmpty()) {
             return;
         }
@@ -1175,6 +1303,12 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                     case ID_WRAPPED_MONTH:
                                         if (getParentActivity() != null) {
                                             IosgramWrappedSheet.showPeriodRecap(getParentActivity(), this.currentAccount, IosgramWrappedPeriodSheet.MODE_MONTH);
+                                        }
+                                        break;
+                                    case ID_SUMMARY_BANNER:
+                                        IosgramSummaryBanner.setEnabled(!IosgramSummaryBanner.isEnabled());
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
                                         }
                                         break;
                                     case ID_WRAPPED_DELETE:

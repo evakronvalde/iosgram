@@ -70,9 +70,9 @@ import java.util.regex.Pattern;
 public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
-    // v2 (Phase 11): wipes sparse v1 local-cache-seeded watermarks so every active dialog is
-    // rebuilt cleanly and completely (zero mid-range gaps, still strictly user's own sent data).
-    private static final int DB_VERSION = 2;
+    // v3 (Phase 15): non-destructively clears stale all-time peer_balance rows (fixes bogus 1% balance)
+    // and marks non-channel dialogs with min_mid > 1 for backfill verification without deleting saved stats.
+    private static final int DB_VERSION = 3;
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
     private static final int MAX_WORDS_PER_DAY_COMMIT = 120;
@@ -1866,15 +1866,20 @@ public final class IosgramWrappedStore {
                 }
             }
 
-            // Safety verification: if server search(from_id=self) finished early with fewer hits than its
-            // own reported count (or returned 0 in an active private chat), walk getHistory with the SAME
-            // seenMids set so any missed own messages are recovered with zero duplicates and zero incoming saved.
+            // Safety verification: if server search(from_id=self) stopped early WITHOUT crossing minDate
+            // (including inexact/truncated private-chat search indexes) OR returned fewer hits than its own
+            // reported count, walk getHistory with the SAME seenMids set so zero own messages are missed
+            // and zero incoming messages are ever saved.
+            final boolean truncatedPrivateSearch = !everUsedHistory && !dt.isGroup && reachedOldEnd && !hadError
+                && !cancelRequested.get() && dt.topDate >= minDate && dt.topMessage > 0
+                && lastDoneMinMid > 1 && lastDoneMinMid != Integer.MAX_VALUE
+                && (ownSearchSeen == 0 || (expectedSelfCount > 0 && ownSearchSeen + 5 < expectedSelfCount) || searchInexact);
             final boolean underCounted = !everUsedHistory && reachedOldEnd && !hadError && !cancelRequested.get()
                 && !searchInexact && expectedSelfCount > 0 && (ownSearchSeen + 5 < expectedSelfCount)
                 && (!dt.isGroup || expectedSelfCount <= 20_000);
             final boolean emptyActivePrivate = !everUsedHistory && !dt.isGroup && reachedOldEnd && !hadError
                 && !cancelRequested.get() && ownSearchSeen == 0 && dt.topDate >= minDate && dt.topMessage > 0;
-            if ((underCounted || emptyActivePrivate) && pagesUsed < pageBudget) {
+            if ((underCounted || emptyActivePrivate || truncatedPrivateSearch) && pagesUsed < pageBudget) {
                 int hOffset = 0;
                 int hBudget = dt.isGroup ? Math.min(pageBudget - pagesUsed, 250) : (pageBudget - pagesUsed);
                 int hUsed = 0;
@@ -2060,7 +2065,8 @@ public final class IosgramWrappedStore {
             int lastDoneMinMid = curMinMid;
             boolean reachedOldEnd = false;
             boolean phaseBError = false;
-            boolean phaseBUseHistory = useHistoryFallback;
+            // Private chats use getHistory in Phase B so truncated server search indexes never hide older messages.
+            boolean phaseBUseHistory = useHistoryFallback || !dt.isGroup;
 
             while (!cancelRequested.get() && pagesUsed < pageBudget) {
                 waitForFlood();
@@ -2175,66 +2181,99 @@ public final class IosgramWrappedStore {
         return sendSyncWithRetry(req, 24_000L, 2);
     }
 
-    /** Lightweight 1-RPC (limit=1) total count in top-12 private chats for honest 50/50 compatibility reciprocity. */
+    /**
+     * Exact within-year total message count (2 lightweight limit=1 getHistory RPCs using offset_id_offset)
+     * in top-12 fully-backfilled private chats for honest 50/50 compatibility reciprocity.
+     * Avoids TL_messages_search(q="", Empty) whose mm.count returns the all-time history count on Telegram DCs.
+     */
     private void refreshTopPeerBalances(int year, int minDate, int maxDate) {
-        final List<Long> topPrivate = new ArrayList<>();
+        final List<long[]> topPrivate = new ArrayList<>(); // [dialogId, mySentCount]
         final long selfId = UserConfig.getInstance(account).getClientUserId();
         final long nowSec = System.currentTimeMillis() / 1000L;
         synchronized (dbLock) {
             if (!dbFile.exists()) return;
             try (Cursor c = db().rawQuery(
-                "SELECT dp.dialog_id, COALESCE(pb.updated_ts, 0), SUM(dp.msg_count), COALESCE(pb.total_in_dialog, 0) "
+                "SELECT dp.dialog_id, COALESCE(pb.updated_ts, 0), SUM(dp.msg_count), COALESCE(pb.total_in_dialog, 0), "
+                    + "COALESCE(dw.backfill_done, 0) "
                     + "FROM daily_peers dp "
                     + "LEFT JOIN peer_balance pb ON pb.year = ? AND pb.dialog_id = dp.dialog_id "
+                    + "LEFT JOIN dialog_watermarks dw ON dw.year = ? AND dw.dialog_id = dp.dialog_id "
                     + "WHERE dp.year = ? AND dp.is_group = 0 AND dp.dialog_id != ? "
                     + "GROUP BY dp.dialog_id ORDER BY SUM(dp.msg_count) DESC LIMIT 12",
-                new String[]{String.valueOf(year), String.valueOf(year), String.valueOf(selfId)})) {
+                new String[]{String.valueOf(year), String.valueOf(year), String.valueOf(year), String.valueOf(selfId)})) {
                 while (c.moveToNext()) {
                     final long did = c.getLong(0);
                     final long upd = c.getLong(1);
                     final int myCnt = c.getInt(2);
                     final int cachedTotal = c.getInt(3);
+                    final boolean done = c.getInt(4) != 0;
+                    if (!done) continue; // never show bogus partial % before dialog backfill finishes
                     if (nowSec - upd >= BALANCE_TTL_SEC || cachedTotal <= 0 || myCnt > cachedTotal) {
-                        topPrivate.add(did);
+                        topPrivate.add(new long[]{did, myCnt});
                     }
                 }
             } catch (Throwable ignore) {}
         }
         final MessagesController mc = MessagesController.getInstance(account);
-        for (long did : topPrivate) {
+        for (long[] entry : topPrivate) {
             if (cancelRequested.get()) break;
+            final long did = entry[0];
+            final int myCnt = (int) entry[1];
             final TLRPC.InputPeer peer = mc.getInputPeer(did);
             if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) continue;
             waitForFlood();
             if (cancelRequested.get()) break;
-            final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
-            req.peer = peer;
-            req.q = "";
-            req.from_id = null; // count both sides without downloading messages (limit=1)
-            req.saved_reaction = null;
-            req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
-            req.min_date = Math.max(0, minDate - 1);
-            req.max_date = maxDate + 1;
-            req.limit = 1;
-            final Object resp = sendSyncWithRetry(req, 15_000L, 1);
-            if (resp instanceof TLRPC.TL_error) {
-                handleFlood((TLRPC.TL_error) resp);
+            // Count messages strictly newer than minDate via getHistory(offset_date=minDate, limit=1)
+            final TLRPC.TL_messages_getHistory rStart = new TLRPC.TL_messages_getHistory();
+            rStart.peer = peer;
+            rStart.offset_date = Math.max(1, minDate);
+            rStart.limit = 1;
+            final Object respStart = sendSyncWithRetry(rStart, 15_000L, 1);
+            if (respStart instanceof TLRPC.TL_error) {
+                handleFlood((TLRPC.TL_error) respStart);
                 continue;
             }
-            if (resp instanceof TLRPC.messages_Messages) {
-                final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
-                final int tot = mm.count > 0 ? mm.count : (mm.messages != null ? mm.messages.size() : 0);
-                if (tot > 0) {
-                    synchronized (dbLock) {
-                        try {
-                            final ContentValues cv = new ContentValues(4);
-                            cv.put("year", year);
-                            cv.put("dialog_id", did);
-                            cv.put("total_in_dialog", tot);
-                            cv.put("updated_ts", nowSec);
-                            db().insertWithOnConflict("peer_balance", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
-                        } catch (Throwable ignore) {}
+            if (!(respStart instanceof TLRPC.messages_Messages)) continue;
+            final TLRPC.messages_Messages msStart = (TLRPC.messages_Messages) respStart;
+            final int newerThanStart;
+            if (msStart instanceof TLRPC.TL_messages_messagesSlice) {
+                newerThanStart = (msStart.messages != null && !msStart.messages.isEmpty())
+                    ? msStart.offset_id_offset
+                    : msStart.count;
+            } else {
+                newerThanStart = msStart.messages != null ? msStart.messages.size() : 0;
+            }
+            int newerThanEnd = 0;
+            if (maxDate < (int) (System.currentTimeMillis() / 1000L) - 60) {
+                waitForFlood();
+                if (cancelRequested.get()) break;
+                final TLRPC.TL_messages_getHistory rEnd = new TLRPC.TL_messages_getHistory();
+                rEnd.peer = peer;
+                rEnd.offset_date = maxDate + 1;
+                rEnd.limit = 1;
+                final Object respEnd = sendSyncWithRetry(rEnd, 15_000L, 1);
+                if (respEnd instanceof TLRPC.TL_error) {
+                    handleFlood((TLRPC.TL_error) respEnd);
+                    continue;
+                }
+                if (respEnd instanceof TLRPC.messages_Messages) {
+                    final TLRPC.messages_Messages msEnd = (TLRPC.messages_Messages) respEnd;
+                    if (msEnd instanceof TLRPC.TL_messages_messagesSlice && msEnd.messages != null && !msEnd.messages.isEmpty()) {
+                        newerThanEnd = Math.max(0, msEnd.offset_id_offset);
                     }
+                }
+            }
+            final int tot = Math.max(0, newerThanStart - newerThanEnd);
+            if (tot >= myCnt && tot > 0) {
+                synchronized (dbLock) {
+                    try {
+                        final ContentValues cv = new ContentValues(4);
+                        cv.put("year", year);
+                        cv.put("dialog_id", did);
+                        cv.put("total_in_dialog", tot);
+                        cv.put("updated_ts", nowSec);
+                        db().insertWithOnConflict("peer_balance", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                    } catch (Throwable ignore) {}
                 }
             }
         }
@@ -3245,6 +3284,12 @@ public final class IosgramWrappedStore {
                 for (String t : tables) {
                     try { db.execSQL("DELETE FROM " + t); } catch (Throwable ignore) {}
                 }
+            }
+            if (oldVersion < 3) {
+                // Phase 15: clear stale all-time peer_balance rows (previously inflated by TL_messages_search count)
+                // and allow older backfill verification for dialogs that stopped before min_mid == 1, preserving saved stats.
+                try { db.execSQL("DELETE FROM peer_balance"); } catch (Throwable ignore) {}
+                try { db.execSQL("UPDATE dialog_watermarks SET backfill_done = 0 WHERE is_own_channel = 0 AND min_mid > 1"); } catch (Throwable ignore) {}
             }
             onCreate(db);
         }

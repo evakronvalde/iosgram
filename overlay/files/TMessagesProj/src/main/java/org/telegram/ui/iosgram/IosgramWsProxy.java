@@ -85,11 +85,20 @@ public final class IosgramWsProxy {
         "188.114.98.1:2408",
         "162.159.195.1:2408"
     };
-    // Extra Cloudflare WARP public pool endpoints used only during manual retune if the 3 upstream defaults fail
+    // Extra Cloudflare WARP public pool endpoints & alternate UDP ports used during manual retune
+    // when default :2408 endpoints are dropped by TSPU/DPI.
     private static final String[] WARP_RETUNE_EXTRA_ENDPOINTS = {
+        "188.114.96.1:854",
         "188.114.96.1:7559",
+        "188.114.97.1:908",
         "188.114.97.1:2408",
+        "188.114.98.224:4500",
         "188.114.99.1:859",
+        "188.114.99.1:3854",
+        "162.159.193.1:500",
+        "162.159.193.5:1701",
+        "162.159.192.10:894",
+        "162.159.195.2:7156",
         "162.159.192.1:2408",
         "engage.cloudflareclient.com:2408"
     };
@@ -1675,6 +1684,7 @@ public final class IosgramWsProxy {
                 }
                 final String original = new String(readAll(target), StandardCharsets.UTF_8);
                 final String currentEp = currentWarpEndpoint();
+                final boolean vpnActive = IosgramVpnProxyGuard.isVpnActive();
 
                 // 1. Test current profile as-is first
                 stage(progress, IosgramConfig.t("Проверка текущего (" + currentEp + ")…", "Checking current (" + currentEp + ")…"));
@@ -1683,9 +1693,12 @@ public final class IosgramWsProxy {
                     if (curProbe.optBoolean("ok")) {
                         try { nativeResetWarp(); } catch (Throwable ignore) {}
                         sLastWarpConfigureRc = -1;
-                        prefs().edit().putString("warp_endpoint", currentEp).putBoolean("warp_verified", true).apply();
+                        prefs().edit().putString("warp_endpoint", currentEp).putBoolean("warp_verified", !vpnActive).apply();
                         ok = true;
-                        err = IosgramConfig.t("WARP работает (" + currentEp + ")", "WARP works (" + currentEp + ")");
+                        err = vpnActive
+                            ? IosgramConfig.t("Доступно через активный VPN (" + currentEp + "). Выключите VPN и проверьте снова, чтобы подобрать рабочий endpoint оператора.",
+                                "Reachable via active VPN (" + currentEp + "). Turn off VPN and re-check to verify your ISP endpoint.")
+                            : IosgramConfig.t("WARP работает (" + currentEp + ")", "WARP works (" + currentEp + ")");
                     }
                 }
 
@@ -1819,11 +1832,20 @@ public final class IosgramWsProxy {
         public int legacyWsStatus;
         public String legacyWsError;
         public long legacyWsMs;
+        public boolean legacyWs80Ok;
+        public int legacyWs80Status;
+        public String legacyWs80Error;
+        public long legacyWs80Ms;
+        public boolean vpnWasActive;
 
         public String recommendedTransport() {
-            if (chunkRelayOk && !legacyWsOk) return "chunk_relay";
-            if (legacyWsOk && !chunkRelayOk) return "legacy_websocket";
+            if (chunkRelayOk && !legacyWsOk && !legacyWs80Ok) return "chunk_relay";
+            if ((legacyWsOk || legacyWs80Ok) && !chunkRelayOk) return "legacy_websocket";
             return null;
+        }
+
+        public boolean recommendsPort80NoTls() {
+            return legacyWs80Ok && !legacyWsOk && !chunkRelayOk;
         }
 
         public String shortSummary() {
@@ -1831,15 +1853,21 @@ public final class IosgramWsProxy {
                 ? ("Chunk Relay ✓ (" + chunkRelayMs + " ms)")
                 : ("Chunk Relay ✗ " + chunkRelayError + (chunkRelayStatus > 0 ? " HTTP " + chunkRelayStatus : ""));
             String ws = legacyWsOk
-                ? ("/apiws ✓ (" + legacyWsMs + " ms)")
-                : ("/apiws ✗ " + legacyWsError + (legacyWsStatus > 0 ? " HTTP " + legacyWsStatus : ""));
+                ? ("/apiws:443 ✓ (" + legacyWsMs + " ms)")
+                : (legacyWs80Ok
+                    ? ("/apiws:80 ✓ (" + legacyWs80Ms + " ms, 443=" + legacyWsError + ")")
+                    : ("/apiws ✗ 443:" + legacyWsError + ", 80:" + legacyWs80Error));
             return cr + ", " + ws;
         }
 
         public String detailedReport() {
             StringBuilder sb = new StringBuilder();
             sb.append("Worker: ").append(domain).append('\n');
-            sb.append("Chunk Relay (HTTPS / DO): ");
+            if (vpnWasActive) {
+                sb.append(IosgramConfig.t("⚠ Активен системный VPN — результат проверки отражает VPN, а не вашего оператора.\n",
+                    "⚠ System VPN is active — check reflects VPN, not your ISP.\n"));
+            }
+            sb.append("Chunk Relay (HTTPS 443 / DO): ");
             if (chunkRelayOk) {
                 sb.append("✓ ").append(chunkRelayMs).append(IosgramConfig.t(" мс", " ms"))
                     .append(" (").append(chunkRelayRevision).append(", ").append(chunkRelayHubRevision).append(')');
@@ -1851,7 +1879,7 @@ public final class IosgramWsProxy {
                 if (chunkRelayMs > 0) sb.append(", ").append(chunkRelayMs).append(IosgramConfig.t(" мс", " ms"));
             }
             sb.append('\n');
-            sb.append("Flowseal WebSocket (/apiws): ");
+            sb.append("Flowseal WebSocket (WSS 443 /apiws): ");
             if (legacyWsOk) {
                 sb.append("✓ HTTP 101, ").append(legacyWsMs).append(IosgramConfig.t(" мс", " ms"));
             } else {
@@ -1860,7 +1888,20 @@ public final class IosgramWsProxy {
                 if (legacyWsMs > 0) sb.append(", ").append(legacyWsMs).append(IosgramConfig.t(" мс", " ms"));
             }
             sb.append('\n');
-            if ("missing_chunk_relay_binding".equals(chunkRelayError)) {
+            sb.append("Flowseal WebSocket (WS 80 /apiws, без TLS): ");
+            if (legacyWs80Ok) {
+                sb.append("✓ HTTP 101, ").append(legacyWs80Ms).append(IosgramConfig.t(" мс", " ms"));
+            } else {
+                sb.append("✗ ").append(legacyWs80Error);
+                if (legacyWs80Status > 0) sb.append(" (HTTP ").append(legacyWs80Status).append(')');
+                if (legacyWs80Ms > 0) sb.append(", ").append(legacyWs80Ms).append(IosgramConfig.t(" мс", " ms"));
+            }
+            sb.append('\n');
+            if (legacyWs80Ok && !legacyWsOk && !chunkRelayOk) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: оператор/ТСПУ блокирует TLS (443) к workers.dev, но порт 80 работает! Переключите транспорт Worker на WebSocket (/apiws) и включите «Без TLS (порт 80)» — трафик MTProto внутри уже зашифрован.",
+                    "Hint: ISP/DPI blocks TLS (443) to workers.dev, but port 80 works! Switch Worker transport to WebSocket (/apiws) and enable «No TLS (port 80)» — MTProto remains end-to-end encrypted."));
+            } else if ("missing_chunk_relay_binding".equals(chunkRelayError)) {
                 sb.append(IosgramConfig.t(
                     "Подсказка: в Cloudflare Dashboard не подключён Durable Object binding CHUNK_RELAY (см. Regstar2 scripts/cloudflare-worker/dashboard-worker.js).",
                     "Hint: Durable Object binding CHUNK_RELAY is missing in Cloudflare Dashboard."));
@@ -1880,10 +1921,14 @@ public final class IosgramWsProxy {
                 sb.append(IosgramConfig.t(
                     "Подсказка: на этом адресе развёрнут Regstar2 Chunk Relay v10. Выберите протокол Chunk Relay (HTTPS).",
                     "Hint: this Worker runs Regstar2 Chunk Relay v10. Select Chunk Relay (HTTPS)."));
+            } else if ("timeout".equals(chunkRelayError) && "timeout".equals(legacyWsError) && "timeout".equals(legacyWs80Error)) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: оператор/ТСПУ блокирует и порт 443, и порт 80 к *.workers.dev. В таких сетях помогает привязка собственного домена в Cloudflare (не workers.dev) или подбор WARP endpoint на альтернативном порту.",
+                    "Hint: ISP/DPI blocks both port 443 and port 80 to *.workers.dev. Attach a custom domain in Cloudflare or tune a WARP endpoint on an alternate UDP port."));
             } else if ("timeout".equals(chunkRelayError) && "timeout".equals(legacyWsError)) {
                 sb.append(IosgramConfig.t(
-                    "Подсказка: домен Worker не отвечает по HTTPS (возможна блокировка workers.dev оператором/ТСПУ — привяжите свой домен).",
-                    "Hint: Worker domain timed out over HTTPS (ISP/DPI may block workers.dev — attach a custom domain)."));
+                    "Подсказка: домен Worker не отвечает по HTTPS (возможна блокировка TLS к workers.dev оператором/ТСПУ — привяжите свой домен или используйте Flowseal /apiws на порту 80).",
+                    "Hint: Worker domain timed out over HTTPS (ISP/DPI may block TLS to workers.dev — attach a custom domain or use Flowseal /apiws on port 80)."));
             }
             return sb.toString().trim();
         }
@@ -2019,6 +2064,66 @@ public final class IosgramWsProxy {
             }
         }
         r.legacyWsMs = Math.max(0L, SystemClock.elapsedRealtime() - t1);
+
+        // C. Flowseal Legacy WebSocket plain HTTP probe on port 80 (/apiws?dst=..., bypasses TLS SNI/ECH DPI)
+        r.vpnWasActive = IosgramVpnProxyGuard.isVpnActive();
+        final long t2 = SystemClock.elapsedRealtime();
+        Socket raw80 = null;
+        try {
+            byte[] kb = new byte[16];
+            new SecureRandom().nextBytes(kb);
+            String wsKey = android.util.Base64.encodeToString(kb, android.util.Base64.NO_WRAP);
+            raw80 = new Socket();
+            raw80.connect(new InetSocketAddress(domain, 80), 4500);
+            raw80.setSoTimeout(4500);
+            String req = "GET /apiws?dst=" + dst + " HTTP/1.1\r\n"
+                + "Host: " + domain + "\r\n"
+                + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Key: " + wsKey + "\r\n"
+                + "Sec-WebSocket-Version: 13\r\n\r\n";
+            raw80.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
+            raw80.getOutputStream().flush();
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(raw80.getInputStream(), StandardCharsets.US_ASCII));
+            String statusLine = br.readLine();
+            if (statusLine == null) {
+                r.legacyWs80Error = "incomplete_upgrade";
+            } else {
+                String[] parts = statusLine.split(" ");
+                if (parts.length > 1) r.legacyWs80Status = Utilities.parseInt(parts[1]).intValue();
+                String accept = null;
+                boolean hasUpgrade = false;
+                for (int i = 0; i < 40; i++) {
+                    String ln = br.readLine();
+                    if (ln == null || ln.isEmpty()) break;
+                    int c = ln.indexOf(':');
+                    if (c > 0) {
+                        String k = ln.substring(0, c).trim().toLowerCase(Locale.US);
+                        String v = ln.substring(c + 1).trim();
+                        if ("sec-websocket-accept".equals(k)) accept = v;
+                        if ("upgrade".equals(k) && v.toLowerCase(Locale.US).contains("websocket")) hasUpgrade = true;
+                    }
+                }
+                MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+                String expectedAccept = android.util.Base64.encodeToString(
+                    sha1.digest((wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)),
+                    android.util.Base64.NO_WRAP);
+                if (r.legacyWs80Status == 101 && hasUpgrade && expectedAccept.equals(accept)) {
+                    r.legacyWs80Ok = true;
+                    r.legacyWs80Error = "none";
+                } else {
+                    r.legacyWs80Error = "incompatible_protocol";
+                }
+            }
+        } catch (SocketTimeoutException e) {
+            r.legacyWs80Error = "timeout";
+        } catch (Throwable e) {
+            r.legacyWs80Error = e.getClass().getSimpleName();
+        } finally {
+            if (raw80 != null) {
+                try { raw80.close(); } catch (Throwable ignore) {}
+            }
+        }
+        r.legacyWs80Ms = Math.max(0L, SystemClock.elapsedRealtime() - t2);
         return r;
     }
 

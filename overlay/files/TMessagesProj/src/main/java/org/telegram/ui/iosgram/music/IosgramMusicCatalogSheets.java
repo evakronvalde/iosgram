@@ -192,10 +192,65 @@ public final class IosgramMusicCatalogSheets {
         iv.setClipToOutline(true);
         iv.setBackgroundColor(placeholderBg());
         if (!TextUtils.isEmpty(url)) {
-            final int px = Math.max(96, sizePxHint);
-            iv.setImage(url, px + "_" + px, null);
+            loadArtworkUrl(iv, url, Math.max(96, sizePxHint));
         }
         return iv;
+    }
+
+    /** Loads artwork via Telegram ImageLoader and falls back to ByeDPI-aware HTTP if ImageLoader fails (e.g. artist avatars on RU ISPs). */
+    private static void loadArtworkUrl(BackupImageView iv, String url, int px) {
+        if (iv == null || TextUtils.isEmpty(url)) return;
+        final String normUrl = url.startsWith("//") ? ("https:" + url) : url;
+        iv.setTag(normUrl);
+        iv.setImage(normUrl, px + "_" + px, null);
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            if (!normUrl.equals(iv.getTag())) return;
+            if (iv.getImageReceiver() != null && iv.getImageReceiver().hasBitmapImage()) return;
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                java.net.HttpURLConnection conn = null;
+                try {
+                    conn = IosgramMusicNet.openHttpConnectionOnly(normUrl, "GET", null, 4500, 6000, true);
+                    final int code = conn.getResponseCode();
+                    if (code >= 200 && code < 300) {
+                        final java.io.InputStream is = conn.getInputStream();
+                        final java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        final byte[] buf = new byte[8192];
+                        int total = 0, n;
+                        while ((n = is.read(buf)) > 0 && total < 2_500_000) {
+                            bos.write(buf, 0, n);
+                            total += n;
+                        }
+                        final byte[] data = bos.toByteArray();
+                        if (data.length > 0) {
+                            final android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                            opts.inJustDecodeBounds = true;
+                            android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+                            int sample = 1;
+                            final int maxDim = Math.max(opts.outWidth, opts.outHeight);
+                            final int target = Math.max(240, px);
+                            while (maxDim / sample > target * 2) sample *= 2;
+                            opts.inJustDecodeBounds = false;
+                            opts.inSampleSize = sample;
+                            final android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+                            if (bmp != null) {
+                                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                                    if (normUrl.equals(iv.getTag())) {
+                                        iv.setImageBitmap(bmp);
+                                    } else {
+                                        bmp.recycle();
+                                    }
+                                });
+                            }
+                        }
+                    }
+                } catch (Throwable ignore) {
+                } finally {
+                    if (conn != null) {
+                        try { conn.disconnect(); } catch (Throwable ignore) {}
+                    }
+                }
+            });
+        }, 1400L);
     }
 
     /** Reference Apple Music 48dp #1C1C1E / #EFEFF4 rounded button with accent icon + semibold label. */
@@ -925,7 +980,13 @@ public final class IosgramMusicCatalogSheets {
                     if (destroyed) return;
                     if (res != null && res.artist != null) current = res.artist;
                     final IosgramMusicArtist ar = current;
-                    if (!TextUtils.isEmpty(ar.avatarUrl)) avatar.setImage(ar.avatarUrl, "360_360", null);
+                    if (!TextUtils.isEmpty(ar.avatarUrl)) {
+                        loadArtworkUrl(avatar, ar.avatarUrl, 360);
+                    } else if (!ar.albums.isEmpty() && !TextUtils.isEmpty(ar.albums.get(0).coverUrl)) {
+                        loadArtworkUrl(avatar, ar.albums.get(0).coverUrl, 360);
+                    } else if (!ar.topTracks.isEmpty() && !TextUtils.isEmpty(ar.topTracks.get(0).coverUrl)) {
+                        loadArtworkUrl(avatar, ar.topTracks.get(0).coverUrl, 360);
+                    }
                     nameTv.setText(cleanText(ar.name));
                     final StringBuilder sb = new StringBuilder();
                     final String cleanSub = cleanText(ar.subtitle);
