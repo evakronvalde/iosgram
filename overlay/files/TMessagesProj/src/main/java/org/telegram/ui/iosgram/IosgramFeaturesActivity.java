@@ -163,7 +163,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                         IosgramFeaturesActivity.this.hideInlineSearch(true);
                         return;
                     }
-                    iosgramFeaturesActivity.finishFragment();
+                    IosgramFeaturesActivity.this.finishFragment();
                 }
             });
         }
