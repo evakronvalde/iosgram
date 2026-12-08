@@ -524,6 +524,14 @@ public final class IosgramWsProxyLog {
             ? 0 : IosgramWsProxy.cfDomains().trim().split("[\\s,;|]+").length).append('\n');
         sb.append("cf_no_tls_port80: ").append(IosgramWsProxy.cfNoTls()).append('\n');
         sb.append("warp_profile_present: ").append(IosgramWsProxy.hasWarpProfile()).append('\n');
+        if (IosgramWsProxy.hasWarpProfile()) {
+            sb.append("warp_endpoint: ").append(IosgramWsProxy.currentWarpEndpoint()).append('\n');
+            sb.append("warp_imported: ").append(IosgramWsProxy.prefs().getBoolean("warp_imported", false)).append('\n');
+            sb.append("warp_verified: ").append(IosgramWsProxy.prefs().contains("warp_verified")
+                ? String.valueOf(IosgramWsProxy.prefs().getBoolean("warp_verified", false)) : "unchecked").append('\n');
+            sb.append("warp_config_valid: ").append(IosgramWsProxy.isWarpConfigValid()).append('\n');
+            sb.append("warp_configure_rc: ").append(IosgramWsProxy.lastWarpConfigureRc()).append('\n');
+        }
         sb.append("vpn_guard_enabled: ").append(IosgramVpnProxyGuard.enabled()).append('\n');
         sb.append("tg_proxy_turned_off: ").append(IosgramWsProxy.turnedOffInTelegram()).append('\n');
         final String loadErr = IosgramWsProxy.loadErrorText();

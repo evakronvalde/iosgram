@@ -134,7 +134,9 @@ public final class IosgramWsProxyWatchdog {
         }
         final long now = SystemClock.elapsedRealtime();
         final boolean online = ApplicationLoader.isNetworkOnline();
-        final boolean warp = IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode()) && IosgramWsProxy.hasWarpProfile();
+        final String curMode = IosgramWsProxy.mode();
+        final boolean warp = (IosgramWsProxy.MODE_WARP.equals(curMode) || IosgramWsProxy.MODE_WARP_FIRST.equals(curMode))
+            && IosgramWsProxy.hasWarpProfile();
 
         // C. network switch under WARP
         final int key = networkKey();

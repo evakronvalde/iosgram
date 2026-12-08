@@ -50,8 +50,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     private static final int ID_WARP_CREATE = 7;
     private static final int ID_WARP_DELETE = 8;
     private static final int ID_WARP_IMPORT = 11;
+    private static final int ID_WARP_RETUNE = 22;
     private static final int ID_WORKER = 5;
+    private static final int ID_WORKER_CHECK = 21;
     private boolean busy;
+    private boolean retuningWarp;
     private String lastError;
     private final Runnable statsTick = new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity.1
         @Override // java.lang.Runnable
@@ -177,17 +180,31 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         String strCfDomains = IosgramWsProxy.cfDomains();
         arrayList.add(UItem.asButton(4, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Свои домены", "Own Domains"), strCfDomains.isEmpty() ? IosgramConfig.t("Встроенные", "Built-in") : String.valueOf(strCfDomains.split("[\\s,;|]+").length)));
         String strWorkerDomain = IosgramWsProxy.workerDomain();
+        final boolean hasWorker = !strWorkerDomain.trim().isEmpty();
         int i = R.drawable.ios_item_list_icons_bot;
-        if (strWorkerDomain.isEmpty()) {
-            strWorkerDomain = IosgramConfig.t("Нет", "None");
+        String workerDisplay = hasWorker ? strWorkerDomain : IosgramConfig.t("Нет", "None");
+        arrayList.add(UItem.asButton(5, i, "CF Worker", workerDisplay));
+        arrayList.add(UItem.asButton(16, R.drawable.ios_item_list_icons_shuffle, IosgramConfig.t("Протокол Worker", "Worker Protocol"), IosgramWsProxy.workerTransportTitle(IosgramWsProxy.workerTransport())));
+        if (hasWorker) {
+            arrayList.add(UItem.asButton(ID_WORKER_CHECK, R.drawable.ios_item_list_icons_speed, IosgramConfig.t("Проверить CF Worker", "Check CF Worker")));
         }
-        arrayList.add(UItem.asButton(5, i, "CF Worker", strWorkerDomain));
-        arrayList.add(UItem.asButton(16, R.drawable.ios_item_list_icons_shuffle, IosgramConfig.t("Протокол CF Worker", "CF Worker Protocol"), IosgramWsProxy.workerTransportTitle(IosgramWsProxy.workerTransport())));
         arrayList.add(icon(UItem.asCheck(6, IosgramConfig.t("CF без TLS (порт 80)", "CF without TLS (port 80)")), R.drawable.ios_item_list_icons_wifi).setChecked(IosgramWsProxy.cfNoTls()));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Домены — свои домены на Cloudflare, проксирующие kws*.web.telegram.org (через запятую). Worker — адрес своего Cloudflare Worker (например, name.user.workers.dev). Без TLS соединение с Cloudflare идёт по порту 80 — иногда это обходит блокировку SNI; трафик Telegram при этом всё равно зашифрован.", "Domains — your own Cloudflare domains proxying kws*.web.telegram.org (comma-separated). Worker — your Cloudflare Worker address (e.g. name.user.workers.dev). Without TLS Cloudflare is reached over port 80, which sometimes bypasses SNI blocking; Telegram traffic stays encrypted anyway.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Домены — свои домены на Cloudflare, проксирующие kws*.web.telegram.org (через запятую). Worker — адрес своего Cloudflare Worker (например, name.user.workers.dev). Chunk Relay требует скрипт dashboard-worker.js с Durable Object CHUNK_RELAY из Regstar2; для обычного Flowseal-скрипта выберите WebSocket (/apiws). Без TLS соединение с Cloudflare идёт по порту 80; трафик Telegram при этом всё равно зашифрован.", "Domains — your own Cloudflare domains proxying kws*.web.telegram.org (comma-separated). Worker — your Cloudflare Worker address (e.g. name.user.workers.dev). Chunk Relay requires Regstar2 dashboard-worker.js with Durable Object binding CHUNK_RELAY; for classic Flowseal worker script choose WebSocket (/apiws). Without TLS Cloudflare is reached over port 80; Telegram traffic stays encrypted anyway.")));
         arrayList.add(UItem.asHeader("WARP"));
         if (IosgramWsProxy.hasWarpProfile()) {
-            arrayList.add(UItem.asButton(7, R.drawable.ios_item_list_icons_update, IosgramConfig.t("Пересоздать профиль", "Recreate Profile"), IosgramWsProxy.prefs().getString("warp_endpoint", "")));
+            String epValue = IosgramWsProxy.currentWarpEndpoint();
+            if (IosgramWsProxy.prefs().contains("warp_verified")) {
+                boolean ver = IosgramWsProxy.prefs().getBoolean("warp_verified", false);
+                epValue = (ver ? "✓ " : "⚠ ") + epValue;
+            }
+            String retuneTitle = (this.busy && this.retuningWarp && this.warpStage != null)
+                ? this.warpStage
+                : IosgramConfig.t("Проверить и подобрать endpoint", "Check & Tune Endpoint");
+            arrayList.add(UItem.asButton(ID_WARP_RETUNE, R.drawable.ios_item_list_icons_speed, retuneTitle, epValue));
+            String recreateTitle = (this.busy && !this.retuningWarp && this.warpStage != null)
+                ? this.warpStage
+                : IosgramConfig.t("Пересоздать профиль", "Recreate Profile");
+            arrayList.add(UItem.asButton(7, R.drawable.ios_item_list_icons_update, recreateTitle));
             arrayList.add(UItem.asButton(8, IosgramConfig.t("Удалить профиль WARP", "Delete WARP Profile")).red());
         } else {
             int i2 = R.drawable.ios_item_list_icons_add;
@@ -197,7 +214,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             arrayList.add(UItem.asButton(7, i2, strT));
         }
         arrayList.add(UItem.asButton(11, R.drawable.ios_item_list_icons_file, IosgramConfig.t("Вставить профиль из буфера (.conf)", "Paste Profile from Clipboard (.conf)")));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG. Работает внутри прокси, без VPN-разрешения; используется в маршруте «WARP (AmneziaWG)» первым, остальные — запасные.\n\n⚠️ Создавайте профиль с включённым VPN: регистрация в Cloudflare WARP из России часто блокируется, без VPN профиль может получиться нерабочим. Потом VPN можно выключить. Можно вставить и готовый .conf из приложения tg-ws-proxy (Настройки → Cloudflare → WARP / AmneziaWG → экспорт).", "A free Cloudflare WARP profile with AmneziaWG obfuscation. Runs inside the proxy without VPN permission; the «WARP (AmneziaWG)» route uses it first, the others as fallbacks.\n\n⚠️ Create the profile with a VPN on: WARP registration is often blocked in some countries and the profile may not work without it. You can turn the VPN off afterwards. You can also paste a ready .conf exported from the tg-ws-proxy app.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG. Работает внутри прокси, без VPN-разрешения. Маршрут «Только WARP (AmneziaWG)» не переключается на Cloudflare; если нужен запасной переход — выберите «Сначала WARP, затем запасные».\n\nЕсли api.cloudflareclient.com недоступен напрямую, регистрация автоматически использует встроенные bootstrap-шлюзы Regstar2. Можно также вставить готовый .conf из приложения tg-ws-proxy (Настройки → Cloudflare → WARP / AmneziaWG → экспорт) или нажать «Проверить и подобрать endpoint» на текущей сети.", "A free Cloudflare WARP profile with AmneziaWG obfuscation. Runs inside the proxy without VPN permission. «WARP only (AmneziaWG)» never silently switches to Cloudflare; use «WARP first, then fallbacks» if you want backup routes.\n\nIf api.cloudflareclient.com is blocked directly, registration automatically falls back to Regstar2 built-in bootstrap gateways. You can also paste a ready .conf exported from tg-ws-proxy or run «Check & Tune Endpoint» on your current network.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Диагностика (по запросу)", "Diagnostics (On-Demand)")));
         arrayList.add(UItem.asButton(17, R.drawable.ios_item_list_icons_update,
             this.capturingDiag
@@ -230,12 +247,23 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 }
             }
             String str4 = (String) map.get("actual_backend");
-            if (str4 == null || str4.isEmpty()) {
-                str4 = (String) map.get("outbound");
-            }
+            String selectedBackend = (String) map.get("selected_backend");
+            boolean fbUsed = "true".equals(map.get("fallback_used"));
             StringBuilder sb = new StringBuilder();
             sb.append(IosgramConfig.t("Маршрут сейчас: ", "Current route: "));
-            sb.append(routeName(str4));
+            if (str4 == null || str4.isEmpty() || "none".equals(str4)) {
+                if (selectedBackend != null && !selectedBackend.isEmpty() && !"none".equals(selectedBackend)) {
+                    sb.append(routeName(selectedBackend)).append(IosgramConfig.t(" (ожидание…)", " (waiting…)"));
+                } else {
+                    sb.append(routeName((String) map.get("outbound")));
+                }
+            } else {
+                sb.append(routeName(str4));
+                if (fbUsed && selectedBackend != null && !selectedBackend.isEmpty() && !"none".equals(selectedBackend) && !selectedBackend.equals(str4)) {
+                    sb.append(IosgramConfig.t(" (резерв вместо ", " (fallback from "));
+                    sb.append(routeName(selectedBackend)).append(')');
+                }
+            }
             sb.append("\n");
             sb.append(IosgramConfig.t("Соединений: ", "Connections: "));
             sb.append(map.containsKey("active") ? (String) map.get("active") : "0");
@@ -473,6 +501,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             case 7:
                 if (!this.busy) {
                     this.busy = true;
+                    this.retuningWarp = false;
                     this.warpStage = IosgramConfig.t("Создание…", "Creating…");
                     refresh();
                     IosgramWsProxy.createWarpProfile(new IosgramWsProxy.Progress() { // from class: org.telegram.ui.iosgram.IosgramWsProxyActivity$$ExternalSyntheticLambda8
@@ -550,11 +579,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 refresh();
                 break;
             case 16: {
-                final String[] wTransports = {"auto", "legacy_websocket", "chunk_relay"};
+                // Exact upstream Regstar2 WorkerTransport choices (no fake auto downgrade)
+                final String[] wTransports = {"chunk_relay", "legacy_websocket"};
                 final CharSequence[] wLabels = {
-                    IosgramWsProxy.workerTransportTitle("auto"),
-                    IosgramWsProxy.workerTransportTitle("legacy_websocket"),
-                    IosgramWsProxy.workerTransportTitle("chunk_relay")
+                    IosgramWsProxy.workerTransportTitle("chunk_relay"),
+                    IosgramWsProxy.workerTransportTitle("legacy_websocket")
                 };
                 AlertDialog.Builder wb = new AlertDialog.Builder(getParentActivity());
                 wb.setTitle(IosgramConfig.t("Протокол CF Worker", "CF Worker Protocol"));
@@ -569,6 +598,32 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 showDialog(wb.create());
                 break;
             }
+            case ID_WORKER_CHECK:
+                runWorkerProbe();
+                break;
+            case ID_WARP_RETUNE:
+                if (!this.busy) {
+                    this.busy = true;
+                    this.retuningWarp = true;
+                    this.warpStage = IosgramConfig.t("Проверка WARP…", "Checking WARP…");
+                    refresh();
+                    IosgramWsProxy.retuneWarpProfile(stageText -> {
+                        this.warpStage = stageText;
+                        refresh();
+                    }, (ok, msg) -> {
+                        this.busy = false;
+                        this.retuningWarp = false;
+                        this.warpStage = null;
+                        if (ok) {
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, msg != null ? msg : IosgramConfig.t("WARP работает", "WARP works")).show();
+                            restartIfRunning();
+                        } else if (msg != null) {
+                            BulletinFactory.of(this).createErrorBulletin(msg).show();
+                        }
+                        refresh();
+                    });
+                }
+                break;
             case 17:
                 startManualRestartCapture();
                 break;
@@ -604,12 +659,52 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         if (i2 == i) {
             return;
         }
-        if (IosgramWsProxy.MODE_WARP.equals(strArr[i2]) && !IosgramWsProxy.hasWarpProfile()) {
-            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Сначала создайте профиль WARP ниже", "Create a WARP profile below first")).show();
+        String chosen = strArr[i2];
+        boolean isWarpMode = IosgramWsProxy.MODE_WARP.equals(chosen) || IosgramWsProxy.MODE_WARP_FIRST.equals(chosen);
+        if (isWarpMode && !IosgramWsProxy.hasWarpProfile()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Сначала создайте или вставьте профиль WARP ниже", "Create or paste a WARP profile below first")).show();
         }
-        IosgramWsProxy.prefs().edit().putString("mode", strArr[i2]).apply();
+        if (IosgramWsProxy.MODE_WORKER_ONLY.equals(chosen) && IosgramWsProxy.workerDomain().trim().isEmpty()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Сначала укажите адрес CF Worker ниже", "Set a CF Worker address below first")).show();
+        }
+        android.content.SharedPreferences.Editor ed = IosgramWsProxy.prefs().edit().putString("mode", chosen);
+        if (isWarpMode && !IosgramWsProxy.mtFrontend()) {
+            ed.putString("frontend", "mtproto");
+        }
+        ed.apply();
         refresh();
         restartIfRunning();
+    }
+
+    private void runWorkerProbe() {
+        final String raw = IosgramWsProxy.workerDomain().trim();
+        if (raw.isEmpty() || getParentActivity() == null) return;
+        final AlertDialog progressDlg = new AlertDialog(getParentActivity(), 3);
+        progressDlg.setCanCancel(false);
+        progressDlg.show();
+        new Thread(() -> {
+            final IosgramWsProxy.WorkerProbeResult res = IosgramWsProxy.probeWorker(raw);
+            IosgramWsProxyLog.noteIfRecording("WORKER_PROBE", res.detailedReport().replace('\n', ' '));
+            AndroidUtilities.runOnUIThread(() -> {
+                try { progressDlg.dismiss(); } catch (Throwable ignore) {}
+                if (getParentActivity() == null) return;
+                AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
+                b.setTitle(IosgramConfig.t("Проверка CF Worker", "CF Worker Check"));
+                b.setMessage(res.detailedReport());
+                final String rec = res.recommendedTransport();
+                if (rec != null && !rec.equals(IosgramWsProxy.workerTransport())) {
+                    b.setPositiveButton(IosgramConfig.t("Включить ", "Switch to ") + IosgramWsProxy.workerTransportTitle(rec), (d, w) -> {
+                        IosgramWsProxy.prefs().edit().putString("worker_transport", rec).apply();
+                        refresh();
+                        restartIfRunning();
+                    });
+                    b.setNegativeButton(IosgramConfig.t("Закрыть", "Close"), null);
+                } else {
+                    b.setPositiveButton("OK", null);
+                }
+                showDialog(b.create());
+            });
+        }, "iosgram-worker-probe").start();
     }
 
         public void lambda_onClick_6(String str) {
@@ -686,7 +781,8 @@ public class IosgramWsProxyActivity extends UniversalFragment {
 
         public void lambda_onClick_12(AlertDialog alertDialog, int i) {
         IosgramWsProxy.deleteWarpProfile();
-        if (IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode())) {
+        String curMode = IosgramWsProxy.mode();
+        if (IosgramWsProxy.MODE_WARP.equals(curMode) || IosgramWsProxy.MODE_WARP_FIRST.equals(curMode)) {
             IosgramWsProxy.prefs().edit().putString("mode", IosgramWsProxy.MODE_AUTO).apply();
         }
         refresh();
