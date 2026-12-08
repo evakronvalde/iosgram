@@ -172,10 +172,10 @@ index ed5ca4f..799f5a5 100644
                  if (content.itemAnimators != null && !content.itemAnimators.isEmpty()) {
                      for (int a = 0, N = content.itemAnimators.size(); a < N; a++) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index dbf8585..883f961 100644
+index dbf8585..fedf714 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-@@ -34906,8 +34906,15 @@ public class ChatActivity extends BaseFragment implements
+@@ -34906,8 +34906,17 @@ public class ChatActivity extends BaseFragment implements
                              if (pTop >= 0 && pTop < bTop) bTop = pTop;
                              if (pBottom <= iosCell.getMeasuredHeight() && pBottom > bBottom) bBottom = pBottom;
                          }
@@ -185,7 +185,9 @@ index dbf8585..883f961 100644
 +                        // do NOT include empty RecyclerView bottom cell margin on plain text bubbles (avoids phantom gap).
 +                        final MessageObject iosMo = iosCell.getMessageObject();
 +                        final boolean hasExtraBottom = iosMo != null && iosMo.messageOwner != null && (
-+                            (iosMo.messageOwner.reply_markup != null && iosMo.messageOwner.reply_markup.rows != null && !iosMo.messageOwner.reply_markup.rows.isEmpty())
++                            (iosMo.messageOwner.reply_markup instanceof TLRPC.TL_replyInlineMarkup
++                                && ((TLRPC.TL_replyInlineMarkup) iosMo.messageOwner.reply_markup).rows != null
++                                && !((TLRPC.TL_replyInlineMarkup) iosMo.messageOwner.reply_markup).rows.isEmpty())
 +                            || (iosMo.messageOwner.replies != null && iosMo.messageOwner.replies.comments)
 +                            || (iosMo.messageOwner.reactions != null && iosMo.messageOwner.reactions.results != null && !iosMo.messageOwner.reactions.results.isEmpty() && (iosMo.isSticker() || iosMo.isAnimatedSticker() || iosMo.isRoundVideo() || (iosCell.getPhotoImage() != null && iosCell.getPhotoImage().getVisible())))
 +                        );
@@ -193,7 +195,7 @@ index dbf8585..883f961 100644
                              bBottom = fullBottom;
                          }
                          if (iosCell.starsPriceTopPadding > 0 || iosCell.topicSeparatorTopPadding > 0) {
-@@ -35037,13 +35044,13 @@ public class ChatActivity extends BaseFragment implements
+@@ -35037,13 +35046,13 @@ public class ChatActivity extends BaseFragment implements
                  final int popupMaxHeightPx;
                  final boolean scrollMode;
                  if (totalStackVisH <= availableH) {
@@ -214,7 +216,7 @@ index dbf8585..883f961 100644
                      }
                      if (tTop < contentTopInset) {
                          tTop = contentTopInset;
-@@ -35269,9 +35276,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -35269,9 +35278,7 @@ public class ChatActivity extends BaseFragment implements
                          }
                      }
  
@@ -225,7 +227,7 @@ index dbf8585..883f961 100644
                          if (contentView != null && isAttachedToWindow() && contentView.isAttachedToWindow()) {
                              getLocationOnScreen(popupWinLoc);
                              contentView.getLocationOnScreen(curContentWinLoc);
-@@ -35285,6 +35290,30 @@ public class ChatActivity extends BaseFragment implements
+@@ -35285,6 +35292,30 @@ public class ChatActivity extends BaseFragment implements
                              }
                          }
                      }
@@ -256,20 +258,23 @@ index dbf8585..883f961 100644
                  };
                  iosHostScroll.setBackgroundColor(0);
                  iosHostScroll.setVerticalScrollBarEnabled(false);
-@@ -35387,6 +35416,12 @@ public class ChatActivity extends BaseFragment implements
+@@ -35387,6 +35418,15 @@ public class ChatActivity extends BaseFragment implements
              scrimPopupWindow.setDismissAnimationDuration(220);
              scrimPopupWindow.setOutsideTouchable(true);
              scrimPopupWindow.setClippingEnabled(popupClippingEnabled);
-+            if (useIosExtractedMenu && Build.VERSION.SDK_INT >= 29) {
-+                try {
-+                    scrimPopupWindow.setIsLaidOutInScreen(true);
-+                    scrimPopupWindow.setIsClippedToScreen(false);
-+                } catch (Throwable ignore) {}
++            if (useIosExtractedMenu) {
++                scrimPopupWindow.setLayoutInScreen(true);
++                if (Build.VERSION.SDK_INT >= 29) {
++                    try {
++                        scrimPopupWindow.setIsLaidOutInScreen(true);
++                        scrimPopupWindow.setIsClippedToScreen(false);
++                    } catch (Throwable ignore) {}
++                }
 +            }
              if (!isReactionsAvailable || reactionsLayout == null || !ReactionsContainerLayout.allowSmoothEnterTransition()) {
                  scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
              } else {
-@@ -35443,6 +35478,8 @@ public class ChatActivity extends BaseFragment implements
+@@ -35443,6 +35483,8 @@ public class ChatActivity extends BaseFragment implements
              };
              if (waitForLangDetection.get()) {
                  onLangDetectionDone.set(showMenu);
