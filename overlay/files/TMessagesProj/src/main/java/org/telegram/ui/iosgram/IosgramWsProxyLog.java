@@ -284,7 +284,9 @@ public final class IosgramWsProxyLog {
                 "Set iOSgram battery usage to Unrestricted (disable Samsung Deep Sleep)."
             );
         }
-        if (s.contains("1101") || s.contains("1102") || s.contains("exceeded cpu") || s.contains("worker threw exception")) {
+        if (s.contains("error 1101") || s.contains("error 1102") || s.contains("status 1101") || s.contains("status 1102")
+                || s.contains("http 1101") || s.contains("http 1102")
+                || s.contains("exceeded cpu") || s.contains("worker threw exception")) {
             return new Cause(
                 "CF_WORKER_1101", "ERROR",
                 "Ошибка скрипта или лимит CF Worker (HTTP 1101/1102)",
@@ -303,7 +305,7 @@ public final class IosgramWsProxyLog {
             );
         }
         if (s.contains(" 522") || s.contains(" 523") || s.contains(" 524") || s.contains(" 525") || s.contains(" 526")
-                || s.contains(" 530") || s.contains("1001") || s.contains("1016")) {
+                || s.contains(" 530") || s.contains("error 1001") || s.contains("error 1016")) {
             return new Cause(
                 "CF_WORKER_522_524", "ERROR",
                 "Cloudflare не достучался до узла (HTTP 522–530 / 1001)",
@@ -354,13 +356,14 @@ public final class IosgramWsProxyLog {
         }
         if (s.contains("awg_warp_duplex_cooldown") || s.contains("zero-downlink")
                 || (s.contains("down_bytes=0") && s.contains("actual_backend=awg_warp")
-                    && !s.contains("first_terminator=client_to_upstream"))) {
+                    && (!s.contains("first_terminator=client_to_upstream")
+                        || (!s.contains("up_bytes=0") && parseLogLong(s, "duration_ms=") >= 3000L)))) {
             return new Cause(
                 "WARP_DUPLEX_BLACKHOLE", "ERROR",
                 "WARP подключился, но сервер не отвечает (down_bytes=0)",
                 "WARP TCP connected but no downlink data arrived (down_bytes=0)",
-                "Туннель AmneziaWG установил TCP с DC Telegram, но обратные пакеты не приходят (блокировка/PMTU провайдера). Попробуйте перегенерировать профиль WARP или выбрать маршрут «Авто» / Cloudflare.",
-                "AmneziaWG tunnel connected TCP to Telegram DC, but zero downlink bytes returned (ISP filtering or PMTU). Refresh your WARP profile or switch to Auto / Cloudflare."
+                "Туннель AmneziaWG установил TCP с DC Telegram, но входящие данные не доходят (фильтрация endpoint :2408 или PMTU blackhole на Wi-Fi/PPPoE). Нажмите «Проверить и подобрать endpoint» (зависший узел будет пропущен автоматически) и попробуйте снизить WARP MTU до 1200 или 1120.",
+                "AmneziaWG tunnel connected TCP to Telegram DC, but zero downlink bytes arrived (ISP filtering on :2408 or PMTU blackhole on Wi-Fi/PPPoE). Tap «Check & Tune Endpoint» (stalled endpoint is now skipped automatically) and try lowering WARP MTU to 1200 or 1120."
             );
         }
         if (s.contains("reason=quota_exhausted") || s.contains("do-quota-exhausted")
@@ -386,7 +389,10 @@ public final class IosgramWsProxyLog {
                 "Could not reach the Worker domain (possible ISP/DPI drop). Proxy auto-fails over to legacy_websocket, Cloudflare, or Direct WS; attaching a custom domain helps."
             );
         }
-        if (s.contains("connection reset") || s.contains("econnreset") || s.contains("rst") || s.contains("broken pipe")) {
+        // Note: avoid bare "rst" substring because it falsely matches "first_terminator" in normal EOF bridge logs.
+        if (s.contains("connection reset") || s.contains("econnreset") || s.contains("reset by peer")
+                || s.contains("tcp rst") || s.contains("rst_stream") || s.contains("=rst") || s.contains("[rst]")
+                || s.contains("broken pipe")) {
             return new Cause(
                 "DPI_SNI_RST", "ERROR",
                 "Сброс TCP/TLS по SNI (вероятно ТСПУ / DPI)",
@@ -471,6 +477,23 @@ public final class IosgramWsProxyLog {
         );
     }
 
+    private static long parseLogLong(String s, String keyEquals) {
+        if (s == null || keyEquals == null) return -1L;
+        int idx = s.indexOf(keyEquals);
+        if (idx < 0) return -1L;
+        int p = idx + keyEquals.length();
+        int e = p;
+        while (e < s.length() && s.charAt(e) >= '0' && s.charAt(e) <= '9') {
+            e++;
+        }
+        if (e == p) return -1L;
+        try {
+            return Long.parseLong(s.substring(p, e));
+        } catch (Throwable ignore) {
+            return -1L;
+        }
+    }
+
     /** Scans multiline core log text and returns deduplicated RF/DPI causes ordered by severity. */
     public static List<Cause> detectCausesInText(String text) {
         final LinkedHashMap<String, Cause> found = new LinkedHashMap<>();
@@ -532,6 +555,7 @@ public final class IosgramWsProxyLog {
         sb.append("warp_profile_present: ").append(IosgramWsProxy.hasWarpProfile()).append('\n');
         if (IosgramWsProxy.hasWarpProfile()) {
             sb.append("warp_endpoint: ").append(IosgramWsProxy.currentWarpEndpoint()).append('\n');
+            sb.append("warp_mtu: ").append(IosgramWsProxy.warpMtu()).append('\n');
             sb.append("warp_imported: ").append(IosgramWsProxy.prefs().getBoolean("warp_imported", false)).append('\n');
             sb.append("warp_verified: ").append(IosgramWsProxy.prefs().contains("warp_verified")
                 ? String.valueOf(IosgramWsProxy.prefs().getBoolean("warp_verified", false)) : "unchecked").append('\n');

@@ -1,0 +1,44 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index fedf714..b83444c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -34834,7 +34834,7 @@ public class ChatActivity extends BaseFragment implements
+                 final int chatLeft = chatListView.getLeft();
+                 final int chatW = Math.max(dp(240), chatListView.getMeasuredWidth());
+                 final int[] contentWinLoc = new int[2];
+-                contentView.getLocationInWindow(contentWinLoc);
++                contentView.getLocationOnScreen(contentWinLoc);
+ 
+                 // 1. Exact visual bounds of the extracted message (or entire grouped album) in contentView coordinates
+                 int origBubbleLeft, origBubbleTop, origBubbleRight, origBubbleBottom;
+@@ -35156,10 +35156,14 @@ public class ChatActivity extends BaseFragment implements
+                 final FrameLayout iosScrollContent = new FrameLayout(contentView.getContext());
+                 iosScrollContent.setClipChildren(false);
+                 iosScrollContent.setClipToPadding(false);
+-                iosScrollContent.addView(
+-                    scrimPopupContainerLayout,
+-                    LayoutHelper.createFrame(contentW, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, Math.max(0, stackTopInContent), 0, 0)
++                // Phase 17: contentW and stackTopInContent are already in pixels; LayoutHelper.createFrame multiplies by density!
++                final android.widget.FrameLayout.LayoutParams iosStackLp = new android.widget.FrameLayout.LayoutParams(
++                    contentW,
++                    ViewGroup.LayoutParams.WRAP_CONTENT,
++                    Gravity.LEFT | Gravity.TOP
+                 );
++                iosStackLp.topMargin = Math.max(0, stackTopInContent);
++                iosScrollContent.addView(scrimPopupContainerLayout, iosStackLp);
+                 if (stackTopInContent < 0) {
+                     scrimPopupContainerLayout.setTranslationY(stackTopInContent);
+                 }
+diff --git a/gradle.properties b/gradle.properties
+index 402e9d4..f3ed2b8 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7405
++APP_VERSION_CODE=7406
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

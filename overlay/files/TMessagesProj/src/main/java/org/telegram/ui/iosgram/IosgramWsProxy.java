@@ -151,6 +151,9 @@ public final class IosgramWsProxy {
         }
     }
 
+    public static final int DEFAULT_WARP_MTU = 1280;
+    public static final int[] WARP_MTU_PRESETS = {1280, 1200, 1160, 1120, 1024};
+
     public static String currentWarpEndpoint() {
         try {
             File f = warpConfigFile();
@@ -164,6 +167,108 @@ public final class IosgramWsProxy {
         } catch (Throwable ignore) {
         }
         return prefs().getString("warp_endpoint", "");
+    }
+
+    public static int warpMtu() {
+        try {
+            File f = warpConfigFile();
+            if (f.exists() && f.length() > 0) {
+                String text = new String(readAll(f), StandardCharsets.UTF_8);
+                Matcher m = Pattern.compile("(?im)^\\s*MTU\\s*=\\s*(\\d+)\\s*$").matcher(text);
+                if (m.find()) {
+                    int parsed = Integer.parseInt(m.group(1));
+                    if (parsed >= 576 && parsed <= 1500) {
+                        return parsed;
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        int saved = prefs().getInt("warp_mtu", DEFAULT_WARP_MTU);
+        return (saved >= 576 && saved <= 1500) ? saved : DEFAULT_WARP_MTU;
+    }
+
+    public static boolean setWarpMtu(int mtu) {
+        int clamped = Math.max(576, Math.min(1500, mtu));
+        prefs().edit().putInt("warp_mtu", clamped).apply();
+        try {
+            File f = warpConfigFile();
+            if (f.exists() && f.length() > 0) {
+                String text = new String(readAll(f), StandardCharsets.UTF_8);
+                String updated = replaceOrInsertMtu(text, clamped);
+                if (!updated.equals(text)) {
+                    write(f, updated);
+                }
+                if (loaded) {
+                    try { nativeResetWarp(); } catch (Throwable ignore) {}
+                }
+                sLastWarpConfigureRc = -1;
+            }
+            return true;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    /**
+     * Returns true when WARP is actively uploading bytes (>= 4 KB) with zero downstream bytes
+     * delivered to Telegram — typical signature of PMTU/UDP blackhole on :2408 where a tiny
+     * 178-byte req_pq_multi probe still passes even though real MTProto flows stall.
+     */
+    public static boolean isWarpDownlinkStalled() {
+        if (!running || !hasWarpProfile()) {
+            return false;
+        }
+        String m = mode();
+        if (!"warp".equals(m) && !"warp_auto".equals(m)) {
+            return false;
+        }
+        String st = stats();
+        if (TextUtils.isEmpty(st)) {
+            return false;
+        }
+        long up = parseStatLong(st, "bytes_up");
+        long down = parseStatLong(st, "bytes_down");
+        if (up < 0) {
+            up = parseStatLong(st, "up");
+        }
+        if (down < 0) {
+            down = parseStatLong(st, "down");
+        }
+        if (up >= 4096L && down == 0L) {
+            return true;
+        }
+        return IosgramWsProxyWatchdog.restartCount >= 2 && down == 0L && up > 0L;
+    }
+
+    private static long parseStatLong(String s, String key) {
+        if (s == null || key == null) return -1L;
+        String needle = key + "=";
+        int start = 0;
+        while (start < s.length()) {
+            int idx = s.indexOf(needle, start);
+            if (idx < 0) return -1L;
+            if (idx > 0) {
+                char prev = s.charAt(idx - 1);
+                if (Character.isLetterOrDigit(prev) || prev == '_') {
+                    start = idx + needle.length();
+                    continue;
+                }
+            }
+            int p = idx + needle.length();
+            int e = p;
+            while (e < s.length() && s.charAt(e) >= '0' && s.charAt(e) <= '9') {
+                e++;
+            }
+            if (e == p) return -1L;
+            try {
+                return Long.parseLong(s.substring(p, e));
+            } catch (Throwable ignore) {
+                return -1L;
+            }
+        }
+        return -1L;
     }
 
     public interface Callback {
@@ -1845,6 +1950,10 @@ public final class IosgramWsProxy {
      * searches upstream Regstar2 + public Cloudflare WARP endpoints and junk presets without re-registering.
      */
     public static void retuneWarpProfile(Progress progress, Callback cb) {
+        retuneWarpProfile(false, progress, cb);
+    }
+
+    public static void retuneWarpProfile(boolean forceSwitch, Progress progress, Callback cb) {
         Utilities.globalQueue.postRunnable(() -> {
             String err = null;
             boolean ok = false;
@@ -1859,21 +1968,34 @@ public final class IosgramWsProxy {
                 final String original = new String(readAll(target), StandardCharsets.UTF_8);
                 final String currentEp = currentWarpEndpoint();
                 final boolean vpnActive = IosgramVpnProxyGuard.isVpnActive();
+                final boolean stalled = isWarpDownlinkStalled();
+                final boolean skipCurrent = forceSwitch || stalled;
+                final int curMtu = warpMtu();
+                // On downlink stall (bytes_up > 0, bytes_down = 0), step down 1280 -> 1200 to clear home Wi-Fi PPPoE/TSPU PMTU drops.
+                final int targetMtu = (stalled && curMtu >= 1280) ? 1200 : curMtu;
+                final boolean loweredMtu = targetMtu != curMtu;
 
-                // 1. Test current profile as-is first
-                stage(progress, IosgramConfig.t("Проверка текущего (" + currentEp + ")…", "Checking current (" + currentEp + ")…"));
-                if (nativeValidateWarp(target.getAbsolutePath()) == 0) {
-                    final JSONObject curProbe = new JSONObject(nativeProbeWarp(target.getAbsolutePath(), WARP_PROBE_TARGET, 10000));
-                    if (curProbe.optBoolean("ok")) {
-                        try { nativeResetWarp(); } catch (Throwable ignore) {}
-                        sLastWarpConfigureRc = -1;
-                        prefs().edit().putString("warp_endpoint", currentEp).putBoolean("warp_verified", !vpnActive).apply();
-                        ok = true;
-                        err = vpnActive
-                            ? IosgramConfig.t("Доступно через активный VPN (" + currentEp + "). Выключите VPN и проверьте снова, чтобы подобрать рабочий endpoint оператора.",
-                                "Reachable via active VPN (" + currentEp + "). Turn off VPN and re-check to verify your ISP endpoint.")
-                            : IosgramConfig.t("WARP работает (" + currentEp + ")", "WARP works (" + currentEp + ")");
+                // 1. Test current profile as-is unless user asked to rotate or live downlink is stalled
+                // (a tiny 178-byte req_pq_multi probe can still succeed on a :2408 endpoint that blackholes full MTProto responses).
+                if (!skipCurrent) {
+                    stage(progress, IosgramConfig.t("Проверка текущего (" + currentEp + ")…", "Checking current (" + currentEp + ")…"));
+                    if (nativeValidateWarp(target.getAbsolutePath()) == 0) {
+                        final JSONObject curProbe = new JSONObject(nativeProbeWarp(target.getAbsolutePath(), WARP_PROBE_TARGET, 10000));
+                        if (curProbe.optBoolean("ok")) {
+                            try { nativeResetWarp(); } catch (Throwable ignore) {}
+                            sLastWarpConfigureRc = -1;
+                            prefs().edit().putString("warp_endpoint", currentEp).putBoolean("warp_verified", !vpnActive).apply();
+                            ok = true;
+                            err = vpnActive
+                                ? IosgramConfig.t("Доступно через активный VPN (" + currentEp + "). Выключите VPN и проверьте снова, чтобы подобрать рабочий endpoint оператора.",
+                                    "Reachable via active VPN (" + currentEp + "). Turn off VPN and re-check to verify your ISP endpoint.")
+                                : IosgramConfig.t("WARP работает (" + currentEp + ")", "WARP works (" + currentEp + ")");
+                        }
                     }
+                } else if (stalled) {
+                    stage(progress, IosgramConfig.t(
+                        "Нет входящих на " + currentEp + " — подбираем другой…",
+                        "Downlink stalled on " + currentEp + " — trying alternatives…"));
                 }
 
                 if (!ok) {
@@ -1883,10 +2005,13 @@ public final class IosgramWsProxy {
                     if (!epMatcher.find()) {
                         throw new Exception(IosgramConfig.t("В профиле не найден Endpoint", "Endpoint not found in profile"));
                     }
+                    final String baseConf = loweredMtu ? replaceOrInsertMtu(original, targetMtu) : original;
                     final ArrayList<String> endpoints = new ArrayList<>();
                     for (String e : WARP_FALLBACK_ENDPOINTS) addUniqueEndpoint(endpoints, e);
                     for (String e : WARP_RETUNE_EXTRA_ENDPOINTS) addUniqueEndpoint(endpoints, e);
-                    addUniqueEndpoint(endpoints, currentEp);
+                    if (!skipCurrent || loweredMtu) {
+                        addUniqueEndpoint(endpoints, currentEp);
+                    }
 
                     final int[][] presets = (imported && hasCustomAwg)
                         ? new int[][]{null}
@@ -1900,11 +2025,17 @@ public final class IosgramWsProxy {
                         for (int ei = 0; ei < endpoints.size(); ei++) {
                             if (candEps.size() >= maxAttempts) break outerBuild;
                             final String ep = endpoints.get(ei);
-                            if (p == 0 && ep.equalsIgnoreCase(currentEp)) continue;
+                            if (p == 0 && ep.equalsIgnoreCase(currentEp) && !loweredMtu) continue;
+                            if (skipCurrent && ep.equalsIgnoreCase(currentEp) && p == 0) continue;
                             candEps.add(ep);
                             candPresets.add(presets[p]);
                             if (p > 0 && ei >= 1) break; // waves 2+: test top 2 endpoints per alternate junk preset
                         }
+                    }
+                    if (loweredMtu && !TextUtils.isEmpty(currentEp)) {
+                        // Last-resort fallback: keep current endpoint with lowered MTU=1200 if all alternates fail.
+                        candEps.add(currentEp);
+                        candPresets.add(null);
                     }
 
                     final int totalCand = candEps.size();
@@ -1931,7 +2062,7 @@ public final class IosgramWsProxy {
                                         "Подбор " + Math.min(doneCnt.get() + 1, totalCand) + "/" + totalCand + ": " + ep,
                                         "Tuning " + Math.min(doneCnt.get() + 1, totalCand) + "/" + totalCand + ": " + ep));
                                     try {
-                                        String candidate = replaceEndpoint(original, ep);
+                                        String candidate = replaceEndpoint(baseConf, ep);
                                         if (preset != null) {
                                             candidate = replaceSimpleJunk(candidate, preset);
                                         }
@@ -1968,17 +2099,25 @@ public final class IosgramWsProxy {
                         write(target, winConf.get());
                         try { nativeResetWarp(); } catch (Throwable ignore) {}
                         sLastWarpConfigureRc = -1;
-                        prefs().edit().putString("warp_endpoint", foundEp).putBoolean("warp_verified", !vpnActive).apply();
+                        prefs().edit()
+                            .putString("warp_endpoint", foundEp)
+                            .putInt("warp_mtu", targetMtu)
+                            .putBoolean("warp_verified", !vpnActive)
+                            .apply();
                         ok = true;
+                        final String mtuNoteRu = loweredMtu ? (" (MTU снижен до " + targetMtu + ")") : "";
+                        final String mtuNoteEn = loweredMtu ? (" (MTU lowered to " + targetMtu + ")") : "";
                         err = vpnActive
-                            ? IosgramConfig.t("Найден через VPN: " + foundEp + ". Выключите VPN и проверьте снова.", "Found via VPN: " + foundEp + ". Turn off VPN and re-check.")
-                            : IosgramConfig.t("Найден рабочий endpoint: " + foundEp, "Working endpoint found: " + foundEp);
+                            ? IosgramConfig.t("Найден через VPN: " + foundEp + mtuNoteRu + ". Выключите VPN и проверьте снова.",
+                                "Found via VPN: " + foundEp + mtuNoteEn + ". Turn off VPN and re-check.")
+                            : IosgramConfig.t("Найден рабочий endpoint: " + foundEp + mtuNoteRu,
+                                "Working endpoint found: " + foundEp + mtuNoteEn);
                     }
                     if (!ok) {
                         prefs().edit().putBoolean("warp_verified", false).apply();
                         err = IosgramConfig.t(
-                            "Проверено " + totalCand + " вариантов WARP — ответа нет (" + lastCodeRef.get() + "). Оператор может блокировать UDP к Cloudflare — попробуйте другой профиль (.conf) или маршрут CF Worker через ByeDPI.",
-                            "Checked " + totalCand + " WARP candidates — no response (" + lastCodeRef.get() + "). Carrier may block Cloudflare UDP — try another .conf profile or CF Worker via ByeDPI.");
+                            "Проверено " + totalCand + " вариантов WARP — ответа нет (" + lastCodeRef.get() + "). Попробуйте снизить WARP MTU (1200/1120) или переключиться на CF Worker через ByeDPI.",
+                            "Checked " + totalCand + " WARP candidates — no response (" + lastCodeRef.get() + "). Try lowering WARP MTU (1200/1120) or switching to CF Worker via ByeDPI.");
                     }
                 }
             } catch (Throwable e) {
@@ -1989,6 +2128,26 @@ public final class IosgramWsProxy {
             final String ferr = err;
             AndroidUtilities.runOnUIThread(() -> cb.run(fok, ferr));
         });
+    }
+
+    private static String replaceOrInsertMtu(String conf, int mtu) {
+        Pattern p = Pattern.compile("(?im)^(\\s*MTU\\s*=\\s*)\\d+(\\s*)$");
+        if (p.matcher(conf).find()) {
+            return p.matcher(conf).replaceFirst("MTU = " + mtu);
+        }
+        StringBuilder out = new StringBuilder();
+        boolean inserted = false;
+        for (String line : conf.split("\\r?\\n", -1)) {
+            out.append(line).append('\n');
+            if (!inserted && "[interface]".equalsIgnoreCase(line.trim())) {
+                out.append("MTU = ").append(mtu).append('\n');
+                inserted = true;
+            }
+        }
+        if (!inserted) {
+            return "MTU = " + mtu + "\n" + conf;
+        }
+        return out.toString();
     }
 
     private static String replaceEndpoint(String conf, String newEndpoint) {
@@ -2788,7 +2947,9 @@ public final class IosgramWsProxy {
         }
         sb.append("Address = ");
         sb.append(TextUtils.join(", ", arrayList));
-        sb.append("\nMTU = 1280\nJc = ");
+        sb.append("\nMTU = ");
+        sb.append(warpMtu());
+        sb.append("\nJc = ");
         sb.append(iArr[0]);
         sb.append("\nJmin = ");
         sb.append(iArr[1]);

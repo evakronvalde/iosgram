@@ -51,6 +51,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     private static final int ID_WARP_DELETE = 8;
     private static final int ID_WARP_IMPORT = 11;
     private static final int ID_WARP_RETUNE = 22;
+    private static final int ID_WARP_MTU = 25;
     private static final int ID_WORKER = 5;
     private static final int ID_WORKER_CHECK = 21;
     private static final int ID_WORKER_BYEDPI = 23;
@@ -198,7 +199,9 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         arrayList.add(UItem.asHeader("WARP"));
         if (IosgramWsProxy.hasWarpProfile()) {
             String epValue = IosgramWsProxy.currentWarpEndpoint();
-            if (IosgramWsProxy.prefs().contains("warp_verified")) {
+            if (IosgramWsProxy.isWarpDownlinkStalled()) {
+                epValue = "⚠ " + epValue;
+            } else if (IosgramWsProxy.prefs().contains("warp_verified")) {
                 boolean ver = IosgramWsProxy.prefs().getBoolean("warp_verified", false);
                 epValue = (ver ? "✓ " : "⚠ ") + epValue;
             }
@@ -206,6 +209,9 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 ? this.warpStage
                 : IosgramConfig.t("Проверить и подобрать endpoint", "Check & Tune Endpoint");
             arrayList.add(UItem.asButton(ID_WARP_RETUNE, R.drawable.ios_item_list_icons_speed, retuneTitle, epValue));
+            arrayList.add(UItem.asButton(ID_WARP_MTU, R.drawable.ios_item_list_icons_shuffle,
+                IosgramConfig.t("WARP MTU", "WARP MTU"),
+                formatWarpMtu(IosgramWsProxy.warpMtu())));
             String recreateTitle = (this.busy && !this.retuningWarp && this.warpStage != null)
                 ? this.warpStage
                 : IosgramConfig.t("Пересоздать профиль", "Recreate Profile");
@@ -632,25 +638,26 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 break;
             case ID_WARP_RETUNE:
                 if (!this.busy) {
-                    this.busy = true;
-                    this.retuningWarp = true;
-                    this.warpStage = IosgramConfig.t("Проверка WARP…", "Checking WARP…");
-                    refresh();
-                    IosgramWsProxy.retuneWarpProfile(stageText -> {
-                        this.warpStage = stageText;
-                        refresh();
-                    }, (ok, msg) -> {
-                        this.busy = false;
-                        this.retuningWarp = false;
-                        this.warpStage = null;
-                        if (ok) {
-                            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, msg != null ? msg : IosgramConfig.t("WARP работает", "WARP works")).show();
-                            restartIfRunning();
-                        } else if (msg != null) {
-                            BulletinFactory.of(this).createErrorBulletin(msg).show();
-                        }
-                        refresh();
-                    });
+                    final boolean stalled = IosgramWsProxy.isWarpDownlinkStalled();
+                    final boolean verified = IosgramWsProxy.prefs().getBoolean("warp_verified", false);
+                    if (stalled || !verified || getParentActivity() == null) {
+                        runWarpRetune(stalled);
+                    } else {
+                        AlertDialog.Builder rb = new AlertDialog.Builder(getParentActivity());
+                        rb.setTitle(IosgramConfig.t("Endpoint WARP", "WARP Endpoint"));
+                        rb.setMessage(IosgramConfig.t(
+                            "Текущий: " + IosgramWsProxy.currentWarpEndpoint() + "\n\nЕсли Telegram зависает на «Соединение…» (↓ 0 B), выберите принудительную смену — текущий адрес будет пропущен.",
+                            "Current: " + IosgramWsProxy.currentWarpEndpoint() + "\n\nIf Telegram stalls on Connecting (↓ 0 B), choose force switch to skip the current address."));
+                        rb.setPositiveButton(IosgramConfig.t("Сменить на другой", "Switch Endpoint"), (d, w) -> runWarpRetune(true));
+                        rb.setNeutralButton(IosgramConfig.t("Проверить текущий", "Check Current"), (d, w) -> runWarpRetune(false));
+                        rb.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null);
+                        showDialog(rb.create());
+                    }
+                }
+                break;
+            case ID_WARP_MTU:
+                if (!this.busy && getParentActivity() != null) {
+                    showWarpMtuPicker();
                 }
                 break;
             case 17:
@@ -751,6 +758,74 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 showDialog(b.create());
             });
         }, "iosgram-worker-probe").start();
+    }
+
+    private void runWarpRetune(boolean forceSwitch) {
+        if (this.busy) {
+            return;
+        }
+        this.busy = true;
+        this.retuningWarp = true;
+        this.warpStage = forceSwitch
+            ? IosgramConfig.t("Подбор другого endpoint…", "Finding another endpoint…")
+            : IosgramConfig.t("Проверка WARP…", "Checking WARP…");
+        refresh();
+        IosgramWsProxy.retuneWarpProfile(forceSwitch, stageText -> {
+            this.warpStage = stageText;
+            refresh();
+        }, (ok, msg) -> {
+            this.busy = false;
+            this.retuningWarp = false;
+            this.warpStage = null;
+            if (ok) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, msg != null ? msg : IosgramConfig.t("WARP работает", "WARP works")).show();
+                restartIfRunning();
+            } else if (msg != null) {
+                BulletinFactory.of(this).createErrorBulletin(msg).show();
+            }
+            refresh();
+        });
+    }
+
+    private static String formatWarpMtu(int mtu) {
+        if (mtu == 1280) {
+            return IosgramConfig.t("1280 (стандарт)", "1280 (default)");
+        }
+        if (mtu == 1200) {
+            return IosgramConfig.t("1200 (Wi-Fi / PPPoE)", "1200 (Wi-Fi / PPPoE)");
+        }
+        if (mtu == 1120) {
+            return IosgramConfig.t("1120 (строгий)", "1120 (strict)");
+        }
+        return String.valueOf(mtu);
+    }
+
+    private void showWarpMtuPicker() {
+        final int[] presets = IosgramWsProxy.WARP_MTU_PRESETS;
+        final int cur = IosgramWsProxy.warpMtu();
+        final CharSequence[] labels = new CharSequence[presets.length];
+        for (int i = 0; i < presets.length; i++) {
+            labels[i] = formatWarpMtu(presets[i]) + (presets[i] == cur ? "  ✓" : "");
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
+        b.setTitle(IosgramConfig.t("WARP MTU (размер пакета)", "WARP MTU (packet size)"));
+        b.setItems(labels, (d, which) -> {
+            if (which < 0 || which >= presets.length) {
+                return;
+            }
+            final int chosen = presets[which];
+            if (IosgramWsProxy.setWarpMtu(chosen)) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                    IosgramConfig.t("WARP MTU: " + chosen, "WARP MTU: " + chosen)).show();
+                refresh();
+                restartIfRunning();
+            } else {
+                BulletinFactory.of(this).createErrorBulletin(
+                    IosgramConfig.t("Не удалось обновить MTU в профиле WARP", "Failed to update WARP profile MTU")).show();
+            }
+        });
+        b.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null);
+        showDialog(b.create());
     }
 
         public void lambda_onClick_6(String str) {
