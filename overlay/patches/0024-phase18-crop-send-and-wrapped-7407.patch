@@ -1,0 +1,1153 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+index 1911a30..10a8266 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+@@ -1989,6 +1989,51 @@ public class AndroidUtilities {
+         return pathString != null && pathString.toLowerCase().contains("/data/data/" + ApplicationLoader.applicationContext.getPackageName());
+     }
+ 
++    public static boolean isAllowedInternalGeneratedMedia(String path) {
++        if (TextUtils.isEmpty(path) || ApplicationLoader.applicationContext == null) {
++            return false;
++        }
++        try {
++            File file = new File(path);
++            if (!file.exists() || !file.isFile() || file.length() <= 0) {
++                return false;
++            }
++            String lowerName = file.getName().toLowerCase(Locale.US);
++            if (!(lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") || lowerName.endsWith(".png") || lowerName.endsWith(".webp"))) {
++                return false;
++            }
++            try {
++                String linkTarget = Utilities.readlink(path);
++                if (linkTarget != null && !linkTarget.equals(path)) {
++                    return false;
++                }
++            } catch (Throwable ignore) {
++                return false;
++            }
++            File internalCache = ApplicationLoader.applicationContext.getCacheDir();
++            if (internalCache == null) {
++                return false;
++            }
++            String absFile = file.getAbsolutePath();
++            String absCache = internalCache.getAbsolutePath();
++            if (!absCache.endsWith(File.separator)) {
++                absCache = absCache + File.separator;
++            }
++            if (!absFile.startsWith(absCache)) {
++                return false;
++            }
++            String canonFile = file.getCanonicalPath();
++            String canonCache = internalCache.getCanonicalPath();
++            if (!canonCache.endsWith(File.separator)) {
++                canonCache = canonCache + File.separator;
++            }
++            return canonFile.startsWith(canonCache);
++        } catch (Throwable e) {
++            FileLog.e(e);
++            return false;
++        }
++    }
++
+     @SuppressLint("WrongConstant")
+     public static void lockOrientation(Activity activity) {
+         if (activity == null || prevOrientation != -10 || isTabletInternal()) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
+index 6b087bc..001644b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
+@@ -1697,6 +1697,11 @@ public class ImageLoader {
+                                 image = ApplicationLoader.applicationContext.getContentResolver().loadThumbnail(
+                                     android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId),
+                                     new android.util.Size(side, side), null);
++                                if (Build.VERSION.SDK_INT >= 26 && image != null && image.getConfig() == Bitmap.Config.HARDWARE) {
++                                    Bitmap swImage = image.copy(Bitmap.Config.ARGB_8888, false);
++                                    image.recycle();
++                                    image = swImage;
++                                }
+                                 fastThumbDone = image != null;
+                             } catch (Throwable ignore) {
+                                 image = null;
+@@ -4412,12 +4417,58 @@ public class ImageLoader {
+         }
+     }
+ 
++    public static String resolveSavedPhotoSizePath(int currentAccount, TLRPC.PhotoSize size, Bitmap.CompressFormat compressFormat) {
++        if (size == null) {
++            return null;
++        }
++        String ext = "jpg";
++        if (compressFormat != null) {
++            switch (compressFormat) {
++                case WEBP:
++                case WEBP_LOSSY:
++                case WEBP_LOSSLESS:
++                    ext = "webp";
++                    break;
++                default:
++                    ext = "jpg";
++                    break;
++            }
++        }
++        File attached = FileLoader.getInstance(currentAccount).getPathToAttach(size, ext, true);
++        if (attached != null && !TextUtils.isEmpty(attached.getPath()) && attached.exists() && attached.length() > 0) {
++            return attached.getAbsolutePath();
++        }
++        if (size.location instanceof TLRPC.TL_fileLocationToBeDeprecated) {
++            TLRPC.TL_fileLocationToBeDeprecated loc = (TLRPC.TL_fileLocationToBeDeprecated) size.location;
++            File fallbackDir = AndroidUtilities.getCacheDir();
++            if (fallbackDir != null) {
++                File fallbackFile = new File(fallbackDir, loc.volume_id + "_" + loc.local_id + "." + ext);
++                if (fallbackFile.exists() && fallbackFile.length() > 0) {
++                    return fallbackFile.getAbsolutePath();
++                }
++            }
++        }
++        return null;
++    }
++
+     private static TLRPC.PhotoSize scaleAndSaveImageInternal(TLRPC.PhotoSize photoSize, Bitmap bitmap, Bitmap.CompressFormat compressFormat, boolean progressive, int w, int h, float photoW, float photoH, float scaleFactor, int quality, boolean cache, boolean scaleAnyway, boolean forceCacheDir) throws Exception {
++        if (bitmap == null || bitmap.isRecycled() || w <= 0 || h <= 0) {
++            return null;
++        }
++        Bitmap workBitmap = bitmap;
++        boolean tempHardwareCopy = false;
++        if (Build.VERSION.SDK_INT >= 26 && bitmap.getConfig() == Bitmap.Config.HARDWARE) {
++            workBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false);
++            if (workBitmap == null) {
++                return null;
++            }
++            tempHardwareCopy = true;
++        }
+         Bitmap scaledBitmap;
+         if (scaleFactor > 1 || scaleAnyway) {
+-            scaledBitmap = Bitmap.createScaledBitmap(bitmap, w, h, true);
++            scaledBitmap = Bitmap.createScaledBitmap(workBitmap, Math.max(1, w), Math.max(1, h), true);
+         } else {
+-            scaledBitmap = bitmap;
++            scaledBitmap = workBitmap;
+         }
+ 
+         boolean check = photoSize != null;
+@@ -4464,18 +4515,21 @@ public class ImageLoader {
+         } else {
+             fileDir = location.volume_id != Integer.MIN_VALUE ? FileLoader.getDirectory(FileLoader.MEDIA_DIR_IMAGE) : FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
+         }
++        if (fileDir == null) {
++            fileDir = AndroidUtilities.getCacheDir();
++        }
++        if (fileDir != null && !fileDir.exists()) {
++            fileDir.mkdirs();
++        }
+         final File cacheFile = new File(fileDir, fileName);
+-        //TODO was crash in DEBUG_PRIVATE
+-//        if (compressFormat == Bitmap.CompressFormat.JPEG && progressive && BuildVars.DEBUG_VERSION) {
+-//            photoSize.size = Utilities.saveProgressiveJpeg(scaledBitmap, scaledBitmap.getWidth(), scaledBitmap.getHeight(), scaledBitmap.getRowBytes(), quality, cacheFile.getAbsolutePath());
+-//        } else {
+-        FileOutputStream stream = new FileOutputStream(cacheFile);
+-        scaledBitmap.compress(compressFormat, quality, stream);
+-        if (!cache) {
+-            photoSize.size = (int) stream.getChannel().size();
+-        }
+-        stream.close();
+-        // }
++        boolean compressedOk;
++        try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
++            compressedOk = scaledBitmap.compress(compressFormat, quality, stream);
++            stream.flush();
++            if (!cache) {
++                photoSize.size = (int) stream.getChannel().size();
++            }
++        }
+         if (cache) {
+             ByteArrayOutputStream stream2 = new ByteArrayOutputStream();
+             scaledBitmap.compress(compressFormat, quality, stream2);
+@@ -4483,9 +4537,18 @@ public class ImageLoader {
+             photoSize.size = photoSize.bytes.length;
+             stream2.close();
+         }
+-        if (scaledBitmap != bitmap) {
++        if (scaledBitmap != workBitmap) {
+             scaledBitmap.recycle();
+         }
++        if (tempHardwareCopy && workBitmap != bitmap) {
++            workBitmap.recycle();
++        }
++        if (!compressedOk || !cacheFile.exists() || cacheFile.length() == 0) {
++            if (cacheFile.exists()) {
++                cacheFile.delete();
++            }
++            return null;
++        }
+         return photoSize;
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+index d6df4d0..5b48976 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -862,19 +862,53 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+         }
+ 
+         public void rebuildPhoto(boolean highQuality) {
+-            final Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(filterPath != null ? filterPath : path);
++            rebuildPhoto(UserConfig.selectedAccount, highQuality);
++        }
++
++        public void rebuildPhoto(int account, boolean highQuality) {
++            final String oldImagePath = this.imagePath;
++            final String srcPath = filterPath != null ? filterPath : path;
++            final Uri fallbackUri = (filterPath == null && imageId > 0)
++                ? android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, imageId)
++                : null;
++            Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(srcPath);
++            if ((orientation == null || (orientation.first == 0 && orientation.second == 0)) && fallbackUri != null) {
++                try (InputStream orientStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(fallbackUri)) {
++                    if (orientStream != null) {
++                        orientation = AndroidUtilities.getImageOrientation(orientStream);
++                    }
++                } catch (Throwable ignore) {}
++            }
++            if (orientation == null) {
++                orientation = new Pair<>(0, 0);
++            }
+             final Bitmap.CompressFormat compressFormat = Bitmap.CompressFormat.JPEG;
+-            final Bitmap bitmap = StoryEntry.getScaledBitmap(opts -> BitmapFactory.decodeFile(filterPath != null ? filterPath : path, opts), AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), false, true);
+-            if (imagePath != null) {
+-                new File(imagePath).delete(); imagePath = null;
++            final Bitmap bitmap = StoryEntry.getScaledBitmap(opts -> {
++                Bitmap decoded = !TextUtils.isEmpty(srcPath) ? BitmapFactory.decodeFile(srcPath, opts) : null;
++                if (decoded == null && (!opts.inJustDecodeBounds || opts.outWidth <= 0) && fallbackUri != null) {
++                    try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(fallbackUri)) {
++                        if (in != null) {
++                            decoded = BitmapFactory.decodeStream(in, null, opts);
++                        }
++                    } catch (Throwable ignore) {}
++                }
++                return decoded;
++            }, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), false, true);
++            if (bitmap == null) {
++                if (TextUtils.isEmpty(oldImagePath) || !new File(oldImagePath).exists() || new File(oldImagePath).length() == 0) {
++                    imagePath = null;
++                }
++                return;
+             }
+ 
+-            Bitmap b;
+-            if (cropState != null) {
+-                b = PhotoViewer.createCroppedBitmap(bitmap, cropState, new int[] { orientation.first, orientation.second }, true);
+-                bitmap.recycle();
+-            } else {
+-                if (orientation.first != 0) {
++            Bitmap b = null;
++            try {
++                if (cropState != null) {
++                    b = PhotoViewer.createCroppedBitmap(bitmap, cropState, new int[]{orientation.first, orientation.second}, true);
++                    if (b != bitmap) {
++                        bitmap.recycle();
++                    }
++                } else if (orientation.first != 0 || orientation.second != 0) {
+                     Matrix matrix = new Matrix();
+                     matrix.postRotate(orientation.first);
+                     if (orientation.second == 1) {
+@@ -882,47 +916,86 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+                     } else if (orientation.second == 2) {
+                         matrix.postScale(1, -1);
+                     }
+-                    int width1 = bitmap.getWidth();
+-                    int height1 = bitmap.getHeight();
+-                    b = Bitmap.createBitmap(bitmap, 0, 0, width1, height1, matrix, true);
+-                    bitmap.recycle();
++                    b = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
++                    if (b != bitmap) {
++                        bitmap.recycle();
++                    }
+                 } else {
+                     b = bitmap;
+                 }
++            } catch (Throwable e) {
++                FileLog.e(e);
++                if (b == null && !bitmap.isRecycled()) {
++                    bitmap.recycle();
++                }
+             }
++            if (b == null) {
++                if (TextUtils.isEmpty(oldImagePath) || !new File(oldImagePath).exists() || new File(oldImagePath).length() == 0) {
++                    imagePath = null;
++                }
++                return;
++            }
++
++            String newImagePath = null;
+             if (fullPaintPath == null) {
+                 TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(b, compressFormat, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), highQuality ? 99 : 87, false, 101, 101);
+-                imagePath = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(size, true).toString();
++                newImagePath = ImageLoader.resolveSavedPhotoSizePath(account, size, compressFormat);
+             } else {
+-                Bitmap paintBitmap;
+-                if (cropState != null) {
+-                    Bitmap b2 = BitmapFactory.decodeFile(fullPaintPath);
+-                    paintBitmap = PhotoViewer.createCroppedBitmap(b2, cropState, null, false);
+-                    b2.recycle();
+-                } else {
+-                    paintBitmap = BitmapFactory.decodeFile(fullPaintPath);
+-                }
++                Bitmap paintBitmap = null;
+                 try {
+-                    final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+-                    final Bitmap resultBitmap = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+-                    final Canvas canvas = new Canvas(resultBitmap);
++                    if (cropState != null) {
++                        Bitmap b2 = BitmapFactory.decodeFile(fullPaintPath);
++                        if (b2 != null) {
++                            paintBitmap = PhotoViewer.createCroppedBitmap(b2, cropState, null, false);
++                            b2.recycle();
++                        }
++                    } else {
++                        paintBitmap = BitmapFactory.decodeFile(fullPaintPath);
++                    }
++                    if (paintBitmap != null && paintBitmap.getWidth() > 0 && paintBitmap.getHeight() > 0) {
++                        final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
++                        final Bitmap resultBitmap = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
++                        final Canvas canvas = new Canvas(resultBitmap);
+ 
+-                    canvas.drawBitmap(b, 0, 0, bitmapPaint);
+-                    canvas.scale(b.getWidth() / (float) paintBitmap.getWidth(), b.getHeight() / (float) paintBitmap.getHeight());
+-                    canvas.drawBitmap(paintBitmap, 0, 0, bitmapPaint);
++                        canvas.drawBitmap(b, 0, 0, bitmapPaint);
++                        canvas.scale(b.getWidth() / (float) paintBitmap.getWidth(), b.getHeight() / (float) paintBitmap.getHeight());
++                        canvas.drawBitmap(paintBitmap, 0, 0, bitmapPaint);
+ 
+-                    imagePath = getTempFileAbsolutePath();
+-                    resultBitmap.compress(Bitmap.CompressFormat.JPEG, highQuality ? 99 : 87, new FileOutputStream(imagePath));
+-                } catch (Exception e) {
++                        String candidatePath = PhotoViewer.getTempFileAbsolutePath();
++                        try (FileOutputStream fos = new FileOutputStream(candidatePath)) {
++                            resultBitmap.compress(Bitmap.CompressFormat.JPEG, highQuality ? 99 : 87, fos);
++                            fos.flush();
++                        }
++                        resultBitmap.recycle();
++                        File candidateFile = new File(candidatePath);
++                        if (candidateFile.exists() && candidateFile.length() > 0) {
++                            newImagePath = candidatePath;
++                        } else if (candidateFile.exists()) {
++                            candidateFile.delete();
++                        }
++                    } else {
++                        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(b, compressFormat, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), highQuality ? 99 : 87, false, 101, 101);
++                        newImagePath = ImageLoader.resolveSavedPhotoSizePath(account, size, compressFormat);
++                    }
++                } catch (Throwable e) {
+                     FileLog.e(e);
+-                }
+-                if (paintBitmap != null) {
+-                    paintBitmap.recycle();
++                } finally {
++                    if (paintBitmap != null) {
++                        paintBitmap.recycle();
++                    }
+                 }
+             }
+-            if (b != null) {
++            if (!b.isRecycled()) {
+                 b.recycle();
+             }
++            if (!TextUtils.isEmpty(newImagePath)) {
++                imagePath = newImagePath;
++                if (!TextUtils.isEmpty(oldImagePath) && !oldImagePath.equals(newImagePath) && !oldImagePath.equals(path)) {
++                    new File(oldImagePath).delete();
++                }
++            } else if (TextUtils.isEmpty(oldImagePath) || !new File(oldImagePath).exists() || new File(oldImagePath).length() == 0) {
++                imagePath = null;
++            }
+         }
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+index 98d9b7e..c1e10bf 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+@@ -659,6 +659,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+         public long livePhotoVideoOffset;
+         public long livePhotoTimestampUs;
+         public int pollIndex;
++        public boolean allowInternalEditedMedia;
+     }
+ 
+     @SuppressLint("MissingPermission")
+@@ -9448,16 +9449,24 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+     private final static int ERROR_TYPE_FILE_TOO_LARGE = 2;
+ 
+     private static int prepareSendingDocumentInternal(AccountInstance accountInstance, String path, String originalPath, Uri uri, String mime, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, final ArrayList<TLRPC.MessageEntity> entities, final MessageObject editingMessageObject, long[] groupId, boolean isGroupFinal, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, Integer[] docType, boolean forceDocument, SendMessageChatArguments sendMessageChatArguments, long effectId, boolean invertMedia, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, PollSendParams pollSendParams, int pollIndex) {
++        return prepareSendingDocumentInternal(accountInstance, path, originalPath, uri, mime, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, entities, editingMessageObject, groupId, isGroupFinal, caption, notify, scheduleDate, scheduleRepeatPeriod, docType, forceDocument, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, pollIndex, false);
++    }
++
++    private static int prepareSendingDocumentInternal(AccountInstance accountInstance, String path, String originalPath, Uri uri, String mime, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, final ArrayList<TLRPC.MessageEntity> entities, final MessageObject editingMessageObject, long[] groupId, boolean isGroupFinal, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, Integer[] docType, boolean forceDocument, SendMessageChatArguments sendMessageChatArguments, long effectId, boolean invertMedia, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, PollSendParams pollSendParams, int pollIndex, boolean allowInternalEditedMedia) {
+         final long forcedPollGroupId = pollSendParams != null ? pollSendParams.groupId : 0;
+ 
+         if ((path == null || path.length() == 0) && uri == null) {
+             return ERROR_TYPE_UNSUPPORTED;
+         }
+         if (uri != null && AndroidUtilities.isInternalUri(uri)) {
+-            return ERROR_TYPE_UNSUPPORTED;
++            if (!(allowInternalEditedMedia && "file".equals(uri.getScheme()) && AndroidUtilities.isAllowedInternalGeneratedMedia(uri.getPath()))) {
++                return ERROR_TYPE_UNSUPPORTED;
++            }
+         }
+         if (path != null && AndroidUtilities.isInternalUri(Uri.fromFile(new File(path)))) {
+-            return ERROR_TYPE_UNSUPPORTED;
++            if (!(allowInternalEditedMedia && AndroidUtilities.isAllowedInternalGeneratedMedia(path))) {
++                return ERROR_TYPE_UNSUPPORTED;
++            }
+         }
+         MimeTypeMap myMime = MimeTypeMap.getSingleton();
+         TLRPC.TL_documentAttributeAudio attributeAudio = null;
+@@ -9467,8 +9476,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                 return ERROR_TYPE_FILE_TOO_LARGE;
+             }
+             boolean hasExt = false;
+-            if (mime != null) {
+-                extension = myMime.getExtensionFromMimeType(mime);
++            String effectiveMime = mime;
++            if (TextUtils.isEmpty(effectiveMime)) {
++                try {
++                    effectiveMime = ApplicationLoader.applicationContext.getContentResolver().getType(uri);
++                } catch (Throwable ignore) {}
++            }
++            if (effectiveMime != null) {
++                extension = myMime.getExtensionFromMimeType(effectiveMime);
+             }
+             if (extension == null) {
+                 extension = "txt";
+@@ -10257,6 +10272,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+         info.path = imageFilePath;
+         info.thumbPath = thumbFilePath;
+         info.uri = imageUri;
++        if (imageUri == null && inputContent == null && AndroidUtilities.isAllowedInternalGeneratedMedia(imageFilePath)) {
++            info.allowInternalEditedMedia = true;
++        }
+         if (caption != null) {
+             info.caption = caption.toString();
+         }
+@@ -10932,14 +10950,23 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                 final SendingMediaInfo info = media.get(a);
+                 if (info.path != null && info.isLivePhoto && info.discardLivePhoto) {
+                     final File wholeFile = new File(info.path);
+-                    final File imageFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpeg");
++                    File liveCacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
++                    if (liveCacheDir == null) {
++                        liveCacheDir = AndroidUtilities.getCacheDir();
++                    }
++                    if (liveCacheDir != null && !liveCacheDir.exists()) {
++                        liveCacheDir.mkdirs();
++                    }
++                    final File imageFile = new File(liveCacheDir, Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpeg");
+                     final long videoStart = info.livePhotoVideoOffset;
+                     try {
+                         if (!TextUtils.isEmpty(info.imagePath)) {
+                             info.path = info.imagePath;
++                            info.allowInternalEditedMedia = true;
+                         } else {
+                             copyRange(wholeFile, 0, videoStart, imageFile);
+                             info.path = imageFile.getAbsolutePath();
++                            info.allowInternalEditedMedia = true;
+ 
+                             final Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(imageFile);
+                             if (orientation != null && orientation.first != 0) {
+@@ -10950,8 +10977,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                                     matrix.postScale(invert == 1 ? -1.0f : 1.0f, invert == 2 ? -1.0f : 1.0f, bitmap.getWidth() / 2f, bitmap.getHeight() / 2f);
+                                     matrix.postRotate(orientation.first);
+                                     final Bitmap rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+-                                    final File rotatedImageFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpeg");
+-                                    rotatedBitmap.compress(Bitmap.CompressFormat.JPEG, 97, new FileOutputStream(rotatedImageFile));
++                                    final File rotatedImageFile = new File(liveCacheDir, Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".jpeg");
++                                    try (FileOutputStream rotOut = new FileOutputStream(rotatedImageFile)) {
++                                        rotatedBitmap.compress(Bitmap.CompressFormat.JPEG, 97, rotOut);
++                                    }
++                                    rotatedBitmap.recycle();
++                                    bitmap.recycle();
+                                     info.path = rotatedImageFile.getAbsolutePath();
+                                     imageFile.delete();
+                                 }
+@@ -10974,9 +11005,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                     final SendingMediaInfo info = media.get(a);
+                     if (info.searchImage == null && !info.isVideo && info.videoEditedInfo == null) {
+                         if (info.originalPhotoEntry != null && info.highQuality) {
+-                            info.originalPhotoEntry.rebuildPhoto(true);
+-                            if (info.originalPhotoEntry.imagePath != null) {
++                            info.originalPhotoEntry.rebuildPhoto(accountInstance.getCurrentAccount(), true);
++                            if (!TextUtils.isEmpty(info.originalPhotoEntry.imagePath) && new File(info.originalPhotoEntry.imagePath).exists() && new File(info.originalPhotoEntry.imagePath).length() > 0) {
+                                 info.path = info.originalPhotoEntry.imagePath;
++                                info.allowInternalEditedMedia = true;
+                             }
+                         }
+ 
+@@ -11064,6 +11096,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+             ArrayList<Uri> sendAsDocumentsUri = null;
+             ArrayList<String> sendAsDocumentsCaptions = null;
+             ArrayList<ArrayList<TLRPC.MessageEntity>> sendAsDocumentsEntities = null;
++            ArrayList<Boolean> sendAsDocumentsAllowInternal = null;
+ 
+             String extension = null;
+             int mediaCount = 0;
+@@ -11551,12 +11584,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                                 sendAsDocumentsCaptions = new ArrayList<>();
+                                 sendAsDocumentsEntities = new ArrayList<>();
+                                 sendAsDocumentsUri = new ArrayList<>();
++                                sendAsDocumentsAllowInternal = new ArrayList<>();
+                             }
+                             sendAsDocuments.add(info.path);
+                             sendAsDocumentsOriginal.add(info.path);
+                             sendAsDocumentsUri.add(info.uri);
+                             sendAsDocumentsCaptions.add(info.caption);
+                             sendAsDocumentsEntities.add(info.entities);
++                            sendAsDocumentsAllowInternal.add(info.allowInternalEditedMedia);
+                             //prepareSendingDocumentInternal(accountInstance, info.path, info.path, null, null, dialogId, replyToMsg, replyToTopMsg, info.caption, info.entities, editingMessageObject, null, false, forceDocument, notify, scheduleDate, null);
+                         }
+                     } else {
+@@ -11583,11 +11618,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                                     Bitmap b = BitmapFactory.decodeStream(inputStream, null, bmOptions);
+                                     String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".webp";
+                                     File fileDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
++                                    if (fileDir == null) {
++                                        fileDir = AndroidUtilities.getCacheDir();
++                                    }
++                                    if (fileDir != null && !fileDir.exists()) {
++                                        fileDir.mkdirs();
++                                    }
+                                     final File cacheFile = new File(fileDir, fileName);
+                                     stream = new FileOutputStream(cacheFile);
+                                     b.compress(Bitmap.CompressFormat.WEBP, 100, stream);
+                                     SharedConfig.saveConfig();
+                                     info.uri = Uri.fromFile(cacheFile);
++                                    info.allowInternalEditedMedia = true;
+                                 } catch (Throwable e) {
+                                     FileLog.e(e);
+                                 } finally {
+@@ -11639,12 +11681,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                                 sendAsDocumentsCaptions = new ArrayList<>();
+                                 sendAsDocumentsEntities = new ArrayList<>();
+                                 sendAsDocumentsUri = new ArrayList<>();
++                                sendAsDocumentsAllowInternal = new ArrayList<>();
+                             }
+                             sendAsDocuments.add(tempPath);
+                             sendAsDocumentsOriginal.add(originalPath);
+                             sendAsDocumentsUri.add(info.uri);
+                             sendAsDocumentsCaptions.add(info.caption);
+                             sendAsDocumentsEntities.add(info.entities);
++                            sendAsDocumentsAllowInternal.add(info.allowInternalEditedMedia || (!TextUtils.isEmpty(tempPath) && !tempPath.equals(info.path)));
+                         } else {
+                             if (tempPath != null) {
+                                 File temp = new File(tempPath);
+@@ -11763,12 +11807,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                                     sendAsDocumentsCaptions = new ArrayList<>();
+                                     sendAsDocumentsEntities = new ArrayList<>();
+                                     sendAsDocumentsUri = new ArrayList<>();
++                                    sendAsDocumentsAllowInternal = new ArrayList<>();
+                                 }
+                                 sendAsDocuments.add(tempPath);
+                                 sendAsDocumentsOriginal.add(originalPath);
+                                 sendAsDocumentsUri.add(info.uri);
+                                 sendAsDocumentsCaptions.add(info.caption);
+                                 sendAsDocumentsEntities.add(info.entities);
++                                sendAsDocumentsAllowInternal.add(info.allowInternalEditedMedia);
+                             }
+                         }
+                     }
+@@ -11789,7 +11835,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+                         mediaCount = 0;
+                     }
+                     mediaCount++;
+-                    int error = prepareSendingDocumentInternal(accountInstance, sendAsDocuments.get(a), sendAsDocumentsOriginal.get(a), sendAsDocumentsUri.get(a), extension, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, sendAsDocumentsEntities.get(a), editingMessageObject, groupId2, mediaCount == 10 || a == documentsCount - 1, sendAsDocumentsCaptions.get(a), notify, scheduleDate, 0, null, forceDocument, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, null, -1);
++                    boolean allowInternal = sendAsDocumentsAllowInternal != null && a < sendAsDocumentsAllowInternal.size() && Boolean.TRUE.equals(sendAsDocumentsAllowInternal.get(a));
++                    int error = prepareSendingDocumentInternal(accountInstance, sendAsDocuments.get(a), sendAsDocumentsOriginal.get(a), sendAsDocumentsUri.get(a), extension, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, sendAsDocumentsEntities.get(a), editingMessageObject, groupId2, mediaCount == 10 || a == documentsCount - 1, sendAsDocumentsCaptions.get(a), notify, scheduleDate, 0, null, forceDocument, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, null, -1, allowInternal);
+                     handleError(error, accountInstance);
+                 }
+             }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index b83444c..e63f349 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -13778,13 +13778,24 @@ public class ChatActivity extends BaseFragment implements
+                                         info.isLivePhoto = false;
+                                         isVideo = false;
+                                     }
+-                                    if (!isVideo && photoEntry.imagePath != null) {
++                                    boolean hasValidEditedImage = !isVideo && !TextUtils.isEmpty(photoEntry.imagePath) && new File(photoEntry.imagePath).exists() && new File(photoEntry.imagePath).length() > 0;
++                                    if (hasValidEditedImage) {
+                                         info.path = photoEntry.imagePath;
++                                        info.allowInternalEditedMedia = true;
+                                         if (!isStickerMode && photoEntry.isHighQuality()) {
+                                             info.originalPhotoEntry = photoEntry.clone();
+                                         }
+-                                    } else if (photoEntry.path != null) {
++                                    } else if (!TextUtils.isEmpty(photoEntry.path)) {
+                                         info.path = photoEntry.path;
++                                        if (photoEntry.imageId > 0 && !new File(photoEntry.path).canRead()) {
++                                            info.uri = android.content.ContentUris.withAppendedId(
++                                                isVideo ? android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI : android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
++                                                photoEntry.imageId);
++                                        }
++                                    } else if (photoEntry.imageId > 0) {
++                                        info.uri = android.content.ContentUris.withAppendedId(
++                                            isVideo ? android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI : android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
++                                            photoEntry.imageId);
+                                     }
+                                     info.thumbPath = photoEntry.thumbPath;
+                                     info.coverPath = photoEntry.coverPath;
+@@ -21687,9 +21698,13 @@ public class ChatActivity extends BaseFragment implements
+             ArrayList<SendMessagesHelper.SendingMediaInfo> photos = new ArrayList<>();
+             for (MediaController.PhotoEntry entry : entries) {
+                 SendMessagesHelper.SendingMediaInfo info = new SendMessagesHelper.SendingMediaInfo();
+-                if (!entry.isVideo && entry.imagePath != null) {
++                if (!entry.isVideo && !TextUtils.isEmpty(entry.imagePath) && new File(entry.imagePath).exists() && new File(entry.imagePath).length() > 0) {
+                     info.path = entry.imagePath;
+-                } else if (entry.path != null) {
++                    info.allowInternalEditedMedia = true;
++                    if (entry.isHighQuality()) {
++                        info.originalPhotoEntry = entry.clone();
++                    }
++                } else if (!TextUtils.isEmpty(entry.path)) {
+                     info.path = entry.path;
+                 }
+                 info.thumbPath = entry.thumbPath;
+@@ -38781,9 +38796,9 @@ public class ChatActivity extends BaseFragment implements
+                 if (photoEntry.isVideo) {
+                     SendMessagesHelper.prepareSendingVideo(getAccountInstance(), photoEntry.path, videoEditedInfo, photoEntry.coverPath, photoEntry.coverPhoto, dialog_id, editingMessageObject, getThreadMessage(), null, replyingQuote, photoEntry.entities, photoEntry.ttl, null, notify, scheduleDate, scheduleRepeatPeriod, forceDocument, photoEntry.hasSpoiler, photoEntry.caption, getMessageChatSendParams(), photoEntry.effectId, payStars, getSendMonoForumPeerId(), params);
+                 } else {
+-                    if (photoEntry.imagePath != null) {
++                    if (!TextUtils.isEmpty(photoEntry.imagePath) && new File(photoEntry.imagePath).exists() && new File(photoEntry.imagePath).length() > 0) {
+                         SendMessagesHelper.prepareSendingPhoto(getAccountInstance(), photoEntry.imagePath, photoEntry.thumbPath, null, dialog_id, editingMessageObject, getThreadMessage(), null, replyingQuote, photoEntry.entities, photoEntry.stickers, null, photoEntry.ttl, null, videoEditedInfo, notify, scheduleDate, scheduleRepeatPeriod, 0, forceDocument, photoEntry.caption, getMessageChatSendParams(), photoEntry.effectId, payStars, getSendMonoForumPeerId(), params);
+-                    } else if (photoEntry.path != null) {
++                    } else if (!TextUtils.isEmpty(photoEntry.path)) {
+                         SendMessagesHelper.prepareSendingPhoto(getAccountInstance(), photoEntry.path, photoEntry.thumbPath, null, dialog_id, editingMessageObject, getThreadMessage(), null, replyingQuote, photoEntry.entities, photoEntry.stickers, null, photoEntry.ttl, null, videoEditedInfo, notify, scheduleDate, scheduleRepeatPeriod, 0, forceDocument, photoEntry.caption, getMessageChatSendParams(), photoEntry.effectId, payStars, getSendMonoForumPeerId(), params);
+                     }
+                 }
+@@ -38791,9 +38806,9 @@ public class ChatActivity extends BaseFragment implements
+                 if (photoEntry.isVideo) {
+                     SendMessagesHelper.prepareSendingVideo(getAccountInstance(), photoEntry.path, videoEditedInfo, photoEntry.coverPath, photoEntry.coverPhoto, dialog_id, replyingMessageObject, getThreadMessage(), null, replyingQuote, photoEntry.entities, photoEntry.ttl, editingMessageObject, notify, scheduleDate, scheduleRepeatPeriod, forceDocument, photoEntry.hasSpoiler, photoEntry.caption, getMessageChatSendParams(), photoEntry.effectId, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                 } else {
+-                    if (photoEntry.imagePath != null) {
++                    if (!TextUtils.isEmpty(photoEntry.imagePath) && new File(photoEntry.imagePath).exists() && new File(photoEntry.imagePath).length() > 0) {
+                         SendMessagesHelper.prepareSendingPhoto(getAccountInstance(), photoEntry.imagePath, photoEntry.thumbPath, null, dialog_id, replyingMessageObject, getThreadMessage(), null, replyingQuote, photoEntry.entities, photoEntry.stickers, null, photoEntry.ttl, editingMessageObject, videoEditedInfo, notify, scheduleDate, scheduleRepeatPeriod, 0, forceDocument, photoEntry.caption, getMessageChatSendParams(), photoEntry.effectId, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+-                    } else if (photoEntry.path != null) {
++                    } else if (!TextUtils.isEmpty(photoEntry.path)) {
+                         SendMessagesHelper.prepareSendingPhoto(getAccountInstance(), photoEntry.path, photoEntry.thumbPath, null, dialog_id, replyingMessageObject, getThreadMessage(), null, replyingQuote, photoEntry.entities, photoEntry.stickers, null, photoEntry.ttl, editingMessageObject, videoEditedInfo, notify, scheduleDate, scheduleRepeatPeriod, 0, forceDocument, photoEntry.caption, getMessageChatSendParams(), photoEntry.effectId, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                     }
+                 }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertDocumentLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertDocumentLayout.java
+index 476ae45..10d4a1f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertDocumentLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertDocumentLayout.java
+@@ -927,10 +927,20 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
+             media.add(info);
+             if (object instanceof MediaController.PhotoEntry) {
+                 MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) object;
+-                if (photoEntry.imagePath != null) {
++                if (!photoEntry.isVideo && !TextUtils.isEmpty(photoEntry.imagePath) && new File(photoEntry.imagePath).exists() && new File(photoEntry.imagePath).length() > 0) {
+                     info.path = photoEntry.imagePath;
+-                } else {
++                    info.allowInternalEditedMedia = true;
++                } else if (!TextUtils.isEmpty(photoEntry.path)) {
+                     info.path = photoEntry.path;
++                    if (photoEntry.imageId > 0 && !new File(photoEntry.path).canRead()) {
++                        info.uri = android.content.ContentUris.withAppendedId(
++                            photoEntry.isVideo ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
++                            photoEntry.imageId);
++                    }
++                } else if (photoEntry.imageId > 0) {
++                    info.uri = android.content.ContentUris.withAppendedId(
++                        photoEntry.isVideo ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
++                        photoEntry.imageId);
+                 }
+                 info.thumbPath = photoEntry.thumbPath;
+                 info.coverPath = photoEntry.coverPath;
+@@ -940,6 +950,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
+                 info.entities = photoEntry.entities;
+                 info.masks = photoEntry.stickers;
+                 info.ttl = photoEntry.ttl;
++                photoEntry.reset();
+             }
+         }
+         AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), media.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+index 1829d0b..3c874a9 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -8458,6 +8458,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                     return;
+                 }
+                 applyCurrentEditMode();
++            } else if (currentEditMode != EDIT_MODE_NONE) {
++                applyCurrentEditMode();
+             }
+             if (!replace && parentChatActivity != null) {
+                 TLRPC.Chat chat = parentChatActivity.getCurrentChat();
+@@ -8758,7 +8760,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+     }
+ 
+     public static String getTempFileAbsolutePath() {
+-        File file = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), SharedConfig.getLastLocalId() + "_temp.jpg");
++        File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
++        if (cacheDir == null) {
++            cacheDir = AndroidUtilities.getCacheDir();
++        }
++        if (cacheDir != null && !cacheDir.exists()) {
++            cacheDir.mkdirs();
++        }
++        File file = new File(cacheDir, SharedConfig.getLastLocalId() + "_temp.jpg");
+         return file.getAbsolutePath();
+     }
+ 
+@@ -11592,23 +11601,37 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+     }
+ 
+     public static Bitmap createCroppedBitmap(Bitmap bitmap, MediaController.CropState cropState, int[] extraTransform, boolean mirror) {
++        if (bitmap == null || bitmap.isRecycled() || cropState == null) {
++            return null;
++        }
++        Bitmap srcBitmap = bitmap;
++        boolean recycleTemp = false;
+         try {
+-            int tr = (cropState.transformRotation + (extraTransform != null ? extraTransform[0] : 0)) % 360;
++            if (Build.VERSION.SDK_INT >= 26 && bitmap.getConfig() == Bitmap.Config.HARDWARE) {
++                srcBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false);
++                if (srcBitmap == null) {
++                    return null;
++                }
++                recycleTemp = true;
++            }
++            int tr = ((cropState.transformRotation + (extraTransform != null ? extraTransform[0] : 0)) % 360 + 360) % 360;
+             int inv = extraTransform != null && extraTransform.length > 1 ? extraTransform[1] : 0;
+-            int w = bitmap.getWidth();
+-            int h = bitmap.getHeight();
+-            int fw = w, rotatedW = w;
+-            int fh = h, rotatedH = h;
++            int w = srcBitmap.getWidth();
++            int h = srcBitmap.getHeight();
++            if (w <= 0 || h <= 0) {
++                return null;
++            }
++            int rotatedW = w;
++            int rotatedH = h;
+             if (tr == 90 || tr == 270) {
+-                int temp = fw;
+-                fw = rotatedW = fh;
+-                fh = rotatedH = temp;
++                rotatedW = h;
++                rotatedH = w;
+             }
+-            fw *= cropState.cropPw;
+-            fh *= cropState.cropPh;
++            int fw = Math.max(1, Math.round(rotatedW * cropState.cropPw));
++            int fh = Math.max(1, Math.round(rotatedH * cropState.cropPh));
+             Bitmap canvasBitmap = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888);
+             Matrix matrix = new Matrix();
+-            matrix.postTranslate(-w / 2, -h / 2);
++            matrix.postTranslate(-w / 2f, -h / 2f);
+             if (mirror && cropState.mirrored) {
+                 if (tr == 90 || tr == 270) {
+                     matrix.postScale(1, -1);
+@@ -11624,16 +11647,68 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             matrix.postRotate(cropState.cropRotate + tr);
+             matrix.postTranslate(cropState.cropPx * rotatedW, cropState.cropPy * rotatedH);
+             matrix.postScale(cropState.cropScale, cropState.cropScale);
+-            matrix.postTranslate(fw / 2, fh / 2);
++            matrix.postTranslate(fw / 2f, fh / 2f);
+             Canvas canvas = new Canvas(canvasBitmap);
+-            canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
++            canvas.drawBitmap(srcBitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
+             return canvasBitmap;
+         } catch (Throwable e) {
+             FileLog.e(e);
++        } finally {
++            if (recycleTemp && srcBitmap != null && srcBitmap != bitmap) {
++                srcBitmap.recycle();
++            }
+         }
+         return null;
+     }
+ 
++    private Bitmap decodeRawSourceForCrop(MediaController.MediaEditState entry, int[] outOrientation) {
++        if (entry == null) {
++            return null;
++        }
++        final String srcPath = !TextUtils.isEmpty(entry.filterPath) ? entry.filterPath : entry.getPath();
++        final Uri fallbackUri = (TextUtils.isEmpty(entry.filterPath)
++            && entry instanceof MediaController.PhotoEntry
++            && ((MediaController.PhotoEntry) entry).imageId > 0)
++            ? android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ((MediaController.PhotoEntry) entry).imageId)
++            : null;
++        if (TextUtils.isEmpty(srcPath) && fallbackUri == null) {
++            return null;
++        }
++        Pair<Integer, Integer> exif = !TextUtils.isEmpty(srcPath) ? AndroidUtilities.getImageOrientation(srcPath) : null;
++        if ((exif == null || (exif.first == 0 && exif.second == 0)) && fallbackUri != null) {
++            try (InputStream orientIn = ApplicationLoader.applicationContext.getContentResolver().openInputStream(fallbackUri)) {
++                if (orientIn != null) {
++                    exif = AndroidUtilities.getImageOrientation(orientIn);
++                }
++            } catch (Throwable ignore) {}
++        }
++        if (outOrientation != null && outOrientation.length >= 2) {
++            if (exif != null && (exif.first != 0 || exif.second != 0)) {
++                outOrientation[0] = exif.first;
++                outOrientation[1] = exif.second;
++            } else if (TextUtils.isEmpty(entry.filterPath) && entry instanceof MediaController.PhotoEntry) {
++                MediaController.PhotoEntry pe = (MediaController.PhotoEntry) entry;
++                outOrientation[0] = pe.orientation;
++                outOrientation[1] = pe.invert;
++            } else {
++                outOrientation[0] = 0;
++                outOrientation[1] = 0;
++            }
++        }
++        final int maxSide = AndroidUtilities.getPhotoSize(true);
++        return StoryEntry.getScaledBitmap(opts -> {
++            Bitmap decoded = !TextUtils.isEmpty(srcPath) ? BitmapFactory.decodeFile(srcPath, opts) : null;
++            if (decoded == null && (!opts.inJustDecodeBounds || opts.outWidth <= 0) && fallbackUri != null) {
++                try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(fallbackUri)) {
++                    if (in != null) {
++                        decoded = BitmapFactory.decodeStream(in, null, opts);
++                    }
++                } catch (Throwable ignore) {}
++            }
++            return decoded;
++        }, maxSide, maxSide, false, true);
++    }
++
+     private Matrix createCroppedMatrix(int w, int h, MediaController.CropState cropState, int[] extraTransform, boolean mirror) {
+         try {
+             int tr = (cropState.transformRotation + (extraTransform != null ? extraTransform[0] : 0)) % 360;
+@@ -11753,6 +11828,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             return;
+         }
+         Bitmap bitmap = null;
++        boolean recycleDecodedCropSource = false;
+         Bitmap[] paintThumbBitmap = new Bitmap[1];
+         List<TLRPC.InputDocument> stickers = null;
+         MediaController.SavedFilterState savedFilterState = null;
+@@ -11778,9 +11854,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                         bitmap = SendMessagesHelper.createVideoThumbnailAtTime(entry.getPath(), (long) (videoTimelineView.getLeftProgress() * videoPlayer.getDuration() * 1000L));
+                     }
+                 }
+-            } else {
++            } else if (centerImage.hasImageLoaded() && centerImage.getBitmap() != null
++                && (Build.VERSION.SDK_INT < 26 || centerImage.getBitmap().getConfig() != Bitmap.Config.HARDWARE)) {
+                 bitmap = centerImage.getBitmap();
+                 orientation = new int[]{centerImage.getOrientation(), centerImage.getInvert()};
++            } else {
++                orientation = new int[2];
++                bitmap = decodeRawSourceForCrop(entry, orientation);
++                if (bitmap != null) {
++                    recycleDecodedCropSource = true;
++                } else {
++                    bitmap = centerImage.getBitmap();
++                    orientation = new int[]{centerImage.getOrientation(), centerImage.getInvert()};
++                }
+             }
+         } else if (currentEditMode == EDIT_MODE_FILTER) {
+             bitmap = photoFilterView.getBitmap();
+@@ -11828,14 +11914,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             return;
+         }
+ 
+-        if (entry.thumbPath != null) {
+-            new File(entry.thumbPath).delete();
+-            entry.thumbPath = null;
+-        }
+-        if (entry.imagePath != null) {
+-            new File(entry.imagePath).delete();
+-            entry.imagePath = null;
+-        }
++        final String prevThumbPath = entry.thumbPath;
++        final String prevImagePath = entry.imagePath;
+ 
+         if (currentEditMode == EDIT_MODE_CROP || currentEditMode == EDIT_MODE_NONE && sendPhotoType == SELECT_TYPE_AVATAR) {
+             editState.cropState = entry.cropState;
+@@ -11844,52 +11924,122 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+ 
+             if (entry.cropState != null) {
+                 Bitmap croppedBitmap = createCroppedBitmap(bitmap, entry.cropState, orientation, true);
++                if (croppedBitmap == null) {
++                    if (recycleDecodedCropSource && !bitmap.isRecycled()) {
++                        bitmap.recycle();
++                    }
++                    return;
++                }
++                String newImagePath = null;
++                String newThumbPath = null;
+                 if (entry.paintPath != null) {
+                     Bitmap paintBitmap = BitmapFactory.decodeFile(entry.fullPaintPath);
+-                    Bitmap croppedPaintBitmap = createCroppedBitmap(paintBitmap, entry.cropState, null, false);
++                    Bitmap croppedPaintBitmap = paintBitmap != null ? createCroppedBitmap(paintBitmap, entry.cropState, null, false) : null;
+ 
+                     if (!isCurrentVideo || entry.isLivePhoto()) {
+                         if (hasAnimatedMediaEntities()) {
+-                            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                            entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                            Bitmap.CompressFormat fmt = getCompressFormat();
++                            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, fmt, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
++                            newImagePath = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, fmt);
++                        } else if (croppedPaintBitmap != null) {
++                            String candidate = getTempFileAbsolutePath();
++                            mergeImages(candidate, null, croppedPaintBitmap, croppedBitmap, AndroidUtilities.getPhotoSize(), true);
++                            if (new File(candidate).exists() && new File(candidate).length() > 0) {
++                                newImagePath = candidate;
++                            }
+                         } else {
+-                            mergeImages(entry.imagePath = getTempFileAbsolutePath(), null, croppedPaintBitmap, croppedBitmap, AndroidUtilities.getPhotoSize(), true);
++                            Bitmap.CompressFormat fmt = getCompressFormat();
++                            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, fmt, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
++                            newImagePath = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, fmt);
+                         }
+                     }
+-                    mergeImages(entry.thumbPath = getTempFileAbsolutePath(), null, croppedPaintBitmap, croppedBitmap, thumbSize, true);
+                     if (croppedPaintBitmap != null) {
++                        String thumbCand = getTempFileAbsolutePath();
++                        mergeImages(thumbCand, null, croppedPaintBitmap, croppedBitmap, thumbSize, true);
++                        if (new File(thumbCand).exists() && new File(thumbCand).length() > 0) {
++                            newThumbPath = thumbCand;
++                        }
+                         croppedPaintBitmap.recycle();
++                    } else {
++                        TLRPC.PhotoSize tSize = ImageLoader.scaleAndSaveImage(croppedBitmap, thumbSize, thumbSize, 70, false, 101, 101);
++                        newThumbPath = ImageLoader.resolveSavedPhotoSizePath(currentAccount, tSize, Bitmap.CompressFormat.JPEG);
+                     }
+                     if (paintBitmap != null) {
+                         paintBitmap.recycle();
+                     }
+                 } else {
+                     if (!isCurrentVideo || entry.isLivePhoto()) {
+-                        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                        entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                        Bitmap.CompressFormat fmt = getCompressFormat();
++                        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, fmt, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
++                        newImagePath = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, fmt);
+                     }
+                     TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, thumbSize, thumbSize, 70, false, 101, 101);
+-                    entry.thumbPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                    newThumbPath = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, Bitmap.CompressFormat.JPEG);
++                }
++                if (!TextUtils.isEmpty(newImagePath)) {
++                    entry.imagePath = currentImagePath = newImagePath;
++                    if (!TextUtils.isEmpty(prevImagePath) && !prevImagePath.equals(newImagePath) && !prevImagePath.equals(entry.getPath())) {
++                        new File(prevImagePath).delete();
++                    }
++                }
++                if (!TextUtils.isEmpty(newThumbPath)) {
++                    entry.thumbPath = newThumbPath;
++                    if (!TextUtils.isEmpty(prevThumbPath) && !prevThumbPath.equals(newThumbPath)) {
++                        new File(prevThumbPath).delete();
++                    }
+                 }
+                 if (currentEditMode == EDIT_MODE_NONE && isCurrentVideo) {
+                     bitmap.recycle();
+                     bitmap = croppedBitmap;
++                } else if (croppedBitmap != bitmap && !croppedBitmap.isRecycled()) {
++                    croppedBitmap.recycle();
++                }
++                if (recycleDecodedCropSource && bitmap != croppedBitmap && !bitmap.isRecycled()) {
++                    bitmap.recycle();
++                }
++            } else {
++                if (prevThumbPath != null) {
++                    new File(prevThumbPath).delete();
++                    entry.thumbPath = null;
++                }
++                if (prevImagePath != null) {
++                    new File(prevImagePath).delete();
++                    entry.imagePath = null;
++                }
++                if (recycleDecodedCropSource && !bitmap.isRecycled()) {
++                    bitmap.recycle();
+                 }
+             }
+         } else if (currentEditMode == EDIT_MODE_FILTER) {
++            if (prevThumbPath != null) {
++                new File(prevThumbPath).delete();
++                entry.thumbPath = null;
++            }
++            if (prevImagePath != null) {
++                new File(prevImagePath).delete();
++                entry.imagePath = null;
++            }
+             if (entry.filterPath != null) {
+                 new File(entry.filterPath).delete();
+             }
+-            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(bitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(true), AndroidUtilities.getPhotoSize(true), 87, false, 101, 101);
+-            entry.filterPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++            Bitmap.CompressFormat fmt = getCompressFormat();
++            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(bitmap, fmt, AndroidUtilities.getPhotoSize(true), AndroidUtilities.getPhotoSize(true), 87, false, 101, 101);
++            entry.filterPath = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, fmt);
+             Bitmap b = entry.cropState != null ? createCroppedBitmap(bitmap, entry.cropState, null, true) : bitmap;
++            if (b == null) {
++                b = bitmap;
++            }
+             if (entry.paintPath == null) {
+                 if (!isCurrentVideo || entry.isLivePhoto()) {
+-                    size = ImageLoader.scaleAndSaveImage(b, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                    entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                    size = ImageLoader.scaleAndSaveImage(b, fmt, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
++                    String resolvedImg = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, fmt);
++                    entry.imagePath = resolvedImg;
++                    if (resolvedImg != null) {
++                        currentImagePath = resolvedImg;
++                    }
+                 }
+-                size = ImageLoader.scaleAndSaveImage(b, getCompressFormat(), thumbSize, thumbSize, 83, false, 101, 101);
+-                entry.thumbPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                size = ImageLoader.scaleAndSaveImage(b, fmt, thumbSize, thumbSize, 83, false, 101, 101);
++                entry.thumbPath = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, fmt);
+             } else {
+                 String path = entry.fullPaintPath;
+                 Bitmap fullPaintBitmap = entry.paintPath.equals(entry.fullPaintPath) ? paintingOverlay.getBitmap() : null;
+@@ -11898,8 +12048,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                 if (entry.cropState != null) {
+                     if (fullPaintBitmap == null) {
+                         Bitmap b2 = BitmapFactory.decodeFile(entry.fullPaintPath);
+-                        paintBitmap = createCroppedBitmap(b2, entry.cropState, null, false);
+-                        b2.recycle();
++                        paintBitmap = b2 != null ? createCroppedBitmap(b2, entry.cropState, null, false) : null;
++                        if (b2 != null) {
++                            b2.recycle();
++                        }
+                     } else {
+                         paintBitmap = createCroppedBitmap(fullPaintBitmap, entry.cropState, null, false);
+                     }
+@@ -11910,21 +12062,33 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                 }
+                 if (!isCurrentVideo || entry.isLivePhoto()) {
+                     if (hasAnimatedMediaEntities()) {
+-                        size = ImageLoader.scaleAndSaveImage(b, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                        entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                        size = ImageLoader.scaleAndSaveImage(b, fmt, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
++                        String resolvedImg = ImageLoader.resolveSavedPhotoSizePath(currentAccount, size, fmt);
++                        entry.imagePath = resolvedImg;
++                        if (resolvedImg != null) {
++                            currentImagePath = resolvedImg;
++                        }
+                     } else {
+                         mergeImages(entry.imagePath = getTempFileAbsolutePath(), path, paintBitmap, b, AndroidUtilities.getPhotoSize(), true);
+                     }
+                 }
+                 mergeImages(entry.thumbPath = getTempFileAbsolutePath(), path, paintBitmap, b, thumbSize, true);
+-                if (recyclePaint) {
++                if (recyclePaint && paintBitmap != null) {
+                     paintBitmap.recycle();
+                 }
+             }
+-            if (entry.cropState != null) {
++            if (entry.cropState != null && b != bitmap && !b.isRecycled()) {
+                 b.recycle();
+             }
+         } else if (currentEditMode == EDIT_MODE_PAINT) {
++            if (prevThumbPath != null) {
++                new File(prevThumbPath).delete();
++                entry.thumbPath = null;
++            }
++            if (prevImagePath != null) {
++                new File(prevImagePath).delete();
++                entry.imagePath = null;
++            }
+             if (entry.paintPath != null) {
+                 new File(entry.paintPath).delete();
+                 if (!entry.paintPath.equals(entry.fullPaintPath)) {
+@@ -12758,9 +12922,22 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                         animateToRotate = 0;
+                     }
+ 
+-                    final Bitmap bitmap = centerImage.getBitmap();
++                    Bitmap bitmap = centerImage.getBitmap();
++                    int cropOrient = centerImage.getOrientation();
++                    if (!isCurrentVideo && (!centerImage.hasImageLoaded() || bitmap == null
++                        || (Build.VERSION.SDK_INT >= 26 && bitmap.getConfig() == Bitmap.Config.HARDWARE))) {
++                        Object curObj = (currentIndex >= 0 && currentIndex < imagesArrLocals.size()) ? imagesArrLocals.get(currentIndex) : null;
++                        if (curObj instanceof MediaController.MediaEditState) {
++                            int[] rawOrient = new int[2];
++                            Bitmap decoded = decodeRawSourceForCrop((MediaController.MediaEditState) curObj, rawOrient);
++                            if (decoded != null) {
++                                bitmap = decoded;
++                                cropOrient = rawOrient[0];
++                            }
++                        }
++                    }
+                     if (bitmap != null || isCurrentVideo) {
+-                        photoCropView.setBitmap(bitmap, centerImage.getOrientation(), sendPhotoType != SELECT_TYPE_AVATAR, false, paintingOverlay, cropTransform, isCurrentVideo ? (VideoEditTextureView) videoTextureView : null, editState.cropState);
++                        photoCropView.setBitmap(bitmap, cropOrient, sendPhotoType != SELECT_TYPE_AVATAR, false, paintingOverlay, cropTransform, isCurrentVideo ? (VideoEditTextureView) videoTextureView : null, editState.cropState);
+                         photoCropView.onDisappear();
+                         int bitmapWidth = centerImage.getBitmapWidth();
+                         int bitmapHeight = centerImage.getBitmapHeight();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryEntry.java b/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryEntry.java
+index 861cc83..a74d81f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryEntry.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryEntry.java
+@@ -512,23 +512,40 @@ public class StoryEntry {
+         }
+ 
+         if (scale && enoughMemory && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE) {
++            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+             Bitmap bitmap = decode.decode(opts);
++            if (bitmap == null) {
++                return null;
++            }
++            if (Build.VERSION.SDK_INT >= 26 && bitmap.getConfig() == Bitmap.Config.HARDWARE) {
++                Bitmap sw = bitmap.copy(Bitmap.Config.ARGB_8888, false);
++                bitmap.recycle();
++                bitmap = sw;
++                if (bitmap == null) {
++                    return null;
++                }
++            }
+ 
+-            final float scaleX = maxWidth / (float) bitmap.getWidth(), scaleY = maxHeight / (float) bitmap.getHeight();
+-            float s = Math.max(scaleX, scaleY);
+-//            if (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH) {
+-//                scale = Math.min(scale * 2, 1);
+-//            }
+-            final int w = (int) (bitmap.getWidth() * s), h = (int) (bitmap.getHeight() * s);
++            final float scaleX = maxWidth / (float) Math.max(1, bitmap.getWidth()), scaleY = maxHeight / (float) Math.max(1, bitmap.getHeight());
++            float s = Math.min(1.0f, Math.max(scaleX, scaleY));
++            if (s >= 0.999f) {
++                return bitmap;
++            }
++            final int w = Math.max(1, Math.round(bitmap.getWidth() * s)), h = Math.max(1, Math.round(bitmap.getHeight() * s));
+ 
+             Bitmap scaledBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+-
+-            Utilities.libyuvARGBSaleBitmap(bitmap, scaledBitmap, Utilities.libyuv_ScaleFilter.Box);
+-
+-            int blurRadius = Utilities.clamp(Math.round(1f / s), 8, 0);
+-//            if (allowBlur && blurRadius > 0) {
+-//                Utilities.stackBlurBitmap(scaledBitmap, blurRadius);
+-//            }
++            boolean scaledOk = false;
++            if (bitmap.getConfig() == Bitmap.Config.ARGB_8888) {
++                scaledOk = Utilities.libyuvARGBSaleBitmap(bitmap, scaledBitmap, Utilities.libyuv_ScaleFilter.Box);
++            }
++            if (!scaledOk) {
++                Canvas canvas = new Canvas(scaledBitmap);
++                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
++                canvas.drawBitmap(bitmap, null, new RectF(0, 0, w, h), paint);
++            }
++            if (scaledBitmap != bitmap) {
++                bitmap.recycle();
++            }
+ 
+             return scaledBitmap;
+         } else {
+diff --git a/gradle.properties b/gradle.properties
+index f3ed2b8..ae53ca8 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7406
++APP_VERSION_CODE=7407
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

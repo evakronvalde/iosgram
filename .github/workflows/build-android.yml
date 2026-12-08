@@ -103,6 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           REPO="$IOSGRAM_ANDROID_DIR" bash tools/perf_audit_check.sh
+          REPO="$IOSGRAM_ANDROID_DIR" bash tools/run_phase18_tests.sh
 
       - name: Cache native arm64 libraries
         uses: actions/cache@v6
