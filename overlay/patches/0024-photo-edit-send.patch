@@ -1,0 +1,904 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -8758,7 +8758,18 @@
+     }
+ 
+     public static String getTempFileAbsolutePath() {
+-        File file = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), SharedConfig.getLastLocalId() + "_temp.jpg");
++        File dir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
++        if (dir == null || dir.getPath().length() == 0 || !(dir.isDirectory() || dir.mkdirs()) || !dir.canWrite()) {
++            // without a writable cache directory every editor result silently became "no file"
++            dir = AndroidUtilities.getCacheDir();
++            if (dir != null && !dir.isDirectory()) {
++                dir.mkdirs();
++            }
++        }
++        if (dir == null) {
++            dir = new File("");
++        }
++        File file = new File(dir, SharedConfig.getLastLocalId() + "_temp.jpg");
+         return file.getAbsolutePath();
+     }
+ 
+@@ -11491,50 +11502,144 @@
+ 
+     private static final int thumbSize = 512;
+ 
+-    public void mergeImages(String finalPath, String thumbPath, Bitmap thumb, Bitmap bitmap, float size, boolean reverse) {
+-        mergeImages(finalPath, thumbPath, thumb, bitmap, getCompressFormat(), size, reverse);
+-    }
+-
+-    public static void mergeImages(String finalPath, String thumbPath, Bitmap thumb, Bitmap bitmap, Bitmap.CompressFormat format, float size, boolean reverse) {
++    /**
++     * Flattens two layers (the cropped photo and the cropped painting) into {@code finalPath}.
++     * Returns false when nothing usable was written: the caller must not point an entry at such a file,
++     * otherwise the send path receives a path to a missing/empty file and reports it as unsupported.
++     * The file appears only when it is complete: the layers are composed in memory, written into a
++     * sibling temp file and renamed over {@code finalPath}.
++     */
++    public static boolean mergeImages(String finalPath, String thumbPath, Bitmap thumb, Bitmap bitmap, Bitmap.CompressFormat format, float size, boolean reverse) {
++        if (finalPath == null || bitmap == null) {
++            return false;
++        }
++        Bitmap decodedThumb = null;
++        File temp = null;
++        FileOutputStream stream = null;
+         try {
+-            boolean recycle = false;
+-            if (thumb == null) {
+-                thumb = BitmapFactory.decodeFile(thumbPath);
+-                recycle = true;
++            if (thumb == null && thumbPath != null) {
++                thumb = decodedThumb = BitmapFactory.decodeFile(thumbPath);
++            }
++            int w;
++            int h;
++            if (thumb != null) {
++                w = thumb.getWidth();
++                h = thumb.getHeight();
++            } else {
++                w = bitmap.getWidth();
++                h = bitmap.getHeight();
++            }
++            if (w <= 0 || h <= 0) {
++                return false;
+             }
+-            int w = thumb.getWidth();
+-            int h = thumb.getHeight();
+             if (w > size || h > size) {
+                 float scale = Math.max(w, h) / size;
+-                w /= scale;
+-                h /= scale;
++                w = Math.max(1, (int) (w / scale));
++                h = Math.max(1, (int) (h / scale));
+             }
+             Bitmap dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+-            Canvas canvas = new Canvas(dst);
+-            Rect dstRect = new Rect(0, 0, w, h);
+-            if (reverse) {
+-                canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint);
+-                canvas.drawBitmap(thumb, null, dstRect, bitmapPaint);
+-            } else {
+-                canvas.drawBitmap(thumb, null, dstRect, bitmapPaint);
+-                canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint);
+-            }
+-            FileOutputStream stream = new FileOutputStream(new File(finalPath));
+-            dst.compress(format, size == thumbSize ? 83 : 87, stream);
+             try {
+-                stream.close();
+-            } catch (Exception e) {
+-                FileLog.e(e);
++                Canvas canvas = new Canvas(dst);
++                Rect dstRect = new Rect(0, 0, w, h);
++                if (reverse) {
++                    canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint);
++                    if (thumb != null) {
++                        canvas.drawBitmap(thumb, null, dstRect, bitmapPaint);
++                    }
++                } else {
++                    if (thumb != null) {
++                        canvas.drawBitmap(thumb, null, dstRect, bitmapPaint);
++                    }
++                    canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint);
++                }
++                temp = new File(finalPath + ".tmp");
++                stream = new FileOutputStream(temp);
++                if (!dst.compress(format, size == thumbSize ? 83 : 87, stream)) {
++                    return false;
++                }
++            } finally {
++                AndroidUtilities.recycleBitmap(dst);
+             }
+-            if (recycle) {
+-                thumb.recycle();
++            stream.close();
++            stream = null;
++            if (temp.length() <= 0) {
++                return false;
++            }
++            File target = new File(finalPath);
++            if (!temp.renameTo(target)) {
++                // the target may already exist (a repeated edit) — replace it explicitly
++                if (!target.delete() || !temp.renameTo(target)) {
++                    return false;
++                }
++            }
++            return target.length() > 0;
++        } catch (Throwable e) {
++            FileLog.e(e);
++            return false;
++        } finally {
++            if (stream != null) {
++                try {
++                    stream.close();
++                } catch (Exception e) {
++                    FileLog.e(e);
++                }
++            }
++            if (temp != null && temp.exists()) {
++                temp.delete();
++            }
++            if (decodedThumb != null) {
++                AndroidUtilities.recycleBitmap(decodedThumb);
++            }
++        }
++    }
++
++    /** Merges into a fresh temp file; returns its path only when the file was really written. */
++    public static String mergeImagesToFile(String thumbPath, Bitmap thumb, Bitmap bitmap, Bitmap.CompressFormat format, float size, boolean reverse) {
++        String path = getTempFileAbsolutePath();
++        if (mergeImages(path, thumbPath, thumb, bitmap, format, size, reverse)) {
++            return path;
++        }
++        new File(path).delete();
++        new File(path + ".tmp").delete();
++        return null;
++    }
++
++    /** Path of a saved PhotoSize, or null — {@code getPathToAttach} answers an empty File for a null size. */
++    private static String photoSizePath(int account, TLRPC.PhotoSize size) {
++        if (size == null || size.location == null) {
++            return null;
++        }
++        try {
++            File file = FileLoader.getInstance(account).getPathToAttach(size, true);
++            if (file == null) {
++                return null;
+             }
+-            dst.recycle();
++            String path = file.getPath();
++            return path != null && path.length() > 0 && file.exists() && file.length() > 0 ? path : null;
+         } catch (Throwable e) {
+             FileLog.e(e);
++            return null;
+         }
+     }
+ 
++    /**
++     * Saves a scaled copy of {@code bitmap} and returns its path, retrying at 800 px; null when nothing was written.
++     * Used by every editor result and by the HD rebuild before sending: an entry that stores a path to a file that
++     * does not exist ends up in the send path as "unsupported attachment".
++     */
++    public static String scaleAndSavePhotoPath(int account, Bitmap bitmap, Bitmap.CompressFormat format, float maxSize, int quality, int... minSize) {
++        if (bitmap == null || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
++            return null;
++        }
++        final int minWidth = minSize.length > 0 ? minSize[0] : 101;
++        final int minHeight = minSize.length > 1 ? minSize[1] : 101;
++        String path = photoSizePath(account, ImageLoader.scaleAndSaveImage(bitmap, format, maxSize, maxSize, quality, false, minWidth, minHeight));
++        if (path == null) {
++            path = photoSizePath(account, ImageLoader.scaleAndSaveImage(bitmap, format, 800, 800, 80, false, 101, 101));
++        }
++        return path;
++    }
++
+     private void seekAnimatedStickersTo(long ms) {
+         if (editState.mediaEntities != null) {
+             for (int a = 0, N = editState.mediaEntities.size(); a < N; a++) {
+@@ -11591,6 +11696,54 @@
+         return getAnimatedMediaEntitiesCount(true) != 0;
+     }
+ 
++    /**
++     * A photo editor result is only accepted when its file is really there: the send path reads entry.imagePath
++     * directly, and a path to a missing or empty file is reported as an unsupported attachment. When nothing was
++     * written the entry keeps the result of the previous edit, and the user is told that the edit was not applied.
++     */
++    private void applyEditResult(MediaController.MediaEditState entry, String previousImagePath, String previousThumbPath) {
++        if (entry.imagePath != null && !fileHasContent(entry.imagePath)) {
++            entry.imagePath = null;
++        }
++        if (entry.thumbPath != null && !fileHasContent(entry.thumbPath)) {
++            entry.thumbPath = null;
++        }
++        if (entry.imagePath == null && previousImagePath != null && fileHasContent(previousImagePath)) {
++            entry.imagePath = currentImagePath = previousImagePath;
++            if (entry.thumbPath == null && previousThumbPath != null && fileHasContent(previousThumbPath)) {
++                entry.thumbPath = previousThumbPath;
++            }
++            FileLog.e("applyEditResult: no image was written, keeping the previous one: " + previousImagePath);
++            return;
++        }
++        if (previousImagePath != null && !previousImagePath.equals(entry.imagePath)) {
++            new File(previousImagePath).delete();
++        }
++        if (previousThumbPath != null && !previousThumbPath.equals(entry.thumbPath)) {
++            new File(previousThumbPath).delete();
++        }
++        if (entry.imagePath == null && !isCurrentVideo) {
++            // nothing to send at all — say so instead of handing the send path a photo without an image.
++            // A video does not need an imagePath here: it is sent from videoEditedInfo.
++            FileLog.e("applyEditResult: the edit produced no image");
++            BulletinFactory.of(containerView, resourcesProvider).createErrorBulletin(getString(R.string.ErrorOccurred)).show();
++        }
++    }
++
++    /** A path is only a result when the file exists and has content. */
++    public static boolean fileHasContent(String path) {
++        if (path == null || path.length() == 0) {
++            return false;
++        }
++        try {
++            File file = new File(path);
++            return file.isFile() && file.length() > 0;
++        } catch (Throwable e) {
++            FileLog.e(e);
++            return false;
++        }
++    }
++
+     public static Bitmap createCroppedBitmap(Bitmap bitmap, MediaController.CropState cropState, int[] extraTransform, boolean mirror) {
+         try {
+             int tr = (cropState.transformRotation + (extraTransform != null ? extraTransform[0] : 0)) % 360;
+@@ -11681,7 +11834,13 @@
+         Bitmap croppedBitmap;
+         if (entry.cropState != null) {
+             croppedBitmap = createCroppedBitmap(bitmap, entry.cropState, orientation, true);
+-            recycleCropped = true;
++            if (croppedBitmap != null) {
++                recycleCropped = true;
++            } else {
++                // the crop could not be rendered (the sticker mask path): use the bitmap we have
++                croppedBitmap = bitmap;
++                recycleCropped = false;
++            }
+         } else {
+             croppedBitmap = bitmap;
+             if (orientation[0] != 0) {
+@@ -11701,37 +11860,43 @@
+             }
+         }
+         if ((currentEditMode == EDIT_MODE_NONE || currentEditMode == EDIT_MODE_STICKER_MASK) && sendPhotoType == SELECT_TYPE_STICKER && !isCurrentVideo) {
++            // every path below is taken only when the file really exists — a sticker pointing at a missing file
++            // cannot be sent at all, and there is no second chance after the entry has been reset
+             if (entry.cropState != null) {
+                 if (entry.paintPath != null) {
+                     Bitmap paintBitmap = BitmapFactory.decodeFile(entry.fullPaintPath);
+-                    Bitmap croppedPaintBitmap = createCroppedBitmap(paintBitmap, entry.cropState, null, false);
+-                    if (hasAnimatedMediaEntities()) {
+-                        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                        entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
+-                    } else {
+-                        mergeImages(entry.imagePath = getTempFileAbsolutePath(), null, croppedPaintBitmap, croppedBitmap, AndroidUtilities.getPhotoSize(), true);
++                    Bitmap croppedPaintBitmap = paintBitmap != null ? createCroppedBitmap(paintBitmap, entry.cropState, null, false) : null;
++                    if (croppedPaintBitmap != null) {
++                        if (hasAnimatedMediaEntities()) {
++                            entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                        } else {
++                            entry.imagePath = currentImagePath = mergeImagesToFile(null, croppedPaintBitmap, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), true);
++                        }
++                        entry.thumbPath = mergeImagesToFile(null, croppedPaintBitmap, croppedBitmap, getCompressFormat(), thumbSize, true);
++                        AndroidUtilities.recycleBitmap(croppedPaintBitmap);
+                     }
+-                    mergeImages(entry.thumbPath = getTempFileAbsolutePath(), null, croppedPaintBitmap, croppedBitmap, thumbSize, true);
++                    AndroidUtilities.recycleBitmap(paintBitmap);
+                 } else {
+-                    TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                    entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
+-                    size = ImageLoader.scaleAndSaveImage(croppedBitmap, thumbSize, thumbSize, 70, false, 101, 101);
+-                    entry.thumbPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                    entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                    entry.thumbPath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), thumbSize, 70);
+                 }
+             } else if (entry.paintPath != null) {
+                 Bitmap paintBitmap = BitmapFactory.decodeFile(entry.fullPaintPath);
+-                if (hasAnimatedMediaEntities()) {
+-                    TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                    entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                if (paintBitmap != null) {
++                    if (hasAnimatedMediaEntities()) {
++                        entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                    } else {
++                        entry.imagePath = currentImagePath = mergeImagesToFile(null, croppedBitmap, paintBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), false);
++                    }
++                    entry.thumbPath = mergeImagesToFile(null, croppedBitmap, paintBitmap, getCompressFormat(), thumbSize, false);
++                    AndroidUtilities.recycleBitmap(paintBitmap);
+                 } else {
+-                    mergeImages(entry.imagePath = getTempFileAbsolutePath(), null, croppedBitmap, paintBitmap, AndroidUtilities.getPhotoSize(), false);
++                    entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                    entry.thumbPath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), thumbSize, 70);
+                 }
+-                mergeImages(entry.thumbPath = getTempFileAbsolutePath(), null, croppedBitmap, paintBitmap, thumbSize, false);
+             } else {
+-                TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
+-                size = ImageLoader.scaleAndSaveImage(croppedBitmap, thumbSize, thumbSize, 70, false, 101, 101);
+-                entry.thumbPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                entry.thumbPath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), thumbSize, 70);
+             }
+         }
+         if (recycleCropped && croppedBitmap != null) {
+@@ -11828,14 +11993,12 @@
+             return;
+         }
+ 
+-        if (entry.thumbPath != null) {
+-            new File(entry.thumbPath).delete();
+-            entry.thumbPath = null;
+-        }
+-        if (entry.imagePath != null) {
+-            new File(entry.imagePath).delete();
+-            entry.imagePath = null;
+-        }
++        // The files of the previous edit are kept until the new ones exist (see applyEditResult): deleting them
++        // up front left the entry pointing at nothing whenever writing the new result failed.
++        final String previousImagePath = entry.imagePath;
++        final String previousThumbPath = entry.thumbPath;
++        entry.imagePath = null;
++        entry.thumbPath = null;
+ 
+         if (currentEditMode == EDIT_MODE_CROP || currentEditMode == EDIT_MODE_NONE && sendPhotoType == SELECT_TYPE_AVATAR) {
+             editState.cropState = entry.cropState;
+@@ -11843,86 +12006,102 @@
+             editState.croppedMediaEntities = entry.croppedMediaEntities;
+ 
+             if (entry.cropState != null) {
+-                Bitmap croppedBitmap = createCroppedBitmap(bitmap, entry.cropState, orientation, true);
+-                if (entry.paintPath != null) {
+-                    Bitmap paintBitmap = BitmapFactory.decodeFile(entry.fullPaintPath);
+-                    Bitmap croppedPaintBitmap = createCroppedBitmap(paintBitmap, entry.cropState, null, false);
+-
+-                    if (!isCurrentVideo || entry.isLivePhoto()) {
+-                        if (hasAnimatedMediaEntities()) {
+-                            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                            entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
+-                        } else {
+-                            mergeImages(entry.imagePath = getTempFileAbsolutePath(), null, croppedPaintBitmap, croppedBitmap, AndroidUtilities.getPhotoSize(), true);
+-                        }
+-                    }
+-                    mergeImages(entry.thumbPath = getTempFileAbsolutePath(), null, croppedPaintBitmap, croppedBitmap, thumbSize, true);
++                // An entry must never be pointed at a file that was not written: the send path reads exactly these
++                // paths, and a missing/empty one is what turns a cropped photo into "unsupported attachment".
++                MediaController.CropState cropState = entry.cropState;
++                Bitmap croppedBitmap = createCroppedBitmap(bitmap, cropState, orientation, true);
++                if (croppedBitmap == null) {
++                    // the crop geometry could not be rendered — fall back to an uncropped copy instead of a dead path
++                    entry.isCropped = false;
++                    entry.cropState = editState.cropState = null;
++                    croppedBitmap = bitmap;
++                    cropState = null;
++                }
++                boolean recycleCroppedBitmap = croppedBitmap != bitmap;
++                Bitmap decodedPaintBitmap = entry.paintPath != null ? BitmapFactory.decodeFile(entry.fullPaintPath) : null;
++                Bitmap croppedPaintBitmap = decodedPaintBitmap != null && cropState != null ? createCroppedBitmap(decodedPaintBitmap, cropState, null, false) : decodedPaintBitmap;
++                try {
+                     if (croppedPaintBitmap != null) {
+-                        croppedPaintBitmap.recycle();
+-                    }
+-                    if (paintBitmap != null) {
+-                        paintBitmap.recycle();
+-                    }
+-                } else {
+-                    if (!isCurrentVideo || entry.isLivePhoto()) {
+-                        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                        entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                        if (!isCurrentVideo || entry.isLivePhoto()) {
++                            if (hasAnimatedMediaEntities()) {
++                                entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                            } else {
++                                entry.imagePath = currentImagePath = mergeImagesToFile(null, croppedPaintBitmap, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), true);
++                            }
++                        }
++                        entry.thumbPath = mergeImagesToFile(null, croppedPaintBitmap, croppedBitmap, getCompressFormat(), thumbSize, true);
++                    } else {
++                        if (!isCurrentVideo || entry.isLivePhoto()) {
++                            entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                        }
++                        entry.thumbPath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), thumbSize, 70);
+                     }
+-                    TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, thumbSize, thumbSize, 70, false, 101, 101);
+-                    entry.thumbPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                } finally {
++                    AndroidUtilities.recycleBitmap(croppedPaintBitmap);
++                    AndroidUtilities.recycleBitmap(decodedPaintBitmap);
+                 }
+-                if (currentEditMode == EDIT_MODE_NONE && isCurrentVideo) {
++                if (currentEditMode == EDIT_MODE_NONE && isCurrentVideo && croppedBitmap != bitmap) {
++                    // the cropped frame replaces the source for the following steps, so it must stay alive
+                     bitmap.recycle();
+                     bitmap = croppedBitmap;
++                } else if (recycleCroppedBitmap) {
++                    AndroidUtilities.recycleBitmap(croppedBitmap);
+                 }
+             }
+         } else if (currentEditMode == EDIT_MODE_FILTER) {
+             if (entry.filterPath != null) {
+                 new File(entry.filterPath).delete();
+             }
+-            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(bitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(true), AndroidUtilities.getPhotoSize(true), 87, false, 101, 101);
+-            entry.filterPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++            entry.filterPath = scaleAndSavePhotoPath(currentAccount, bitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(true), 87);
+             Bitmap b = entry.cropState != null ? createCroppedBitmap(bitmap, entry.cropState, null, true) : bitmap;
++            if (b == null) {
++                b = bitmap;
++            }
++            final boolean recycleB = b != bitmap;
+             if (entry.paintPath == null) {
+                 if (!isCurrentVideo || entry.isLivePhoto()) {
+-                    size = ImageLoader.scaleAndSaveImage(b, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                    entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                    entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, b, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
+                 }
+-                size = ImageLoader.scaleAndSaveImage(b, getCompressFormat(), thumbSize, thumbSize, 83, false, 101, 101);
+-                entry.thumbPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                entry.thumbPath = scaleAndSavePhotoPath(currentAccount, b, getCompressFormat(), thumbSize, 83);
+             } else {
+                 String path = entry.fullPaintPath;
+                 Bitmap fullPaintBitmap = entry.paintPath.equals(entry.fullPaintPath) ? paintingOverlay.getBitmap() : null;
++                Bitmap decodedPaintBitmap = null;
+                 Bitmap paintBitmap;
+-                boolean recyclePaint;
+                 if (entry.cropState != null) {
+                     if (fullPaintBitmap == null) {
+-                        Bitmap b2 = BitmapFactory.decodeFile(entry.fullPaintPath);
+-                        paintBitmap = createCroppedBitmap(b2, entry.cropState, null, false);
+-                        b2.recycle();
++                        decodedPaintBitmap = BitmapFactory.decodeFile(entry.fullPaintPath);
++                        paintBitmap = decodedPaintBitmap != null ? createCroppedBitmap(decodedPaintBitmap, entry.cropState, null, false) : null;
+                     } else {
+                         paintBitmap = createCroppedBitmap(fullPaintBitmap, entry.cropState, null, false);
+                     }
+-                    recyclePaint = true;
+                 } else {
+                     paintBitmap = fullPaintBitmap;
+-                    recyclePaint = false;
+                 }
+-                if (!isCurrentVideo || entry.isLivePhoto()) {
+-                    if (hasAnimatedMediaEntities()) {
+-                        size = ImageLoader.scaleAndSaveImage(b, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                        entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
+-                    } else {
+-                        mergeImages(entry.imagePath = getTempFileAbsolutePath(), path, paintBitmap, b, AndroidUtilities.getPhotoSize(), true);
++                if (paintBitmap == null) {
++                    // the painting layer could not be read or cropped — ship the photo itself rather than a dead path
++                    AndroidUtilities.recycleBitmap(decodedPaintBitmap);
++                    if (!isCurrentVideo || entry.isLivePhoto()) {
++                        entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, b, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
+                     }
+-                }
+-                mergeImages(entry.thumbPath = getTempFileAbsolutePath(), path, paintBitmap, b, thumbSize, true);
+-                if (recyclePaint) {
+-                    paintBitmap.recycle();
++                    entry.thumbPath = scaleAndSavePhotoPath(currentAccount, b, getCompressFormat(), thumbSize, 83);
++                } else {
++                    if (!isCurrentVideo || entry.isLivePhoto()) {
++                        if (hasAnimatedMediaEntities()) {
++                            entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, b, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
++                        } else {
++                            entry.imagePath = currentImagePath = mergeImagesToFile(path, paintBitmap, b, getCompressFormat(), AndroidUtilities.getPhotoSize(), true);
++                        }
++                    }
++                    entry.thumbPath = mergeImagesToFile(path, paintBitmap, b, getCompressFormat(), thumbSize, true);
++                    if (paintBitmap != fullPaintBitmap) {
++                        AndroidUtilities.recycleBitmap(paintBitmap);
++                    }
++                    AndroidUtilities.recycleBitmap(decodedPaintBitmap);
+                 }
+             }
+-            if (entry.cropState != null) {
+-                b.recycle();
++            if (recycleB) {
++                AndroidUtilities.recycleBitmap(b);
+             }
+         } else if (currentEditMode == EDIT_MODE_PAINT) {
+             if (entry.paintPath != null) {
+@@ -11931,21 +12110,22 @@
+                     new File(entry.fullPaintPath).delete();
+                 }
+             }
+-            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-
+             entry.stickers = stickers != null ? new ArrayList<>(stickers) : null;
+-            entry.paintPath = editState.paintPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++            entry.paintPath = editState.paintPath = scaleAndSavePhotoPath(currentAccount, bitmap, Bitmap.CompressFormat.PNG, AndroidUtilities.getPhotoSize(), 87);
+             paintingOverlay.setEntities(entry.mediaEntities = editState.mediaEntities = entities == null || entities.isEmpty() ? null : entities, isCurrentVideo, true, sendPhotoType != SELECT_TYPE_STICKER);
+             entry.averageDuration = editState.averageDuration = photoPaintView.getLcm();
+             if (entry.mediaEntities != null && paintThumbBitmap[0] != null) {
+-                size = ImageLoader.scaleAndSaveImage(paintThumbBitmap[0], Bitmap.CompressFormat.PNG, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                entry.fullPaintPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                entry.fullPaintPath = scaleAndSavePhotoPath(currentAccount, paintThumbBitmap[0], Bitmap.CompressFormat.PNG, AndroidUtilities.getPhotoSize(), 87);
++                if (entry.fullPaintPath == null) {
++                    // the full-size painting is lost, but the visible strokes still are in entry.paintPath
++                    entry.fullPaintPath = entry.paintPath;
++                }
+             } else {
+                 entry.fullPaintPath = entry.paintPath;
+             }
+             paintingOverlay.setBitmap(bitmap);
+ 
+-            if (entry.cropState != null && entry.cropState.initied) {
++            if (entry.cropState != null && entry.cropState.initied && editState.paintPath != null) {
+                 String path = CropView.getCopy(editState.paintPath);
+                 if (editState.croppedPaintPath != null) {
+                     new File(editState.croppedPaintPath).delete();
+@@ -11982,8 +12162,11 @@
+             Bitmap fullPaintBitmap = paintThumbBitmap[0] != null ? paintThumbBitmap[0] : bitmap;
+             Bitmap paintBitmap = fullPaintBitmap;
+             if (entry.cropState != null && entry.cropState.initied) {
+-                paintBitmap = createCroppedBitmap(fullPaintBitmap, entry.cropState, null, false);
+-                recycle = true;
++                Bitmap croppedPaint = createCroppedBitmap(fullPaintBitmap, entry.cropState, null, false);
++                if (croppedPaint != null) {
++                    paintBitmap = croppedPaint;
++                    recycle = true;
++                }
+             }
+ 
+             boolean recycleCropped;
+@@ -12001,14 +12184,27 @@
+                 }
+                 croppedBitmap = entry.cropState != null ? createCroppedBitmap(originalBitmap, entry.cropState, null, true) : originalBitmap;
+                 if (entry.cropState != null) {
+-                    originalBitmap.recycle();
++                    if (croppedBitmap == null) {
++                        // the crop could not be rendered — paint on the untouched frame instead of nothing at all
++                        croppedBitmap = originalBitmap;
++                        recycleCropped = false;
++                    } else {
++                        originalBitmap.recycle();
++                        recycleCropped = true;
++                    }
++                } else {
++                    recycleCropped = true;
+                 }
+-                recycleCropped = true;
+             } else {
+                 orientation = new int[]{centerImage.getOrientation(), centerImage.getInvert()};
+                 if (entry.cropState != null) {
+                     croppedBitmap = createCroppedBitmap(centerImage.getBitmap(), entry.cropState, orientation, true);
+-                    recycleCropped = true;
++                    if (croppedBitmap != null) {
++                        recycleCropped = true;
++                    } else {
++                        croppedBitmap = centerImage.getBitmap();
++                        recycleCropped = false;
++                    }
+                 } else {
+                     croppedBitmap = centerImage.getBitmap();
+                     if (orientation[0] != 0) {
+@@ -12030,13 +12226,14 @@
+             }
+             if (!isCurrentVideo || entry.isLivePhoto()) {
+                 if (hasAnimatedMediaEntities()) {
+-                    size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+-                    entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
++                    entry.imagePath = currentImagePath = scaleAndSavePhotoPath(currentAccount, croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), 87);
+                 } else {
+-                    mergeImages(entry.imagePath = getTempFileAbsolutePath(), null, croppedBitmap, paintBitmap, AndroidUtilities.getPhotoSize(), false);
++                    entry.imagePath = currentImagePath = mergeImagesToFile(null, croppedBitmap, paintBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), false);
+                 }
+             }
+-            mergeImages(entry.thumbPath = getTempFileAbsolutePath(), null, croppedBitmap, paintBitmap, thumbSize, false);
++            if (croppedBitmap != null) {
++                entry.thumbPath = mergeImagesToFile(null, croppedBitmap, paintBitmap, getCompressFormat(), thumbSize, false);
++            }
+ 
+             if (recycle && paintBitmap != null) {
+                 paintBitmap.recycle();
+@@ -12054,6 +12251,8 @@
+             }
+         }
+ 
++        applyEditResult(entry, previousImagePath, previousThumbPath);
++
+         SharedConfig.saveConfig();
+ 
+         if (savedFilterState != null) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+@@ -9485,6 +9485,8 @@
+         }
+         final File f = new File(path);
+         if (!f.exists() || f.length() == 0) {
++            // an edit that produced no file lands here; say which file was expected, the toast alone is useless
++            FileLog.e("prepareSendingDocumentInternal: no file at " + path + " (uri " + uri + ")");
+             return ERROR_TYPE_UNSUPPORTED;
+         }
+ 
+@@ -10974,9 +10976,20 @@
+                     final SendingMediaInfo info = media.get(a);
+                     if (info.searchImage == null && !info.isVideo && info.videoEditedInfo == null) {
+                         if (info.originalPhotoEntry != null && info.highQuality) {
++                            // The rebuild replaces imagePath on every send. A rebuild that produced no file used to
++                            // leave a path to nothing here, and the photo was reported as an unsupported attachment.
++                            final String pathBeforeRebuild = info.path;
++                            final String imagePathBeforeRebuild = info.originalPhotoEntry.imagePath;
+                             info.originalPhotoEntry.rebuildPhoto(true);
+-                            if (info.originalPhotoEntry.imagePath != null) {
+-                                info.path = info.originalPhotoEntry.imagePath;
++                            final String rebuiltPath = info.originalPhotoEntry.imagePath;
++                            if (rebuiltPath != null && new File(rebuiltPath).length() > 0) {
++                                info.path = rebuiltPath;
++                            } else {
++                                FileLog.e("rebuildPhoto: nothing written, sending " + pathBeforeRebuild + " instead");
++                                info.originalPhotoEntry.imagePath = imagePathBeforeRebuild;
++                                if (pathBeforeRebuild != null) {
++                                    info.path = pathBeforeRebuild;
++                                }
+                             }
+                         }
+ 
+@@ -11480,7 +11493,11 @@
+                             if (videoEditedInfo != null && (videoEditedInfo.needConvert() || !info.isVideo)) {
+                                 String ext = videoEditedInfo.isSticker ? "webm" : "mp4";
+                                 String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + "." + ext;
+-                                File cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
++                                File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
++                                if (cacheDir == null) {
++                                    cacheDir = AndroidUtilities.getCacheDir();
++                                }
++                                File cacheFile = new File(cacheDir, fileName);
+                                 SharedConfig.saveConfig();
+                                 path = cacheFile.getAbsolutePath();
+                             }
+@@ -11668,6 +11685,12 @@
+                                     parentObject = worker.parentObject;
+                                 }
+                             } else {
++                                if (info.path == null && info.uri == null) {
++                                    // nothing to decode: report it instead of handing a null path to the decoder
++                                    FileLog.e("prepareSendingMedia: a photo without a path and a uri");
++                                    handleError(ERROR_TYPE_UNSUPPORTED, accountInstance);
++                                    continue;
++                                }
+                                 if (!isEncrypted && info.ttl == 0 && !forceDisableCheckSentMedia) {
+                                     final int sentFileType = info.highQuality ? (!isEncrypted ? MessagesStorage.SENT_FILE_TYPE_PHOTO_HIGH_QUALITY : MessagesStorage.SENT_FILE_TYPE_PHOTO_HIGH_QUALITY_ENCRYPTED) : !isEncrypted ? MessagesStorage.SENT_FILE_TYPE_PHOTO : MessagesStorage.SENT_FILE_TYPE_PHOTO_ENCRYPTED;
+                                     Object[] sentData = accountInstance.getMessagesStorage().getSentFile(originalPath, sentFileType);
+@@ -11756,7 +11779,10 @@
+                                         accountInstance.getSendMessagesHelper().sendMessage(sendMessageParams);
+                                     }
+                                 });
+-                            } else {
++                            } else if (tempPath != null && new File(tempPath).length() > 0) {
++                                // generatePhotoSizes answered nothing (undecodable or empty image): send the file
++                                // itself instead of dropping it without a word
++                                FileLog.e("prepareSendingMedia: no photo sizes for " + tempPath + ", sending it as a file");
+                                 if (sendAsDocuments == null) {
+                                     sendAsDocuments = new ArrayList<>();
+                                     sendAsDocumentsOriginal = new ArrayList<>();
+@@ -11769,6 +11795,10 @@
+                                 sendAsDocumentsUri.add(info.uri);
+                                 sendAsDocumentsCaptions.add(info.caption);
+                                 sendAsDocumentsEntities.add(info.entities);
++                            } else {
++                                // there is not even a file to send: report it, the "unsupported attachment" path
++                                FileLog.e("prepareSendingMedia: no file to send for " + info.path + " / " + info.uri);
++                                handleError(ERROR_TYPE_UNSUPPORTED, accountInstance);
+                             }
+                         }
+                     }
+@@ -11783,13 +11813,32 @@
+             if (sendAsDocuments != null && !sendAsDocuments.isEmpty()) {
+                 long[] groupId2 = new long[1];
+                 int documentsCount = sendAsDocuments.size();
++                // the "final" flag closes an album group, so it must land on the last item that is really sent:
++                // an item skipped below (no file) would otherwise leave the group open forever
++                int lastSentDocument = -1;
++                for (int b = documentsCount - 1; b >= 0; b--) {
++                    final String candidate = sendAsDocuments.get(b);
++                    if (candidate != null && new File(candidate).length() > 0) {
++                        lastSentDocument = b;
++                        break;
++                    }
++                }
+                 for (int a = 0; a < documentsCount; a++) {
+                     if (forceDocument && !isEncrypted && count > 1 && mediaCount % 10 == 0) {
+                         groupId2[0] = Utilities.random.nextLong();
+                         mediaCount = 0;
+                     }
+                     mediaCount++;
+-                    int error = prepareSendingDocumentInternal(accountInstance, sendAsDocuments.get(a), sendAsDocumentsOriginal.get(a), sendAsDocumentsUri.get(a), extension, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, sendAsDocumentsEntities.get(a), editingMessageObject, groupId2, mediaCount == 10 || a == documentsCount - 1, sendAsDocumentsCaptions.get(a), notify, scheduleDate, 0, null, forceDocument, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, null, -1);
++                    final String documentPath = sendAsDocuments.get(a);
++                    if (documentPath == null || new File(documentPath).length() == 0) {
++                        // the file an edited photo was supposed to be is gone — never hand an empty path to the
++                        // upload: that is the "unsupported attachment" the user saw
++                        FileLog.e("prepareSendingMedia: nothing to send as a document: " + documentPath);
++                        handleError(ERROR_TYPE_UNSUPPORTED, accountInstance);
++                        mediaCount--; // keep the album grouping consistent: this item does not count
++                        continue;
++                    }
++                    int error = prepareSendingDocumentInternal(accountInstance, documentPath, sendAsDocumentsOriginal.get(a), sendAsDocumentsUri.get(a), extension, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, sendAsDocumentsEntities.get(a), editingMessageObject, groupId2, mediaCount == 10 || a == lastSentDocument, sendAsDocumentsCaptions.get(a), notify, scheduleDate, 0, null, forceDocument, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, null, -1);
+                     handleError(error, accountInstance);
+                 }
+             }
+@@ -12304,7 +12353,11 @@
+                 }
+                 if (videoEditedInfo != null && videoEditedInfo.needConvert()) {
+                     String fileName = Integer.MIN_VALUE + "_" + SharedConfig.getLastLocalId() + ".mp4";
+-                    File cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), fileName);
++                    File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
++                    if (cacheDir == null) {
++                        cacheDir = AndroidUtilities.getCacheDir();
++                    }
++                    File cacheFile = new File(cacheDir, fileName);
+                     SharedConfig.saveConfig();
+                     path = cacheFile.getAbsolutePath();
+                 }
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -862,17 +862,44 @@
+         }
+ 
+         public void rebuildPhoto(boolean highQuality) {
+-            final Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(filterPath != null ? filterPath : path);
++            // The HD rebuild replaces imagePath on every send. It must leave either a complete file behind or the
++            // previous, already valid path: a half-rendered result is what makes a cropped or painted photo
++            // impossible to send at all.
++            final String source = filterPath != null ? filterPath : path;
++            Pair<Integer, Integer> orientation = source != null ? AndroidUtilities.getImageOrientation(source) : null;
++            if (orientation == null) {
++                orientation = new Pair<>(0, 0);
++            }
+             final Bitmap.CompressFormat compressFormat = Bitmap.CompressFormat.JPEG;
+-            final Bitmap bitmap = StoryEntry.getScaledBitmap(opts -> BitmapFactory.decodeFile(filterPath != null ? filterPath : path, opts), AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), false, true);
+-            if (imagePath != null) {
+-                new File(imagePath).delete(); imagePath = null;
++            Bitmap decoded = null;
++            if (source != null) {
++                try {
++                    decoded = StoryEntry.getScaledBitmap(opts -> BitmapFactory.decodeFile(source, opts), AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), false, true);
++                } catch (Throwable e) {
++                    FileLog.e(e);
++                }
++            }
++            final Bitmap bitmap = decoded;
++            final String previousImagePath = imagePath;
++            if (bitmap == null) {
++                FileLog.e("rebuildPhoto: cannot decode " + source);
++                return;
+             }
+ 
+             Bitmap b;
+             if (cropState != null) {
+                 b = PhotoViewer.createCroppedBitmap(bitmap, cropState, new int[] { orientation.first, orientation.second }, true);
+                 bitmap.recycle();
++                if (b == null) {
++                    // the crop geometry no longer matches the decoded bitmap: send the photo as it is
++                    FileLog.e("rebuildPhoto: crop failed, sending the unedited photo");
++                    try {
++                        b = StoryEntry.getScaledBitmap(opts -> BitmapFactory.decodeFile(source, opts), AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), false, true);
++                    } catch (Throwable e) {
++                        FileLog.e(e);
++                    }
++                    cropState = null;
++                }
+             } else {
+                 if (orientation.first != 0) {
+                     Matrix matrix = new Matrix();
+@@ -890,38 +917,57 @@
+                     b = bitmap;
+                 }
+             }
++            if (b == null) {
++                return;
++            }
++            String rebuilt = null;
+             if (fullPaintPath == null) {
+-                TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(b, compressFormat, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), highQuality ? 99 : 87, false, 101, 101);
+-                imagePath = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(size, true).toString();
++                rebuilt = PhotoViewer.scaleAndSavePhotoPath(UserConfig.selectedAccount, b, compressFormat, AndroidUtilities.getPhotoSize(highQuality), highQuality ? 99 : 87);
+             } else {
+-                Bitmap paintBitmap;
+-                if (cropState != null) {
+-                    Bitmap b2 = BitmapFactory.decodeFile(fullPaintPath);
+-                    paintBitmap = PhotoViewer.createCroppedBitmap(b2, cropState, null, false);
+-                    b2.recycle();
+-                } else {
+-                    paintBitmap = BitmapFactory.decodeFile(fullPaintPath);
+-                }
+-                try {
+-                    final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+-                    final Bitmap resultBitmap = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+-                    final Canvas canvas = new Canvas(resultBitmap);
+-
+-                    canvas.drawBitmap(b, 0, 0, bitmapPaint);
+-                    canvas.scale(b.getWidth() / (float) paintBitmap.getWidth(), b.getHeight() / (float) paintBitmap.getHeight());
+-                    canvas.drawBitmap(paintBitmap, 0, 0, bitmapPaint);
+-
+-                    imagePath = getTempFileAbsolutePath();
+-                    resultBitmap.compress(Bitmap.CompressFormat.JPEG, highQuality ? 99 : 87, new FileOutputStream(imagePath));
+-                } catch (Exception e) {
+-                    FileLog.e(e);
+-                }
++                Bitmap decodedPaint = BitmapFactory.decodeFile(fullPaintPath);
++                Bitmap paintBitmap = decodedPaint != null && cropState != null ? PhotoViewer.createCroppedBitmap(decodedPaint, cropState, null, false) : decodedPaint;
+                 if (paintBitmap != null) {
+-                    paintBitmap.recycle();
++                    final String merged = getTempFileAbsolutePath();
++                    final Bitmap mergedBitmap = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
++                    try {
++                        final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
++                        final Canvas canvas = new Canvas(mergedBitmap);
++                        canvas.drawBitmap(b, 0, 0, bitmapPaint);
++                        canvas.scale(b.getWidth() / (float) paintBitmap.getWidth(), b.getHeight() / (float) paintBitmap.getHeight());
++                        canvas.drawBitmap(paintBitmap, 0, 0, bitmapPaint);
++                        mergedBitmap.compress(Bitmap.CompressFormat.JPEG, highQuality ? 99 : 87, new FileOutputStream(merged));
++                        final File mergedFile = new File(merged);
++                        if (mergedFile.exists() && mergedFile.length() > 0) {
++                            rebuilt = merged;
++                        } else {
++                            mergedFile.delete();
++                        }
++                    } catch (Exception e) {
++                        FileLog.e(e);
++                    } finally {
++                        mergedBitmap.recycle();
++                        if (paintBitmap != decodedPaint) {
++                            paintBitmap.recycle();
++                        }
++                        if (decodedPaint != null) {
++                            decodedPaint.recycle();
++                        }
++                    }
++                }
++                if (rebuilt == null) {
++                    // the painting could not be flattened in time — send the photo itself, it still carries the crop
++                    rebuilt = PhotoViewer.scaleAndSavePhotoPath(UserConfig.selectedAccount, b, compressFormat, AndroidUtilities.getPhotoSize(highQuality), highQuality ? 99 : 87);
+                 }
+             }
+-            if (b != null) {
+-                b.recycle();
++            b.recycle();
++            if (rebuilt != null && !rebuilt.equals(previousImagePath)) {
++                if (previousImagePath != null) {
++                    new File(previousImagePath).delete();
++                }
++                imagePath = rebuilt;
++            } else if (rebuilt == null) {
++                FileLog.e("rebuildPhoto: no image was written, keeping the previous result");
++                imagePath = previousImagePath;
+             }
+         }
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java
+@@ -1347,6 +1347,10 @@
+      * Return real file name. Used before file.exist()
+      */
+     public File getPathToAttach(TLObject attach, String size, String ext, boolean forceCache, boolean useFileDatabaseQueue) {
++        if (attach == null) {
++            // no attach — no path: callers turn this into "unsupported attachment" instead of "../cache"
++            return new File("");
++        }
+         File dir = null;
+         long documentId = 0;
+         int dcId = 0;
+@@ -1438,7 +1442,12 @@
+                 return new File(path);
+             }
+         }
+-        return new File(dir, getAttachFileName(attach, ext));
++        final String attachFileName = getAttachFileName(attach, ext);
++        if (attachFileName == null || attachFileName.length() == 0) {
++            // new File(dir, "") is the media directory itself: a path that exists but is not a file
++            return new File("");
++        }
++        return new File(dir, attachFileName);
+     }
+ 
+     public FilePathDatabase getFileDatabase() {
