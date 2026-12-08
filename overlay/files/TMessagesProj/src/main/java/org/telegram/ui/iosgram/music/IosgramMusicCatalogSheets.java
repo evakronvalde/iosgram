@@ -422,7 +422,9 @@ public final class IosgramMusicCatalogSheets {
             authBtn.setPadding(dp(16), dp(9), dp(16), dp(9));
             authBtn.setOnClickListener(v -> showTokenDialog(host, prov, onRetry));
             btns.addView(authBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 10, 0, 0, 0));
-        } else if (kind == IosgramMusicProvider.ErrorKind.PROXY_BLOCKED || kind == IosgramMusicProvider.ErrorKind.GEO_BLOCKED) {
+        } else if (kind == IosgramMusicProvider.ErrorKind.PROXY_BLOCKED
+                || kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET
+                || kind == IosgramMusicProvider.ErrorKind.TIMEOUT) {
             final TextView srcBtn = new TextView(ctx);
             srcBtn.setText(IosgramConfig.t("Источники", "Sources"));
             srcBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
