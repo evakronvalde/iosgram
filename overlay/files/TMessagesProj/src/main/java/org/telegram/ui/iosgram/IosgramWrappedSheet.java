@@ -433,7 +433,6 @@ public class IosgramWrappedSheet extends BottomSheet {
         statsScroll.setVerticalScrollBarEnabled(false);
         statsScroll.setClipToPadding(false);
         statsScroll.setBackgroundColor(statsBgColor());
-        syncYearReviewBackground();
         statsScroll.setPadding(0, topInset + dp(104), 0, botInset + dp(28));
         statsScroll.setVisibility(View.GONE);
         statsContent = new LinearLayout(context);
@@ -489,6 +488,10 @@ public class IosgramWrappedSheet extends BottomSheet {
         final FrameLayout.LayoutParams hostLp = new FrameLayout.LayoutParams(-1, -1, Gravity.TOP);
         hostLp.setMargins(dp(14), topInset + dp(104), dp(14), botInset + dp(70));
         cardsContainer.addView(cardHost, hostLp);
+
+        // Фон новых карточек: рисуется под стеклянной подложкой, поэтому только теперь,
+        // когда контейнер карточек уже существует (в конструкторе он создаётся позже скролла сводки).
+        syncYearReviewBackground();
 
         // Bottom navigation bar (<  1 / 12  >)
         final LinearLayout bottomNav = new LinearLayout(context);
@@ -1129,7 +1132,9 @@ public class IosgramWrappedSheet extends BottomSheet {
      * старые — прежний «полярный» фон WinterView. Переключение темы не ломает вид.
      */
     private void syncYearReviewBackground() {
-        if (!cardMode) {
+        // Метод вызывается и из конструктора, и из рендера: до создания контейнеров он должен молча выходить,
+        // иначе открытие шторки падает с NPE.
+        if (!cardMode || cardsContainer == null || winterView == null) {
             if (yearReviewBg != null) yearReviewBg.setVisibility(View.GONE);
             return;
         }

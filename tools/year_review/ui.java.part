@@ -1140,7 +1140,7 @@ public final class IosgramWrappedYearUi {
         YearProfile profile = null;
         if (store != null) {
             try {
-                final IosgramWrappedStore.LocalPlayback playback = new IosgramWrappedStore.LocalPlayback(store.account());
+                final IosgramWrappedStore.LocalPlayback playback = new IosgramWrappedStore.LocalPlayback(store.account(), year);
                 profile = IosgramWrappedYearCore.buildYearProfile(store.openForYearReview(), year, playback);
             } catch (Throwable e) {
                 org.telegram.messenger.FileLog.e(e);
