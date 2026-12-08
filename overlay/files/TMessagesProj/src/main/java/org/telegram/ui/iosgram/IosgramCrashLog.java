@@ -259,15 +259,22 @@ public final class IosgramCrashLog {
                     byte[] buf = new byte[4096];
                     int total = 0;
                     int r;
-                    while ((r = traceIn.read(buf)) > 0 && total < 18000) {
-                        int take = Math.min(r, 18000 - total);
+                    int maxRead = info.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? 262144 : 18000;
+                    while ((r = traceIn.read(buf)) > 0 && total < maxRead) {
+                        int take = Math.min(r, maxRead - total);
                         bos.write(buf, 0, take);
                         total += take;
                     }
                     if (total > 0) {
+                        final byte[] rawTrace = bos.toByteArray();
                         pw.println();
-                        pw.println("--- Process Exit Trace ---");
-                        pw.println(new String(bos.toByteArray(), StandardCharsets.UTF_8));
+                        if (info.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE && looksBinaryProtobuf(rawTrace)) {
+                            pw.println("--- Native Tombstone (decoded protobuf) ---");
+                            pw.println(decodeNativeTombstoneProto(rawTrace));
+                        } else {
+                            pw.println("--- Process Exit Trace ---");
+                            pw.println(new String(rawTrace, StandardCharsets.UTF_8));
+                        }
                     }
                 }
             } catch (Throwable ignore) {
@@ -275,6 +282,214 @@ public final class IosgramCrashLog {
         }
         pw.flush();
         return sw.toString();
+    }
+
+    private static boolean looksBinaryProtobuf(byte[] data) {
+        if (data == null || data.length < 8) return false;
+        int ctrl = 0;
+        int sample = Math.min(data.length, 96);
+        for (int i = 0; i < sample; i++) {
+            int b = data[i] & 0xFF;
+            if (b < 0x09 || (b > 0x0D && b < 0x20)) ctrl++;
+        }
+        return ctrl >= 4;
+    }
+
+    /** Minimal wire-format decoder for AOSP debuggerd/proto/tombstone.proto (Android 12+ ApplicationExitInfo). */
+    private static String decodeNativeTombstoneProto(byte[] data) {
+        final StringBuilder out = new StringBuilder();
+        try {
+            long crashTid = -1;
+            long pid = -1;
+            String abortMsg = null;
+            String sigSummary = null;
+            final java.util.ArrayList<String> threadDumps = new java.util.ArrayList<>();
+            String crashThreadDump = null;
+            int[] pos = new int[]{0};
+            while (pos[0] < data.length) {
+                long tag = readVarint(data, pos);
+                if (tag <= 0) break;
+                int field = (int) (tag >>> 3);
+                int wire = (int) (tag & 7);
+                if (wire == 0) {
+                    long v = readVarint(data, pos);
+                    if (field == 5) pid = v;
+                    else if (field == 6) crashTid = v;
+                } else if (wire == 2) {
+                    int len = (int) readVarint(data, pos);
+                    if (len < 0 || pos[0] + len > data.length) break;
+                    int start = pos[0];
+                    pos[0] += len;
+                    if (field == 14) {
+                        abortMsg = new String(data, start, len, StandardCharsets.UTF_8);
+                    } else if (field == 10) {
+                        sigSummary = decodeSignalInfo(data, start, start + len);
+                    } else if (field == 16) {
+                        // map<uint32, Thread> entry: key=1 (varint), value=2 (bytes)
+                        long keyTid = -1;
+                        int vStart = -1, vEnd = -1;
+                        int[] mp = new int[]{start};
+                        while (mp[0] < start + len) {
+                            long mt = readVarint(data, mp);
+                            int mf = (int) (mt >>> 3);
+                            int mw = (int) (mt & 7);
+                            if (mw == 0) {
+                                long mv = readVarint(data, mp);
+                                if (mf == 1) keyTid = mv;
+                            } else if (mw == 2) {
+                                int ml = (int) readVarint(data, mp);
+                                if (ml < 0 || mp[0] + ml > start + len) break;
+                                if (mf == 2) { vStart = mp[0]; vEnd = mp[0] + ml; }
+                                mp[0] += ml;
+                            } else {
+                                if (!skipWire(data, mp, mw, start + len)) break;
+                            }
+                        }
+                        if (vStart >= 0) {
+                            String td = decodeThreadProto(data, vStart, vEnd, keyTid);
+                            if (keyTid == crashTid && crashTid >= 0) {
+                                crashThreadDump = td;
+                            } else if (threadDumps.size() < 4) {
+                                threadDumps.add(td);
+                            }
+                        }
+                    }
+                } else {
+                    if (!skipWire(data, pos, wire, data.length)) break;
+                }
+            }
+            if (pid >= 0 || crashTid >= 0) out.append("pid: ").append(pid).append(", tid: ").append(crashTid).append('\n');
+            if (!TextUtils.isEmpty(sigSummary)) out.append(sigSummary).append('\n');
+            if (!TextUtils.isEmpty(abortMsg)) out.append("Abort message: ").append(abortMsg).append('\n');
+            if (crashThreadDump != null) {
+                out.append("\nCrashing thread:\n").append(crashThreadDump);
+            } else {
+                for (String td : threadDumps) {
+                    out.append('\n').append(td);
+                }
+            }
+        } catch (Throwable t) {
+            out.append("tombstone decode error: ").append(t.getMessage());
+        }
+        return out.length() > 0 ? out.toString() : ("<binary tombstone, " + data.length + " bytes>");
+    }
+
+    private static String decodeSignalInfo(byte[] data, int start, int end) {
+        long num = 0, code = 0, faultAddr = 0;
+        boolean hasFault = false;
+        String name = null, codeName = null;
+        int[] p = new int[]{start};
+        while (p[0] < end) {
+            long t = readVarint(data, p);
+            int f = (int) (t >>> 3);
+            int w = (int) (t & 7);
+            if (w == 0) {
+                long v = readVarint(data, p);
+                if (f == 1) num = v;
+                else if (f == 3) code = v;
+                else if (f == 8) { faultAddr = v; hasFault = true; }
+            } else if (w == 2) {
+                int l = (int) readVarint(data, p);
+                if (l < 0 || p[0] + l > end) break;
+                if (f == 2) name = new String(data, p[0], l, StandardCharsets.UTF_8);
+                else if (f == 4) codeName = new String(data, p[0], l, StandardCharsets.UTF_8);
+                p[0] += l;
+            } else {
+                if (!skipWire(data, p, w, end)) break;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("signal ").append(num);
+        if (!TextUtils.isEmpty(name)) sb.append(" (").append(name).append(')');
+        sb.append(", code ").append(code);
+        if (!TextUtils.isEmpty(codeName)) sb.append(" (").append(codeName).append(')');
+        if (hasFault) sb.append(", fault addr 0x").append(Long.toHexString(faultAddr));
+        return sb.toString();
+    }
+
+    private static String decodeThreadProto(byte[] data, int start, int end, long fallbackTid) {
+        long id = fallbackTid;
+        String name = "";
+        final StringBuilder frames = new StringBuilder();
+        int frameIdx = 0;
+        int[] p = new int[]{start};
+        while (p[0] < end) {
+            long t = readVarint(data, p);
+            int f = (int) (t >>> 3);
+            int w = (int) (t & 7);
+            if (w == 0) {
+                long v = readVarint(data, p);
+                if (f == 1) id = v;
+            } else if (w == 2) {
+                int l = (int) readVarint(data, p);
+                if (l < 0 || p[0] + l > end) break;
+                if (f == 2) {
+                    name = new String(data, p[0], l, StandardCharsets.UTF_8);
+                } else if (f == 4 && frameIdx < 32) {
+                    frames.append(String.format(Locale.US, "  #%02d %s\n", frameIdx++, decodeBacktraceFrame(data, p[0], p[0] + l)));
+                }
+                p[0] += l;
+            } else {
+                if (!skipWire(data, p, w, end)) break;
+            }
+        }
+        return "tid=" + id + " (" + name + ")\n" + frames;
+    }
+
+    private static String decodeBacktraceFrame(byte[] data, int start, int end) {
+        long relPc = 0, fnOff = 0;
+        String fn = null, file = null, buildId = null;
+        int[] p = new int[]{start};
+        while (p[0] < end) {
+            long t = readVarint(data, p);
+            int f = (int) (t >>> 3);
+            int w = (int) (t & 7);
+            if (w == 0) {
+                long v = readVarint(data, p);
+                if (f == 1) relPc = v;
+                else if (f == 5) fnOff = v;
+            } else if (w == 2) {
+                int l = (int) readVarint(data, p);
+                if (l < 0 || p[0] + l > end) break;
+                if (f == 4) fn = new String(data, p[0], l, StandardCharsets.UTF_8);
+                else if (f == 6) file = new String(data, p[0], l, StandardCharsets.UTF_8);
+                else if (f == 8) buildId = new String(data, p[0], l, StandardCharsets.UTF_8);
+                p[0] += l;
+            } else {
+                if (!skipWire(data, p, w, end)) break;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format(Locale.US, "pc %016x  %s", relPc, TextUtils.isEmpty(file) ? "<unknown>" : file));
+        if (!TextUtils.isEmpty(fn)) {
+            sb.append(" (").append(fn);
+            if (fnOff > 0) sb.append('+').append(fnOff);
+            sb.append(')');
+        }
+        if (!TextUtils.isEmpty(buildId)) {
+            sb.append(" [BuildId: ").append(buildId).append(']');
+        }
+        return sb.toString();
+    }
+
+    private static long readVarint(byte[] data, int[] pos) {
+        long result = 0;
+        int shift = 0;
+        while (pos[0] < data.length && shift < 64) {
+            int b = data[pos[0]++] & 0xFF;
+            result |= (long) (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) return result;
+            shift += 7;
+        }
+        return result;
+    }
+
+    private static boolean skipWire(byte[] data, int[] pos, int wire, int end) {
+        if (wire == 0) { readVarint(data, pos); return pos[0] <= end; }
+        if (wire == 1) { pos[0] += 8; return pos[0] <= end; }
+        if (wire == 2) { int l = (int) readVarint(data, pos); if (l < 0) return false; pos[0] += l; return pos[0] <= end; }
+        if (wire == 5) { pos[0] += 4; return pos[0] <= end; }
+        return false;
     }
 
     private static void appendHeader(PrintWriter pw, Context ctx, Date when) {

@@ -29,13 +29,6 @@ public final class IosMarquee {
             return;
         }
         tv.setTag(TAG_ATTACHED, Boolean.TRUE);
-        // Phase 9 #9: never permit horizontal glyph compression on single-line rows (OEM TextView auto-squeeze guard)
-        if (tv.getTextScaleX() != 1.0f) {
-            tv.setTextScaleX(1.0f);
-        }
-        if (tv.getLetterSpacing() < 0f) {
-            tv.setLetterSpacing(0f);
-        }
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         tv.setMarqueeRepeatLimit(1);

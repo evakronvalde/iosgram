@@ -392,154 +392,173 @@ public final class IosgramWsProxy {
         }
     }
 
-            static String buildConfig() {
-        boolean objArr;
-        ArrayList<String> arrayList = new ArrayList<>();
-        String strMode = mode();
-        boolean objArr2 = MODE_WARP.equals(strMode) && hasWarpProfile();
-        String str = MODE_WARP.equals(strMode) ? MODE_AUTO : strMode;
-        arrayList.add("@connection_mode=" + str);
-        arrayList.add("@cfproxy=" + (!MODE_DIRECT_ONLY.equals(str) ? 1 : 0));
-        arrayList.add("@cfproxy_priority=" + (MODE_CF_FIRST.equals(str) ? 1 : 0));
-        arrayList.add("@cfproxy_only=" + (MODE_CF_ONLY.equals(str) ? 1 : 0));
-        if (cfNoTls()) {
-            arrayList.add("@cfproxy_no_tls=1");
+    private static boolean isCurrentNetworkWifi() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                ApplicationLoader.applicationContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                android.net.Network active = cm.getActiveNetwork();
+                if (active == null) return false;
+                android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+                return caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+            }
+            android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected() && info.getType() == android.net.ConnectivityManager.TYPE_WIFI;
+        } catch (Throwable ignore) {
+            return false;
         }
-        boolean zIsEmpty = TextUtils.isEmpty(workerDomain().trim());
-        ArrayList arrayList2 = new ArrayList();
-        strMode.hashCode();
+    }
+
+    private static ArrayList<String> parseHostList(String raw) {
+        ArrayList<String> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (String token : raw.split("[\\s,;|]+")) {
+            String s = token.trim().toLowerCase(Locale.US);
+            if (s.startsWith("https://")) s = s.substring(8);
+            if (s.startsWith("http://")) s = s.substring(7);
+            int slash = s.indexOf('/');
+            if (slash >= 0) s = s.substring(0, slash);
+            while (s.endsWith(".")) s = s.substring(0, s.length() - 1);
+            if (!s.isEmpty() && !out.contains(s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    static String buildConfig() {
+        // Aligned 1:1 with upstream Regstar2/telegram-wsp (TgWsProxyController.java) and
+        // Regstar2/tg-ws-proxy-android (ConnectionRuntimeConfig.kt).
+        ArrayList<String> tokens = new ArrayList<>();
+        String strMode = mode();
+        boolean awgReady = hasWarpProfile();
+        ArrayList<String> workers = parseHostList(workerDomain());
+        boolean workerReady = !workers.isEmpty();
+        boolean wifi = isCurrentNetworkWifi();
+
+        String legacyMode = MODE_WARP.equals(strMode) ? MODE_AUTO : strMode;
+        tokens.add("@connection_mode=" + legacyMode);
+        tokens.add("@cfproxy=" + (!MODE_DIRECT_ONLY.equals(legacyMode) ? 1 : 0));
+        tokens.add("@cfproxy_priority=" + ((MODE_CF_FIRST.equals(legacyMode) || MODE_AUTO.equals(legacyMode)) ? 1 : 0));
+        tokens.add("@cfproxy_only=" + (MODE_CF_ONLY.equals(legacyMode) ? 1 : 0));
+        tokens.add("@cfproxy_no_tls=" + (cfNoTls() ? 1 : 0));
+
+        ArrayList<String> order = new ArrayList<>();
+        boolean allowFallback;
         switch (strMode) {
             case "direct_only":
-                arrayList2.add("direct_ws");
-                objArr = false;
+                order.add("direct_ws");
+                allowFallback = false;
                 break;
             case "direct_with_fallback":
-                arrayList2.add("direct_ws");
-                arrayList2.add("cf_proxy_ws");
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                arrayList2.add("tcp_fallback");
-                objArr = true;
+                order.add("direct_ws");
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (workerReady) order.add("worker_ws");
+                allowFallback = true;
                 break;
             case "cf_first":
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                objArr = true;
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (workerReady) order.add("worker_ws");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
             case "warp":
-                if (objArr2) {
-                    arrayList2.add("awg_warp");
-                }
-                // If the user configured their own CF Worker, try it before public CF domains on WARP blackhole
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                objArr = true;
+                if (awgReady) order.add("awg_warp");
+                order.add("cf_proxy_ws");
+                if (workerReady) order.add("worker_ws");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
             case "worker_first":
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                objArr = true;
+                if (workerReady) order.add("worker_ws");
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
             case "cf_only":
-                arrayList2.add("cf_proxy_ws");
-                objArr = false;
+                order.add("cf_proxy_ws");
+                allowFallback = false;
                 break;
             case "worker_only":
-                arrayList2.add(!zIsEmpty ? "worker_ws" : "cf_proxy_ws");
-                objArr = false;
+                order.add(workerReady ? "worker_ws" : "cf_proxy_ws");
+                allowFallback = false;
                 break;
             default:
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                arrayList2.add("tcp_fallback");
-                objArr = true;
+                // Upstream Regstar2/telegram-wsp ROUTE_AUTO order: cf_proxy_ws -> awg_warp -> worker_ws -> direct_ws (Wi-Fi only)
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (workerReady) order.add("worker_ws");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
         }
-        arrayList.add("@route_order=" + TextUtils.join("|", arrayList2));
-        arrayList.add("@route_direct_ws=" + (arrayList2.contains("direct_ws") ? 1 : 0));
-        arrayList.add("@route_worker_ws=" + (arrayList2.contains("worker_ws") ? 1 : 0));
-        arrayList.add("@route_cf_proxy_ws=" + (arrayList2.contains("cf_proxy_ws") ? 1 : 0));
-        arrayList.add("@route_awg_warp=" + (arrayList2.contains("awg_warp") ? 1 : 0));
-        arrayList.add("@route_tcp_fallback=" + (arrayList2.contains("tcp_fallback") ? 1 : 0));
-        arrayList.add("@preferred_route=" + ((String) arrayList2.get(0)));
-        StringBuilder sb = new StringBuilder("@route_fallback=");
-        sb.append((!objArr || arrayList2.size() <= 1) ? 0 : 1);
-        arrayList.add(sb.toString());
-        if (objArr2) {
-            arrayList.add("@awg_warp_config_path=" + warpConfigFile().getAbsolutePath());
+        if (order.isEmpty()) {
+            order.add("cf_proxy_ws");
         }
-        ArrayList arrayList3 = new ArrayList();
-        for (String str2 : cfDomains().split("[\\s,;|]+")) {
-            String lowerCase = str2.trim().toLowerCase();
-            if (lowerCase.startsWith("https://")) {
-                lowerCase = lowerCase.substring(8);
-            }
-            if (lowerCase.startsWith("http://")) {
-                lowerCase = lowerCase.substring(7);
-            }
-            while (lowerCase.endsWith("/")) {
-                lowerCase = lowerCase.substring(0, lowerCase.length() - 1);
-            }
-            if (!lowerCase.isEmpty() && !arrayList3.contains(lowerCase)) {
-                arrayList3.add(lowerCase);
-            }
+
+        boolean allowDirect = order.contains("direct_ws");
+        boolean allowCf = order.contains("cf_proxy_ws");
+        boolean allowAwg = order.contains("awg_warp") && awgReady;
+        boolean allowWorker = order.contains("worker_ws") && workerReady;
+
+        tokens.add("@route_order=" + TextUtils.join("|", order));
+        tokens.add("@route_direct_ws=" + (allowDirect ? 1 : 0));
+        tokens.add("@route_worker_ws=" + (allowWorker ? 1 : 0));
+        tokens.add("@route_cf_proxy_ws=" + (allowCf ? 1 : 0));
+        tokens.add("@route_awg_warp=" + (allowAwg ? 1 : 0));
+        tokens.add("@route_tcp_fallback=0");
+        tokens.add("@preferred_route=" + order.get(0));
+        tokens.add("@route_fallback=" + ((allowFallback && order.size() > 1) ? 1 : 0));
+        tokens.add("@network_profile_type=" + (wifi ? "wifi" : "mobile"));
+        tokens.add("@network_profile_id=" + (wifi ? "iosgram_wifi" : "iosgram_mobile"));
+        tokens.add("@mtproto_worker_preconnect=0");
+
+        if (allowAwg) {
+            tokens.add("@awg_warp_config_path=" + warpConfigFile().getAbsolutePath());
         }
-        if (!arrayList3.isEmpty()) {
-            arrayList.add("@cf_manual_domains=" + TextUtils.join("|", arrayList3));
-            arrayList.add("@cfproxy_domain=" + ((String) arrayList3.get(0)));
-            arrayList.add("@cf_use_manual_domain=1");
+
+        ArrayList<String> manualCf = parseHostList(cfDomains());
+        if (!manualCf.isEmpty()) {
+            tokens.add("@cf_manual_domains=" + TextUtils.join("|", manualCf));
+            tokens.add("@cfproxy_domain=" + manualCf.get(0));
+            tokens.add("@cf_use_manual_domain=1");
+        } else {
+            // Up-to-date Flowseal/tg-ws-proxy cfproxy-domains.txt rotation pool (same source as Regstar2/telegram-wsp)
+            tokens.add("@cf_cached_domains=pclead.com|offshor.com|cakeisalie.com|noskomnadzor.com|lovetrue.com|sorokdva.com|pyatdesyatdva.com|kartoshka.com|sorokodin.com|pyatdesyatodin.com|notelega.com|ebally.com|nebally.com|havegreatday.com|pomogite.com|fixtelega.com|sadnews.com|onedaychamp.com|stopblocking.com|nothingthere.com");
         }
-        String lowerCase2 = workerDomain().trim().toLowerCase();
-        if (lowerCase2.startsWith("https://")) {
-            lowerCase2 = lowerCase2.substring(8);
-        }
-        while (lowerCase2.endsWith("/")) {
-            lowerCase2 = lowerCase2.substring(0, lowerCase2.length() - 1);
-        }
-        arrayList.add("@worker_enabled=" + (!lowerCase2.isEmpty() ? 1 : 0));
-        String wTrans = workerTransport();
-        if ("legacy_websocket".equals(wTrans)) {
-            arrayList.add("@worker_transport=legacy_websocket");
-            if (!lowerCase2.isEmpty()) {
-                arrayList.add("@worker_failover_enabled=1");
-                arrayList.add("@worker_failover_max_attempts=2");
-                arrayList.add("@worker_failover_candidates=ws:" + lowerCase2 + ":legacy_websocket|cr:" + lowerCase2 + ":chunk_relay");
+
+        if (workerReady) {
+            tokens.add("@worker_enabled=1");
+            String wTrans = workerTransport();
+            if ("legacy_websocket".equals(wTrans)) {
+                tokens.add("@worker_transport=legacy_websocket");
+            } else {
+                tokens.add("@worker_transport=chunk_relay");
             }
-        } else if ("chunk_relay".equals(wTrans)) {
-            arrayList.add("@worker_transport=chunk_relay");
-            if (!lowerCase2.isEmpty()) {
-                // Phase 7: auto-fallback to legacy_websocket if the deployed Worker script does not speak chunk_relay
-                arrayList.add("@worker_failover_enabled=1");
-                arrayList.add("@worker_failover_max_attempts=2");
-                arrayList.add("@worker_failover_candidates=cr:" + lowerCase2 + ":chunk_relay|ws:" + lowerCase2 + ":legacy_websocket");
+            tokens.add("@worker_domain=" + workers.get(0));
+            // Match upstream Regstar2: enable multi-worker failover ONLY when multiple distinct domains exist
+            // (never duplicate a single domain into two synthetic candidates sharing one circuit breaker).
+            if (workers.size() > 1) {
+                tokens.add("@worker_failover_enabled=1");
+                tokens.add("@worker_failover_max_attempts=" + workers.size());
+                ArrayList<String> encoded = new ArrayList<>();
+                for (int i = 0; i < workers.size(); i++) {
+                    encoded.add("w" + (i + 1) + ":" + workers.get(i));
+                }
+                tokens.add("@worker_failover_candidates=" + TextUtils.join("|", encoded));
+            } else {
+                tokens.add("@worker_failover_enabled=0");
             }
         } else {
-            arrayList.add("@worker_transport=chunk_relay");
-            if (!lowerCase2.isEmpty()) {
-                arrayList.add("@worker_failover_enabled=1");
-                arrayList.add("@worker_failover_max_attempts=2");
-                arrayList.add("@worker_failover_candidates=cr:" + lowerCase2 + ":chunk_relay|ws:" + lowerCase2 + ":legacy_websocket");
-            }
+            tokens.add("@worker_enabled=0");
         }
-        if (!lowerCase2.isEmpty()) {
-            arrayList.add("@worker_domain=" + lowerCase2);
-        }
-        arrayList.add("@worker_destination_mode=preserve_original_dst");
-        arrayList.add("@auto_strategy=balanced");
-        return TextUtils.join(",", arrayList);
+        tokens.add("@worker_destination_mode=preserve_original_dst");
+        tokens.add("@auto_strategy=balanced");
+        return TextUtils.join(",", tokens);
     }
 
     public static void autoStart() {
@@ -581,7 +600,6 @@ public final class IosgramWsProxy {
                     err = IosgramConfig.t("Ядро прокси не загрузилось: ", "Proxy core failed to load: ") + loadErrorText();
                     IosgramWsProxyLog.recordError("start.load", err);
                 } else {
-                    final boolean wasRunning = running;
                     if (running) {
                         try {
                             if (runningMt) {
@@ -596,18 +614,15 @@ public final class IosgramWsProxy {
                     final int port = port();
                     fixStrayTestBackends(); // #79
                     repairWarpEndpoint(); // #79
-                    final boolean warp = MODE_WARP.equals(mode()) && hasWarpProfile();
-                    if (warp) {
-                        // Upstream ConfigureAWGWarp skips recreating the UDP dialer when configPath is unchanged;
-                        // reset first on restart so Wi-Fi <-> mobile switches and manual restarts get a fresh socket
-                        // and clear any stale duplex-blackhole cooldown.
-                        if (wasRunning) {
-                            try {
-                                nativeResetWarp();
-                            } catch (Throwable ignoreReset) {
-                            }
-                        }
-                        nativeConfigureWarp(warpConfigFile().getAbsolutePath(), 1, 1, 1);
+                    final String curMode = mode();
+                    final boolean warpInChain = hasWarpProfile()
+                        && !MODE_DIRECT_ONLY.equals(curMode)
+                        && !MODE_CF_ONLY.equals(curMode)
+                        && !MODE_WORKER_ONLY.equals(curMode);
+                    if (warpInChain) {
+                        // Match Regstar2/telegram-wsp prepareAwgRuntime: configure AWG whenever present in the chain.
+                        final int preferred = MODE_WARP.equals(curMode) ? 1 : 0;
+                        nativeConfigureWarp(warpConfigFile().getAbsolutePath(), 1, preferred, 1);
                     } else {
                         nativeResetWarp();
                     }

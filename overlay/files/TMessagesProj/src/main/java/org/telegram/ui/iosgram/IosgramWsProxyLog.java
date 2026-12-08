@@ -342,17 +342,30 @@ public final class IosgramWsProxyLog {
                 "Carrier IPv6 route is broken; prefer IPv4 or switch route."
             );
         }
+        if (s.contains("first_terminator=client_to_upstream") && s.contains("down_bytes=0")
+                && s.contains("fallback_used=true")) {
+            return new Cause(
+                "CLIENT_TIMEOUT_BEFORE_FALLBACK", "WARN",
+                "Telegram закрыл сокет до завершения фоллбэка",
+                "Telegram closed the client socket before fallback connected",
+                "Основной маршрут слишком долго не отвечал (например, таймаут WARP 10 с > таймаута Telegram 8 с), поэтому резервный маршрут подключился уже к закрытому сокету. Выберите режим «Авто» (сначала Cloudflare порт 80) или рабочий маршрут напрямую.",
+                "Primary route timed out slower than Telegram's socket timeout, so the fallback connected after Telegram had already closed the socket. Switch mode to Auto (Cloudflare port 80 first) or directly to a working route."
+            );
+        }
         if (s.contains("awg_warp_duplex_cooldown") || s.contains("zero-downlink")
-                || (s.contains("down_bytes=0") && (s.contains("awg_warp") || s.contains("app_down_bytes=0") || s.contains("duplex blackhole")))) {
+                || (s.contains("down_bytes=0") && s.contains("actual_backend=awg_warp")
+                    && !s.contains("first_terminator=client_to_upstream"))) {
             return new Cause(
                 "WARP_DUPLEX_BLACKHOLE", "ERROR",
                 "WARP подключился, но сервер не отвечает (down_bytes=0)",
                 "WARP TCP connected but no downlink data arrived (down_bytes=0)",
-                "Туннель AmneziaWG установил TCP с DC Telegram, но обратные пакеты не приходят (блокировка/PMTU провайдера). Автопереход на Worker/CF включится после 3 попыток, либо попробуйте перегенерировать профиль WARP / сменить endpoint.",
-                "AmneziaWG tunnel connected TCP to Telegram DC, but zero downlink bytes returned (ISP filtering or PMTU). Automatic failover to Worker/CF triggers after 3 attempts, or refresh your WARP profile/endpoint."
+                "Туннель AmneziaWG установил TCP с DC Telegram, но обратные пакеты не приходят (блокировка/PMTU провайдера). Попробуйте перегенерировать профиль WARP или выбрать маршрут «Авто» / Cloudflare.",
+                "AmneziaWG tunnel connected TCP to Telegram DC, but zero downlink bytes returned (ISP filtering or PMTU). Refresh your WARP profile or switch to Auto / Cloudflare."
             );
         }
-        if (s.contains("quota_exhausted") || s.contains("do-quota-exhausted")) {
+        if (s.contains("reason=quota_exhausted") || s.contains("do-quota-exhausted")
+                || s.contains("worker_quota_exhausted")
+                || (s.contains("quota_exhausted_workers=") && !s.contains("quota_exhausted_workers=0"))) {
             return new Cause(
                 "WORKER_QUOTA_EXHAUSTED", "ERROR",
                 "Исчерпан дневной лимит CF Worker / Durable Objects",

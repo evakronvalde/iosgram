@@ -562,6 +562,14 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                     }
                 }
             }
+            if (TextUtils.isEmpty(parsed.coverUrl)) {
+                for (IosgramMusicTrack tr : parsed.tracks) {
+                    if (!TextUtils.isEmpty(tr.coverUrl)) {
+                        parsed.coverUrl = tr.coverUrl.replace("-large.", "-t500x500.");
+                        break;
+                    }
+                }
+            }
             if (parsed.trackCount <= 0) parsed.trackCount = parsed.tracks.size();
             return parsed;
         } catch (IOException ioe) {
@@ -630,15 +638,15 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                 throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
                     IosgramConfig.t("В SoundCloud нет доступного аудиопотока для этого трека", "No playable SoundCloud audio stream"));
             }
-            // Build priority-ordered transcoding candidates so if progressive fails/403s we seamlessly try HLS AAC / MP3 / Opus
+            // Prefer progressive MP3/AAC -> HLS MP3 -> HLS MP4/AAC -> HLS Opus/OGG (lowest priority to avoid FFmpeg Opus/OGG decoder crash) -> snipped preview
             final ArrayList<JSONObject> candidates = new ArrayList<>();
-            for (int pass = 0; pass < 4; pass++) {
+            for (int pass = 0; pass < 5; pass++) {
                 for (int i = 0; i < transcodings.length(); i++) {
                     final JSONObject tc = transcodings.optJSONObject(i);
                     if (tc == null) continue;
                     final boolean snipped = tc.optBoolean("snipped", false);
-                    if (pass < 3 && snipped) continue;
-                    if (pass == 3 && !snipped) continue;
+                    if (pass < 4 && snipped) continue;
+                    if (pass == 4 && !snipped) continue;
                     final JSONObject fmt = tc.optJSONObject("format");
                     final String proto = fmt != null ? fmt.optString("protocol", "").toLowerCase(Locale.ROOT) : "";
                     final String mime = fmt != null ? fmt.optString("mime_type", "").toLowerCase(Locale.ROOT) : "";
@@ -648,7 +656,8 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                     final boolean match;
                     if (pass == 0) match = "progressive".equals(proto);
                     else if (pass == 1) match = proto.contains("hls") && (mime.contains("mpeg") || preset.contains("mp3"));
-                    else if (pass == 2) match = proto.contains("hls") && (mime.contains("mp4") || preset.contains("aac") || preset.contains("opus"));
+                    else if (pass == 2) match = proto.contains("hls") && (mime.contains("mp4") || preset.contains("aac"));
+                    else if (pass == 3) match = proto.contains("hls") && (mime.contains("ogg") || preset.contains("opus"));
                     else match = "progressive".equals(proto) || proto.contains("hls");
                     if (match && !candidates.contains(tc)) {
                         candidates.add(tc);
@@ -785,29 +794,40 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
         return tr;
     }
 
+    private static String optCleanString(JSONObject obj, String key) {
+        if (obj == null || obj.isNull(key)) return "";
+        final String s = obj.optString(key, "").trim();
+        return "null".equalsIgnoreCase(s) ? "" : s;
+    }
+
     private static IosgramMusicAlbum parsePlaylist(JSONObject obj, boolean forceAlbum) {
         if (obj == null) return null;
         final long id = obj.optLong("id", 0);
-        final String title = obj.optString("title", "").trim();
+        final String title = optCleanString(obj, "title");
         if (id == 0 || TextUtils.isEmpty(title)) return null;
         final JSONObject user = obj.optJSONObject("user");
-        final String artist = user != null ? user.optString("username", "").trim() : "";
-        String art = obj.optString("artwork_url", "");
+        final String artist = optCleanString(user, "username");
+        String art = optCleanString(obj, "artwork_url");
         if (!TextUtils.isEmpty(art)) {
             art = art.replace("-large.", "-t500x500.");
         }
         String year = "";
-        final String rel = obj.optString("release_date", obj.optString("created_at", ""));
-        if (rel.length() >= 4) year = rel.substring(0, 4);
-        final String setType = obj.optString("set_type", "").toLowerCase(Locale.ROOT);
+        String rel = optCleanString(obj, "release_date");
+        if (rel.length() < 4) rel = optCleanString(obj, "display_date");
+        if (rel.length() < 4) rel = optCleanString(obj, "created_at");
+        if (rel.length() >= 4) {
+            final String y4 = rel.substring(0, 4);
+            if (y4.matches("\\d{4}")) year = y4;
+        }
+        final String setType = optCleanString(obj, "set_type").toLowerCase(Locale.ROOT);
         final boolean isAlbum = forceAlbum || obj.optBoolean("is_album", false)
             || "album".equals(setType) || "ep".equals(setType) || "single".equals(setType) || "compilation".equals(setType);
         final IosgramMusicAlbum al = new IosgramMusicAlbum(
             ID, String.valueOf(id),
             isAlbum ? IosgramMusicAlbum.Kind.ALBUM : IosgramMusicAlbum.Kind.PLAYLIST,
-            title, artist, year, art, obj.optString("permalink_url", ""));
+            title, artist, year, art, optCleanString(obj, "permalink_url"));
         al.trackCount = obj.optInt("track_count", 0);
-        al.description = obj.optString("description", "").trim();
+        al.description = optCleanString(obj, "description");
         if (!setType.isEmpty() && isAlbum) {
             al.subtitle = setType.toUpperCase(Locale.ROOT);
         }
@@ -816,7 +836,7 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
             int num = 1;
             for (int i = 0; i < tracks.length(); i++) {
                 final JSONObject ti = tracks.optJSONObject(i);
-                if (ti != null && !TextUtils.isEmpty(ti.optString("title"))) {
+                if (ti != null && !TextUtils.isEmpty(optCleanString(ti, "title"))) {
                     final IosgramMusicTrack tr = parseTrack(ti);
                     if (tr != null) {
                         tr.trackNum = num++;
@@ -827,8 +847,17 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
                 }
             }
         }
-        if (TextUtils.isEmpty(al.coverUrl) && !al.tracks.isEmpty()) {
-            al.coverUrl = al.tracks.get(0).coverUrl;
+        if (TextUtils.isEmpty(al.coverUrl)) {
+            for (IosgramMusicTrack tr : al.tracks) {
+                if (!TextUtils.isEmpty(tr.coverUrl)) {
+                    al.coverUrl = tr.coverUrl.replace("-large.", "-t500x500.");
+                    break;
+                }
+            }
+            if (TextUtils.isEmpty(al.coverUrl) && user != null) {
+                final String av = optCleanString(user, "avatar_url");
+                if (!TextUtils.isEmpty(av)) al.coverUrl = av.replace("-large.", "-t500x500.");
+            }
         }
         return al;
     }
@@ -836,22 +865,23 @@ public final class SoundCloudProvider implements IosgramMusicProvider {
     private static IosgramMusicArtist parseArtist(JSONObject obj) {
         if (obj == null) return null;
         final long id = obj.optLong("id", 0);
-        final String name = obj.optString("username", "").trim();
+        final String name = optCleanString(obj, "username");
         if (id == 0 || TextUtils.isEmpty(name)) return null;
-        String avatar = obj.optString("avatar_url", "");
+        String avatar = optCleanString(obj, "avatar_url");
         if (!TextUtils.isEmpty(avatar)) {
             avatar = avatar.replace("-large.", "-t500x500.");
         }
         final int followers = obj.optInt("followers_count", 0);
         final int trackCount = obj.optInt("track_count", 0);
         final StringBuilder sub = new StringBuilder();
-        if (trackCount > 0) sub.append(trackCount).append(' ').append(IosgramConfig.t("треков", "tracks"));
+        if (trackCount > 0) sub.append(IosgramMusicCatalogSheets.formatTrackCount(trackCount));
         if (followers > 0) {
-            if (sub.length() > 0) sub.append(" · ");
+            if (sub.length() > 0) sub.append(", ");
             sub.append(formatCompact(followers));
         }
         final IosgramMusicArtist ar = new IosgramMusicArtist(
-            ID, String.valueOf(id), name, sub.toString(), avatar, obj.optString("permalink_url", ""));
+            ID, String.valueOf(id), name, sub.toString(), avatar, optCleanString(obj, "permalink_url"));
+        ar.description = optCleanString(obj, "description");
         ar.followerCount = followers;
         ar.trackCount = trackCount;
         return ar;

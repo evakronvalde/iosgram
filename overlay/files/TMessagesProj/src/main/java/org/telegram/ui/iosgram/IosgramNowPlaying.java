@@ -1220,9 +1220,9 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
         }
         final float speed = MediaController.getInstance().getPlaybackSpeed(true);
-        o.add(R.drawable.msg_speed, t("Скорость", "Speed") + " · " + formatSpeed(speed), this::showSpeed);
+        o.add(R.drawable.msg_speed, t("Скорость", "Speed") + ", " + formatSpeed(speed), this::showSpeed);
         final int cf = IosgramConfig.getCrossfadeSeconds();
-        o.add(R.drawable.msg_tone_on, t("Плавный переход", "Crossfade") + " · " + (cf == 0 ? t("Выкл.", "Off") : (cf + t(" с", " s"))), this::showCrossfadeMenu);
+        o.add(R.drawable.msg_tone_on, t("Плавный переход", "Crossfade") + ", " + (cf == 0 ? t("Выкл.", "Off") : (cf + t(" с", " s"))), this::showCrossfadeMenu);
         if (lyrics != null && lyrics.synced) {
             final String sign = lyricsSyncOffsetMs > 0 ? "+" : "";
             final String offLabel = String.format(Locale.US, "%s%.1f %s", sign, lyricsSyncOffsetMs / 1000f, t("с", "s"));
@@ -1783,7 +1783,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             CharSequence from = TextUtils.isEmpty(chat) ? t("Из текущего плейлиста", "From the current playlist") : t("Из чата «", "From “") + chat + t("»", "”");
             // lc_32 #417: hand-queued tracks («Воспроизвести далее» / «В конец очереди») are counted in front
             final int queued = MediaController.getInstance().iosgramPriorityCount();
-            subtitle.setText(queued > 0 ? t("В очереди: ", "Queued: ") + queued + " · " + from : from);
+            subtitle.setText(queued > 0 ? t("В очереди: ", "Queued: ") + queued + ", " + from : from);
             subtitle.setVisibility(View.VISIBLE);
             setPillIcon(shuffle, R.drawable.iosgram_mp_shuffle); // #73 N20: SF shuffle / repeat / repeat.1
             setPillActive(shuffle, SharedConfig.shuffleMusic);

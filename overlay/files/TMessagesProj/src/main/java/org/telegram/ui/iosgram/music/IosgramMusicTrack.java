@@ -129,7 +129,7 @@ public final class IosgramMusicTrack {
 
     public String providerBadge() {
         final String name = IosgramMusicProviders.displayNameFor(providerId);
-        return isPreview ? (name + " · 30s") : name;
+        return isPreview ? (name + ", 30s") : name;
     }
 
     public TLRPC.TL_message buildSyntheticMessage(long clientUserId) {

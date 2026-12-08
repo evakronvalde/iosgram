@@ -395,7 +395,7 @@ public final class AudiusProvider implements IosgramMusicProvider {
         final StringBuilder sub = new StringBuilder();
         if (tracks > 0) sub.append(tracks).append(' ').append(IosgramConfig.t("треков", "tracks"));
         if (followers > 0) {
-            if (sub.length() > 0) sub.append(" · ");
+            if (sub.length() > 0) sub.append(", ");
             sub.append(SoundCloudProvider.formatCompact(followers));
         }
         final String handle = o.optString("handle", "");

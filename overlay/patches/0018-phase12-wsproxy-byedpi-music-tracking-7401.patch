@@ -1,0 +1,62 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+index 4c63e24..8c8d4a9 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -4067,7 +4067,15 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+ 
+                     @Override
+                     public void onError(VideoPlayer player, Exception e) {
+-
++                        FileLog.e("audioPlayer onError", e);
++                        try {
++                            final MessageObject mo = playingMessageObject;
++                            final String ap = mo != null && mo.messageOwner != null ? mo.messageOwner.attachPath : null;
++                            if (ap != null && ap.startsWith("iosmusic://")) {
++                                org.telegram.ui.iosgram.music.IosgramMusicProviders.notifyStreamError(null, e);
++                            }
++                        } catch (Throwable ignore) {
++                        }
+                     }
+ 
+                     @Override
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java
+index f191179..507782a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java
+@@ -94,7 +94,6 @@ public class NotificationsCheckCell extends FrameLayout {
+         if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) { // iOS: SF Regular 17
+             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+             textView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+-            textView.setLetterSpacing(0f);
+             textView.setTextScaleX(1.0f);
+             org.telegram.ui.ios.IosMarquee.enableOnce(textView);
+         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+index 1029183..dcdb407 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+@@ -136,10 +136,9 @@ public class TextCheckCell extends FrameLayout {
+         textView.setEllipsize(TextUtils.TruncateAt.END);
+         addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? IOS_SW_TEXT : padding, 0, LocaleController.isRTL ? padding : IOS_SW_TEXT, 0));
+         if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
+-            // iOS ItemListSwitchItem: SF Regular 17 (Phase 9 #9: zero horizontal compression / negative tracking)
++            // iOS ItemListSwitchItem: SF Regular 17
+             textView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+-            textView.setLetterSpacing(0f);
+             textView.setTextScaleX(1.0f);
+             org.telegram.ui.ios.IosMarquee.enableOnce(textView);
+         }
+diff --git a/gradle.properties b/gradle.properties
+index 98546e4..58ee152 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7400
++APP_VERSION_CODE=7401
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

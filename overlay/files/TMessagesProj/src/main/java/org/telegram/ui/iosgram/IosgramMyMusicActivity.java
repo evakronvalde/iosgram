@@ -103,6 +103,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     private GridLayoutManager layoutManager;
     private MiniPlayer miniPlayer;
     private ScopeBarCell floatingScopeBar;
+    private View searchHeaderScrim;
     private int lastTopInset;
     private int lastScopeBarHeightPx;
     private SearchField searchField;
@@ -687,6 +688,15 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         });
         frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         if (pinnedSearch()) {
+            // Soft top gradient scrim preventing scrolled track artwork/text from bleeding through behind search pills
+            searchHeaderScrim = new View(context);
+            final int scrimBg = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            searchHeaderScrim.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{scrimBg, scrimBg, scrimBg & 0x00FFFFFF}));
+            searchHeaderScrim.setClickable(false);
+            searchHeaderScrim.setFocusable(false);
+            frame.addView(searchHeaderScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.TOP));
             frame.addView(searchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, PINNED_SEARCH_H, Gravity.TOP));
             // Phase 9 #4: keep ScopeBarCell as a floating sibling overlay of listView (NEVER inside listView!)
             // so every filter pill gets real live GPU Liquid Glass without RenderNode recursion / SIGSEGV.
@@ -771,6 +781,14 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 if (slp.topMargin != stm) {
                     slp.topMargin = stm;
                     floatingScopeBar.setLayoutParams(slp);
+                }
+            }
+            if (searchHeaderScrim != null && searchHeaderScrim.getParent() instanceof FrameLayout) {
+                final ViewGroup.LayoutParams glp = searchHeaderScrim.getLayoutParams();
+                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(18);
+                if (glp.height != scrimH) {
+                    glp.height = scrimH;
+                    searchHeaderScrim.setLayoutParams(glp);
                 }
             }
         }
@@ -1234,7 +1252,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     it.track = coverTrack(mx.tracks);
                     it.key = mx.key;
                     it.text = mx.title;
-                    it.sub = mx.subtitle + " · " + mx.tracks.size();
+                    it.sub = mx.subtitle + ", " + mx.tracks.size();
                     mixTiles.add(it);
                 }
                 if (!mixTiles.isEmpty()) {
@@ -1592,7 +1610,8 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             BulletinFactory.of(this).createErrorBulletin(t("Исходный аудиофайл недоступен или удалён", "Audio file is unavailable or was deleted")).show();
             return;
         }
-        if (!TextUtils.isEmpty(attach) && startMo.getId() < 0 && !attach.startsWith("content://")) {
+        if (!TextUtils.isEmpty(attach) && startMo.getId() < 0
+                && !attach.startsWith("content://") && !attach.startsWith("iosmusic://")) {
             final java.io.File local = new java.io.File(attach);
             if (!local.exists() || local.length() == 0) {
                 BulletinFactory.of(this).createErrorBulletin(t("Локальный аудиофайл был перемещён или удалён", "Local audio file was moved or deleted")).show();
@@ -2430,16 +2449,16 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             lp.leftMargin = dp(numbered ? 52 : 78);
             title.setText(track.title);
             final StringBuilder sb = new StringBuilder(track.artistOrUnknown());
-            if (mode != MODE_ALBUM && !TextUtils.isEmpty(track.album)) sb.append(" · ").append(track.album);
+            if (mode != MODE_ALBUM && !TextUtils.isEmpty(track.album)) sb.append(", ").append(track.album);
             final boolean isSingleScopeResult = "bots".equals(it.key);
             if (track.nativeProvider && !isSingleScopeResult && !TextUtils.isEmpty(track.providerBadge)) {
-                sb.append(" · ").append(track.providerBadge);
+                sb.append(", ").append(track.providerBadge);
             }
             if (track.duration > 1 && ("bots".equals(it.key) || "bots_all".equals(it.key))) {
-                sb.append(" · ").append(IosgramMusicCatalogSheets.formatDuration((int) Math.round(track.duration)));
+                sb.append(", ").append(IosgramMusicCatalogSheets.formatDuration((int) Math.round(track.duration)));
             }
             if (track.isPreview) {
-                sb.append(" · ").append(LocaleController.getString(R.string.IosMusicPreviewShort));
+                sb.append(", ").append(LocaleController.getString(R.string.IosMusicPreviewShort));
             }
             sub.setText(sb);
             sub.setVisibility(numbered && mode == MODE_ALBUM ? GONE : VISIBLE);
@@ -2874,14 +2893,14 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         final StringBuilder sb = new StringBuilder();
         if (!TextUtils.isEmpty(al.artist)) sb.append(al.artist);
         if (!TextUtils.isEmpty(al.year)) {
-            if (sb.length() > 0) sb.append(" · ");
+            if (sb.length() > 0) sb.append(", ");
             sb.append(al.year);
         } else if (al.trackCount > 0) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(LocaleController.formatString(R.string.IosMusicTracksCount, al.trackCount));
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(IosgramMusicCatalogSheets.formatTrackCount(al.trackCount));
         }
         if (includeProvider) {
-            if (sb.length() > 0) sb.append(" · ");
+            if (sb.length() > 0) sb.append(", ");
             sb.append(IosgramMusicProviders.displayNameFor(al.providerId));
         }
         return sb.toString();
@@ -3581,7 +3600,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 case T_STATE_CARD: ((StateCardCell) v).bind(it); break;
                 case T_LOADING: ((LoadingCell) v).label.setText(it.text); break;
                 case T_FOOTER: ((FooterCell) v).text.setText(it.text); break;
-                case T_MORE: ((LinkCell) v).set(t("Показать ещё", "Show More") + " · " + it.number, true); break;
+                case T_MORE: ((LinkCell) v).set(t("Показать ещё", "Show More") + ", " + it.number, true); break;
                 case T_LOAD_MORE: ((LinkCell) v).set(it.text, true); break;
                 case T_SORT: ((LinkCell) v).set(t("Сортировка: ", "Sort: ") + sortName(sortMode()).toLowerCase(Locale.getDefault()) + " ▾", false); break;
             }

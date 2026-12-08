@@ -323,7 +323,7 @@ public class IosgramMusicEditSheet extends IosgramSheet implements NotificationC
             a.setTextColor(secondaryText());
             a.setSingleLine(true);
             a.setEllipsize(TextUtils.TruncateAt.END);
-            a.setText(tr.artistOrUnknown() + (TextUtils.isEmpty(tr.album) ? "" : " · " + tr.album));
+            a.setText(tr.artistOrUnknown() + (TextUtils.isEmpty(tr.album) ? "" : ", " + tr.album));
             row.addView(a);
             final FrameLayout wrap = new FrameLayout(context);
             wrap.addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));

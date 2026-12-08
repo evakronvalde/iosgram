@@ -17,11 +17,13 @@ public final class IosgramMusicAlbum {
     public Kind kind = Kind.ALBUM;
     public String title;
     public String artist;
+    public String artistId;
     public String year;
     public String subtitle;
     public String description;
     public String coverUrl;
     public String webUrl;
+    public boolean isExplicit;
     public int trackCount;
     public String nextCursor;
     public boolean hasMoreTracks;

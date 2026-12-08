@@ -830,8 +830,8 @@ public final class YandexMusicProvider implements IosgramMusicProvider {
         final JSONObject counts = obj.optJSONObject("counts");
         final int tracks = counts != null ? counts.optInt("tracks", 0) : 0;
         if (tracks > 0) {
-            if (sub.length() > 0) sub.append(" · ");
-            sub.append(tracks).append(' ').append(IosgramConfig.t("треков", "tracks"));
+            if (sub.length() > 0) sub.append(", ");
+            sub.append(IosgramMusicCatalogSheets.formatTrackCount(tracks));
         }
         final IosgramMusicArtist ar = new IosgramMusicArtist(
             ID, id, name, sub.toString(), cover, "https://music.yandex.ru/artist/" + id);

@@ -94,12 +94,12 @@ public final class IosgramDpiBypass {
             "Универсальная (6 групп, авто)", "Universal RF (6-group auto)",
             "Автоперебор 6 проверенных стратегий при сбросе, таймауте, редиректе или TLS-ошибке",
             "Auto-rotates 6 proven strategies on timeout, RST, redirect, or TLS error",
-            "-T 3 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -q1+s -s25+s -o5+s -At,r,s -f-1 -t5 -n www.google.com -r1+s -At,r,s -d1 -s1+s -r1+s -At,r,s -s1 -q1 -Y -r1+s"),
+            "-T 3 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -q1+s -s25+s -o5+s -At,r,s -d1 -s1+s -r1+s -At,r,s -s1 -q1 -Y -r1+s -At,r,s -Ku -a1 -An -o1 -d1"),
         new Preset("classic_t2_big4",
             "Т2 / Мегафон / Билайн / МТС / Yota", "T2 / Megafon / Beeline / MTS / Yota",
-            "Самая популярная мобильная стратегия (ByeDPIAndroid #267): split+oob+disorder+fake",
-            "Most popular mobile strategy (ByeDPIAndroid #267): split+oob+disorder+fake",
-            "-s0 -o1 -d1 -r1+s -Ar -o1 -At -f-1 -r1+s -As"),
+            "Самая популярная мобильная стратегия (ByeDPIAndroid #267): split+oob+disorder",
+            "Most popular mobile strategy (ByeDPIAndroid #267): split+oob+disorder",
+            "-s0 -o1 -d1 -r1+s -Ar -o1 -At -d1 -s1+s -r1+s -As"),
         new Preset("byebyedpi_default",
             "ByeByeDPI (по умолчанию)", "ByeByeDPI Default",
             "Стандартная стратегия romanvht/ByeByeDPI: OOB + disorder при любых сбоях",
@@ -590,7 +590,48 @@ public final class IosgramDpiBypass {
         return poisonedHostDohIp.get(host.toLowerCase(Locale.ROOT));
     }
 
-    /** Resolves a clean IPv4 via DoH (for fallback when system DNS inside ciadpi is poisoned or blocked). */
+    private static volatile long lastVpnCheckMs;
+    private static volatile boolean lastVpnActive;
+
+    /** Returns true when a system-wide VPN transport is active (cached 2s to avoid per-request Binder overhead). */
+    public static boolean isSystemVpnActive() {
+        final long now = System.currentTimeMillis();
+        if (now - lastVpnCheckMs < 2000L) {
+            return lastVpnActive;
+        }
+        boolean vpn = false;
+        try {
+            final android.content.Context ctx = org.telegram.messenger.ApplicationLoader.applicationContext;
+            if (ctx != null) {
+                final android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+                if (cm != null && android.os.Build.VERSION.SDK_INT >= 23) {
+                    final android.net.Network active = cm.getActiveNetwork();
+                    if (active != null) {
+                        final android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+                        if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
+                            vpn = true;
+                        }
+                    }
+                    if (!vpn) {
+                        for (android.net.Network n : cm.getAllNetworks()) {
+                            final android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+                            if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
+                                vpn = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        lastVpnActive = vpn;
+        lastVpnCheckMs = now;
+        return vpn;
+    }
+
+    /** Resolves a clean IPv4 via DoH without polluting the cache until verified by an actual HTTPS response. */
     public static String resolveCleanDohIpv4(String host, int timeoutMs) {
         if (!IosgramConfig.byeDpiDohEnabled() || TextUtils.isEmpty(host) || isIpLiteral(host)) return null;
         final String low = host.toLowerCase(Locale.ROOT);
@@ -603,7 +644,6 @@ public final class IosgramDpiBypass {
                     if (a != null && a.getAddress() != null && a.getAddress().length == 4 && !isSinkhole(a)) {
                         final String ip = a.getHostAddress();
                         if (!TextUtils.isEmpty(ip)) {
-                            poisonedHostDohIp.put(low, ip);
                             return ip;
                         }
                     }
@@ -612,6 +652,20 @@ public final class IosgramDpiBypass {
         } catch (Throwable ignore) {
         }
         return null;
+    }
+
+    /** Caches a verified clean DoH IPv4 address for {@code host} after a successful HTTPS probe. */
+    private static void cacheVerifiedDohIpv4(String host, String ip) {
+        if (!TextUtils.isEmpty(host) && !TextUtils.isEmpty(ip)) {
+            poisonedHostDohIp.put(host.toLowerCase(Locale.ROOT), ip);
+        }
+    }
+
+    /** Clears any cached DoH override for {@code host} when direct DNS works again. */
+    private static void clearDohIpv4(String host) {
+        if (!TextUtils.isEmpty(host)) {
+            poisonedHostDohIp.remove(host.toLowerCase(Locale.ROOT));
+        }
     }
 
     /** Single host probe result for the in-app ByeDPI tester. */
@@ -648,6 +702,7 @@ public final class IosgramDpiBypass {
                 final int code = c.getResponseCode();
                 final long dt = System.currentTimeMillis() - t0;
                 if (code > 0 && code < 500) {
+                    clearDohIpv4(host);
                     return new ProbeResult(host, true, code, dt, null, false);
                 }
             } finally {
@@ -668,12 +723,14 @@ public final class IosgramDpiBypass {
                             final int code2 = c2.getResponseCode();
                             final long dt2 = System.currentTimeMillis() - t0;
                             if (code2 > 0 && code2 < 500) {
+                                cacheVerifiedDohIpv4(host, dohIp);
                                 return new ProbeResult(host, true, code2, dt2, null, true);
                             }
                         } finally {
                             try { c2.disconnect(); } catch (Throwable ignore) {}
                         }
                     } catch (Throwable secondErr) {
+                        clearDohIpv4(host);
                         final long dt = System.currentTimeMillis() - t0;
                         return new ProbeResult(host, false, 0, dt, secondErr.getMessage(), true);
                     }
@@ -697,6 +754,9 @@ public final class IosgramDpiBypass {
         if (IosgramConfig.byeDpiProxyAllHosts()) {
             return true;
         }
+        if (isSystemVpnActive()) {
+            return false;
+        }
         final StrategyEntry cached = hostStrategy.get(low);
         if (cached != null && System.currentTimeMillis() < cached.expiresAt) {
             return !cached.bypassNative;
@@ -717,6 +777,9 @@ public final class IosgramDpiBypass {
     public static int effectiveModeForHost(String host) {
         final int pref = IosgramConfig.musicDpiBypassMode();
         if (pref == MODE_OFF || TextUtils.isEmpty(host)) {
+            return MODE_OFF;
+        }
+        if (isSystemVpnActive() && !IosgramConfig.byeDpiProxyAllHosts()) {
             return MODE_OFF;
         }
         final String low = host.toLowerCase(Locale.ROOT);

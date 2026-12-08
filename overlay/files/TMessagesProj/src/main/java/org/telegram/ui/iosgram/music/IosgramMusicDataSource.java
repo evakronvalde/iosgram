@@ -144,7 +144,9 @@ public final class IosgramMusicDataSource extends BaseDataSource {
                 conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod("GET");
                 conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
-                if (!trackRedirectHost) {
+                final String lowUrl = current != null ? current.toLowerCase(java.util.Locale.ROOT) : "";
+                final boolean isPlaylistManifest = lowUrl.contains(".m3u8") || lowUrl.contains(".mpd");
+                if (!trackRedirectHost || !isPlaylistManifest) {
                     conn.setRequestProperty("Accept-Encoding", "identity");
                 }
                 if (attempt > 0) {

@@ -328,14 +328,7 @@ public final class IosgramHttp {
         private Socket applySni(Socket raw, int port) throws IOException {
             final Socket ssl = delegate.createSocket(raw, sniHost, port > 0 ? port : sniPort, true);
             if (ssl instanceof SSLSocket) {
-                try {
-                    final SSLParameters p = ((SSLSocket) ssl).getSSLParameters();
-                    if (p != null) {
-                        p.setEndpointIdentificationAlgorithm("HTTPS");
-                        ((SSLSocket) ssl).setSSLParameters(p);
-                    }
-                } catch (Throwable ignore) {
-                }
+                return new SniPinnedSslSocket((SSLSocket) ssl, sniHost);
             }
             return ssl;
         }
@@ -356,6 +349,179 @@ public final class IosgramHttp {
         }
         @Override public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
             return delegate.createSocket(address, port, localAddress, localPort);
+        }
+    }
+
+    /**
+     * SSLSocket wrapper that pins TLS SNI and peer hostname to the real domain name when the
+     * underlying HTTP CONNECT tunnel targeted a clean DoH IPv4 literal.
+     *
+     * Android's internal HttpURLConnection/OkHttp calls {@code setHostname(ipLiteral)} and/or
+     * {@code setSSLParameters(...)} AFTER {@link SSLSocketFactory#createSocket}, which wipes out
+     * SNI on Conscrypt/BoringSSL (causing {@code No subjectAltNames on the certificate match} on
+     * Google/YouTube and {@code SSLV3_ALERT_HANDSHAKE_FAILURE} on CloudFront/SoundCloud).
+     * Re-applying the real domain right before handshake (and intercepting {@code setHostname})
+     * preserves both real SNI and strict hostname verification against {@code sniHost}.
+     */
+    private static final class SniPinnedSslSocket extends SSLSocket {
+        private final SSLSocket d;
+        private final String sniHost;
+        private boolean sniApplied;
+
+        SniPinnedSslSocket(SSLSocket delegate, String sniHost) {
+            this.d = delegate;
+            this.sniHost = sniHost;
+            enforceSni();
+        }
+
+        private void enforceSni() {
+            if (TextUtils.isEmpty(sniHost)) return;
+            try {
+                final java.lang.reflect.Method m = d.getClass().getMethod("setHostname", String.class);
+                m.invoke(d, sniHost);
+            } catch (Throwable ignore) {
+            }
+            try {
+                final SSLParameters p = d.getSSLParameters();
+                if (p != null) {
+                    if (android.os.Build.VERSION.SDK_INT >= 24) {
+                        p.setServerNames(java.util.Collections.singletonList(new javax.net.ssl.SNIHostName(sniHost)));
+                    }
+                    // Disable Conscrypt's automatic IP-literal endpoint check against the CONNECT IP;
+                    // HttpsURLConnection's HostnameVerifier strictly checks the cert against sniHost.
+                    p.setEndpointIdentificationAlgorithm("");
+                    d.setSSLParameters(p);
+                }
+            } catch (Throwable ignore) {
+            }
+            sniApplied = true;
+        }
+
+        /** Intercepts Android OkHttp reflection call {@code Platform.configureTlsExtensions}. */
+        @SuppressWarnings("unused")
+        public void setHostname(String ignoredIpHost) {
+            enforceSni();
+        }
+
+        /** Forward Conscrypt session-ticket reflection call cleanly. */
+        @SuppressWarnings("unused")
+        public void setUseSessionTickets(boolean useSessionTickets) {
+            try {
+                d.getClass().getMethod("setUseSessionTickets", boolean.class).invoke(d, useSessionTickets);
+            } catch (Throwable ignore) {
+            }
+        }
+
+        /** Forward Conscrypt ALPN reflection call cleanly. */
+        @SuppressWarnings("unused")
+        public void setAlpnProtocols(byte[] alpnProtocols) {
+            try {
+                d.getClass().getMethod("setAlpnProtocols", byte[].class).invoke(d, (Object) alpnProtocols);
+            } catch (Throwable ignore) {
+            }
+        }
+
+        /** Forward Conscrypt ALPN getter reflection call cleanly. */
+        @SuppressWarnings("unused")
+        public byte[] getAlpnSelectedProtocol() {
+            try {
+                return (byte[]) d.getClass().getMethod("getAlpnSelectedProtocol").invoke(d);
+            } catch (Throwable ignore) {
+                return null;
+            }
+        }
+
+        @Override public void startHandshake() throws IOException {
+            enforceSni();
+            d.startHandshake();
+        }
+        @Override public javax.net.ssl.SSLSession getSession() {
+            if (!sniApplied) enforceSni();
+            return d.getSession();
+        }
+        @Override public InputStream getInputStream() throws IOException {
+            enforceSni();
+            return d.getInputStream();
+        }
+        @Override public OutputStream getOutputStream() throws IOException {
+            enforceSni();
+            return d.getOutputStream();
+        }
+        @Override public void setSSLParameters(SSLParameters params) {
+            if (params != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 24 && !TextUtils.isEmpty(sniHost)) {
+                    try {
+                        params.setServerNames(java.util.Collections.singletonList(new javax.net.ssl.SNIHostName(sniHost)));
+                    } catch (Throwable ignore) {
+                    }
+                }
+                params.setEndpointIdentificationAlgorithm("");
+            }
+            d.setSSLParameters(params);
+            enforceSni();
+        }
+        @Override public SSLParameters getSSLParameters() { return d.getSSLParameters(); }
+        @Override public String[] getSupportedCipherSuites() { return d.getSupportedCipherSuites(); }
+        @Override public String[] getEnabledCipherSuites() { return d.getEnabledCipherSuites(); }
+        @Override public void setEnabledCipherSuites(String[] suites) { d.setEnabledCipherSuites(suites); }
+        @Override public String[] getSupportedProtocols() { return d.getSupportedProtocols(); }
+        @Override public String[] getEnabledProtocols() { return d.getEnabledProtocols(); }
+        @Override public void setEnabledProtocols(String[] protocols) { d.setEnabledProtocols(protocols); }
+        @Override public void addHandshakeCompletedListener(javax.net.ssl.HandshakeCompletedListener l) { d.addHandshakeCompletedListener(l); }
+        @Override public void removeHandshakeCompletedListener(javax.net.ssl.HandshakeCompletedListener l) { d.removeHandshakeCompletedListener(l); }
+        @Override public void setUseClientMode(boolean mode) { d.setUseClientMode(mode); }
+        @Override public boolean getUseClientMode() { return d.getUseClientMode(); }
+        @Override public void setNeedClientAuth(boolean need) { d.setNeedClientAuth(need); }
+        @Override public boolean getNeedClientAuth() { return d.getNeedClientAuth(); }
+        @Override public void setWantClientAuth(boolean want) { d.setWantClientAuth(want); }
+        @Override public boolean getWantClientAuth() { return d.getWantClientAuth(); }
+        @Override public void setEnableSessionCreation(boolean flag) { d.setEnableSessionCreation(flag); }
+        @Override public boolean getEnableSessionCreation() { return d.getEnableSessionCreation(); }
+        @Override public synchronized void close() throws IOException { d.close(); }
+        @Override public boolean isClosed() { return d.isClosed(); }
+        @Override public boolean isConnected() { return d.isConnected(); }
+        @Override public boolean isBound() { return d.isBound(); }
+        @Override public boolean isInputShutdown() { return d.isInputShutdown(); }
+        @Override public boolean isOutputShutdown() { return d.isOutputShutdown(); }
+        @Override public void shutdownInput() throws IOException { d.shutdownInput(); }
+        @Override public void shutdownOutput() throws IOException { d.shutdownOutput(); }
+        @Override public InetAddress getInetAddress() { return d.getInetAddress(); }
+        @Override public InetAddress getLocalAddress() { return d.getLocalAddress(); }
+        @Override public int getPort() { return d.getPort(); }
+        @Override public int getLocalPort() { return d.getLocalPort(); }
+        @Override public java.net.SocketAddress getRemoteSocketAddress() { return d.getRemoteSocketAddress(); }
+        @Override public java.net.SocketAddress getLocalSocketAddress() { return d.getLocalSocketAddress(); }
+        @Override public synchronized void setSoTimeout(int timeout) throws java.net.SocketException { d.setSoTimeout(timeout); }
+        @Override public synchronized int getSoTimeout() throws java.net.SocketException { return d.getSoTimeout(); }
+        @Override public void setTcpNoDelay(boolean on) throws java.net.SocketException { d.setTcpNoDelay(on); }
+        @Override public boolean getTcpNoDelay() throws java.net.SocketException { return d.getTcpNoDelay(); }
+        @Override public void setSoLinger(boolean on, int linger) throws java.net.SocketException { d.setSoLinger(on, linger); }
+        @Override public int getSoLinger() throws java.net.SocketException { return d.getSoLinger(); }
+        @Override public void setKeepAlive(boolean on) throws java.net.SocketException { d.setKeepAlive(on); }
+        @Override public boolean getKeepAlive() throws java.net.SocketException { return d.getKeepAlive(); }
+        @Override public void setReuseAddress(boolean on) throws java.net.SocketException { d.setReuseAddress(on); }
+        @Override public boolean getReuseAddress() throws java.net.SocketException { return d.getReuseAddress(); }
+        @Override public synchronized void setSendBufferSize(int size) throws java.net.SocketException { d.setSendBufferSize(size); }
+        @Override public synchronized int getSendBufferSize() throws java.net.SocketException { return d.getSendBufferSize(); }
+        @Override public synchronized void setReceiveBufferSize(int size) throws java.net.SocketException { d.setReceiveBufferSize(size); }
+        @Override public synchronized int getReceiveBufferSize() throws java.net.SocketException { return d.getReceiveBufferSize(); }
+        @Override public void setTrafficClass(int tc) throws java.net.SocketException { d.setTrafficClass(tc); }
+        @Override public int getTrafficClass() throws java.net.SocketException { return d.getTrafficClass(); }
+        @Override public void setOOBInline(boolean on) throws java.net.SocketException { d.setOOBInline(on); }
+        @Override public boolean getOOBInline() throws java.net.SocketException { return d.getOOBInline(); }
+        @Override public void sendUrgentData(int data) throws IOException { d.sendUrgentData(data); }
+        @Override public void bind(java.net.SocketAddress bindpoint) throws IOException { d.bind(bindpoint); }
+        @Override public void connect(java.net.SocketAddress endpoint) throws IOException { d.connect(endpoint); }
+        @Override public void connect(java.net.SocketAddress endpoint, int timeout) throws IOException { d.connect(endpoint, timeout); }
+        @Override public java.nio.channels.SocketChannel getChannel() { return d.getChannel(); }
+        @Override public String getApplicationProtocol() {
+            return android.os.Build.VERSION.SDK_INT >= 29 ? d.getApplicationProtocol() : "";
+        }
+        @Override public String getHandshakeApplicationProtocol() {
+            return android.os.Build.VERSION.SDK_INT >= 29 ? d.getHandshakeApplicationProtocol() : "";
+        }
+        @Override public javax.net.ssl.SSLSession getHandshakeSession() {
+            return android.os.Build.VERSION.SDK_INT >= 24 ? d.getHandshakeSession() : null;
         }
     }
 

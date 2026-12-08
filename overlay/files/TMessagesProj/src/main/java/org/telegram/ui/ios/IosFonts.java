@@ -352,11 +352,10 @@ public final class IosFonts {
     }
 
     /**
-     * Phase 9 #9: static SF Pro Text cuts already carry baked optical sidebearings and kerning;
-     * negative HIG variable-font tracking squeezed Cyrillic TextView rows (especially with Bold Text).
-     * 0f keeps every glyph natural and identical across TextView, SimpleTextView, and AnimatedTextView.
+     * #54: share of the (negative) HIG tracking applied to SF Pro Text. 1 = HIG as is (matches original
+     * iOSgram tight SF Pro tracking reference).
      */
-    public static final float TEXT_TRACKING_FACTOR = 0f;
+    public static final float TEXT_TRACKING_FACTOR = 1f;
 
     // ---------------------------------------------------------------------------------------------
     // Paint helpers: one call reproduces Font.xxx(size) of Telegram iOS

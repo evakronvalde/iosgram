@@ -10,12 +10,14 @@ public final class IosgramMusicArtist {
     public String artistId;
     public String name;
     public String subtitle;
+    public String description;
     public String avatarUrl;
     public String webUrl;
     public int followerCount;
     public int trackCount;
     public final ArrayList<IosgramMusicTrack> topTracks = new ArrayList<>();
     public final ArrayList<IosgramMusicAlbum> albums = new ArrayList<>();
+    public final ArrayList<IosgramMusicAlbum> singles = new ArrayList<>();
 
     public IosgramMusicArtist() {
     }
