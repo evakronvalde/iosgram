@@ -673,7 +673,7 @@ index 476ae45..10d4a1f 100644
          }
          AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), media.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
-index 1829d0b..2f2f55b 100644
+index 1829d0b..20e962b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
 @@ -8458,6 +8458,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
@@ -808,7 +808,7 @@ index 1829d0b..2f2f55b 100644
 +        return StoryEntry.getScaledBitmap(opts -> {
 +            Bitmap decoded = !TextUtils.isEmpty(srcPath) ? BitmapFactory.decodeFile(srcPath, opts) : null;
 +            if (decoded == null && (!opts.inJustDecodeBounds || opts.outWidth <= 0) && fallbackUri != null) {
-+                try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(fallbackUri)) {
++                try (java.io.InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(fallbackUri)) {
 +                    if (in != null) {
 +                        decoded = BitmapFactory.decodeStream(in, null, opts);
 +                    }

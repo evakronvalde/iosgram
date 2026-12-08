@@ -1080,7 +1080,7 @@ public final class IosgramWrappedStore {
                 final int mo = IosgramWrappedMusic.monthForUnixInYear(le.likedAt, targetYear);
                 if (mo >= 0 || (le.likedAt <= 0 && targetYear == currentYear())) {
                     events.add(new IosgramWrappedMusic.RawMusicEvent(
-                        le.docId, le.title, le.artist, "", (int) Math.round(le.duration),
+                        le.documentId, le.title, le.performer, "", le.duration,
                         IosgramWrappedMusic.SOURCE_LIKED_TRACK, 1, mo));
                 }
             }
