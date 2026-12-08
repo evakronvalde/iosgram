@@ -1572,6 +1572,25 @@ FILES = {
 }
 
 
+def sync_files_manifest() -> None:
+    """Держит overlay/FILES.txt в синхроне с overlay/files/.
+
+    Предыдущий агент генерировал манифест из живого дерева (tools/make_source_zip.sh).
+    Здесь манифест коммитится в репозиторий, поэтому его нужно обновлять при каждом
+    добавлении/удалении файла overlay, иначе список и дерево расходятся.
+    """
+    import subprocess
+    files_dir = ROOT / "overlay/files"
+    out = subprocess.check_output(
+        ["bash", "-c", 'cd "%s" && find . -type f | sed "s|^\\./||" | LC_ALL=C sort' % files_dir]
+    ).decode("utf-8")
+    target = ROOT / "overlay/FILES.txt"
+    if target.read_text(encoding="utf-8") == out:
+        return
+    target.write_text(out, encoding="utf-8")
+    print(f"updated {target} ({len(out.splitlines())} files)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -1586,13 +1605,14 @@ def main() -> int:
         path = OUT_DIR / name
         text = HEADER + body
         if a.check:
-            cur = path.read_text(encoding="utf-8") if path.exists() else ""
-            if cur != text:
+            if not path.exists() or path.read_text(encoding="utf-8") != text:
                 print(f"OUT OF SYNC: {path}", file=sys.stderr)
                 rc = 1
             continue
         path.write_text(text, encoding="utf-8")
         print(f"wrote {path}")
+    if not a.check:
+        sync_files_manifest()
     return rc
 
 

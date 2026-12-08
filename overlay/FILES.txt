@@ -139,6 +139,7 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramAppIconPalette.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramAppIconSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramBotTerminalView.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramBrowser.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramByeDpiActivity.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramCatalogUi.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramChatMenu.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramChatMenuActivity.java
@@ -223,6 +224,7 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramStatsStorageActivity.
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramStatsWords.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramStickerCatalogActivity.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramStickerSizeCell.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSummaryBanner.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramTabEditor.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramTabGlyph.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramTabMenu.java
@@ -240,8 +242,8 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedPeriodSheet.ja
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedStore.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedWinterView.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedYearCore.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWsProxy.java
-TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramByeDpiActivity.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWsProxyActivity.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWsProxyLog.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWsProxyWatchdog.java
@@ -2077,4 +2079,3 @@ TMessagesProj/src/main/res/xml/iosgram_network_security.xml
 TMessagesProj_App/src/main/baseline-prof.txt
 TMessagesProj_App/src/main/baselineProf/baseline-prof.txt
 buildSrc/src/main/kotlin/org/telegram/ios/IosFontTransform.kt
-TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSummaryBanner.java
