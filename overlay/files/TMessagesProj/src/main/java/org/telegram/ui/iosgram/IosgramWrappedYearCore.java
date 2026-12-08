@@ -102,6 +102,7 @@ public final class IosgramWrappedYearCore {
         public int playCount;          // прослушано в плеере iOSgram (локальный кэш)
         public final int[] sharedByMonth = new int[12];
         public final int[] mentionByMonth = new int[12];
+        public final int[] playByMonth = new int[12];
 
         public boolean isPlayed() { return playCount > 0; }
         public boolean isShared() { return sharedCount > 0; }
@@ -115,6 +116,7 @@ public final class IosgramWrappedYearCore {
         public int played;
         public final int[] byMonthShared = new int[12];
         public final int[] byMonthMentioned = new int[12];
+        public final int[] byMonthPlayed = new int[12];
     }
 
     public static final class MusicYear {
@@ -130,6 +132,9 @@ public final class IosgramWrappedYearCore {
         public final List<String> genresEnd = new ArrayList<>();
         public final int[] sharedByMonth = new int[12];
         public final int[] mentionByMonth = new int[12];
+        public final int[] playByMonth = new int[12];
+        /** Жанры появились из локальных тегов, а не из документов Telegram. */
+        public boolean genreFromLocalTags;
         public int uniqueArtists;
         public int uniqueSharedTracks;
         public int uniquePlayedTracks;
@@ -223,6 +228,15 @@ public final class IosgramWrappedYearCore {
 
         /** Есть ли смысл доверять данным прослушиваний. */
         boolean available();
+
+        /**
+         * Месяцы прослушиваний конкретного документа (0..11 → count). Пустая карта,
+         * если локальный кэш этого не знает: тогда хронология строится без прослушиваний.
+         */
+        Map<Integer, Integer> playMonths(long docId);
+
+        /** Жанр из локальных тегов файла; пустая строка, если тегов нет. */
+        String localGenre(long docId);
     }
 
     /** Прослушиваний нет — используем, когда история плеера недоступна. */
@@ -235,6 +249,16 @@ public final class IosgramWrappedYearCore {
         @Override
         public boolean available() {
             return false;
+        }
+
+        @Override
+        public Map<Integer, Integer> playMonths(long docId) {
+            return Collections.emptyMap();
+        }
+
+        @Override
+        public String localGenre(long docId) {
+            return "";
         }
     };
 
@@ -746,6 +770,7 @@ public final class IosgramWrappedYearCore {
     private static void loadMusic(SQLiteDatabase db, YearProfile p, String[] args, int year,
                                   PlaybackSource playback) {
         final MusicYear m = p.music;
+        final PlaybackSource playbackLocalGenre = playback;
         final LinkedHashMap<String, MusicEvidence> byArtist = new LinkedHashMap<>();
         final LinkedHashMap<String, MusicEvidence> byTrack = new LinkedHashMap<>();
 
@@ -758,7 +783,7 @@ public final class IosgramWrappedYearCore {
                 final long docId = c.getLong(1);
                 final String performer = c.getString(2);
                 final String title = c.getString(3);
-                final String genre = c.getString(4);
+                String genre = c.getString(4);
                 final int docDate = c.getInt(5);
                 final int cnt = Math.max(1, c.getInt(6));
                 if (TextUtils.isEmpty(performer) && TextUtils.isEmpty(title)) continue;
@@ -767,6 +792,13 @@ public final class IosgramWrappedYearCore {
                     try {
                         month = Math.max(0, Math.min(11, Integer.parseInt(dk.substring(5, 7)) - 1));
                     } catch (Exception ignore) {
+                    }
+                }
+                if (TextUtils.isEmpty(genre) && playbackLocalGenre != null) {
+                    final String local = playbackLocalGenre.localGenre(docId);
+                    if (!TextUtils.isEmpty(local)) {
+                        genre = local;
+                        m.genreFromLocalTags = true;
                     }
                 }
                 final MusicEvidence tr = trackEntry(byTrack, docId, title, performer, genre);
@@ -820,11 +852,19 @@ public final class IosgramWrappedYearCore {
             final Map<Long, Integer> plays = playback.playCounts();
             for (MusicEvidence tr : byTrack.values()) {
                 final Integer pc = plays.get(tr.docId);
-                if (pc != null && pc > 0) {
-                    tr.playCount = pc;
-                    m.uniquePlayedTracks++;
+                if (pc == null || pc <= 0) continue;
+                tr.playCount = pc;
+                m.uniquePlayedTracks++;
+                final Map<Integer, Integer> months = playback.playMonths(tr.docId);
+                if (months != null) {
+                    for (Map.Entry<Integer, Integer> me : months.entrySet()) {
+                        final int month = me.getKey() != null ? me.getKey() : -1;
+                        final int cnt = me.getValue() != null ? me.getValue() : 0;
+                        if (month < 0 || month > 11 || cnt <= 0) continue;
+                        tr.playByMonth[month] += cnt;
+                        m.playByMonth[month] += cnt;
+                    }
                 }
-                // Месяцы прослушиваний локальный кэш не хранит — по месяцам их не приписываем.
             }
         }
 
@@ -880,8 +920,8 @@ public final class IosgramWrappedYearCore {
 
         for (GenreSlice g : m.genres) {
             int h1 = 0, h2 = 0;
-            for (int i = 0; i < 6; i++) h1 += g.byMonthShared[i] + g.byMonthMentioned[i];
-            for (int i = 6; i < 12; i++) h2 += g.byMonthShared[i] + g.byMonthMentioned[i];
+            for (int i = 0; i < 6; i++) h1 += g.byMonthShared[i] + g.byMonthMentioned[i] + g.byMonthPlayed[i];
+            for (int i = 6; i < 12; i++) h2 += g.byMonthShared[i] + g.byMonthMentioned[i] + g.byMonthPlayed[i];
             if (h1 >= 2) m.genresStart.add(g.genre);
             if (h2 >= 2) m.genresEnd.add(g.genre);
         }
@@ -962,7 +1002,8 @@ public final class IosgramWrappedYearCore {
         final LinkedHashMap<String, GenreSlice> map = new LinkedHashMap<>();
         for (MusicEvidence tr : tracks.values()) {
             if (TextUtils.isEmpty(tr.genre)) continue;
-            final String genre = tr.genre.trim().toLowerCase(Locale.ROOT);
+            final String genre = tr.genre.trim().toLowerCase(Locale.ROOT)
+                .replace('_', ' ').replace('-', ' ').replaceAll("\\s+", " ");
             GenreSlice g = map.get(genre);
             if (g == null) {
                 g = new GenreSlice();
@@ -975,6 +1016,7 @@ public final class IosgramWrappedYearCore {
             for (int i = 0; i < 12; i++) {
                 g.byMonthShared[i] += tr.sharedByMonth[i];
                 g.byMonthMentioned[i] += tr.mentionByMonth[i];
+                g.byMonthPlayed[i] += tr.playByMonth[i];
             }
         }
         final List<GenreSlice> res = new ArrayList<>(map.values());

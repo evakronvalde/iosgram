@@ -2588,6 +2588,11 @@ public final class IosgramWrappedStore {
         }
     }
 
+    /** Аккаунт, к которому привязано это хранилище (нужно UI-карточкам). */
+    public int account() {
+        return account;
+    }
+
     /**
      * Фасад локальных прослушиваний для «Итогов года». Данные берутся из уже существующего
      * локального кэша плеера iOSgram ({@code IosgramMusicLibrary}), ничего не скачивается.

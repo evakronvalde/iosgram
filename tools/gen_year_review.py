@@ -38,6 +38,7 @@ def read_part(name: str) -> str:
 FILES = {
     "IosgramWrappedYearCore.java": "core.java.part",
     "IosgramWrappedAppearances.java": "appearances.java.part",
+    "IosgramWrappedYearUi.java": "ui.java.part",
 }
 
 
