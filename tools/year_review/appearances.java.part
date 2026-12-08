@@ -1,0 +1,163 @@
+package org.telegram.ui.iosgram;
+
+/**
+ * Палитры и типографика карточек «Итогов года» для светлой и тёмной темы.
+ *
+ * <p>Раньше карточки были только тёмными: фон-градиент рисовал {@code IosgramWrappedWinterView},
+ * а текст был белым. Здесь добавлены светлые варианты — тёмная зимняя ночь и мягкое
+ * «снежное утро»: одинаковые роли (фон, стекло, текст, акцент), разные значения.
+ *
+ * <p>Все цвета — ARGB; альфы подобраны так, чтобы контраст текста оставался не ниже 4.5:1
+ * на самом светлом и самом тёмном участке градиента.
+ */
+public final class IosgramWrappedAppearances {
+
+    public static final int MODE_DARK = 0;
+    public static final int MODE_LIGHT = 1;
+
+    /** Роли поверхностей: интро, портрет года, эволюция, музыка, наблюдения, квиз, прогноз. */
+    public static final int ROLE_INTRO = 0;
+    public static final int ROLE_PORTRAIT = 1;
+    public static final int ROLE_EVOLUTION = 2;
+    public static final int ROLE_MUSIC = 3;
+    public static final int ROLE_INSIGHTS = 4;
+    public static final int ROLE_QUIZ = 5;
+    public static final int ROLE_PREDICTION = 6;
+    public static final int ROLE_FINALE = 7;
+
+    public static final class WrappedAppearance {
+        public int mode;
+        public int role;
+        /** Верх/середина/низ фонового градиента. */
+        public int bgTop;
+        public int bgMid;
+        public int bgBottom;
+        /** Цвета аврора-пятен (с альфой). */
+        public int auroraA;
+        public int auroraB;
+        /** Стеклянная карточка: заливка и обводка. */
+        public int glassFill;
+        public int glassStroke;
+        public int chipFill;
+        public int chipStroke;
+        /** Текст. */
+        public int textPrimary;
+        public int textSecondary;
+        public int textTertiary;
+        /** Акценты для графиков и выделений. */
+        public int accentA;
+        public int accentB;
+        public int accentC;
+        public int meterTrack;
+        public int meterFill;
+        public int correctFill;
+        public int correctStroke;
+        public int wrongFill;
+        public int wrongStroke;
+        /** Цвет подложки под карточкой (для навигационной панели). */
+        public int navBarColor;
+
+        public boolean isLight() {
+            return mode == MODE_LIGHT;
+        }
+
+        /** Цвет сегмента прогресса: пройденные — плотнее. */
+        public int progressDone() {
+            return isLight() ? 0xDD0B1220 : 0xF2FFFFFF;
+        }
+
+        public int progressTodo() {
+            return isLight() ? 0x33101828 : 0x3DFFFFFF;
+        }
+    }
+
+    private IosgramWrappedAppearances() {
+    }
+
+    // Тёмная тема — уже используемые «полярные» палитры, сведённые в одну структуру.
+    private static final int[][] DARK = {
+        // role, bgTop, bgMid, bgBottom, auroraA, auroraB, accentA, accentB, accentC
+        {0xFF071429, 0xFF0E2C54, 0xFF14183B, 0xFF38BDF8, 0xFFA855F7, 0xFF7DD3FC, 0xFFC084FC, 0xFFFBBF24},
+        {0xFF0B1024, 0xFF16224A, 0xFF101634, 0xFF818CF8, 0xFF22D3EE, 0xFF93C5FD, 0xFFF0ABFC, 0xFF34D399},
+        {0xFF071B1A, 0xFF0C3430, 0xFF0A1F2B, 0xFF34D399, 0xFF38BDF8, 0xFF6EE7B7, 0xFF67E8F9, 0xFFFDE68A},
+        {0xFF1B0A22, 0xFF37143B, 0xFF12143A, 0xFFF472B6, 0xFFA78BFA, 0xFFF9A8D4, 0xFFC4B5FD, 0xFFFDE047},
+        {0xFF061826, 0xFF0F3049, 0xFF0C1B36, 0xFF2DD4BF, 0xFF60A5FA, 0xFF5EEAD4, 0xFF93C5FD, 0xFFFCA5A5},
+        {0xFF140B2E, 0xFF2B1661, 0xFF0C1D3A, 0xFFA78BFA, 0xFF34D399, 0xFFC4B5FD, 0xFF6EE7B7, 0xFFFDE047},
+        {0xFF0A1029, 0xFF192459, 0xFF221238, 0xFFFDE047, 0xFF818CF8, 0xFFFDE68A, 0xFFA5B4FC, 0xFFF472B6},
+        {0xFF0A1026, 0xFF1F1947, 0xFF2A1230, 0xFFFCD34D, 0xFF38BDF8, 0xFFFDE68A, 0xFF7DD3FC, 0xFFF9A8D4},
+    };
+
+    // Светлая тема — «снежное утро»: холодная бумага, синие тени, тёмный текст.
+    private static final int[][] LIGHT = {
+        {0xFFF2F7FF, 0xFFE4EEFC, 0xFFDCE7F8, 0x66A5C8FF, 0x55D9C9FF, 0xFF2563EB, 0xFF7C3AED, 0xFF0E7490},
+        {0xFFF6F8FF, 0xFFE8ECFB, 0xFFDFE6F6, 0x66818CF8, 0x5522D3EE, 0xFF3730A3, 0xFF0E7490, 0xFF047857},
+        {0xFFF0FAF6, 0xFFDFF1EA, 0xFFD8E9F4, 0x6634D399, 0x5538BDF8, 0xFF047857, 0xFF0E7490, 0xFFB45309},
+        {0xFFFBF2FB, 0xFFF1E3F6, 0xFFE3E8FA, 0x66F472B6, 0x55A78BFA, 0xFFBE185D, 0xFF6D28D9, 0xFFA16207},
+        {0xFFF1F8FC, 0xFFE1EFF8, 0xFFDCE9F6, 0x662DD4BF, 0x5560A5FA, 0xFF0F766E, 0xFF1D4ED8, 0xFFB91C1C},
+        {0xFFF6F3FE, 0xFFEBE4FB, 0xFFE0E8F8, 0x66A78BFA, 0x5534D399, 0xFF5B21B6, 0xFF047857, 0xFFB45309},
+        {0xFFFDFAF0, 0xFFFBF1DA, 0xFFF0E7F6, 0x66F5D06B, 0x55818CF8, 0xFF92400E, 0xFF4338CA, 0xFFBE185D},
+        {0xFFFDFBF3, 0xFFF7EDD8, 0xFFF0E4F0, 0x66FBBF24, 0x5538BDF8, 0xFF92400E, 0xFF1D4ED8, 0xFFBE185D},
+    };
+
+    public static WrappedAppearance of(int mode, int role) {
+        final int r = Math.max(0, Math.min(ROLE_FINALE, role));
+        final int[] palette = (mode == MODE_LIGHT ? LIGHT : DARK)[r];
+        final WrappedAppearance a = new WrappedAppearance();
+        a.mode = mode == MODE_LIGHT ? MODE_LIGHT : MODE_DARK;
+        a.role = r;
+        a.bgTop = palette[0];
+        a.bgMid = palette[1];
+        a.bgBottom = palette[2];
+        a.auroraA = palette[3];
+        a.auroraB = palette[4];
+        a.accentA = palette[5];
+        a.accentB = palette[6];
+        a.accentC = palette[7];
+        if (a.isLight()) {
+            a.glassFill = 0xD9FFFFFF;
+            a.glassStroke = 0x6620364A;
+            a.chipFill = 0xB3FFFFFF;
+            a.chipStroke = 0x5520364A;
+            a.textPrimary = 0xFF0B1220;
+            a.textSecondary = 0xDD1E293B;
+            a.textTertiary = 0xAA475569;
+            a.meterTrack = 0x1F1E293B;
+            a.meterFill = 0xFF1E293B;
+            a.correctFill = 0xCCDCFCE7;
+            a.correctStroke = 0xFF15803D;
+            a.wrongFill = 0xCCFEE2E2;
+            a.wrongStroke = 0xFFB91C1C;
+            a.navBarColor = a.bgTop;
+        } else {
+            a.glassFill = 0x3DFFFFFF;
+            a.glassStroke = 0x33FFFFFF;
+            a.chipFill = 0x1FFFFFFF;
+            a.chipStroke = 0x33FFFFFF;
+            a.textPrimary = 0xFFFFFFFF;
+            a.textSecondary = 0xD9FFFFFF;
+            a.textTertiary = 0x99FFFFFF;
+            a.meterTrack = 0x2EFFFFFF;
+            a.meterFill = 0xF2FFFFFF;
+            a.correctFill = 0x8C22C55E;
+            a.correctStroke = 0xFF86EFAC;
+            a.wrongFill = 0x8CEF4444;
+            a.wrongStroke = 0xFFFCA5A5;
+            a.navBarColor = a.bgBottom;
+        }
+        return a;
+    }
+
+    /** Подписи для скринридеров/тестов: роль карточки. */
+    public static String roleTag(int role) {
+        switch (role) {
+            case ROLE_INTRO: return "intro";
+            case ROLE_PORTRAIT: return "portrait";
+            case ROLE_EVOLUTION: return "evolution";
+            case ROLE_MUSIC: return "music";
+            case ROLE_INSIGHTS: return "insights";
+            case ROLE_QUIZ: return "quiz";
+            case ROLE_PREDICTION: return "prediction";
+            default: return "finale";
+        }
+    }
+}

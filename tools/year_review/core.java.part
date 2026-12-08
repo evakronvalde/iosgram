@@ -1,0 +1,1655 @@
+package org.telegram.ui.iosgram;
+
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.text.TextUtils;
+
+import org.telegram.messenger.FileLog;
+import org.telegram.tgnet.TLRPC;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * «Итоги года»: локальный анализ года поверх уже собранных дневных агрегатов
+ * ({@link IosgramWrappedStore}) и локальной музыкальной библиотеки.
+ *
+ * <p>Инварианты:
+ * <ul>
+ *   <li>Ничего не скачивает и не отправляет: читает только локальные SQLite-агрегаты
+ *       и локальный кэш прослушиваний iOSgram.</li>
+ *   <li>Темы определяются по словам из собственных сообщений, а не по названиям чатов.</li>
+ *   <li>Разовый вопрос не считается интересом: нужно 4+ совпадения и присутствие
+ *       минимум в 2 месяцах.</li>
+ *   <li>Музыка разделена по источникам: отправленный файл, упоминание текстом и
+ *       прослушивание в плеере iOSgram не смешиваются в одной цифре.</li>
+ *   <li>Ответы квиза не дублируют цифры карточек: месяц пика темы, самый тихий час,
+ *       число месяцев с данными и доля будней на карточках не показываются.</li>
+ * </ul>
+ */
+public final class IosgramWrappedYearCore {
+
+    private IosgramWrappedYearCore() {
+    }
+
+    // ---- Модели -----------------------------------------------------------------------
+
+    public static final class MonthBucket {
+        public int month;              // 0..11
+        public int messages;
+        public int activeDays;
+        public int chars;
+        public int voiceRound;
+        public int photos;
+        public int stickers;
+        public int forwards;
+        public int questions;
+        public int laughs;
+
+        public boolean hasData() { return messages > 0; }
+    }
+
+    public static final class Topic {
+        public String key;
+        public String titleRu;
+        public String titleEn;
+        public String glyph;
+        public int totalHits;
+        public int monthsActive;
+        public int firstMonth = -1;
+        public int lastMonth = -1;
+        public int peakMonth = -1;
+        public float coverage;
+        public int lastYearHits;
+        public boolean returnedAfterGap;
+        public boolean isNewThisYear;
+        public boolean isPersistent;
+        public boolean isDeclining;
+        public boolean isGrowing;
+        public final int[] byMonth = new int[12];
+
+        public String title(boolean ru) { return ru ? titleRu : titleEn; }
+    }
+
+    public static final class SeasonTopic {
+        public int season;             // 0=зима,1=весна,2=лето,3=осень
+        public String key;
+        public String titleRu;
+        public String titleEn;
+        public int hits;
+        public int messages;
+        public float share;
+    }
+
+    /** Один музыкальный объект (исполнитель или трек) с раздельными счётчиками источников. */
+    public static final class MusicEvidence {
+        public String title;
+        public String performer;
+        public String genre;
+        public long docId;
+        public int sharedCount;        // отправлено файлом в переписке
+        public int mentionCount;       // упомянуто словом в собственных сообщениях
+        public int playCount;          // прослушано в плеере iOSgram (локальный кэш)
+        public final int[] sharedByMonth = new int[12];
+        public final int[] mentionByMonth = new int[12];
+        public final int[] playByMonth = new int[12];
+
+        public boolean isPlayed() { return playCount > 0; }
+        public boolean isShared() { return sharedCount > 0; }
+        public boolean isMentioned() { return mentionCount > 0; }
+    }
+
+    public static final class GenreSlice {
+        public String genre;
+        public int shared;
+        public int mentioned;
+        public int played;
+        public final int[] byMonthShared = new int[12];
+        public final int[] byMonthMentioned = new int[12];
+        public final int[] byMonthPlayed = new int[12];
+    }
+
+    public static final class MusicYear {
+        public boolean hasData;
+        public boolean playbackAvailable;
+        public boolean libraryAvailable;
+        public boolean genreDataAvailable;
+        public final List<MusicEvidence> artists = new ArrayList<>();
+        public final List<MusicEvidence> tracks = new ArrayList<>();
+        public final List<GenreSlice> genres = new ArrayList<>();
+        public final List<MusicEvidence> newArtists = new ArrayList<>();
+        public final List<String> genresStart = new ArrayList<>();
+        public final List<String> genresEnd = new ArrayList<>();
+        public final int[] sharedByMonth = new int[12];
+        public final int[] mentionByMonth = new int[12];
+        public final int[] playByMonth = new int[12];
+        /** Жанры появились из локальных тегов, а не из документов Telegram. */
+        public boolean genreFromLocalTags;
+        public int uniqueArtists;
+        public int uniqueSharedTracks;
+        public int uniquePlayedTracks;
+        public float diversity;
+        public String diverseLabelRu = "";
+        public String diverseLabelEn = "";
+
+        /** Прогнозы про музыку допустимы только при фактических данных. */
+        public boolean predictionsAllowed() {
+            return hasData && (!artists.isEmpty() || !genres.isEmpty());
+        }
+
+        /** Только упоминания, без отправленных файлов. */
+        public boolean mentionSourceOnly() {
+            int shared = 0;
+            for (MusicEvidence e : artists) shared += e.sharedCount;
+            return shared == 0;
+        }
+    }
+
+    public static final class QuizQuestion {
+        public String promptRu;
+        public String promptEn;
+        public String[] optionsRu;
+        public String[] optionsEn;
+        public int correct;
+        public String explainRu;
+        public String explainEn;
+
+        public String prompt(boolean ru) { return ru ? promptRu : promptEn; }
+        public String[] options(boolean ru) { return ru ? optionsRu : optionsEn; }
+        public String explain(boolean ru) { return ru ? explainRu : explainEn; }
+    }
+
+    public static final class Prediction {
+        public String kindRu;
+        public String kindEn;
+        public float confidence;       // показываем качественно, не в процентах
+        public String textRu;
+        public String textEn;
+        public String evidenceRu;
+        public String evidenceEn;
+        public boolean isFun;
+
+        public String text(boolean ru) { return ru ? textRu : textEn; }
+        public String evidence(boolean ru) { return ru ? evidenceRu : evidenceEn; }
+        public String kind(boolean ru) { return ru ? kindRu : kindEn; }
+    }
+
+    public static final class YearProfile {
+        public int year;
+        public int sentMessages;
+        public int activeDays;
+        public int monthsWithData;
+        public int monthsMissing;
+        public int peakHour;
+        public int peakMonth;
+        public final int[] byMonth = new int[12];
+        public final int[] byHour = new int[24];
+        public final int[] byWeekday = new int[7];   // Mon=0
+        public int busiestWeekday = -1;
+        /** Самая длинная серия месяцев подряд с перепиской (для квиза, на карточках не показывается). */
+        public int longestActiveMonthStreak;
+        /** Месяц с максимумом вложений и месяц с максимумом отправленной музыки (только для квиза). */
+        public int bestMediaMonth = -1;
+        public int bestSharedMusicMonth = -1;
+        public int distinctGenres;
+        public final List<MonthBucket> months = new ArrayList<>();
+        public final List<Topic> topics = new ArrayList<>();
+        public final List<Topic> topTopics = new ArrayList<>();
+        public final List<Topic> newTopics = new ArrayList<>();
+        public final List<Topic> fadedTopics = new ArrayList<>();
+        public final List<Topic> returningTopics = new ArrayList<>();
+        public final List<SeasonTopic> seasons = new ArrayList<>();
+        public final MusicYear music = new MusicYear();
+        public final List<String> observationsRu = new ArrayList<>();
+        public final List<String> observationsEn = new ArrayList<>();
+        public final List<QuizQuestion> quiz = new ArrayList<>();
+        public final List<Prediction> predictions = new ArrayList<>();
+        public String trendsRu = "";
+        public String trendsEn = "";
+        public int quizSeed;
+
+        public boolean hasTopics() { return !topics.isEmpty(); }
+        public boolean hasMonths() { return monthsWithData > 0; }
+    }
+
+    public interface PlaybackSource {
+        /** Локальные прослушивания в плеере iOSgram: docId -> количество. */
+        Map<Long, Integer> playCounts();
+
+        /** Есть ли смысл доверять данным прослушиваний. */
+        boolean available();
+
+        /**
+         * Месяцы прослушиваний конкретного документа (0..11 → count). Пустая карта,
+         * если локальный кэш этого не знает: тогда хронология строится без прослушиваний.
+         */
+        Map<Integer, Integer> playMonths(long docId);
+
+        /** Жанр из локальных тегов файла; пустая строка, если тегов нет. */
+        String localGenre(long docId);
+    }
+
+    /** Прослушиваний нет — используем, когда история плеера недоступна. */
+    public static final PlaybackSource NO_PLAYBACK = new PlaybackSource() {
+        @Override
+        public Map<Long, Integer> playCounts() {
+            return Collections.emptyMap();
+        }
+
+        @Override
+        public boolean available() {
+            return false;
+        }
+
+        @Override
+        public Map<Integer, Integer> playMonths(long docId) {
+            return Collections.emptyMap();
+        }
+
+        @Override
+        public String localGenre(long docId) {
+            return "";
+        }
+    };
+
+    // ---- Чистые функции (покрыты офлайн-тестом) ----------------------------------------
+
+    /** Доля месяца под интересом; 0, если месяц без данных или мало совпадений. */
+    public static float monthShare(int hits, int messages, int minHits) {
+        if (messages <= 0 || hits < minHits) return 0f;
+        return Math.min(1f, hits / (float) messages);
+    }
+
+    /**
+     * Возвращение после паузы: интерес был, затем 2+ месяца без него (месяцы без данных
+     * паузой не считаются) и снова появился.
+     */
+    public static boolean returnedAfterGap(int[] hits, boolean[] monthHasData) {
+        if (hits == null || monthHasData == null) return false;
+        int gap = 0;
+        boolean seen = false;
+        for (int i = 0; i < 12 && i < hits.length && i < monthHasData.length; i++) {
+            if (!monthHasData[i]) continue;
+            if (hits[i] > 0) {
+                if (seen && gap >= 2) return true;
+                seen = true;
+                gap = 0;
+            } else if (seen) {
+                gap++;
+            }
+        }
+        return false;
+    }
+
+    /** Устойчивый интерес: тема присутствует не менее чем в 70% месяцев с данными. */
+    public static boolean isPersistentInterest(int monthsActive, int monthsWithData) {
+        if (monthsWithData < 4) return false;
+        return monthsActive >= Math.max(4, Math.round(monthsWithData * 0.7f));
+    }
+
+    /** Тренд по полугодиям: 1 — рост, -1 — спад, 2/-2 — появилась/ушла, 0 — ровно. */
+    public static int halfYearTrend(int[] byMonth) {
+        if (byMonth == null || byMonth.length < 12) return 0;
+        int h1 = 0, h2 = 0;
+        for (int i = 0; i < 6; i++) h1 += byMonth[i];
+        for (int i = 6; i < 12; i++) h2 += byMonth[i];
+        if (h1 + h2 < 6) return 0;
+        if (h1 < 2 && h2 >= 2) return 2;
+        if (h2 < 2 && h1 >= 2) return -2;
+        final int delta = h2 - h1;
+        if (delta <= -Math.max(2, h1 / 2)) return -1;
+        if (delta >= Math.max(2, h1 / 2)) return 1;
+        return 0;
+    }
+
+    /** Нормированное разнообразие (Shannon / ln N), 0..1. */
+    public static float diversity(int[] counts) {
+        if (counts == null) return 0f;
+        long total = 0;
+        int distinct = 0;
+        for (int c : counts) {
+            total += Math.max(0, c);
+            if (c > 0) distinct++;
+        }
+        if (total <= 0 || distinct < 2) return 0f;
+        double h = 0;
+        for (int c : counts) {
+            if (c <= 0) continue;
+            final double p = c / (double) total;
+            h -= p * Math.log(p);
+        }
+        final double max = Math.log(distinct);
+        return max <= 0 ? 0f : (float) Math.max(0d, Math.min(1d, h / max));
+    }
+
+    public static String diversityLabel(float d, boolean ru) {
+        if (d <= 0f) return "";
+        if (d < 0.35f) return ru ? "сфокусированный вкус" : "focused taste";
+        if (d < 0.60f) return ru ? "спокойный баланс" : "balanced listening";
+        if (d < 0.80f) return ru ? "широкий вкус" : "wide taste";
+        return ru ? "очень широкий вкус" : "very eclectic";
+    }
+
+    /** Seed квиза: только от года и объёма — квиз воспроизводим между открытиями. */
+    public static int quizSeed(int year, int sentMessages, int activeDays) {
+        return 31 * (year & 0xFFFF) + 17 * Math.min(1_000_000, Math.max(0, sentMessages))
+            + 7 * Math.min(366, Math.max(0, activeDays));
+    }
+
+    public static void shuffleDeterministic(List<String> list, Random rnd) {
+        for (int i = list.size() - 1; i > 0; i--) {
+            final int j = rnd.nextInt(i + 1);
+            Collections.swap(list, i, j);
+        }
+    }
+
+    /**
+     * Факты, которые квиз спрашивает, и которые поэтому НЕ должны показываться
+     * на предыдущих карточках. Используется аудитом утечки и при ручной проверке.
+     */
+    public static List<String> quizSensitiveFacts() {
+        final List<String> out = new ArrayList<>();
+        out.add("month_of_topic_peak");
+        out.add("quietest_hour");
+        out.add("months_with_data");
+        out.add("weekday_share");
+        out.add("returning_topics_count");
+        return out;
+    }
+
+    // ---- Сборка профиля ----------------------------------------------------------------
+
+    public static YearProfile buildYearProfile(SQLiteDatabase db, int year, PlaybackSource playback) {
+        final YearProfile p = new YearProfile();
+        p.year = year;
+        if (db == null) return p;
+        final String start = year > 0 ? String.format(Locale.US, "%04d-01-01", year) : "2010-01-01";
+        final String end = year > 0 ? String.format(Locale.US, "%04d-12-31", year) : "2099-12-31";
+        final String[] args = new String[]{start, end};
+        loadMonths(db, p, args);
+        loadTopics(db, p, args, year);
+        loadMusic(db, p, args, year, playback == null ? NO_PLAYBACK : playback);
+        buildObservations(p);
+        buildPredictions(p);
+        buildQuiz(p);
+        return p;
+    }
+
+    private static void loadMonths(SQLiteDatabase db, YearProfile p, String[] args) {
+        final LinkedHashMap<String, MonthBucket> buckets = new LinkedHashMap<>();
+        final List<String> dayKeys = new ArrayList<>();
+        final List<Integer> dayCounts = new ArrayList<>();
+        try (Cursor c = db.rawQuery(
+            "SELECT day_key, msg_count, chars, questions, laughs, voice_cnt, round_cnt, stickers_cnt,"
+                + " photos_cnt, forwards_cnt, hours_csv FROM daily_totals"
+                + " WHERE day_key >= ? AND day_key <= ? AND msg_count > 0 ORDER BY day_key ASC", args)) {
+            while (c.moveToNext()) {
+                final String dk = c.getString(0);
+                if (dk == null || dk.length() < 7) continue;
+                int month;
+                try {
+                    month = Integer.parseInt(dk.substring(5, 7)) - 1;
+                } catch (Exception e) {
+                    continue;
+                }
+                if (month < 0 || month > 11) continue;
+                final String mk = dk.substring(0, 7);
+                MonthBucket b = buckets.get(mk);
+                if (b == null) {
+                    b = new MonthBucket();
+                    b.month = month;
+                    buckets.put(mk, b);
+                }
+                final int cnt = c.getInt(1);
+                b.messages += cnt;
+                b.chars += c.getInt(2);
+                b.questions += c.getInt(3);
+                b.laughs += c.getInt(4);
+                b.voiceRound += c.getInt(5) + c.getInt(6);
+                b.stickers += c.getInt(7);
+                b.photos += c.getInt(8);
+                b.forwards += c.getInt(9);
+                b.activeDays++;
+                p.sentMessages += cnt;
+                p.byMonth[month] += cnt;
+                dayKeys.add(dk);
+                dayCounts.add(cnt);
+                final String hcsv = c.getString(10);
+                if (!TextUtils.isEmpty(hcsv)) {
+                    final String[] parts = hcsv.split(",");
+                    for (int h = 0; h < 24 && h < parts.length; h++) {
+                        try {
+                            p.byHour[h] += Integer.parseInt(parts[h].trim());
+                        } catch (Exception ignore) {
+                        }
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        p.months.addAll(buckets.values());
+        Collections.sort(p.months, (a, b) -> Integer.compare(a.month, b.month));
+        p.monthsWithData = p.months.size();
+        p.monthsMissing = p.year > 0 ? Math.max(0, 12 - p.monthsWithData) : 0;
+        p.activeDays = dayKeys.size();
+        p.peakHour = 0;
+        for (int h = 0; h < 24; h++) if (p.byHour[h] > p.byHour[p.peakHour]) p.peakHour = h;
+        p.peakMonth = 0;
+        for (int m = 0; m < 12; m++) if (p.byMonth[m] > p.byMonth[p.peakMonth]) p.peakMonth = m;
+
+        final Calendar cal = Calendar.getInstance();
+        for (int i = 0; i < dayKeys.size(); i++) {
+            final String dk = dayKeys.get(i);
+            if (dk.length() < 10) continue;
+            try {
+                cal.clear();
+                cal.set(Integer.parseInt(dk.substring(0, 4)),
+                    Integer.parseInt(dk.substring(5, 7)) - 1,
+                    Integer.parseInt(dk.substring(8, 10)));
+                final int wd = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;   // Mon=0
+                p.byWeekday[wd] += dayCounts.get(i);
+            } catch (Exception ignore) {
+            }
+        }
+        // Серия месяцев подряд с перепиской и «самый вложенный» месяц — только для квиза.
+        {
+            int run = 0;
+            for (int m = 0; m < 12; m++) {
+                if (p.byMonth[m] > 0) {
+                    run++;
+                    if (run > p.longestActiveMonthStreak) p.longestActiveMonthStreak = run;
+                } else {
+                    run = 0;
+                }
+            }
+            int bestMedia = 0;
+            for (MonthBucket b : p.months) {
+                final int media = b.photos + b.voiceRound + b.stickers + b.forwards;
+                if (media > bestMedia) {
+                    bestMedia = media;
+                    p.bestMediaMonth = b.month;
+                }
+            }
+        }
+        p.busiestWeekday = -1;
+        if (p.sentMessages > 0) {
+            p.busiestWeekday = 0;
+            for (int w = 1; w < 7; w++) {
+                if (p.byWeekday[w] > p.byWeekday[p.busiestWeekday]) p.busiestWeekday = w;
+            }
+        }
+    }
+
+    // ---- Темы --------------------------------------------------------------------------
+
+    public static final class TopicDef {
+        public final String key;
+        public final String titleRu;
+        public final String titleEn;
+        public final String glyph;
+        public final String[] roots;
+
+        public TopicDef(String key, String titleRu, String titleEn, String glyph, String... roots) {
+            this.key = key;
+            this.titleRu = titleRu;
+            this.titleEn = titleEn;
+            this.glyph = glyph;
+            this.roots = roots;
+        }
+    }
+
+    /**
+     * Словарь тем: корни подобраны так, чтобы темы не пересекались и не ловили бытовые
+     * слова. Музыка вынесена отдельно — у неё свой источник и своя карточка.
+     */
+    public static final TopicDef[] TOPICS = {
+        new TopicDef("tech", "технологии и код", "tech & code", "⌘",
+            "программ", "кодинг", "разработ", "деплой", "баг", "api", "sdk", "сдк",
+            "python", "питон", "java", "kotlin", "котлин", "андроид", "android", "github",
+            "гитхаб", "докер", "docker", "линукс", "linux", "нейросет", "чатгпт", "алгоритм",
+            "компил", "репозитор", "терминал", "консоль", "сервер", "бэкенд", "backend", "фронтенд"),
+        new TopicDef("study", "учёба и книги", "study & books", "📚",
+            "учеб", "экзамен", "сессия", "лекци", "конспект", "зачёт", "зачет", "диплом",
+            "книг", "читаю", "прочитал", "роман", "писател", "поэзи", "стихи", "библиотек",
+            "статья", "домашк", "школ", "универ", "институт", "реферат", "курсач"),
+        new TopicDef("work", "работа и проекты", "work & projects", "💼",
+            "работ", "офис", "созвон", "митинг", "дедлайн", "клиент", "заказчик", "проект",
+            "зарплат", "резюме", "собеседован", "ваканси", "команд", "коллег", "отчёт",
+            "отчет", "презентац", "бюджет", "контракт", "фрилан", "начальник", "переработк"),
+        new TopicDef("travel", "путешествия", "travel", "✈️",
+            "поездк", "путешеств", "билет", "аэропорт", "самолёт", "самолет", "поезд", "вокзал",
+            "отел", "хостел", "чемодан", "экскурси", "пляж", "отпуск", "маршрут", "авиакомпан",
+            "виза", "загран", "перелет", "перелёт"),
+        new TopicDef("sport", "спорт и движение", "sport & movement", "🏃",
+            "трениров", "спорт", "качалк", "пробежк", "плава", "бассейн", "йог", "футбол",
+            "хокке", "баскетбол", "волейбол", "теннис", "велосипед", "лыж", "сноуборд",
+            "отжима", "присед", "фитнес", "растяжк", "марафон", "шагом"),
+        new TopicDef("health", "здоровье и сон", "health & sleep", "🩺",
+            "врач", "больниц", "анализ", "таблетк", "лечен", "болезн", "простуд", "температур",
+            "аптек", "стоматолог", "прививк", "бессонниц", "выгор", "терапевт", "психолог",
+            "витамин", "массаж", "головн"),
+        new TopicDef("food", "еда и готовка", "food & cooking", "🍜",
+            "готов", "рецепт", "ужин", "обед", "завтрак", "кофе", "кафе", "ресторан", "пицц",
+            "десерт", "торт", "выпеч", "доставк", "бургер", "печен", "паста", "суп", "кухн"),
+        new TopicDef("gaming", "игры", "gaming", "🎮",
+            "играю", "поигра", "гейм", "стим", "плойк", "плейстейшн", "xbox", "ниндзя",
+            "квест", "реванш", "билд", "мультиплеер", "геймпад", "ачивк", "скин", "патч"),
+        new TopicDef("film", "кино и сериалы", "films & series", "🎬",
+            "фильм", "кино", "сериал", "эпизод", "актёр", "актер", "режиссёр", "режиссер",
+            "премьер", "оскар", "сценар", "трейлер", "аниме", "дорам", "кинотеатр", "подкаст"),
+        new TopicDef("art", "творчество и дизайн", "art & design", "🎨",
+            "рису", "рисун", "дизайн", "фотошоп", "иллюстра", "скетч", "холст", "краск",
+            "эскиз", "вёрстк", "верстк", "типограф", "палитр", "композиц", "выставк",
+            "галере", "творчеств", "вдохнов", "макет"),
+        new TopicDef("family", "семья и дом", "family & home", "🏡",
+            "мам", "пап", "родител", "брат", "сестр", "бабушк", "дедушк", "доч", "ребён",
+            "ребен", "квартир", "ремонт", "мебел", "уборк", "дач", "кошк", "собак", "щенок",
+            "питомц", "нянч", "родственник"),
+        new TopicDef("social", "друзья и тусовки", "friends & hangouts", "🎉",
+            "друз", "тусов", "вечеринк", "фестивал", "гуля", "погуля", "компани", "гости",
+            "пригла", "праздн", "свидан", "знакомств", "весело", "рождени", "юбилей"),
+        new TopicDef("money", "деньги и покупки", "money & shopping", "🛍",
+            "деньг", "рубл", "доллар", "евро", "кредит", "ипотек", "налог", "скидк", "акци",
+            "покупк", "купил", "купить", "магазин", "маркетплейс", "накоплен", "инвестиц",
+            "рассрочк", "квитанц", "дорого", "дешев"),
+        new TopicDef("auto", "машины и техника", "cars & hardware", "🚗",
+            "машин", "тачк", "двигател", "бензин", "заправк", "шин", "парковк", "автосалон",
+            "телефон", "ноутбук", "макбук", "iphone", "айфон", "наушник", "клавиатур",
+            "монитор", "процессор", "видеокарт", "железо"),
+        new TopicDef("nature", "природа и погода", "nature & weather", "🌿",
+            "погод", "дожд", "снег", "мороз", "жара", "закат", "рассвет", "гриб", "рыбалк",
+            "поход", "палатк", "озер", "снегопад", "метель", "листопад", "прогулк"),
+    };
+
+    private static boolean hasRoot(String lower, String root) {
+        return lower.contains(root);
+    }
+
+    private static void loadTopics(SQLiteDatabase db, YearProfile p, String[] args, int year) {
+        final HashMap<String, int[]> hitsByMonth = new HashMap<>();
+        for (TopicDef def : TOPICS) hitsByMonth.put(def.key, new int[12]);
+        try (Cursor c = db.rawQuery(
+            "SELECT substr(day_key,1,7) AS ym, word, SUM(cnt) FROM daily_words"
+                + " WHERE day_key >= ? AND day_key <= ? GROUP BY ym, word", args)) {
+            while (c.moveToNext()) {
+                final String mk = c.getString(0);
+                final String w = c.getString(1);
+                if (TextUtils.isEmpty(mk) || mk.length() < 7 || TextUtils.isEmpty(w)) continue;
+                int month;
+                try {
+                    month = Integer.parseInt(mk.substring(5, 7)) - 1;
+                } catch (Exception e) {
+                    continue;
+                }
+                if (month < 0 || month > 11) continue;
+                final String lower = w.toLowerCase(Locale.ROOT).replace('ё', 'е');
+                final int cnt = c.getInt(2);
+                for (TopicDef def : TOPICS) {
+                    for (String root : def.roots) {
+                        if (hasRoot(lower, root.replace('ё', 'е'))) {
+                            hitsByMonth.get(def.key)[month] += cnt;
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+
+        // Месяц считается «с данными» только при 20+ сообщениях: иначе доля темы врёт.
+        final boolean[] monthHasData = new boolean[12];
+        int monthsWithData = 0;
+        for (int m = 0; m < 12; m++) {
+            monthHasData[m] = p.byMonth[m] >= 20;
+            if (monthHasData[m]) monthsWithData++;
+        }
+
+        final List<Topic> all = new ArrayList<>();
+        for (TopicDef def : TOPICS) {
+            final int[] hits = hitsByMonth.get(def.key);
+            int total = 0, active = 0, first = -1, last = -1, peak = -1;
+            float coverage = 0f;
+            for (int m = 0; m < 12; m++) {
+                total += hits[m];
+                if (hits[m] > 0) {
+                    active++;
+                    if (first < 0) first = m;
+                    last = m;
+                    if (peak < 0 || hits[m] > hits[peak]) peak = m;
+                }
+                final float share = monthShare(hits[m], p.byMonth[m], 3);
+                if (share > coverage) coverage = share;
+            }
+            if (total < 4 || active < 2) continue;   // разовое упоминание — не интерес
+            final Topic t = new Topic();
+            t.key = def.key;
+            t.titleRu = def.titleRu;
+            t.titleEn = def.titleEn;
+            t.glyph = def.glyph;
+            t.totalHits = total;
+            t.monthsActive = active;
+            t.firstMonth = first;
+            t.lastMonth = last;
+            t.peakMonth = peak;
+            t.coverage = coverage;
+            System.arraycopy(hits, 0, t.byMonth, 0, 12);
+            t.returnedAfterGap = returnedAfterGap(hits, monthHasData);
+            t.isPersistent = isPersistentInterest(active, monthsWithData);
+            final int trend = halfYearTrend(hits);
+            t.isGrowing = trend == 1 || trend == 2;
+            t.isDeclining = trend == -1 || trend == -2;
+            all.add(t);
+        }
+        Collections.sort(all, (a, b) -> Integer.compare(b.totalHits, a.totalHits));
+
+        if (year > 0) {
+            final HashMap<String, Integer> prev = topicHits(db,
+                String.format(Locale.US, "%04d-01-01", year - 1),
+                String.format(Locale.US, "%04d-12-31", year - 1));
+            for (Topic t : all) {
+                final Integer prevCnt = prev.get(t.key);
+                t.lastYearHits = prevCnt != null ? prevCnt : 0;
+                if (t.lastYearHits < 3 && t.totalHits >= 8 && t.firstMonth >= 1) {
+                    t.isNewThisYear = true;
+                }
+            }
+        }
+
+        for (Topic t : all) {
+            if (t.isNewThisYear) p.newTopics.add(t);
+            if (t.returnedAfterGap) p.returningTopics.add(t);
+            if (t.isDeclining) p.fadedTopics.add(t);
+        }
+        p.topics.addAll(all);
+        for (int i = 0; i < Math.min(4, all.size()); i++) p.topTopics.add(all.get(i));
+
+        // Сезоны: зима (12,1,2), весна (3..5), лето (6..8), осень (9..11).
+        final int[][] seasonMonths = {{11, 0, 1}, {2, 3, 4}, {5, 6, 7}, {8, 9, 10}};
+        for (int s = 0; s < 4; s++) {
+            int msgs = 0;
+            for (int m : seasonMonths[s]) msgs += p.byMonth[m];
+            if (msgs < 20) continue;   // нет данных — сезон не выдумываем
+            Topic best = null;
+            int bestHits = 0;
+            for (Topic t : all) {
+                int h = 0;
+                for (int m : seasonMonths[s]) h += t.byMonth[m];
+                if (h > bestHits) {
+                    bestHits = h;
+                    best = t;
+                }
+            }
+            if (best == null || bestHits < 4) continue;
+            final SeasonTopic st = new SeasonTopic();
+            st.season = s;
+            st.key = best.key;
+            st.titleRu = best.titleRu;
+            st.titleEn = best.titleEn;
+            st.hits = bestHits;
+            st.messages = msgs;
+            st.share = bestHits / (float) Math.max(1, msgs);
+            p.seasons.add(st);
+        }
+
+        final String[] h1 = topTopicByHalf(all, true);
+        final String[] h2 = topTopicByHalf(all, false);
+        p.trendsRu = trendText(h1, h2, true);
+        p.trendsEn = trendText(h1, h2, false);
+    }
+
+    /** Возвращает {key, titleRu, titleEn, hits}. */
+    private static String[] topTopicByHalf(List<Topic> topics, boolean firstHalf) {
+        Topic best = null;
+        int bestHits = 0;
+        for (Topic t : topics) {
+            int h = 0;
+            for (int m = 0; m < 6; m++) h += firstHalf ? t.byMonth[m] : t.byMonth[m + 6];
+            if (h > bestHits) {
+                bestHits = h;
+                best = t;
+            }
+        }
+        return new String[]{best != null ? best.key : null,
+            best != null ? best.titleRu : null,
+            best != null ? best.titleEn : null,
+            String.valueOf(bestHits)};
+    }
+
+    private static String trendText(String[] h1, String[] h2, boolean ru) {
+        if (h1[0] == null && h2[0] == null) return "";
+        if (h1[0] != null && h2[0] != null && !h1[0].equals(h2[0])) {
+            return ru
+                ? "В первом полугодии чаще всплывали «" + h1[1] + "», во втором — «" + h2[1] + "»."
+                : "H1 leaned toward \"" + h1[2] + "\", H2 shifted to \"" + h2[2] + "\".";
+        }
+        final String only = h2[2] != null ? h2[2] : h1[2];
+        if (only == null) return "";
+        return ru
+            ? "Тема «" + (h2[1] != null ? h2[1] : h1[1]) + "» держалась в центре весь год."
+            : "\"" + only + "\" stayed in focus all year long.";
+    }
+
+    private static HashMap<String, Integer> topicHits(SQLiteDatabase db, String start, String end) {
+        final HashMap<String, Integer> res = new HashMap<>();
+        try (Cursor c = db.rawQuery(
+            "SELECT word, SUM(cnt) FROM daily_words WHERE day_key >= ? AND day_key <= ? GROUP BY word",
+            new String[]{start, end})) {
+            while (c.moveToNext()) {
+                final String w = c.getString(0);
+                if (TextUtils.isEmpty(w)) continue;
+                final String lower = w.toLowerCase(Locale.ROOT).replace('ё', 'е');
+                final int cnt = c.getInt(1);
+                for (TopicDef def : TOPICS) {
+                    for (String root : def.roots) {
+                        if (hasRoot(lower, root.replace('ё', 'е'))) {
+                            res.merge(def.key, cnt, Integer::sum);
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return res;
+    }
+
+    // ---- Музыка ------------------------------------------------------------------------
+
+    private static void loadMusic(SQLiteDatabase db, YearProfile p, String[] args, int year,
+                                  PlaybackSource playback) {
+        final MusicYear m = p.music;
+        final PlaybackSource playbackLocalGenre = playback;
+        final LinkedHashMap<String, MusicEvidence> byArtist = new LinkedHashMap<>();
+        final LinkedHashMap<String, MusicEvidence> byTrack = new LinkedHashMap<>();
+
+        // Источник 1 — отправленные музыкальные файлы (performer/title/genre из документа).
+        try (Cursor c = db.rawQuery(
+            "SELECT day_key, doc_id, performer, title, genre, doc_date, cnt FROM music_year"
+                + " WHERE day_key >= ? AND day_key <= ? ORDER BY day_key ASC", args)) {
+            while (c.moveToNext()) {
+                final String dk = c.getString(0);
+                final long docId = c.getLong(1);
+                final String performer = c.getString(2);
+                final String title = c.getString(3);
+                String genre = c.getString(4);
+                final int docDate = c.getInt(5);
+                final int cnt = Math.max(1, c.getInt(6));
+                if (TextUtils.isEmpty(performer) && TextUtils.isEmpty(title)) continue;
+                int month = 0;
+                if (dk != null && dk.length() >= 7) {
+                    try {
+                        month = Math.max(0, Math.min(11, Integer.parseInt(dk.substring(5, 7)) - 1));
+                    } catch (Exception ignore) {
+                    }
+                }
+                if (TextUtils.isEmpty(genre) && playbackLocalGenre != null) {
+                    final String local = playbackLocalGenre.localGenre(docId);
+                    if (!TextUtils.isEmpty(local)) {
+                        genre = local;
+                        m.genreFromLocalTags = true;
+                    }
+                }
+                final MusicEvidence tr = trackEntry(byTrack, docId, title, performer, genre);
+                tr.sharedCount += cnt;
+                tr.sharedByMonth[month] += cnt;
+                m.sharedByMonth[month] += cnt;
+                if (!TextUtils.isEmpty(performer)) {
+                    final MusicEvidence ar = artistEntry(byArtist, performer);
+                    ar.sharedCount += cnt;
+                    ar.sharedByMonth[month] += cnt;
+                    ar.docId = ar.docId == 0 ? docId : ar.docId;
+                }
+                if (docDate > 0) {
+                    if (tr.docId == 0) tr.docId = docId;
+                }
+            }
+        } catch (Throwable ignore) {
+            // Таблицы может не быть в базе, собранной до обновления store — это не ошибка.
+        }
+
+        // Источник 2 — упоминания словом в собственных сообщениях (отдельный счётчик).
+        try (Cursor c = db.rawQuery(
+            "SELECT substr(day_key,1,7) AS ym, word, SUM(cnt) FROM daily_words"
+                + " WHERE day_key >= ? AND day_key <= ? GROUP BY ym, word", args)) {
+            while (c.moveToNext()) {
+                final String w = c.getString(1);
+                if (TextUtils.isEmpty(w) || w.length() < 4) continue;
+                int month;
+                try {
+                    month = Integer.parseInt(c.getString(0).substring(5, 7)) - 1;
+                } catch (Exception e) {
+                    continue;
+                }
+                if (month < 0 || month > 11) continue;
+                final int cnt = c.getInt(2);
+                for (MusicEvidence tr : byTrack.values()) {
+                    if (!trackMatchesWord(tr, w)) continue;
+                    tr.mentionCount += cnt;
+                    tr.mentionByMonth[month] += cnt;
+                    m.mentionByMonth[month] += cnt;
+                    final MusicEvidence ar = byArtist.get(normArtist(tr.performer));
+                    if (ar != null) ar.mentionCount += cnt;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+
+        // Источник 3 — прослушивания в плеере iOSgram. Только если пользователь реально слушал.
+        if (playback != null && playback.available()) {
+            m.playbackAvailable = true;
+            final Map<Long, Integer> plays = playback.playCounts();
+            for (MusicEvidence tr : byTrack.values()) {
+                final Integer pc = plays.get(tr.docId);
+                if (pc == null || pc <= 0) continue;
+                tr.playCount = pc;
+                m.uniquePlayedTracks++;
+                final Map<Integer, Integer> months = playback.playMonths(tr.docId);
+                if (months != null) {
+                    for (Map.Entry<Integer, Integer> me : months.entrySet()) {
+                        final int month = me.getKey() != null ? me.getKey() : -1;
+                        final int cnt = me.getValue() != null ? me.getValue() : 0;
+                        if (month < 0 || month > 11 || cnt <= 0) continue;
+                        tr.playByMonth[month] += cnt;
+                        m.playByMonth[month] += cnt;
+                    }
+                }
+            }
+        }
+
+        m.libraryAvailable = !byTrack.isEmpty();
+        m.genres.addAll(buildGenres(byTrack));
+        p.distinctGenres = m.genres.size();
+        {
+            int best = 0;
+            for (int mi = 0; mi < 12; mi++) {
+                if (m.sharedByMonth[mi] > best) {
+                    best = m.sharedByMonth[mi];
+                    p.bestSharedMusicMonth = mi;
+                }
+            }
+        }
+        for (GenreSlice g : m.genres) {
+            if (!TextUtils.isEmpty(g.genre)) {
+                m.genreDataAvailable = true;
+                break;
+            }
+        }
+
+        final List<MusicEvidence> artists = new ArrayList<>(byArtist.values());
+        Collections.sort(artists, (a, b) -> Integer.compare(score(b), score(a)));
+        for (MusicEvidence e : artists) {
+            if (m.artists.size() >= 12) break;
+            if (e.sharedCount > 0 || e.mentionCount > 0) m.artists.add(e);
+        }
+        final List<MusicEvidence> tracks = new ArrayList<>(byTrack.values());
+        Collections.sort(tracks, (a, b) -> Integer.compare(score(b), score(a)));
+        for (MusicEvidence e : tracks) {
+            if (m.tracks.size() >= 12) break;
+            m.tracks.add(e);
+        }
+
+        m.uniqueArtists = artists.size();
+        m.uniqueSharedTracks = byTrack.size();
+        final int[] counts = new int[artists.size()];
+        for (int i = 0; i < artists.size(); i++) counts[i] = score(artists.get(i));
+        m.diversity = diversity(counts);
+        m.diverseLabelRu = diversityLabel(m.diversity, true);
+        m.diverseLabelEn = diversityLabel(m.diversity, false);
+        m.hasData = m.uniqueSharedTracks > 0 || !m.artists.isEmpty() || m.playbackAvailable;
+
+        if (year > 0) {
+            final HashSet<String> prevArtists = previousYearArtists(db,
+                String.format(Locale.US, "%04d-01-01", year - 1),
+                String.format(Locale.US, "%04d-12-31", year - 1));
+            for (MusicEvidence e : m.artists) {
+                if (!prevArtists.contains(normArtist(e.performer))) m.newArtists.add(e);
+            }
+        }
+
+        for (GenreSlice g : m.genres) {
+            int h1 = 0, h2 = 0;
+            for (int i = 0; i < 6; i++) h1 += g.byMonthShared[i] + g.byMonthMentioned[i] + g.byMonthPlayed[i];
+            for (int i = 6; i < 12; i++) h2 += g.byMonthShared[i] + g.byMonthMentioned[i] + g.byMonthPlayed[i];
+            if (h1 >= 2) m.genresStart.add(g.genre);
+            if (h2 >= 2) m.genresEnd.add(g.genre);
+        }
+        if (m.genresStart.size() > 3) m.genresStart.subList(3, m.genresStart.size()).clear();
+        if (m.genresEnd.size() > 3) m.genresEnd.subList(3, m.genresEnd.size()).clear();
+    }
+
+    private static int score(MusicEvidence e) {
+        return e.sharedCount * 3 + e.mentionCount + e.playCount;
+    }
+
+    private static MusicEvidence artistEntry(Map<String, MusicEvidence> map, String performer) {
+        final String key = normArtist(performer);
+        MusicEvidence e = map.get(key);
+        if (e == null) {
+            e = new MusicEvidence();
+            e.performer = performer.trim();
+            map.put(key, e);
+        }
+        return e;
+    }
+
+    private static MusicEvidence trackEntry(Map<String, MusicEvidence> map, long docId,
+                                            String title, String performer, String genre) {
+        final String key = docId != 0 ? ("d" + docId)
+            : (normArtist(performer) + "|" + (title == null ? "" : title.toLowerCase(Locale.ROOT)));
+        MusicEvidence e = map.get(key);
+        if (e == null) {
+            e = new MusicEvidence();
+            e.docId = docId;
+            e.title = title;
+            e.performer = performer;
+            e.genre = genre;
+            map.put(key, e);
+        } else if (TextUtils.isEmpty(e.genre) && !TextUtils.isEmpty(genre)) {
+            e.genre = genre;
+        }
+        return e;
+    }
+
+    public static String normArtist(String s) {
+        if (s == null) return "";
+        return s.toLowerCase(Locale.ROOT).replace('ё', 'е')
+            .replaceAll("[^a-zа-я0-9 ]", " ").trim();
+    }
+
+    private static boolean trackMatchesWord(MusicEvidence tr, String word) {
+        final String w = word.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        if (w.length() < 4) return false;
+        if (!TextUtils.isEmpty(tr.performer)) {
+            for (String part : normArtist(tr.performer).split(" ")) {
+                if (part.length() >= 4 && part.equals(w)) return true;
+            }
+        }
+        if (!TextUtils.isEmpty(tr.title)) {
+            for (String part : tr.title.toLowerCase(Locale.ROOT).replace('ё', 'е').split(" ")) {
+                if (part.length() >= 6 && part.equals(w)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static HashSet<String> previousYearArtists(SQLiteDatabase db, String start, String end) {
+        final HashSet<String> res = new HashSet<>();
+        try (Cursor c = db.rawQuery(
+            "SELECT performer FROM music_year WHERE day_key >= ? AND day_key <= ?",
+            new String[]{start, end})) {
+            while (c.moveToNext()) {
+                final String performer = c.getString(0);
+                if (!TextUtils.isEmpty(performer)) res.add(normArtist(performer));
+            }
+        } catch (Throwable ignore) {
+        }
+        return res;
+    }
+
+    private static List<GenreSlice> buildGenres(Map<String, MusicEvidence> tracks) {
+        final LinkedHashMap<String, GenreSlice> map = new LinkedHashMap<>();
+        for (MusicEvidence tr : tracks.values()) {
+            if (TextUtils.isEmpty(tr.genre)) continue;
+            final String genre = tr.genre.trim().toLowerCase(Locale.ROOT)
+                .replace('_', ' ').replace('-', ' ').replaceAll("\\s+", " ");
+            GenreSlice g = map.get(genre);
+            if (g == null) {
+                g = new GenreSlice();
+                g.genre = genre;
+                map.put(genre, g);
+            }
+            g.shared += tr.sharedCount;
+            g.mentioned += tr.mentionCount;
+            g.played += tr.playCount;
+            for (int i = 0; i < 12; i++) {
+                g.byMonthShared[i] += tr.sharedByMonth[i];
+                g.byMonthMentioned[i] += tr.mentionByMonth[i];
+                g.byMonthPlayed[i] += tr.playByMonth[i];
+            }
+        }
+        final List<GenreSlice> res = new ArrayList<>(map.values());
+        Collections.sort(res, (a, b) -> Integer.compare(b.shared + b.mentioned, a.shared + a.mentioned));
+        return res;
+    }
+
+    // ---- Наблюдения --------------------------------------------------------------------
+
+    private static void buildObservations(YearProfile p) {
+        final boolean ru = IosgramConfig.isRussian();
+        if (p.sentMessages >= 40 && p.busiestWeekday >= 0) {
+            int quietest = p.busiestWeekday;
+            for (int w = 0; w < 7; w++) if (p.byWeekday[w] < p.byWeekday[quietest]) quietest = w;
+            if (p.byWeekday[quietest] > 0) {
+                p.observationsRu.add("Чаще всего ты писал(а) в " + weekdayName(p.busiestWeekday, true)
+                    + ", а тише всего было в " + weekdayName(quietest, true) + ".");
+                p.observationsEn.add("Most messages went out on " + weekdayName(p.busiestWeekday, false)
+                    + ", quietest on " + weekdayName(quietest, false) + ".");
+            }
+        }
+        int night = 0;
+        for (int h = 0; h < 24; h++) if (h >= 23 || h < 5) night += p.byHour[h];
+        if (p.sentMessages >= 80 && night > 0) {
+            final int pct = Math.round(night * 100f / p.sentMessages);
+            if (pct >= 15) {
+                p.observationsRu.add("После 23:00 отправлено " + pct + "% всех сообщений года.");
+                p.observationsEn.add(pct + "% of all messages were sent after 11 pm.");
+            }
+        }
+        int summerMedia = 0, winterMedia = 0;
+        for (MonthBucket b : p.months) {
+            final int media = b.photos + b.voiceRound + b.stickers + b.forwards;
+            if (b.month >= 5 && b.month <= 7) summerMedia += media;
+            if (b.month == 11 || b.month <= 1) winterMedia += media;
+        }
+        if (summerMedia + winterMedia >= 20 && summerMedia != winterMedia) {
+            final String moreRu = summerMedia > winterMedia ? "Летом" : "Зимой";
+            final String moreEn = summerMedia > winterMedia ? "Summer" : "Winter";
+            final int hi = Math.max(summerMedia, winterMedia);
+            final int lo = Math.min(summerMedia, winterMedia);
+            p.observationsRu.add(moreRu + " вложений было больше: " + hi + " против " + lo + ".");
+            p.observationsEn.add(moreEn + " carried more attachments: " + hi + " vs " + lo + ".");
+        }
+        int charsH1 = 0, charsH2 = 0, msgH1 = 0, msgH2 = 0;
+        for (MonthBucket b : p.months) {
+            if (b.month < 6) {
+                charsH1 += b.chars;
+                msgH1 += b.messages;
+            } else {
+                charsH2 += b.chars;
+                msgH2 += b.messages;
+            }
+        }
+        if (msgH1 >= 30 && msgH2 >= 30) {
+            final float avg1 = charsH1 / (float) msgH1;
+            final float avg2 = charsH2 / (float) msgH2;
+            if (avg2 > avg1 * 1.15f) {
+                p.observationsRu.add("Во втором полугодии сообщения стали длиннее: в среднем "
+                    + Math.round(avg2) + " символа против " + Math.round(avg1) + ".");
+                p.observationsEn.add("Messages got longer in H2: " + Math.round(avg2)
+                    + " chars vs " + Math.round(avg1) + " on average.");
+            } else if (avg2 < avg1 * 0.85f) {
+                p.observationsRu.add("К концу года сообщения стали короче: в среднем "
+                    + Math.round(avg2) + " символа против " + Math.round(avg1) + ".");
+                p.observationsEn.add("Messages got shorter towards year end: " + Math.round(avg2)
+                    + " chars vs " + Math.round(avg1) + " on average.");
+            }
+        }
+        int gap = 0, maxGap = 0, gapStart = -1;
+        if (p.year > 0) {
+            for (int m = 0; m < 12; m++) {
+                if (p.byMonth[m] == 0) {
+                    gap++;
+                    if (gap > maxGap) {
+                        maxGap = gap;
+                        gapStart = m - gap + 1;
+                    }
+                } else {
+                    gap = 0;
+                }
+            }
+        }
+        if (maxGap >= 2) {
+            p.observationsRu.add("Самый длинный перерыв — " + maxGap + " мес. подряд ("
+                + monthNameIn(Math.max(0, gapStart), true) + ").");
+            p.observationsEn.add("Longest break — " + maxGap + " months in a row ("
+                + monthNameIn(Math.max(0, gapStart), false) + ").");
+        }
+        if (!p.newTopics.isEmpty()) {
+            final Topic t = p.newTopics.get(0);
+            p.observationsRu.add("Новая тема года — «" + t.titleRu + "»: впервые появилась именно сейчас.");
+            p.observationsEn.add("New this year: \"" + t.titleEn + "\".");
+        }
+        if (!p.returningTopics.isEmpty()) {
+            final Topic t = p.returningTopics.get(0);
+            p.observationsRu.add("Интерес к теме «" + t.titleRu + "» возвращался после паузы.");
+            p.observationsEn.add("Your interest in \"" + t.titleEn + "\" came back after a pause.");
+        }
+        if (p.monthsMissing > 0) {
+            p.observationsRu.add("Нет данных за " + p.monthsMissing + " мес. — по ним выводов не делаем.");
+            p.observationsEn.add("No data for " + p.monthsMissing + " month(s) — no conclusions there.");
+        }
+        if (ru) {
+            // Резервный текст: карточка не должна быть пустой, но и выдумывать нечего.
+            if (p.observationsRu.isEmpty()) {
+                p.observationsRu.add("Пока данных мало: наблюдения появятся, когда наберётся история месяцев.");
+            }
+        } else if (p.observationsEn.isEmpty()) {
+            p.observationsEn.add("Not enough data yet: observations appear once more months are collected.");
+        }
+    }
+
+    // ---- Предсказания ------------------------------------------------------------------
+
+    private static void buildPredictions(YearProfile p) {
+        for (Topic t : p.topTopics) {
+            if (t.isPersistent && p.predictions.size() < 2) {
+                p.predictions.add(pred("устойчиво", "likely", 0.75f,
+                    "Тема «" + t.titleRu + "» останется в твоём году: она была в "
+                        + t.monthsActive + " из " + p.monthsWithData + " месяцев с перепиской.",
+                    "\"" + t.titleEn + "\" is likely to stay: it appeared in "
+                        + t.monthsActive + " of " + p.monthsWithData + " active months.",
+                    "по " + t.monthsActive + " месяцам с данными",
+                    "across " + t.monthsActive + " active months", false));
+            }
+        }
+        if (!p.returningTopics.isEmpty() && p.predictions.size() < 4) {
+            final Topic t = p.returningTopics.get(0);
+            p.predictions.add(pred("вероятно", "probable", 0.45f,
+                "Может снова вернуться интерес к «" + t.titleRu + "»: в этом году он уже возвращался после паузы.",
+                "\"" + t.titleEn + "\" may return again — it already came back once after a break.",
+                "пауза 2+ месяца и повторное возвращение",
+                "a 2+ month break followed by a comeback", false));
+        }
+        for (Topic t : p.topTopics) {
+            if (t.isGrowing && p.predictions.size() < 5) {
+                p.predictions.add(pred("вероятно", "probable", 0.5f,
+                    "Тема «" + t.titleRu + "» может занять больше места: во втором полугодии она звучала чаще.",
+                    "\"" + t.titleEn + "\" may grow: it appeared more often in H2.",
+                    "сравнение двух полугодий", "H1 vs H2 comparison", false));
+                break;
+            }
+        }
+        final MusicYear m = p.music;
+        if (m.predictionsAllowed() && p.predictions.size() < 6) {
+            if (!m.genresEnd.isEmpty()) {
+                p.predictions.add(pred("вероятно", "probable", 0.45f,
+                    "По музыке ближе к концу года чаще всего был жанр «" + m.genresEnd.get(0)
+                        + "» — вероятно, он и останется основным.",
+                    "Near year end your music leaned to \"" + m.genresEnd.get(0)
+                        + "\" — likely to remain the core.",
+                    "жанры музыкальных файлов из переписок",
+                    "genres of music files shared in chats", false));
+            } else if (m.mentionSourceOnly()) {
+                p.predictions.add(pred("вероятно", "probable", 0.4f,
+                    "Музыку ты чаще обсуждал(а), чем отправлял(а) файлами: скорее всего так и останется.",
+                    "You discussed music more than you shared files — likely to stay that way.",
+                    "соотношение упоминаний и файлов", "mentions vs shared files", false));
+            }
+        }
+        if (p.sentMessages >= 100) {
+            final String timeRu = p.peakHour >= 22 || p.peakHour < 5 ? "поздно вечером и ночью"
+                : p.peakHour < 11 ? "утром" : p.peakHour < 17 ? "днём" : "вечером";
+            final String timeEn = p.peakHour >= 22 || p.peakHour < 5 ? "late at night"
+                : p.peakHour < 11 ? "in the morning" : p.peakHour < 17 ? "in the afternoon" : "in the evening";
+            p.predictions.add(pred("устойчиво", "likely", 0.8f,
+                "Скорее всего ты продолжишь писать " + timeRu + ": пик активности весь год — "
+                    + String.format(Locale.US, "%02d:00", p.peakHour) + ".",
+                "You'll probably keep writing " + timeEn + ": your peak hour all year was "
+                    + String.format(Locale.US, "%02d:00", p.peakHour) + ".",
+                "распределение по часам за год", "hour distribution across the year", false));
+        }
+        if (p.monthsWithData >= 6) {
+            final int trend = halfYearTrend(p.byMonth);
+            if (trend == 1) {
+                p.predictions.add(pred("вероятно", "probable", 0.5f,
+                    "Объём переписки может остаться выше второго полугодия этого года.",
+                    "Message volume may stay above this year's H2 level.",
+                    "тренд по полугодиям", "half-year trend", false));
+            } else if (trend == -1) {
+                p.predictions.add(pred("вероятно", "probable", 0.5f,
+                    "Возможен более спокойный год: во втором полугодии переписок стало меньше.",
+                    "A calmer year is possible: H2 volume was lower than H1.",
+                    "тренд по полугодиям", "half-year trend", false));
+            }
+        }
+        final Topic pick = p.topTopics.size() > 1 ? p.topTopics.get(1) : null;
+        p.predictions.add(pred("развлечение", "fun", 0f,
+            pick != null
+                ? "Снежный шар говорит: в новом году тебя ждёт неожиданное продолжение темы «" + pick.titleRu + "»."
+                : "Снежный шар говорит: в новом году будет повод собрать новый круг общения.",
+            pick != null
+                ? "The snow globe says: a surprise continuation of \"" + pick.titleEn + "\" awaits."
+                : "The snow globe says: a new circle of conversations is coming your way.",
+            "развлекательное, без статистики", "fun only, no statistics", true));
+    }
+
+    private static Prediction pred(String kindRu, String kindEn, float conf, String ru, String en,
+                                   String evRu, String evEn, boolean fun) {
+        final Prediction pr = new Prediction();
+        pr.kindRu = kindRu;
+        pr.kindEn = kindEn;
+        pr.confidence = conf;
+        pr.textRu = ru;
+        pr.textEn = en;
+        pr.evidenceRu = evRu;
+        pr.evidenceEn = evEn;
+        pr.isFun = fun;
+        return pr;
+    }
+
+    // ---- Квиз --------------------------------------------------------------------------
+
+    public static final int QUIZ_MIN = 10;
+    public static final int QUIZ_MAX = 15;
+
+    /**
+     * Квиз строится только из проверенных фактов и только о том, чего нет на карточках:
+     * месяц пика темы, самый тихий час, число месяцев с данными, доля будней,
+     * количество возвращений темы.
+     */
+    private static void buildQuiz(YearProfile p) {
+        p.quizSeed = quizSeed(p.year, p.sentMessages, p.activeDays);
+        if (p.sentMessages < 60 || p.monthsWithData < 3 || p.topics.isEmpty()) return;
+        final Random rnd = new Random(p.quizSeed);
+        final List<QuizQuestion> pool = new ArrayList<>();
+
+        // 1. Месяц пика темы (месяцы тем на карточках не показываются).
+        final List<Topic> shuffled = new ArrayList<>(p.topics);
+        Collections.shuffle(shuffled, rnd);
+        for (Topic t : shuffled) {
+            if (t.peakMonth < 0 || p.byMonth[t.peakMonth] < 20) continue;
+            final List<String> opts = monthOptions(p, t.peakMonth, rnd);
+            if (opts.size() < 3) continue;
+            final String correct = monthNom(t.peakMonth, true);
+            if (!opts.contains(correct)) continue;
+            pool.add(question("В каком месяце тема «" + t.titleRu + "» звучала чаще всего?",
+                "In which month did \"" + t.titleEn + "\" come up most?",
+                opts, opts, opts.indexOf(correct),
+                "Пик темы — " + monthNom(t.peakMonth, true) + ": " + t.byMonth[t.peakMonth]
+                    + " совпадений слов темы.",
+                "The peak was in " + monthNom(t.peakMonth, false) + ": "
+                    + t.byMonth[t.peakMonth] + " topic-word matches."));
+            break;
+        }
+
+        // 2. Самый активный день недели.
+        if (p.busiestWeekday >= 0) {
+            final List<String> opts = weekdayOptions(p.busiestWeekday, rnd);
+            final String correct = weekdayName(p.busiestWeekday, true);
+            pool.add(question("Какой день недели был самым активным?",
+                "Which weekday was your most active?",
+                opts, opts, opts.indexOf(correct),
+                "Больше всего сообщений ушло в " + correct + " — " + p.byWeekday[p.busiestWeekday] + ".",
+                "Most messages went out on " + weekdayName(p.busiestWeekday, false) + " — "
+                    + p.byWeekday[p.busiestWeekday] + "."));
+        }
+
+        // 3. Сколько месяцев остались без сообщений.
+        if (p.year > 0 && p.monthsMissing >= 1) {
+            final List<String> opts = numberOptions(p.monthsMissing, 12, rnd, true);
+            if (opts.size() >= 3) {
+                pool.add(question("Сколько месяцев года остались без сообщений?",
+                    "How many months had no messages?",
+                    opts, opts, opts.indexOf(String.valueOf(p.monthsMissing)),
+                    "Месяцев без данных: " + p.monthsMissing + ".",
+                    "Months without data: " + p.monthsMissing + "."));
+            }
+        }
+
+        // 4. Главная тема конкретного сезона.
+        if (!p.seasons.isEmpty()) {
+            final SeasonTopic st = p.seasons.get(rnd.nextInt(p.seasons.size()));
+            final List<String> opts = new ArrayList<>();
+            opts.add(nameOfTopic(p, st.key, true));
+            for (Topic t : p.topics) {
+                if (opts.size() >= 4) break;
+                if (!t.key.equals(st.key)) opts.add(t.titleRu);
+            }
+            if (opts.size() >= 3) {
+                final String correct = nameOfTopic(p, st.key, true);
+                shuffleDeterministic(opts, rnd);
+                pool.add(question("Какая тема была главной " + seasonIn(st.season, true) + "?",
+                    "Which topic led your " + seasonIn(st.season, false) + "?",
+                    opts, opts, opts.indexOf(correct),
+                    "В " + seasonIn(st.season, true) + " чаще всплывала тема «" + correct + "».",
+                    "Your " + seasonIn(st.season, false) + " was led by \"" + correct + "\"."));
+            }
+        }
+
+        // 5. Новый исполнитель года.
+        if (!p.music.newArtists.isEmpty()) {
+            final MusicEvidence ar = p.music.newArtists.get(0);
+            final List<String> opts = new ArrayList<>();
+            opts.add(ar.performer);
+            for (MusicEvidence e : p.music.artists) {
+                if (opts.size() >= 4) break;
+                if (!e.performer.equalsIgnoreCase(ar.performer)) opts.add(e.performer);
+            }
+            if (opts.size() >= 3) {
+                shuffleDeterministic(opts, rnd);
+                pool.add(question("Кто из исполнителей впервые появился в твоих переписках в этом году?",
+                    "Which artist first appeared in your chats this year?",
+                    opts, opts, opts.indexOf(ar.performer),
+                    ar.performer + " впервые встретился именно в этом году.",
+                    ar.performer + " first showed up this year."));
+            }
+        }
+
+        // 6. Самый тихий час (пиковый час есть на карточке ритма — спрашиваем другой).
+        if (p.sentMessages >= 100) {
+            int quiet = 0;
+            for (int h = 0; h < 24; h++) if (p.byHour[h] < p.byHour[quiet]) quiet = h;
+            final List<String> opts = new ArrayList<>();
+            opts.add(String.format(Locale.US, "%02d:00", quiet));
+            for (int off : new int[]{3, 6, 9, 12}) {
+                if (opts.size() >= 4) break;
+                final String cand = String.format(Locale.US, "%02d:00", (quiet + off) % 24);
+                if (!opts.contains(cand)) opts.add(cand);
+            }
+            shuffleDeterministic(opts, rnd);
+            final String correct = String.format(Locale.US, "%02d:00", quiet);
+            pool.add(question("В какой час было меньше всего сообщений?",
+                "Which hour was your quietest?",
+                opts, opts, opts.indexOf(correct),
+                "Тише всего было в " + correct + ".",
+                "Your quietest hour was " + correct + "."));
+        }
+
+        // 7. Тема, которая возвращалась после паузы.
+        if (!p.returningTopics.isEmpty()) {
+            final Topic t = p.returningTopics.get(0);
+            final List<String> opts = new ArrayList<>();
+            opts.add(t.titleRu);
+            for (Topic other : p.topics) {
+                if (opts.size() >= 4) break;
+                if (!other.key.equals(t.key)) opts.add(other.titleRu);
+            }
+            if (opts.size() >= 3) {
+                shuffleDeterministic(opts, rnd);
+                pool.add(question("Какая тема возвращалась после паузы в несколько месяцев?",
+                    "Which topic came back after a multi-month pause?",
+                    opts, opts, opts.indexOf(t.titleRu),
+                    "«" + t.titleRu + "» исчезала минимум на 2 месяца и возвращалась.",
+                    "\"" + t.titleEn + "\" disappeared for 2+ months and then returned."));
+            }
+        }
+
+        // 8. Сколько тем возвращалось после паузы.
+        if (!p.returningTopics.isEmpty() && p.returningTopics.size() >= 1) {
+            final int returns = p.returningTopics.size();
+            final List<String> opts = numberOptions(returns, 8, rnd, false);
+            if (opts.size() >= 3) {
+                pool.add(question("Сколько тем возвращались к тебе после долгой паузы?",
+                    "How many topics returned after a long pause?",
+                    opts, opts, opts.indexOf(String.valueOf(returns)),
+                    "Тем с возвращением: " + returns + ".",
+                    "Topics that returned: " + returns + "."));
+            }
+        }
+
+        // 9. Доля голосовых и кружков среди голосовых и фото.
+        int voice = 0, photos = 0;
+        for (MonthBucket b : p.months) {
+            voice += b.voiceRound;
+            photos += b.photos;
+        }
+        if (voice > 0 && voice + photos >= 30) {
+            final int pct = Math.round(voice * 100f / (voice + photos));
+            final List<String> opts = new ArrayList<>();
+            for (int cand : new int[]{pct, Math.max(0, pct - 25), Math.min(100, pct + 15),
+                Math.min(100, pct + 25)}) {
+                final String s = cand + "%";
+                if (!opts.contains(s)) opts.add(s);
+            }
+            if (opts.size() >= 3) {
+                shuffleDeterministic(opts, rnd);
+                pool.add(question("Какую долю от голосовых и фото вместе заняли голосовые и кружки?",
+                    "What share of voice + photo attachments were voice/round?",
+                    opts, opts, opts.indexOf(pct + "%"),
+                    "Голосовых и кружков: " + voice + " из " + (voice + photos) + ".",
+                    "Voice and round notes: " + voice + " of " + (voice + photos) + "."));
+            }
+        }
+
+        // 10. Доля будней.
+        int weekdayMsgs = 0, weekendMsgs = 0;
+        for (int w = 0; w < 7; w++) {
+            if (w < 5) weekdayMsgs += p.byWeekday[w];
+            else weekendMsgs += p.byWeekday[w];
+        }
+        if (weekdayMsgs + weekendMsgs >= 80) {
+            final int pct = Math.round(weekdayMsgs * 100f / (weekdayMsgs + weekendMsgs));
+            final List<String> labels = new ArrayList<>();
+            final List<String> optsRu = new ArrayList<>();
+            final List<String> optsEn = new ArrayList<>();
+            for (int cand : new int[]{pct, Math.max(0, 100 - pct), Math.min(100, pct + 15),
+                Math.max(0, pct - 20)}) {
+                final String ru = cand + "% в будни";
+                if (labels.contains(ru)) continue;
+                labels.add(ru);
+                optsRu.add(ru);
+                optsEn.add(cand + "% on weekdays");
+            }
+            if (optsRu.size() >= 3) {
+                shuffleDeterministic(optsRu, rnd);
+                final String correct = pct + "% в будни";
+                pool.add(questionPair("Какую долю сообщений ты отправил(а) в будни?",
+                    "What share of messages went out on weekdays?",
+                    optsRu,
+                    rebuildWeekdayOptions(optsRu),
+                    optsRu.indexOf(correct),
+                    "В будни: " + pct + "%, в выходные: " + (100 - pct) + "%.",
+                    "Weekdays: " + pct + "%, weekends: " + (100 - pct) + "%."));
+            }
+        }
+
+        // 11. Самый насыщенный месяц по медиа (не сообщениям — на карточке именно сообщения).
+        int bestMediaMonth = -1, bestMedia = 0;
+        for (MonthBucket b : p.months) {
+            final int media = b.photos + b.voiceRound + b.stickers + b.forwards;
+            if (media > bestMedia) {
+                bestMedia = media;
+                bestMediaMonth = b.month;
+            }
+        }
+        if (bestMediaMonth >= 0 && bestMedia >= 10) {
+            final List<String> opts = monthOptions(p, bestMediaMonth, rnd);
+            final String correct = monthNom(bestMediaMonth, true);
+            if (opts.size() >= 3 && opts.contains(correct)) {
+                pool.add(question("В каком месяце было больше всего вложений?",
+                    "Which month had the most attachments?",
+                    opts, opts, opts.indexOf(correct),
+                    "Больше всего вложений — " + correct + ": " + bestMedia + ".",
+                    "Most attachments were in " + monthNom(bestMediaMonth, false) + ": " + bestMedia + "."));
+            }
+        }
+
+        // 12. Месяц с самой короткой перепиской (не раскрыт на карточках).
+        if (p.months.size() >= 4) {
+            MonthBucket quietest = null;
+            for (MonthBucket b : p.months) {
+                if (quietest == null || b.messages < quietest.messages) quietest = b;
+            }
+            if (quietest != null && quietest.messages > 0) {
+                final List<String> opts = monthOptions(p, quietest.month, rnd);
+                final String correct = monthNom(quietest.month, true);
+                if (opts.size() >= 3 && opts.contains(correct)) {
+                    pool.add(question("Какой месяц был самым тихим по переписке?",
+                        "Which month was your quietest?",
+                        opts, opts, opts.indexOf(correct),
+                        "Тише всего — " + correct + ": " + quietest.messages + " сообщений.",
+                        "Quietest was " + monthNom(quietest.month, false) + ": "
+                            + quietest.messages + " messages."));
+                }
+            }
+        }
+
+        // 13. Сколько месяцев подряд шла переписка без перерыва.
+        if (p.longestActiveMonthStreak >= 2) {
+            final List<String> opts = numberOptions(p.longestActiveMonthStreak, 12, rnd, false);
+            if (opts.size() >= 3) {
+                pool.add(question("Сколько месяцев подряд ты переписывался(ась) без перерыва?",
+                    "How many months in a row did you keep messaging?",
+                    opts, opts, opts.indexOf(String.valueOf(p.longestActiveMonthStreak)),
+                    "Самая длинная серия — " + p.longestActiveMonthStreak + " мес. подряд.",
+                    "Your longest run was " + p.longestActiveMonthStreak + " months in a row."));
+            }
+        }
+
+        // 14. Месяц с максимумом вложений (карточка медиа показывает только типы файлов).
+        if (p.bestMediaMonth >= 0) {
+            final List<String> opts = monthOptions(p, p.bestMediaMonth, rnd);
+            final String correct = monthNom(p.bestMediaMonth, true);
+            if (opts.size() >= 3 && opts.contains(correct)) {
+                pool.add(question("В каком месяце было больше всего вложений?",
+                    "Which month had the most attachments?",
+                    opts, opts, opts.indexOf(correct),
+                    "Больше всего вложений было в " + correct + ".",
+                    "Most attachments landed in " + monthNom(p.bestMediaMonth, false) + "."));
+            }
+        }
+
+        // 15. Сколько разных жанров встречалось в музыке.
+        if (p.music.genreDataAvailable && p.distinctGenres >= 2) {
+            final List<String> opts = numberOptions(p.distinctGenres, 24, rnd, false);
+            if (opts.size() >= 3) {
+                pool.add(question("Сколько разных музыкальных жанров встретилось за год?",
+                    "How many different music genres showed up this year?",
+                    opts, opts, opts.indexOf(String.valueOf(p.distinctGenres)),
+                    "Жанров в метаданных: " + p.distinctGenres + ".",
+                    "Genres found in metadata: " + p.distinctGenres + "."));
+            }
+        }
+
+        // 16. Месяц с максимумом музыкальных файлов.
+        if (p.bestSharedMusicMonth >= 0) {
+            final List<String> opts = monthOptions(p, p.bestSharedMusicMonth, rnd);
+            final String correct = monthNom(p.bestSharedMusicMonth, true);
+            if (opts.size() >= 3 && opts.contains(correct)) {
+                pool.add(question("В каком месяце ты отправлял(а) больше всего музыки?",
+                    "In which month did you share the most music?",
+                    opts, opts, opts.indexOf(correct),
+                    "Больше всего музыкальных файлов — в " + correct + ".",
+                    "Most music files were shared in " + monthNom(p.bestSharedMusicMonth, false) + "."));
+            }
+        }
+
+        Collections.shuffle(pool, rnd);
+        final int limit = Math.min(QUIZ_MAX, Math.max(QUIZ_MIN, pool.size()));
+        for (int i = 0; i < Math.min(limit, pool.size()); i++) p.quiz.add(pool.get(i));
+    }
+
+    private static String[] rebuildWeekdayOptions(List<String> ruOrder) {
+        final String[] en = new String[ruOrder.size()];
+        for (int i = 0; i < ruOrder.size(); i++) {
+            en[i] = ruOrder.get(i).replace(" в будни", "% on weekdays");
+        }
+        return en;
+    }
+
+    private static QuizQuestion question(String prRu, String prEn, List<String> optsRu,
+                                         List<String> optsEnList, int correct,
+                                         String exRu, String exEn) {
+        final QuizQuestion q = new QuizQuestion();
+        q.promptRu = prRu;
+        q.promptEn = prEn;
+        q.optionsRu = optsRu.toArray(new String[0]);
+        q.optionsEn = optsEnList.toArray(new String[0]);
+        q.correct = Math.max(0, correct);
+        q.explainRu = exRu;
+        q.explainEn = exEn;
+        return q;
+    }
+
+    private static QuizQuestion questionPair(String prRu, String prEn, List<String> ruList,
+                                             String[] en, int correct, String exRu, String exEn) {
+        final QuizQuestion q = new QuizQuestion();
+        q.promptRu = prRu;
+        q.promptEn = prEn;
+        q.optionsRu = ruList.toArray(new String[0]);
+        q.optionsEn = en;
+        q.correct = Math.max(0, correct);
+        q.explainRu = exRu;
+        q.explainEn = exEn;
+        return q;
+    }
+
+    private static List<String> monthOptions(YearProfile p, int correctMonth, Random rnd) {
+        final List<String> opts = new ArrayList<>();
+        opts.add(monthNom(correctMonth, true));
+        for (int off : new int[]{3, 6, 9, 1, 10}) {
+            if (opts.size() >= 4) break;
+            final int m = (correctMonth + off) % 12;
+            if (p.byMonth[m] < 10) continue;
+            final String nm = monthNom(m, true);
+            if (!opts.contains(nm)) opts.add(nm);
+        }
+        if (opts.size() < 3) {
+            for (int m = 0; m < 12 && opts.size() < 4; m++) {
+                final String nm = monthNom(m, true);
+                if (!opts.contains(nm)) opts.add(nm);
+            }
+        }
+        shuffleDeterministic(opts, rnd);
+        return opts;
+    }
+
+    private static List<String> weekdayOptions(int correct, Random rnd) {
+        final List<String> opts = new ArrayList<>();
+        opts.add(weekdayName(correct, true));
+        for (int off = 1; off < 7 && opts.size() < 4; off++) {
+            opts.add(weekdayName((correct + off) % 7, true));
+        }
+        shuffleDeterministic(opts, rnd);
+        return opts;
+    }
+
+    private static List<String> numberOptions(int correct, int max, Random rnd, boolean allowZero) {
+        final List<String> opts = new ArrayList<>();
+        opts.add(String.valueOf(correct));
+        for (int d : new int[]{2, -1, 3, -2, 1, 4}) {
+            if (opts.size() >= 4) break;
+            final int v = correct + d;
+            if (v < (allowZero ? 0 : 1) || v > max) continue;
+            final String s = String.valueOf(v);
+            if (!opts.contains(s)) opts.add(s);
+        }
+        if (opts.size() < 3) {
+            for (int v = (allowZero ? 0 : 1); v <= max && opts.size() < 4; v++) {
+                final String s = String.valueOf(v);
+                if (!opts.contains(s)) opts.add(s);
+            }
+        }
+        shuffleDeterministic(opts, rnd);
+        return opts;
+    }
+
+    private static String nameOfTopic(YearProfile p, String key, boolean ru) {
+        for (Topic t : p.topics) if (t.key.equals(key)) return ru ? t.titleRu : t.titleEn;
+        return "";
+    }
+
+    private static String monthNom(int m0, boolean ru) {
+        final String[] ruN = {"Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль",
+            "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"};
+        final String[] en = {"January", "February", "March", "April", "May", "June", "July",
+            "August", "September", "October", "November", "December"};
+        final int i = Math.max(0, Math.min(11, m0));
+        return ru ? ruN[i] : en[i];
+    }
+
+    private static String monthNameIn(int m0, boolean ru) {
+        final String[] ruN = {"январе", "феврале", "марте", "апреле", "мае", "июне", "июле",
+            "августе", "сентябре", "октябре", "ноябре", "декабре"};
+        final String[] en = {"January", "February", "March", "April", "May", "June", "July",
+            "August", "September", "October", "November", "December"};
+        final int i = Math.max(0, Math.min(11, m0));
+        return ru ? ruN[i] : en[i];
+    }
+
+    private static String weekdayName(int w0, boolean ru) {
+        final String[] ruW = {"понедельник", "вторник", "среду", "четверг", "пятницу", "субботу",
+            "воскресенье"};
+        final String[] en = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+            "Sunday"};
+        final int i = Math.max(0, Math.min(6, w0));
+        return ru ? ruW[i] : en[i];
+    }
+
+    private static String seasonIn(int s, boolean ru) {
+        final String[] ruS = {"зимой", "весной", "летом", "осенью"};
+        final String[] en = {"winter", "spring", "summer", "autumn"};
+        final int i = Math.max(0, Math.min(3, s));
+        return ru ? ruS[i] : en[i];
+    }
+}
