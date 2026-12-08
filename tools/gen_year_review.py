@@ -228,6 +228,12 @@ public final class IosgramWrappedYearCore {
         public final int[] byHour = new int[24];
         public final int[] byWeekday = new int[7];   // Mon=0
         public int busiestWeekday = -1;
+        /** Самая длинная серия месяцев подряд с перепиской (для квиза, на карточках не показывается). */
+        public int longestActiveMonthStreak;
+        /** Месяц с максимумом вложений и месяц с максимумом отправленной музыки (только для квиза). */
+        public int bestMediaMonth = -1;
+        public int bestSharedMusicMonth = -1;
+        public int distinctGenres;
         public final List<MonthBucket> months = new ArrayList<>();
         public final List<Topic> topics = new ArrayList<>();
         public final List<Topic> topTopics = new ArrayList<>();
@@ -467,6 +473,26 @@ public final class IosgramWrappedYearCore {
                 final int wd = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;   // Mon=0
                 p.byWeekday[wd] += dayCounts.get(i);
             } catch (Exception ignore) {
+            }
+        }
+        // Серия месяцев подряд с перепиской и «самый вложенный» месяц — только для квиза.
+        {
+            int run = 0;
+            for (int m = 0; m < 12; m++) {
+                if (p.byMonth[m] > 0) {
+                    run++;
+                    if (run > p.longestActiveMonthStreak) p.longestActiveMonthStreak = run;
+                } else {
+                    run = 0;
+                }
+            }
+            int bestMedia = 0;
+            for (MonthBucket b : p.months) {
+                final int media = b.photos + b.voiceRound + b.stickers + b.forwards;
+                if (media > bestMedia) {
+                    bestMedia = media;
+                    p.bestMediaMonth = b.month;
+                }
             }
         }
         p.busiestWeekday = -1;
@@ -841,6 +867,16 @@ public final class IosgramWrappedYearCore {
 
         m.libraryAvailable = !byTrack.isEmpty();
         m.genres.addAll(buildGenres(byTrack));
+        p.distinctGenres = m.genres.size();
+        {
+            int best = 0;
+            for (int mi = 0; mi < 12; mi++) {
+                if (m.sharedByMonth[mi] > best) {
+                    best = m.sharedByMonth[mi];
+                    p.bestSharedMusicMonth = mi;
+                }
+            }
+        }
         for (GenreSlice g : m.genres) {
             if (!TextUtils.isEmpty(g.genre)) {
                 m.genreDataAvailable = true;
@@ -1432,6 +1468,56 @@ public final class IosgramWrappedYearCore {
                         "Quietest was " + monthNom(quietest.month, false) + ": "
                             + quietest.messages + " messages."));
                 }
+            }
+        }
+
+        // 13. Сколько месяцев подряд шла переписка без перерыва.
+        if (p.longestActiveMonthStreak >= 2) {
+            final List<String> opts = numberOptions(p.longestActiveMonthStreak, 12, rnd, false);
+            if (opts.size() >= 3) {
+                pool.add(question("Сколько месяцев подряд ты переписывался(ась) без перерыва?",
+                    "How many months in a row did you keep messaging?",
+                    opts, opts, opts.indexOf(String.valueOf(p.longestActiveMonthStreak)),
+                    "Самая длинная серия — " + p.longestActiveMonthStreak + " мес. подряд.",
+                    "Your longest run was " + p.longestActiveMonthStreak + " months in a row."));
+            }
+        }
+
+        // 14. Месяц с максимумом вложений (карточка медиа показывает только типы файлов).
+        if (p.bestMediaMonth >= 0) {
+            final List<String> opts = monthOptions(p, p.bestMediaMonth, rnd);
+            final String correct = monthNom(p.bestMediaMonth, true);
+            if (opts.size() >= 3 && opts.contains(correct)) {
+                pool.add(question("В каком месяце было больше всего вложений?",
+                    "Which month had the most attachments?",
+                    opts, opts, opts.indexOf(correct),
+                    "Больше всего вложений было в " + correct + ".",
+                    "Most attachments landed in " + monthNom(p.bestMediaMonth, false) + "."));
+            }
+        }
+
+        // 15. Сколько разных жанров встречалось в музыке.
+        if (p.music.genreDataAvailable && p.distinctGenres >= 2) {
+            final List<String> opts = numberOptions(p.distinctGenres, 24, rnd, false);
+            if (opts.size() >= 3) {
+                pool.add(question("Сколько разных музыкальных жанров встретилось за год?",
+                    "How many different music genres showed up this year?",
+                    opts, opts, opts.indexOf(String.valueOf(p.distinctGenres)),
+                    "Жанров в метаданных: " + p.distinctGenres + ".",
+                    "Genres found in metadata: " + p.distinctGenres + "."));
+            }
+        }
+
+        // 16. Месяц с максимумом музыкальных файлов.
+        if (p.bestSharedMusicMonth >= 0) {
+            final List<String> opts = monthOptions(p, p.bestSharedMusicMonth, rnd);
+            final String correct = monthNom(p.bestSharedMusicMonth, true);
+            if (opts.size() >= 3 && opts.contains(correct)) {
+                pool.add(question("В каком месяце ты отправлял(а) больше всего музыки?",
+                    "In which month did you share the most music?",
+                    opts, opts, opts.indexOf(correct),
+                    "Больше всего музыкальных файлов — в " + correct + ".",
+                    "Most music files were shared in " + monthNom(p.bestSharedMusicMonth, false) + "."));
             }
         }
 
