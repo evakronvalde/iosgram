@@ -2872,8 +2872,20 @@ public final class IosgramMusicLibrary {
         }
     }
 
+    /**
+     * Снимок месяцев прослушиваний: docId → (месяц 0..11 → count). Пустая карта, если
+     * эта версия кэша ещё ничего не записала. Только чтение, сеть не используется.
+     */
+    public java.util.Map<Long, java.util.Map<Integer, Integer>> yearReviewAllPlayMonths() {
+        ensurePlayMonths();
+        final java.util.HashMap<Long, java.util.Map<Integer, Integer>> out = new java.util.HashMap<>();
+        for (Map.Entry<Long, HashMap<Integer, Integer>> e : this.playMonths.entrySet()) {
+            out.put(e.getKey(), new java.util.HashMap<>(e.getValue()));
+        }
+        return out;
+    }
+
     private void savePlayMonthsAsync() {
-        if (this.playMonths == null) return;
         final JSONObject root = new JSONObject();
         try {
             for (Map.Entry<Long, HashMap<Integer, Integer>> e : this.playMonths.entrySet()) {

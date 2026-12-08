@@ -2600,9 +2600,25 @@ public final class IosgramWrappedStore {
      */
     public static final class LocalPlayback implements IosgramWrappedYearCore.PlaybackSource {
         private final int account;
+        private final int year;
+        /** Месяцы прослушиваний из локального кэша: docId → (месяц 0..11 → count). */
+        private Map<Long, Map<Integer, Integer>> monthsSnapshot;
 
-        public LocalPlayback(int account) {
+        public LocalPlayback(int account, int year) {
             this.account = account;
+            this.year = year;
+        }
+
+        private Map<Long, Map<Integer, Integer>> months() {
+            if (this.monthsSnapshot == null) {
+                try {
+                    this.monthsSnapshot = IosgramMusicLibrary.get(account).yearReviewAllPlayMonths();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                    this.monthsSnapshot = Collections.emptyMap();
+                }
+            }
+            return this.monthsSnapshot;
         }
 
         @Override
@@ -2625,17 +2641,24 @@ public final class IosgramWrappedStore {
             }
         }
 
-        /** Месяцы прослушиваний конкретного документа: 0..11 → count (может быть пусто). */
-        public Map<Integer, Integer> playMonths(long docId, int year) {
+        /**
+         * Месяцы прослушиваний конкретного документа (0..11 → count).
+         * Локальный кэш не хранит год, поэтому месяцы отдаются только когда анализируется
+         * текущий год: иначе прослушивания «уехали» бы в чужой год.
+         */
+        @Override
+        public Map<Integer, Integer> playMonths(long docId) {
+            if (Calendar.getInstance().get(Calendar.YEAR) != this.year) return Collections.emptyMap();
+            final Map<Integer, Integer> raw = months().get(Long.valueOf(docId));
+            return raw != null ? raw : Collections.<Integer, Integer>emptyMap();
+        }
+
+        @Override
+        public String localGenre(long docId) {
             try {
-                final Map<Integer, Integer> raw = IosgramMusicLibrary.get(account).yearReviewPlayMonths(docId);
-                if (raw.isEmpty() || year <= 0) return raw;
-                // Кэш хранит месяцы без года; для прошлых лет не приписываем их этому году.
-                final Calendar now = Calendar.getInstance();
-                if (now.get(Calendar.YEAR) != year) return Collections.emptyMap();
-                return raw;
+                return IosgramMusicLibrary.get(account).yearReviewGenre(docId);
             } catch (Throwable e) {
-                return Collections.emptyMap();
+                return "";
             }
         }
     }
@@ -2820,7 +2843,7 @@ public final class IosgramWrappedStore {
                     if (doc != null && doc.id != 0) {
                         final String perf = audioTagValue(doc, 1);
                         final String ttl = audioTagValue(doc, 0);
-                        final String gen = audioTagValue(doc, 2);
+                        final String gen = ""; // жанр есть только в локальных тегах файла
                         if (!TextUtils.isEmpty(perf) || !TextUtils.isEmpty(ttl)) {
                             final String mk2 = dk + "|" + doc.id;
                             DayMusicDelta md = music.get(mk2);
@@ -3276,15 +3299,17 @@ public final class IosgramWrappedStore {
     }
 
     /**
-     * Читает тег музыкального документа: 0 — название, 1 — исполнитель, 2 — жанр.
-     * Жанр в Telegram хранится в {@code TL_documentAttributeAudio} и может быть пустым.
+     * Читает тег музыкального документа: 0 — название, 1 — исполнитель.
+     * Жанра здесь нет намеренно: в схеме Telegram у {@code TL_documentAttributeAudio}
+     * поля genre не существует, жанр берётся только из локальных тегов файла
+     * ({@link IosgramMusicLibrary#yearReviewGenre(long)}).
      */
     private static String audioTagValue(TLRPC.Document doc, int what) {
         if (doc == null || doc.attributes == null) return "";
         for (TLRPC.DocumentAttribute a : doc.attributes) {
             if (a instanceof TLRPC.TL_documentAttributeAudio) {
                 final TLRPC.TL_documentAttributeAudio au = (TLRPC.TL_documentAttributeAudio) a;
-                final String v = what == 0 ? au.title : (what == 1 ? au.performer : au.genre);
+                final String v = what == 0 ? au.title : au.performer;
                 return v == null ? "" : v.trim();
             }
         }
