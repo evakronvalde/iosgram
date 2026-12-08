@@ -780,24 +780,50 @@ public final class IosgramHiddenChats {
 
     /** Locks every open set after {@link #IDLE_TIMEOUT_MS} without touches (also checked on app resume). */
     public static void checkIdle() {
-        if (anyOpen() && SystemClock.elapsedRealtime() - lastInteraction >= IDLE_TIMEOUT_MS) {
+        if (!anyOpen()) {
+            AndroidUtilities.cancelRunOnUIThread(idleCheck);
+            return;
+        }
+        final long elapsed = SystemClock.elapsedRealtime() - lastInteraction;
+        if (elapsed >= IDLE_TIMEOUT_MS) {
+            AndroidUtilities.cancelRunOnUIThread(idleCheck);
             lockAll();
+        } else if (org.telegram.messenger.ApplicationLoader.isScreenOn && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+            scheduleIdleCheck();
         }
     }
 
     private static final Runnable idleCheck = new Runnable() {
         @Override
         public void run() {
-            checkIdle();
-            if (anyOpen()) {
-                AndroidUtilities.runOnUIThread(this, 15000);
+            if (!anyOpen()) {
+                return;
             }
+            final long elapsed = SystemClock.elapsedRealtime() - lastInteraction;
+            if (elapsed >= IDLE_TIMEOUT_MS) {
+                lockAll();
+                return;
+            }
+            if (!org.telegram.messenger.ApplicationLoader.isScreenOn || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+                // Re-evaluated immediately via checkIdle() on resume — avoid waking the app in background.
+                return;
+            }
+            final long remaining = Math.max(15000L, IDLE_TIMEOUT_MS - elapsed + 250L);
+            AndroidUtilities.runOnUIThread(this, remaining);
         }
     };
 
     private static void scheduleIdleCheck() {
         AndroidUtilities.cancelRunOnUIThread(idleCheck);
-        AndroidUtilities.runOnUIThread(idleCheck, 15000);
+        if (!anyOpen()) {
+            return;
+        }
+        if (!org.telegram.messenger.ApplicationLoader.isScreenOn || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+            return;
+        }
+        final long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - lastInteraction);
+        final long remaining = Math.max(15000L, IDLE_TIMEOUT_MS - elapsed + 250L);
+        AndroidUtilities.runOnUIThread(idleCheck, remaining);
     }
 
     // ---- crypto ------------------------------------------------------------------------------------------------------

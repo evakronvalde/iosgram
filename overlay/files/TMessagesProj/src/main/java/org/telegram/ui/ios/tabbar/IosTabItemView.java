@@ -35,13 +35,7 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
      */
     @Override
     public void drawScrim(android.graphics.Canvas canvas, float progress) {
-        if (this.avatarMode && this.avatarReceiver != null) {
-            final float alpha = this.avatarReceiver.getAlpha();
-            this.avatarReceiver.setAlpha(1f);
-            this.avatarReceiver.draw(canvas);
-            this.avatarReceiver.setAlpha(alpha);
-            return;
-        }
+        // Draw full tab item (including «Профиль» caption) on long-press scrim just like every other tab
         draw(canvas);
     }
 
@@ -152,9 +146,12 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
     private static boolean isPaddedIosTabLottie(int i) {
         // 33f #5: the iOSgram SF-symbol lotties share the stock 512px canvas → same 48dp padded geometry (28dp optical)
         return i == R.raw.ios_tab_chats || i == R.raw.ios_tab_contacts || i == R.raw.ios_tab_calls || i == R.raw.ios_tab_settings
-            || i == R.raw.ios_tab_music || i == R.raw.ios_tab_news || i == R.raw.ios_tab_bot_spark || i == R.raw.ios_tab_bot_globe
-            || i == R.raw.ios_tab_bot_game || i == R.raw.ios_tab_bot_bag || i == R.raw.ios_tab_bot_bolt || i == R.raw.ios_tab_bot_wand
-            || i == R.raw.ios_tab_bot_grid || i == R.raw.ios_tab_saved; // 33h5 #4
+            || i == R.raw.ios_tab_music || i == R.raw.ios_tab_news || i == R.raw.ios_tab_saved
+            || i == R.raw.ios_tab_bot_diamond || i == R.raw.ios_tab_bot_wallet || i == R.raw.ios_tab_bot_bag
+            || i == R.raw.ios_tab_bot_game || i == R.raw.ios_tab_bot_spark || i == R.raw.ios_tab_bot_globe
+            || i == R.raw.ios_tab_bot_rocket || i == R.raw.ios_tab_bot_star || i == R.raw.ios_tab_bot_gift
+            || i == R.raw.ios_tab_bot_robot || i == R.raw.ios_tab_bot_code || i == R.raw.ios_tab_bot_bolt
+            || i == R.raw.ios_tab_bot_heart || i == R.raw.ios_tab_bot_wand || i == R.raw.ios_tab_bot_grid;
     }
 
     public void setLottie(int i) {

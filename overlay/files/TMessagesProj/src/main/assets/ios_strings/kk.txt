@@ -124,3 +124,55 @@ AnonymousPoll	Аноним дауыс беру
 @Attachment.LocationAccessTitle	Орныңызға рұқсат беру
 @AccessDenied.Title	Рұқсат беруіңізді сұраймыз
 @Common.NotNow	Қазір емес
+IosMusicSourcesTitle	Музыка көздері
+IosMusicAllSources	Барлық көздер
+IosMusicLibrarySource	Медиатека
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Барлығы
+IosMusicCatTracks	Тректер
+IosMusicCatAlbums	Альбомдар
+IosMusicCatPlaylists	Плейлисттер
+IosMusicCatArtists	Орындаушылар
+IosMusicAlbumKind	Альбом
+IosMusicPlaylistKind	Плейлист
+IosMusicArtistKind	Орындаушы
+IosMusicPreviewBadge	30 с үзінді
+IosMusicPreviewShort	30 с
+IosMusicFullPlay	Бәрін ойнату
+IosMusicShufflePlay	Араластыру
+IosMusicSaveAll	Медиатекаға сақтау
+IosMusicLoadMore	Тағы жүктеу
+IosMusicLoadingMore	Жүктелуде…
+IosMusicRetry	Қайталау
+IosMusicOpenSources	Көздер
+IosMusicConfigureToken	Токен енгізу
+IosMusicSearchingIn	%1$s ішінен іздеу…
+IosMusicNothingIn	%1$s ішінде ештеңе табылмады
+IosMusicTracksCount	%1$d трек
+IosMusicLoadingTracklist	Трек тізімі жүктелуде…
+IosMusicLoadingArtist	Орындаушы жүктелуде…
+IosMusicTracklistEmpty	Трек тізімі бос немесе қолжетімсіз
+IosMusicArtistEmpty	Бұл орындаушыда тректер не альбомдар табылмады
+IosMusicTopTracks	Танымал тректер
+IosMusicDiscography	Альбомдар мен релиздер
+IosMusicErrNetworkReset	%1$s: байланыс үзілді. Желі, провайдер немесе прокси TLS байланысын тоқтатты.
+IosMusicErrTimeout	%1$s жауап бермеді. Байланысты немесе проксиді тексеріп қайта көріңіз.
+IosMusicErrOffline	Интернет байланысы жоқ. Желіге қосылып қайталаңыз.
+IosMusicErrProxyBlocked	MTProto прокси қосулы кезде сыртқы сұраулар бұғатталған. «Музыка көздерінде» тікелей HTTP рұқсат етіңіз немесе SOCKS5 қосыңыз.
+IosMusicErrRateLimit	%1$s сұрауларды уақытша шектеді (HTTP 429). Кейінірек қайталаңыз.
+IosMusicErrAuthRequired	%1$s ішінде іздеу және тыңдау үшін кіру токені қажет.
+IosMusicErrAuthExpired	%1$s сессиясы не токені ескірді. «Музыка көздерінде» жаңартыңыз.
+IosMusicErrProvider	%1$s уақытша қолжетімсіз (%2$s).
+IosMusicErrUnavailable	Бұл трек немесе релиз %1$s ішінде қолжетімсіз.
+IosMusicPreviewNoticeYandex	Яндекс Музыкадан 30 с үзінді ойнауда. Толық тректер үшін «Музыка көздеріне» OAuth-токен қосыңыз.
+IosMusicPreviewNoticeGeneric	%1$s көзінен 30 с үзінді ойнауда (толық нұсқа үшін жазылым не токен қажет).
+IosMusicPlaybackFailed	%1$s трегін ойнату мүмкін емес: %2$s
+IosMusicCrossFallbackToggle	30 с үзінділерді басқа көзден алмастыру
+IosMusicCrossFallbackNote	Әдепкі бойынша өшірулі. Қосулы кезде 30 с үзінді басқа қосулы көзден толық трекпен алмастырылады.
+IosMusicSavedTracksCount	Медиатекаға %1$d трек сақталды
+IosMusicCapTokenSet	Токен қосылған
+IosMusicCapTokenRequired	Токен қажет
+IosMusicCapNoKey	Кілтсіз
+IosMusicCapLibrary	Медиатека
+IosMusicCapPreview	Токенсіз 30 с үзінді
+IosMusicWsProxyNote	Кірістірілген WS-прокси тек Telegram серверлерін өткізеді; музыка трафигі бөлек прокси не VPN болмаса тікелей жүреді.

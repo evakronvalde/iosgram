@@ -172,21 +172,40 @@ public final class IosgramMusicUi {
                         canvas.drawLine(4f, y, 20f, y, stroke);
                     }
                     break;
-                case NOTE: // music.note
-                    stroke.setStrokeWidth(2.0f);
-                    canvas.drawLine(15.2f, 16.8f, 15.2f, 3.6f, stroke);
-                    path.moveTo(15.2f, 3.6f);
-                    path.lineTo(20.2f, 5.0f);
-                    path.lineTo(20.2f, 8.0f);
-                    path.lineTo(15.2f, 6.6f);
+                case NOTE: { // Apple Music centered double note (SF music.note.2)
+                    // Balanced inside 24x24 viewBox (x: 3.4..20.4, y: 2.8..21.2, center 11.9, 12.0)
+                    path.reset();
+                    path.moveTo(9.0f, 5.4f);
+                    path.lineTo(19.6f, 2.9f);
+                    path.quadTo(20.4f, 2.75f, 20.4f, 3.6f);
+                    path.lineTo(20.4f, 6.7f);
+                    path.quadTo(20.4f, 7.25f, 19.75f, 7.42f);
+                    path.lineTo(9.8f, 9.78f);
+                    path.quadTo(9.0f, 9.95f, 9.0f, 9.2f);
                     path.close();
                     canvas.drawPath(path, fill);
+
+                    // Clean vertical stems connected smoothly into the beam and noteheads
+                    r.set(9.0f, 6.2f, 10.7f, 17.6f);
+                    canvas.drawRoundRect(r, 0.85f, 0.85f, fill);
+                    r.set(18.7f, 3.8f, 20.4f, 15.6f);
+                    canvas.drawRoundRect(r, 0.85f, 0.85f, fill);
+
+                    // Left notehead (slightly tilted ellipse)
                     canvas.save();
-                    canvas.rotate(-20, 12.0f, 17.4f);
-                    r.set(8.4f, 14.7f, 15.8f, 20.1f);
+                    canvas.rotate(-18f, 7.05f, 18.0f);
+                    r.set(3.55f, 15.25f, 10.65f, 20.65f);
+                    canvas.drawOval(r, fill);
+                    canvas.restore();
+
+                    // Right notehead
+                    canvas.save();
+                    canvas.rotate(-18f, 16.75f, 16.0f);
+                    r.set(13.25f, 13.25f, 20.35f, 18.65f);
                     canvas.drawOval(r, fill);
                     canvas.restore();
                     break;
+                }
                 case ELLIPSIS:
                     for (int i = 0; i < 3; i++) canvas.drawCircle(6 + i * 6, 12, 1.9f, fill);
                     break;

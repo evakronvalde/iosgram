@@ -248,28 +248,31 @@ public final class IosFonts {
     }
 
     private static Typeface load(Design design, Weight weight, boolean italic) {
-        // 32c UIB-31: SF Pro Text is loaded directly from res/font/sf_text_*.ttf (eliminating 4.25 MB duplicate assets/fonts/sf/text_*.ttf)
+        // 32c UIB-31 + Phase 8 #17: SF Pro Text lives in res/font/sf_text_*.ttf.
+        // Note: on API 26-28 openRawResourceFd().getFileDescriptor() points to the start of the APK
+        // without offset/length, so use Font.Builder(Resources, resId) on API 29+ and ResourcesCompat below.
         if (design == Design.TEXT) {
             final int resId = textFontResId(weight, italic);
             try {
-                if (Build.VERSION.SDK_INT >= 26) {
-                    try (android.content.res.AssetFileDescriptor afd = ApplicationLoader.applicationContext.getResources().openRawResourceFd(resId)) {
-                        if (afd != null) {
-                            final Typeface built = new Typeface.Builder(afd.getFileDescriptor())
-                                    .setWeight(weight.value)
-                                    .setItalic(italic)
-                                    .build();
-                            if (built != null) {
-                                return built;
-                            }
-                        }
-                    } catch (Throwable ignore) {
-                    }
+                final android.content.res.Resources res = ApplicationLoader.applicationContext.getResources();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    final Font font = new Font.Builder(res, resId)
+                            .setWeight(weight.value)
+                            .setSlant(italic ? FontStyle.FONT_SLANT_ITALIC : FontStyle.FONT_SLANT_UPRIGHT)
+                            .build();
+                    return new Typeface.CustomFallbackBuilder(new FontFamily.Builder(font).build())
+                            .setSystemFallback("sans-serif")
+                            .setStyle(new FontStyle(weight.value, italic ? FontStyle.FONT_SLANT_ITALIC : FontStyle.FONT_SLANT_UPRIGHT))
+                            .build();
                 }
                 return androidx.core.content.res.ResourcesCompat.getFont(ApplicationLoader.applicationContext, resId);
             } catch (Throwable e) {
                 FileLog.e("IosFonts: failed to load R.font for " + weight + "/" + italic, e);
-                return null;
+                try {
+                    return androidx.core.content.res.ResourcesCompat.getFont(ApplicationLoader.applicationContext, resId);
+                } catch (Throwable ignore) {
+                    return null;
+                }
             }
         }
         final String path = assetPath(design, weight, italic);
@@ -349,9 +352,8 @@ public final class IosFonts {
     }
 
     /**
-     * #54: share of the (negative) HIG tracking applied to SF Pro Text. 1 = HIG as is: the «Масштаб интерфейса» row,
-     * which the user picked as the reference, is drawn with the full value; the "squeezed" switch rows were the
-     * system Bold text weight adjustment on TextView (synthetic bold), fixed in IosUiScale.override.
+     * #54: share of the (negative) HIG tracking applied to SF Pro Text. 1 = HIG as is (matches original
+     * iOSgram tight SF Pro tracking reference).
      */
     public static final float TEXT_TRACKING_FACTOR = 1f;
 
@@ -555,6 +557,7 @@ public final class IosFonts {
         }
         try {
             final AssetManager assets = ApplicationLoader.applicationContext.getAssets();
+            final android.content.res.Resources res = ApplicationLoader.applicationContext.getResources();
             FontFamily.Builder builder = null;
             // 33e: only the 4 core weights go into the family (smaller zygote/heap footprint);
             // italics exist only for REGULAR and SEMIBOLD.
@@ -562,8 +565,14 @@ public final class IosFonts {
                 for (int s = 0; s < 2; s++) {
                     final boolean it = s == 1;
                     if (it && w != Weight.REGULAR && w != Weight.SEMIBOLD) continue;
-                    // слот веса остаётся номинальным, файл — с учётом «Жирного шрифта»
-                    final Font font = new Font.Builder(assets, assetPath(design, effectiveWeight(w), it))
+                    // Phase 8 #17: Design.TEXT moved from assets/ to res/font/sf_text_*.ttf — assetPath() returns
+                    // "@font/..." which previously threw FileNotFoundException in Font.Builder(assets, ...) and
+                    // left system default text falling back to thin/condensed Roboto!
+                    final Weight eff = effectiveWeight(w);
+                    final Font.Builder fb = design == Design.TEXT
+                            ? new Font.Builder(res, textFontResId(eff, it))
+                            : new Font.Builder(assets, assetPath(design, eff, it));
+                    final Font font = fb
                             .setWeight(w.value)
                             .setSlant(it ? FontStyle.FONT_SLANT_ITALIC : FontStyle.FONT_SLANT_UPRIGHT)
                             .build();

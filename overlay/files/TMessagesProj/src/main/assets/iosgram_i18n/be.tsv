@@ -1,0 +1,173 @@
+Close	Закрыць
+Cancel	Адмяніць
+Save	Захаваць
+Done	Гатова
+Clear	Ачысціць
+Reset	Скінуць
+Delete	Выдаліць
+Remove	Прыбраць
+Create	Стварыць
+Rename	Перайменаваць
+Continue	Працягнуць
+Yes	Так
+Proxy	Проксі
+Proxy & WS-Proxy	Проксі і WS-Proxy
+API Key	API-ключ
+Custom API Key (api_id / api_hash)	Свой API-ключ (api_id / api_hash)
+Is this the correct number?	Гэты нумар правільны?
+Slow connection	Павольнае злучэнне
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram яшчэ не адказаў. Калі доступ у вашай сетцы абмежаваны, уключыце WS-Proxy або проксі.
+Wrapped	Вынікі года
+Review 	Вынікі 
+All time	За ўвесь час
+All Time	Увесь час
+All-Time Review	За ўвесь час
+All	Усё
+Stop	Стоп
+Sync	Абнавіць
+Sync From Server	Загрузіць з сервера
+Syncing server: 	Сінхранізацыя: 
+Fetching dialogs from server…	Атрымліваем спіс чатаў з сервера…
+Collecting Your Year	Збіраем вашу статыстыку
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Скануем дыялогі з сервера Telegram. Першыя лічбы зʼявяцца праз пару секунд.
+No Messages Found	Няма паведамленняў за перыяд
+Try selecting another year or tap Sync to fetch again from the server.	Паспрабуйце выбраць іншы год або націсніце «Абнавіць».
+Telegram server	Сервер Telegram
+Server (partial)	Сервер (часткова)
+Local cache	Лакальны кэш
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Даныя загружаны з вашага акаўнта Telegram і абʼяднаны з лакальным кэшам. Апрацоўка толькі на прыладзе.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Паказаны лакальны кэш. Націсніце «Абнавіць», каб загрузіць гісторыю з сервера.
+Total Messages	Усяго паведамленняў
+messages across 	паведамленняў у 
+across 	у 
+conversations	дыялогах
+chats	чатаў
+msgs	павед.
+min	хв
+Active Days	Актыўных дзён
+Daily Average	У сярэднім / дзень
+Per Day	За дзень
+Longest Streak	Макс. серыя дзён
+Best Streak	Серыя дзён
+Words Written	Напісана слоў
+Media Items	Медыяфайлаў
+Overview	Агляд
+Chats	Чаты
+Activity	Актыўнасць
+Media	Медыя
+Words	Словы
+Card	Картка
+Chat	Чат
+Top People	Блізкія людзі
+Top Groups	Актыўныя групы
+Conversation Balance	Баланс зносін
+Sent	Адпраўлена
+Received	Атрымана
+Hourly Rhythm	Па гадзінах сутак
+Peak 	Пік 
+Peak hour: 	Пік актыўнасці: 
+Most active around 	Найбольшая актыўнасць каля 
+Monthly Activity	Па месяцах
+Busiest day: 	Рэкордны дзень: 
+Media & Voice	Медыя і голас
+Photos & Videos	Фота і відэа
+Voice Messages	Галасавыя паведамленні
+Video Notes	Відэапаведамленні
+Total Voice & Video	Агульная працягласць
+Stickers	Стыкеры
+Characters Typed	Набрана сімвалаў
+Top Emoji	Частыя эмодзі
+Share Summary	Падзяліцца
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Захавайце картку 1080×1920 у стылі iOS 26 з галоўнымі лічбамі.
+Share PNG	Падзяліцца PNG
+Share Review	Падзяліцца вынікамі
+Summary card saved to gallery	Картка захавана ў галерэю
+Statistics	Статыстыка
+No Cached Messages	Няма паведамленняў у кэшы
+Load this chat's history from the server to view detailed statistics.	Загрузіце гісторыю гэтага чата з сервера, каб убачыць статыстыку.
+Statistics are computed locally on this device. No data is sent anywhere.	Статыстыка лічыцца лакальна на прыладзе. Даныя нікуды не перадаюцца.
+Load Entire History	Загрузіць усю гісторыю
+Delete Saved History	Выдаліць захаваную гісторыю
+Who writes more	Хто піша больш
+Activity by hour	Актыўнасць па гадзінах
+By weekday	Па днях тыдня
+By month	Па месяцах
+Streaks	Серыі дзён
+Replies and conversations	Адказы і дыялогі
+Frequent words	Частыя словы
+Share	Падзяліцца
+Image	Карцінкай
+Text	Тэкстам
+You	Вы
+Them	Суразмоўца
+Characters	Сімвалы
+Words per message	Слоў у паведамленні
+Music Sources	Крыніцы музыкі
+My Music	Мая музыка
+Search Music	Пошук музыкі
+Music Proxy	Проксі для музыкі
+Auto	Аўта
+Music proxy cleared	Проксі для музыкі ачышчаны
+Invalid proxy format (host:port required)	Няправільны фармат проксі (патрэбен host:port)
+Saved: 	Захавана: 
+Tokens & Authorization	Токены і аўтарызацыя
+Personal Library	Асабістая медыятэка
+Import by Link	Імпарт па спасылцы
+Import Track or Playlist	Імпартаваць трэк або плэйліст
+Catalog, Cache & Proxy	Каталог, кэш і проксі
+Search Albums Alongside Songs	Шукаць альбомы разам з трэкамі
+Show Telegram Chats Search Tab	Паказваць укладку пошуку ў чатах
+Allow direct lookups with an MTProto proxy	Дазволіць прамыя запыты з MTProto-проксі
+Clear Stream Audio Cache	Ачысціць кэш аўдыяпатокаў
+Stream audio cache cleared	Кэш аўдыяпатокаў ачышчаны
+Renew	Абнавіць
+Set	Зададзена
+Optional	Неабавязкова
+Encrypted	Зашыфравана
+Configure Token…	Наладзіць токен…
+Import My Library	Імпартаваць медыятэку
+Sign In Required	Патрэбна аўтарызацыя
+Sign In Required: 	Патрэбна аўтарызацыя: 
+No Connection	Няма падключэння
+No Internet Connection	Няма падключэння да інтэрнэту
+Unavailable	не адказвае
+Nothing Here	Спіс пусты
+No Results	Нічога не знойдзена
+Try again or set a Music Proxy in Sources.	Паспрабуйце зноў або задайце проксі ў «Крыніцах».
+Show More	Паказаць яшчэ
+tracks	трэкаў
+sources	крыніц
+Playlist	Плэйліст
+Playlists	Плэйлісты
+Artists	Выканаўцы
+Albums	Альбомы
+All Songs	Усе песні
+Downloaded	Загружаныя
+Favourite Songs	Любімыя песні
+Local Folders	Лакальныя папкі
+Add Music	Дадаць музыку
+Play	Слухаць
+Shuffle	Перамяшаць
+Play Next	Наступным
+Play Later	У канец чаргі
+Add to Library	Дадаць у медыятэку
+Added to Library	Дададзена ў медыятэку
+Go to Artist	Перайсці да выканаўцы
+Copy Track Link	Скапіяваць спасылку
+Link copied	Спасылка скапіявана
+Recently Played	Нядаўнія
+Recently Added	Нядаўна дададзеныя
+Your Playlists	Вашы плэйлісты
+New Playlist	Новы плэйліст
+New Playlist…	Новы плэйліст…
+Recommended	Рэкамендацыі
+Made for You	Для вас
+Sort: 	Сартаванне: 
+Mini-App Tab	Укладка міні-дадатку
+MINI-APP OR BOT LINK	СПАСЫЛКА НА БОТА АБО МІНІ-ДАДАТАК
+Tab title (e.g. Wallet)	Назва ўкладкі (напр. Wallet)
+TAB BAR LABEL	ПОДПІС У ПАНЭЛІ ЎКЛАДАК
+TAB ICON	ІКОНКА ЎКЛАДКІ
+Save Tab	Захаваць укладку
+Open «Year in Review»	Адкрыць «Вынікі года»
+Force-Show «Year in Review» (Debug)	Паказаць «Вынікі года» зараз (адладка)

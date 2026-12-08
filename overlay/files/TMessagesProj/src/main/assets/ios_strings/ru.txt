@@ -208,3 +208,55 @@ ChannelAddedToNews	Добавлен в новости
 ChannelAddedToChats	Добавлен в чаты
 ChannelAddedToNewsBulletin	**%1$s** добавлен в **Новости**.
 ChannelAddedToChatsBulletin	**%1$s** добавлен в **Чаты**.
+IosMusicSourcesTitle	Источники музыки
+IosMusicAllSources	Все источники
+IosMusicLibrarySource	Медиатека
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Все
+IosMusicCatTracks	Треки
+IosMusicCatAlbums	Альбомы
+IosMusicCatPlaylists	Плейлисты
+IosMusicCatArtists	Исполнители
+IosMusicAlbumKind	Альбом
+IosMusicPlaylistKind	Плейлист
+IosMusicArtistKind	Исполнитель
+IosMusicPreviewBadge	Превью 30 с
+IosMusicPreviewShort	30 с
+IosMusicFullPlay	Слушать всё
+IosMusicShufflePlay	Перемешать
+IosMusicSaveAll	Сохранить в медиатеку
+IosMusicLoadMore	Загрузить ещё
+IosMusicLoadingMore	Загрузка…
+IosMusicRetry	Повторить
+IosMusicOpenSources	Источники
+IosMusicConfigureToken	Указать токен
+IosMusicSearchingIn	Ищем в %1$s…
+IosMusicNothingIn	В %1$s ничего не найдено
+IosMusicTracksCount	%1$d треков
+IosMusicLoadingTracklist	Загружаем список треков…
+IosMusicLoadingArtist	Загружаем исполнителя…
+IosMusicTracklistEmpty	Список треков пуст или недоступен
+IosMusicArtistEmpty	Для этого исполнителя ничего не найдено
+IosMusicTopTracks	Популярные треки
+IosMusicDiscography	Альбомы и релизы
+IosMusicErrNetworkReset	%1$s: соединение сброшено. Сеть, провайдер (DPI) или прокси прервали TLS-подключение.
+IosMusicErrTimeout	%1$s не ответил вовремя. Проверьте интернет или прокси и попробуйте снова.
+IosMusicErrOffline	Нет подключения к интернету. Проверьте сеть и повторите попытку.
+IosMusicErrProxyBlocked	Внешние запросы заблокированы при MTProto-прокси. Разрешите прямые запросы в «Источниках музыки» или используйте SOCKS5-прокси.
+IosMusicErrRateLimit	%1$s временно ограничил число запросов (HTTP 429). Повторите чуть позже.
+IosMusicErrAuthRequired	Для поиска и воспроизведения в %1$s требуется токен доступа.
+IosMusicErrAuthExpired	Токен или сессия %1$s недействительны или истекли. Обновите их в «Источниках музыки».
+IosMusicErrProvider	%1$s временно недоступен (%2$s).
+IosMusicErrUnavailable	Этот трек или релиз недоступен в %1$s.
+IosMusicPreviewNoticeYandex	Воспроизводится превью 30 с (Яндекс Музыка). Для полных треков добавьте OAuth-токен Яндекс Плюс в «Источниках музыки».
+IosMusicPreviewNoticeGeneric	Воспроизводится превью 30 с (%1$s) — полный трек требует подписку или токен аккаунта.
+IosMusicPlaybackFailed	Не удалось воспроизвести трек (%1$s): %2$s
+IosMusicCrossFallbackToggle	Подменять 30-с превью из других источников
+IosMusicCrossFallbackNote	По умолчанию выключено для строгой изоляции источников. При включении треки с превью 30 с могут воспроизводиться через другой активный источник.
+IosMusicSavedTracksCount	Сохранено треков: %1$d
+IosMusicCapTokenSet	Ключ подключён
+IosMusicCapTokenRequired	Нужен токен
+IosMusicCapNoKey	Без ключа
+IosMusicCapLibrary	Медиатека
+IosMusicCapPreview	Превью 30 с без токена
+IosMusicWsProxyNote	Встроенный WS-прокси туннелирует только серверы Telegram; внешний музыкальный трафик идёт напрямую, если не подключён обычный SOCKS5-прокси или VPN.

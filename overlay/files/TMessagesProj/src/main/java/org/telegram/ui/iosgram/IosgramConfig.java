@@ -2,6 +2,7 @@ package org.telegram.ui.iosgram;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.text.TextUtils;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
@@ -577,26 +578,165 @@ public final class IosgramConfig {
 
     public static boolean isRussian() {
         try {
-            return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+            final org.telegram.messenger.LocaleController lc = org.telegram.messenger.LocaleController.getInstance();
+            final org.telegram.messenger.LocaleController.LocaleInfo info = lc.getCurrentLocaleInfo();
+            if (info != null) {
+                if (isRussianLangCode(info.baseLangCode) || isRussianLangCode(info.pluralLangCode) || isRussianLangCode(info.shortName)) {
+                    return true;
+                }
+                if (info.baseLangCode != null && !info.baseLangCode.isEmpty()) {
+                    return false;
+                }
+            }
+            final java.util.Locale loc = lc.getCurrentLocale();
+            return loc != null && "ru".equalsIgnoreCase(loc.getLanguage());
         } catch (Throwable e) {
             return true;
         }
     }
 
-    /** Russian / English text of the IOSgram screens (the language packs know nothing of them). */
-    // External HTTP under an MTProto-only proxy is blocked unless the user explicitly opts in.
-    private static final String KEY_STRICT_MTPROTO_HTTP = "strict_no_http_mtproto";
+    private static boolean isRussianLangCode(String code) {
+        if (code == null || code.isEmpty()) return false;
+        final String lower = code.toLowerCase(java.util.Locale.ROOT);
+        return "ru".equals(lower) || lower.startsWith("ru-") || lower.startsWith("ru_");
+    }
 
-    public static boolean strictNoDirectHttpUnderMtproto() {
+    /** Russian / English text of the IOSgram screens (the language packs know nothing of them). */
+    // External HTTP under an MTProto-only proxy: allowed by default because MTProto / WS-Proxy
+    // only tunnels Telegram DCs and cannot carry YouTube/SoundCloud/Bandcamp HTTPS traffic.
+    // Users who want strict fail-closed isolation can opt in from Music Sources.
+    private static final String KEY_STRICT_MTPROTO_HTTP = "strict_no_http_mtproto";
+    private static final String KEY_MUSIC_PROXY_URL = "music_proxy_url";
+    private static final String KEY_MUSIC_DPI_BYPASS_MODE = "music_dpi_bypass_mode";
+    private static final String KEY_BYEDPI_PRESET_ID = "byedpi_preset_id";
+    private static final String KEY_BYEDPI_CUSTOM_ARGS = "byedpi_custom_args";
+    private static final String KEY_BYEDPI_USE_CUSTOM = "byedpi_use_custom";
+    private static final String KEY_BYEDPI_IPV4_ONLY = "byedpi_ipv4_only";
+    private static final String KEY_BYEDPI_DOH_ENABLED = "byedpi_doh_enabled";
+    private static final String KEY_BYEDPI_PROXY_ALL = "byedpi_proxy_all";
+
+    /** Built-in DPI bypass mode (0=Auto/ByeDPI, 1=TLS Record Split, 2=SNI TCP Split, 3=Off, 4=OOB+TLS Split). */
+    public static int musicDpiBypassMode() {
         try {
-            return prefs().getBoolean(KEY_STRICT_MTPROTO_HTTP, true);
+            return prefs().getInt(KEY_MUSIC_DPI_BYPASS_MODE, IosgramDpiBypass.MODE_AUTO);
+        } catch (Throwable ignore) {
+            return IosgramDpiBypass.MODE_AUTO;
+        }
+    }
+
+    public static void setMusicDpiBypassMode(int mode) {
+        // Phase 9 #6: MODE_OOB_SPLIT is 4 (> MODE_OFF=3), so validate explicitly instead of clamping to MODE_OFF
+        final int safe = (mode == IosgramDpiBypass.MODE_AUTO
+            || mode == IosgramDpiBypass.MODE_RECORD_SPLIT
+            || mode == IosgramDpiBypass.MODE_TCP_SPLIT
+            || mode == IosgramDpiBypass.MODE_OFF
+            || mode == IosgramDpiBypass.MODE_OOB_SPLIT) ? mode : IosgramDpiBypass.MODE_AUTO;
+        prefs().edit().putInt(KEY_MUSIC_DPI_BYPASS_MODE, safe).apply();
+    }
+
+    public static String byeDpiPresetId() {
+        try {
+            final String v = prefs().getString(KEY_BYEDPI_PRESET_ID, IosgramDpiBypass.DEFAULT_PRESET_ID);
+            return TextUtils.isEmpty(v) ? IosgramDpiBypass.DEFAULT_PRESET_ID : v;
+        } catch (Throwable ignore) {
+            return IosgramDpiBypass.DEFAULT_PRESET_ID;
+        }
+    }
+
+    public static void setByeDpiPresetId(String id) {
+        prefs().edit().putString(KEY_BYEDPI_PRESET_ID, TextUtils.isEmpty(id) ? IosgramDpiBypass.DEFAULT_PRESET_ID : id).apply();
+    }
+
+    public static String byeDpiCustomArgs() {
+        try {
+            final String v = prefs().getString(KEY_BYEDPI_CUSTOM_ARGS, "");
+            return v != null ? v.trim() : "";
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    public static void setByeDpiCustomArgs(String args) {
+        prefs().edit().putString(KEY_BYEDPI_CUSTOM_ARGS, args != null ? args.trim() : "").apply();
+    }
+
+    public static boolean byeDpiUseCustomArgs() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_USE_CUSTOM, false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    public static void setByeDpiUseCustomArgs(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_USE_CUSTOM, v).apply();
+    }
+
+    public static boolean byeDpiIpv4Only() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_IPV4_ONLY, true);
         } catch (Throwable ignore) {
             return true;
         }
     }
 
+    public static void setByeDpiIpv4Only(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_IPV4_ONLY, v).apply();
+    }
+
+    public static boolean byeDpiDohEnabled() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_DOH_ENABLED, true);
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
+    public static void setByeDpiDohEnabled(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_DOH_ENABLED, v).apply();
+    }
+
+    public static boolean byeDpiProxyAllHosts() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_PROXY_ALL, false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    public static void setByeDpiProxyAllHosts(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_PROXY_ALL, v).apply();
+    }
+
+    public static boolean strictNoDirectHttpUnderMtproto() {
+        try {
+            return prefs().getBoolean(KEY_STRICT_MTPROTO_HTTP, false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
     public static void setStrictNoDirectHttpUnderMtproto(boolean v) {
         prefs().edit().putBoolean(KEY_STRICT_MTPROTO_HTTP, v).apply();
+    }
+
+    /** Optional dedicated proxy for music & external HTTP (e.g. socks5://user:pass@host:1080 or http://host:8080). */
+    public static String musicProxyUrl() {
+        try {
+            final String v = prefs().getString(KEY_MUSIC_PROXY_URL, "");
+            return v != null ? v.trim() : "";
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    public static void setMusicProxyUrl(String url) {
+        final String clean = url != null ? url.trim() : "";
+        if (clean.isEmpty()) {
+            prefs().edit().remove(KEY_MUSIC_PROXY_URL).apply();
+        } else {
+            prefs().edit().putString(KEY_MUSIC_PROXY_URL, clean).apply();
+        }
     }
 
     // ---- 33c: bubble / bubbleless message layout (default: bubbles on) ----
@@ -682,8 +822,112 @@ public final class IosgramConfig {
         prefs().edit().putBoolean(KEY_SERIF_MSG_FONT, v).apply();
     }
 
+    private static volatile String i18nCachedLang;
+    private static volatile java.util.HashMap<String, String> i18nCachedMap;
+
+    private static String normalizeI18nLang(String code) {
+        if (code == null || code.isEmpty()) return null;
+        final String l = code.toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        if (l.equals("ru") || l.startsWith("ru-")) return "ru";
+        if (l.equals("en") || l.startsWith("en-")) return "en";
+        if (l.equals("pt") || l.startsWith("pt-")) return "pt-br";
+        if (l.equals("uk") || l.startsWith("uk-")) return "uk";
+        if (l.equals("be") || l.startsWith("be-")) return "be";
+        if (l.equals("kk") || l.startsWith("kk-")) return "kk";
+        if (l.equals("uz") || l.startsWith("uz-")) return "uz";
+        if (l.equals("de") || l.startsWith("de-")) return "de";
+        if (l.equals("es") || l.startsWith("es-")) return "es";
+        if (l.equals("fr") || l.startsWith("fr-")) return "fr";
+        if (l.equals("it") || l.startsWith("it-")) return "it";
+        if (l.equals("pl") || l.startsWith("pl-")) return "pl";
+        if (l.equals("tr") || l.startsWith("tr-")) return "tr";
+        if (l.equals("ar") || l.startsWith("ar-")) return "ar";
+        if (l.equals("fa") || l.startsWith("fa-")) return "fa";
+        if (l.equals("ko") || l.startsWith("ko-")) return "ko";
+        if (l.equals("nl") || l.startsWith("nl-")) return "nl";
+        if (l.equals("id") || l.startsWith("id-") || l.equals("in") || l.startsWith("in-")) return "id";
+        return null;
+    }
+
+    public static String currentLangCode() {
+        try {
+            // Must honour isRussian() first so custom Russian lowercase packs whose baseLangCode is "en"
+            // (with pluralLangCode="ru" or shortName="ru...") NEVER fall back to English!
+            if (isRussian()) {
+                return "ru";
+            }
+            final org.telegram.messenger.LocaleController lc = org.telegram.messenger.LocaleController.getInstance();
+            final org.telegram.messenger.LocaleController.LocaleInfo info = lc.getCurrentLocaleInfo();
+            if (info != null) {
+                String n = normalizeI18nLang(info.shortName);
+                if (n != null && !"en".equals(n)) return n;
+                n = normalizeI18nLang(info.pluralLangCode);
+                if (n != null && !"en".equals(n)) return n;
+                n = normalizeI18nLang(info.baseLangCode);
+                if (n != null) return n;
+            }
+            final java.util.Locale loc = lc.getCurrentLocale();
+            if (loc != null) {
+                final String n = normalizeI18nLang(loc.getLanguage());
+                if (n != null) return n;
+            }
+        } catch (Throwable ignore) {
+        }
+        return "en";
+    }
+
+    private static java.util.HashMap<String, String> getI18nMap(String lang) {
+        if (lang.equals(i18nCachedLang) && i18nCachedMap != null) {
+            return i18nCachedMap;
+        }
+        synchronized (IosgramConfig.class) {
+            if (lang.equals(i18nCachedLang) && i18nCachedMap != null) {
+                return i18nCachedMap;
+            }
+            final java.util.HashMap<String, String> map = new java.util.HashMap<>();
+            final Context ctx = ApplicationLoader.applicationContext;
+            if (ctx != null) {
+                try (java.io.InputStream is = ctx.getAssets().open("iosgram_i18n/" + lang + ".tsv");
+                     java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        final int tab = line.indexOf('\t');
+                        if (tab <= 0) continue;
+                        final String key = line.substring(0, tab).replace("\\n", "\n").replace("\\t", "\t");
+                        final String val = line.substring(tab + 1).replace("\\n", "\n").replace("\\t", "\t");
+                        if (!val.isEmpty()) map.put(key, val);
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+            i18nCachedLang = lang;
+            i18nCachedMap = map;
+            return map;
+        }
+    }
+
+    /** Phase 8 #10: when true, hide non-stock iOSgram rows in stock Telegram settings screens (except Debug) and consolidate them inside «Функции iOSgram». */
+    public static boolean consolidateSettings() {
+        return prefs().getBoolean("consolidate_settings", false);
+    }
+
+    public static void setConsolidateSettings(boolean value) {
+        prefs().edit().putBoolean("consolidate_settings", value).apply();
+    }
+
     public static String t(String ru, String en) {
+        final String lang = currentLangCode();
+        final String resolved;
+        if ("ru".equals(lang)) {
+            resolved = ru;
+        } else if ("en".equals(lang) || en == null || en.isEmpty()) {
+            resolved = en;
+        } else {
+            final java.util.HashMap<String, String> map = getI18nMap(lang);
+            final String hit = map.get(en);
+            resolved = hit != null ? hit : en;
+        }
         // follows the user's lowercase language file (IosStrings, #51/#54) like the rest of the UI
-        return org.telegram.ui.ios.IosStrings.lowerServerText(isRussian() ? ru : en);
+        return org.telegram.ui.ios.IosStrings.lowerServerText(resolved);
     }
 }

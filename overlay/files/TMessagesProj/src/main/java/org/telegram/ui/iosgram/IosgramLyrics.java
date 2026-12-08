@@ -185,62 +185,97 @@ public final class IosgramLyrics {
     }
 
     private static Result fetch(String title, String artist, String album, int durationSec) throws Exception {
+        final String cleanArtist = cleanArtist(artist);
         final String cleanTitle = cleanTitle(title);
-        if (!TextUtils.isEmpty(artist)) {
+        if (!TextUtils.isEmpty(cleanArtist)) {
             final StringBuilder url = new StringBuilder("https://lrclib.net/api/get?track_name=").append(enc(cleanTitle))
-                .append("&artist_name=").append(enc(artist));
+                .append("&artist_name=").append(enc(cleanArtist));
             if (!TextUtils.isEmpty(album)) url.append("&album_name=").append(enc(album));
-            if (durationSec > 0) url.append("&duration=").append(durationSec);
+            if (durationSec > 1) url.append("&duration=").append(durationSec);
             final String body = get(url.toString());
             if (body != null) {
-                final Result r = fromJson(new JSONObject(body));
+                final Result r = fromJson(new JSONObject(body), false);
                 if (r != null) return r;
             }
         }
-        // search: prefer synced lyrics with the closest duration
-        final String q = TextUtils.isEmpty(artist) ? cleanTitle : (artist + " " + cleanTitle);
+        // search: prefer synced lyrics with the closest duration; fall back to title+artist match if video cut differs in length
+        final String q = TextUtils.isEmpty(cleanArtist) ? cleanTitle : (cleanArtist + " " + cleanTitle);
         final String body = get("https://lrclib.net/api/search?q=" + enc(q));
         if (body == null) return new Result();
         final JSONArray arr = new JSONArray(body);
         JSONObject best = null;
         int bestScore = Integer.MIN_VALUE;
+        JSONObject looseBest = null;
+        int looseScore = Integer.MIN_VALUE;
+        double looseBestDiff = Double.MAX_VALUE;
+        final String normTitle = cleanTitle.toLowerCase(Locale.ROOT).trim();
+        final String normArtist = cleanArtist.toLowerCase(Locale.ROOT).trim();
         for (int i = 0; i < arr.length() && i < 20; i++) {
             final JSONObject o = arr.getJSONObject(i);
-            int score = 0;
+            final String tn = o.optString("trackName", "").trim();
+            final String an = o.optString("artistName", "").trim();
+            final String tnLow = tn.toLowerCase(Locale.ROOT);
+            final String anLow = an.toLowerCase(Locale.ROOT);
+            final boolean titleEq = tnLow.equals(normTitle) || cleanTitle(tn).toLowerCase(Locale.ROOT).equals(normTitle);
+            final boolean titleNear = titleEq || (!normTitle.isEmpty() && (tnLow.contains(normTitle) || normTitle.contains(tnLow)));
+            final boolean artistMatch = normArtist.isEmpty() || anLow.contains(normArtist) || normArtist.contains(anLow);
+            final boolean hasSynced = !TextUtils.isEmpty(o.optString("syncedLyrics", "")) && !"null".equals(o.optString("syncedLyrics"));
+            final boolean hasPlain = !TextUtils.isEmpty(o.optString("plainLyrics", "")) && !"null".equals(o.optString("plainLyrics"));
+            final boolean hasAny = hasSynced || hasPlain || o.optBoolean("instrumental", false);
+            if (!hasAny) continue;
+
             final double d = o.optDouble("duration", 0);
-            if (durationSec > 0 && d > 0) {
-                final double diff = Math.abs(d - durationSec);
-                if (diff > 8) continue;
-                score -= (int) (diff * 10);
+            final double diff = (durationSec > 1 && d > 0) ? Math.abs(d - durationSec) : 0;
+
+            if (durationSec <= 1 || d <= 0 || diff <= 10) {
+                int score = (int) -(diff * 10);
+                if (hasSynced) score += 100;
+                if (titleEq) score += 40;
+                else if (titleNear) score += 15;
+                if (artistMatch && !normArtist.isEmpty()) score += 35;
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = o;
+                }
             }
-            if (!TextUtils.isEmpty(o.optString("syncedLyrics", "")) && !"null".equals(o.optString("syncedLyrics"))) score += 100;
-            if (o.optString("trackName", "").equalsIgnoreCase(cleanTitle)) score += 30;
-            if (artist != null && o.optString("artistName", "").toLowerCase(Locale.ROOT).contains(artist.toLowerCase(Locale.ROOT))) score += 30;
-            if (score > bestScore) {
-                bestScore = score;
-                best = o;
+            if (titleNear && artistMatch && (durationSec <= 1 || d <= 0 || diff <= 120)) {
+                int ls = (titleEq ? 60 : 20) + (!normArtist.isEmpty() && artistMatch ? 40 : 0) + (hasSynced ? 25 : 10) - (int) (diff * 0.5);
+                if (ls > looseScore) {
+                    looseScore = ls;
+                    looseBest = o;
+                    looseBestDiff = diff;
+                }
             }
         }
         if (best != null) {
-            final Result r = fromJson(best);
+            final Result r = fromJson(best, false);
+            if (r != null) return r;
+        }
+        if (looseBest != null) {
+            // If duration differs significantly (e.g. music video intro/outro), prefer plain text over mis-synced timestamps
+            final Result r = fromJson(looseBest, durationSec > 1 && looseBestDiff > 16);
             if (r != null) return r;
         }
         return new Result();
     }
 
-    private static Result fromJson(JSONObject o) {
+    private static Result fromJson(JSONObject o, boolean preferPlain) {
         if (o.optBoolean("instrumental", false)) {
             final Result r = new Result();
             r.instrumental = true;
             r.source = SOURCE_LRCLIB;
             return r;
         }
+        final String plain = o.isNull("plainLyrics") ? null : o.optString("plainLyrics", null);
         final String synced = o.isNull("syncedLyrics") ? null : o.optString("syncedLyrics", null);
+        if (preferPlain && !TextUtils.isEmpty(plain)) {
+            final Result r = parse(plain, SOURCE_LRCLIB);
+            if (!r.isEmpty()) return r;
+        }
         if (!TextUtils.isEmpty(synced)) {
             final Result r = parse(synced, SOURCE_LRCLIB);
             if (!r.isEmpty()) return r;
         }
-        final String plain = o.isNull("plainLyrics") ? null : o.optString("plainLyrics", null);
         if (!TextUtils.isEmpty(plain)) {
             final Result r = parse(plain, SOURCE_LRCLIB);
             if (!r.isEmpty()) return r;
@@ -248,9 +283,19 @@ public final class IosgramLyrics {
         return null;
     }
 
+    private static String cleanArtist(String artist) {
+        if (TextUtils.isEmpty(artist)) return "";
+        String a = artist.replaceAll("(?i)\\s*-\\s*topic$", "").trim();
+        a = a.replaceAll("(?i)\\s+(VEVO|Official)$", "").trim();
+        final int comma = a.indexOf(',');
+        if (comma > 1) a = a.substring(0, comma).trim();
+        return a;
+    }
+
     /** «Song (Official Video) [Remastered 2011]» → «Song». */
-    static String cleanTitle(String title) {
-        String t = title.replaceAll("(?i)\\s*[(\\[](official|lyrics?|audio|video|hd|hq|remaster|explicit|clean|prod\\.?)[^)\\]]*[)\\]]", "");
+    public static String cleanTitle(String title) {
+        if (TextUtils.isEmpty(title)) return "";
+        String t = title.replaceAll("(?i)\\s*[(\\[](official|lyrics?|audio|video|music\\s+video|mv|hd|hq|4k|remaster|explicit|clean|album\\s+version|single\\s+version|radio\\s+edit|feat\\.?|ft\\.?|prod\\.?)[^)\\]]*[)\\]]", "");
         t = t.replaceAll("\\s*\\.(mp3|m4a|flac|ogg|wav|opus)$", "");
         return t.trim().isEmpty() ? title.trim() : t.trim();
     }

@@ -117,3 +117,55 @@ AnonymousPoll	Voto anonimo
 @Attachment.LocationAccessTitle	Accedi alla tua posizione
 @AccessDenied.Title	Per favore consenti l'accesso
 @Common.NotNow	Non ora
+IosMusicSourcesTitle	Fonti musicali
+IosMusicAllSources	Tutte le fonti
+IosMusicLibrarySource	Libreria
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Tutto
+IosMusicCatTracks	Brani
+IosMusicCatAlbums	Album
+IosMusicCatPlaylists	Playlist
+IosMusicCatArtists	Artisti
+IosMusicAlbumKind	Album
+IosMusicPlaylistKind	Playlist
+IosMusicArtistKind	Artista
+IosMusicPreviewBadge	Anteprima 30s
+IosMusicPreviewShort	30s
+IosMusicFullPlay	Riproduci tutto
+IosMusicShufflePlay	Casuale
+IosMusicSaveAll	Salva in libreria
+IosMusicLoadMore	Carica altro
+IosMusicLoadingMore	Caricamento…
+IosMusicRetry	Riprova
+IosMusicOpenSources	Fonti
+IosMusicConfigureToken	Imposta token
+IosMusicSearchingIn	Ricerca in %1$s…
+IosMusicNothingIn	Nessun risultato in %1$s
+IosMusicTracksCount	%1$d brani
+IosMusicLoadingTracklist	Caricamento brani…
+IosMusicLoadingArtist	Caricamento artista…
+IosMusicTracklistEmpty	Elenco brani vuoto o non disponibile
+IosMusicArtistEmpty	Nessun brano o album trovato per questo artista
+IosMusicTopTracks	Brani principali
+IosMusicDiscography	Album e uscite
+IosMusicErrNetworkReset	%1$s: connessione reimpostata. Rete, ISP o proxy ha interrotto TLS.
+IosMusicErrTimeout	%1$s non ha risposto in tempo. Controlla connessione o proxy.
+IosMusicErrOffline	Nessuna connessione Internet. Connettiti a una rete e riprova.
+IosMusicErrProxyBlocked	Richieste esterne bloccate con proxy MTProto. Consenti HTTP diretto in Fonti musicali o usa SOCKS5.
+IosMusicErrRateLimit	%1$s ha limitato temporaneamente le richieste (HTTP 429). Attendi e riprova.
+IosMusicErrAuthRequired	%1$s richiede un token di accesso per cercare e riprodurre.
+IosMusicErrAuthExpired	Sessione o token di %1$s scaduto. Aggiornalo in Fonti musicali.
+IosMusicErrProvider	%1$s non è temporaneamente disponibile (%2$s).
+IosMusicErrUnavailable	Questo brano o album non è disponibile in %1$s.
+IosMusicPreviewNoticeYandex	Anteprima di 30s da Yandex Music. Aggiungi un token OAuth in Fonti musicali per i brani completi.
+IosMusicPreviewNoticeGeneric	Anteprima di 30s da %1$s (brano completo richiede abbonamento o token).
+IosMusicPlaybackFailed	Impossibile riprodurre da %1$s: %2$s
+IosMusicCrossFallbackToggle	Sostituisci anteprime 30s da altre fonti
+IosMusicCrossFallbackNote	Disattivo per impostazione predefinita. Se attivo, le anteprime possono essere sostituite da flussi completi di un’altra fonte.
+IosMusicSavedTracksCount	%1$d brani salvati in libreria
+IosMusicCapTokenSet	Token configurato
+IosMusicCapTokenRequired	Token richiesto
+IosMusicCapNoKey	Senza chiave
+IosMusicCapLibrary	Libreria
+IosMusicCapPreview	Anteprima 30s senza token
+IosMusicWsProxyNote	Il proxy WS integrato gestisce solo i server Telegram; il traffico musicale è diretto salvo proxy dedicato o VPN.

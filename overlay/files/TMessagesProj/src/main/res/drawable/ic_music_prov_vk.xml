@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VK Music: balanced official-proportion VK monogram (30dp iOS safe-box) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15.65,20.4C10.15,20.4 7.02,16.65 6.88,10.4L9.64,10.4C9.73,14.98 11.76,16.92 13.38,17.32L13.38,10.4L15.98,10.4L15.98,14.35C17.58,14.18 19.26,12.38 19.82,10.4L22.42,10.4C21.98,12.84 20.16,14.64 18.87,15.38C20.16,15.98 22.24,17.55 23.02,20.4L20.16,20.4C19.55,18.48 18.02,17.0 15.98,16.8L15.98,20.4Z" />
+</vector>

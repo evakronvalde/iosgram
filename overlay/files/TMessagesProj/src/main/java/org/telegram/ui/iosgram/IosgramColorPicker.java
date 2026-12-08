@@ -488,6 +488,18 @@ public class IosgramColorPicker extends IosgramSheet {
     }
 
     private boolean dropperStarting;
+    private int decorOffsetX, decorOffsetY;
+    private View activeDropperOverlay;
+    private Bitmap customEyedropperBitmap;
+
+    /**
+     * Supplies an explicit image to sample with the eyedropper (e.g. the user-picked photo in
+     * {@link IosgramThemeFromImage}) instead of capturing the activity window underneath the sheet.
+     */
+    public IosgramColorPicker setEyedropperBitmap(Bitmap source) {
+        this.customEyedropperBitmap = source;
+        return this;
+    }
 
     private void startEyedropper() {
         final Activity activity = AndroidUtilities.findActivity(getContext());
@@ -495,14 +507,52 @@ public class IosgramColorPicker extends IosgramSheet {
         final View decor = activity.getWindow().getDecorView();
         final int w = decor.getWidth(), h = decor.getHeight();
         if (w <= 0 || h <= 0) return;
+        final int[] dLoc = new int[2];
+        decor.getLocationOnScreen(dLoc);
+        decorOffsetX = dLoc[0];
+        decorOffsetY = dLoc[1];
         AndroidUtilities.hideKeyboard(hex);
-        // #77 R14: the eyedropper crashed — drawing the whole decor into a software canvas hits the liquid-glass
-        // render nodes / hardware bitmaps. PixelCopy reads the real pixels of the window (API 26+)
+        if (customEyedropperBitmap != null && !customEyedropperBitmap.isRecycled()) {
+            try {
+                final Bitmap canvasBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                final Canvas c = new Canvas(canvasBmp);
+                c.drawColor(0xFF101014);
+                final int bw = customEyedropperBitmap.getWidth();
+                final int bh = customEyedropperBitmap.getHeight();
+                if (bw > 0 && bh > 0) {
+                    final float scale = Math.min((w - dp(32)) / (float) bw, (h - dp(120)) / (float) bh);
+                    final float dw = bw * scale;
+                    final float dh = bh * scale;
+                    final float left = (w - dw) / 2f;
+                    final float top = (h - dh) / 2f;
+                    final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                    c.drawBitmap(customEyedropperBitmap, null, new RectF(left, top, left + dw, top + dh), bp);
+                }
+                showDropper(canvasBmp, w, h);
+                return;
+            } catch (Throwable e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+        }
+        // Temporarily drop dimming behind the bottom sheet so PixelCopy / overlay reads clean screen colours
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             dropperStarting = true;
+            final android.os.Handler mainH = new android.os.Handler(android.os.Looper.getMainLooper());
+            final Runnable safetyReset = () -> {
+                if (dropperStarting) {
+                    dropperStarting = false;
+                    startEyedropperLegacy(activity, decor, w, h);
+                }
+            };
+            mainH.postDelayed(safetyReset, 900);
             try {
                 final Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 android.view.PixelCopy.request(activity.getWindow(), bm, result -> {
+                    mainH.removeCallbacks(safetyReset);
+                    if (!dropperStarting) {
+                        bm.recycle();
+                        return;
+                    }
                     dropperStarting = false;
                     if (result == android.view.PixelCopy.SUCCESS) {
                         showDropper(bm, w, h);
@@ -510,9 +560,10 @@ public class IosgramColorPicker extends IosgramSheet {
                         bm.recycle();
                         startEyedropperLegacy(activity, decor, w, h);
                     }
-                }, new android.os.Handler(android.os.Looper.getMainLooper()));
+                }, mainH);
                 return;
             } catch (Throwable e) {
+                mainH.removeCallbacks(safetyReset);
                 dropperStarting = false;
                 org.telegram.messenger.FileLog.e(e);
             }
@@ -524,13 +575,21 @@ public class IosgramColorPicker extends IosgramSheet {
         Bitmap bm;
         try {
             bm = AndroidUtilities.snapshotView(decor);
+            if (bm != null && android.os.Build.VERSION.SDK_INT >= 26 && bm.getConfig() == Bitmap.Config.HARDWARE) {
+                final Bitmap sw = bm.copy(Bitmap.Config.ARGB_8888, false);
+                bm.recycle();
+                bm = sw;
+            }
         } catch (Throwable e) {
             bm = null;
         }
         if (bm == null) {
             // last resort: the wallpaper alone
             bm = wallpaperBitmap(w, h);
-            if (bm == null) return;
+            if (bm == null) {
+                android.widget.Toast.makeText(getContext(), t("Не удалось захватить экран для пипетки", "Could not capture screen for eyedropper"), android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
             bm = bm.copy(Bitmap.Config.ARGB_8888, false);
         }
         showDropper(bm, w, h);
@@ -544,21 +603,32 @@ public class IosgramColorPicker extends IosgramSheet {
         screen = bm;
         final ViewGroup host = getContainer();
         final DropperOverlay overlay = new DropperOverlay(getContext(), screen, w, h);
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+        overlay.setFocusableInTouchMode(true);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            overlay.setElevation(dp(48));
+        }
+        activeDropperOverlay = overlay;
+        setCanDismissWithSwipe(false);
+        setCancelable(false);
         host.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlay.bringToFront();
+        overlay.requestFocus();
         containerView.animate().translationY(containerView.getHeight() + dp(40)).setDuration(220).start();
     }
 
     private void endEyedropper(View overlay, int picked) {
-        // 33g: «всегда вылетает при использовании пипетки» — the overlay was removed synchronously from its own
-        // onTouchEvent: ViewGroup.dispatchTouchEvent still walks its children array → IndexOutOfBoundsException.
-        // Mark it closed now (no more drawing / touches) and detach it on the next frame.
         if (overlay == null) return;
         if (overlay instanceof DropperOverlay) {
-            if (((DropperOverlay) overlay).closed) return; // ACTION_CANCEL after ACTION_UP — already closed
+            if (((DropperOverlay) overlay).closed) return;
             ((DropperOverlay) overlay).closed = true;
         } else if (overlay.getParent() == null) {
             return;
         }
+        activeDropperOverlay = null;
+        setCanDismissWithSwipe(true);
+        setCancelable(true);
         overlay.setVisibility(View.GONE);
         overlay.setOnTouchListener(null);
         final Bitmap oldScreen = screen, oldWallpaper = wallpaper;
@@ -582,9 +652,9 @@ public class IosgramColorPicker extends IosgramSheet {
 
     private Bitmap wallpaper;
 
-    /** #73 N4: the chat wallpaper, centre-cropped to the screen — the eyedropper can sample it instead of the screen. */
+    /** #73 N4: the chat wallpaper, centre-cropped to the screen — safe against Android 8+ HARDWARE bitmaps. */
     private Bitmap wallpaperBitmap(int w, int h) {
-        if (wallpaper != null) return wallpaper;
+        if (wallpaper != null && !wallpaper.isRecycled()) return wallpaper;
         try {
             final android.graphics.drawable.Drawable d = org.telegram.ui.ActionBar.Theme.getCachedWallpaper();
             if (d == null || w <= 0 || h <= 0) return null;
@@ -592,10 +662,16 @@ public class IosgramColorPicker extends IosgramSheet {
             final Canvas c = new Canvas(b);
             c.drawColor(0xFF000000);
             if (d instanceof android.graphics.drawable.BitmapDrawable && ((android.graphics.drawable.BitmapDrawable) d).getBitmap() != null) {
-                final Bitmap src = ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+                Bitmap src = ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+                Bitmap tmpSw = null;
+                if (android.os.Build.VERSION.SDK_INT >= 26 && src.getConfig() == Bitmap.Config.HARDWARE) {
+                    tmpSw = src.copy(Bitmap.Config.ARGB_8888, false);
+                    if (tmpSw != null) src = tmpSw;
+                }
                 final float scale = Math.max(w / (float) src.getWidth(), h / (float) src.getHeight());
                 final float dw = src.getWidth() * scale, dh = src.getHeight() * scale;
                 c.drawBitmap(src, null, new RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f), new Paint(Paint.FILTER_BITMAP_FLAG));
+                if (tmpSw != null) tmpSw.recycle();
             } else {
                 d.setBounds(0, 0, w, h);
                 d.draw(c);
@@ -615,12 +691,15 @@ public class IosgramColorPicker extends IosgramSheet {
         private final int screenW, screenH;
         /** #73 N4: «Экран» / «Обои» — a segmented pill at the top switches what the loupe samples */
         private boolean fromWallpaper;
-        private final RectF segScreen = new RectF(), segWall = new RectF();
+        private final RectF segScreen = new RectF(), segWall = new RectF(), closeBtnRect = new RectF(), screenDstRect = new RectF();
         private boolean segTouch;
+        private boolean closeTouch;
         private final Paint p = new Paint();
         private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint hexLbl = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
+        private final int[] locBuf = new int[2];
         private float x = -1, y = -1;
         private int current;
         boolean closed;
@@ -633,27 +712,53 @@ public class IosgramColorPicker extends IosgramSheet {
             this.screenH = screenH;
             p.setFilterBitmap(false);
             ring.setStyle(Paint.Style.STROKE);
-            hint.setTextSize(dp(15));
+            hint.setTextSize(dp(14.5f));
             hint.setTypeface(IosFonts.semibold());
+            hexLbl.setTextSize(dp(11.5f));
+            hexLbl.setTypeface(IosFonts.bold());
+            hexLbl.setTextAlign(Paint.Align.CENTER);
+        }
+
+        private int mapBitmapX(float vx) {
+            getLocationOnScreen(locBuf);
+            final float rx = vx + (locBuf[0] - decorOffsetX);
+            final float sx = screenW > 0 ? (bitmap.getWidth() / (float) screenW) : 1f;
+            return Math.max(0, Math.min(bitmap.getWidth() - 1, Math.round(rx * sx)));
+        }
+
+        private int mapBitmapY(float vy) {
+            getLocationOnScreen(locBuf);
+            final float ry = vy + (locBuf[1] - decorOffsetY);
+            final float sy = screenH > 0 ? (bitmap.getHeight() / (float) screenH) : 1f;
+            return Math.max(0, Math.min(bitmap.getHeight() - 1, Math.round(ry * sy)));
+        }
+
+        @Override
+        public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                endEyedropper(this, 0);
+                return true;
+            }
+            return super.onKeyDown(keyCode, event);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             if (closed || bitmap == null || bitmap.isRecycled()) return;
-            final int[] loc = new int[2];
-            getLocationOnScreen(loc);
+            getLocationOnScreen(locBuf);
             canvas.save();
-            canvas.translate(-loc[0], -loc[1]);
-            canvas.drawBitmap(bitmap, 0, 0, null);
+            canvas.translate(decorOffsetX - locBuf[0], decorOffsetY - locBuf[1]);
+            screenDstRect.set(0, 0, screenW, screenH);
+            canvas.drawBitmap(bitmap, null, screenDstRect, null);
             canvas.restore();
             drawSegments(canvas);
             if (x < 0) {
-                final String s = fromWallpaper ? t("Коснитесь цвета на обоях", "Touch a colour on the wallpaper") : t("Коснитесь цвета на экране", "Touch a colour on the screen");
+                final String s = fromWallpaper ? t("Коснитесь цвета на обоях", "Touch a colour on the wallpaper") : t("Проведите пальцем по экрану", "Drag anywhere to pick a colour");
                 final float tw = hint.measureText(s);
                 final RectF pill = hintPill;
                 pill.set((getWidth() - tw) / 2f - dp(16), getHeight() / 2f - dp(20), (getWidth() + tw) / 2f + dp(16), getHeight() / 2f + dp(20));
                 ring.setStyle(Paint.Style.FILL);
-                ring.setColor(0xCC1C1C1E);
+                ring.setColor(0xD81C1C1E);
                 canvas.drawRoundRect(pill, dp(20), dp(20), ring);
                 hint.setColor(0xFFFFFFFF);
                 canvas.drawText(s, (getWidth() - tw) / 2f, getHeight() / 2f + dp(5), hint);
@@ -661,22 +766,26 @@ public class IosgramColorPicker extends IosgramSheet {
                 return;
             }
             final float radius = dp(56);
-            final float cx = x, cy = y - dp(90);
+            final float cx = Math.max(radius + dp(12), Math.min(getWidth() - radius - dp(12), x));
+            final boolean flipBelow = y < (AndroidUtilities.statusBarHeight + dp(170));
+            final float cy = flipBelow ? Math.min(getHeight() - radius - dp(24), y + dp(96)) : (y - dp(92));
             clip.rewind();
             clip.addCircle(cx, cy, radius, Path.Direction.CW);
             canvas.save();
             canvas.clipPath(clip);
             final float cell = radius * 2 / 9f;
-            final int bx = (int) (x + loc[0]), by = (int) (y + loc[1]);
+            final int bx = mapBitmapX(x);
+            final int by = mapBitmapY(y);
             for (int dy = -4; dy <= 4; dy++) {
                 for (int dx = -4; dx <= 4; dx++) {
                     final int px = Math.max(0, Math.min(bitmap.getWidth() - 1, bx + dx));
                     final int py = Math.max(0, Math.min(bitmap.getHeight() - 1, by + dy));
-                    p.setColor(bitmap.getPixel(px, py));
+                    p.setColor(bitmap.getPixel(px, py) | 0xFF000000);
                     canvas.drawRect(cx + (dx - 0.5f) * cell, cy + (dy - 0.5f) * cell, cx + (dx + 0.5f) * cell, cy + (dy + 0.5f) * cell, p);
                 }
             }
             canvas.restore();
+            ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(dp(2));
             ring.setColor(0xFFFFFFFF);
             canvas.drawRect(cx - cell / 2f, cy - cell / 2f, cx + cell / 2f, cy + cell / 2f, ring);
@@ -686,14 +795,25 @@ public class IosgramColorPicker extends IosgramSheet {
             ring.setStrokeWidth(dp(1.5f));
             ring.setColor(0xFFFFFFFF);
             canvas.drawCircle(cx, cy, radius + dp(8), ring);
+
+            // Live HEX tag badge right beneath the loupe
+            final String hexStr = String.format(java.util.Locale.US, "#%06X", current & 0x00FFFFFF);
+            final float tagY = flipBelow ? (cy - radius - dp(26)) : (cy + radius + dp(20));
+            ring.setStyle(Paint.Style.FILL);
+            ring.setColor(0xDE1C1C1E);
+            hintPill.set(cx - dp(38), tagY - dp(11), cx + dp(38), tagY + dp(11));
+            canvas.drawRoundRect(hintPill, dp(11), dp(11), ring);
+            hexLbl.setColor(0xFFFFFFFF);
+            canvas.drawText(hexStr, cx, tagY + dp(4), hexLbl);
+            ring.setStyle(Paint.Style.STROKE);
         }
 
         private void drawSegments(Canvas canvas) {
-            final float segW = dp(110), segH = dp(34);
+            final float segW = dp(104), segH = dp(34);
             final float top = AndroidUtilities.statusBarHeight + dp(12);
             final float left = getWidth() / 2f - segW;
             ring.setStyle(Paint.Style.FILL);
-            ring.setColor(0xCC1C1C1E);
+            ring.setColor(0xD81C1C1E);
             canvas.drawRoundRect(left - dp(3), top - dp(3), left + segW * 2 + dp(3), top + segH + dp(3), segH / 2f + dp(3), segH / 2f + dp(3), ring);
             segScreen.set(left, top, left + segW, top + segH);
             segWall.set(left + segW, top, left + segW * 2, top + segH);
@@ -704,16 +824,37 @@ public class IosgramColorPicker extends IosgramSheet {
             final String a = t("Экран", "Screen"), b = t("Обои", "Wallpaper");
             canvas.drawText(a, segScreen.centerX() - hint.measureText(a) / 2f, segScreen.centerY() + dp(5), hint);
             canvas.drawText(b, segWall.centerX() - hint.measureText(b) / 2f, segWall.centerY() + dp(5), hint);
+
+            // Top-right ✕ cancel pill
+            final float cR = dp(18);
+            final float cCx = getWidth() - dp(16) - cR;
+            final float cCy = top + segH * 0.5f;
+            closeBtnRect.set(cCx - cR - dp(6), cCy - cR - dp(6), cCx + cR + dp(6), cCy + cR + dp(6));
+            ring.setColor(0xD81C1C1E);
+            canvas.drawCircle(cCx, cCy, cR, ring);
+            canvas.drawText("✕", cCx - hint.measureText("✕") / 2f, cCy + dp(5), hint);
             ring.setStyle(Paint.Style.STROKE);
         }
 
         @Override
         public boolean onTouchEvent(MotionEvent e) {
             if (closed || bitmap == null || bitmap.isRecycled()) return false;
-            final int[] loc = new int[2];
-            getLocationOnScreen(loc);
+            // Critical fix: stop BottomSheet.ContainerView from intercepting drag gestures as swipe-to-dismiss!
+            if (getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
             if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                segTouch = segScreen.contains(e.getX(), e.getY()) || segWall.contains(e.getX(), e.getY());
+                closeTouch = closeBtnRect.contains(e.getX(), e.getY());
+                segTouch = !closeTouch && (segScreen.contains(e.getX(), e.getY()) || segWall.contains(e.getX(), e.getY()));
+            }
+            if (closeTouch) {
+                if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                    closeTouch = false;
+                    if (e.getAction() == MotionEvent.ACTION_UP && closeBtnRect.contains(e.getX(), e.getY())) {
+                        endEyedropper(this, 0);
+                    }
+                }
+                return true;
             }
             if (segTouch) {
                 if (e.getAction() == MotionEvent.ACTION_UP) {
@@ -727,6 +868,8 @@ public class IosgramColorPicker extends IosgramSheet {
                             x = y = -1;
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                             invalidate();
+                        } else {
+                            android.widget.Toast.makeText(getContext(), t("Нет активных обоев для пипетки", "No wallpaper available to sample"), android.widget.Toast.LENGTH_SHORT).show();
                         }
                     }
                 } else if (e.getAction() == MotionEvent.ACTION_CANCEL) {
@@ -739,7 +882,7 @@ public class IosgramColorPicker extends IosgramSheet {
                 case MotionEvent.ACTION_MOVE:
                     x = e.getX();
                     y = e.getY();
-                    current = bitmap.getPixel(Math.max(0, Math.min(bitmap.getWidth() - 1, (int) (x + loc[0]))), Math.max(0, Math.min(bitmap.getHeight() - 1, (int) (y + loc[1])))) | 0xFF000000;
+                    current = bitmap.getPixel(mapBitmapX(x), mapBitmapY(y)) | 0xFF000000;
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_UP:

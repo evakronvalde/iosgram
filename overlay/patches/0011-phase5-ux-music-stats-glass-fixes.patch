@@ -1,0 +1,1337 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/CaptchaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/CaptchaController.java
+index 18358bc..23be695 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/CaptchaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/CaptchaController.java
+@@ -40,37 +40,58 @@ public class CaptchaController {
+             return;
+         }
+ 
+-        Recaptcha.getTasksClient(activity.getApplication(), key_id)
+-            .addOnSuccessListener(client -> {
+-                client.executeTask(getAction(action))
+-                    .addOnSuccessListener(token -> {
+-                        if (BuildVars.LOGS_ENABLED) {
+-                            final String tokenPreview = token == null
+-                                ? "null"
+-                                : token.substring(0, Math.min(24, token.length())) + "...";
+-
+-                            FileLog.d("CaptchaController: got token for account=" + currentAccount
+-                                + ", request=" + requestToken
+-                                + ", generation=" + generation
+-                                + ", token=" + tokenPreview
+-                                + ", length=" + (token == null ? 0 : token.length()));
+-                        }
+-
+-                        if (token == null) {
+-                            finalRequest.done("RECAPTCHA_FAILED_TOKEN_NULL");
+-                        } else {
+-                            finalRequest.done(token);
+-                        }
+-                    })
+-                    .addOnFailureListener(e -> {
+-                        FileLog.e("CaptchaController: executeTask failure", e);
+-                        finalRequest.done("RECAPTCHA_FAILED_TASK_EXCEPTION_" + formatException(e));
+-                    });
+-            })
+-            .addOnFailureListener(e -> {
+-                FileLog.e("CaptchaController: getTasksClient failure", e);
+-                finalRequest.done("RECAPTCHA_FAILED_GETCLIENT_EXCEPTION_" + formatException(e));
+-            });
++        final Runnable timeoutRunnable = () -> {
++            FileLog.e("CaptchaController: timeout waiting for recaptcha token");
++            finalRequest.done("RECAPTCHA_FAILED_TIMEOUT");
++        };
++        AndroidUtilities.runOnUIThread(timeoutRunnable, 10_000L);
++
++        try {
++            Recaptcha.getTasksClient(activity.getApplication(), key_id)
++                .addOnSuccessListener(client -> {
++                    try {
++                        client.executeTask(getAction(action))
++                            .addOnSuccessListener(token -> {
++                                AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
++                                if (BuildVars.LOGS_ENABLED) {
++                                    final String tokenPreview = token == null
++                                        ? "null"
++                                        : token.substring(0, Math.min(24, token.length())) + "...";
++
++                                    FileLog.d("CaptchaController: got token for account=" + currentAccount
++                                        + ", request=" + requestToken
++                                        + ", generation=" + generation
++                                        + ", token=" + tokenPreview
++                                        + ", length=" + (token == null ? 0 : token.length()));
++                                }
++
++                                if (token == null) {
++                                    finalRequest.done("RECAPTCHA_FAILED_TOKEN_NULL");
++                                } else {
++                                    finalRequest.done(token);
++                                }
++                            })
++                            .addOnFailureListener(e -> {
++                                AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
++                                FileLog.e("CaptchaController: executeTask failure", e);
++                                finalRequest.done("RECAPTCHA_FAILED_TASK_EXCEPTION_" + formatException(e));
++                            });
++                    } catch (Throwable t) {
++                        AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
++                        FileLog.e("CaptchaController: executeTask throwable", t);
++                        finalRequest.done("RECAPTCHA_FAILED_TASK_THROWABLE");
++                    }
++                })
++                .addOnFailureListener(e -> {
++                    AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
++                    FileLog.e("CaptchaController: getTasksClient failure", e);
++                    finalRequest.done("RECAPTCHA_FAILED_GETCLIENT_EXCEPTION_" + formatException(e));
++                });
++        } catch (Throwable t) {
++            AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
++            FileLog.e("CaptchaController: getTasksClient throwable", t);
++            finalRequest.done("RECAPTCHA_FAILED_GETCLIENT_THROWABLE");
++        }
+     }
+ 
+     private static RecaptchaAction getAction(String action) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuSubItem.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuSubItem.java
+index 447503e..a713fe9 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuSubItem.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuSubItem.java
+@@ -205,21 +205,24 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
+             final int rightExtra = (rightIcon != null && rightIcon.getVisibility() != GONE ? dp(32) : 0)
+                 + (checkView != null && !checkViewLeft ? dp(32) : 0);
+             final int sidePad = LocaleController.isRTL ? getPaddingLeft() : getPaddingRight();
+-            final int room = getMeasuredWidth() - dp(18) - sidePad - rightExtra;
++            final int room = getMeasuredWidth() - dp(18) - sidePad - rightExtra
++                - (textView.getLayoutParams() instanceof FrameLayout.LayoutParams
++                    ? (((FrameLayout.LayoutParams) textView.getLayoutParams()).leftMargin + ((FrameLayout.LayoutParams) textView.getLayoutParams()).rightMargin)
++                    : 0);
+             if (room > 0 && textView.getMeasuredWidth() > room) {
+                 textView.measure(View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST),
+-                    View.MeasureSpec.makeMeasureSpec(dp(itemHeight + 20), View.MeasureSpec.AT_MOST));
++                    View.MeasureSpec.makeMeasureSpec(dp(itemHeight + 28), View.MeasureSpec.AT_MOST));
+                 if (textView.getLayout() != null && textView.getLayout().getLineCount() > 1) {
+-                    setMeasuredDimension(getMeasuredWidth(), Math.max(getMeasuredHeight(), dp(itemHeight + 20)));
++                    setMeasuredDimension(getMeasuredWidth(), Math.max(getMeasuredHeight(), textView.getLayout().getHeight() + dp(20)));
+                 }
+             }
+         }
+-        // 33f #4: 48 dp is a minimum, not a fixed height — a wrapped (2-line) title gets 8 dp above and below,
+-        // so the descenders of the second line (р, у, ц, щ) are never clipped
+-        if (textView != null && textView.getVisibility() != GONE && textView.getLayout() != null && textView.getLayout().getLineCount() > 1) {
+-            int need = textView.getLayout().getHeight() + textView.getPaddingTop() + textView.getPaddingBottom() + dp(16);
++        // Ensure tall single-line / wrapped 2-line rows always have vertical breathing room (prevents clipping bottom menu items)
++        if (textView != null && textView.getVisibility() != GONE && textView.getLayout() != null) {
++            final int lines = textView.getLayout().getLineCount();
++            int need = textView.getLayout().getHeight() + textView.getPaddingTop() + textView.getPaddingBottom() + dp(lines > 1 ? 20 : 12);
+             if (subtextView != null && subtextView.getVisibility() == VISIBLE) {
+-                need += subtextView.getMeasuredHeight();
++                need += subtextView.getMeasuredHeight() + dp(4);
+             }
+             if (getMeasuredHeight() < need) {
+                 final int w = getMeasuredWidth();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java
+index 23fec77..ed5ca4f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java
+@@ -172,11 +172,19 @@ public class ActionBarPopupWindow extends PopupWindow {
+                     final Rect p = new Rect();
+                     backgroundDrawable.getPadding(p);
+                     final int vi = dp(org.telegram.ui.ios.chat.IosContextMenu.VERTICAL_INSET);
+-                    setPadding(p.left, p.top + vi, p.right, p.bottom + vi);
++                    setPadding(p.left, p.top + vi, p.right, p.bottom + vi + dp(4));
+                 }
+             }
+             if (backgroundDrawable != null) {
+                 backgroundDrawable.getPadding(bgPaddings);
++                if (org.telegram.ui.ios.chat.IosContextMenu.ENABLED && backgroundDrawable instanceof org.telegram.ui.ios.chat.IosContextMenu.PopupBackground) {
++                    final int vi = dp(org.telegram.ui.ios.chat.IosContextMenu.VERTICAL_INSET);
++                    // Preserve visual clip clearance inside the rounded card without clipping the bottom row's descenders
++                    setClipToPadding(true);
++                    if (getPaddingBottom() < bgPaddings.bottom + vi + dp(4)) {
++                        setPadding(bgPaddings.left, bgPaddings.top + vi, bgPaddings.right, bgPaddings.bottom + vi + dp(4));
++                    }
++                }
+                 ThemeBind.backgroundColor(this, Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+             }
+ 
+@@ -384,6 +392,17 @@ public class ActionBarPopupWindow extends PopupWindow {
+             backgroundDrawable = drawable;
+             if (backgroundDrawable != null) {
+                 backgroundDrawable.getPadding(bgPaddings);
++                if (org.telegram.ui.ios.chat.IosContextMenu.ENABLED && getPaddingBottom() > 0) {
++                    final int vi = dp(org.telegram.ui.ios.chat.IosContextMenu.VERTICAL_INSET);
++                    if (getPaddingTop() < bgPaddings.top + vi || getPaddingBottom() < bgPaddings.bottom + vi + dp(4)) {
++                        setPadding(
++                            Math.max(getPaddingLeft(), bgPaddings.left),
++                            Math.max(getPaddingTop(), bgPaddings.top + vi),
++                            Math.max(getPaddingRight(), bgPaddings.right),
++                            Math.max(getPaddingBottom(), bgPaddings.bottom + vi + dp(4))
++                        );
++                    }
++                }
+             } else {
+                 bgPaddings.setEmpty();
+             }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleTextView.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleTextView.java
+index 533062a..b83cd47 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleTextView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleTextView.java
+@@ -375,6 +375,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
+         maxLines = value;
+     }
+ 
++    public int getMaxLines() {
++        return maxLines;
++    }
++
+     public void setGravity(int value) {
+         gravity = value;
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
+index 1b93bb7..717a996 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
+@@ -95,6 +95,8 @@ public class HeaderCell extends FrameLayout {
+             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+             textView.setTypeface(AndroidUtilities.bold());
+             textView.setEllipsize(TextUtils.TruncateAt.END);
++            textView.setSingleLine(true);
++            org.telegram.ui.ios.IosMarquee.enableOnce(textView);
+             textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+             textView.setMinHeight(AndroidUtilities.dp(height - topMargin));
+             ThemeBind.textColor(textView, textColorKey, resourcesProvider);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java
+index d1b68af..6915161 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/NotificationsCheckCell.java
+@@ -81,6 +81,7 @@ public class NotificationsCheckCell extends FrameLayout {
+         if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) { // iOS: SF Regular 17
+             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+             textView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
++            org.telegram.ui.ios.IosMarquee.enableOnce(textView);
+         }
+         textView.setLines(1);
+         textView.setMaxLines(1);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java
+index cb63098..49e28ce 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java
+@@ -132,7 +132,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
+             // iOS ItemListUI: заголовок и значение строки — SF Regular 17 (itemListBaseFontSize)
+             textView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             textView.setTextSize(17);
++            textView.setIosScrollOnce(1);
+             subtitleView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
++            subtitleView.setIosScrollOnce(1);
+             valueTextView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             valueTextView.setTextSize(dp(17));
+             valueSpoilersTextView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+@@ -749,6 +751,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
+         if (m != null) {
+             iosColorfulIcon = true;
+             offsetFromImage = getOffsetFromImage(true);
++            imageView.setAlpha(1f);
+             imageView.setPadding(0, 0, 0, 0);
+             imageView.setTranslationX(dp(LocaleController.isRTL ? 0 : -3));
+             imageView.setTranslationY(-dp(2)); // onLayout adds +3 dp for the 7 dp top padding of outline glyphs
+@@ -770,12 +773,17 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
+     }
+ 
+     public void setColorfulIcon(int colorTop, int colorBottom, int resId) {
++        iosColorfulIcon = true;
++        iosLastRes = resId;
+         offsetFromImage = getOffsetFromImage(true);
+         imageView.setVisibility(VISIBLE);
++        imageView.setAlpha(1f);
+         imageView.setPadding(dp(2), dp(2), dp(2), dp(2));
+         imageView.setTranslationX(dp(LocaleController.isRTL ? 0 : -3));
++        imageView.setTranslationY(-dp(2));
+         imageView.setImageResource(resId);
+         iconKeyColors = false;
++        imageView.setTag(null);
+         imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+ 
+         final boolean border = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+index e88ccdb..c3a500d 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+@@ -118,6 +118,7 @@ public class TextCheckCell extends FrameLayout {
+             // iOS ItemListSwitchItem: SF Regular 17
+             textView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
++            org.telegram.ui.ios.IosMarquee.enableOnce(textView);
+         }
+ 
+         valueTextView = new TextView(context);
+@@ -473,35 +474,85 @@ public class TextCheckCell extends FrameLayout {
+ 
+     // ---- #76 Q9: an iOS settings square in front of the title (UItem.iconResId; colours from IosListIcons) ----------
+     private int iosSquareRes;
++    private int iosSquareColorTop;
++    private int iosSquareColorBottom;
+     private int iosPlainMargin = -1;
+ 
+-    public void setIosSquareIcon(int resId) {
+-        if (iosSquareRes == resId) return;
+-        iosSquareRes = resId;
++    private void applyIosSquareMargins(boolean hasIcon) {
+         final MarginLayoutParams lp = (MarginLayoutParams) textView.getLayoutParams();
+         if (iosPlainMargin < 0) iosPlainMargin = LocaleController.isRTL ? lp.rightMargin : lp.leftMargin;
+-        final int[] m = resId != 0 ? org.telegram.ui.ios.IosListIcons.colored(resId) : null;
+-        if (m == null) {
+-            if (imageView != null) imageView.setVisibility(GONE);
+-            if (LocaleController.isRTL) lp.rightMargin = iosPlainMargin; else lp.leftMargin = iosPlainMargin;
+-            textView.setLayoutParams(lp);
++        final int target = hasIcon ? AndroidUtilities.dp(65) : iosPlainMargin;
++        if (LocaleController.isRTL) {
++            if (lp.rightMargin != target) {
++                lp.rightMargin = target;
++                textView.setLayoutParams(lp);
++            }
++        } else {
++            if (lp.leftMargin != target) {
++                lp.leftMargin = target;
++                textView.setLayoutParams(lp);
++            }
++        }
++        if (valueTextView != null && valueTextView.getLayoutParams() instanceof MarginLayoutParams) {
++            final MarginLayoutParams vlp = (MarginLayoutParams) valueTextView.getLayoutParams();
++            if (LocaleController.isRTL) {
++                if (vlp.rightMargin != target) {
++                    vlp.rightMargin = target;
++                    valueTextView.setLayoutParams(vlp);
++                }
++            } else {
++                if (vlp.leftMargin != target) {
++                    vlp.leftMargin = target;
++                    valueTextView.setLayoutParams(vlp);
++                }
++            }
++        }
++    }
++
++    public void setIosSquareIcon(int glyphRes, int colorTop, int colorBottom) {
++        if (glyphRes == 0) {
++            setIosSquareIcon(0);
++            return;
++        }
++        final boolean intact = imageView != null && imageView.getVisibility() == VISIBLE && imageView.getBackground() != null;
++        if (intact && iosSquareRes == glyphRes && iosSquareColorTop == colorTop && iosSquareColorBottom == colorBottom) {
++            applyIosSquareMargins(true);
+             return;
+         }
++        iosSquareRes = glyphRes;
++        iosSquareColorTop = colorTop;
++        iosSquareColorBottom = colorBottom;
+         if (imageView == null) {
+             imageView = new RLottieImageView(getContext());
+             imageView.setScaleType(ImageView.ScaleType.CENTER);
+             addView(imageView, LayoutHelper.createFrame(30, 30, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 18, 0, 18, 0));
+         }
+         imageView.setVisibility(VISIBLE);
++        imageView.setAlpha(1f);
+         imageView.setPadding(0, 0, 0, 0);
+-        imageView.setImageResource(m[0]);
++        imageView.setImageResource(glyphRes);
+         imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+         final org.telegram.ui.SettingsActivity.SettingCell.Background bg = new org.telegram.ui.SettingsActivity.SettingCell.Background();
+-        bg.setColor(m[1], m[2]);
++        bg.setColor(colorTop, colorBottom);
+         bg.setDrawBorder(Theme.isCurrentThemeDark());
+         imageView.setBackground(bg);
+-        // 33g: same column as TextCell colourful icons (image 21−3 = 18 dp, text 65 dp) — mixed check/button rows were 2–3 dp off
+-        if (LocaleController.isRTL) lp.rightMargin = AndroidUtilities.dp(65); else lp.leftMargin = AndroidUtilities.dp(65);
+-        textView.setLayoutParams(lp);
++        applyIosSquareMargins(true);
++    }
++
++    public void setIosSquareIcon(int resId) {
++        final int[] m = resId != 0 ? org.telegram.ui.ios.IosListIcons.colored(resId) : null;
++        if (m == null) {
++            iosSquareRes = 0;
++            iosSquareColorTop = 0;
++            iosSquareColorBottom = 0;
++            if (imageView != null) {
++                imageView.setVisibility(GONE);
++                imageView.setBackground(null);
++            }
++            applyIosSquareMargins(false);
++            return;
++        }
++        setIosSquareIcon(m[0], m[1], m[2]);
++        iosSquareRes = resId;
+     }
+ }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextSettingsCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextSettingsCell.java
+index bc5a912..b128e39 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextSettingsCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextSettingsCell.java
+@@ -99,6 +99,7 @@ public class TextSettingsCell extends FrameLayout {
+             // iOS ItemListDisclosureItem: заголовок и значение SF Regular 17
+             textView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
++            org.telegram.ui.ios.IosMarquee.enableOnce(textView);
+             valueTextView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             valueTextView.setTextSize(AndroidUtilities.dp(17));
+         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentFloatingButton.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentFloatingButton.java
+index 28070a7..703a640 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentFloatingButton.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentFloatingButton.java
+@@ -113,10 +113,13 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
+             iosPillText.setTypeface(org.telegram.ui.ios.IosFonts.semibold());
+             iosPillText.setGravity(android.view.Gravity.CENTER);
+             iosPillText.setSingleLine(true);
++            iosPillText.setClickable(false);
++            iosPillText.setFocusable(false);
+             addView(iosPillText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+             addAdditionalView(iosPillText);
+         }
+         iosPillText.setText(text);
++        setClickable(true);
+         setOutlineProvider(new android.view.ViewOutlineProvider() {
+             @Override
+             public void getOutline(View view, android.graphics.Outline outline) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java
+index 4c43a77..9b8c3ed 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java
+@@ -31,7 +31,9 @@ import org.telegram.messenger.FileLoader;
+ import org.telegram.messenger.MediaController;
+ import org.telegram.messenger.MessageObject;
+ import org.telegram.messenger.MessagesController;
++import org.telegram.messenger.NotificationCenter;
+ import org.telegram.messenger.R;
++import org.telegram.messenger.UserConfig;
+ import org.telegram.messenger.Utilities;
+ import org.telegram.tgnet.TLRPC;
+ import org.telegram.ui.ActionBar.Theme;
+@@ -95,9 +97,15 @@ public class ProfileMusicView extends View {
+     private long currentDocumentId;
+ 
+     // Equalizer bar spring state (ProfileMusicIslandView.swift: k=380, c=30)
+-    private final float[] barHeightsDp = new float[]{12f, 8f, 4f};
++    private final float[] barHeightsDp = new float[]{11.5f, 7.5f, 4.0f};
+     private final float[] barVel = new float[]{0f, 0f, 0f};
+     private long lastBarFrameMs = 0L;
++    private int observedAccount = -1;
++    private final NotificationCenter.NotificationCenterDelegate playbackObserver = (id, account, args) -> {
++        if (isAttachedToWindow()) {
++            postInvalidateOnAnimation();
++        }
++    };
+ 
+     // Interactive scrub & long-press playlist state
+     private float touchDownX, touchDownY;
+@@ -311,16 +319,26 @@ public class ProfileMusicView extends View {
+     }
+ 
+     private MessageObject findMatchingPlayingMessage() {
+-        final MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+-        if (playing == null || currentDocumentId == 0L) return null;
++        final MediaController mc = MediaController.getInstance();
++        final MessageObject playing = mc.getPlayingMessageObject();
++        if (playing == null) return null;
+         final TLRPC.Document doc = playing.getDocument();
+-        if (doc != null && doc.id == currentDocumentId) {
++        if (currentDocumentId != 0L && doc != null && doc.id == currentDocumentId) {
+             return playing;
+         }
+-        if (MediaController.getInstance().currentSavedMusicList != null
+-            && !MediaController.getInstance().currentSavedMusicList.list.isEmpty()) {
+-            final MessageObject first = MediaController.getInstance().currentSavedMusicList.list.get(0);
+-            if (first != null && first.getDocument() != null && first.getDocument().id == currentDocumentId) {
++        if (currentDocumentId != 0L && mc.currentSavedMusicList != null && mc.currentSavedMusicList.list != null) {
++            for (int i = 0, n = mc.currentSavedMusicList.list.size(); i < n; i++) {
++                final MessageObject mo = mc.currentSavedMusicList.list.get(i);
++                if (mo != null && mo.getDocument() != null && mo.getDocument().id == currentDocumentId) {
++                    return playing;
++                }
++            }
++        }
++        if (playing.isMusic() && doc != null && iosTitle != null) {
++            final CharSequence pt = getTitle(doc);
++            final CharSequence curT = iosTitle.getText();
++            if (!TextUtils.isEmpty(pt) && !TextUtils.isEmpty(curT)
++                    && pt.toString().trim().equalsIgnoreCase(curT.toString().trim())) {
+                 return playing;
+             }
+         }
+@@ -443,10 +461,33 @@ public class ProfileMusicView extends View {
+         return false;
+     }
+ 
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        if (observedAccount < 0) {
++            observedAccount = UserConfig.selectedAccount;
++            final NotificationCenter nc = NotificationCenter.getInstance(observedAccount);
++            nc.addObserver(playbackObserver, NotificationCenter.messagePlayingPlayStateChanged);
++            nc.addObserver(playbackObserver, NotificationCenter.messagePlayingDidStart);
++            nc.addObserver(playbackObserver, NotificationCenter.messagePlayingDidReset);
++            nc.addObserver(playbackObserver, NotificationCenter.messagePlayingProgressDidChanged);
++        }
++        postInvalidateOnAnimation();
++    }
++
+     @Override
+     protected void onDetachedFromWindow() {
+         super.onDetachedFromWindow();
+         removeCallbacks(longPressRunnable);
++        if (observedAccount >= 0) {
++            final NotificationCenter nc = NotificationCenter.getInstance(observedAccount);
++            nc.removeObserver(playbackObserver, NotificationCenter.messagePlayingPlayStateChanged);
++            nc.removeObserver(playbackObserver, NotificationCenter.messagePlayingDidStart);
++            nc.removeObserver(playbackObserver, NotificationCenter.messagePlayingDidReset);
++            nc.removeObserver(playbackObserver, NotificationCenter.messagePlayingProgressDidChanged);
++            observedAccount = -1;
++        }
++        lastBarFrameMs = 0L;
+     }
+ 
+     protected float getContentWidth(float maxWidth) {
+@@ -515,8 +556,11 @@ public class ProfileMusicView extends View {
+                 ? Theme.multAlpha(textColor, 0.78f)
+                 : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+ 
+-            final boolean barsMoving = isPlaying || Math.abs(barHeightsDp[0] - 11.5f) > 0.3f;
+-            if (!isIosPlainRow() && (isPlaying || barsMoving && lastBarFrameMs != 0L)) {
++            final boolean barsMoving = isPlaying
++                || (lastBarFrameMs != 0L && (Math.abs(barHeightsDp[0] - 11.5f) > 0.25f
++                    || Math.abs(barHeightsDp[1] - 7.5f) > 0.25f
++                    || Math.abs(barHeightsDp[2] - 4.0f) > 0.25f));
++            if (!isIosPlainRow() && (isPlaying || barsMoving)) {
+                 // while this track plays the ♫ turns into the 3 spring equalizer bars (33c island)
+                 barPaint.setColor(inkColor);
+                 barPaint.setAlpha((int) (255 * alpha));
+@@ -529,6 +573,9 @@ public class ProfileMusicView extends View {
+                     barRect.set(bx, barBaseY - bh, bx + barW, barBaseY);
+                     canvas.drawRoundRect(barRect, dpf2(1.25f), dpf2(1.25f), barPaint);
+                 }
++                if (isPlaying) {
++                    postInvalidateOnAnimation();
++                }
+             } else {
+                 final int iconSz = dp(13);
+                 if (iosIconColor != inkColor || iosIconFilter == null) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/UniversalAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/UniversalAdapter.java
+index 104a0e9..499e591 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/UniversalAdapter.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/UniversalAdapter.java
+@@ -690,6 +690,13 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
+                 break;
+             case VIEW_TYPE_TEXT:
+                 TextCell cell = (TextCell) holder.itemView;
++                if (item.accent) {
++                    cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
++                } else if (item.red) {
++                    cell.setColors(Theme.key_text_RedBold, Theme.key_text_RedRegular);
++                } else {
++                    cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
++                }
+                 if (item.object instanceof TLRPC.Document) {
+                     cell.setTextAndSticker(item.text, (TLRPC.Document) item.object, divider);
+                 } else if (item.object instanceof String) {
+@@ -711,13 +718,6 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
+                         cell.setTextAndValueAndIcon(item.text, item.textValue, item.iconResId, divider);
+                     }
+                 }
+-                if (item.accent) {
+-                    cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+-                } else if (item.red) {
+-                    cell.setColors(Theme.key_text_RedBold, Theme.key_text_RedRegular);
+-                } else {
+-                    cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
+-                }
+                 cell.setDrawLoading(item.locked, 45, true);
+                 cell.setEnabled(item.enabled, true);
+                 break;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java
+index 3871855..392239f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java
+@@ -201,10 +201,10 @@ public class DownscaleScrollableNoiseSuppressor {
+         long lastHash;
+ 
+         public void invalidateRenderNodes(RenderNode renderNode) {
+-            final int originalWidth = renderNode.getWidth();
+-            final int originalHeight = renderNode.getHeight();
+-            final int downsampledWidth = Math.round((float) originalWidth * k / scaleX);
+-            final int downsampledHeight = Math.round((float) originalHeight * k / scaleY);
++            final int originalWidth = Math.max(1, renderNode.getWidth());
++            final int originalHeight = Math.max(1, renderNode.getHeight());
++            final int downsampledWidth = Math.max(1, Math.round((float) originalWidth * k / scaleX));
++            final int downsampledHeight = Math.max(1, Math.round((float) originalHeight * k / scaleY));
+ 
+             final float scaleX = (float) downsampledWidth / originalWidth;
+             final float scaleY = (float) downsampledHeight / originalHeight;
+@@ -214,12 +214,14 @@ public class DownscaleScrollableNoiseSuppressor {
+ 
+             Canvas canvas;
+ 
++            final int baseBg = Theme.getColor(Theme.key_windowBackgroundWhite) | 0xFF000000;
+             long hash = 0;
+             hash = MediaDataController.calcHash(hash, renderNode.getUniqueId());
+             hash = MediaDataController.calcHash(hash, downsampledWidth);
+             hash = MediaDataController.calcHash(hash, downsampledHeight);
+             hash = MediaDataController.calcHash(hash, originalWidth);
+             hash = MediaDataController.calcHash(hash, originalHeight);
++            hash = MediaDataController.calcHash(hash, baseBg);
+ 
+             boolean ignoreHashCheck = !renderNodeOriginalWithOffset.hasDisplayList()
+                 || !renderNodeDownsampled[0].hasDisplayList();
+@@ -238,18 +240,14 @@ public class DownscaleScrollableNoiseSuppressor {
+ 
+             renderNodeOriginalWithOffset.setPosition(0, 0, originalWidth, originalHeight);
+             canvas = renderNodeOriginalWithOffset.beginRecording(originalWidth, originalHeight);
++            canvas.drawColor(baseBg);
+             canvas.drawRenderNode(renderNode);
+             renderNodeOriginalWithOffset.endRecording();
+ 
+-            renderNodeDownsampled[0].setPosition(0, 0, downsampledWidth, downsampledHeight);
+-            canvas = renderNodeDownsampled[0].beginRecording(downsampledWidth, downsampledHeight);
+-            canvas.scale(scaleX, scaleY);
+-            canvas.drawRenderNode(renderNodeOriginalWithOffset);
+-            renderNodeDownsampled[0].endRecording();
+-
+             for (int a = 0; a < renderNodeDownsampled.length; a++) {
+                 renderNodeDownsampled[a].setPosition(0, 0, downsampledWidth, downsampledHeight);
+                 canvas = renderNodeDownsampled[a].beginRecording(downsampledWidth, downsampledHeight);
++                canvas.drawColor(baseBg);
+                 if (a > 0) {
+                     canvas.drawRenderNode(renderNodeDownsampled[0]);
+                 } else {
+@@ -266,6 +264,7 @@ public class DownscaleScrollableNoiseSuppressor {
+                 } else {
+                     renderNodeRestored[a].setPosition(0, 0, originalWidth, originalHeight);
+                     canvas = renderNodeRestored[a].beginRecording(originalWidth, originalHeight);
++                    canvas.drawColor(baseBg);
+                     canvas.scale(scaleRevX, scaleRevY);
+                     canvas.drawRenderNode(renderNodeDownsampled[a]);
+                     renderNodeRestored[a].endRecording();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+index 2245ce3..d09a372 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+@@ -821,11 +821,13 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+         floatingButtonIcon.setDrawBackground(false);
+         floatingButton.setContentDescription(getString(R.string.Done));
+         floatingButton.addView(floatingButtonIcon, LayoutHelper.createFrame(56, 56, Gravity.CENTER));
+-        floatingButton.addAdditionalView(floatingButtonIcon);
+         if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED && !AndroidUtilities.isTablet()) {
+             // #83 X1: iOS «Продолжить» — a full-width capsule at the bottom, not the Android round arrow
++            floatingButtonIcon.setVisibility(View.GONE);
+             floatingButton.iosSetPill(org.telegram.ui.iosgram.IosgramConfig.t("Продолжить", "Continue"));
+             floatingButton.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.BOTTOM, 16, 0, 16, 14));
++        } else {
++            floatingButton.addAdditionalView(floatingButtonIcon);
+         }
+ 
+         if (savedInstanceState != null) {
+@@ -1047,16 +1049,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+ 
+     @Override
+     public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+-        if (permissions.length == 0 || grantResults.length == 0) return;
+-
+-        boolean granted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
+         if (requestCode == 6) {
++            // Phone/call-log permissions are optional for login; proceed even when Android cancels the prompt with empty arrays.
+             checkPermissions = false;
+             if (currentViewNum == VIEW_PHONE_INPUT) {
+-                ((PhoneView)views[currentViewNum]).confirmedNumber = true;
++                ((PhoneView) views[currentViewNum]).confirmedNumber = true;
+                 views[currentViewNum].onNextPressed(null);
+             }
+-        } else if (requestCode == BasePermissionsActivity.REQUEST_CODE_CALLS) {
++            return;
++        }
++        if (permissions.length == 0 || grantResults.length == 0) return;
++
++        boolean granted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
++        if (requestCode == BasePermissionsActivity.REQUEST_CODE_CALLS) {
+             checkShowPermissions = false;
+             if (currentViewNum == VIEW_PHONE_INPUT) {
+                 ((PhoneView) views[currentViewNum]).fillNumber();
+@@ -1430,7 +1435,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+         if (!doneButtonVisible[currentDoneType]) {
+             return;
+         }
+-        if (radialProgressView.getTag() != null) {
++        final boolean floatingBusy = currentDoneType == DONE_TYPE_FLOATING
++                && floatingButton != null
++                && (progressRequestId != 0 || floatingButton.getProgressVisible());
++        if (radialProgressView.getTag() != null || floatingBusy) {
+             if (getParentActivity() == null) {
+                 return;
+             }
+@@ -1438,11 +1446,16 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+             builder.setTitle(getString("StopLoadingTitle", R.string.StopLoadingTitle));
+             builder.setMessage(getString("StopLoading", R.string.StopLoading));
+             builder.setPositiveButton(getString("WaitMore", R.string.WaitMore), null);
++            builder.setNeutralButton(org.telegram.ui.iosgram.IosgramConfig.t("Прокси", "Proxy"), (dialogInterface, i) -> {
++                views[currentViewNum].onCancelPressed();
++                needHideProgress(true);
++                presentFragment(new ProxyListActivity());
++            });
+             builder.setNegativeButton(getString("Stop", R.string.Stop), (dialogInterface, i) -> {
+                 views[currentViewNum].onCancelPressed();
+                 needHideProgress(true);
+             });
+-            showDialog(builder.create());
++            showDialog(builder.create(), true, null);
+         } else {
+             views[currentViewNum].onNextPressed(null);
+         }
+@@ -1865,12 +1878,21 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                 isRequestingFirebaseSms = true;
+                 final String phone = params.getString("phoneFormated");
+                 if (r.play_integrity_nonce != null) {
++                    final Runnable piTimeout = () -> {
++                        if (isRequestingFirebaseSms) {
++                            FileLog.e("{PLAYINTEGRITY_TIMEOUT} Resend firebase sms because integrity timed out");
++                            resendCodeFromSafetyNet(params, res, "PLAYINTEGRITY_TIMEOUT");
++                        }
++                    };
++                    AndroidUtilities.runOnUIThread(piTimeout, 12_000L);
++                    try {
+                     IntegrityManager integrityManager = IntegrityManagerFactory.create(getContext());
+                     final String nonce = new String(Base64.encode(r.play_integrity_nonce, Base64.URL_SAFE));
+                     FileLog.d("getting classic integrity with nonce = " + nonce);
+                     Task<IntegrityTokenResponse> integrityTokenResponse = integrityManager.requestIntegrityToken(IntegrityTokenRequest.builder().setNonce(nonce).setCloudProjectNumber(r.play_integrity_project_id).build());
+                     integrityTokenResponse
+                         .addOnSuccessListener(result -> {
++                            AndroidUtilities.cancelRunOnUIThread(piTimeout);
+                             final String token = result.token();
+ 
+                             if (token == null) {
+@@ -1898,10 +1920,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                             }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                         })
+                         .addOnFailureListener(e -> {
++                            AndroidUtilities.cancelRunOnUIThread(piTimeout);
+                             final String reason = "PLAYINTEGRITY_EXCEPTION_" + errorString(e);
+                             FileLog.e("{"+reason+"} Resend firebase sms because integrity threw error", e);
+                             resendCodeFromSafetyNet(params, res, reason);
+                         });
++                    } catch (Throwable t) {
++                        AndroidUtilities.cancelRunOnUIThread(piTimeout);
++                        final String reason = "PLAYINTEGRITY_THROWABLE_" + errorString(t);
++                        FileLog.e("{"+reason+"} Resend firebase sms because integrity threw", t);
++                        resendCodeFromSafetyNet(params, res, reason);
++                    }
+                 } else {
+                     SafetyNet.getClient(ApplicationLoader.applicationContext).attest(res.type.nonce, BuildVars.SAFETYNET_KEY)
+                     .addOnSuccessListener(attestationResponse -> {
+@@ -2039,6 +2068,14 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                     params.putString("beginning", res.type.beginning);
+                 }
+                 setPage(VIEW_CODE_PHRASE, animate, params, false);
++            } else {
++                needShowAlert(
++                    getString(R.string.RestorePasswordNoEmailTitle),
++                    org.telegram.ui.iosgram.IosgramConfig.t(
++                        "Неподдерживаемый способ доставки кода (" + (res.type != null ? res.type.getClass().getSimpleName() : "null") + ").",
++                        "Unsupported login code delivery type (" + (res.type != null ? res.type.getClass().getSimpleName() : "null") + ")."
++                    )
++                );
+             }
+         }
+     }
+@@ -2084,7 +2121,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                 .setTitle(LocaleController.getString(R.string.SettingsDebug))
+                 .setItems(new String[] {
+                     BuildVars.LOGS_ENABLED ? LocaleController.getString(R.string.DebugMenuDisableLogs) : LocaleController.getString(R.string.DebugMenuEnableLogs),
+-                    LocaleController.getString(R.string.DebugSendLogs)
++                    LocaleController.getString(R.string.DebugSendLogs),
++                    org.telegram.ui.iosgram.IosgramConfig.t("Прокси и WS-прокси", "Proxy & WS-Proxy"),
++                    org.telegram.ui.iosgram.IosgramConfig.t("Свой API ключ (api_id / api_hash)", "Custom API Key (api_id / api_hash)")
+                 }, (di, b) -> {
+                     if (b == 0) {
+                         BuildVars.LOGS_ENABLED = !BuildVars.LOGS_ENABLED;
+@@ -2098,8 +2137,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                                 FileLog.e(e);
+                             }
+                         }
+-                    } else {
++                    } else if (b == 1) {
+                         ProfileActivity.sendLogs(getParentActivity(), false);
++                    } else if (b == 2) {
++                        presentFragment(new ProxyListActivity());
++                    } else {
++                        org.telegram.ui.iosgram.IosgramUserApi.showDialog(getParentActivity());
+                     }
+                 })
+                 .show();
+@@ -2961,9 +3004,51 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+             }
+         }
+ 
++        private boolean authRestartRetried;
++        private Runnable sendCodeTimeoutHint;
++
++        private void cancelSendCodeTimeoutHint() {
++            if (sendCodeTimeoutHint != null) {
++                AndroidUtilities.cancelRunOnUIThread(sendCodeTimeoutHint);
++                sendCodeTimeoutHint = null;
++            }
++        }
++
++        private void showSendCodeFallbackError(TLRPC.TL_error error) {
++            if (getParentActivity() == null || getParentActivity().isFinishing()) {
++                return;
++            }
++            final String codeText = error != null && !TextUtils.isEmpty(error.text)
++                    ? error.text
++                    : ("ERROR_" + (error != null ? error.code : 0));
++            final boolean apiKeyRelated = codeText.contains("API_ID")
++                    || codeText.contains("UPDATE_APP")
++                    || codeText.contains("SEND_CODE_UNAVAILABLE")
++                    || codeText.contains("APP_SIGNUP_FORBIDDEN")
++                    || codeText.contains("RECAPTCHA")
++                    || (error != null && error.code == 406);
++            final String msg = apiKeyRelated
++                    ? org.telegram.ui.iosgram.IosgramConfig.t(
++                        "Сервер Telegram отклонил вход (" + codeText + ").\n\nПроверьте API-ключ (my.telegram.org) или подключение через прокси / WS-прокси.",
++                        "Telegram rejected login (" + codeText + ").\n\nCheck your API key (my.telegram.org) or your proxy / WS-Proxy connection.")
++                    : org.telegram.ui.iosgram.IosgramConfig.t(
++                        "Не удалось отправить код (" + codeText + "). Проверьте подключение или прокси.",
++                        "Could not send code (" + codeText + "). Check your connection or proxy.");
++            AlertDialog.Builder eb = new AlertDialog.Builder(getParentActivity());
++            eb.setTitle(getString(R.string.RestorePasswordNoEmailTitle));
++            eb.setMessage(msg);
++            eb.setPositiveButton(getString("OK", R.string.OK), null);
++            eb.setNeutralButton(org.telegram.ui.iosgram.IosgramConfig.t("Прокси", "Proxy"), (d, w) -> presentFragment(new ProxyListActivity()));
++            if (apiKeyRelated) {
++                eb.setNegativeButton(org.telegram.ui.iosgram.IosgramConfig.t("API ключ", "API Key"), (d, w) -> org.telegram.ui.iosgram.IosgramUserApi.showDialog(getParentActivity()));
++            }
++            showDialog(eb.create(), true, null);
++        }
++
+         @Override
+         public void onCancelPressed() {
+             nextPressed = false;
++            cancelSendCodeTimeoutHint();
+         }
+ 
+         @Override
+@@ -3012,13 +3097,21 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                     b.setMessage(org.telegram.ui.iosgram.IosgramConfig.t("Это правильный номер?", "Is this the correct number?"));
+                     b.setNegativeButton(getString(R.string.Edit), null);
+                     b.setPositiveButton(org.telegram.ui.iosgram.IosgramConfig.t("Да", "Yes"), (d, w) -> {
+-                        confirmedNumber = true;
+-                        currentDoneType = DONE_TYPE_FLOATING;
+-                        onNextPressed(code);
++                        // Post so the confirm dialog finishes dismissing before permissionsDialog or progress opens
++                        AndroidUtilities.runOnUIThread(() -> {
++                            confirmedNumber = true;
++                            currentDoneType = DONE_TYPE_FLOATING;
++                            onNextPressed(code);
++                        });
+                     });
+-                    showDialog(b.create());
+-                    return;
+-                }
++                    Dialog confirmDlg = showDialog(b.create(), true, null);
++                    if (confirmDlg != null) {
++                        return;
++                    }
++                    // Fallback: never drop the user's tap if dialog presentation was rejected during transition
++                    confirmedNumber = true;
++                    currentDoneType = DONE_TYPE_FLOATING;
++                } else {
+                 phoneNumberConfirmView = new PhoneNumberConfirmView(fragmentView.getContext(), (ViewGroup) fragmentView, floatingButton, phoneNumber, new PhoneNumberConfirmView.IConfirmDialogCallback() {
+                     @Override
+                     public void onFabPressed(PhoneNumberConfirmView confirmView, TransformableLoginButtonView fab) {
+@@ -3114,6 +3207,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                 });
+                 phoneNumberConfirmView.show();
+                 return;
++                }
+             } else confirmedNumber = false;
+ 
+             if (phoneNumberConfirmView != null) {
+@@ -3166,13 +3260,25 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                                 resId = R.raw.incoming_calls;
+                             }
+                             builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
+-                            permissionsDialog = showDialog(builder.create());
++                            permissionsDialog = showDialog(builder.create(), true, null);
+                             confirmedNumber = true;
++                            if (permissionsDialog == null) {
++                                try {
++                                    getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
++                                } catch (Throwable e) {
++                                    FileLog.e(e);
++                                    checkPermissions = false;
++                                    AndroidUtilities.runOnUIThread(() -> onNextPressed(code));
++                                }
++                            }
+                         } else {
+                             try {
+                                 getParentActivity().requestPermissions(permissionsItems.toArray(new String[0]), 6);
+-                            } catch (Exception e) {
++                            } catch (Throwable e) {
+                                 FileLog.e(e);
++                                checkPermissions = false;
++                                confirmedNumber = true;
++                                AndroidUtilities.runOnUIThread(() -> onNextPressed(code));
+                             }
+                         }
+                         return;
+@@ -3317,13 +3423,40 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                 params.putString("country", currentCountry.code);
+             }
+             nextPressed = true;
++            cancelSendCodeTimeoutHint();
++            sendCodeTimeoutHint = () -> {
++                sendCodeTimeoutHint = null;
++                if (!nextPressed || getParentActivity() == null || getParentActivity().isFinishing()) {
++                    return;
++                }
++                showProxyButton(true, true);
++                AlertDialog.Builder tb = new AlertDialog.Builder(getParentActivity());
++                tb.setTitle(org.telegram.ui.iosgram.IosgramConfig.t("Долгое подключение", "Slow connection"));
++                tb.setMessage(org.telegram.ui.iosgram.IosgramConfig.t(
++                        "Telegram пока не отвечает. Если в вашей сети доступ ограничен, включите WS-прокси или обычный прокси.",
++                        "Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy."));
++                tb.setPositiveButton(getString("WaitMore", R.string.WaitMore), null);
++                tb.setNeutralButton(org.telegram.ui.iosgram.IosgramConfig.t("Прокси", "Proxy"), (d, w) -> {
++                    onCancelPressed();
++                    needHideProgress(true);
++                    presentFragment(new ProxyListActivity());
++                });
++                tb.setNegativeButton(getString("Stop", R.string.Stop), (d, w) -> {
++                    onCancelPressed();
++                    needHideProgress(true);
++                });
++                showDialog(tb.create(), true, null);
++            };
++            AndroidUtilities.runOnUIThread(sendCodeTimeoutHint, 15_000L);
+             PhoneInputData phoneInputData = new PhoneInputData();
+             phoneInputData.phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
+             phoneInputData.country = currentCountry;
+             phoneInputData.patterns = phoneFormatMap.get(codeField.getText().toString());
+             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
++                cancelSendCodeTimeoutHint();
+                 nextPressed = false;
+                 if (error == null) {
++                    authRestartRetried = false;
+                     if (response instanceof TLRPC.TL_auth_sentCodeSuccess) {
+                         final TLRPC.auth_Authorization auth = ((TLRPC.TL_auth_sentCodeSuccess) response).authorization;
+                         if (auth instanceof TLRPC.TL_auth_authorizationSignUpRequired) {
+@@ -3340,7 +3473,13 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                     }
+                 } else {
+                     if (error.text != null) {
+-                        if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
++                        if (error.text.contains("AUTH_RESTART") && !authRestartRetried) {
++                            authRestartRetried = true;
++                            needHideProgress(false);
++                            confirmedNumber = true;
++                            onNextPressed(code);
++                            return;
++                        } else if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
+                             TL_account.getPassword req2 = new TL_account.getPassword();
+                             ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
+                                 nextPressed = false;
+@@ -3378,8 +3517,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+                         } else if (error.text.startsWith("FLOOD_WAIT")) {
+                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
+                         } else if (error.code != -1000) {
+-                            AlertsCreator.processError(currentAccount, error, LoginActivity.this, req, phoneInputData.phoneNumber);
++                            Dialog handled = AlertsCreator.processError(currentAccount, error, LoginActivity.this, req, phoneInputData.phoneNumber);
++                            if (handled == null) {
++                                showSendCodeFallbackError(error);
++                            }
++                        } else {
++                            showSendCodeFallbackError(error);
+                         }
++                    } else {
++                        showSendCodeFallbackError(error);
+                     }
+                 }
+                 if (!isRequestingFirebaseSms) {
+@@ -9240,6 +9386,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+         if (proxyEnabled) {
+             proxyDrawable.setConnected(true, connected, animated);
+             showProxyButton(true, animated);
++        } else if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED && activityMode == MODE_LOGIN) {
++            // Keep Proxy / WS-Proxy reachable immediately on fresh installs
++            proxyDrawable.setConnected(false, connected, animated);
++            showProxyButton(true, animated);
+         } else if (getMessagesController().blockedCountry && !SharedConfig.proxyList.isEmpty() || connecting) {
+             proxyDrawable.setConnected(true, connected, animated);
+             showProxyButtonDelayed();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+index ce3dc60..74189b4 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -2012,6 +2012,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+                 valueView.setEllipsize(TextUtils.TruncateAt.END);
+                 titleView.setSingleLine(true);
+                 titleView.setEllipsize(TextUtils.TruncateAt.END);
++                org.telegram.ui.ios.IosMarquee.enableOnce(titleView);
++                org.telegram.ui.ios.IosMarquee.enableOnce(valueView);
++                subtitleView.setSingleLine(true);
++                subtitleView.setEllipsize(TextUtils.TruncateAt.END);
++                org.telegram.ui.ios.IosMarquee.enableOnce(subtitleView);
+                 if (LocaleController.isRTL) {
+                     setLinear(iconLayout, 30, 30, 0, 16);
+                     setLinear(textLayout, 0, LayoutHelper.WRAP_CONTENT, 34, 15);
+@@ -2279,13 +2284,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+                 AndroidUtilities.rectTmp.set(getBounds());
+                 matrix.reset();
+                 matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
+-                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, fillPaint());
++                final Paint fp = fillPaint();
++                final Shader fs = fp.getShader();
++                if (fs != null) {
++                    fs.setLocalMatrix(matrix);
++                }
++                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, fp);
+ 
+                 if (autoThemeBorder ? Theme.isCurrentThemeDark() : border) {
+                     final float sw = dp(1);
+                     strokePaint.setStrokeWidth(sw);
+                     matrix.reset();
+                     matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
++                    if (strokeGradient != null) {
++                        strokeGradient.setLocalMatrix(matrix);
++                    }
+                     AndroidUtilities.rectTmp.inset(sw / 2.0f, sw / 2.0f);
+                     canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, strokePaint);
+                 }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+index a250628..a77bfd3 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+@@ -410,25 +410,31 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+         @Override
+         protected void onDraw(Canvas canvas) {
+             if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
+-                // iOS ThemeSettingsFontSizeItem: маленькая «A» слева (x 18), большая справа (14 от края), слайдер с отступом 38
+-                textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+-                textPaint.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+-                textPaint.setTextAlign(Paint.Align.LEFT);
+-                // этап 25: превью сверху, строка размера текста (60) под ним — центр слайдера на y = превью + 30
+-                final float cy = messagesCell.getMeasuredHeight() + dp(IOS_SIZE_SLIDER_CY);
+-                // #58 J15: caption above the slider — «Размер текста · 17 (по умолчанию)»
++                // Clean iOS 26 font-size slider header without stray "A" letter glyphs
++                textPaint.setTypeface(org.telegram.ui.ios.IosFonts.medium());
+                 final int defSize = (AndroidUtilities.isTablet() ? 18 : 16) + 1;
+-                final String caption = LocaleController.getString(R.string.TextSizeHeader) + " · " + SharedConfig.fontSize
++                final String caption = LocaleController.getString(R.string.TextSizeHeader) + ": " + SharedConfig.fontSize
+                     + (SharedConfig.fontSize == defSize ? " (" + LocaleController.getString(R.string.Default).toLowerCase() + ")" : "");
+                 textPaint.setTextSize(dp(13));
+                 textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+                 textPaint.setTextAlign(Paint.Align.CENTER);
+                 canvas.drawText(caption, getMeasuredWidth() / 2f, messagesCell.getMeasuredHeight() + dp(22), textPaint);
+-                textPaint.setTextAlign(Paint.Align.LEFT);
+-                textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+-                canvas.drawText("A", dp(18), cy + dp(4.5f), textPaint);
+-                textPaint.setTextSize(dp(25));
+-                canvas.drawText("A", getMeasuredWidth() - dp(14) - textPaint.measureText("A"), cy + dp(9), textPaint);
++                // Subtle minus / plus scale marks flanking the slider
++                final float cy = messagesCell.getMeasuredHeight() + dp(IOS_SIZE_SLIDER_CY);
++                final int markColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
++                textPaint.setColor(markColor);
++                final float prevStroke = textPaint.getStrokeWidth();
++                final Paint.Style prevStyle = textPaint.getStyle();
++                textPaint.setStyle(Paint.Style.STROKE);
++                textPaint.setStrokeCap(Paint.Cap.ROUND);
++                textPaint.setStrokeWidth(dp(1.6f));
++                final float lx = dp(20);
++                canvas.drawLine(lx - dp(4.5f), cy, lx + dp(4.5f), cy, textPaint);
++                final float rx = getMeasuredWidth() - dp(20);
++                canvas.drawLine(rx - dp(5f), cy, rx + dp(5f), cy, textPaint);
++                canvas.drawLine(rx, cy - dp(5f), rx, cy + dp(5f), textPaint);
++                textPaint.setStyle(prevStyle);
++                textPaint.setStrokeWidth(prevStroke);
+                 return;
+             }
+             textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
+@@ -1746,6 +1752,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                         value = type + " " + value;
+                     }
+                     checkCell.setTextAndValueAndIconAndCheck(getString("AutoNightTheme", R.string.AutoNightTheme), value, R.drawable.menu_night_mode_24, enabled, 0, false, true);
++                    checkCell.iosgramSquareIcon(R.drawable.ios_item_list_icons_appearance, org.telegram.ui.ios.IosListIcons.VIOLET);
+                 } else {
+                     presentFragment(new ThemeActivity(THEME_TYPE_NIGHT));
+                 }
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassCaptureSourceCanvas.java b/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassCaptureSourceCanvas.java
+index 2c2840a..479dd98 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassCaptureSourceCanvas.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassCaptureSourceCanvas.java
+@@ -501,13 +501,15 @@ public class GlassCaptureSourceCanvas {
+                     frostedGlassOffsetX, frostedGlassOffsetY);
+             clipToRoot(normalizedPositionFrostedGlassWithOffset, frostedGlassDownsample, rootWidth, rootHeight);
+ 
+-            glassWidth = normalizedPosition.width() / glassDownsample;
+-            glassHeight = normalizedPosition.height() / glassDownsample;
++            glassWidth = Math.max(1, normalizedPosition.width() / glassDownsample);
++            glassHeight = Math.max(1, normalizedPosition.height() / glassDownsample);
+             frostedGlassWidth = Math.max(1, Math.round(normalizedPositionFrostedGlassWithOffset.width() / frostedGlassDownsample));
+             frostedGlassHeight = Math.max(1, Math.round(normalizedPositionFrostedGlassWithOffset.height() / frostedGlassDownsample));
+ 
++            final int baseBg = Theme.getColor(Theme.key_windowBackgroundWhite) | 0xFF000000;
+             renderNode.setPosition(0, 0, glassWidth, glassHeight);
+             RecordingCanvas recordingCanvas = renderNode.beginRecording();
++            recordingCanvas.drawColor(baseBg);
+             recordingCanvas.save();
+             recordingCanvas.scale(
+                     1f / glassDownsample, 1f / glassDownsample, 0f, 0f);
+@@ -520,12 +522,14 @@ public class GlassCaptureSourceCanvas {
+ 
+             renderNodeGlass.setPosition(0, 0, glassWidth, glassHeight);
+             recordingCanvas = renderNodeGlass.beginRecording();
++            recordingCanvas.drawColor(baseBg);
+             recordingCanvas.drawRenderNode(renderNode);
+             renderNodeGlass.endRecording();
+ 
+             renderNodeGlassFrosted.setPosition(
+                     0, 0, frostedGlassWidth, frostedGlassHeight);
+             recordingCanvas = renderNodeGlassFrosted.beginRecording();
++            recordingCanvas.drawColor(baseBg);
+             recordingCanvas.translate(
+                     (normalizedPositionGlassWithOffset.left
+                             - normalizedPositionFrostedGlassWithOffset.left)
+@@ -543,12 +547,14 @@ public class GlassCaptureSourceCanvas {
+             if (frostedFiltered) {
+                 renderNodeFiltered.setPosition(0, 0, glassWidth, glassHeight);
+                 recordingCanvas = renderNodeFiltered.beginRecording();
++                recordingCanvas.drawColor(baseBg);
+                 recordingCanvas.drawRenderNode(renderNode);
+                 renderNodeFiltered.endRecording();
+ 
+                 renderNodeFrostedFiltered.setPosition(
+                         0, 0, frostedGlassWidth, frostedGlassHeight);
+                 recordingCanvas = renderNodeFrostedFiltered.beginRecording();
++                recordingCanvas.drawColor(baseBg);
+                 recordingCanvas.translate(
+                         (normalizedPositionGlassWithOffset.left
+                                 - normalizedPositionFrostedGlassWithOffset.left)
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/glass/fade/GlassFadeBlurredDrawable.java b/TMessagesProj/src/main/java/org/telegram/utils/glass/fade/GlassFadeBlurredDrawable.java
+index 2db91eb..1d492d1 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/glass/fade/GlassFadeBlurredDrawable.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/glass/fade/GlassFadeBlurredDrawable.java
+@@ -604,13 +604,15 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
+                         "uniform float4 background_color_premultiplied;\n" +
+                         "uniform float2 shader_offset;\n" +
+                         "half4 main(float2 coord) {\n" +
+-                        "    half4 source = content.eval(coord);\n" +
+-                        "    half4 background = half4(background_color_premultiplied);\n" +
+-                        "    half4 base = source + background * (1.0 - source.a);\n" +
++                        "    float4 source = clamp(float4(content.eval(coord)), float4(0.0), float4(1.0));\n" +
++                        "    float4 background = clamp(background_color_premultiplied, float4(0.0), float4(1.0));\n" +
++                        "    float4 base = clamp(source + background * (1.0 - source.a), float4(0.0), float4(1.0));\n" +
+                         "    float2 shaderCoord = coord + shader_offset;\n" +
+-                        "    base *= alphaMask.eval(shaderCoord).a;\n" +
+-                        "    half4 top = overlay.eval(shaderCoord);\n" +
+-                        "    return top + base * (1.0 - top.a);\n" +
++                        "    float maskA = clamp(float(alphaMask.eval(shaderCoord).a), 0.0, 1.0);\n" +
++                        "    base *= maskA;\n" +
++                        "    float4 top = clamp(float4(overlay.eval(shaderCoord)), float4(0.0), float4(1.0));\n" +
++                        "    float4 outC = clamp(top + base * (1.0 - top.a), float4(0.0), float4(1.0));\n" +
++                        "    return half4(outC);\n" +
+                         "}";
+ 
+         private final RenderNode contentNode = new RenderNode("glass-fade-content");
+@@ -647,10 +649,10 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
+                     : boundsRelativeRoot.top;
+             final float nodeOffsetX = originX - boundsRelativeRoot.left;
+             final float nodeOffsetY = originY - boundsRelativeRoot.top;
+-            final int width = (int) Math.ceil(
+-                    (boundsRelativeRoot.right - originX) / downsample) + nodePadding;
+-            final int height = (int) Math.ceil(
+-                    (boundsRelativeRoot.bottom - originY) / downsample) + nodePadding;
++            final int width = Math.max(1, (int) Math.ceil(
++                    (boundsRelativeRoot.right - originX) / downsample) + nodePadding);
++            final int height = Math.max(1, (int) Math.ceil(
++                    (boundsRelativeRoot.bottom - originY) / downsample) + nodePadding);
+             final boolean shaderChanged = shaderDirty
+                     || shaderWidth != bounds.width()
+                     || shaderHeight != bounds.height()
+diff --git a/TMessagesProj/src/main/res/raw/liquid_glass_arrow_shader.agsl b/TMessagesProj/src/main/res/raw/liquid_glass_arrow_shader.agsl
+index 7502471..8db14d8 100644
+--- a/TMessagesProj/src/main/res/raw/liquid_glass_arrow_shader.agsl
++++ b/TMessagesProj/src/main/res/raw/liquid_glass_arrow_shader.agsl
+@@ -71,28 +71,43 @@ half4 srcOver(half4 src, half4 dst) {
+ }
+ 
+ half4 main(in float2 fragCoord) {
++  float4 fg = clamp(foreground_color_premultiplied, float4(0.0), float4(1.0));
++  if (size.x <= 1.0 || size.y <= 1.0) {
++    float4 fallback = clamp(float4(img.eval(fragCoord)), float4(0.0), float4(1.0));
++    return srcOver(half4(fg), half4(fallback));
++  }
+   float2 p = fragCoord - center;
+-  half sdRaw = sdShape(p);
++  float sdRaw = float(sdShape(p));
+   float2 uv = fragCoord;
+-  // past the edge the lens goes on as at the edge: the outline clips it, but a downsampled glass is upscaled over it
+-  half sd = min(sdRaw, 0.0);
+-  half sdX = sdShape(p + float2(1.0, 0.0));
+-  half sdY = sdShape(p + float2(0.0, 1.0));
++  float safeThick = max(thickness, 0.001);
++  float sd = min(sdRaw, 0.0);
++  float sdX = float(sdShape(p + float2(1.0, 0.0)));
++  float sdY = float(sdShape(p + float2(0.0, 1.0)));
+ 
+-  half n_cos = max(thickness + sd, 0.0) / thickness;
+-  half n_cos2 = n_cos * n_cos;
+-  half n_sin = sqrt(1.0 - n_cos2);
+-  half3 normal = normalize(half3((sdX - sdRaw) * n_cos, (sdY - sdRaw) * n_cos, n_sin));
++  float n_cos = clamp(max(safeThick + sd, 0.0) / safeThick, 0.0, 1.0);
++  float n_cos2 = n_cos * n_cos;
++  float n_sin = sqrt(max(1.0 - n_cos2, 0.0));
++  float3 rawN = float3((sdX - sdRaw) * n_cos, (sdY - sdRaw) * n_cos, n_sin);
++  float nLen = length(rawN);
++  float3 normal = nLen > 0.0005 ? (rawN / nLen) : float3(0.0, 0.0, 1.0);
+ 
+-  half3 refract_vec = refract(half3(0.0, 0.0, -1.0), normal, 1.0 / refract_index);
+-  half h = sd < -thickness ? thickness : sqrt(sd * (-2.0 * thickness - sd));
+-  half refract_length = (h + 8.0 * thickness) / -refract_vec.z;
++  float3 refract_vec = refract(float3(0.0, 0.0, -1.0), normal, 1.0 / max(refract_index, 0.1));
++  float rz = refract_vec.z;
++  if (rz > -0.05) {
++    refract_vec = float3(0.0, 0.0, -1.0);
++    rz = -1.0;
++  }
++  float h = sd < -safeThick ? safeThick : sqrt(max(sd * (-2.0 * safeThick - sd), 0.0));
++  float maxShift = max(size.x, size.y);
++  float refract_length = clamp((h + 8.0 * safeThick) / (-rz), 0.0, maxShift * 4.0);
+ 
+-  uv += refract_vec.xy * refract_length * refract_intensity;
+-  // on a small shape the edge samples past the far side: stay within the shape, whatever the grid of a downsampled node
+-  // and the arrow
++  uv += clamp(refract_vec.xy * refract_length * refract_intensity, -size, size);
+   float2 tip = arrow_axis.zw * arrow.x;
+-  uv = clamp(uv, center - size + 0.5 + min(tip, 0.0), center + size - 0.5 + max(tip, 0.0));
++  float2 safeExt = max(size - float2(0.5), float2(0.0));
++  float2 lo = center - safeExt + min(tip, float2(0.0));
++  float2 hi = center + safeExt + max(tip, float2(0.0));
++  uv = clamp(uv, min(lo, hi), max(lo, hi));
+ 
+-  return srcOver(half4(foreground_color_premultiplied), img.eval(uv));
++  half4 bg = clamp(img.eval(uv), half4(0.0), half4(1.0));
++  return srcOver(half4(fg), bg);
+ }
+diff --git a/TMessagesProj/src/main/res/raw/liquid_glass_shader.agsl b/TMessagesProj/src/main/res/raw/liquid_glass_shader.agsl
+index dbcbdf7..9ac78ba 100644
+--- a/TMessagesProj/src/main/res/raw/liquid_glass_shader.agsl
++++ b/TMessagesProj/src/main/res/raw/liquid_glass_shader.agsl
+@@ -1,3 +1,5 @@
++// Hardened full-float Liquid Glass refraction shader: eliminates FP16 coordinate quantization
++// past y > 1024 px (bottom screen stripes) and sqrt/refract divide-by-zero NaN flickering on Vulkan.
+ uniform shader img;
+ 
+ uniform float2 center;
+@@ -8,40 +10,61 @@ uniform float refract_index;
+ uniform float refract_intensity;
+ uniform float4 foreground_color_premultiplied;
+ 
+-half sdfRect(half2 p, half4 r) {
++float sdfRect(float2 p, float2 halfSz, float4 r) {
+   r.xy = (p.x > 0.0) ? r.xy : r.zw;
+   r.x  = (p.y > 0.0) ? r.x  : r.y;
+-  half2 q = abs(p) - size + r.x;
+-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r.x;
++  float rr = clamp(r.x, 0.0, min(halfSz.x, halfSz.y));
++  float2 q = abs(p) - halfSz + rr;
++  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr;
+ }
+ 
+-half4 srcOver(half4 src, half4 dst) {
+-    half3 outRGB = (src.rgb + dst.rgb * (1.0 - src.a));
+-    float outA = src.a + (1.0 - src.a) * dst.a;
+-    return half4(outRGB, outA);
++half4 srcOver(float4 src, float4 dst) {
++    float sa = clamp(src.a, 0.0, 1.0);
++    float da = clamp(dst.a, 0.0, 1.0);
++    float3 outRGB = clamp(src.rgb + dst.rgb * (1.0 - sa), 0.0, 1.0);
++    float outA = clamp(sa + (1.0 - sa) * da, 0.0, 1.0);
++    return half4(half3(outRGB), half(outA));
+ }
+ 
+ half4 main(in float2 fragCoord) {
+-  half2 p = fragCoord - center;
+-  half sdRaw = sdfRect(p, radius);
+-  half2 uv = fragCoord;
+-  // past the edge the lens goes on as at the edge: the outline clips it, but a downsampled glass is upscaled over it
+-  half sd = min(sdRaw, 0.0);
+-  half sdX = sdfRect(p + half2(1.0, 0.0), radius);
+-  half sdY = sdfRect(p + half2(0.0, 1.0), radius);
+-
+-  half n_cos = max(thickness + sd, 0.0) / thickness;
+-  half n_cos2 = n_cos * n_cos;
+-  half n_sin = sqrt(1.0 - n_cos2);
+-  half3 normal = normalize(half3((sdX - sdRaw) * n_cos, (sdY - sdRaw) * n_cos, n_sin));
+-
+-  half3 refract_vec = refract(half3(0.0, 0.0, -1.0), normal, 1.0 / refract_index);
+-  half h = sd < -thickness ? thickness : sqrt(sd * (-2.0 * thickness - sd));
+-  half refract_length = (h + 8.0 * thickness) / -refract_vec.z;
+-
+-  uv += refract_vec.xy * refract_length * refract_intensity;
+-  // on a small shape the edge samples past the far side: stay within the shape, whatever the grid of a downsampled node
+-  uv = clamp(uv, center - size + 0.5, center + size - 0.5);
+-
+-  return srcOver(half4(foreground_color_premultiplied), img.eval(uv));
+-}
+\ No newline at end of file
++  float4 fg = clamp(foreground_color_premultiplied, float4(0.0), float4(1.0));
++  if (size.x <= 1.0 || size.y <= 1.0) {
++    float4 fallback = clamp(float4(img.eval(fragCoord)), float4(0.0), float4(1.0));
++    return srcOver(fg, fallback);
++  }
++
++  float2 p = fragCoord - center;
++  float sdRaw = sdfRect(p, size, radius);
++  float2 uv = fragCoord;
++  float safeThick = max(thickness, 0.001);
++  float sd = min(sdRaw, 0.0);
++  float sdX = sdfRect(p + float2(1.0, 0.0), size, radius);
++  float sdY = sdfRect(p + float2(0.0, 1.0), size, radius);
++
++  float n_cos = clamp(max(safeThick + sd, 0.0) / safeThick, 0.0, 1.0);
++  float n_cos2 = n_cos * n_cos;
++  float n_sin = sqrt(max(1.0 - n_cos2, 0.0));
++  float3 rawN = float3((sdX - sdRaw) * n_cos, (sdY - sdRaw) * n_cos, n_sin);
++  float nLen = length(rawN);
++  float3 normal = nLen > 0.0005 ? (rawN / nLen) : float3(0.0, 0.0, 1.0);
++
++  float eta = 1.0 / max(refract_index, 0.1);
++  float3 refract_vec = refract(float3(0.0, 0.0, -1.0), normal, eta);
++  float rz = refract_vec.z;
++  if (rz > -0.05) {
++    refract_vec = float3(0.0, 0.0, -1.0);
++    rz = -1.0;
++  }
++  float hArg = max(sd * (-2.0 * safeThick - sd), 0.0);
++  float h = sd < -safeThick ? safeThick : sqrt(hArg);
++  float maxShift = max(size.x, size.y);
++  float refract_length = clamp((h + 8.0 * safeThick) / (-rz), 0.0, maxShift * 4.0);
++
++  float2 offset = clamp(refract_vec.xy * refract_length * refract_intensity, -size, size);
++  uv += offset;
++  float2 safeExt = max(size - float2(0.5), float2(0.0));
++  uv = clamp(uv, center - safeExt, center + safeExt);
++
++  float4 bg = clamp(float4(img.eval(uv)), float4(0.0), float4(1.0));
++  return srcOver(fg, bg);
++}
+diff --git a/gradle.properties b/gradle.properties
+index 9f47775..a043008 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7393
++APP_VERSION_CODE=7394
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

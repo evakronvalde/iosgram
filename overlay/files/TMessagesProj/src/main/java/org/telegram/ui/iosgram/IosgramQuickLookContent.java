@@ -8,8 +8,12 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.text.TextPaint;
 import android.util.Base64;
 import android.util.Xml;
 
@@ -21,6 +25,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.xmlpull.v1.XmlPullParser;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -30,6 +35,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -38,6 +44,7 @@ import java.util.Locale;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -47,14 +54,25 @@ import java.util.zip.ZipFile;
  */
 public final class IosgramQuickLookContent {
 
+    public static final String ASSET_HOST = "ql.iosgram.local";
+    public static final String ASSET_BASE = "https://ql.iosgram.local/";
+    public static final String INDEX_URL = ASSET_BASE + "index.html";
+    public static final String DOC_URL = ASSET_BASE + "doc";
+    public static final String ASSET_URL = ASSET_BASE + "asset";
+    public static final String FONT_FALLBACK_URL = ASSET_BASE + "font-fallback.png";
+
     public static final int TYPE_UNKNOWN = 0, TYPE_MARKDOWN = 1, TYPE_TEXT = 2, TYPE_CODE = 3, TYPE_JSON = 4, TYPE_CSV = 5,
         TYPE_HTML = 6, TYPE_SVG = 7, TYPE_PDF = 8, TYPE_IMAGE = 9, TYPE_AUDIO = 10, TYPE_VIDEO = 11, TYPE_ZIP = 12, TYPE_APK = 13,
         TYPE_DOCX = 14, TYPE_XLSX = 15, TYPE_PPTX = 16, TYPE_ODF = 17, TYPE_EPUB = 18, TYPE_RTF = 19, TYPE_FONT = 20,
-        TYPE_NOTEBOOK = 21, TYPE_HEIC = 22, TYPE_TSV = 23, TYPE_XML = 24, TYPE_BINARY = 25;
+        TYPE_NOTEBOOK = 21, TYPE_HEIC = 22, TYPE_TSV = 23, TYPE_XML = 24, TYPE_BINARY = 25, TYPE_GZIP = 26, TYPE_TAR = 27;
 
     // 32d C7-05: 5 MB text/code/log limit with 200-line CSS content-visibility virtualization
     private static final long TEXT_LIMIT = 5L * 1024 * 1024;
     private static final int CHUNK_LINES = 200;
+    private static final int HEX_PREVIEW_LIMIT = 16384;
+    private static final int STRINGS_SCAN_LIMIT = 262144;
+    private static final int STRINGS_MAX_ITEMS = 400;
+    private static final long SHA256_SIZE_LIMIT = 16L * 1024 * 1024;
 
     public static String ext(String name) {
         if (name == null) return "";
@@ -69,82 +87,188 @@ public final class IosgramQuickLookContent {
     private static final String[] TEXT_EXT = {"txt", "text", "log", "nfo", "srt", "vtt", "ass", "sub", "lrc", "readme", "license", "env", "gitignore",
         "editorconfig", "vcf", "ics", "eml", "csr", "pem", "crt", "key", "asc", "me", "1st", "rst", "adoc", "org", "list", "m3u", "m3u8", "pls", "cue", "url"};
 
+    private static final String[] BINARY_EXT = {"bin", "dat", "raw", "rom", "img", "iso", "dmg", "so", "dll", "exe", "msi", "elf",
+        "o", "a", "lib", "dylib", "dex", "odex", "vdex", "art", "class", "pyc", "pyo", "wasm", "db", "sqlite", "sqlite3", "realm",
+        "pb", "protobin", "onnx", "tflite", "pt", "pth", "safetensors", "gguf", "pak", "vpk", "wad", "sav", "bplist", "der", "cer",
+        "p12", "pfx", "jks", "keystore", "bks", "pcap", "pcapng", "prof", "profm", "arsc", "flat", "bz2", "xz", "zst", "lz4", "7z",
+        "rar", "cab", "deb", "rpm", "doc", "xls", "ppt", "psd", "ai", "indd", "blend", "fbx", "glb", "stl", "obb", "mid", "midi",
+        "eot", "woff3", "lnk", "sys", "ko", "dmp", "core", "chk", "idx", "pack"};
+
     private static boolean in(String[] list, String e) {
         for (String s : list) if (s.equals(e)) return true;
         return false;
     }
 
+    private static byte[] peekHeader(File f, int max) {
+        if (f == null || !f.isFile()) return new byte[0];
+        try (InputStream in = new FileInputStream(f)) {
+            final byte[] b = new byte[max];
+            int total = 0;
+            int n;
+            while (total < max && (n = in.read(b, total, max - total)) > 0) {
+                total += n;
+            }
+            if (total == max) return b;
+            final byte[] out = new byte[total];
+            System.arraycopy(b, 0, out, 0, total);
+            return out;
+        } catch (Throwable ignore) {
+            return new byte[0];
+        }
+    }
+
+    private static boolean isFontMagic(byte[] b) {
+        if (b == null || b.length < 4) return false;
+        final int b0 = b[0] & 0xFF, b1 = b[1] & 0xFF, b2 = b[2] & 0xFF, b3 = b[3] & 0xFF;
+        // TrueType (00 01 00 00) — check numTables sanity so arbitrary zero-prefixed binary isn't misclassified
+        if (b0 == 0x00 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00 && b.length >= 12) {
+            final int numTables = ((b[4] & 0xFF) << 8) | (b[5] & 0xFF);
+            final int searchRange = ((b[6] & 0xFF) << 8) | (b[7] & 0xFF);
+            return numTables >= 4 && numTables <= 128 && searchRange > 0 && (searchRange % 16) == 0;
+        }
+        // Apple TrueType 'true'
+        if (b0 == 't' && b1 == 'r' && b2 == 'u' && b3 == 'e' && b.length >= 12) {
+            final int numTables = ((b[4] & 0xFF) << 8) | (b[5] & 0xFF);
+            return numTables >= 4 && numTables <= 128;
+        }
+        // OpenType CFF 'OTTO', WOFF 'wOFF', WOFF2 'wOF2', TrueType Collection 'ttcf'
+        if (b0 == 'O' && b1 == 'T' && b2 == 'T' && b3 == 'O') return true;
+        if (b0 == 'w' && b1 == 'O' && b2 == 'F' && (b3 == 'F' || b3 == '2')) return true;
+        return b0 == 't' && b1 == 't' && b2 == 'c' && b3 == 'f';
+    }
+
+    private static boolean isTarMagic(byte[] b) {
+        return b != null && b.length >= 263
+            && b[257] == 'u' && b[258] == 's' && b[259] == 't' && b[260] == 'a' && b[261] == 'r';
+    }
+
+    private static boolean isGzipMagic(byte[] b) {
+        return b != null && b.length >= 2 && (b[0] & 0xFF) == 0x1F && (b[1] & 0xFF) == 0x8B;
+    }
+
+    private static boolean isZipMagic(byte[] b) {
+        return b != null && b.length >= 4 && b[0] == 'P' && b[1] == 'K'
+            && ((b[2] == 3 && b[3] == 4) || (b[2] == 5 && b[3] == 6));
+    }
+
+    private static boolean looksBinaryBytes(byte[] b) {
+        if (b == null || b.length == 0) return false;
+        // UTF-16 BOM -> text
+        if (b.length >= 2 && (((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE)
+            || ((b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF))) {
+            return false;
+        }
+        // Apple binary plist or Android compiled binary XML (AXML)
+        if (b.length >= 8 && b[0] == 'b' && b[1] == 'p' && b[2] == 'l' && b[3] == 'i'
+            && b[4] == 's' && b[5] == 't' && b[6] == '0') {
+            return true;
+        }
+        if (b.length >= 4 && (b[0] & 0xFF) == 0x03 && (b[1] & 0xFF) == 0x00 && (b[2] & 0xFF) == 0x08 && (b[3] & 0xFF) == 0x00) {
+            return true;
+        }
+        int ctrl = 0;
+        for (int i = 0; i < b.length; i++) {
+            final int v = b[i] & 0xFF;
+            if (v == 0) return true;
+            if (v < 0x09 || (v >= 0x0E && v < 0x20 && v != 0x1B)) ctrl++;
+        }
+        return b.length >= 16 && (ctrl * 100 / b.length) > 15;
+    }
+
     /** Type by extension, then by MIME type, then by sniffing the first bytes. */
     public static int detect(File f, String name, String mime) {
-        final String e = ext(name != null ? name : f.getName());
+        final String nm = name != null ? name : (f != null ? f.getName() : "");
+        final String lower = nm.toLowerCase(Locale.ROOT);
+        final String e = ext(nm);
+        final byte[] head = peekHeader(f, 4096);
+        if (lower.endsWith(".tar.gz") || "tgz".equals(e) || "gz".equals(e) || "gzip".equals(e) || "tgs".equals(e)) {
+            return isGzipMagic(head) ? TYPE_GZIP : TYPE_BINARY;
+        }
         switch (e) {
             case "md": case "markdown": case "mdown": case "mkd": case "mdx": return TYPE_MARKDOWN;
-            case "json": case "geojson": case "webmanifest": case "har": return TYPE_JSON;
-            case "ipynb": return TYPE_NOTEBOOK;
-            case "csv": return TYPE_CSV;
-            case "tsv": case "tab": return TYPE_TSV;
-            case "html": case "htm": case "xhtml": case "mht": return TYPE_HTML;
-            case "svg": return TYPE_SVG;
-            case "xml": case "plist": case "xsd": case "xsl": case "rss": case "atom": case "kml": case "gpx": case "fb2": return TYPE_XML;
+            case "json": case "geojson": case "webmanifest": case "har": case "lottie":
+                return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_JSON;
+            case "ipynb": return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_NOTEBOOK;
+            case "csv": return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_CSV;
+            case "tsv": case "tab": return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_TSV;
+            case "html": case "htm": case "xhtml": case "mht": return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_HTML;
+            case "svg": return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_SVG;
+            case "xml": case "plist": case "xsd": case "xsl": case "rss": case "atom": case "kml": case "gpx": case "fb2":
+                return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_XML;
             case "pdf": return TYPE_PDF;
             case "jpg": case "jpeg": case "png": case "gif": case "webp": case "bmp": case "ico": case "avif": return TYPE_IMAGE;
             case "heic": case "heif": return TYPE_HEIC;
-            case "mp3": case "m4a": case "aac": case "ogg": case "oga": case "opus": case "wav": case "flac": case "amr": case "weba": return TYPE_AUDIO;
+            case "mp3": case "m4a": case "m4b": case "aac": case "ogg": case "oga": case "opus": case "wav": case "flac": case "amr": case "weba": return TYPE_AUDIO;
             case "mp4": case "m4v": case "webm": case "mkv": case "3gp": case "mov": return TYPE_VIDEO;
-            case "zip": case "jar": case "aar": case "xapk": case "apks": case "cbz": case "whl": case "nupkg": case "crx": case "xpi": case "tgs-zip": return TYPE_ZIP;
+            case "zip": case "jar": case "aar": case "aab": case "ipa": case "xapk": case "apks": case "cbz": case "whl": case "nupkg": case "crx": case "xpi": case "tgs-zip":
+                return head.length == 0 || isZipMagic(head) ? TYPE_ZIP : TYPE_BINARY;
+            case "tar": return head.length == 0 || isTarMagic(head) ? TYPE_TAR : TYPE_BINARY;
             case "apk": return TYPE_APK;
-            case "docx": case "docm": case "dotx": return TYPE_DOCX;
-            case "xlsx": case "xlsm": case "xltx": return TYPE_XLSX;
-            case "pptx": case "pptm": case "ppsx": return TYPE_PPTX;
-            case "odt": case "ods": case "odp": case "ott": return TYPE_ODF;
-            case "epub": return TYPE_EPUB;
+            case "docx": case "docm": case "dotx": return isZipMagic(head) ? TYPE_DOCX : TYPE_BINARY;
+            case "xlsx": case "xlsm": case "xltx": return isZipMagic(head) ? TYPE_XLSX : TYPE_BINARY;
+            case "pptx": case "pptm": case "ppsx": return isZipMagic(head) ? TYPE_PPTX : TYPE_BINARY;
+            case "odt": case "ods": case "odp": case "ott": return isZipMagic(head) ? TYPE_ODF : TYPE_BINARY;
+            case "epub": return isZipMagic(head) ? TYPE_EPUB : TYPE_BINARY;
             case "rtf": return TYPE_RTF;
-            case "ttf": case "otf": case "woff": case "woff2": return TYPE_FONT;
-            case "prof": case "profm": return TYPE_BINARY;
+            case "ttf": case "otf": case "woff": case "woff2": case "ttc": case "otc": return TYPE_FONT;
+            case "attheme": case "tdesktop-palette":
+                return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_TEXT;
+            case "tdesktop-theme":
+                return isZipMagic(head) ? TYPE_ZIP : (looksBinaryBytes(head) ? TYPE_BINARY : TYPE_TEXT);
         }
-        if (in(CODE_EXT, e)) return TYPE_CODE;
-        if (in(TEXT_EXT, e)) return TYPE_TEXT;
+        if (in(BINARY_EXT, e)) {
+            if ("pack".equals(e) && isZipMagic(head)) return TYPE_ZIP;
+            return TYPE_BINARY;
+        }
+        if (in(CODE_EXT, e)) return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_CODE;
+        if (in(TEXT_EXT, e)) return looksBinaryBytes(head) ? TYPE_BINARY : TYPE_TEXT;
         if (mime != null) {
             final String m = mime.toLowerCase(Locale.ROOT);
+            if (m.startsWith("font/") || m.contains("font-ttf") || m.contains("font-otf") || m.contains("font-sfnt")
+                || m.contains("font-woff") || m.equals("application/vnd.ms-opentype")) return TYPE_FONT;
             if (m.equals("application/pdf")) return TYPE_PDF;
             if (m.startsWith("image/")) return m.contains("heic") || m.contains("heif") ? TYPE_HEIC : TYPE_IMAGE;
             if (m.startsWith("audio/")) return TYPE_AUDIO;
             if (m.startsWith("video/")) return TYPE_VIDEO;
-            if (m.equals("text/markdown")) return TYPE_MARKDOWN;
-            if (m.equals("text/html")) return TYPE_HTML;
-            if (m.equals("text/csv")) return TYPE_CSV;
-            if (m.contains("json")) return TYPE_JSON;
-            if (m.contains("xml")) return TYPE_XML;
-            if (m.startsWith("text/")) return TYPE_TEXT;
-            if (m.equals("application/zip")) return TYPE_ZIP;
-        }
-        // sniff
-        try (InputStream in = new FileInputStream(f)) {
-            final byte[] b = new byte[4096];
-            final int n = in.read(b);
-            if (n <= 0) return TYPE_TEXT;
-            if (n > 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return TYPE_PDF;
-            if (n > 4 && b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4) return TYPE_ZIP;
-            if (n > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8) return TYPE_IMAGE;
-            if (n > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return TYPE_IMAGE;
-            if (n > 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F') return TYPE_IMAGE;
-            if (n > 5 && b[0] == '{' && b[1] == '\\' && b[2] == 'r' && b[3] == 't' && b[4] == 'f') return TYPE_RTF;
-            int zeros = 0;
-            for (int i = 0; i < n; i++) if (b[i] == 0) zeros++;
-            if (zeros == 0 || (n > 2 && ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE || (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF))) {
-                final String s = new String(b, 0, n, StandardCharsets.UTF_8).trim();
-                if (s.startsWith("<!DOCTYPE html") || s.startsWith("<html")) return TYPE_HTML;
-                if (s.startsWith("<?xml") || s.startsWith("<")) return TYPE_XML;
-                if (s.startsWith("{") || s.startsWith("[")) return TYPE_JSON;
-                return TYPE_TEXT;
+            if (m.equals("application/gzip") || m.equals("application/x-gzip")) return isGzipMagic(head) ? TYPE_GZIP : TYPE_BINARY;
+            if (m.equals("application/x-tar")) return isTarMagic(head) ? TYPE_TAR : TYPE_BINARY;
+            if (m.equals("application/zip") || m.equals("application/x-zip-compressed")) return isZipMagic(head) ? TYPE_ZIP : TYPE_BINARY;
+            if (!looksBinaryBytes(head)) {
+                if (m.equals("text/markdown")) return TYPE_MARKDOWN;
+                if (m.equals("text/html")) return TYPE_HTML;
+                if (m.equals("text/csv")) return TYPE_CSV;
+                if (m.contains("json")) return TYPE_JSON;
+                if (m.contains("xml")) return TYPE_XML;
+                if (m.startsWith("text/")) return TYPE_TEXT;
             }
-        } catch (Throwable ignore) {
+        }
+        // sniff magic bytes
+        if (head.length == 0) return TYPE_TEXT;
+        final int n = head.length;
+        if (n >= 4 && head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F') return TYPE_PDF;
+        if (isZipMagic(head)) return TYPE_ZIP;
+        if (isGzipMagic(head)) return TYPE_GZIP;
+        if (isTarMagic(head)) return TYPE_TAR;
+        if (isFontMagic(head)) return TYPE_FONT;
+        if (n >= 3 && (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8 && (head[2] & 0xFF) == 0xFF) return TYPE_IMAGE;
+        if (n >= 8 && (head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G') return TYPE_IMAGE;
+        if (n >= 6 && head[0] == 'G' && head[1] == 'I' && head[2] == 'F' && head[3] == '8') return TYPE_IMAGE;
+        if (n >= 12 && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F'
+            && head[8] == 'W' && head[9] == 'E' && head[10] == 'B' && head[11] == 'P') return TYPE_IMAGE;
+        if (n >= 5 && head[0] == '{' && head[1] == '\\' && head[2] == 'r' && head[3] == 't' && head[4] == 'f') return TYPE_RTF;
+        if (!looksBinaryBytes(head)) {
+            final String s = new String(head, 0, n, StandardCharsets.UTF_8).trim();
+            if (s.startsWith("<!DOCTYPE html") || s.startsWith("<!doctype html") || s.startsWith("<html")) return TYPE_HTML;
+            if (s.startsWith("<?xml") || (s.startsWith("<") && s.contains(">"))) return TYPE_XML;
+            if (s.startsWith("{") || s.startsWith("[")) return TYPE_JSON;
+            return TYPE_TEXT;
         }
         return TYPE_BINARY;
     }
 
     public static String typeName(int type, String name) {
-        final String e = ext(name).toUpperCase(Locale.ROOT);
+        final String el = ext(name);
+        final String e = el.toUpperCase(Locale.ROOT);
         switch (type) {
             case TYPE_MARKDOWN: return "Markdown";
             case TYPE_JSON: return "JSON";
@@ -157,14 +281,20 @@ public final class IosgramQuickLookContent {
             case TYPE_ODF: return "OpenDocument";
             case TYPE_EPUB: return t("Книга EPUB", "EPUB book");
             case TYPE_APK: return t("Приложение Android", "Android app");
-            case TYPE_ZIP: return "pack".equals(e) ? t("Пакет эмодзи", "Emoji pack") : t("Архив ", "Archive ") + e;
-            case TYPE_FONT: return t("Шрифт ", "Font ") + e;
+            case TYPE_ZIP: return "pack".equals(el) ? t("Пакет эмодзи", "Emoji pack") : t("Архив ", "Archive ") + (e.isEmpty() ? "ZIP" : e);
+            case TYPE_GZIP: return "tgs".equals(el) ? t("Стикер TGS (GZIP)", "TGS sticker (GZIP)") : t("Архив ", "Archive ") + (e.isEmpty() ? "GZIP" : e);
+            case TYPE_TAR: return t("Архив TAR", "TAR archive");
+            case TYPE_FONT: return t("Шрифт ", "Font ") + (e.isEmpty() ? "SFNT" : e);
             case TYPE_NOTEBOOK: return "Jupyter Notebook";
             case TYPE_BINARY:
-                if ("prof".equals(e)) return "Android ART baseline profile";
-                if ("profm".equals(e)) return "Android ART profile metadata";
-                if ("pack".equals(e)) return t("Пакет данных", "Packed data");
-                return t("Бинарный файл", "Binary file") + (e.isEmpty() ? "" : " · " + e.toUpperCase(Locale.ROOT));
+                if ("prof".equals(el)) return "Android ART baseline profile";
+                if ("profm".equals(el)) return "Android ART profile metadata";
+                if ("pack".equals(el)) return t("Пакет данных", "Packed data");
+                if ("dex".equals(el) || "odex".equals(el) || "vdex".equals(el)) return "Android Dalvik/ART (" + e + ")";
+                if ("so".equals(el) || "elf".equals(el)) return t("Библиотека ELF", "ELF binary");
+                if ("db".equals(el) || "sqlite".equals(el) || "sqlite3".equals(el)) return t("База данных SQLite", "SQLite database");
+                if ("wasm".equals(el)) return "WebAssembly";
+                return t("Бинарный файл", "Binary file") + (e.isEmpty() ? "" : " · " + e);
             default: return e.isEmpty() ? t("Файл", "File") : e;
         }
     }
@@ -172,9 +302,9 @@ public final class IosgramQuickLookContent {
     // ---- reading --------------------------------------------------------------------------------------------------
 
     public static class Page {
-        public String html;          // page to show (loadDataWithBaseURL)
-        public String url;           // or a URL to load directly (file://…)
-        public String baseUrl;       // base for relative links / images
+        public String html;          // page to show (served from https://ql.iosgram.local/index.html)
+        public String url;           // optional direct URL
+        public String baseUrl;       // legacy base for relative links
         public String plainText;     // for «Копировать текст» (text-like types)
         public boolean searchable = true;
         public boolean javascript;
@@ -183,6 +313,10 @@ public final class IosgramQuickLookContent {
         public boolean truncated;
         public File pdf;             // PDF: rendered lazily through the bridge
         public int[][] pdfSizes;
+        public File assetFile;       // local file served at https://ql.iosgram.local/asset (or /doc)
+        public String assetMime;     // Content-Type for assetFile
+        public boolean allowDirectDoc; // true for TYPE_HTML / TYPE_SVG rendered at /doc without JS
+        public boolean fontFallback; // true for TYPE_FONT: enables lazy native FreeType specimen PNG at /font-fallback.png
     }
 
     static byte[] readBytes(File f, long limit) throws Exception {
@@ -237,35 +371,518 @@ public final class IosgramQuickLookContent {
         return decode(b);
     }
 
-    /** A bounded hex/ASCII preview for binary formats without a native renderer (e.g. ART profiles). */
+    /** Rich binary inspector fallback when a dedicated format parser fails or returns null. */
+    public static Page binaryFallback(File file, String name, int originalType, String css, boolean parseFailed) throws Exception {
+        final Page p = new Page();
+        p.baseUrl = ASSET_BASE;
+        final String banner = parseFailed
+            ? t("Не удалось разобрать как ", "Could not parse as ") + typeName(originalType, name)
+              + t(" — показан бинарный просмотр.", " — showing binary inspector.")
+            : t("Предпросмотр для этого формата недоступен — показан бинарный просмотр.", "No native preview for this format — showing binary inspector.");
+        return binaryPreview(file, name, p, css, banner);
+    }
+
+    /** A rich bounded hex/ASCII + strings + signature preview for any binary file. */
     private static Page binaryPreview(File file, String name, Page page, String css) throws Exception {
-        final int limit = 2048;
-        final byte[] data = readBytes(file, limit);
-        page.truncated = file.length() > data.length;
-        final StringBuilder dump = new StringBuilder(data.length * 4);
-        for (int offset = 0; offset < data.length; offset += 16) {
-            dump.append(String.format(Locale.ROOT, "%08X  ", offset));
-            final StringBuilder ascii = new StringBuilder(16);
+        return binaryPreview(file, name, page, css, null);
+    }
+
+    private static Page binaryPreview(File file, String name, Page page, String css, String banner) throws Exception {
+        final long fileSize = file.length();
+        final byte[] hexData = readBytes(file, HEX_PREVIEW_LIMIT);
+        final byte[] scanData = fileSize <= HEX_PREVIEW_LIMIT ? hexData : readBytes(file, STRINGS_SCAN_LIMIT);
+        page.truncated = fileSize > hexData.length;
+
+        final String detected = detectMagicDescription(scanData, name);
+        final double entropy = shannonEntropy(scanData, Math.min(scanData.length, 65536));
+        final String sha256 = fileSize <= SHA256_SIZE_LIMIT ? computeSha256(file) : null;
+
+        final StringBuilder plain = new StringBuilder(hexData.length * 4);
+        final StringBuilder hexHtml = new StringBuilder(hexData.length * 8);
+        for (int offset = 0; offset < hexData.length; offset += 16) {
+            final String offStr = String.format(Locale.ROOT, "%08X", offset);
+            plain.append(offStr).append("  ");
+            hexHtml.append("<span class=\"hr\"><span class=\"ho\">").append(offStr).append("</span><span class=\"hb\">");
+            final StringBuilder asciiPlain = new StringBuilder(16);
+            final StringBuilder asciiHtml = new StringBuilder(32);
             for (int col = 0; col < 16; col++) {
+                if (col == 8) {
+                    plain.append(' ');
+                    hexHtml.append(' ');
+                }
                 final int index = offset + col;
-                if (index < data.length) {
-                    final int value = data[index] & 0xFF;
-                    dump.append(String.format(Locale.ROOT, "%02X ", value));
-                    ascii.append(value >= 32 && value < 127 ? (char) value : '.');
+                if (index < hexData.length) {
+                    final int value = hexData[index] & 0xFF;
+                    final String hx = String.format(Locale.ROOT, "%02X", value);
+                    plain.append(hx).append(' ');
+                    if (value == 0) {
+                        hexHtml.append("<i class=\"hz\">00</i> ");
+                    } else {
+                        hexHtml.append(hx).append(' ');
+                    }
+                    if (value >= 32 && value < 127) {
+                        final char c = (char) value;
+                        asciiPlain.append(c);
+                        if (c == '&') asciiHtml.append("&amp;");
+                        else if (c == '<') asciiHtml.append("&lt;");
+                        else if (c == '>') asciiHtml.append("&gt;");
+                        else asciiHtml.append(c);
+                    } else {
+                        asciiPlain.append('.');
+                        asciiHtml.append("<i class=\"hz\">.</i>");
+                    }
                 } else {
-                    dump.append("   ");
+                    plain.append("   ");
+                    hexHtml.append("   ");
                 }
             }
-            dump.append(" |").append(ascii).append("|\n");
+            plain.append(" |").append(asciiPlain).append("|\n");
+            hexHtml.append("</span><span class=\"ha\">").append(asciiHtml).append("</span></span>\n");
         }
-        page.plainText = dump.toString();
-        final String info = typeName(TYPE_BINARY, name) + " · " + AndroidUtilities.formatFileSize(file.length());
-        final String note = page.truncated
-            ? t("Показаны первые 2 КБ бинарных данных.", "Showing the first 2 KB of binary data.")
-            : t("Бинарное содержимое файла.", "Binary file contents.");
-        page.html = frame(css, "<article class=\"doc\"><h1>" + esc(name) + "</h1><p>" + esc(info) + "</p><p class=\"note\">"
-            + esc(note) + "</p><pre class=\"src\">" + lines(esc(page.plainText)) + "</pre></article>", null);
+        page.plainText = plain.toString();
+
+        final ArrayList<String[]> strings = extractAsciiStrings(scanData, 4, STRINGS_MAX_ITEMS);
+        final String e = ext(name).toUpperCase(Locale.ROOT);
+        final String badge = e.isEmpty() ? "BIN" : (e.length() > 5 ? e.substring(0, 5) : e);
+
+        final StringBuilder b = new StringBuilder(hexHtml.length() + 4096);
+        b.append("<div class=\"hero\"><div class=\"big\">").append(esc(badge)).append("</div><h1>")
+            .append(esc(name)).append("</h1><p>")
+            .append(esc(detected)).append(" · ").append(esc(AndroidUtilities.formatFileSize(fileSize)))
+            .append("</p></div>");
+        if (banner != null) {
+            b.append("<p class=\"note\" style=\"text-align:center;margin-top:8px\">").append(esc(banner)).append("</p>");
+        }
+        b.append("<div class=\"grp\"><div class=\"bact\">")
+            .append("<button class=\"bp\" onclick=\"Ql.openWith()\">").append(esc(t("Открыть в…", "Open With…"))).append("</button>")
+            .append("<button class=\"bs\" onclick=\"Ql.share()\">").append(esc(t("Поделиться", "Share"))).append("</button>")
+            .append("</div>");
+        b.append("<div class=\"hd\">").append(esc(t("Сведения", "Information"))).append("</div><div class=\"list\">");
+        metaRow(b, t("Сигнатура", "Signature"), detected);
+        metaRow(b, t("Размер", "Size"), AndroidUtilities.formatFileSize(fileSize) + " (" + String.format(Locale.ROOT, "%,d", fileSize) + " B)");
+        if (scanData.length > 0) {
+            final String entHint = entropy >= 7.5 ? t(" (сжат / зашифрован)", " (compressed / encrypted)")
+                : entropy >= 5.5 ? t(" (плотные данные)", " (dense data)")
+                : t(" (структурированный)", " (structured)");
+            metaRow(b, t("Энтропия", "Entropy"), String.format(Locale.ROOT, "%.2f / 8.00", entropy) + entHint);
+        }
+        if (sha256 != null) {
+            metaRow(b, "SHA-256", sha256);
+        } else {
+            metaRow(b, "SHA-256", t("файл > 16 МБ", "file > 16 MB"));
+        }
+        b.append("</div>");
+
+        if (fileSize == 0) {
+            b.append("<p class=\"note\" style=\"margin-top:16px;text-align:center\">")
+                .append(esc(t("Файл пустой (0 байт).", "Empty file (0 bytes)."))).append("</p></div>");
+        } else {
+            b.append("<div class=\"btabs\">")
+                .append("<button id=\"bt0\" class=\"on\" onclick=\"btab(0)\">Hex (")
+                .append(esc(AndroidUtilities.formatFileSize(hexData.length))).append(")</button>")
+                .append("<button id=\"bt1\" onclick=\"btab(1)\">").append(esc(t("Строки", "Strings")))
+                .append(" (").append(strings.size()).append(")</button></div>");
+            b.append("<div id=\"bp0\"><p class=\"note\" style=\"padding:0 4px;margin-top:8px\">")
+                .append(esc(page.truncated
+                    ? t("Показаны первые 16 КБ из ", "Showing first 16 KB of ") + AndroidUtilities.formatFileSize(fileSize) + "."
+                    : t("Полный шестнадцатеричный дамп файла.", "Full hexadecimal dump of the file.")))
+                .append("</p><div class=\"hw\"><pre class=\"hx\">").append(hexHtml).append("</pre></div></div>");
+            b.append("<div id=\"bp1\" style=\"display:none\">");
+            if (strings.isEmpty()) {
+                b.append("<p class=\"note\" style=\"padding:12px 4px\">")
+                    .append(esc(t("Печатных ASCII-строк (≥ 4 символов) в первых 256 КБ не найдено.", "No printable ASCII strings (≥ 4 chars) found in the first 256 KB.")))
+                    .append("</p>");
+            } else {
+                b.append("<p class=\"note\" style=\"padding:0 4px;margin-top:8px\">")
+                    .append(esc(t("Печатные строки из первых ", "Printable strings from the first ")
+                        + AndroidUtilities.formatFileSize(scanData.length)
+                        + (strings.size() >= STRINGS_MAX_ITEMS ? t(" (лимит 400).", " (capped at 400).") : ".")))
+                    .append("</p><div class=\"list\">");
+                for (String[] item : strings) {
+                    b.append("<div class=\"srow\"><span class=\"so\">").append(item[0])
+                        .append("</span><span class=\"st\">").append(esc(item[1])).append("</span></div>");
+                }
+                b.append("</div>");
+            }
+            b.append("</div></div>");
+        }
+
+        final String extra = "<style>body{background:var(--grouped)}"
+            + ".bact{display:flex;gap:10px;margin:14px 0 4px}.bact button{flex:1;height:44px;border:0;border-radius:22px;font:600 15px -apple-system,system-ui,sans-serif;cursor:pointer}"
+            + ".bact .bp{background:var(--acc);color:#fff}.bact .bs{background:var(--fill);color:var(--acc)}"
+            + ".mr{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 18px;font-size:14.5px;position:relative}"
+            + ".mr+.mr::before{content:'';position:absolute;top:0;left:18px;right:0;border-top:.5px solid var(--sep)}"
+            + ".mr .mk{color:var(--sec);flex:none}.mr .mv{text-align:right;word-break:break-all;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:13px}"
+            + ".btabs{display:flex;gap:8px;margin:18px 0 6px}.btabs button{flex:1;height:36px;border:0;border-radius:18px;font:600 14px -apple-system,system-ui,sans-serif;background:var(--fill);color:var(--label);cursor:pointer}"
+            + ".btabs button.on{background:var(--acc);color:#fff}"
+            + ".hw{background:var(--card);border-radius:18px;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 14px}"
+            + ".hx{margin:0;padding:0;background:none;border-radius:0;font:11.5px/1.55 ui-monospace,'SF Mono',Menlo,'Roboto Mono',monospace;white-space:pre;overflow:visible}"
+            + ".hr{display:inline}.ho{color:var(--acc);opacity:.85;margin-right:10px;user-select:none}.hb{margin-right:10px}.ha{color:var(--sec)}.hz{font-style:normal;opacity:.38}"
+            + ".srow{display:flex;gap:10px;padding:8px 14px;font:12.5px/1.4 ui-monospace,'SF Mono',Menlo,monospace;position:relative}"
+            + ".srow+.srow::before{content:'';position:absolute;top:0;left:14px;right:0;border-top:.5px solid var(--sep)}"
+            + ".so{color:var(--acc);opacity:.85;flex:none;user-select:none}.st{word-break:break-all;min-width:0}</style>"
+            + "<script>function btab(i){var p0=document.getElementById('bp0'),p1=document.getElementById('bp1'),t0=document.getElementById('bt0'),t1=document.getElementById('bt1');"
+            + "if(p0)p0.style.display=i===0?'':'none';if(p1)p1.style.display=i===1?'':'none';"
+            + "if(t0)t0.className=i===0?'on':'';if(t1)t1.className=i===1?'on':'';}</script>";
+        page.html = frame(css, b.toString(), extra);
+        page.javascript = true;
+        page.nativeBridge = true;
         return page;
+    }
+
+    private static void metaRow(StringBuilder b, String key, String value) {
+        b.append("<div class=\"mr\"><span class=\"mk\">").append(esc(key))
+            .append("</span><span class=\"mv\">").append(esc(value)).append("</span></div>");
+    }
+
+    private static double shannonEntropy(byte[] data, int len) {
+        if (data == null || len <= 0) return 0.0;
+        final int[] freq = new int[256];
+        for (int i = 0; i < len; i++) freq[data[i] & 0xFF]++;
+        double ent = 0.0;
+        final double inv = 1.0 / len;
+        final double ln2 = Math.log(2.0);
+        for (int c : freq) {
+            if (c > 0) {
+                final double p = c * inv;
+                ent -= p * (Math.log(p) / ln2);
+            }
+        }
+        return ent;
+    }
+
+    private static String computeSha256(File file) {
+        try {
+            final MessageDigest md = MessageDigest.getInstance("SHA-256");
+            final byte[] buf = new byte[65536];
+            try (InputStream in = new FileInputStream(file)) {
+                int n;
+                while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            }
+            final byte[] d = md.digest();
+            final StringBuilder sb = new StringBuilder(d.length * 2);
+            for (byte x : d) sb.append(String.format(Locale.ROOT, "%02x", x & 0xFF));
+            return sb.toString();
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    private static ArrayList<String[]> extractAsciiStrings(byte[] data, int minLen, int maxItems) {
+        final ArrayList<String[]> out = new ArrayList<>();
+        if (data == null || data.length == 0) return out;
+        int start = -1;
+        for (int i = 0; i <= data.length; i++) {
+            final int v = i < data.length ? (data[i] & 0xFF) : 0;
+            final boolean ok = (v >= 0x20 && v < 0x7F) || v == '\t';
+            if (ok) {
+                if (start < 0) start = i;
+            } else if (start >= 0) {
+                final int len = i - start;
+                if (len >= minLen) {
+                    final int take = Math.min(len, 240);
+                    String s = new String(data, start, take, StandardCharsets.US_ASCII).trim();
+                    if (s.length() >= minLen) {
+                        if (len > take) s = s + "…";
+                        out.add(new String[]{String.format(Locale.ROOT, "%06X", start), s});
+                        if (out.size() >= maxItems) break;
+                    }
+                }
+                start = -1;
+            }
+        }
+        return out;
+    }
+
+    private static boolean startsWith(byte[] b, int... sig) {
+        if (b == null || b.length < sig.length) return false;
+        for (int i = 0; i < sig.length; i++) {
+            if ((b[i] & 0xFF) != sig[i]) return false;
+        }
+        return true;
+    }
+
+    private static String detectMagicDescription(byte[] b, String name) {
+        if (b == null || b.length == 0) return t("Пустой файл", "Empty file");
+        if (startsWith(b, 0x7F, 'E', 'L', 'F')) {
+            final String bits = b.length > 4 ? (b[4] == 2 ? "64-bit" : b[4] == 1 ? "32-bit" : "?") : "";
+            final String end = b.length > 5 ? (b[5] == 1 ? "LE" : b[5] == 2 ? "BE" : "") : "";
+            String arch = "";
+            if (b.length >= 20) {
+                final int em = b[5] == 2 ? (((b[18] & 0xFF) << 8) | (b[19] & 0xFF)) : ((b[18] & 0xFF) | ((b[19] & 0xFF) << 8));
+                if (em == 0xB7) arch = " AArch64";
+                else if (em == 0x28) arch = " ARM";
+                else if (em == 0x3E) arch = " x86-64";
+                else if (em == 0x03) arch = " x86";
+                else if (em == 0xF3) arch = " RISC-V";
+            }
+            return ("ELF " + bits + " " + end + arch).trim();
+        }
+        if (startsWith(b, 'M', 'Z')) return "Windows PE/COFF (MZ)";
+        if (startsWith(b, 0xCF, 0xFA, 0xED, 0xFE) || startsWith(b, 0xFE, 0xED, 0xFA, 0xCF)) return "Mach-O 64-bit";
+        if (startsWith(b, 0xCE, 0xFA, 0xED, 0xFE) || startsWith(b, 0xFE, 0xED, 0xFA, 0xCE)) return "Mach-O 32-bit";
+        if (startsWith(b, 0xCA, 0xFE, 0xBA, 0xBE)) {
+            return b.length >= 8 && (b[7] & 0xFF) >= 45 ? "Java Class bytecode" : "Mach-O Universal (FAT)";
+        }
+        if (startsWith(b, 'd', 'e', 'x', '\n')) return "Android Dalvik DEX";
+        if (startsWith(b, 'd', 'e', 'y', '\n')) return "Android Optimized ODEX";
+        if (startsWith(b, 'v', 'd', 'e', 'x')) return "Android ART VDEX";
+        if (startsWith(b, 'p', 'r', 'o', 0)) return "Android ART baseline profile";
+        if (startsWith(b, 'p', 'r', 'm', 0)) return "Android ART profile metadata";
+        if (startsWith(b, 0x03, 0x00, 0x08, 0x00)) return "Android Binary XML (AXML)";
+        if (startsWith(b, 0x02, 0x00, 0x0C, 0x00)) return "Android Resource Table (ARSC)";
+        if (startsWith(b, 0x00, 'a', 's', 'm')) return "WebAssembly (WASM)";
+        if (startsWith(b, 'S', 'Q', 'L', 'i', 't', 'e', ' ', 'f', 'o', 'r', 'm', 'a', 't', ' ', '3', 0)) {
+            if (b.length >= 20) {
+                int pageSz = ((b[16] & 0xFF) << 8) | (b[17] & 0xFF);
+                if (pageSz == 1) pageSz = 65536;
+                return "SQLite 3 (" + pageSz + " B/page)";
+            }
+            return "SQLite 3 database";
+        }
+        if (startsWith(b, 'b', 'p', 'l', 'i', 's', 't', '0')) return "Apple Binary Property List";
+        if (startsWith(b, 'P', 'K', 3, 4) || startsWith(b, 'P', 'K', 5, 6)) return "ZIP / PKWARE container";
+        if (startsWith(b, 0x1F, 0x8B)) return "GZIP compressed data";
+        if (startsWith(b, 'B', 'Z', 'h')) return "BZIP2 compressed data";
+        if (startsWith(b, 0xFD, '7', 'z', 'X', 'Z', 0x00)) return "XZ (LZMA2) compressed data";
+        if (startsWith(b, 0x28, 0xB5, 0x2F, 0xFD)) return "Zstandard (zstd) archive";
+        if (startsWith(b, 0x04, 0x22, 0x4D, 0x18)) return "LZ4 frame";
+        if (startsWith(b, '7', 'z', 0xBC, 0xAF, 0x27, 0x1C)) return "7-Zip archive";
+        if (startsWith(b, 'R', 'a', 'r', '!', 0x1A, 0x07, 0x01, 0x00)) return "RAR 5 archive";
+        if (startsWith(b, 'R', 'a', 'r', '!', 0x1A, 0x07, 0x00)) return "RAR 4 archive";
+        if (isTarMagic(b)) return "POSIX TAR archive";
+        if (startsWith(b, '%', 'P', 'D', 'F')) return "PDF document";
+        if (startsWith(b, 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)) return "Microsoft OLE2 (DOC/XLS/PPT/MSI)";
+        if (startsWith(b, 'O', 'T', 'T', 'O')) return "OpenType font (CFF)";
+        if (startsWith(b, 'w', 'O', 'F', 'F')) return "WOFF web font";
+        if (startsWith(b, 'w', 'O', 'F', '2')) return "WOFF2 web font";
+        if (startsWith(b, 't', 't', 'c', 'f')) return "TrueType Font Collection (TTC)";
+        if (isFontMagic(b)) return "TrueType font (SFNT)";
+        if (startsWith(b, 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A)) return "PNG image";
+        if (startsWith(b, 0xFF, 0xD8, 0xFF)) return "JPEG image";
+        if (startsWith(b, 'G', 'I', 'F', '8')) return "GIF image";
+        if (startsWith(b, '8', 'B', 'P', 'S')) return "Adobe Photoshop (PSD)";
+        if (startsWith(b, 'B', 'M')) return "BMP bitmap";
+        if (startsWith(b, 'R', 'I', 'F', 'F') && b.length >= 12) {
+            return "RIFF container (" + new String(b, 8, 4, StandardCharsets.US_ASCII) + ")";
+        }
+        if (b.length >= 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') {
+            return "ISO BMFF / MP4 (" + new String(b, 8, 4, StandardCharsets.US_ASCII).trim() + ")";
+        }
+        if (startsWith(b, 0x1A, 0x45, 0xDF, 0xA3)) return "Matroska / WebM (EBML)";
+        if (startsWith(b, 'O', 'g', 'g', 'S')) return "Ogg container";
+        if (startsWith(b, 'f', 'L', 'a', 'C')) return "FLAC audio";
+        if (startsWith(b, 'I', 'D', '3')) return "MP3 audio (ID3)";
+        if (startsWith(b, 'G', 'G', 'U', 'F')) return "GGUF ML model weights";
+        if (startsWith(b, 'P', 'A', 'R', '1')) return "Apache Parquet";
+        if (startsWith(b, 0x89, 'H', 'D', 'F', 0x0D, 0x0A, 0x1A, 0x0A)) return "HDF5 binary data";
+        if (startsWith(b, 0x0A, 0x0D, 0x0D, 0x0A)) return "PCAPNG packet capture";
+        if (startsWith(b, 0xD4, 0xC3, 0xB2, 0xA1) || startsWith(b, 0xA1, 0xB2, 0xC3, 0xD4)) return "PCAP packet capture";
+        if (startsWith(b, 0x30, 0x82)) return "ASN.1 DER certificate / key";
+        if (startsWith(b, 'g', 'l', 'T', 'F')) return "glTF binary 3D model (GLB)";
+        return typeName(TYPE_BINARY, name);
+    }
+
+    private static Page gzipPreview(File f, String name, Page p, String css) throws Exception {
+        final byte[] out;
+        boolean cut = false;
+        final long maxOut = 2L * 1024 * 1024;
+        try (InputStream raw = new BufferedInputStream(new FileInputStream(f));
+             GZIPInputStream gz = new GZIPInputStream(raw)) {
+            final ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            final byte[] buf = new byte[32768];
+            long total = 0;
+            int n;
+            while ((n = gz.read(buf)) > 0) {
+                if (total + n > maxOut) {
+                    bos.write(buf, 0, (int) (maxOut - total));
+                    cut = true;
+                    break;
+                }
+                bos.write(buf, 0, n);
+                total += n;
+            }
+            out = bos.toByteArray();
+        }
+        if (isTarMagic(out)) {
+            return tarFromBytes(out, name, f.length(), cut, p, css);
+        }
+        if (!looksBinaryBytes(out)) {
+            final String text = decode(out);
+            p.plainText = text;
+            p.truncated = cut;
+            final String note = "<p class=\"note\">" + esc(t("Распаковано из GZIP: ", "Decompressed from GZIP: ")
+                + AndroidUtilities.formatFileSize(f.length()) + " → " + AndroidUtilities.formatFileSize(out.length)
+                + (cut ? t(" (показаны первые 2 МБ).", " (first 2 MB shown).") : ".")) + "</p>";
+            final String trimmed = text.trim();
+            if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+                String pretty = text;
+                if (text.length() <= 512 * 1024) {
+                    try {
+                        final Object o = new JSONTokener(trimmed).nextValue();
+                        if (o instanceof JSONObject) pretty = ((JSONObject) o).toString(2);
+                        else if (o instanceof JSONArray) pretty = ((JSONArray) o).toString(2);
+                        pretty = pretty.replace("\\/", "/");
+                    } catch (Throwable ignore) {
+                    }
+                }
+                p.html = frame(css, note + "<pre class=\"src\">" + lines(highlightJson(pretty)) + "</pre>", null);
+            } else {
+                p.html = frame(css, note + "<pre class=\"src\">" + lines(esc(text)) + "</pre>", null);
+            }
+            return p;
+        }
+        return binaryPreview(f, name, p, css, t("GZIP-архив с бинарным содержимым (", "GZIP archive with binary contents (")
+            + AndroidUtilities.formatFileSize(out.length) + (cut ? "+" : "") + ").");
+    }
+
+    private static Page tarPreview(File f, String name, Page p, String css) throws Exception {
+        final ArrayList<String[]> rows = new ArrayList<>();
+        long totalSize = 0;
+        boolean cut = false;
+        try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
+            final byte[] hdr = new byte[512];
+            while (rows.size() < 2000) {
+                int r = readFully(in, hdr);
+                if (r < 512) break;
+                boolean allZero = true;
+                for (int i = 0; i < 512; i++) if (hdr[i] != 0) { allZero = false; break; }
+                if (allZero) break;
+                final String entryName = tarString(hdr, 0, 100);
+                final String prefix = tarString(hdr, 345, 155);
+                final String full = prefix.isEmpty() ? entryName : prefix + "/" + entryName;
+                final long sz = tarOctal(hdr, 124, 12);
+                final byte typeFlag = hdr[156];
+                if (typeFlag != '5' && !full.endsWith("/") && !full.isEmpty() && typeFlag != 'x' && typeFlag != 'g') {
+                    rows.add(new String[]{full, String.valueOf(sz)});
+                    totalSize += sz;
+                }
+                final long skipBytes = ((sz + 511L) / 512L) * 512L;
+                long skipped = 0;
+                while (skipped < skipBytes) {
+                    final long s = in.skip(skipBytes - skipped);
+                    if (s <= 0) {
+                        if (in.read() < 0) break;
+                        skipped++;
+                    } else {
+                        skipped += s;
+                    }
+                }
+            }
+            if (rows.size() >= 2000) cut = true;
+        }
+        return buildTarPage(rows, name, f.length(), totalSize, cut, p, css);
+    }
+
+    private static Page tarFromBytes(byte[] tar, String name, long compressedSize, boolean cutStream, Page p, String css) {
+        final ArrayList<String[]> rows = new ArrayList<>();
+        long totalSize = 0;
+        int off = 0;
+        while (off + 512 <= tar.length && rows.size() < 2000) {
+            boolean allZero = true;
+            for (int i = 0; i < 512; i++) if (tar[off + i] != 0) { allZero = false; break; }
+            if (allZero) break;
+            final String entryName = tarString(tar, off, 100);
+            final String prefix = tarString(tar, off + 345, 155);
+            final String full = prefix.isEmpty() ? entryName : prefix + "/" + entryName;
+            final long sz = tarOctal(tar, off + 124, 12);
+            final byte typeFlag = tar[off + 156];
+            if (typeFlag != '5' && !full.endsWith("/") && !full.isEmpty() && typeFlag != 'x' && typeFlag != 'g') {
+                rows.add(new String[]{full, String.valueOf(sz)});
+                totalSize += sz;
+            }
+            final long adv = 512L + ((sz + 511L) / 512L) * 512L;
+            if (adv <= 0 || off + adv > Integer.MAX_VALUE) break;
+            off += (int) adv;
+        }
+        return buildTarPage(rows, name, compressedSize, totalSize, cutStream || rows.size() >= 2000, p, css);
+    }
+
+    private static Page buildTarPage(ArrayList<String[]> rows, String name, long archiveSize, long totalSize, boolean cut, Page p, String css) {
+        final StringBuilder b = new StringBuilder();
+        b.append("<div class=\"hero\"><div class=\"big\">TAR</div><h1>").append(esc(name)).append("</h1><p>")
+            .append(rows.size()).append(cut ? "+ " : " ").append(esc(t("файлов", "files")))
+            .append(" · ").append(esc(AndroidUtilities.formatFileSize(archiveSize)))
+            .append(" → ").append(esc(AndroidUtilities.formatFileSize(totalSize))).append("</p></div>");
+        if (cut) {
+            b.append("<p class=\"note\" style=\"text-align:center\">")
+                .append(esc(t("Показана часть содержимого большого архива.", "Showing a partial listing of a large archive."))).append("</p>");
+        }
+        b.append("<div class=\"grp\"><div class=\"list\">");
+        for (String[] r : rows) {
+            final String path = r[0];
+            final int slash = path.lastIndexOf('/');
+            final String fname = slash >= 0 ? path.substring(slash + 1) : path;
+            final String dir = slash >= 0 ? path.substring(0, slash) : "";
+            final String e = ext(fname);
+            final String ic = e.isEmpty() ? "•" : (e.length() > 4 ? e.substring(0, 4).toUpperCase(Locale.ROOT) : e.toUpperCase(Locale.ROOT));
+            b.append("<div class=\"row\"><div class=\"ic\" style=\"background:#8E8E93\">").append(esc(ic))
+                .append("</div><div class=\"tt\"><div class=\"nm\">").append(esc(fname)).append("</div>");
+            if (!dir.isEmpty()) b.append("<div class=\"sb\">").append(esc(dir)).append("</div>");
+            b.append("</div><div class=\"vl\">").append(esc(AndroidUtilities.formatFileSize(Long.parseLong(r[1])))).append("</div></div>");
+        }
+        b.append("</div></div>");
+        p.html = frame(css + "body{background:var(--grouped)}", b.toString(), null);
+        return p;
+    }
+
+    private static int readFully(InputStream in, byte[] buf) throws Exception {
+        int total = 0;
+        while (total < buf.length) {
+            final int n = in.read(buf, total, buf.length - total);
+            if (n <= 0) break;
+            total += n;
+        }
+        return total;
+    }
+
+    private static String tarString(byte[] b, int off, int len) {
+        int end = off;
+        final int max = Math.min(b.length, off + len);
+        while (end < max && b[end] != 0) end++;
+        return new String(b, off, end - off, StandardCharsets.UTF_8).trim();
+    }
+
+    private static long tarOctal(byte[] b, int off, int len) {
+        long val = 0;
+        final int max = Math.min(b.length, off + len);
+        for (int i = off; i < max; i++) {
+            final byte c = b[i];
+            if (c == 0 || c == ' ') {
+                if (val != 0) break;
+                continue;
+            }
+            if (c >= '0' && c <= '7') val = (val << 3) | (c - '0');
+        }
+        return val;
+    }
+
+    private static String mediaMimeForExt(String name, String fallback) {
+        final String e = ext(name);
+        switch (e) {
+            case "jpg": case "jpeg": return "image/jpeg";
+            case "png": return "image/png";
+            case "gif": return "image/gif";
+            case "webp": return "image/webp";
+            case "bmp": return "image/bmp";
+            case "ico": return "image/x-icon";
+            case "avif": return "image/avif";
+            case "svg": return "image/svg+xml";
+            case "html": case "htm": case "xhtml": return "text/html";
+            case "mp4": case "m4v": return "video/mp4";
+            case "webm": return "video/webm";
+            case "mkv": return "video/x-matroska";
+            case "3gp": return "video/3gpp";
+            case "mov": return "video/quicktime";
+            case "mp3": return "audio/mpeg";
+            case "m4a": case "m4b": case "aac": return "audio/mp4";
+            case "ogg": case "oga": case "opus": return "audio/ogg";
+            case "wav": return "audio/wav";
+            case "flac": return "audio/flac";
+            case "amr": return "audio/amr";
+            case "weba": return "audio/webm";
+            default: return fallback;
+        }
     }
 
     static String esc(String s) {
@@ -344,7 +961,13 @@ public final class IosgramQuickLookContent {
 
     public static Page build(File f, String name, int type, String css, boolean dark) throws Exception {
         final Page p = new Page();
-        p.baseUrl = fileUrl(f.getParentFile() != null ? f.getParentFile() : f) + "/";
+        p.baseUrl = ASSET_BASE;
+        if (f.length() == 0 && type != TYPE_BINARY) {
+            p.searchable = false;
+            p.html = frame(css, "<div class=\"hero\" style=\"padding-top:60px\"><div class=\"big\">0 B</div><h1>"
+                + esc(name) + "</h1><p>" + esc(t("Файл пустой (0 байт).", "Empty file (0 bytes).")) + "</p></div>", null);
+            return p;
+        }
         switch (type) {
             case TYPE_MARKDOWN: {
                 final String md = readText(f, p);
@@ -390,14 +1013,17 @@ public final class IosgramQuickLookContent {
             }
             case TYPE_HTML:
             case TYPE_SVG:
-                p.url = fileUrl(f);
-                // User-supplied local documents are untrusted; render them without script execution or native bridges.
+                // User-supplied local documents are untrusted; serve strictly through /doc with CSP script-src 'none'.
+                p.allowDirectDoc = true;
+                p.assetFile = f;
+                p.assetMime = type == TYPE_SVG ? "image/svg+xml" : "text/html";
                 p.javascript = false;
                 p.zoom = true;
                 return p;
             case TYPE_IMAGE:
             case TYPE_HEIC: {
                 File img = f;
+                String imgMime = mediaMimeForExt(name, "image/*");
                 if (type == TYPE_HEIC || "bmp".equals(ext(name))) {
                     final Bitmap b = BitmapFactory.decodeFile(f.getAbsolutePath());
                     if (b != null) {
@@ -406,22 +1032,29 @@ public final class IosgramQuickLookContent {
                             b.compress(Bitmap.CompressFormat.JPEG, 92, fos);
                         }
                         b.recycle();
+                        imgMime = "image/jpeg";
                     }
                 }
+                p.assetFile = img;
+                p.assetMime = imgMime;
                 p.searchable = false;
                 p.zoom = true;
-                p.html = frame(css + "body{background:" + (dark ? "#000" : "#fff") + "}", "<div class=\"media\"><img src=\"" + escAttr(fileUrl(img)) + "\" alt=\"\"></div>", null);
+                p.html = frame(css + "body{background:" + (dark ? "#000" : "#fff") + "}", "<div class=\"media\"><img src=\"" + ASSET_URL + "\" alt=\"\"></div>", null);
                 return p;
             }
             case TYPE_VIDEO:
+                p.assetFile = f;
+                p.assetMime = mediaMimeForExt(name, "video/mp4");
                 p.searchable = false;
-                p.html = frame(css, "<div class=\"media\"><video src=\"" + escAttr(fileUrl(f)) + "\" controls playsinline autoplay></video></div>", null);
+                p.html = frame(css, "<div class=\"media\"><video src=\"" + ASSET_URL + "\" controls playsinline autoplay></video></div>", null);
                 return p;
             case TYPE_AUDIO:
+                p.assetFile = f;
+                p.assetMime = mediaMimeForExt(name, "audio/mpeg");
                 p.searchable = false;
                 p.html = frame(css + "audio{width:100%;max-width:520px}", "<div class=\"hero\"><div class=\"big\" style=\"align-items:center;padding:0;font-size:44px\">♪</div><h1>"
                     + esc(name) + "</h1><p>" + esc(AndroidUtilities.formatFileSize(f.length())) + "</p></div><div class=\"media\" style=\"min-height:0\"><audio src=\""
-                    + escAttr(fileUrl(f)) + "\" controls autoplay></audio></div>", null);
+                    + ASSET_URL + "\" controls autoplay></audio></div>", null);
                 return p;
             case TYPE_PDF:
                 return pdf(f, p, css);
@@ -432,6 +1065,10 @@ public final class IosgramQuickLookContent {
                 p.javascript = true;
                 p.nativeBridge = true;
                 return p;
+            case TYPE_GZIP:
+                return gzipPreview(f, name, p, css);
+            case TYPE_TAR:
+                return tarPreview(f, name, p, css);
             case TYPE_DOCX:
                 return docx(f, p, css);
             case TYPE_XLSX:
@@ -453,7 +1090,7 @@ public final class IosgramQuickLookContent {
             case TYPE_BINARY:
                 return binaryPreview(f, name, p, css);
         }
-        return null;
+        return binaryPreview(f, name, p, css);
     }
 
     private static String note(Page p) {
@@ -1364,21 +2001,371 @@ public final class IosgramQuickLookContent {
         return out.toString().replaceAll("\n{3,}", "\n\n").trim();
     }
 
+    private static final class FontMeta {
+        String formatLabel;
+        String mime;
+        String cssFormat;
+        String family;
+        String style;
+        String version;
+        int glyphCount = -1;
+        int unitsPerEm = -1;
+    }
+
+    private static int u16(byte[] b, int off) {
+        return ((b[off] & 0xFF) << 8) | (b[off + 1] & 0xFF);
+    }
+
+    private static int i32(byte[] b, int off) {
+        return ((b[off] & 0xFF) << 24) | ((b[off + 1] & 0xFF) << 16) | ((b[off + 2] & 0xFF) << 8) | (b[off + 3] & 0xFF);
+    }
+
+    private static FontMeta readFontMeta(File f, String name) {
+        final FontMeta m = new FontMeta();
+        final byte[] hdr = peekHeader(f, 16);
+        final String e = ext(name);
+        if (startsWith(hdr, 'w', 'O', 'F', '2')) {
+            m.formatLabel = "WOFF2";
+            m.mime = "font/woff2";
+            m.cssFormat = "woff2";
+            return m;
+        } else if (startsWith(hdr, 'w', 'O', 'F', 'F')) {
+            m.formatLabel = "WOFF";
+            m.mime = "font/woff";
+            m.cssFormat = "woff";
+            return m;
+        } else if (startsWith(hdr, 'O', 'T', 'T', 'O')) {
+            m.formatLabel = "OpenType (CFF)";
+            m.mime = "font/otf";
+            m.cssFormat = "opentype";
+        } else if (startsWith(hdr, 't', 't', 'c', 'f')) {
+            m.formatLabel = "TrueType Collection";
+            m.mime = "font/collection";
+            m.cssFormat = null;
+        } else if (startsWith(hdr, 0x00, 0x01, 0x00, 0x00) || startsWith(hdr, 't', 'r', 'u', 'e')) {
+            m.formatLabel = "TrueType (SFNT)";
+            m.mime = "font/ttf";
+            m.cssFormat = "truetype";
+        } else if ("otf".equals(e)) {
+            m.formatLabel = "OpenType";
+            m.mime = "font/otf";
+            m.cssFormat = "opentype";
+        } else if ("woff".equals(e)) {
+            m.formatLabel = "WOFF";
+            m.mime = "font/woff";
+            m.cssFormat = "woff";
+            return m;
+        } else if ("woff2".equals(e)) {
+            m.formatLabel = "WOFF2";
+            m.mime = "font/woff2";
+            m.cssFormat = "woff2";
+            return m;
+        } else if ("ttc".equals(e) || "otc".equals(e)) {
+            m.formatLabel = "Font Collection";
+            m.mime = "font/collection";
+            m.cssFormat = null;
+        } else {
+            m.formatLabel = "TrueType";
+            m.mime = "font/ttf";
+            m.cssFormat = "truetype";
+        }
+        // Parse SFNT directory (name, head, maxp) from a bounded prefix via RandomAccessFile
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
+            final long fLen = raf.length();
+            if (fLen < 16) return m;
+            long tableDirOff = 0;
+            if (startsWith(hdr, 't', 't', 'c', 'f')) {
+                if (fLen < 16) return m;
+                raf.seek(8);
+                final int numFonts = raf.readInt();
+                if (numFonts <= 0 || numFonts > 256) return m;
+                tableDirOff = raf.readInt() & 0xFFFFFFFFL;
+            }
+            if (tableDirOff + 12 > fLen) return m;
+            raf.seek(tableDirOff);
+            final byte[] dirHead = new byte[12];
+            raf.readFully(dirHead);
+            final int numTables = u16(dirHead, 4);
+            if (numTables <= 0 || numTables > 128 || tableDirOff + 12 + numTables * 16L > fLen) return m;
+            final byte[] entries = new byte[numTables * 16];
+            raf.readFully(entries);
+            long nameOff = -1, nameLen = 0, headOff = -1, maxpOff = -1;
+            for (int i = 0; i < numTables; i++) {
+                final int p = i * 16;
+                final int tag = i32(entries, p);
+                final long off = i32(entries, p + 8) & 0xFFFFFFFFL;
+                final long len = i32(entries, p + 12) & 0xFFFFFFFFL;
+                if (tag == 0x6E616D65) { nameOff = off; nameLen = len; }       // 'name'
+                else if (tag == 0x68656164 && len >= 20) headOff = off;         // 'head'
+                else if (tag == 0x6D617870 && len >= 6) maxpOff = off;          // 'maxp'
+            }
+            if (headOff >= 0 && headOff + 20 <= fLen) {
+                raf.seek(headOff + 18);
+                m.unitsPerEm = raf.readUnsignedShort();
+            }
+            if (maxpOff >= 0 && maxpOff + 6 <= fLen) {
+                raf.seek(maxpOff + 4);
+                m.glyphCount = raf.readUnsignedShort();
+            }
+            if (nameOff >= 0 && nameLen >= 6 && nameLen <= 512 * 1024 && nameOff + nameLen <= fLen) {
+                final byte[] nt = new byte[(int) nameLen];
+                raf.seek(nameOff);
+                raf.readFully(nt);
+                final int count = u16(nt, 2);
+                final int strOff = u16(nt, 4);
+                int famScore = -1, subScore = -1, verScore = -1;
+                for (int i = 0; i < count && 6 + (i + 1) * 12 <= nt.length; i++) {
+                    final int r = 6 + i * 12;
+                    final int pid = u16(nt, r);
+                    final int eid = u16(nt, r + 2);
+                    final int lid = u16(nt, r + 4);
+                    final int nid = u16(nt, r + 6);
+                    final int slen = u16(nt, r + 8);
+                    final int soff = strOff + u16(nt, r + 10);
+                    if (slen <= 0 || soff < 0 || soff + slen > nt.length) continue;
+                    final boolean isUnicode = (pid == 3 && (eid == 1 || eid == 10)) || pid == 0;
+                    final boolean isMac = pid == 1 && eid == 0;
+                    if (!isUnicode && !isMac) continue;
+                    int score = isUnicode ? 2 : 1;
+                    if (pid == 3 && lid == 0x0409) score += 2; // en-US preferred
+                    if (nid == 16) score += 10; // Typographic Family overrides ID 1
+                    if (nid == 17) score += 10; // Typographic Subfamily overrides ID 2
+                    final String val = new String(nt, soff, slen, isUnicode ? StandardCharsets.UTF_16BE : StandardCharsets.ISO_8859_1).trim();
+                    if (val.isEmpty()) continue;
+                    if ((nid == 1 || nid == 16) && score > famScore) { famScore = score; m.family = val; }
+                    else if ((nid == 2 || nid == 17) && score > subScore) { subScore = score; m.style = val; }
+                    else if (nid == 5 && score > verScore) { verScore = score; m.version = val; }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return m;
+    }
+
+    /** Lazy native FreeType/HarfBuzz fallback PNG when WebView rejects a font (e.g. .ttc collections). */
+    public static byte[] renderNativeFontFallbackPng(File f, boolean dark) {
+        try {
+            final Typeface tf = Typeface.createFromFile(f);
+            if (tf == null) return null;
+            final int w = 1080;
+            final int pad = 54;
+            final TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+            p.setTypeface(tf);
+            p.setLetterSpacing(0f);
+            p.setColor(dark ? 0xFFFFFFFF : 0xFF000000);
+
+            final TextPaint lb = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            lb.setColor(dark ? 0x99EBEBF5 : 0x993C3C43);
+            lb.setTextSize(30f);
+
+            final String pangram = IosgramConfig.isRussian()
+                ? "Съешь же ещё этих мягких французских булок, да выпей чаю."
+                : "The quick brown fox jumps over the lazy dog.";
+            final String[] blocks = {
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                "abcdefghijklmnopqrstuvwxyz",
+                "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ",
+                "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+                "0123456789  !?&@#%₽$€()[]{}"
+            };
+            final int[] sizes = {28, 36, 46, 62, 86, 118};
+
+            final ArrayList<String> lines = new ArrayList<>();
+            final ArrayList<Float> lineSizes = new ArrayList<>();
+            final ArrayList<Boolean> isLabel = new ArrayList<>();
+            lines.add("ABC · АБВ · 123"); lineSizes.add(30f); isLabel.add(true);
+            for (String blk : blocks) {
+                wrapLine(blk, p, 54f, w - pad * 2, lines, lineSizes, isLabel);
+            }
+            for (int sz : sizes) {
+                lines.add((sz / 2) + " pt"); lineSizes.add(30f); isLabel.add(true);
+                wrapLine(pangram, p, sz, w - pad * 2, lines, lineSizes, isLabel);
+            }
+            int h = pad;
+            for (int i = 0; i < lines.size(); i++) {
+                final float sz = lineSizes.get(i);
+                h += isLabel.get(i) ? (int) (sz * 1.9f) : (int) (sz * 1.38f);
+            }
+            h = Math.min(Math.max(h + pad, 400), 6000);
+            final Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            final Canvas c = new Canvas(bmp);
+            c.drawColor(dark ? Color.BLACK : Color.WHITE);
+            float y = pad;
+            for (int i = 0; i < lines.size() && y < h; i++) {
+                final float sz = lineSizes.get(i);
+                if (isLabel.get(i)) {
+                    y += sz * 1.4f;
+                    c.drawText(lines.get(i), pad, y, lb);
+                    y += sz * 0.5f;
+                } else {
+                    p.setTextSize(sz);
+                    p.setLetterSpacing(0f);
+                    y += sz * 1.12f;
+                    c.drawText(lines.get(i), pad, y, p);
+                    y += sz * 0.26f;
+                }
+            }
+            final ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 95, bos);
+            bmp.recycle();
+            return bos.toByteArray();
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private static void wrapLine(String text, TextPaint p, float size, int maxW,
+                                 ArrayList<String> outLines, ArrayList<Float> outSizes, ArrayList<Boolean> outLabel) {
+        p.setTextSize(size);
+        p.setLetterSpacing(0f);
+        int start = 0;
+        final int n = text.length();
+        while (start < n) {
+            int count = p.breakText(text, start, n, true, maxW, null);
+            if (count <= 0) count = 1;
+            int end = start + count;
+            if (end < n) {
+                final int sp = text.lastIndexOf(' ', end);
+                if (sp > start) end = sp;
+            }
+            outLines.add(text.substring(start, end).trim());
+            outSizes.add(size);
+            outLabel.add(false);
+            start = end;
+            while (start < n && text.charAt(start) == ' ') start++;
+        }
+    }
+
+    private static boolean fontSupportsCyrillic(File f) {
+        if (f == null || !f.exists() || android.os.Build.VERSION.SDK_INT < 23) {
+            return true; // JS canvas check refines woff/woff2 & older APIs
+        }
+        final String lower = f.getName().toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".woff") || lower.endsWith(".woff2")) {
+            return true; // Typeface cannot parse WOFF containers; JS canvas handles them accurately
+        }
+        try {
+            final android.graphics.Typeface tf = android.graphics.Typeface.createFromFile(f);
+            if (tf == null) return true;
+            final android.graphics.Paint paint = new android.graphics.Paint();
+            paint.setTypeface(tf);
+            // Distinct Cyrillic glyphs absent from Latin/Greek: Ж, Д, Ф, я, щ
+            final String[] probes = {"Ж", "Д", "Ф", "я", "щ"};
+            int hit = 0;
+            for (String g : probes) {
+                if (paint.hasGlyph(g)) hit++;
+            }
+            return hit >= 3;
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
     private static Page font(File f, String name, Page p, String css) {
-        final String fmt = ext(name).equals("otf") ? "opentype" : ext(name).equals("woff") ? "woff" : ext(name).equals("woff2") ? "woff2" : "truetype";
-        final String head = "<style>@font-face{font-family:QLFont;src:url('" + fileUrl(f) + "') format('" + fmt + "')}.fx{font-family:QLFont;padding:0 20px}"
-            + ".fx p{margin:0 0 14px;overflow-wrap:anywhere}.fx .lb{font:13px -apple-system,system-ui,sans-serif;color:var(--sec);margin:18px 0 4px}</style>";
+        final FontMeta meta = readFontMeta(f, name);
+        final boolean hasCyr = fontSupportsCyrillic(f);
+        p.assetFile = f;
+        p.assetMime = meta.mime;
+        p.fontFallback = true;
+        final String fmtClause = meta.cssFormat != null ? " format('" + meta.cssFormat + "')" : "";
+        final String head = "<style>"
+            + "@font-face{font-family:'QLPreviewFont';src:url('" + ASSET_URL + "')" + fmtClause + ";font-display:block}"
+            + ".hero .big.fbig{font-family:'QLPreviewFont',serif;font-weight:400;font-style:normal;font-synthesis:none;font-size:44px;align-items:center;padding:0}"
+            + ".fx{font-family:'QLPreviewFont',serif;font-weight:400;font-style:normal;font-synthesis:none;padding:0 20px 28px;max-width:760px;margin:0 auto}"
+            + ".fx p{margin:0 0 14px;overflow-wrap:anywhere;line-height:1.35}"
+            + ".fx .lb{font:13px/1.3 -apple-system,system-ui,sans-serif;color:var(--sec);margin:20px 0 6px;display:flex;justify-content:space-between;align-items:center}"
+            + ".fbox-wrap{position:relative}"
+            + ".fbox{width:100%;min-height:76px;height:96px;padding:12px 14px 20px;border-radius:14px;border:.5px solid var(--sep);background:var(--card);color:var(--label);box-sizing:border-box;"
+            + "font-family:'QLPreviewFont',serif;font-size:24px;line-height:1.3;font-weight:400;font-style:normal;font-synthesis:none;resize:vertical;outline:none}"
+            + ".fbox-grip{position:absolute;left:0;right:0;bottom:0;height:20px;display:flex;align-items:center;justify-content:center;cursor:ns-resize;touch-action:none}"
+            + ".fbox-grip::after{content:'';width:36px;height:4px;border-radius:2px;background:var(--sep)}"
+            + ".fmeta{max-width:760px;margin:10px auto 4px;padding:0 16px}"
+            + ".fmeta .mr{display:flex;justify-content:space-between;gap:12px;padding:9px 16px;font-size:14px;position:relative}"
+            + ".fmeta .mr+.mr::before{content:'';position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}"
+            + ".fmeta .mk{color:var(--sec);flex:none}.fmeta .mv{text-align:right;word-break:break-word}"
+            + "#ffb{display:none;max-width:760px;margin:8px auto 24px;padding:0 8px}#ffb img{width:100%;height:auto;display:block;border-radius:12px}"
+            + "#fst{text-align:center;font-size:12.5px;color:var(--sec);margin:6px 20px 4px}</style>";
         final String pangramRu = "Съешь же ещё этих мягких французских булок, да выпей чаю.";
         final String pangramEn = "The quick brown fox jumps over the lazy dog.";
-        final StringBuilder b = new StringBuilder("<div class=\"hero\"><div class=\"big\" style=\"font-family:QLFont;font-size:44px;align-items:center;padding:0\">Аа</div><h1>")
-            .append(esc(name)).append("</h1><p>").append(esc(AndroidUtilities.formatFileSize(f.length()))).append("</p></div><div class=\"fx\">");
-        b.append("<div class=\"lb\">ABC · АБВ · 123</div><p style=\"font-size:26px\">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ<br>абвгдеёжзийклмнопрстуфхцчшщъыьэюя<br>0123456789 !?&amp;@#%₽$€()[]{}</p>");
-        for (int size : new int[]{12, 16, 20, 28, 40, 56}) {
-            b.append("<div class=\"lb\">").append(size).append(" pt</div><p style=\"font-size:").append(size).append("px\">").append(esc(IosgramConfig.isRussian() ? pangramRu : pangramEn)).append("</p>");
+        final boolean useCyr = IosgramConfig.isRussian() && hasCyr;
+        final String displayTitle = meta.family != null && !meta.family.isEmpty()
+            ? (meta.style != null && !meta.style.isEmpty() ? meta.family + " — " + meta.style : meta.family)
+            : name;
+        final StringBuilder b = new StringBuilder();
+        b.append("<div class=\"hero\"><div class=\"big fbig\" id=\"fhero\">").append(useCyr ? "Аа" : "Aa").append("</div><h1>")
+            .append(esc(displayTitle)).append("</h1><p>")
+            .append(esc(meta.formatLabel)).append(" · ").append(esc(AndroidUtilities.formatFileSize(f.length())))
+            .append(!hasCyr ? " · " + esc(t("только латиница", "Latin only")) : "")
+            .append("</p></div><div id=\"fst\"></div>");
+        if (meta.family != null || meta.glyphCount > 0 || meta.version != null) {
+            b.append("<div class=\"fmeta\"><div class=\"list\" style=\"background:var(--code)\">");
+            if (meta.family != null) metaRow(b, t("Семейство", "Family"), meta.family);
+            if (meta.style != null) metaRow(b, t("Начертание", "Style"), meta.style);
+            if (meta.glyphCount > 0) metaRow(b, t("Глифов", "Glyphs"), String.valueOf(meta.glyphCount));
+            if (meta.unitsPerEm > 0) metaRow(b, "UPM", String.valueOf(meta.unitsPerEm));
+            if (meta.version != null) metaRow(b, t("Версия", "Version"), meta.version);
+            b.append("</div></div>");
         }
-        b.append("</div>");
-        p.html = frame(css, b.toString(), head);
+        b.append("<div class=\"fx\" id=\"fweb\">");
+        b.append("<div class=\"lb\"><span>").append(esc(t("Свой текст", "Custom text")))
+            .append("</span><span id=\"fboxSz\">24 pt</span></div>")
+            .append("<div class=\"fbox-wrap\"><textarea class=\"fbox\" id=\"fbox\" rows=\"2\" spellcheck=\"false\" placeholder=\"")
+            .append(escAttr(t("Введите текст для проверки шрифта…", "Type here to test the font…"))).append("\">")
+            .append(esc(useCyr ? "Привет, мир! 0123456789" : "Hello, world! 0123456789"))
+            .append("</textarea><div class=\"fbox-grip\" id=\"fboxGrip\" title=\"")
+            .append(escAttr(t("Потяните для изменения размера шрифта", "Drag to resize font"))).append("\"></div></div>");
+        b.append("<div class=\"lb\" id=\"falphaLb\">").append(hasCyr ? "ABC · АБВ · 123" : "ABC · 123")
+            .append("</div><p id=\"falpha\" style=\"font-size:26px\">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>")
+            .append(hasCyr ? "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ<br>абвгдеёжзийклмнопрстуфхцчшщъыьэюя<br>0123456789 !?&amp;@#%₽$€()[]{}</p>"
+                           : "0123456789 !?&amp;@#%$€()[]{}</p>");
+        final String primary = useCyr ? pangramRu : pangramEn;
+        if (hasCyr) {
+            final String secondary = useCyr ? pangramEn : pangramRu;
+            b.append("<div class=\"lb\" id=\"fsecLb\">22 pt · ").append(useCyr ? "Latin" : "Кириллица")
+                .append("</div><p id=\"fsec\" style=\"font-size:22px\">").append(esc(secondary)).append("</p>");
+        }
+        for (int size : new int[]{12, 16, 20, 28, 40, 56}) {
+            b.append("<div class=\"lb\">").append(size).append(" pt</div><p class=\"fscale\" style=\"font-size:").append(size).append("px\">").append(esc(primary)).append("</p>");
+        }
+        b.append("</div><div id=\"ffb\"><img id=\"ffbImg\" alt=\"\"></div>");
+        final String errMsg = esc(t("Не удалось декодировать этот файл шрифта.", "Could not decode this font file.")).replace("'", "\\'");
+        final String fbMsg = esc(t("Отрисовано системным движком FreeType.", "Rendered via native FreeType engine.")).replace("'", "\\'");
+        final String noCyrNote = esc(t("Шрифт без кириллицы — показана латиница.", "No Cyrillic glyphs — showing Latin.")).replace("'", "\\'");
+        final String enEsc = esc(pangramEn).replace("'", "\\'");
+        final String script = "<script>(function(){"
+            + "var box=document.getElementById('fbox'),grip=document.getElementById('fboxGrip'),szLb=document.getElementById('fboxSz');"
+            + "function syncFontSize(h){if(!box)return;var pt=Math.round(Math.max(14,Math.min(96,24*(h/96))));box.style.fontSize=pt+'px';if(szLb)szLb.textContent=pt+' pt';}"
+            + "if(box&&window.ResizeObserver){var ro=new ResizeObserver(function(){syncFontSize(box.offsetHeight);});ro.observe(box);}"
+            + "if(box&&grip){var sy=0,sh=96,drag=false;"
+            + "grip.addEventListener('pointerdown',function(e){drag=true;sy=e.clientY;sh=box.offsetHeight;try{grip.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();});"
+            + "grip.addEventListener('pointermove',function(e){if(!drag)return;var nh=Math.max(64,Math.min(420,sh+(e.clientY-sy)));box.style.height=nh+'px';syncFontSize(nh);e.preventDefault();});"
+            + "grip.addEventListener('pointerup',function(){drag=false;});grip.addEventListener('pointercancel',function(){drag=false;});}"
+            + "function switchToLatin(){"
+            + "var h=document.getElementById('fhero');if(h)h.textContent='Aa';"
+            + "if(box&&box.value==='Привет, мир! 0123456789')box.value='Hello, world! 0123456789';"
+            + "var al=document.getElementById('falphaLb');if(al)al.textContent='ABC · 123';"
+            + "var ap=document.getElementById('falpha');if(ap)ap.innerHTML='ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 !?&amp;@#%$€()[]{}';"
+            + "var sl=document.getElementById('fsecLb'),sp=document.getElementById('fsec');if(sl)sl.style.display='none';if(sp)sp.style.display='none';"
+            + "var sc=document.querySelectorAll('.fscale');for(var i=0;i<sc.length;i++)sc[i].textContent='" + enEsc + "';"
+            + "var st=document.getElementById('fst');if(st&&!st.textContent)st.textContent='" + noCyrNote + "';}"
+            + "function detectCyrCanvas(){try{var c=document.createElement('canvas');c.width=240;c.height=64;var g=c.getContext('2d');"
+            + "function snap(fam){g.clearRect(0,0,240,64);g.fillStyle='#000';g.font='40px '+fam;g.fillText('ЖДФящ',4,48);return g.getImageData(0,0,240,64).data;}"
+            + "var a=snap('\"QLPreviewFont\",monospace'),b=snap('monospace');var d=0;for(var i=3;i<a.length;i+=4){if(Math.abs(a[i]-b[i])>16)d++;}"
+            + "var a2=snap('\"QLPreviewFont\",serif'),b2=snap('serif');var d2=0;for(var j=3;j<a2.length;j+=4){if(Math.abs(a2[j]-b2[j])>16)d2++;}"
+            + "if(d<12&&d2<12)switchToLatin();}catch(_){}}"
+            + "function fallback(){var st=document.getElementById('fst'),fw=document.getElementById('fweb'),fb=document.getElementById('ffb'),im=document.getElementById('ffbImg');"
+            + "im.onload=function(){if(fw)fw.style.display='none';if(fb)fb.style.display='block';if(st)st.textContent='" + fbMsg + "'};"
+            + "im.onerror=function(){if(st){st.style.color='#FF453A';st.textContent='" + errMsg + "'}};"
+            + "im.src='" + FONT_FALLBACK_URL + "';}"
+            + "if(!document.fonts||!document.fonts.load){fallback();return;}"
+            + "document.fonts.load('28px \"QLPreviewFont\"').then(function(list){"
+            + "var ok=false;for(var i=0;i<list.length;i++){if(list[i].status==='loaded')ok=true;}"
+            + "if(!ok){fallback();}else{" + (hasCyr ? "detectCyrCanvas();" : "") + "}},fallback);})();</script>";
+        p.html = frame(css, b.toString() + script, head);
         p.searchable = false;
+        p.javascript = true;
+        p.nativeBridge = false;
         return p;
     }
 }

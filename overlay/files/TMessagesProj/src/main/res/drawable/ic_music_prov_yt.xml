@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YouTube: crisp rounded rectangle with centered play cutout (30dp iOS safe-box) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M23.15,10.55C22.95,9.77 22.34,9.16 21.56,8.96C20.16,8.6 15,8.6 15,8.6C15,8.6 9.84,8.6 8.44,8.96C7.66,9.16 7.05,9.77 6.85,10.55C6.5,11.96 6.5,15 6.5,15C6.5,15 6.5,18.04 6.85,19.45C7.05,20.23 7.66,20.84 8.44,21.04C9.84,21.4 15,21.4 15,21.4C15,21.4 20.16,21.4 21.56,21.04C22.34,20.84 22.95,20.23 23.15,19.45C23.5,18.04 23.5,15 23.5,15C23.5,15 23.5,11.96 23.15,10.55ZM13.3,17.75L13.3,12.25L18.05,15Z" />
+</vector>

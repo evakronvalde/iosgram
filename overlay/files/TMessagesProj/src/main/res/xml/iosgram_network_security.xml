@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow in-app browser & user-opened links to fall back to http:// when a site lacks HTTPS
+         (IosgramBrowser still prefers auto-upgrading http:// -> https:// first). -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -23,6 +23,16 @@ public class IosActivityIndicatorDrawable extends Drawable {
 
     private static final int SPOKES = 8;
     private static final long PERIOD_MS = 800; // one revolution (stepwise, like UIActivityIndicatorView)
+    private static final float[] SPOKE_COS = new float[SPOKES];
+    private static final float[] SPOKE_SIN = new float[SPOKES];
+
+    static {
+        for (int i = 0; i < SPOKES; i++) {
+            final double ang = Math.PI * 2 * i / SPOKES - Math.PI / 2;
+            SPOKE_COS[i] = (float) Math.cos(ang);
+            SPOKE_SIN[i] = (float) Math.sin(ang);
+        }
+    }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final SimpleTextView colorSource;
@@ -70,8 +80,7 @@ public class IosActivityIndicatorDrawable extends Drawable {
             final float a = 1f - age * (0.75f / (SPOKES - 1));
             paint.setColor(color);
             paint.setAlpha((int) (Color_alpha(color) * a * alpha / 255f));
-            final double ang = Math.PI * 2 * i / SPOKES - Math.PI / 2;
-            final float cos = (float) Math.cos(ang), sin = (float) Math.sin(ang);
+            final float cos = SPOKE_COS[i], sin = SPOKE_SIN[i];
             canvas.drawLine(cx + cos * inner, cy + sin * inner, cx + cos * r, cy + sin * r, paint);
         }
         // next step of the spinner
@@ -84,17 +93,18 @@ public class IosActivityIndicatorDrawable extends Drawable {
             && host.getVisibility() == android.view.View.VISIBLE
             && host.getWindowVisibility() == android.view.View.VISIBLE
             && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused;
-        if (tickHost != null && (tickHost != host || !shouldAnimate)) tickHost.removeCallbacks(tick);
+        final android.view.View prevHost = tickHostRef != null ? tickHostRef.get() : null;
+        if (prevHost != null && (prevHost != host || !shouldAnimate)) prevHost.removeCallbacks(tick);
         if (shouldAnimate) {
-            tickHost = host;
+            if (prevHost != host) tickHostRef = new java.lang.ref.WeakReference<>(host);
             host.removeCallbacks(tick);
             host.postOnAnimationDelayed(tick, PERIOD_MS / SPOKES - (t % (PERIOD_MS / SPOKES)));
         } else {
-            tickHost = null;
+            tickHostRef = null;
         }
     }
 
-    private android.view.View tickHost;
+    private java.lang.ref.WeakReference<android.view.View> tickHostRef;
 
     private android.view.View host() {
         final Callback cb = getCallback();
@@ -106,16 +116,17 @@ public class IosActivityIndicatorDrawable extends Drawable {
 
     private void onTick() {
         final android.view.View h = host();
+        final android.view.View prevHost = tickHostRef != null ? tickHostRef.get() : null;
         if (h == null || !h.isAttachedToWindow() || h.getVisibility() != android.view.View.VISIBLE
                 || h.getWindowVisibility() != android.view.View.VISIBLE
                 || !ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused) {
-            if (tickHost != null) tickHost.removeCallbacks(tick);
-            tickHost = null;
+            if (prevHost != null) prevHost.removeCallbacks(tick);
+            tickHostRef = null;
             return;
         }
         if (h instanceof SimpleTextView && ((SimpleTextView) h).getLeftDrawable() != this) {
-            if (tickHost != null) tickHost.removeCallbacks(tick);
-            tickHost = null;
+            if (prevHost != null) prevHost.removeCallbacks(tick);
+            tickHostRef = null;
             return;
         }
         h.invalidate();

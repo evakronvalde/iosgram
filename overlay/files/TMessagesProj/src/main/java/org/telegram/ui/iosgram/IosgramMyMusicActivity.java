@@ -25,8 +25,10 @@ import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -36,6 +38,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
@@ -48,6 +51,7 @@ import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.ItemOptions;
@@ -55,6 +59,14 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.iosgram.music.IosgramMusicAlbum;
+import org.telegram.ui.iosgram.music.IosgramMusicArtist;
+import org.telegram.ui.iosgram.music.IosgramMusicCatalogSheets;
+import org.telegram.ui.iosgram.music.IosgramMusicProvider;
+import org.telegram.ui.iosgram.music.IosgramMusicProviders;
+import org.telegram.ui.iosgram.music.IosgramMusicStream;
+import org.telegram.ui.iosgram.music.IosgramMusicTrack;
+import org.telegram.ui.iosgram.music.YandexMusicProvider;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -66,7 +78,7 @@ import java.util.Locale;
  * grid, album / playlist pages with a big cover and «Слушать / Перемешать», a floating mini player capsule.
  * One class for every page: {@link #mode} chooses the content.
  */
-public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusicLibrary.Listener, IosgramMusicLikes.Listener, NotificationCenter.NotificationCenterDelegate, org.telegram.ui.MainTabsActivity.TabFragmentDelegate {
+public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusicLibrary.Listener, IosgramMusicLikes.Listener, NotificationCenter.NotificationCenterDelegate, org.telegram.ui.MainTabsActivity.TabFragmentDelegate, IosgramMusicProviders.PlaybackListener {
 
     public static final int MODE_LIBRARY = 0, MODE_PLAYLISTS = 1, MODE_ARTISTS = 2, MODE_ALBUMS = 3, MODE_SONGS = 4,
         MODE_DOWNLOADED = 5, MODE_FAVORITES = 6, MODE_ARTIST = 7, MODE_ALBUM = 8, MODE_PLAYLIST = 9, MODE_PICK = 10,
@@ -90,6 +102,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     private Adapter adapter;
     private GridLayoutManager layoutManager;
     private MiniPlayer miniPlayer;
+    private ScopeBarCell floatingScopeBar;
+    private View searchHeaderScrim;
+    private int lastTopInset;
+    private int lastScopeBarHeightPx;
     private SearchField searchField;
     private String query = "";
     private final ArrayList<Item> items = new ArrayList<>();
@@ -98,58 +114,245 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     private boolean rebuildScheduled;
     /** #72 M3: «Недавно добавленные» (0) / «Недавно прослушанные» (1) */
     private int recentTab;
-    /** #72 M3 + 32a User Req #1: global music + custom @bot parser + album search */
+    private int lastBottomInset;
+    private boolean searchFocused;
+    private long lastPreviewNotifiedDocId;
+    /** Strict single-provider scoped search state with monotonic session ID & pagination */
+    private String searchScope;
+    private IosgramMusicProvider.SearchCategory searchCategory = IosgramMusicProvider.SearchCategory.ALL;
+    private long activeSearchSessionId;
     private String serverQuery;
     private boolean serverLoading;
+    private boolean catalogLoadingMore;
+    private boolean catalogHasMore;
+    private String catalogNextCursor;
+    private boolean forceNextSearchRefresh;
     private final ArrayList<IosgramMusicLibrary.Track> serverTracks = new ArrayList<>();
     private final ArrayList<IosgramMusicLibrary.Track> botTracks = new ArrayList<>();
-    private final ArrayList<IosgramMusicBots.AlbumHit> remoteAlbums = new ArrayList<>();
-    private final ArrayList<IosgramMusicBots.Source> activeChatBots = new ArrayList<>();
+    private final ArrayList<IosgramMusicAlbum> catalogAlbums = new ArrayList<>();
+    private final ArrayList<IosgramMusicAlbum> catalogPlaylists = new ArrayList<>();
+    private final ArrayList<IosgramMusicArtist> catalogArtists = new ArrayList<>();
+    private IosgramMusicProvider.ErrorKind catalogErrorKind = IosgramMusicProvider.ErrorKind.NONE;
+    private String nativeSearchError;
     /** 33f #7: the songs of each «Плейлисты по вкусам» tile */
     private final java.util.HashMap<String, ArrayList<IosgramMusicLibrary.Track>> mixLists = new java.util.HashMap<>();
+
+    private String ensureSearchScope() {
+        if (TextUtils.isEmpty(searchScope)) {
+            searchScope = IosgramMusicProviders.getSelectedSearchScope();
+        }
+        if (IosgramMusicProviders.SCOPE_TELEGRAM.equals(searchScope) && !IosgramMusicProviders.telegramChannelSearchEnabled()) {
+            searchScope = IosgramMusicProviders.getSelectedSearchScope();
+        }
+        if (!IosgramMusicProviders.SCOPE_ALL.equals(searchScope)
+            && !IosgramMusicProviders.SCOPE_LIBRARY.equals(searchScope)
+            && !IosgramMusicProviders.SCOPE_TELEGRAM.equals(searchScope)) {
+            final IosgramMusicProvider p = IosgramMusicProviders.get(searchScope);
+            if (p == null || !IosgramMusicProviders.isProviderEnabled(p.id())) {
+                searchScope = IosgramMusicProviders.getSelectedSearchScope();
+            }
+        }
+        final ArrayList<IosgramMusicProvider.SearchCategory> cats = IosgramMusicProviders.categoriesForScope(searchScope);
+        if (!cats.contains(searchCategory)) {
+            searchCategory = IosgramMusicProvider.SearchCategory.ALL;
+        }
+        return searchScope;
+    }
+
+    private void clearCatalogState() {
+        serverTracks.clear();
+        botTracks.clear();
+        catalogAlbums.clear();
+        catalogPlaylists.clear();
+        catalogArtists.clear();
+        catalogNextCursor = null;
+        catalogHasMore = false;
+        catalogLoadingMore = false;
+        catalogErrorKind = IosgramMusicProvider.ErrorKind.NONE;
+        nativeSearchError = null;
+    }
+
+    private void selectSearchScope(String newScope) {
+        if (TextUtils.isEmpty(newScope) || newScope.equals(searchScope)) return;
+        searchScope = newScope;
+        IosgramMusicProviders.setSelectedSearchScope(newScope);
+        final ArrayList<IosgramMusicProvider.SearchCategory> cats = IosgramMusicProviders.categoriesForScope(searchScope);
+        if (!cats.contains(searchCategory)) {
+            searchCategory = IosgramMusicProvider.SearchCategory.ALL;
+        }
+        AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+        activeSearchSessionId = IosgramMusicProviders.beginNewSearchSession();
+        clearCatalogState();
+        if (!TextUtils.isEmpty(query) && !IosgramMusicProviders.SCOPE_LIBRARY.equals(searchScope)) {
+            serverQuery = query;
+            serverLoading = true;
+            forceNextSearchRefresh = false;
+            rebuild();
+            AndroidUtilities.runOnUIThread(serverSearchRunnable);
+        } else {
+            serverQuery = null;
+            serverLoading = false;
+            rebuild();
+        }
+    }
+
+    private void selectSearchCategory(IosgramMusicProvider.SearchCategory newCat) {
+        if (newCat == null || newCat == searchCategory) return;
+        searchCategory = newCat;
+        if (IosgramMusicProviders.SCOPE_LIBRARY.equals(ensureSearchScope())) {
+            rebuild();
+            return;
+        }
+        AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+        activeSearchSessionId = IosgramMusicProviders.beginNewSearchSession();
+        clearCatalogState();
+        if (!TextUtils.isEmpty(query)) {
+            serverQuery = query;
+            serverLoading = true;
+            forceNextSearchRefresh = false;
+            rebuild();
+            AndroidUtilities.runOnUIThread(serverSearchRunnable);
+        } else {
+            serverQuery = null;
+            serverLoading = false;
+            rebuild();
+        }
+    }
+
+    private void retryCurrentSearch() {
+        if (TextUtils.isEmpty(query)) return;
+        AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+        activeSearchSessionId = IosgramMusicProviders.beginNewSearchSession();
+        clearCatalogState();
+        serverQuery = query;
+        serverLoading = true;
+        forceNextSearchRefresh = true;
+        rebuild();
+        AndroidUtilities.runOnUIThread(serverSearchRunnable);
+    }
+
+    private void requestNextCatalogPage() {
+        if (serverLoading || catalogLoadingMore || !catalogHasMore || TextUtils.isEmpty(catalogNextCursor)) return;
+        final String scope = ensureSearchScope();
+        if (IosgramMusicProviders.SCOPE_LIBRARY.equals(scope)
+            || IosgramMusicProviders.SCOPE_TELEGRAM.equals(scope)
+            || IosgramMusicProviders.SCOPE_ALL.equals(scope)) return;
+        final String q = serverQuery;
+        if (TextUtils.isEmpty(q)) return;
+        final long sid = activeSearchSessionId;
+        final String cursor = catalogNextCursor;
+        catalogLoadingMore = true;
+        rebuild();
+        IosgramMusicProviders.searchScoped(scope, q, searchCategory, cursor, sid, false, res -> {
+            if (sid != activeSearchSessionId || !q.equals(serverQuery)) return;
+            catalogLoadingMore = false;
+            if (res == null) {
+                catalogHasMore = false;
+                catalogNextCursor = null;
+                rebuild();
+                return;
+            }
+            if (res.errorKind != IosgramMusicProvider.ErrorKind.NONE && res.isEmpty()) {
+                catalogHasMore = false;
+                if (getParentActivity() != null && !TextUtils.isEmpty(res.errorSummary)) {
+                    BulletinFactory.of(this).createErrorBulletin(res.errorSummary).show();
+                }
+                rebuild();
+                return;
+            }
+            final java.util.HashSet<Long> seenDocs = new java.util.HashSet<>();
+            for (IosgramMusicLibrary.Track existing : botTracks) seenDocs.add(existing.docId);
+            for (IosgramMusicTrack mtr : res.tracks) {
+                final IosgramMusicLibrary.Track dto = IosgramMusicLibrary.buildNativeTrackDto(currentAccount, mtr);
+                if (dto != null && seenDocs.add(dto.docId)) {
+                    botTracks.add(dto);
+                }
+            }
+            final java.util.HashSet<String> seenAlbums = new java.util.HashSet<>();
+            for (IosgramMusicAlbum a : catalogAlbums) seenAlbums.add(a.providerId + ":" + a.albumId);
+            for (IosgramMusicAlbum a : res.albums) {
+                if (a != null && seenAlbums.add(a.providerId + ":" + a.albumId)) catalogAlbums.add(a);
+            }
+            final java.util.HashSet<String> seenPlaylists = new java.util.HashSet<>();
+            for (IosgramMusicAlbum p : catalogPlaylists) seenPlaylists.add(p.providerId + ":" + p.albumId);
+            for (IosgramMusicAlbum p : res.playlists) {
+                if (p != null && seenPlaylists.add(p.providerId + ":" + p.albumId)) catalogPlaylists.add(p);
+            }
+            final java.util.HashSet<String> seenArtists = new java.util.HashSet<>();
+            for (IosgramMusicArtist ar : catalogArtists) seenArtists.add(ar.providerId + ":" + ar.artistId);
+            for (IosgramMusicArtist ar : res.artists) {
+                if (ar != null && seenArtists.add(ar.providerId + ":" + ar.artistId)) catalogArtists.add(ar);
+            }
+            catalogNextCursor = res.nextCursor;
+            catalogHasMore = res.hasMore && !TextUtils.isEmpty(res.nextCursor);
+            rebuild();
+        });
+    }
+
     private final Runnable serverSearchRunnable = () -> {
         final String q = serverQuery;
-        if (q == null) return;
-        if (IosgramMusicBots.hasEnabledSources()) {
-            // 33f #7: a connected music bot → only the bots answer; public channels are not mixed in
-            serverTracks.clear();
-            IosgramMusicBots.search(currentAccount, q, serverTracks, bundle -> {
-                if (!q.equals(serverQuery)) return;
+        if (TextUtils.isEmpty(q)) return;
+        final String scope = ensureSearchScope();
+        final boolean force = forceNextSearchRefresh;
+        forceNextSearchRefresh = false;
+        if (IosgramMusicProviders.SCOPE_LIBRARY.equals(scope)) {
+            serverLoading = false;
+            rebuild();
+            return;
+        }
+        final long sid = IosgramMusicProviders.beginNewSearchSession();
+        activeSearchSessionId = sid;
+        clearCatalogState();
+        // Explicit Telegram chat/channel search ONLY when the user explicitly enabled & chose the Telegram tab
+        if (IosgramMusicProviders.SCOPE_TELEGRAM.equals(scope)) {
+            if (!IosgramMusicProviders.telegramChannelSearchEnabled()) {
                 serverLoading = false;
-                botTracks.clear();
-                botTracks.addAll(bundle.botTracks);
-                remoteAlbums.clear();
-                remoteAlbums.addAll(bundle.albums);
-                activeChatBots.clear();
-                activeChatBots.addAll(bundle.chatBots);
+                rebuild();
+                return;
+            }
+            lib().searchServer(q, res -> {
+                if (sid != activeSearchSessionId || !q.equals(serverQuery)) return;
+                serverLoading = false;
+                serverTracks.clear();
+                for (MessageObject mo : res) {
+                    if (mo == null || mo.getDocument() == null) continue;
+                    final IosgramMusicLibrary.Track tr = new IosgramMusicLibrary.Track();
+                    tr.docId = mo.getDocument().id;
+                    tr.setTransientMo(mo);
+                    tr.title = mo.getMusicTitle();
+                    tr.artist = mo.getMusicAuthor(false);
+                    tr.duration = mo.getDuration();
+                    tr.date = mo.messageOwner.date;
+                    tr.groupedId = mo.messageOwner.grouped_id;
+                    serverTracks.add(tr);
+                }
+                if (serverTracks.isEmpty() && !TextUtils.isEmpty(lib().lastSearchError)) {
+                    catalogErrorKind = IosgramMusicProvider.ErrorKind.PROVIDER_ERROR;
+                    nativeSearchError = lib().lastSearchError;
+                }
                 rebuild();
             });
             return;
         }
-        lib().searchServer(q, res -> {
-            if (!q.equals(serverQuery)) return;
-            serverTracks.clear();
-            for (MessageObject mo : res) {
-                final IosgramMusicLibrary.Track tr = new IosgramMusicLibrary.Track();
-                tr.docId = mo.getDocument().id;
-                tr.setTransientMo(mo);
-                tr.title = mo.getMusicTitle();
-                tr.artist = mo.getMusicAuthor(false);
-                tr.date = mo.messageOwner.date;
-                tr.groupedId = mo.messageOwner.grouped_id;
-                serverTracks.add(tr);
+        // Strict single-provider (or explicit opt-in SCOPE_ALL) catalog search — zero Telegram mixing
+        IosgramMusicProviders.searchScoped(scope, q, searchCategory, null, sid, force, res -> {
+            if (sid != activeSearchSessionId || !q.equals(serverQuery)) return;
+            serverLoading = false;
+            clearCatalogState();
+            if (res != null) {
+                for (IosgramMusicTrack mtr : res.tracks) {
+                    final IosgramMusicLibrary.Track dto = IosgramMusicLibrary.buildNativeTrackDto(currentAccount, mtr);
+                    if (dto != null) botTracks.add(dto);
+                }
+                catalogAlbums.addAll(res.albums);
+                catalogPlaylists.addAll(res.playlists);
+                catalogArtists.addAll(res.artists);
+                catalogNextCursor = res.nextCursor;
+                catalogHasMore = res.hasMore && !TextUtils.isEmpty(res.nextCursor);
+                catalogErrorKind = res.errorKind;
+                nativeSearchError = res.errorSummary;
             }
-            IosgramMusicBots.search(currentAccount, q, serverTracks, bundle -> {
-                if (!q.equals(serverQuery)) return;
-                serverLoading = false;
-                botTracks.clear();
-                botTracks.addAll(bundle.botTracks);
-                remoteAlbums.clear();
-                remoteAlbums.addAll(bundle.albums);
-                activeChatBots.clear();
-                activeChatBots.addAll(bundle.chatBots);
-                rebuild();
-            });
+            rebuild();
         });
     };
 
@@ -241,6 +444,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     public boolean onFragmentCreate() {
         lib().addListener(this);
         IosgramMusicLikes.addListener(this);
+        IosgramMusicProviders.addPlaybackListener(this);
+        Bulletin.addDelegate(this, new Bulletin.Delegate() {
+            @Override
+            public int getBottomOffset(int tag) {
+                final int addition = tabMode
+                    ? org.telegram.ui.ios.tabbar.IosTabBarMetrics.contentBottomInsetAdditionPx(lastBottomInset)
+                    : 0;
+                final int miniH = (miniPlayer != null && miniPlayer.getVisibility() == View.VISIBLE) ? dp(78) : 0;
+                return lastBottomInset + addition + miniH + dp(8);
+            }
+        });
         final NotificationCenter nc = getNotificationCenter();
         nc.addObserver(this, NotificationCenter.messagePlayingDidStart);
         nc.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
@@ -255,6 +469,8 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     public void onFragmentDestroy() {
         lib().removeListener(this);
         IosgramMusicLikes.removeListener(this);
+        IosgramMusicProviders.removePlaybackListener(this);
+        Bulletin.removeDelegate(this);
         final NotificationCenter nc = getNotificationCenter();
         nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
         nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
@@ -262,7 +478,33 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         nc.removeObserver(this, NotificationCenter.fileLoaded);
         nc.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
         AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+        IosgramMusicProviders.cancelAllActiveSearches();
         super.onFragmentDestroy();
+    }
+
+    @Override
+    public void onStreamPreview(IosgramMusicTrack track, IosgramMusicStream stream) {
+        if (isFinishing() || getParentActivity() == null || fragmentView == null || track == null) return;
+        if (mode != MODE_LIBRARY && !tabMode) return;
+        final long did = track.ensureDocId();
+        if (did == lastPreviewNotifiedDocId) return;
+        lastPreviewNotifiedDocId = did;
+        final String msg = YandexMusicProvider.ID.equals(track.providerId)
+            ? LocaleController.getString(R.string.IosMusicPreviewNoticeYandex)
+            : LocaleController.formatString(R.string.IosMusicPreviewNoticeGeneric, IosgramMusicProviders.displayNameFor(track.providerId));
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.info, msg).show();
+    }
+
+    @Override
+    public void onStreamError(IosgramMusicTrack track, IosgramMusicProvider.ErrorKind kind, String message) {
+        if (isFinishing() || getParentActivity() == null || fragmentView == null) return;
+        if (mode != MODE_LIBRARY && !tabMode) return;
+        final String prov = track != null ? IosgramMusicProviders.displayNameFor(track.providerId) : title();
+        final String detail = !TextUtils.isEmpty(message) ? message : LocaleController.formatString(R.string.IosMusicErrUnavailable, prov);
+        final String text = detail.startsWith(prov)
+            ? detail
+            : LocaleController.formatString(R.string.IosMusicPlaybackFailed, prov, detail);
+        BulletinFactory.of(this).createErrorBulletin(text).show();
     }
 
     @Override
@@ -348,10 +590,14 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     final IosgramMusicLibrary.Album al = lib().album(param);
                     if (al != null) showAlbumMenu(simpleActionBar, al);
                 } else if (id == ID_SOURCES) {
-                    IosgramMusicBots.showSourcesSheet(IosgramMyMusicActivity.this, () -> {
-                        serverQuery = null;
-                        rebuild();
-                    });
+                    presentFragment(new IosgramMusicSourcesActivity(() -> {
+                        ensureSearchScope();
+                        if (!TextUtils.isEmpty(query)) {
+                            retryCurrentSearch();
+                        } else {
+                            rebuild();
+                        }
+                    }));
                 } else if (id == ID_SAF_MANAGE) {
                     showSafManageMenu();
                 }
@@ -371,7 +617,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             menu.addItem(ID_DONE, R.drawable.ic_ab_done);
         } else if (mode == MODE_LIBRARY || mode == MODE_ALBUMS || mode == MODE_SONGS) {
             final SimpleActionBarMenu menu = simpleActionBar.createMenu();
-            menu.addItem(ID_SOURCES, R.drawable.msg_bot);
+            menu.addItem(ID_SOURCES, R.drawable.msg_settings);
         }
 
         final FrameLayout frame = new FrameLayout(context) {
@@ -428,10 +674,35 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     AndroidUtilities.hideKeyboard(searchField.edit);
                 }
             }
+
+            @Override
+            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                if (dy > 0 && mode == MODE_LIBRARY && !TextUtils.isEmpty(query)
+                    && catalogHasMore && !catalogLoadingMore && !serverLoading && layoutManager != null) {
+                    final int last = layoutManager.findLastVisibleItemPosition();
+                    if (last >= 0 && last >= items.size() - 5) {
+                        requestNextCatalogPage();
+                    }
+                }
+            }
         });
         frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         if (pinnedSearch()) {
+            // Solid top scrim covering action bar + search field + floating scope pills, fading only over bottom ~22dp
+            searchHeaderScrim = new View(context);
+            final int scrimBg = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            searchHeaderScrim.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{scrimBg, scrimBg, scrimBg, scrimBg, scrimBg, scrimBg & 0x00FFFFFF}));
+            searchHeaderScrim.setClickable(false);
+            searchHeaderScrim.setFocusable(false);
+            frame.addView(searchHeaderScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.TOP));
             frame.addView(searchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, PINNED_SEARCH_H, Gravity.TOP));
+            // Phase 9 #4: keep ScopeBarCell as a floating sibling overlay of listView (NEVER inside listView!)
+            // so every filter pill gets real live GPU Liquid Glass without RenderNode recursion / SIGSEGV.
+            floatingScopeBar = new ScopeBarCell(context, true);
+            floatingScopeBar.setVisibility(View.GONE);
+            frame.addView(floatingScopeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         }
 
         miniPlayer = new MiniPlayer(context);
@@ -458,14 +729,44 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         return true;
     }
 
-    @Override
-    public void onInsets(int left, int top, int right, int bottom) {
-        super.onInsets(left, top, right, bottom);
+    private void syncFloatingScopeBar(boolean show) {
+        if (floatingScopeBar == null) {
+            return;
+        }
+        if (show) {
+            floatingScopeBar.bind();
+            if (floatingScopeBar.getVisibility() != View.VISIBLE) {
+                floatingScopeBar.setVisibility(View.VISIBLE);
+            }
+            final boolean twoRows = floatingScopeBar.categoryScroll.getVisibility() == View.VISIBLE;
+            final int wantH = dp(twoRows ? 82 : 44);
+            if (wantH != lastScopeBarHeightPx) {
+                lastScopeBarHeightPx = wantH;
+                applyOverlayInsets();
+            }
+        } else {
+            if (floatingScopeBar.getVisibility() != View.GONE) {
+                floatingScopeBar.setVisibility(View.GONE);
+            }
+            if (lastScopeBarHeightPx != 0) {
+                lastScopeBarHeightPx = 0;
+                applyOverlayInsets();
+            }
+        }
+    }
+
+    private void applyOverlayInsets() {
+        final int top = lastTopInset;
+        final int bottom = lastBottomInset;
         final int addition = tabMode ? org.telegram.ui.ios.tabbar.IosTabBarMetrics.contentBottomInsetAdditionPx(bottom) : 0;
         final int searchH = pinnedSearch() ? dp(PINNED_SEARCH_H) : 0;
+        final int scopeH = (floatingScopeBar != null && floatingScopeBar.getVisibility() == View.VISIBLE) ? lastScopeBarHeightPx : 0;
         if ((tabMode || searchH > 0) && listView != null) {
-            // the stock call (before onInsets) has no tab bar addition / pinned search
-            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH, (tabMode ? addition : 0) + dp(76));
+            final int oldPadTop = listView.getPaddingTop();
+            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH + scopeH, (tabMode ? addition : 0) + dp(76));
+            if (oldPadTop != listView.getPaddingTop() && layoutManager != null && layoutManager.findFirstVisibleItemPosition() <= 1) {
+                listView.scrollToPosition(0);
+            }
         }
         if (searchH > 0 && searchField != null && searchField.getParent() instanceof FrameLayout) {
             final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) searchField.getLayoutParams();
@@ -474,12 +775,36 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 lp.topMargin = tm;
                 searchField.setLayoutParams(lp);
             }
+            if (floatingScopeBar != null && floatingScopeBar.getParent() instanceof FrameLayout) {
+                final ViewGroup.MarginLayoutParams slp = (ViewGroup.MarginLayoutParams) floatingScopeBar.getLayoutParams();
+                final int stm = tm + searchH - dp(2);
+                if (slp.topMargin != stm) {
+                    slp.topMargin = stm;
+                    floatingScopeBar.setLayoutParams(slp);
+                }
+            }
+            if (searchHeaderScrim != null && searchHeaderScrim.getParent() instanceof FrameLayout) {
+                final ViewGroup.LayoutParams glp = searchHeaderScrim.getLayoutParams();
+                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(26);
+                if (glp.height != scrimH) {
+                    glp.height = scrimH;
+                    searchHeaderScrim.setLayoutParams(glp);
+                }
+            }
         }
         if (miniPlayer != null) {
             final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) miniPlayer.getLayoutParams();
             lp.bottomMargin = bottom + addition + dp(10);
             miniPlayer.setLayoutParams(lp);
         }
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        lastTopInset = top;
+        lastBottomInset = bottom;
+        super.onInsets(left, top, right, bottom);
+        applyOverlayInsets();
     }
 
     @Override
@@ -499,7 +824,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
 
     private static final int T_ROW = 0, T_HEADER = 1, T_TILE = 2, T_SONG = 3, T_ARTIST = 4, T_PLAYLIST = 5, T_BUTTONS = 6,
         T_HERO = 7, T_SEARCH = 8, T_EMPTY = 9, T_SPACE = 10, T_FOOTER = 11, T_NEW_PLAYLIST = 12, T_RECENT_HEADER = 13,
-        T_GAP = 14, T_MORE = 15, T_SORT = 16;
+        T_GAP = 14, T_MORE = 15, T_SORT = 16, T_SCOPE_BAR = 17, T_STATE_CARD = 18, T_LOADING = 19, T_LOAD_MORE = 20;
 
     /** #83 X16: long lists are shown in pages («Показать ещё») — a big account has thousands of tracks */
     private static final int PAGE = 100;
@@ -562,6 +887,9 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         String text, sub, key;
         IosgramMusicLibrary.Track track;
         IosgramMusicLibrary.Album album;
+        IosgramMusicAlbum nativeAlbum;
+        IosgramMusicArtist nativeArtist;
+        IosgramMusicProvider.ErrorKind errorKind;
         IosgramMusicBots.AlbumHit remoteAlbum;
         IosgramMusicBots.Source botSource;
         IosgramMusicLibrary.Playlist playlist;
@@ -667,140 +995,225 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         items.clear();
         final IosgramMusicLibrary lib = lib();
         ArrayList<IosgramMusicLibrary.Track> tracks = new ArrayList<>();
+        if (mode != MODE_LIBRARY && floatingScopeBar != null) {
+            syncFloatingScopeBar(false);
+        }
         switch (mode) {
             case MODE_LIBRARY: {
                 if (!pinnedSearch()) items.add(new Item(T_SEARCH));
+                final String activeScope = ensureSearchScope();
+                final boolean showScope = searchFocused || !TextUtils.isEmpty(query);
+                if (floatingScopeBar != null) {
+                    syncFloatingScopeBar(showScope);
+                } else if (showScope) {
+                    items.add(new Item(T_SCOPE_BAR));
+                }
                 if (!TextUtils.isEmpty(query)) {
-                    // #68 H1.5: search over the whole library — artists, albums, songs
                     final String q = query.toLowerCase(Locale.ROOT);
-                    int found = 0;
-                    final ArrayList<String> artistHits = new ArrayList<>();
-                    for (String a : lib.artists()) {
-                        if (a.toLowerCase(Locale.ROOT).contains(q)) artistHits.add(a);
-                        if (artistHits.size() >= 5) break;
-                    }
-                    if (!artistHits.isEmpty()) {
-                        addHeader(t("Артисты", "Artists"));
-                        for (int i = 0; i < artistHits.size(); i++) {
-                            final Item it = new Item(T_ARTIST);
-                            it.text = artistHits.get(i);
-                            it.track = lib.firstSongOf(it.text);
-                            it.divider = i < artistHits.size() - 1;
-                            items.add(it);
+                    if (IosgramMusicProviders.SCOPE_LIBRARY.equals(activeScope)) {
+                        // Local library-only search (zero external network or Telegram queries)
+                        serverQuery = null;
+                        serverLoading = false;
+                        AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+                        int found = 0;
+                        if (searchCategory == IosgramMusicProvider.SearchCategory.ALL || searchCategory == IosgramMusicProvider.SearchCategory.ARTISTS) {
+                            final ArrayList<String> artistHits = new ArrayList<>();
+                            final int maxA = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? 5 : 40;
+                            for (String a : lib.artists()) {
+                                if (a.toLowerCase(Locale.ROOT).contains(q)) artistHits.add(a);
+                                if (artistHits.size() >= maxA) break;
+                            }
+                            if (!artistHits.isEmpty()) {
+                                addHeader(LocaleController.getString(R.string.IosMusicCatArtists));
+                                for (int i = 0; i < artistHits.size(); i++) {
+                                    final Item it = new Item(T_ARTIST);
+                                    it.text = artistHits.get(i);
+                                    it.track = lib.firstSongOf(it.text);
+                                    it.divider = i < artistHits.size() - 1;
+                                    items.add(it);
+                                }
+                                found += artistHits.size();
+                            }
                         }
-                        found += artistHits.size();
+                        if (searchCategory == IosgramMusicProvider.SearchCategory.ALL || searchCategory == IosgramMusicProvider.SearchCategory.ALBUMS) {
+                            final ArrayList<Item> albumTiles = new ArrayList<>();
+                            final int maxAl = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? 4 : 40;
+                            for (IosgramMusicLibrary.Album al : lib.albums()) {
+                                if (!al.title.toLowerCase(Locale.ROOT).contains(q) && !al.artist.toLowerCase(Locale.ROOT).contains(q)) continue;
+                                final Item it = new Item(T_TILE);
+                                it.album = al;
+                                it.track = coverTrack(al);
+                                it.noGuess = true;
+                                it.text = al.title;
+                                it.sub = al.artist;
+                                albumTiles.add(it);
+                                if (albumTiles.size() >= maxAl) break;
+                            }
+                            if (!albumTiles.isEmpty()) {
+                                addHeader(LocaleController.getString(R.string.IosMusicCatAlbums));
+                                addTiles(albumTiles);
+                                found += albumTiles.size();
+                            }
+                        }
+                        if (searchCategory == IosgramMusicProvider.SearchCategory.ALL || searchCategory == IosgramMusicProvider.SearchCategory.PLAYLISTS) {
+                            final ArrayList<IosgramMusicLibrary.Playlist> plHits = new ArrayList<>();
+                            for (IosgramMusicLibrary.Playlist pl : lib.playlists()) {
+                                if (pl.name != null && pl.name.toLowerCase(Locale.ROOT).contains(q)) plHits.add(pl);
+                            }
+                            if (!plHits.isEmpty()) {
+                                addHeader(LocaleController.getString(R.string.IosMusicCatPlaylists));
+                                for (int i = 0; i < plHits.size(); i++) {
+                                    final Item it = new Item(T_PLAYLIST);
+                                    it.playlist = plHits.get(i);
+                                    it.divider = i < plHits.size() - 1;
+                                    items.add(it);
+                                }
+                                found += plHits.size();
+                            }
+                        }
+                        if (searchCategory == IosgramMusicProvider.SearchCategory.ALL || searchCategory == IosgramMusicProvider.SearchCategory.TRACKS) {
+                            for (IosgramMusicLibrary.Track tr : lib.songs()) if (matches(tr)) tracks.add(tr);
+                            if (!tracks.isEmpty()) {
+                                addHeader(LocaleController.getString(R.string.IosMusicCatTracks));
+                                addSongs(tracks, false);
+                                found += tracks.size();
+                            }
+                        }
+                        if (found == 0) {
+                            addEmpty(LocaleController.formatString(R.string.IosMusicNothingIn,
+                                IosgramMusicProviders.displayNameFor(IosgramMusicProviders.SCOPE_LIBRARY)));
+                        }
+                        break;
                     }
-                    final ArrayList<Item> albumTiles = new ArrayList<>();
-                    for (IosgramMusicLibrary.Album al : lib.albums()) {
-                        if (!al.title.toLowerCase(Locale.ROOT).contains(q) && !al.artist.toLowerCase(Locale.ROOT).contains(q)) continue;
-                        final Item it = new Item(T_TILE);
-                        it.album = al;
-                        it.track = coverTrack(al);
-                        it.noGuess = true;
-                        it.text = al.title;
-                        it.sub = al.artist;
-                        albumTiles.add(it);
-                        if (albumTiles.size() >= 4) break;
-                    }
-                    if (!albumTiles.isEmpty()) {
-                        addHeader(t("Альбомы", "Albums"));
-                        addTiles(albumTiles);
-                        found += albumTiles.size();
-                    }
-                    for (IosgramMusicLibrary.Track tr : lib.songs()) if (matches(tr)) tracks.add(tr);
-                    if (!tracks.isEmpty()) {
-                        addHeader(t("Песни", "Songs"));
-                        addSongs(tracks, false);
-                        found += tracks.size();
-                    }
-                    // #72 M3 + 32a User Req #1: global Telegram + custom @bots + album search alongside songs
+
+                    // Strict single-provider (or explicit opt-in SCOPE_ALL / SCOPE_TELEGRAM) search
                     if (!query.equals(serverQuery)) {
                         serverQuery = query;
                         serverLoading = true;
-                        serverTracks.clear();
-                        botTracks.clear();
-                        remoteAlbums.clear();
-                        activeChatBots.clear();
+                        activeSearchSessionId = IosgramMusicProviders.beginNewSearchSession();
+                        clearCatalogState();
                         AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
-                        AndroidUtilities.runOnUIThread(serverSearchRunnable, 400);
+                        AndroidUtilities.runOnUIThread(serverSearchRunnable, 350);
                     }
-                    if (!remoteAlbums.isEmpty()) {
-                        addHeader(t("Найденные альбомы", "Albums Found"));
-                        final ArrayList<Item> remoteTiles = new ArrayList<>();
-                        for (int i = 0; i < Math.min(8, remoteAlbums.size()); i++) {
-                            final IosgramMusicBots.AlbumHit ah = remoteAlbums.get(i);
-                            final Item it = new Item(T_TILE);
-                            it.remoteAlbum = ah;
-                            if (!ah.telegramTracks.isEmpty()) {
-                                it.track = ah.telegramTracks.get(0);
+
+                    if (serverLoading) {
+                        final Item loadingItem = new Item(T_LOADING);
+                        loadingItem.text = LocaleController.formatString(R.string.IosMusicSearchingIn,
+                            IosgramMusicProviders.displayNameFor(activeScope));
+                        items.add(loadingItem);
+                        break;
+                    }
+
+                    if (IosgramMusicProviders.SCOPE_TELEGRAM.equals(activeScope)) {
+                        if (!serverTracks.isEmpty()) {
+                            addHeader(LocaleController.getString(R.string.IosMusicTelegramSource));
+                            for (int i = 0; i < serverTracks.size(); i++) {
+                                final Item it = new Item(T_SONG);
+                                it.track = serverTracks.get(i);
+                                it.key = "server";
+                                it.divider = i < serverTracks.size() - 1;
+                                items.add(it);
                             }
-                            it.noGuess = true;
-                            it.text = ah.title;
-                            it.sub = ah.artist;
-                            remoteTiles.add(it);
+                        } else if (!TextUtils.isEmpty(nativeSearchError)) {
+                            final Item st = new Item(T_STATE_CARD);
+                            st.key = activeScope;
+                            st.errorKind = catalogErrorKind;
+                            st.text = nativeSearchError;
+                            items.add(st);
+                        } else {
+                            addEmpty(LocaleController.formatString(R.string.IosMusicNothingIn,
+                                LocaleController.getString(R.string.IosMusicTelegramSource)));
                         }
-                        addTiles(remoteTiles);
-                        found += remoteTiles.size();
+                        break;
+                    }
+
+                    int found = 0;
+                    if (!catalogArtists.isEmpty()) {
+                        addHeader(LocaleController.getString(R.string.IosMusicCatArtists));
+                        final int maxA = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? Math.min(5, catalogArtists.size()) : catalogArtists.size();
+                        for (int i = 0; i < maxA; i++) {
+                            final IosgramMusicArtist ar = catalogArtists.get(i);
+                            final Item it = new Item(T_ARTIST);
+                            it.nativeArtist = ar;
+                            it.text = ar.name;
+                            it.sub = ar.subtitle;
+                            it.divider = i < maxA - 1;
+                            items.add(it);
+                        }
+                        found += maxA;
+                    }
+                    if (!catalogAlbums.isEmpty()) {
+                        addHeader(LocaleController.getString(R.string.IosMusicCatAlbums));
+                        final ArrayList<Item> albumTiles = new ArrayList<>();
+                        final int maxAl = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? Math.min(6, catalogAlbums.size()) : catalogAlbums.size();
+                        for (int i = 0; i < maxAl; i++) {
+                            final IosgramMusicAlbum al = catalogAlbums.get(i);
+                            final Item it = new Item(T_TILE);
+                            it.nativeAlbum = al;
+                            it.noGuess = true;
+                            it.text = al.title;
+                            it.sub = buildAlbumTileSub(al, IosgramMusicProviders.SCOPE_ALL.equals(activeScope));
+                            albumTiles.add(it);
+                        }
+                        addTiles(albumTiles);
+                        found += albumTiles.size();
+                    }
+                    if (!catalogPlaylists.isEmpty()) {
+                        addHeader(LocaleController.getString(R.string.IosMusicCatPlaylists));
+                        final ArrayList<Item> plTiles = new ArrayList<>();
+                        final int maxPl = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? Math.min(6, catalogPlaylists.size()) : catalogPlaylists.size();
+                        for (int i = 0; i < maxPl; i++) {
+                            final IosgramMusicAlbum pl = catalogPlaylists.get(i);
+                            final Item it = new Item(T_TILE);
+                            it.nativeAlbum = pl;
+                            it.noGuess = true;
+                            it.text = pl.title;
+                            it.sub = buildAlbumTileSub(pl, IosgramMusicProviders.SCOPE_ALL.equals(activeScope));
+                            plTiles.add(it);
+                        }
+                        addTiles(plTiles);
+                        found += plTiles.size();
                     }
                     if (!botTracks.isEmpty()) {
-                        addHeader(t("Боты и источники", "Music Bots & Sources"));
+                        addHeader(LocaleController.getString(R.string.IosMusicCatTracks));
+                        final boolean showBadge = IosgramMusicProviders.SCOPE_ALL.equals(activeScope);
                         for (int i = 0; i < botTracks.size(); i++) {
                             final Item it = new Item(T_SONG);
                             it.track = botTracks.get(i);
-                            it.key = "bots";
+                            it.key = showBadge ? "bots_all" : "bots";
                             it.divider = i < botTracks.size() - 1;
                             items.add(it);
                         }
                         found += botTracks.size();
                     }
-                    if (!activeChatBots.isEmpty()) {
-                        addHeader(t("Поиск через ботов", "Ask Parser Bots"));
-                        for (int i = 0; i < activeChatBots.size(); i++) {
-                            final IosgramMusicBots.Source bs = activeChatBots.get(i);
-                            final Item it = new Item(T_ROW);
-                            it.glyph = IosgramMusicGlyph.SONGS;
-                            it.botSource = bs;
-                            it.text = t("Запросить «" + query + "» у @" + bs.username, "Ask @" + bs.username + " for «" + query + "»");
-                            items.add(it);
-                            found++;
+                    if (found > 0 && catalogHasMore && !TextUtils.isEmpty(catalogNextCursor)) {
+                        final Item lm = new Item(T_LOAD_MORE);
+                        lm.text = catalogLoadingMore
+                            ? LocaleController.getString(R.string.IosMusicLoadingMore)
+                            : LocaleController.getString(R.string.IosMusicLoadMore);
+                        items.add(lm);
+                    }
+                    if (found == 0) {
+                        if (catalogErrorKind != IosgramMusicProvider.ErrorKind.NONE || !TextUtils.isEmpty(nativeSearchError)) {
+                            final Item st = new Item(T_STATE_CARD);
+                            st.key = activeScope;
+                            st.errorKind = catalogErrorKind;
+                            st.text = nativeSearchError;
+                            items.add(st);
+                        } else {
+                            addEmpty(LocaleController.formatString(R.string.IosMusicNothingIn,
+                                IosgramMusicProviders.displayNameFor(activeScope)));
                         }
                     }
-                    final ArrayList<IosgramMusicLibrary.Track> global = new ArrayList<>();
-                    for (IosgramMusicLibrary.Track tr : serverTracks) if (lib.track(tr.docId) == null || !tracks.contains(lib.track(tr.docId))) global.add(tr);
-                    if (!global.isEmpty()) {
-                        addHeader(t("В Telegram", "On Telegram"));
-                        for (int i = 0; i < global.size(); i++) {
-                            final Item it = new Item(T_SONG);
-                            it.track = global.get(i);
-                            it.key = "server";
-                            it.divider = i < global.size() - 1;
-                            items.add(it);
-                        }
-                        found += global.size();
-                    } else if (serverLoading) {
-                        addEmpty(t("Ищем песни и альбомы…", "Searching songs & albums…"));
-                        found++;
-                    }
-                    if (!serverLoading && global.isEmpty() && botTracks.isEmpty() && remoteAlbums.isEmpty() && serverQuery != null && lib.lastSearchError != null) {
-                        // #78 S7: the server refused — say so (FLOOD_WAIT, a limit of channel post search…)
-                        addEmpty(t("Поиск в Telegram недоступен: ", "Telegram search failed: ") + lib.lastSearchError);
-                        found++;
-                    }
-                    else if (!serverLoading && global.isEmpty() && botTracks.isEmpty() && remoteAlbums.isEmpty() && serverQuery != null && found > 0) {
-                        // #82 W4: the server search finished empty — say so instead of silently showing only the library
-                        addHeader(t("В Telegram", "On Telegram"));
-                        addEmpty(t("В чатах и публичных каналах ничего не найдено", "Nothing in chats and public channels"));
-                    }
-                    if (found == 0) addEmpty(t("Ничего не найдено", "No Results"));
                     break;
                 }
-                serverQuery = null;
-                serverLoading = false;
-                serverTracks.clear();
-                botTracks.clear();
-                remoteAlbums.clear();
-                activeChatBots.clear();
-                AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+                if (serverQuery != null || serverLoading) {
+                    serverQuery = null;
+                    serverLoading = false;
+                    AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+                    IosgramMusicProviders.cancelAllActiveSearches();
+                    clearCatalogState();
+                }
                 final ArrayList<IosgramMusicLibrary.Track> played = lib.recentlyPlayed(6);
                 // #83 X16: the two shelves repeated each other — «Недавно добавленные» skips what is already in
                 // «Недавно прослушанные»
@@ -839,7 +1252,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     it.track = coverTrack(mx.tracks);
                     it.key = mx.key;
                     it.text = mx.title;
-                    it.sub = mx.subtitle + " · " + mx.tracks.size();
+                    it.sub = mx.subtitle + ", " + mx.tracks.size();
                     mixTiles.add(it);
                 }
                 if (!mixTiles.isEmpty()) {
@@ -1015,12 +1428,21 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     it.sub = al.artist;
                     tiles.add(it);
                 }
+                if (!tracks.isEmpty()) {
+                    final Item hero = new Item(T_HERO);
+                    hero.track = !tiles.isEmpty() && tiles.get(0).track != null ? tiles.get(0).track : tracks.get(0);
+                    hero.noGuess = true;
+                    hero.text = param;
+                    hero.sub = (!tiles.isEmpty() ? tiles.size() + " " + t("альб.", "alb.") + "  " : "")
+                        + tracks.size() + " " + t("песен", "songs");
+                    items.add(hero);
+                    addButtons();
+                }
                 if (!tiles.isEmpty()) {
                     addHeader(t("Альбомы", "Albums"));
                     addTiles(tiles);
                     addHeader(t("Песни", "Songs"));
                 }
-                if (!tracks.isEmpty()) addButtons();
                 addSongs(tracks, false);
                 addFooter(tracks);
                 break;
@@ -1108,11 +1530,16 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 shownLimit += PAGE * 2;
                 rebuild();
                 break;
+            case T_LOAD_MORE:
+                requestNextCatalogPage();
+                break;
             case T_SORT:
                 showSortMenu(view);
                 break;
             case T_TILE:
-                if (it.remoteAlbum != null) {
+                if (it.nativeAlbum != null) {
+                    IosgramMusicCatalogSheets.showAlbumOrPlaylist(this, currentAccount, it.nativeAlbum);
+                } else if (it.remoteAlbum != null) {
                     IosgramMusicBots.showRemoteAlbumSheet(this, it.remoteAlbum, searchQ -> {
                         if (searchField != null && searchField.edit != null) {
                             searchField.edit.setText(searchQ);
@@ -1131,7 +1558,11 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 }
                 break;
             case T_ARTIST:
-                presentFragment(new IosgramMyMusicActivity(MODE_ARTIST, it.text, 0));
+                if (it.nativeArtist != null) {
+                    IosgramMusicCatalogSheets.showArtist(this, currentAccount, it.nativeArtist);
+                } else {
+                    presentFragment(new IosgramMyMusicActivity(MODE_ARTIST, it.text, 0));
+                }
                 break;
             case T_PLAYLIST:
                 presentFragment(new IosgramMyMusicActivity(MODE_PLAYLIST, null, it.playlist != null ? it.playlist.id : (it.number < 0 ? it.number : -1)));
@@ -1153,7 +1584,8 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     togglePick(it.track);
                     if (view instanceof SongCell) ((SongCell) view).updatePick();
                 } else {
-                    play("bots".equals(it.key) ? botTracks : "server".equals(it.key) ? serverTracks : pageTracks, it.track, null);
+                    final boolean isCatalog = "bots".equals(it.key) || "bots_all".equals(it.key);
+                    play(isCatalog ? botTracks : "server".equals(it.key) ? serverTracks : pageTracks, it.track, null);
                 }
                 break;
         }
@@ -1178,7 +1610,8 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             BulletinFactory.of(this).createErrorBulletin(t("Исходный аудиофайл недоступен или удалён", "Audio file is unavailable or was deleted")).show();
             return;
         }
-        if (!TextUtils.isEmpty(attach) && startMo.getId() < 0 && !attach.startsWith("content://")) {
+        if (!TextUtils.isEmpty(attach) && startMo.getId() < 0
+                && !attach.startsWith("content://") && !attach.startsWith("iosmusic://")) {
             final java.io.File local = new java.io.File(attach);
             if (!local.exists() || local.length() == 0) {
                 BulletinFactory.of(this).createErrorBulletin(t("Локальный аудиофайл был перемещён или удалён", "Local audio file was moved or deleted")).show();
@@ -1637,22 +2070,24 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 thumbLocation = ImageLocation.getForDocument(thumb, doc);
             }
             final String filter = sizeDp + "_" + sizeDp;
+            final String attachPath = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+            final boolean isNative = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attachPath);
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack ntr = isNative
+                ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath) : null;
             if (thumbLocation != null) {
-                // #73 N12: the tiny embedded thumb first, then a sharp cover of the same song from the server (if it is found)
-                final String sharp = MessageObject.iosgramStrictArtworkUrl(doc, sizeDp <= 100);
-                if (!TextUtils.isEmpty(sharp)) {
-                    image.setImage(ImageLocation.getForPath(sharp), filter, thumbLocation, filter, null, 0, 1, mo);
-                } else {
-                    image.setImage(thumbLocation, filter, null, null, null, 0, 1, mo);
-                }
-            } else {
-                // #101: no guessed iTunes cover for an album — it was some other album of the artist, the same on many tiles
-                final String art = allowGuess ? mo.getArtworkUrl(sizeDp <= 100) : null;
+                // Keep the authentic cover (provider cover / ID3 APIC / embedded Telegram thumb); never overwrite with fuzzy iTunes guess
+                image.setImage(thumbLocation, filter, null, null, null, 0, 1, mo);
+            } else if (ntr != null && !TextUtils.isEmpty(ntr.coverUrl)) {
+                image.setImage(ImageLocation.getForPath(ntr.coverUrl), filter, null, null, null, 0, 1, mo);
+            } else if (!isNative && allowGuess) {
+                final String art = MessageObject.iosgramStrictArtworkUrl(doc, sizeDp <= 100);
                 if (!TextUtils.isEmpty(art)) {
                     image.setImage(ImageLocation.getForPath(art), filter, null, null, null, 0, 1, mo);
                 } else {
                     image.clearImage();
                 }
+            } else {
+                image.clearImage();
             }
         }
     }
@@ -1923,7 +2358,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         void set(Item it) {
             column = it.column;
             setPadding(column == 0 ? dp(16) : dp(7), 0, column == 0 ? dp(7) : dp(16), 0);
-            if (it.remoteAlbum != null && !TextUtils.isEmpty(it.remoteAlbum.artworkUrl)) {
+            if (it.nativeAlbum != null) {
+                cover.setPlaceholder(it.nativeAlbum.isPlaylist() ? IosgramMusicGlyph.PLAYLISTS : IosgramMusicGlyph.ALBUMS, false);
+                cover.bindUrl(it.nativeAlbum.coverUrl, "180_180");
+            } else if (it.remoteAlbum != null && !TextUtils.isEmpty(it.remoteAlbum.artworkUrl)) {
                 cover.bindUrl(it.remoteAlbum.artworkUrl, "180_180");
             } else {
                 cover.bind(it.track != null ? it.track.mo() : null, 180, !it.noGuess);
@@ -2011,7 +2449,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             lp.leftMargin = dp(numbered ? 52 : 78);
             title.setText(track.title);
             final StringBuilder sb = new StringBuilder(track.artistOrUnknown());
-            if (mode != MODE_ALBUM && !TextUtils.isEmpty(track.album)) sb.append(" · ").append(track.album);
+            if (mode != MODE_ALBUM && !TextUtils.isEmpty(track.album)) sb.append(", ").append(track.album);
+            final boolean isSingleScopeResult = "bots".equals(it.key);
+            if (track.nativeProvider && !isSingleScopeResult && !TextUtils.isEmpty(track.providerBadge)) {
+                sb.append(", ").append(track.providerBadge);
+            }
+            if (track.duration > 1 && ("bots".equals(it.key) || "bots_all".equals(it.key))) {
+                sb.append(", ").append(IosgramMusicCatalogSheets.formatDuration((int) Math.round(track.duration)));
+            }
+            if (track.isPreview) {
+                sb.append(", ").append(LocaleController.getString(R.string.IosMusicPreviewShort));
+            }
             sub.setText(sb);
             sub.setVisibility(numbered && mode == MODE_ALBUM ? GONE : VISIBLE);
             if (mode == MODE_PICK) {
@@ -2052,6 +2500,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
     private class ArtistCell extends FrameLayout {
         final CoverView cover;
         final TextView name;
+        final TextView subtitle;
         boolean divider;
 
         ArtistCell(Context context) {
@@ -2061,13 +2510,24 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             cover.round = true;
             cover.setPlaceholder(IosgramMusicGlyph.ARTISTS, false);
             addView(cover, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, 16, 0, 0, 0));
+            final LinearLayout col = new LinearLayout(context);
+            col.setOrientation(LinearLayout.VERTICAL);
             name = new TextView(context);
             name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
             name.setTypeface(IosFonts.medium());
             name.setTextColor(textColor());
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            addView(name, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 78, 0, 44, 0));
+            col.addView(name);
+            subtitle = new TextView(context);
+            subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subtitle.setTypeface(IosFonts.regular());
+            subtitle.setTextColor(grayColor());
+            subtitle.setSingleLine(true);
+            subtitle.setEllipsize(TextUtils.TruncateAt.END);
+            subtitle.setVisibility(GONE);
+            col.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
+            addView(col, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 78, 0, 44, 0));
             final ImageView chevron = new ImageView(context);
             chevron.setScaleType(ImageView.ScaleType.CENTER);
             chevron.setImageDrawable(new IosgramMusicGlyph(IosgramMusicGlyph.CHEVRON, 16, dark() ? 0xFF5A5A5E : 0xFFC4C4C7).setStrokeUnits(2.6f));
@@ -2077,7 +2537,17 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
 
         void set(Item it) {
             name.setText(it.text);
-            cover.bind(it.track != null ? it.track.mo() : null, 48);
+            if (!TextUtils.isEmpty(it.sub)) {
+                subtitle.setText(it.sub);
+                subtitle.setVisibility(VISIBLE);
+            } else {
+                subtitle.setVisibility(GONE);
+            }
+            if (it.nativeArtist != null) {
+                cover.bindUrl(it.nativeArtist.avatarUrl, "96_96");
+            } else {
+                cover.bind(it.track != null ? it.track.mo() : null, 48);
+            }
             divider = it.divider;
             invalidate();
         }
@@ -2372,6 +2842,33 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             clearHit.setClickable(true);
             box.addView(clearHit, LayoutHelper.createFrame(44, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             addView(box, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP, 16, 6, 16, 10));
+            edit.setOnFocusChangeListener((v, hasFocus) -> {
+                if (mode == MODE_LIBRARY && searchFocused != hasFocus) {
+                    searchFocused = hasFocus;
+                    if (TextUtils.isEmpty(query)) {
+                        // Phase 8 #16: defer rebuild out of synchronous focus callback to prevent RecyclerView re-entrancy
+                        v.post(() -> {
+                            if (listView != null && TextUtils.isEmpty(query)) {
+                                rebuild();
+                            }
+                        });
+                    }
+                }
+            });
+            edit.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    AndroidUtilities.hideKeyboard(edit);
+                    if (mode == MODE_LIBRARY && !TextUtils.isEmpty(query)) {
+                        AndroidUtilities.cancelRunOnUIThread(serverSearchRunnable);
+                        serverQuery = query;
+                        serverLoading = true;
+                        rebuild();
+                        AndroidUtilities.runOnUIThread(serverSearchRunnable);
+                    }
+                    return true;
+                }
+                return false;
+            });
             edit.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -2388,6 +2885,357 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     rebuild();
                 }
             });
+        }
+    }
+
+    private static String buildAlbumTileSub(IosgramMusicAlbum al, boolean includeProvider) {
+        if (al == null) return "";
+        final StringBuilder sb = new StringBuilder();
+        if (!TextUtils.isEmpty(al.artist)) sb.append(al.artist);
+        if (!TextUtils.isEmpty(al.year)) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(al.year);
+        } else if (al.trackCount > 0) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(IosgramMusicCatalogSheets.formatTrackCount(al.trackCount));
+        }
+        if (includeProvider) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(IosgramMusicProviders.displayNameFor(al.providerId));
+        }
+        return sb.toString();
+    }
+
+    private static String categoryLabel(IosgramMusicProvider.SearchCategory cat) {
+        switch (cat) {
+            case TRACKS: return LocaleController.getString(R.string.IosMusicCatTracks);
+            case ALBUMS: return LocaleController.getString(R.string.IosMusicCatAlbums);
+            case PLAYLISTS: return LocaleController.getString(R.string.IosMusicCatPlaylists);
+            case ARTISTS: return LocaleController.getString(R.string.IosMusicCatArtists);
+            default: return LocaleController.getString(R.string.IosMusicCatAll);
+        }
+    }
+
+    private GradientDrawable chipBg(int color, float radiusDp) {
+        final GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radiusDp));
+        return d;
+    }
+
+    /** Horizontal iOS 26 Liquid Glass pill switcher for single-provider selection + category tabs. */
+    private class ScopeBarCell extends LinearLayout {
+        final LinearLayout providerRow;
+        final LinearLayout categoryRow;
+        final HorizontalScrollView categoryScroll;
+        final boolean allowLiveGlass;
+
+        ScopeBarCell(Context context) {
+            this(context, false);
+        }
+
+        ScopeBarCell(Context context, boolean allowLiveGlass) {
+            super(context);
+            this.allowLiveGlass = allowLiveGlass;
+            setOrientation(VERTICAL);
+            setPadding(0, dp(2), 0, dp(6));
+            setClipChildren(false);
+            setClipToPadding(false);
+
+            final HorizontalScrollView pScroll = new HorizontalScrollView(context);
+            pScroll.setHorizontalScrollBarEnabled(false);
+            pScroll.setOverScrollMode(OVER_SCROLL_NEVER);
+            pScroll.setClipChildren(false);
+            pScroll.setClipToPadding(false);
+            providerRow = new LinearLayout(context);
+            providerRow.setOrientation(HORIZONTAL);
+            providerRow.setClipChildren(false);
+            providerRow.setClipToPadding(false);
+            providerRow.setPadding(dp(16), dp(2), dp(16), dp(4));
+            pScroll.addView(providerRow, new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+            addView(pScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            categoryScroll = new HorizontalScrollView(context);
+            categoryScroll.setHorizontalScrollBarEnabled(false);
+            categoryScroll.setOverScrollMode(OVER_SCROLL_NEVER);
+            categoryScroll.setClipChildren(false);
+            categoryScroll.setClipToPadding(false);
+            categoryRow = new LinearLayout(context);
+            categoryRow.setOrientation(HORIZONTAL);
+            categoryRow.setClipChildren(false);
+            categoryRow.setClipToPadding(false);
+            categoryRow.setPadding(dp(16), dp(2), dp(16), dp(2));
+            categoryScroll.addView(categoryRow, new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+            addView(categoryScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+        }
+
+        private TextView makePill(String label, boolean selected, boolean compact, Runnable onTap) {
+            final boolean isDark = dark();
+            final int acc = accent();
+            final float radiusPx = dp(compact ? 15f : 17f);
+            final TextView tv = new TextView(getContext()) {
+                private final Paint tintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final RectF rf = new RectF();
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    final float w = getWidth();
+                    final float h = getHeight();
+                    if (w > 0 && h > 0) {
+                        final float r = h * 0.5f;
+                        if (selected) {
+                            // Clear, unmistakable translucent accent liquid-glass tint + bright top specular rim
+                            rf.set(0f, 0f, w, h);
+                            tintPaint.setStyle(Paint.Style.FILL);
+                            tintPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(acc, isDark ? 0xC8 : 0xE2));
+                            canvas.drawRoundRect(rf, r, r, tintPaint);
+                            final float sw = AndroidUtilities.dpf2(0.85f);
+                            rf.set(sw * 0.5f, sw * 0.5f, w - sw * 0.5f, h - sw * 0.5f);
+                            rimPaint.setStyle(Paint.Style.STROKE);
+                            rimPaint.setStrokeWidth(sw);
+                            rimPaint.setColor(isDark ? 0x66FFFFFF : 0x80FFFFFF);
+                            canvas.drawRoundRect(rf, r, r, rimPaint);
+                        } else if (allowLiveGlass) {
+                            // Crisp glass specular rim on unselected Liquid Glass pills
+                            final float sw = AndroidUtilities.dpf2(0.75f);
+                            rf.set(sw * 0.5f, sw * 0.5f, w - sw * 0.5f, h - sw * 0.5f);
+                            rimPaint.setStyle(Paint.Style.STROKE);
+                            rimPaint.setStrokeWidth(sw);
+                            rimPaint.setColor(isDark ? 0x33FFFFFF : 0x26000000);
+                            canvas.drawRoundRect(rf, r, r, rimPaint);
+                        }
+                    }
+                    super.onDraw(canvas);
+                }
+            };
+            tv.setText(label);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, compact ? 12.5f : 13.5f);
+            tv.setTypeface(selected ? IosFonts.semibold() : IosFonts.medium());
+            tv.setSingleLine(true);
+            final int fg = selected
+                ? Color.WHITE
+                : (isDark ? 0xD9F2F2F7 : 0xCC1C1C1E);
+            tv.setTextColor(fg);
+
+            org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable pillGlass = null;
+            if (allowLiveGlass) {
+                // Safe! floatingScopeBar is a sibling OVER listView (never recorded into listView's RenderNode).
+                try {
+                    final org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+                    if (sg != null && sg.factory != null) {
+                        pillGlass = sg.factory.create(tv,
+                            org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider()));
+                        pillGlass.setRadius(radiusPx);
+                        pillGlass.setPadding(0);
+                    }
+                } catch (Throwable ignore) {
+                    pillGlass = null;
+                }
+            }
+            if (pillGlass != null) {
+                tv.setBackground(pillGlass);
+                tv.setClipToOutline(true);
+                tv.setOutlineProvider(new ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.5f);
+                    }
+                });
+                tv.setElevation(0f);
+            } else {
+                tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(selected, isDark));
+                tv.setElevation(selected ? dp(1.5f) : 0f);
+            }
+            tv.setPadding(dp(compact ? 13 : 15), dp(compact ? 6 : 7.5f), dp(compact ? 13 : 15), dp(compact ? 6 : 7.5f));
+            tv.setOnClickListener(v -> onTap.run());
+            return tv;
+        }
+
+        void bind() {
+            final String active = ensureSearchScope();
+            providerRow.removeAllViews();
+            for (IosgramMusicProvider p : IosgramMusicProviders.all()) {
+                if (!IosgramMusicProviders.isProviderEnabled(p.id())) continue;
+                final String pid = p.id();
+                providerRow.addView(makePill(p.displayName(), pid.equals(active), false, () -> selectSearchScope(pid)),
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 7, 0));
+            }
+            providerRow.addView(makePill(LocaleController.getString(R.string.IosMusicAllSources),
+                IosgramMusicProviders.SCOPE_ALL.equals(active), false,
+                () -> selectSearchScope(IosgramMusicProviders.SCOPE_ALL)),
+                LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 7, 0));
+            providerRow.addView(makePill(LocaleController.getString(R.string.IosMusicLibrarySource),
+                IosgramMusicProviders.SCOPE_LIBRARY.equals(active), false,
+                () -> selectSearchScope(IosgramMusicProviders.SCOPE_LIBRARY)),
+                LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 7, 0));
+            if (IosgramMusicProviders.telegramChannelSearchEnabled()) {
+                providerRow.addView(makePill(LocaleController.getString(R.string.IosMusicTelegramSource),
+                    IosgramMusicProviders.SCOPE_TELEGRAM.equals(active), false,
+                    () -> selectSearchScope(IosgramMusicProviders.SCOPE_TELEGRAM)),
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
+            }
+
+            final ArrayList<IosgramMusicProvider.SearchCategory> cats = IosgramMusicProviders.categoriesForScope(active);
+            categoryRow.removeAllViews();
+            if (cats.size() <= 1 || TextUtils.isEmpty(query)) {
+                categoryScroll.setVisibility(GONE);
+                return;
+            }
+            categoryScroll.setVisibility(VISIBLE);
+            for (int i = 0; i < cats.size(); i++) {
+                final IosgramMusicProvider.SearchCategory c = cats.get(i);
+                categoryRow.addView(makePill(categoryLabel(c), c == searchCategory, true, () -> selectSearchCategory(c)),
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, i < cats.size() - 1 ? 6 : 0, 0));
+            }
+        }
+    }
+
+    /** Native iOS ContentUnavailableView-style error / auth / offline state card with Liquid Glass actions. */
+    private class StateCardCell extends FrameLayout {
+        final LinearLayout card;
+        final FrameLayout iconBadge;
+        final ImageView iconIv;
+        final TextView titleTv;
+        final TextView messageTv;
+        final LinearLayout actionsRow;
+
+        StateCardCell(Context context) {
+            super(context);
+            setPadding(dp(16), dp(22), dp(16), dp(22));
+            card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(dp(24), dp(28), dp(24), dp(24));
+
+            iconBadge = new FrameLayout(context);
+            iconIv = new ImageView(context);
+            iconIv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            iconBadge.addView(iconIv, LayoutHelper.createFrame(28, 28, Gravity.CENTER));
+            card.addView(iconBadge, LayoutHelper.createLinear(56, 56, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
+
+            titleTv = new TextView(context);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+            titleTv.setTypeface(IosFonts.semibold());
+            titleTv.setTextColor(textColor());
+            titleTv.setGravity(Gravity.CENTER);
+            card.addView(titleTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+
+            messageTv = new TextView(context);
+            messageTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            messageTv.setTypeface(IosFonts.regular());
+            messageTv.setTextColor(grayColor());
+            messageTv.setGravity(Gravity.CENTER);
+            messageTv.setLineSpacing(dp(2.5f), 1f);
+            card.addView(messageTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
+
+            actionsRow = new LinearLayout(context);
+            actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+            actionsRow.setGravity(Gravity.CENTER);
+            card.addView(actionsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+
+        private TextView makeBtn(String label, boolean primary, Runnable tap) {
+            final TextView tv = new TextView(getContext());
+            tv.setText(label);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            tv.setTypeface(IosFonts.semibold());
+            final boolean isDark = dark();
+            tv.setTextColor(primary ? (isDark ? Color.WHITE : accent()) : textColor());
+            tv.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.actionCapsule(primary, isDark));
+            tv.setPadding(dp(18), dp(10), dp(18), dp(10));
+            tv.setSingleLine(true);
+            tv.setOnClickListener(v -> tap.run());
+            return tv;
+        }
+
+        void bind(Item it) {
+            final boolean isDark = dark();
+            card.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(false, isDark, 0, 26));
+            final String scope = it.key != null ? it.key : ensureSearchScope();
+            final IosgramMusicProvider.ErrorKind kind = it.errorKind != null ? it.errorKind : IosgramMusicProvider.ErrorKind.PROVIDER_ERROR;
+            final String provName = IosgramMusicProviders.displayNameFor(scope);
+
+            final int glyphRes;
+            final int badgeTint;
+            final String heading;
+            if (kind == IosgramMusicProvider.ErrorKind.AUTH_REQUIRED || kind == IosgramMusicProvider.ErrorKind.AUTH_EXPIRED) {
+                glyphRes = R.drawable.ios_item_list_icons_key;
+                badgeTint = 0xFFFF9F0A;
+                heading = t("Нужна авторизация: ", "Sign In Required: ") + provName;
+            } else if (kind == IosgramMusicProvider.ErrorKind.OFFLINE) {
+                glyphRes = R.drawable.ios_item_list_icons_proxy;
+                badgeTint = 0xFF8E8E93;
+                heading = t("Нет подключения к сети", "No Internet Connection");
+            } else if (kind == IosgramMusicProvider.ErrorKind.PROXY_BLOCKED || kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET || kind == IosgramMusicProvider.ErrorKind.TIMEOUT) {
+                glyphRes = R.drawable.ios_item_list_icons_proxy;
+                badgeTint = accent();
+                heading = provName + " " + t("не отвечает", "Unavailable");
+            } else if (kind == IosgramMusicProvider.ErrorKind.NONE) {
+                glyphRes = R.drawable.ios_chat_list_search_music;
+                badgeTint = 0xFF8E8E93;
+                heading = t("Ничего не найдено", "No Results");
+            } else {
+                glyphRes = R.drawable.ios_item_list_icons_data;
+                badgeTint = 0xFF8E8E93;
+                heading = provName;
+            }
+            iconBadge.setBackground(new org.telegram.ui.ios.IosLiquidPillDrawable(true, isDark, badgeTint, 28));
+            iconIv.setImageResource(glyphRes);
+            iconIv.setColorFilter(isDark ? Color.WHITE : badgeTint, android.graphics.PorterDuff.Mode.SRC_IN);
+
+            titleTv.setText(heading);
+            final StringBuilder msg = new StringBuilder(!TextUtils.isEmpty(it.text)
+                ? it.text
+                : LocaleController.formatString(R.string.IosMusicNothingIn, provName));
+            if (kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET || kind == IosgramMusicProvider.ErrorKind.TIMEOUT) {
+                msg.append("\n").append(t(
+                    "Попробуйте повторить или указать прокси для музыки в «Источниках».",
+                    "Try again or set a Music Proxy in Sources."));
+            }
+            messageTv.setText(msg);
+
+            actionsRow.removeAllViews();
+            final IosgramMusicProvider prov = IosgramMusicProviders.get(scope);
+            final boolean isAuth = kind == IosgramMusicProvider.ErrorKind.AUTH_REQUIRED || kind == IosgramMusicProvider.ErrorKind.AUTH_EXPIRED;
+            if (isAuth && prov != null && prov.supportsAuth()) {
+                actionsRow.addView(makeBtn(LocaleController.getString(R.string.IosMusicConfigureToken), true,
+                    () -> IosgramMusicCatalogSheets.showTokenDialog(IosgramMyMusicActivity.this, prov, IosgramMyMusicActivity.this::retryCurrentSearch)),
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 5, 0, 5, 0));
+            } else {
+                actionsRow.addView(makeBtn(LocaleController.getString(R.string.IosMusicRetry), true,
+                    IosgramMyMusicActivity.this::retryCurrentSearch),
+                    LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 5, 0, 5, 0));
+            }
+            actionsRow.addView(makeBtn(LocaleController.getString(R.string.IosMusicOpenSources), false,
+                () -> presentFragment(new IosgramMusicSourcesActivity(() -> {
+                    ensureSearchScope();
+                    retryCurrentSearch();
+                }))),
+                LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 5, 0, 5, 0));
+        }
+    }
+
+    private class LoadingCell extends LinearLayout {
+        final TextView label;
+
+        LoadingCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER);
+            setPadding(dp(24), dp(36), dp(24), dp(36));
+            // Phase 9 bonus fix: stock android.widget.ProgressBar rendered as a tiny 3px gray dot on dark OneUI
+            final org.telegram.ui.Components.RadialProgressView spinner = new org.telegram.ui.Components.RadialProgressView(context);
+            spinner.setSize(dp(26));
+            spinner.setProgressColor(accent());
+            addView(spinner, LayoutHelper.createLinear(34, 34));
+            label = new TextView(context);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            label.setTypeface(IosFonts.regular());
+            label.setTextColor(grayColor());
+            label.setGravity(Gravity.CENTER);
+            addView(label, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
         }
     }
 
@@ -2526,11 +3374,20 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             post(this::ensureGlass);
         }
 
-        /** #77 R2: real liquid glass of the page (the same factory as the nav-bar glass buttons). */
+        /** Phase 9 #5: true live GPU Liquid Glass pill (same sg.factory + mainTabs provider as tab bar &amp; search bar, NOT frosted blur). */
         private void ensureGlass() {
-            if (glass != null || simpleActionBar == null || getHeight() <= 0) return;
+            if (glass != null || getHeight() <= 0) return;
             try {
-                glass = simpleActionBar.createMenuGlass(this);
+                final org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+                if (sg != null && sg.factory != null) {
+                    glass = sg.factory.create(this,
+                        org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider()));
+                } else if (sg != null && sg.frostedFactory != null) {
+                    glass = sg.frostedFactory.create(this)
+                        .setColorProvider(org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(getResourceProvider()));
+                } else if (simpleActionBar != null) {
+                    glass = simpleActionBar.createMenuGlass(this);
+                }
             } catch (Throwable e) {
                 org.telegram.messenger.FileLog.e(e);
                 glass = null;
@@ -2539,6 +3396,13 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 glass.setRadius(getHeight() / 2f);
                 glass.setPadding(0);
                 setBackground(glass);
+                setClipToOutline(true);
+                setOutlineProvider(new ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.5f);
+                    }
+                });
                 setElevation(0);
             }
         }
@@ -2603,12 +3467,18 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 smoothAnchorProgress = raw;
                 smoothAnchorMs = now;
             }
-            if (MediaController.getInstance().isMessagePaused()) {
+            final MediaController mc = MediaController.getInstance();
+            final long docId = mo.getDocument() != null ? mo.getDocument().id : 0L;
+            if (mc.isMessagePaused() || mc.isDownloadingCurrentMessage()
+                    || IosgramMusicProviders.isResolvingStream(docId)) {
                 return raw;
             }
+            // Never extrapolate forward from 0 while stream is resolving/buffering or duration is placeholder (<= 1s)
             final double durSec = mo.getDuration();
-            if (durSec <= 0.25) return raw;
-            final float speed = Math.max(0.25f, MediaController.getInstance().getPlaybackSpeed(true));
+            if (durSec <= 1.5 || (raw <= 0.0001f && mo.audioProgressSec <= 0)) {
+                return raw;
+            }
+            final float speed = Math.max(0.25f, mc.getPlaybackSpeed(true));
             final float dtSec = Math.min(0.6f, Math.max(0f, (now - smoothAnchorMs) / 1000f));
             return Math.max(0f, Math.min(1f, smoothAnchorProgress + (float) ((dtSec * speed) / durSec)));
         }
@@ -2664,7 +3534,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             final int t = holder.getItemViewType();
-            return t == T_ROW || t == T_TILE || t == T_SONG || t == T_ARTIST || t == T_PLAYLIST || t == T_NEW_PLAYLIST || t == T_MORE || t == T_SORT;
+            return t == T_ROW || t == T_TILE || t == T_SONG || t == T_ARTIST || t == T_PLAYLIST || t == T_NEW_PLAYLIST || t == T_MORE || t == T_LOAD_MORE || t == T_SORT;
         }
 
         @Override
@@ -2697,8 +3567,12 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     view = searchField;
                     break;
                 case T_EMPTY: view = new EmptyCell(context); break;
+                case T_SCOPE_BAR: view = new ScopeBarCell(context); break;
+                case T_STATE_CARD: view = new StateCardCell(context); break;
+                case T_LOADING: view = new LoadingCell(context); break;
                 case T_FOOTER: view = new FooterCell(context); break;
                 case T_MORE:
+                case T_LOAD_MORE:
                 case T_SORT: view = new LinkCell(context); break;
                 case T_GAP:
                     view = new View(context);
@@ -2728,8 +3602,12 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 case T_NEW_PLAYLIST: ((PlaylistCell) v).setNew(it.key); break;
                 case T_HERO: ((HeroCell) v).set(it); break;
                 case T_EMPTY: ((EmptyCell) v).text.setText(it.text); break;
+                case T_SCOPE_BAR: ((ScopeBarCell) v).bind(); break;
+                case T_STATE_CARD: ((StateCardCell) v).bind(it); break;
+                case T_LOADING: ((LoadingCell) v).label.setText(it.text); break;
                 case T_FOOTER: ((FooterCell) v).text.setText(it.text); break;
-                case T_MORE: ((LinkCell) v).set(t("Показать ещё", "Show More") + " · " + it.number, true); break;
+                case T_MORE: ((LinkCell) v).set(t("Показать ещё", "Show More") + ", " + it.number, true); break;
+                case T_LOAD_MORE: ((LinkCell) v).set(it.text, true); break;
                 case T_SORT: ((LinkCell) v).set(t("Сортировка: ", "Sort: ") + sortName(sortMode()).toLowerCase(Locale.getDefault()) + " ▾", false); break;
             }
         }

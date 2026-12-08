@@ -41,7 +41,7 @@ WORD_RE = re.compile(r'[^\W\d_]+', re.UNICODE)
 EN_PROPER_NOUNS = {
     'Telegram', 'iOS', 'iOSgram', 'iPhone', 'iPad', 'Mac', 'macOS', 'Apple', 'Watch',
     'AirPlay', 'FaceTime', 'Siri', 'iCloud', 'Android', 'Google', 'Chrome', 'Firefox',
-    'Safari', 'YouTube', 'Instagram', 'Twitter', 'WhatsApp', 'TikTok', 'Spotify',
+    'Safari', 'YouTube', 'SoundCloud', 'Audius', 'Bandcamp', 'Instagram', 'Twitter', 'WhatsApp', 'TikTok', 'Spotify',
     'Yandex', 'VK', 'Bluetooth', 'Premium', 'TON', 'Fragment', 'BotFather',
     'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
     'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
@@ -188,6 +188,14 @@ def build_base_for_lang(lang: str) -> dict[str, str]:
     base.update(load_txt_kv(os.path.join(IOS_ASSETS, f'plurals_{lang}.txt'), skip_at=True))
     # Поверх — официальные строки Telegram for iOS
     base.update(load_txt_kv(os.path.join(IOS_ASSETS, f'{lang}.txt'), skip_at=True))
+    # Подмешиваем строковые ресурсы музыкального движка iOSgram (res/values[-ru]/iosgram_music_strings.xml)
+    music_res_dir = 'values-ru' if lang == 'ru' else 'values'
+    music_xml = os.path.join(REPO, f'TMessagesProj/src/main/res/{music_res_dir}/iosgram_music_strings.xml')
+    if os.path.exists(music_xml):
+        for el in ET.parse(music_xml).getroot().findall('string'):
+            name = el.attrib.get('name')
+            if name and el.text and el.attrib.get('translatable') != 'false':
+                base[name] = el.text.replace("\\'", "'").replace('\\"', '"').replace('\\n', '\n')
     return base
 
 

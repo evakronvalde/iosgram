@@ -223,14 +223,21 @@ public final class IosgramCatalogUi {
         private final String[] titles;
         private final OnSegment listener;
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint trackRim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumb = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbSheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint selPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
+        private final float[] segRadii = new float[4];
         private int selected;
         private float position;
         private float animFrom;
         private long animStart;
+        private float pressScale = 1f;
+        private float lastThumbH = -1f;
+        private boolean lastDark;
 
         public Segmented(Context context, String[] titles, int selected, OnSegment listener) {
             super(context);
@@ -242,8 +249,11 @@ public final class IosgramCatalogUi {
             textPaint.setTypeface(IosFonts.medium());
             selPaint.setTextSize(dp(13));
             selPaint.setTypeface(IosFonts.semibold());
-            thumb.setShadowLayer(dp(3), 0, dp(1), 0x1F000000);
-            setLayerType(LAYER_TYPE_SOFTWARE, null);
+            trackRim.setStyle(Paint.Style.STROKE);
+            trackRim.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.66f)));
+            thumbRim.setStyle(Paint.Style.STROKE);
+            thumbRim.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.85f)));
+            // Keep hardware layer for crisp Liquid Glass rim & smooth 60/120fps thumb sliding
         }
 
         public int getSelected() {
@@ -252,8 +262,19 @@ public final class IosgramCatalogUi {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) return true;
-            if (event.getAction() == MotionEvent.ACTION_UP && getWidth() > 0) {
+            final int act = event.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                pressScale = 0.97f;
+                invalidate();
+                return true;
+            }
+            if (act == MotionEvent.ACTION_CANCEL) {
+                pressScale = 1f;
+                invalidate();
+                return true;
+            }
+            if (act == MotionEvent.ACTION_UP && getWidth() > 0) {
+                pressScale = 1f;
                 final int idx = Math.max(0, Math.min(titles.length - 1, (int) ((event.getX() - dp(2)) / ((getWidth() - dp(4)) / (float) titles.length))));
                 if (idx != selected) {
                     animFrom = position;
@@ -265,6 +286,8 @@ public final class IosgramCatalogUi {
                     } catch (Exception ignore) {
                     }
                     if (listener != null) listener.onSegment(idx);
+                } else {
+                    invalidate();
                 }
                 return true;
             }
@@ -280,18 +303,55 @@ public final class IosgramCatalogUi {
                 else animStart = 0;
             }
             final boolean dark = dark();
-            track.setColor(dark ? 0x3D767680 : 0x1F767680);
-            // #83 X12/X13: the selected segment is filled with the accent (white title), like the tab bar's selection
-            final int accent = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton);
-            thumb.setColor(accent);
-            textPaint.setColor(text());
-            selPaint.setColor(org.telegram.ui.ios.IosColors.onAccent(accent));
+            // Authentic iOS 26 Liquid Glass segmented track & lens thumb using IosGlass + IosGlassForeground.drawRim
+            final int panelFill = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark, 0);
+            final int trackFill = dark ? 0x42262628 : 0x1A767680;
+            final int thumbFill = dark ? 0x62FFFFFF : 0xF5FFFFFF;
+            track.setColor(trackFill);
+            thumb.setColor(thumbFill);
+            textPaint.setColor(dark ? 0xB8FFFFFF : 0x99000000);
+            selPaint.setColor(text());
             final float h = getHeight();
-            r.set(0, 0, getWidth(), h);
-            canvas.drawRoundRect(r, h / 2f, h / 2f, track);
+            final float trackRad = h / 2f;
+            r.set(0f, 0f, getWidth(), h);
+            canvas.drawRoundRect(r, trackRad, trackRad, track);
+            segRadii[0] = trackRad;
+            segRadii[1] = trackRad;
+            segRadii[2] = trackRad;
+            segRadii[3] = trackRad;
+            org.telegram.ui.ios.IosGlassForeground.drawRim(
+                canvas, r.left, r.top, r.right, r.bottom,
+                segRadii, true, 0.66f, panelFill, dark, 0.75f
+            );
             final float segW = (getWidth() - dp(4)) / (float) titles.length;
-            r.set(dp(2) + segW * position, dp(2), dp(2) + segW * (position + 1), h - dp(2));
-            canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, thumb);
+            final float inset = dp(2.5f);
+            r.set(inset + segW * position, inset, inset + segW * (position + 1) - dp(1), h - inset);
+            final float rad = r.height() / 2f;
+            canvas.save();
+            if (pressScale != 1f) {
+                canvas.scale(pressScale, pressScale, r.centerX(), r.centerY());
+            }
+            // Subtle drop shadow ring on light mode without software rasterization
+            if (!dark) {
+                trackRim.setColor(0x14000000);
+                trackRim.setStrokeWidth(dp(1.2f));
+                canvas.drawRoundRect(r.left, r.top + dp(0.6f), r.right, r.bottom + dp(0.8f), rad, rad, trackRim);
+            }
+            canvas.drawRoundRect(r, rad, rad, thumb);
+            segRadii[0] = rad;
+            segRadii[1] = rad;
+            segRadii[2] = rad;
+            segRadii[3] = rad;
+            org.telegram.ui.ios.IosGlassForeground.drawRim(
+                canvas, r.left, r.top, r.right, r.bottom,
+                segRadii, true, 0.85f, thumbFill, dark, 1.0f
+            );
+            thumbSheen.setShader(null);
+            thumbSheen.setColor(0);
+            thumbRim.setColor(0);
+            canvas.drawRoundRect(r, rad, rad, thumbSheen);
+            canvas.drawRoundRect(r, rad, rad, thumbRim);
+            canvas.restore();
             for (int i = 0; i < titles.length; i++) {
                 final CharSequence s = TextUtils.ellipsize(titles[i], textPaint, segW - dp(12), TextUtils.TruncateAt.END);
                 final float w = textPaint.measureText(s, 0, s.length());

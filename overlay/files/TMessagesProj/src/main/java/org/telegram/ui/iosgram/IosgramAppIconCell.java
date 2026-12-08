@@ -28,9 +28,13 @@ public class IosgramAppIconCell extends View {
 
     private final BaseFragment fragment;
     private final RectF r = new RectF();
+    private final RectF ringRect = new RectF();
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private SweepGradient cachedBadgeSweep;
+    private float cachedSweepX = Float.NaN, cachedSweepY = Float.NaN;
+    private static final int[] BADGE_COLORS = {0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF00C7BE, 0xFF007AFF, 0xFFAF52DE, 0xFFFF2D55, 0xFFFF3B30};
     private int pressed = -1;
 
     public IosgramAppIconCell(Context context, BaseFragment fragment) {
@@ -80,9 +84,9 @@ public class IosgramAppIconCell extends View {
                 ring.setColor(IosColors.accent());
                 ring.setStrokeWidth(dp(2.5f));
                 final float pad = dp(4.5f);
-                final RectF rr = new RectF(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad);
-                final float rad = rr.width() * 0.2237f + dp(1);
-                canvas.drawRoundRect(rr, rad, rad, ring);
+                ringRect.set(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad);
+                final float rad = ringRect.width() * 0.2237f + dp(1);
+                canvas.drawRoundRect(ringRect, rad, rad, ring);
             }
             if (i == 2) {
                 // palette badge: a colour wheel in the corner
@@ -91,7 +95,12 @@ public class IosgramAppIconCell extends View {
                 badge.setStyle(Paint.Style.FILL);
                 badge.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
                 canvas.drawCircle(bx, by, br + dp(2), badge);
-                badge.setShader(new SweepGradient(bx, by, new int[]{0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF00C7BE, 0xFF007AFF, 0xFFAF52DE, 0xFFFF2D55, 0xFFFF3B30}, null));
+                if (cachedBadgeSweep == null || cachedSweepX != bx || cachedSweepY != by) {
+                    cachedSweepX = bx;
+                    cachedSweepY = by;
+                    cachedBadgeSweep = new SweepGradient(bx, by, BADGE_COLORS, null);
+                }
+                badge.setShader(cachedBadgeSweep);
                 canvas.drawCircle(bx, by, br, badge);
                 badge.setShader(null);
             }

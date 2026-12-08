@@ -147,3 +147,55 @@ FeaturedStickers	الشائعة
 @Attachment.LocationAccessTitle	الوصول إلى موقعك
 @AccessDenied.Title	يرجى إعطاء الإذن
 @Common.NotNow	ليس الآن
+IosMusicSourcesTitle	مصادر الموسيقى
+IosMusicAllSources	كل المصادر
+IosMusicLibrarySource	المكتبة
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	الكل
+IosMusicCatTracks	المقاطع
+IosMusicCatAlbums	الألبومات
+IosMusicCatPlaylists	قوائم التشغيل
+IosMusicCatArtists	الفنانون
+IosMusicAlbumKind	ألبوم
+IosMusicPlaylistKind	قائمة تشغيل
+IosMusicArtistKind	فنان
+IosMusicPreviewBadge	معاينة 30 ث
+IosMusicPreviewShort	30 ث
+IosMusicFullPlay	تشغيل الكل
+IosMusicShufflePlay	عشوائي
+IosMusicSaveAll	حفظ في المكتبة
+IosMusicLoadMore	تحميل المزيد
+IosMusicLoadingMore	جارٍ التحميل…
+IosMusicRetry	إعادة المحاولة
+IosMusicOpenSources	المصادر
+IosMusicConfigureToken	إدخال الرمز
+IosMusicSearchingIn	جارٍ البحث في %1$s…
+IosMusicNothingIn	لا توجد نتائج في %1$s
+IosMusicTracksCount	%1$d مقاطع
+IosMusicLoadingTracklist	جارٍ تحميل القائمة…
+IosMusicLoadingArtist	جارٍ تحميل الفنان…
+IosMusicTracklistEmpty	القائمة فارغة أو غير متاحة
+IosMusicArtistEmpty	لا توجد مقاطع أو ألبومات لهذا الفنان
+IosMusicTopTracks	الأكثر استماعاً
+IosMusicDiscography	الألبومات والإصدارات
+IosMusicErrNetworkReset	%1$s: تمت إعادة تعيين الاتصال. قطعت الشبكة أو الوكيل اتصال TLS.
+IosMusicErrTimeout	لم يستجب %1$s في الوقت المحدد. تحقق من الاتصال أو الوكيل.
+IosMusicErrOffline	لا يوجد اتصال بالإنترنت. اتصل بشبكة وأعد المحاولة.
+IosMusicErrProxyBlocked	الطلبات الخارجية محظورة أثناء تفعيل وكيل MTProto. اسمح بـ HTTP المباشر أو استخدم SOCKS5.
+IosMusicErrRateLimit	قيّد %1$s الطلبات مؤقتاً (HTTP 429). يرجى الانتظار والمحاولة مجدداً.
+IosMusicErrAuthRequired	يتطلب %1$s رمز وصول للبحث والتشغيل.
+IosMusicErrAuthExpired	انتهت صلاحية جلسة أو رمز %1$s. حدّثه في مصادر الموسيقى.
+IosMusicErrProvider	%1$s غير متاح مؤقتاً (%2$s).
+IosMusicErrUnavailable	هذا المقطع أو الإصدار غير متاح في %1$s.
+IosMusicPreviewNoticeYandex	يتم تشغيل معاينة 30 ثانية من Yandex Music. أضف رمز OAuth للحصول على المقاطع الكاملة.
+IosMusicPreviewNoticeGeneric	يتم تشغيل معاينة 30 ثانية من %1$s (يتطلب المقطع الكامل اشتراكاً أو رمزاً).
+IosMusicPlaybackFailed	تعذّر التشغيل من %1$s: %2$s
+IosMusicCrossFallbackToggle	استبدال معاينات 30 ث من مصادر أخرى
+IosMusicCrossFallbackNote	معطّل افتراضياً لعزل المصادر. عند التفعيل قد تُستبدل المعاينات ببث كامل من مصدر آخر.
+IosMusicSavedTracksCount	تم حفظ %1$d مقاطع في المكتبة
+IosMusicCapTokenSet	الرمز مفعّل
+IosMusicCapTokenRequired	يتطلب رمزاً
+IosMusicCapNoKey	بدون مفتاح
+IosMusicCapLibrary	المكتبة
+IosMusicCapPreview	معاينة 30 ث بدون رمز
+IosMusicWsProxyNote	وكيل WS المدمج يمرّر خوادم تيليجرام فقط؛ حركة الموسيقى مباشرة ما لم تستخدم وكيلاً للموسيقى أو VPN.

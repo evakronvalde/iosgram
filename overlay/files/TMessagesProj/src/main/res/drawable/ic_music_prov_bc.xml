@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bandcamp: crisp centered parallelogram with exact optical balance (30dp iOS safe-box) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.95,10.2L23.1,10.2C23.48,10.2 23.72,10.6 23.54,10.93L19.05,19.8L6.9,19.8C6.52,19.8 6.28,19.4 6.46,19.07Z" />
+</vector>

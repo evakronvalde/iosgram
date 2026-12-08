@@ -212,7 +212,7 @@ public final class IosgramComposerQuickPopup {
             }
             linearLayoutCreateGlassCard.addView(frameLayout, LayoutHelper.createLinear(58, 58, f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
         }
-        popupWindowArr[0] = showAboveAnchor(view, linearLayoutCreateGlassCard, false);
+        popupWindowArr[0] = showAboveAnchor(view, linearLayoutCreateGlassCard, true);
     }
 
     static void lambda_showRecentGallery_1(PopupWindow[] popupWindowArr, int i, long j, GalleryEntry galleryEntry, View view) {
@@ -318,13 +318,11 @@ public final class IosgramComposerQuickPopup {
         linearLayout.setOrientation(0);
         linearLayout.setGravity(16);
         linearLayout.setPadding(AndroidUtilities.dp(8.0f), AndroidUtilities.dp(7.0f), AndroidUtilities.dp(8.0f), AndroidUtilities.dp(7.0f));
-        GradientDrawable gradientDrawable = new GradientDrawable();
-        gradientDrawable.setCornerRadius(AndroidUtilities.dp(20.0f));
-        gradientDrawable.setColor(zIsCurrentThemeDark ? -266001112 : -184549377);
-        gradientDrawable.setStroke(AndroidUtilities.dp(0.8f), zIsCurrentThemeDark ? 872415231 : 520093696);
-        linearLayout.setBackground(gradientDrawable);
-        linearLayout.setElevation(AndroidUtilities.dp(8.0f));
-        return linearLayout;
+            // Authentic iOS 26 Liquid Glass capsule card (IosGlass fill + IosGlassForeground directional rim)
+            final org.telegram.ui.ios.IosLiquidPillDrawable glassBg = org.telegram.ui.ios.IosLiquidPillDrawable.card(zIsCurrentThemeDark, 20f);
+            linearLayout.setBackground(glassBg);
+            linearLayout.setElevation(AndroidUtilities.dp(8.0f));
+            return linearLayout;
     }
 
     private static PopupWindow showAboveAnchor(View view, View view2, boolean z) {

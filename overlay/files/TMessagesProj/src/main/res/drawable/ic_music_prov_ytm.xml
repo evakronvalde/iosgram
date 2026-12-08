@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YouTube Music: crisp concentric play-disc glyph (30dp iOS inset-grouped safe-box 6.5..23.5) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <!-- Outer thin vinyl ring (r=8.5, thickness 1.65) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M15,6.5A8.5,8.5 0,1 1,15 23.5A8.5,8.5 0,1 1,15 6.5ZM15,8.2A6.8,6.8 0,1 0,15 21.8A6.8,6.8 0,1 0,15 8.2Z" />
+    <!-- Inner rounded play triangle optically centered at x=15.4, y=15 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12.9,11.85C12.9,11.28 13.52,10.92 14.01,11.21L19.05,14.36C19.51,14.65 19.51,15.35 19.05,15.64L14.01,18.79C13.52,19.08 12.9,18.72 12.9,18.15Z" />
+</vector>

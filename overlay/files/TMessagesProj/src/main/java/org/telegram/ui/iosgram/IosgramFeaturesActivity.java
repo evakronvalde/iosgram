@@ -5,9 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableStringBuilder;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import java.util.Objects;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -108,9 +110,26 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_UPDATES = 9;
     private static final int ID_VOICE_SPEECH = 73;
     private static final int ID_WRAPPED = 96;
+    private static final int ID_WRAPPED_AUTO_DAILY = 140;
+    private static final int ID_WRAPPED_SYNC_NOW = 141;
+    private static final int ID_WRAPPED_DAY = 142;
+    private static final int ID_WRAPPED_WEEK = 143;
+    private static final int ID_WRAPPED_MONTH = 144;
+    private static final int ID_WRAPPED_DELETE = 145;
+    private static final int ID_SUMMARY_BANNER = 146;
     private static final int REQ_EXPORT_JSON = 9101;
     private static final int REQ_IMPORT_JSON = 9102;
     private String filterQuery = "";
+
+    private LinearLayout inlineSearchBar;
+    private EditText inlineSearchInput;
+    private boolean inlineSearchVisible;
+
+    private IosgramAccentCell cachedAccentCell;
+    private IosgramAccentCell cachedBubbleCell;
+    private IosgramAccentCell cachedInBubbleCell;
+    private IosgramStickerSizeCell cachedStickerSizeCell;
+    private boolean expandedColorsInConsolidated;
 
     public boolean isSupportEdgeToEdge() {
         return true;
@@ -140,83 +159,216 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                         }
                         return;
                     }
-                    boolean zIsEmpty = IosgramFeaturesActivity.this.filterQuery.isEmpty();
-                    IosgramFeaturesActivity iosgramFeaturesActivity = IosgramFeaturesActivity.this;
-                    if (!zIsEmpty) {
-                        iosgramFeaturesActivity.filterQuery = "";
-                        IosgramFeaturesActivity.this.simpleActionBar.setTitle(IosgramFeaturesActivity.title());
-                        if (IosgramFeaturesActivity.this.listView == null || IosgramFeaturesActivity.this.listView.adapter == null) {
-                            return;
-                        }
-                        IosgramFeaturesActivity.this.listView.adapter.update(true);
+                    if (IosgramFeaturesActivity.this.inlineSearchVisible || !IosgramFeaturesActivity.this.filterQuery.isEmpty()) {
+                        IosgramFeaturesActivity.this.hideInlineSearch(true);
                         return;
                     }
-                    iosgramFeaturesActivity.finishFragment();
+                    IosgramFeaturesActivity.this.finishFragment();
                 }
             });
         }
+        setupInlineSearchBar(context);
         return this.fragmentView;
     }
 
-        public void showSearchDialog() {
-        if (getParentActivity() == null) {
+    @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (this.inlineSearchVisible || !this.filterQuery.isEmpty()) {
+            if (invoked) {
+                hideInlineSearch(true);
+            }
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        // Phase 8 #8: clear "новое" badges permanently after the user has visited iOSgram Settings
+        IosgramHints.markFeatureBadgesSeen();
+        this.inlineSearchBar = null;
+        this.inlineSearchInput = null;
+        this.inlineSearchVisible = false;
+        this.cachedAccentCell = null;
+        this.cachedBubbleCell = null;
+        this.cachedInBubbleCell = null;
+        this.cachedStickerSizeCell = null;
+        super.onFragmentDestroy();
+    }
+
+    private void setupInlineSearchBar(Context context) {
+        if (!(this.fragmentView instanceof FrameLayout)) {
             return;
         }
-        Activity parentActivity = getParentActivity();
-        final EditText editText = new EditText(parentActivity);
-        editText.setSingleLine(true);
-        editText.setText(this.filterQuery);
-        editText.setSelection(editText.getText().length());
-        editText.setHint(IosgramConfig.t("Поиск настроек iOSgram…", "Search iOSgram features…"));
-        IosFonts.textViewSetTextSize(editText, 1, 16.0f);
-        IosFonts.textViewSetTypeface(editText, IosFonts.regular());
-        editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        editText.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray3));
-        int iDp = AndroidUtilities.dp(14.0f);
-        editText.setPadding(iDp, AndroidUtilities.dp(10.0f), iDp, AndroidUtilities.dp(10.0f));
-        GradientDrawable gradientDrawable = new GradientDrawable();
-        gradientDrawable.setCornerRadius(AndroidUtilities.dp(10.0f));
-        gradientDrawable.setColor(Theme.isCurrentThemeDark() ? -13882322 : -1052684);
-        editText.setBackground(gradientDrawable);
-        FrameLayout frameLayout = new FrameLayout(parentActivity);
-        frameLayout.setPadding(AndroidUtilities.dp(20.0f), AndroidUtilities.dp(8.0f), AndroidUtilities.dp(20.0f), 0);
-        frameLayout.addView(editText, LayoutHelper.createFrame(-1, -2.0f));
-        AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity);
-        builder.setTitle(IosgramConfig.t("Поиск по функциям", "Search Features"));
-        builder.setView(frameLayout);
-        builder.setPositiveButton(IosgramConfig.t("Найти", "Filter"), new AlertDialog.OnButtonClickListener() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda0
-            public final void onClick(AlertDialog alertDialog, int i) {
-                IosgramFeaturesActivity.this.lambda_showSearchDialog_0(editText, alertDialog, i);
+        final FrameLayout root = (FrameLayout) this.fragmentView;
+        final boolean dark = Theme.isCurrentThemeDark();
+        final LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(10) + AndroidUtilities.navigationBarHeight);
+        bar.setVisibility(View.GONE);
+        bar.setAlpha(0f);
+        bar.setTranslationY(AndroidUtilities.dp(24));
+
+        // Translucent iOS 26 floating search pill matching chat search (104712)
+        final LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(10), 0);
+        final GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setCornerRadius(AndroidUtilities.dp(22));
+        pillBg.setColor(dark ? 0xEB222226 : 0xF2FFFFFF);
+        pillBg.setStroke(Math.max(1, AndroidUtilities.dp(0.6f)), dark ? 0x2EFFFFFF : 0x1F000000);
+        pill.setBackground(pillBg);
+        pill.setElevation(AndroidUtilities.dp(6));
+
+        final android.widget.ImageView lens = new android.widget.ImageView(context);
+        lens.setImageResource(R.drawable.msg_search);
+        lens.setColorFilter(dark ? 0x99EBEBF5 : 0x993C3C43, android.graphics.PorterDuff.Mode.SRC_IN);
+        pill.addView(lens, LayoutHelper.createLinear(19, 19, 0, 0, 8, 0));
+
+        final EditText input = new EditText(context);
+        input.setSingleLine(true);
+        input.setBackground(null);
+        input.setHint(IosgramConfig.t("Поиск", "Search"));
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        IosFonts.textViewSetTextSize(input, 1, 16.0f);
+        IosFonts.textViewSetTypeface(input, IosFonts.regular());
+        input.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
+        input.setHintTextColor(dark ? 0x80EBEBF5 : 0x803C3C43);
+        input.setPadding(0, AndroidUtilities.dp(9), 0, AndroidUtilities.dp(9));
+
+        final android.widget.TextView clearTextBtn = new android.widget.TextView(context);
+        clearTextBtn.setText("×");
+        clearTextBtn.setGravity(Gravity.CENTER);
+        clearTextBtn.setTextColor(dark ? 0xFF1C1C1E : 0xFFFFFFFF);
+        IosFonts.textViewSetTextSize(clearTextBtn, 1, 13.0f);
+        IosFonts.textViewSetTypeface(clearTextBtn, IosFonts.semibold());
+        final GradientDrawable clrBg = new GradientDrawable();
+        clrBg.setShape(GradientDrawable.OVAL);
+        clrBg.setColor(dark ? 0x80EBEBF5 : 0x663C3C43);
+        clearTextBtn.setBackground(clrBg);
+        clearTextBtn.setVisibility(View.GONE);
+        clearTextBtn.setOnClickListener(v -> {
+            input.setText("");
+            applyFilterQuery("");
+        });
+
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                final String q = s == null ? "" : s.toString();
+                clearTextBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                applyFilterQuery(q);
             }
         });
-        if (!this.filterQuery.isEmpty()) {
-            builder.setNeutralButton(IosgramConfig.t("Сбросить", "Clear"), new AlertDialog.OnButtonClickListener() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda11
-                public final void onClick(AlertDialog alertDialog, int i) {
-                    IosgramFeaturesActivity.this.lambda_showSearchDialog_1(alertDialog, i);
-                }
-            });
-        }
-        builder.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (AlertDialog.OnButtonClickListener) null);
-        showDialog(builder.create());
-        AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda15
-            @Override // java.lang.Runnable
-            public final void run() {
-                IosgramFeaturesActivity.lambda_showSearchDialog_2(editText);
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                AndroidUtilities.hideKeyboard(input);
+                return true;
             }
-        }, 120L);
+            return false;
+        });
+
+        pill.addView(input, LayoutHelper.createLinear(0, 44, 1f));
+        pill.addView(clearTextBtn, LayoutHelper.createLinear(18, 18, 6, 0, 2, 0));
+        bar.addView(pill, LayoutHelper.createLinear(0, 44, 1f, 0, 0, 10, 0));
+
+        // Circular × dismiss button matching iOS 26 chat search bar
+        final android.widget.TextView closeBtn = new android.widget.TextView(context);
+        closeBtn.setText("✕");
+        closeBtn.setGravity(Gravity.CENTER);
+        closeBtn.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
+        IosFonts.textViewSetTextSize(closeBtn, 1, 16.0f);
+        IosFonts.textViewSetTypeface(closeBtn, IosFonts.medium());
+        final GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(dark ? 0xEB222226 : 0xF2FFFFFF);
+        closeBg.setStroke(Math.max(1, AndroidUtilities.dp(0.6f)), dark ? 0x2EFFFFFF : 0x1F000000);
+        closeBtn.setBackground(closeBg);
+        closeBtn.setElevation(AndroidUtilities.dp(6));
+        closeBtn.setOnClickListener(v -> hideInlineSearch(true));
+        bar.addView(closeBtn, LayoutHelper.createLinear(44, 44));
+
+        bar.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottomInset = AndroidUtilities.navigationBarHeight;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                final int ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                final int nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                bottomInset = Math.max(ime, nav);
+            } else {
+                bottomInset = Math.max(bottomInset, insets.getSystemWindowInsetBottom());
+            }
+            v.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(10) + bottomInset);
+            if (this.listView != null && this.inlineSearchVisible) {
+                this.listView.setPadding(this.listView.getPaddingLeft(), this.listView.getPaddingTop(),
+                    this.listView.getPaddingRight(), AndroidUtilities.dp(68) + bottomInset);
+            }
+            return insets;
+        });
+
+        root.addView(bar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        this.inlineSearchBar = bar;
+        this.inlineSearchInput = input;
     }
 
-        public void lambda_showSearchDialog_0(EditText editText, AlertDialog alertDialog, int i) {
-        applyFilterQuery(editText.getText().toString());
+    public void showSearchDialog() {
+        if (this.inlineSearchBar == null || this.inlineSearchInput == null) {
+            return;
+        }
+        if (this.inlineSearchVisible) {
+            this.inlineSearchInput.requestFocus();
+            AndroidUtilities.showKeyboard(this.inlineSearchInput);
+            return;
+        }
+        this.inlineSearchVisible = true;
+        this.inlineSearchBar.setVisibility(View.VISIBLE);
+        this.inlineSearchBar.requestApplyInsets();
+        this.inlineSearchBar.animate().alpha(1f).translationY(0f).setDuration(180).start();
+        if (this.listView != null) {
+            this.listView.setClipToPadding(false);
+            this.listView.setPadding(this.listView.getPaddingLeft(), this.listView.getPaddingTop(),
+                this.listView.getPaddingRight(), AndroidUtilities.dp(68) + AndroidUtilities.navigationBarHeight);
+        }
+        if (!this.filterQuery.equals(this.inlineSearchInput.getText().toString())) {
+            this.inlineSearchInput.setText(this.filterQuery);
+        }
+        this.inlineSearchInput.setSelection(this.inlineSearchInput.getText().length());
+        this.inlineSearchInput.requestFocus();
+        AndroidUtilities.runOnUIThread(() -> {
+            if (this.inlineSearchInput != null && this.inlineSearchVisible) {
+                this.inlineSearchInput.requestFocus();
+                AndroidUtilities.showKeyboard(this.inlineSearchInput);
+            }
+        }, 60L);
     }
 
-        public void lambda_showSearchDialog_1(AlertDialog alertDialog, int i) {
-        applyFilterQuery("");
-    }
-
-    static void lambda_showSearchDialog_2(EditText editText) {
-        editText.requestFocus();
-        AndroidUtilities.showKeyboard(editText);
+    private void hideInlineSearch(boolean clearFilter) {
+        this.inlineSearchVisible = false;
+        if (this.inlineSearchInput != null) {
+            AndroidUtilities.hideKeyboard(this.inlineSearchInput);
+            if (clearFilter && this.inlineSearchInput.length() > 0) {
+                this.inlineSearchInput.setText("");
+            }
+        }
+        if (clearFilter && !this.filterQuery.isEmpty()) {
+            applyFilterQuery("");
+        }
+        if (this.listView != null) {
+            this.listView.setPadding(this.listView.getPaddingLeft(), this.listView.getPaddingTop(),
+                this.listView.getPaddingRight(), AndroidUtilities.navigationBarHeight);
+        }
+        if (this.inlineSearchBar != null) {
+            this.inlineSearchBar.animate().alpha(0f).translationY(AndroidUtilities.dp(24)).setDuration(150).withEndAction(() -> {
+                if (!this.inlineSearchVisible && this.inlineSearchBar != null) {
+                    this.inlineSearchBar.setVisibility(View.GONE);
+                }
+            }).start();
+        }
     }
 
     private void applyFilterQuery(String str) {
@@ -241,8 +393,12 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         return this.listView;
     }
 
+    @Override
     public void onResume() {
         super.onResume();
+        if (this.fragmentView != null) {
+            this.fragmentView.postDelayed(IosgramHints::markFeatureBadgesSeen, 1500);
+        }
         if (this.listView == null || this.listView.adapter == null) {
             return;
         }
@@ -268,8 +424,11 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(icon(UItem.asCheck(64, IosgramConfig.t("Праздничные эффекты", "Holiday Effects")), R.drawable.ios_item_list_icons_appearance).setChecked(IosgramConfig.holidayEffectsEnabled()));
         if (IosgramConfig.holidayEffectsEnabled()) {
             arrayList.add(UItem.asButton(65, R.drawable.ios_item_list_icons_view, IosgramConfig.t("Эффект", "Seasonal Effect"), IosgramHolidayView.previewModeName(IosgramHolidayView.previewMode())));
+            if (IosgramHolidayView.previewMode() != IosgramHolidayView.EFFECT_AUTO) {
+                arrayList.add(UItem.asButton(105, R.drawable.ios_item_list_icons_folder, IosgramConfig.t("Где показывать", "Display Area"), IosgramHolidayView.placementName(IosgramHolidayView.placement())));
+            }
         }
-        arrayList.add(UItem.asShadow(IosgramConfig.t("ID и дата регистрации видны в профиле: удержите имя пользователя (@…) — в меню будет «Скопировать ID» и примерная дата регистрации. «Праздничные эффекты» включают лёгкий снег с 24 декабря по 8 января, сердечки 14 февраля и интерактивного паучка в шапке на Хэллоуин.", "ID and join date are in the profile: hold the username (@…) — the menu has «Copy ID» and the approximate join date. «Holiday Effects» show gentle snow Dec 24 – Jan 8, hearts on Feb 14, and an interactive hanging spider in the header on Halloween.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("ID и дата регистрации видны в профиле: удержите имя пользователя (@…) — в меню будет «Скопировать ID» и примерная дата регистрации. «Праздничные эффекты» включают композиции в шапке (не перекрывая кнопки) и на фоне чатов позади сообщений: Новый год (гирлянда и снежинки), 14 февраля (сердечки), 8 Марта (цветы и мимоза), Весна (сакура), Лето (светлячки), 1 сентября / Осень (листопад) и Хэллоуин (паутина, паучок, тыквы, привидения, летучие мыши).", "ID and join date are in the profile: hold the username (@…) — the menu has «Copy ID» and the approximate join date. «Holiday Effects» render top-edge header accents (clear of buttons) and ambient chat backgrounds behind messages: New Year (garland & snowflakes), Feb 14 (hearts), March 8 (flowers & mimosa), Spring (sakura), Summer (fireflies), Sep 1 / Autumn (falling leaves), and Halloween (cobwebs, spider, pumpkins, ghosts, bats).")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Браузер и защита", "Browser & Protection")));
         arrayList.add(icon(UItem.asCheck(97, IosgramConfig.t("Блокировщик рекламы в браузере", "Built-in Browser AdBlock")), R.drawable.ios_item_list_icons_noads).setChecked(IosgramAdBlock.enabled()));
         arrayList.add(icon(UItem.asCheck(98, IosgramConfig.t("Проверка ссылок и файлов на угрозы", "Scan Chat Links & Files for Risks")), R.drawable.ios_item_list_icons_antispam).setChecked(IosgramSafetyGuard.enabled()));
@@ -330,6 +489,9 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(44, R.drawable.ios_item_list_icons_hand, withNew(IosgramConfig.t("Двойное нажатие", "Double Tap"), IosgramHints.HINT_F_DOUBLE_TAP), IosgramConfig.doubleTapActionName(IosgramConfig.doubleTapAction())));
         arrayList.add(icon(UItem.asCheck(67, IosgramConfig.t("Меню только по удержанию", "Context Menu on Hold Only")), R.drawable.ios_item_list_icons_messages).setChecked(IosgramConfig.holdMenuOnly()));
         arrayList.add(icon(UItem.asCheck(66, IosgramConfig.t("Вычисления в поле ввода", "Inline Input Calculations")), R.drawable.ios_item_list_icons_richtext).setChecked(IosgramConfig.inlineCalcEnabled()));
+        if (IosgramConfig.inlineCalcEnabled()) {
+            arrayList.add(UItem.asButton(106, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Страна и валюта", "Country & Currency"), IosgramInlineCalc.countryShortValue()));
+        }
         arrayList.add(icon(UItem.asCheck(45, withNew(IosgramConfig.t("Подтверждать отправку", "Confirm Sending"), IosgramHints.HINT_F_CONFIRM_SEND)), R.drawable.ios_item_list_icons_checkbox).setChecked(IosgramConfig.confirmSendMedia()));
         arrayList.add(icon(UItem.asCheck(46, withNew(IosgramConfig.t("Счётчик символов", "Character Counter"), IosgramHints.HINT_F_CHAR_COUNTER)), R.drawable.ios_item_list_icons_tag).setChecked(IosgramConfig.inputCharCounter()));
         arrayList.add(icon(UItem.asCheck(63, IosgramConfig.t("Сохранять историю для статистики", "Keep History for Statistics")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramDialogStats.keepHistory()));
@@ -348,9 +510,8 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(ID_MUSIC_BOTS, R.drawable.ios_item_list_icons_play, IosgramMusicSourcesActivity.title(), IosgramMusicSourcesActivity.summary()));
         arrayList.add(icon(UItem.asCheck(49, withNew(IosgramConfig.t("Фото в HD", "Photos in HD"), IosgramHints.HINT_F_MEDIA)), R.drawable.ios_item_list_icons_photo).setChecked(SharedConfig.photoHighQualityDefault));
         arrayList.add(icon(UItem.asCheck(58, withNew(IosgramConfig.t("HD-аватары", "HD Avatars"), IosgramHints.HINT_F_HQ_AVATARS)), R.drawable.ios_item_list_icons_profile).setChecked(IosgramConfig.hqAvatars()));
-        arrayList.add(icon(UItem.asCheck(47, withNew(IosgramConfig.t("Автозапуск видео", "Autoplay Videos"), IosgramHints.HINT_F_MEDIA)), R.drawable.ios_item_list_icons_play).setChecked(SharedConfig.isAutoplayVideo()));
-        arrayList.add(icon(UItem.asCheck(48, withNew(IosgramConfig.t("Автозапуск GIF и кружков", "Autoplay GIFs & Videos"), IosgramHints.HINT_F_MEDIA)), R.drawable.ios_item_list_icons_gif).setChecked(SharedConfig.isAutoplayGifs()));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("«Фото в HD» — фото отправляются в высоком качестве (до 2560 пикс.), пока вы не переключите HD в редакторе; без сжатия совсем — «Отправить как файл» в меню вложений. «HD-аватары» — в списке чатов грузятся большие аватары (640 пикс. вместо 160): чётче на экранах с высокой плотностью, но больше трафика и памяти. «Автозапуск» — то же, что в «Энергосбережении»: выключите, чтобы видео, GIF и кружки в чатах не запускались сами.", "«Photos in HD» sends photos in high quality (up to 2560 px) until you switch HD off in the editor; fully uncompressed — «Send as File» in the attachment menu. «HD Avatars» loads big avatars (640 px instead of 160) in the chat list: sharper on dense screens, but more traffic and memory. «Autoplay» is the same as in Power Saving: turn it off so videos, GIFs and video messages in chats don't start by themselves.")));
+        // Phase 8 #8: removed duplicate autoplay toggles (id 47/48) already provided in stock Telegram settings
+        arrayList.add(UItem.asShadow(IosgramConfig.t("«Фото в HD» — фото отправляются в высоком качестве (до 2560 пикс.), пока вы не переключите HD в редакторе; без сжатия совсем — «Отправить как файл» в меню вложений. «HD-аватары» — в списке чатов грузятся большие аватары (640 пикс. вместо 160): чётче на экранах с высокой плотностью, но больше трафика и памяти.", "«Photos in HD» sends photos in high quality (up to 2560 px) until you switch HD off in the editor; fully uncompressed — «Send as File» in the attachment menu. «HD Avatars» loads big avatars (640 px instead of 160) in the chat list: sharper on dense screens, but more traffic and memory.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Видеосообщения (кружки)", "Video Messages")));
         arrayList.add(icon(UItem.asCheck(16, IosgramConfig.t("Своя камера iOSgram", "iOSgram Camera")), R.drawable.ios_item_list_icons_video).setChecked(IosgramRoundCamera.enabled()));
         if (IosgramRoundCamera.enabled()) {
@@ -374,13 +535,134 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(43, R.drawable.ios_item_list_icons_add, withNew(IosgramConfig.t("Своя кнопка в чате", "Custom Chat Button"), IosgramHints.HINT_F_HEADER_BTN), IosgramConfig.chatHeaderButtonName(IosgramConfig.chatHeaderButton())));
         arrayList.add(UItem.asShadow(IosgramConfig.t("«Подтверждать звонки» — перед аудио- и видеозвонком спросит «Позвонить?». «Своя кнопка в чате» — круглая кнопка слева от аватара в шапке чата для действия, которым вы пользуетесь чаще всего; в меню чата это действие больше не дублируется.", "«Confirm Calls» asks «Call?» before a voice or video call. «Custom Chat Button» is a round button left of the avatar in the chat header for the action you use most; it is no longer repeated in the chat menu.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Приложение", "App")));
+        arrayList.add(icon(UItem.asCheck(110, IosgramConfig.t("Все настройки iOSgram здесь", "Consolidate iOSgram Settings")), R.drawable.ios_item_list_icons_settings).setChecked(IosgramConfig.consolidateSettings()));
         arrayList.add(UItem.asButton(9, R.drawable.ios_item_list_icons_update, withNew(IosgramConfig.t("Обновление ПО", "Software Update"), IosgramHints.HINT_FEATURES_UPDATES)));
         arrayList.add(UItem.asButton(69, R.drawable.ios_item_list_icons_upload, IosgramConfig.t("Экспорт настроек iOSgram", "Export iOSgram Settings")));
         arrayList.add(UItem.asButton(70, R.drawable.ios_item_list_icons_download, IosgramConfig.t("Импорт настроек iOSgram", "Import iOSgram Settings")));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Обновления iOSgram из HTTPS JSON-манифеста с проверкой SHA-256 и подписи APK, а также перенос настроек iOSgram в JSON-файл.", "iOSgram updates from an HTTPS JSON manifest with APK SHA-256 and signing-identity checks, plus JSON backup/restore of your iOSgram settings.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("«Все настройки iOSgram здесь» переносит не-стоковые пункты из стандартных экранов Telegram (кроме меню отладки) в разделы ниже. Также доступны обновления iOSgram с проверкой SHA-256 и перенос настроек в JSON.", "«Consolidate iOSgram Settings» moves non-stock options out of standard Telegram screens (excluding Debug) into categorized sections below. Also includes SHA-256 verified updates and JSON backup/restore.")));
+        if (this.cachedAccentCell == null && getContext() != null) {
+            this.cachedAccentCell = new IosgramAccentCell(getContext(), this);
+        }
+        if (this.cachedBubbleCell == null && getContext() != null) {
+            this.cachedBubbleCell = new IosgramAccentCell(getContext(), this, true, false);
+        }
+        if (this.cachedInBubbleCell == null && getContext() != null) {
+            this.cachedInBubbleCell = new IosgramAccentCell(getContext(), this, true, true);
+        }
+        if (this.cachedStickerSizeCell == null && getContext() != null) {
+            this.cachedStickerSizeCell = new IosgramStickerSizeCell(getContext(), getResourceProvider(), () -> {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+            });
+        }
+        if (IosgramConfig.consolidateSettings()) {
+            arrayList.add(UItem.asHeader(IosgramConfig.t("Каталоги и сервисы", "Catalogs & Services")));
+            arrayList.add(UItem.asButton(111, R.drawable.ios_item_list_icons_play, IosgramMyMusicActivity.title()));
+            arrayList.add(UItem.asButton(112, R.drawable.ios_item_list_icons_sticker, IosgramStickerCatalogActivity.title()));
+            if (!IosgramConfig.sectionHidden(IosgramConfig.SECTION_GIFTS)) {
+                arrayList.add(UItem.asButton(113, R.drawable.ios_item_list_icons_gift, IosgramGiftCatalogActivity.title()));
+            }
+            arrayList.add(UItem.asButton(114, R.drawable.ios_item_list_icons_channel, IosgramConfig.t("Лента новостей каналов", "Channel News Feed")));
+            arrayList.add(UItem.asButton(115, R.drawable.ios_item_list_icons_privacy, IosgramHiddenChatsSetupActivity.title()));
+            arrayList.add(UItem.asShadow(null));
+
+            arrayList.add(UItem.asHeader(IosgramConfig.t("Сеть и прокси", "Network & Proxy")));
+            arrayList.add(UItem.asButton(127, R.drawable.ios_item_list_icons_data, IosgramWsProxyActivity.title(),
+                IosgramWsProxy.isRunning() ? IosgramConfig.t("Вкл.", "On") : IosgramConfig.t("Выкл.", "Off")));
+            arrayList.add(icon(UItem.asCheck(128, IosgramConfig.t("Отключать прокси при VPN", "Disable Proxy on VPN")),
+                R.drawable.ios_item_list_icons_privacy).setChecked(IosgramVpnProxyGuard.enabled()));
+            arrayList.add(UItem.asButton(129, R.drawable.ios_item_list_icons_link, IosgramByeDpiActivity.title(),
+                IosgramDpiBypass.shortStatusLabel()));
+            arrayList.add(UItem.asShadow(IosgramConfig.t(
+                "WS-прокси, защита от конфликта с VPN (перенесены из «Прокси») и встроенный обход блокировок ByeDPI для музыки и внешних HTTPS-запросов.",
+                "WS-Proxy, VPN proxy conflict guard (moved from Proxy settings), and embedded ByeDPI bypass for music and external HTTPS requests.")));
+
+            arrayList.add(UItem.asHeader(IosgramConfig.t("Язык и речь", "Language & Speech")));
+            final int lm = IosgramConfig.getLowercaseMode();
+            final String lmVal = lm == 2 ? IosgramConfig.t("Все строчные", "All lowercase")
+                : lm == 1 ? IosgramConfig.t("Предложение", "Sentence")
+                : IosgramConfig.t("Выкл.", "Off");
+            arrayList.add(UItem.asButton(117, R.drawable.ios_item_list_icons_richtext, IosgramConfig.t("Строчные буквы", "Lowercase UI"), lmVal));
+            arrayList.add(UItem.asButton(118, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Свой язык (быстрый редактор)", "Custom Language (Quick Editor)"), IosgramLangCustomizer.summaryBadge()));
+            arrayList.add(UItem.asButton(119, R.drawable.ios_item_list_icons_microphone, IosgramConfig.t("Голос в текст", "Speech to Text")));
+            arrayList.add(UItem.asShadow(null));
+
+            arrayList.add(UItem.asHeader(IosgramConfig.t("Интерфейс iOS", "iOS Interface")));
+            arrayList.add(icon(UItem.asCheck(120, IosgramConfig.t("Вкладки App Store 13.3", "App Store 13.3 Tabs")), R.drawable.ios_item_list_icons_folder).setChecked(org.telegram.ui.ios.IosConfig.appStoreTabBar()));
+            arrayList.add(icon(UItem.asCheck(121, IosgramConfig.t("Профиль v2 (новый экран)", "Profile v2 (New Screen)")), R.drawable.ios_item_list_icons_profile).setChecked(org.telegram.ui.ios.IosConfig.profileV2()));
+            arrayList.add(icon(UItem.asCheck(122, IosgramConfig.t("Жирный шрифт", "Bold Text")), R.drawable.ios_item_list_icons_richtext).setChecked(org.telegram.ui.ios.IosConfig.boldText()));
+            arrayList.add(icon(UItem.asCheck(123, IosgramConfig.t("Камера в галерее по нажатию", "Gallery Camera on Tap")), R.drawable.ios_item_list_icons_photo).setChecked(org.telegram.ui.ios.IosConfig.lazyAttachCamera()));
+            arrayList.add(UItem.asButton(124, R.drawable.ios_item_list_icons_view, IosgramConfig.t("Масштаб интерфейса", "Interface Scale"), org.telegram.ui.ios.IosUiScale.label(org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext))));
+            arrayList.add(UItem.asButton(125, R.drawable.ios_item_list_icons_appearance, IosgramMaterialActivity.title(), IosgramMaterial.name(IosgramMaterial.get())));
+            arrayList.add(icon(UItem.asCheck(126, IosgramConfig.t("Значки в цвет акцента", "Accent-Colored Icons")), R.drawable.ios_item_list_icons_icons).setChecked(IosgramAccent.accentIcons()));
+            arrayList.add(UItem.asButton(130, R.drawable.ios_item_list_icons_richtext, IosgramConfig.t("Шрифт сообщений", "Message Font"),
+                IosgramConfig.serifMessageFontEnabled() ? "New York" : IosgramConfig.t("По умолчанию", "Default")));
+            arrayList.add(icon(UItem.asCheck(131, IosgramConfig.t("Сообщения в пузырях", "Bubble Mode")), R.drawable.ios_item_list_icons_messages).setChecked(IosgramConfig.bubbleModeEnabled()));
+            arrayList.add(UItem.asShadow(null));
+
+            if (IosgramAccent.available() && this.cachedAccentCell != null) {
+                arrayList.add(UItem.asHeader(IosgramConfig.t("Цвет акцента и пузырей", "Accent & Bubble Colors")));
+                arrayList.add(UItem.asCustom(132, this.cachedAccentCell));
+                arrayList.add(UItem.asButton(133, R.drawable.ios_item_list_icons_appearance,
+                    IosgramConfig.t("Цвета сообщений и тема", "Message Colors & Theme"),
+                    this.expandedColorsInConsolidated ? IosgramConfig.t("Скрыть", "Hide") : IosgramConfig.t("Показать", "Show")));
+                if (this.expandedColorsInConsolidated) {
+                    if (this.cachedBubbleCell != null) {
+                        arrayList.add(UItem.asCustom(134, this.cachedBubbleCell));
+                    }
+                    if (this.cachedInBubbleCell != null) {
+                        arrayList.add(UItem.asCustom(135, this.cachedInBubbleCell));
+                    }
+                    arrayList.add(UItem.asButton(136, R.drawable.ios_item_list_icons_photo,
+                        IosgramConfig.t("Тема из картинки", "Theme from Image")));
+                }
+                arrayList.add(UItem.asShadow(IosgramConfig.t(
+                    "Все настройки акцента, исходящих/входящих пузырей и подбора темы по фото перенесены сюда из «Оформление».",
+                    "Accent color, outgoing/incoming bubble tints, and photo theme extraction are consolidated here from Appearance.")));
+            }
+            if (this.cachedStickerSizeCell != null) {
+                arrayList.add(UItem.asHeader(IosgramConfig.t("Размер стикеров", "Sticker Size")));
+                arrayList.add(UItem.asCustom(137, this.cachedStickerSizeCell));
+                arrayList.add(UItem.asShadow(IosgramConfig.t(
+                    "Регулирует размер стикеров в чатах. При выключении «Все настройки iOSgram здесь» все эти разделы вернутся в стандартные экраны Telegram.",
+                    "Adjusts sticker size inside chats. Turning off «Consolidate iOSgram Settings» moves these sections back to standard Telegram screens.")));
+            }
+        }
         arrayList.add(UItem.asHeader(IosgramConfig.t("Загрузка", "Downloads")));
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Сводки", "Summaries")));
+        final java.util.Calendar wrappedCal = java.util.Calendar.getInstance();
+        final int wrappedDefaultYear = (wrappedCal.get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY && wrappedCal.get(java.util.Calendar.DAY_OF_MONTH) <= 15)
+            ? (wrappedCal.get(java.util.Calendar.YEAR) - 1)
+            : wrappedCal.get(java.util.Calendar.YEAR);
+        final IosgramWrappedStore wrappedStore = IosgramWrappedStore.getInstance(this.currentAccount);
+        final IosgramWrappedStore.SyncState wrappedSync = wrappedStore.getSyncState();
+        final long wrappedBytes = wrappedStore.getStorageSizeBytes();
+        final int wrappedDays = wrappedStore.getTotalTrackedDays();
+        arrayList.add(UItem.asButton(ID_WRAPPED_DAY, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка дня", "Daily Summary")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_WEEK, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка недели", "Weekly Summary")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка месяца", "Monthly Summary")));
+        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Итоги года", "Year in Review"), String.valueOf(wrappedDefaultYear)));
+        arrayList.add(icon(UItem.asCheck(ID_SUMMARY_BANNER, IosgramConfig.t("Утренний баннер сводок", "Morning Summary Banner")), R.drawable.ios_item_list_icons_view).setChecked(IosgramSummaryBanner.isEnabled()));
+        arrayList.add(icon(UItem.asCheck(ID_WRAPPED_AUTO_DAILY, IosgramConfig.t("Ежедневный фоновый сбор", "Automatic Daily Collection")), R.drawable.ios_item_list_icons_clock).setChecked(IosgramWrappedStore.isAutoDailySyncEnabled()));
+        final String syncVal;
+        if (wrappedSync != null && wrappedSync.running) {
+            syncVal = IosgramConfig.t("идёт (", "syncing (") + wrappedSync.dialogsDone + "/" + Math.max(wrappedSync.dialogsDone, wrappedSync.dialogsTotal) + ")";
+        } else if (wrappedDays > 0) {
+            syncVal = wrappedDays + IosgramConfig.t(" дн.", " d");
+        } else {
+            syncVal = IosgramConfig.t("обновить", "sync");
+        }
+        arrayList.add(UItem.asButton(ID_WRAPPED_SYNC_NOW, R.drawable.ios_item_list_icons_update,
+            (wrappedSync != null && wrappedSync.running)
+                ? IosgramConfig.t("Пауза сбора сводок", "Pause Summary Sync")
+                : IosgramConfig.t("Собрать данные в фоне", "Sync Data in Background"),
+            syncVal));
+        arrayList.add(icon(UItem.asCheck(101, IosgramConfig.t("Показать в настройках (отладка)", "Show in Settings (Debug)")), R.drawable.ios_item_list_icons_view).setChecked(IosgramWrappedSheet.isForceShowEnabled()));
+        arrayList.add(UItem.asButton(ID_WRAPPED_DELETE, R.drawable.ios_item_list_icons_delete,
+            IosgramConfig.t("Стереть статистику сводок", "Erase Summary Data"),
+            org.telegram.messenger.AndroidUtilities.formatFileSize(wrappedBytes)).red());
+        arrayList.add(UItem.asShadow(IosgramConfig.t("С 8:00 утра в списке чатов показывается баннер сводки за вчера (в понедельник — за прошлую неделю, 1-го числа — за прошлый месяц, с 25 декабря по 7 января — итоги года, пока вы не закроете). Сохраняются только ваши отправленные сообщения и статистика ваших каналов; обычная очистка кэша Telegram эту базу не трогает.", "From 8:00 AM a banner appears in your chat list for yesterday's summary (Mondays: last week, 1st of month: last month, Dec 25 – Jan 7: Year in Review until dismissed). Only your own sent messages and own channels are stored; regular Telegram cache clearing never deletes this database.")));
         if (this.filterQuery.isEmpty()) {
             return;
         }
@@ -814,18 +1096,49 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                         break;
                     case 65:
                         ItemOptions itemOptionsMakeOptions7 = ItemOptions.makeOptions(this, view);
-                        int[] iArr3 = {0, 1, 2, 3, 4};
-                        for (int i13 = 0; i13 < 5; i13++) {
-                            final int i14 = iArr3[i13];
-                            itemOptionsMakeOptions7.addIosChoice(i14 == IosgramHolidayView.previewMode(), IosgramHolidayView.previewModeName(i14), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramFeaturesActivity$$ExternalSyntheticLambda1
-                                @Override // java.lang.Runnable
-                                public final void run() {
-                                    IosgramFeaturesActivity.this.lambda_onClick_11(i14);
-                                }
+                        for (final int modeId : IosgramHolidayView.ALL_PREVIEW_MODES) {
+                            itemOptionsMakeOptions7.addIosChoice(modeId == IosgramHolidayView.previewMode(), IosgramHolidayView.previewModeName(modeId), () -> {
+                                IosgramFeaturesActivity.this.lambda_onClick_11(modeId);
                             });
                         }
                         itemOptionsMakeOptions7.setGravity(5).show();
                         break;
+                    case 105: {
+                        ItemOptions placementOpts = ItemOptions.makeOptions(this, view);
+                        for (final int pId : IosgramHolidayView.ALL_PLACEMENTS) {
+                            placementOpts.addIosChoice(pId == IosgramHolidayView.placement(), IosgramHolidayView.placementName(pId), () -> {
+                                IosgramHolidayView.setPlacement(pId);
+                                if (this.listView != null && this.listView.adapter != null) {
+                                    this.listView.adapter.update(true);
+                                }
+                            });
+                        }
+                        placementOpts.setGravity(5).show();
+                        break;
+                    }
+                    case 106: {
+                        if (getContext() == null) break;
+                        final String curIso = IosgramInlineCalc.overrideCountryIso2();
+                        final String[][] opts = IosgramInlineCalc.COUNTRY_OPTIONS;
+                        final CharSequence[] labels = new CharSequence[opts.length];
+                        for (int ci = 0; ci < opts.length; ci++) {
+                            final boolean sel = opts[ci][0].equals(curIso);
+                            labels[ci] = (sel ? "✓ " : "") + IosgramInlineCalc.countryDisplayLabel(opts[ci][0]);
+                        }
+                        new AlertDialog.Builder(getContext(), getResourceProvider())
+                            .setTitle(IosgramConfig.t("Страна и валюта", "Country & Currency"))
+                            .setItems(labels, (d, which) -> {
+                                if (which >= 0 && which < opts.length) {
+                                    IosgramInlineCalc.setOverrideCountryIso2(opts[which][0]);
+                                    if (this.listView != null && this.listView.adapter != null) {
+                                        this.listView.adapter.update(true);
+                                    }
+                                }
+                            })
+                            .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+                            .show();
+                        break;
+                    }
                     case 66:
                         IosgramConfig.setInlineCalcEnabled(!IosgramConfig.inlineCalcEnabled());
                         if (this.listView != null && this.listView.adapter != null) {
@@ -951,6 +1264,203 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                         if (getParentActivity() != null) {
                                             new IosgramWrappedSheet(getParentActivity(), this.currentAccount).show();
                                         }
+                                        break;
+                                    case ID_WRAPPED_AUTO_DAILY: {
+                                        final boolean next = !IosgramWrappedStore.isAutoDailySyncEnabled();
+                                        IosgramWrappedStore.setAutoDailySyncEnabled(next);
+                                        if (next) {
+                                            IosgramWrappedStore.scheduleDeferredAutoSync(1500L);
+                                        }
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        break;
+                                    }
+                                    case ID_WRAPPED_SYNC_NOW: {
+                                        final IosgramWrappedStore ws = IosgramWrappedStore.getInstance(this.currentAccount);
+                                        if (ws.isSyncing()) {
+                                            ws.pauseSync();
+                                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Синхронизация итогов на паузе", "Wrapped sync paused")).show();
+                                        } else {
+                                            ws.startSync(IosgramWrappedStore.currentYear(), true);
+                                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Фоновый сбор запущен — можно закрыть настройки", "Background sync started — you can leave settings")).show();
+                                        }
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        break;
+                                    }
+                                    case ID_WRAPPED_DAY:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showPeriodRecap(getParentActivity(), this.currentAccount, IosgramWrappedPeriodSheet.MODE_DAY);
+                                        }
+                                        break;
+                                    case ID_WRAPPED_WEEK:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showPeriodRecap(getParentActivity(), this.currentAccount, IosgramWrappedPeriodSheet.MODE_WEEK);
+                                        }
+                                        break;
+                                    case ID_WRAPPED_MONTH:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showPeriodRecap(getParentActivity(), this.currentAccount, IosgramWrappedPeriodSheet.MODE_MONTH);
+                                        }
+                                        break;
+                                    case ID_SUMMARY_BANNER:
+                                        IosgramSummaryBanner.setEnabled(!IosgramSummaryBanner.isEnabled());
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        break;
+                                    case ID_WRAPPED_DELETE:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showDeleteDialog(getParentActivity(), this.currentAccount, () -> {
+                                                if (this.listView != null && this.listView.adapter != null) {
+                                                    this.listView.adapter.update(true);
+                                                }
+                                            });
+                                        }
+                                        break;
+                                    case 101:
+                                        IosgramWrappedSheet.setForceShowEnabled(!IosgramWrappedSheet.isForceShowEnabled());
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        break;
+                                    case 110:
+                                        IosgramConfig.setConsolidateSettings(!IosgramConfig.consolidateSettings());
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                                        if (this.parentLayout != null) {
+                                            this.parentLayout.rebuildAllFragmentViews(false, false);
+                                        }
+                                        break;
+                                    case 111:
+                                        presentFragment(new IosgramMyMusicActivity());
+                                        break;
+                                    case 112:
+                                        presentFragment(new IosgramStickerCatalogActivity());
+                                        break;
+                                    case 113:
+                                        presentFragment(new IosgramGiftCatalogActivity());
+                                        break;
+                                    case 114:
+                                        presentFragment(new org.telegram.ui.NewsActivity());
+                                        break;
+                                    case 115:
+                                        if (IosgramHiddenChats.getInstance(this.currentAccount).hasSets() && getParentActivity() != null) {
+                                            final AlertDialog.Builder hb = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+                                            hb.setTitle(IosgramHiddenChatsSetupActivity.title());
+                                            hb.setMessage(IosgramHiddenChatsSetupActivity.gestureText() + "\n\n"
+                                                + IosgramConfig.t("Сама фраза без удержания маленького крестика «✕» ничего не открывает.", "The phrase alone, without holding the small cross «✕», opens nothing."));
+                                            hb.setPositiveButton(IosgramConfig.t("Понятно", "Got It"), null);
+                                            hb.setNeutralButton(IosgramConfig.t("Новая фраза", "New Phrase"), (d, w) -> presentFragment(new IosgramHiddenChatsSetupActivity()));
+                                            hb.setNegativeButton(IosgramConfig.t("Как это работает", "How It Works"), (d, w) ->
+                                                IosgramHiddenChatsSetupActivity.showInfoSheet(this, getParentActivity(), null, null));
+                                            showDialog(hb.create());
+                                        } else {
+                                            presentFragment(new IosgramHiddenChatsSetupActivity());
+                                        }
+                                        break;
+                                    case 117: {
+                                        final int curMode = IosgramConfig.getLowercaseMode();
+                                        final int nextMode = (curMode + 1) % 3;
+                                        IosgramConfig.setLowercaseMode(nextMode);
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                                        if (this.parentLayout != null) {
+                                            this.parentLayout.rebuildAllFragmentViews(false, false);
+                                        }
+                                        break;
+                                    }
+                                    case 118:
+                                        presentFragment(new IosgramLangCustomizerActivity());
+                                        break;
+                                    case 119:
+                                        presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity());
+                                        break;
+                                    case 120:
+                                        org.telegram.ui.ios.IosConfig.setAppStoreTabBar(!org.telegram.ui.ios.IosConfig.appStoreTabBar());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 121:
+                                        org.telegram.ui.ios.IosConfig.setProfileV2(!org.telegram.ui.ios.IosConfig.profileV2());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 122:
+                                        org.telegram.ui.ios.IosConfig.setBoldText(!org.telegram.ui.ios.IosConfig.boldText());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 123:
+                                        org.telegram.ui.ios.IosConfig.setLazyAttachCamera(!org.telegram.ui.ios.IosConfig.lazyAttachCamera());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 124: {
+                                        if (getParentActivity() != null) {
+                                            final int cur = org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext);
+                                            final int[] modes = {org.telegram.ui.ios.IosUiScale.SYSTEM, org.telegram.ui.ios.IosUiScale.IPHONE, org.telegram.ui.ios.IosUiScale.IPHONE_MAX};
+                                            final CharSequence[] labels = new CharSequence[modes.length];
+                                            for (int k = 0; k < modes.length; k++) {
+                                                labels[k] = (modes[k] == cur ? "✓ " : "") + org.telegram.ui.ios.IosUiScale.label(modes[k]);
+                                            }
+                                            new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                                                .setTitle(IosgramConfig.t("Масштаб интерфейса", "Interface Scale"))
+                                                .setItems(labels, (d, which) -> {
+                                                    org.telegram.ui.ios.IosUiScale.setMode(ApplicationLoader.applicationContext, modes[which]);
+                                                    if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                                })
+                                                .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+                                                .show();
+                                        }
+                                        break;
+                                    }
+                                    case 125:
+                                        presentFragment(new IosgramMaterialActivity());
+                                        break;
+                                    case 126:
+                                        IosgramAccent.setAccentIcons(!IosgramAccent.accentIcons());
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                                        break;
+                                    case 127:
+                                        presentFragment(new IosgramWsProxyActivity());
+                                        break;
+                                    case 128: {
+                                        final boolean nextVpn = !IosgramVpnProxyGuard.enabled();
+                                        IosgramVpnProxyGuard.setEnabled(nextVpn);
+                                        if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(nextVpn);
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    }
+                                    case 129:
+                                        presentFragment(new IosgramByeDpiActivity(() -> {
+                                            if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        }));
+                                        break;
+                                    case 130: {
+                                        final boolean nextSerif = !IosgramConfig.serifMessageFontEnabled();
+                                        IosgramConfig.setSerifMessageFontEnabled(nextSerif);
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                                        break;
+                                    }
+                                    case 131: {
+                                        final boolean nextBubble = !IosgramConfig.bubbleModeEnabled();
+                                        IosgramConfig.setBubbleModeEnabled(nextBubble);
+                                        if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(nextBubble);
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                                        break;
+                                    }
+                                    case 133:
+                                        this.expandedColorsInConsolidated = !this.expandedColorsInConsolidated;
+                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
+                                        break;
+                                    case 136:
+                                        IosgramThemeFromImage.open(this);
                                         break;
                                     case 97:
                                         IosgramAdBlock.setEnabled(!IosgramAdBlock.enabled());
@@ -1130,6 +1640,10 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     }
 
     public void onActivityResultFragment(int i, int i2, Intent intent) {
+        if (i == IosgramThemeFromImage.REQUEST_CODE && i2 == -1 && intent != null && intent.getData() != null) {
+            IosgramThemeFromImage.onResult(this, intent.getData());
+            return;
+        }
         String str;
         String str2;
         String str3;
@@ -1165,6 +1679,20 @@ public class IosgramFeaturesActivity extends UniversalFragment {
             IosgramAccountProfiles.applySoftReload(getParentActivity(), this.currentAccount);
             if (this.listView != null && this.listView.adapter != null) {
                 this.listView.adapter.update(true);
+            }
+            final android.app.Activity act = getParentActivity();
+            if (act != null && IosgramSettingsBackup.lastImportNeedsRecreate) {
+                IosgramSettingsBackup.lastImportNeedsRecreate = false;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        org.telegram.ui.ios.IosUiScale.resetCache();
+                    } catch (Throwable ignore) {
+                    }
+                    try {
+                        act.recreate();
+                    } catch (Throwable ignore) {
+                    }
+                }, 260);
             }
         }
         BulletinFactory bulletinFactoryOf2 = BulletinFactory.of(this);

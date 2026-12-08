@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yandex Music: crisp centered 4-point spark/star burst inside clean ring or standalone bold spark (30dp iOS safe-box) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <!-- Asymmetric modern Yandex Music dynamic spark/starburst, optically centered at (15, 15) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15,6.2L16.85,12.55L22.6,9.2L18.15,14.25L23.8,16.6L17.35,16.95L19.1,23.2L15,18.1L10.9,23.2L12.65,16.95L6.2,16.6L11.85,14.25L7.4,9.2L13.15,12.55Z" />
+</vector>

@@ -137,6 +137,41 @@ public class IosgramMiniPlayerStrip extends FrameLayout implements NotificationC
         setOnClickListener(v -> {
             if (getContext() != null) IosgramNowPlaying.showFull(getContext());
         });
+        // Horizontal swipe left/right on the mini-player strip skips tracks
+        final float[] swipeXY = new float[2];
+        final boolean[] swipeConsumed = new boolean[1];
+        setOnTouchListener((v, ev) -> {
+            final int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                swipeXY[0] = ev.getX();
+                swipeXY[1] = ev.getY();
+                swipeConsumed[0] = false;
+            } else if (act == android.view.MotionEvent.ACTION_MOVE) {
+                final float dx = ev.getX() - swipeXY[0];
+                final float dy = ev.getY() - swipeXY[1];
+                if (!swipeConsumed[0] && Math.abs(dx) > dp(20) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    swipeConsumed[0] = true;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                if (swipeConsumed[0]) {
+                    texts.setTranslationX(Math.max(-dp(32), Math.min(dp(32), dx * 0.42f)));
+                    return true;
+                }
+            } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                if (swipeConsumed[0]) {
+                    final float dx = ev.getX() - swipeXY[0];
+                    if (act == android.view.MotionEvent.ACTION_UP && Math.abs(dx) > dp(42)) {
+                        if (dx < 0) MediaController.getInstance().playNextMessage();
+                        else MediaController.getInstance().playPreviousMessage();
+                        try { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignore) {}
+                    }
+                    texts.animate().translationX(0f).setDuration(180).start();
+                    swipeConsumed[0] = false;
+                    return true;
+                }
+            }
+            return false;
+        });
         updateColors();
     }
 
@@ -224,9 +259,9 @@ public class IosgramMiniPlayerStrip extends FrameLayout implements NotificationC
         rect.set(0, 0, getWidth(), getHeight());
         clip.rewind();
         clip.addRoundRect(rect, r, r, Path.Direction.CW);
-        if (glass == null) {
-            // fallback glass: translucent fill + 0.8 pt rim
-            final int f = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark(), 0);
+        if (glass == null || IosgramMaterial.isSolid()) {
+            // Context-menu-style frosted blur fill + 0.8 pt rim (explicit designer rule for Mini Player)
+            final int f = IosgramMaterial.fallbackTint(dark());
             fill.setColor(f);
             canvas.drawPath(clip, fill);
             rim.setStyle(Paint.Style.STROKE);
@@ -328,16 +363,21 @@ public class IosgramMiniPlayerStrip extends FrameLayout implements NotificationC
             thumbLocation = ImageLocation.getForDocument(thumb, doc);
         }
         if (thumbLocation != null) {
-            final String sharp = MessageObject.iosgramStrictArtworkUrl(doc, true);
-            if (!TextUtils.isEmpty(sharp)) {
-                cover.setImage(ImageLocation.getForPath(sharp), filter, thumbLocation, filter, null, 0, 1, mo);
-            } else {
-                cover.setImage(thumbLocation, filter, null, null, null, 0, 1, mo);
-            }
+            cover.setImage(thumbLocation, filter, null, null, null, 0, 1, mo);
         } else {
-            final String art = mo.getArtworkUrl(true);
-            if (!TextUtils.isEmpty(art)) {
-                cover.setImage(ImageLocation.getForPath(art), filter, null, null, null, 0, 1, mo);
+            final String attachPath = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+            final boolean isNative = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attachPath);
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack ntr = isNative
+                ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath) : null;
+            if (ntr != null && !TextUtils.isEmpty(ntr.coverUrl)) {
+                cover.setImage(ImageLocation.getForPath(ntr.coverUrl), filter, null, null, null, 0, 1, mo);
+            } else if (!isNative) {
+                final String art = MessageObject.iosgramStrictArtworkUrl(doc, true);
+                if (!TextUtils.isEmpty(art)) {
+                    cover.setImage(ImageLocation.getForPath(art), filter, null, null, null, 0, 1, mo);
+                } else {
+                    cover.clearImage();
+                }
             } else {
                 cover.clearImage();
             }

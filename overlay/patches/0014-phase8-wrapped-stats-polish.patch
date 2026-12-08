@@ -1,0 +1,2859 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/SharedConfig.java b/TMessagesProj/src/main/java/org/telegram/messenger/SharedConfig.java
+index 2d4c145..cb010f9 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/SharedConfig.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/SharedConfig.java
+@@ -678,13 +678,14 @@ public class SharedConfig {
+             disableVoiceAudioEffects = preferences.getBoolean("disableVoiceAudioEffects", false);
+             noiseSupression = preferences.getBoolean("noiseSupression", false);
+             chatSwipeAction = preferences.getInt("ChatSwipeAction", -1);
+-            messageSeenHintCount = preferences.getInt("messageSeenCount", 3);
+-            emojiInteractionsHintCount = preferences.getInt("emojiInteractionsHintCount", 3);
+-            dayNightThemeSwitchHintCount = preferences.getInt("dayNightThemeSwitchHintCount", 3);
+-            stealthModeSendMessageConfirm = preferences.getInt("stealthModeSendMessageConfirm", 2);
++            // Phase 8 #8: show stock onboarding hints at most once instead of repeating 3 times on every account/launch
++            messageSeenHintCount = preferences.getInt("messageSeenCount", 1);
++            emojiInteractionsHintCount = preferences.getInt("emojiInteractionsHintCount", 1);
++            dayNightThemeSwitchHintCount = preferences.getInt("dayNightThemeSwitchHintCount", 1);
++            stealthModeSendMessageConfirm = preferences.getInt("stealthModeSendMessageConfirm", 1);
+             mediaColumnsCount = preferences.getInt("mediaColumnsCount", 3);
+             storiesColumnsCount = preferences.getInt("storiesColumnsCount", 3);
+-            fastScrollHintCount = preferences.getInt("fastScrollHintCount", 3);
++            fastScrollHintCount = preferences.getInt("fastScrollHintCount", 1);
+             dontAskManageStorage = preferences.getBoolean("dontAskManageStorage", false);
+             hasEmailLogin = preferences.getBoolean("hasEmailLogin", false);
+             isFloatingDebugActive = preferences.getBoolean("floatingDebugActive", false);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuItem.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuItem.java
+index c96e804..39c4c20 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuItem.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuItem.java
+@@ -1723,12 +1723,13 @@ public class ActionBarMenuItem extends FrameLayout {
+             searchField.setScrollContainer(false);
+             searchField.setCursorWidth(1.5f);
+             ThemeBind.cursorColor(searchField, Theme.key_actionBarDefaultSearch, resourcesProvider);
+-            searchField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
++            searchField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? 17 : 18);
+             ThemeBind.hintTextColor(searchField, Theme.key_actionBarDefaultSearchPlaceholder, resourcesProvider);
+             ThemeBind.textColor(searchField, Theme.key_actionBarDefaultSearch, resourcesProvider);
+             searchField.setSingleLine(true);
+             searchField.setBackgroundResource(0);
+-            searchField.setPadding(0, 0, 0, 0);
++            final int iosPad = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? AndroidUtilities.dp(10) : 0;
++            searchField.setPadding(LocaleController.isRTL ? 0 : iosPad, 0, LocaleController.isRTL ? iosPad : 0, 0);
+             int inputType = searchField.getInputType() | EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+             searchField.setInputType(inputType);
+             if (Build.VERSION.SDK_INT < 23) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsSearchAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsSearchAdapter.java
+index d3441ad..4944569 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsSearchAdapter.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsSearchAdapter.java
+@@ -1409,7 +1409,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
+     /* ---------------------------------------------------------------- iOSgram #71 L7: universal search */
+ 
+     public static final int VIEW_TYPE_IOSGRAM_SETTINGS = 11;
+-    private static final int IOSGRAM_SETTINGS_MAX = 4;
++    private static final int IOSGRAM_SETTINGS_MAX = 6;
+     private org.telegram.ui.ProfileActivity.SearchAdapter iosgramSettingsSearch;
+     private final ArrayList<Object> iosgramSettingsItems = new ArrayList<>();
+     private final ArrayList<CharSequence> iosgramSettingsNames = new ArrayList<>();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/AboutLinkCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/AboutLinkCell.java
+index 4250dc0..e712dde 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/AboutLinkCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/AboutLinkCell.java
+@@ -297,15 +297,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
+     }
+ 
+     private Paint backgroundPaint = new Paint();
++    private Paint iosDividerPaint;
+     @Override
+     public void draw(Canvas canvas) {
+         super.draw(canvas);
+-        if (iosDivider) {
+-            Paint dp = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : null;
+-            if (dp == null) dp = Theme.dividerPaint;
+-            final float h = Math.max(1, dp.getStrokeWidth());
+-            canvas.drawRect(LocaleController.isRTL ? 0 : AndroidUtilities.dp(16), getHeight() - h, getWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(16) : 0), getHeight(), dp);
+-        }
+ 
+         View parent = (View) getParent();
+         float alpha = parent == null ? 1f : (float) Math.pow(parent.getAlpha(), 2f);
+@@ -331,6 +326,22 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
+         }
+ 
+         container.draw(canvas);
++
++        // Phase 8 #3a: draw iOS info divider AFTER text/shadows/container so multiline bio never hides or washes it out
++        if (iosDivider) {
++            int divColor = Theme.getColor(Theme.key_divider, resourcesProvider);
++            if (android.graphics.Color.alpha(divColor) < 24) {
++                final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
++                divColor = dark ? 0x4D545458 : 0x363C3C43;
++            }
++            if (iosDividerPaint == null) {
++                iosDividerPaint = new Paint();
++            }
++            iosDividerPaint.setColor(divColor);
++            final float h = Math.max(1f, AndroidUtilities.dpf2(0.55f));
++            final float inset = AndroidUtilities.dp(16);
++            canvas.drawRect(LocaleController.isRTL ? 0 : inset, getHeight() - h, getWidth() - (LocaleController.isRTL ? inset : 0), getHeight(), iosDividerPaint);
++        }
+     }
+ 
+     final float SPACE = dp(3f);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/GraySectionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/GraySectionCell.java
+index 7d6a460..baa23cb 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/GraySectionCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/GraySectionCell.java
+@@ -96,11 +96,18 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
+     /** #95 iOS ListSectionHeaderNode (chat search): no own fill — the header sits on the list's plain background. */
+     public void setIosPlain(boolean plain) {
+         iosPlain = plain;
+-        // 33h7 (#13): iOS ChatListSearchItemHeader — the title in caps, SF 13 grey; the action («Очистить», «Показать
+-        // больше») in the accent colour
+-        textView.setAllCaps(plain);
+-        ThemeBind.textColor(rightTextView, plain ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_graySectionText, resourcesProvider);
+-        if (plain) {
++        // Phase 8 #3b/#3d: iOS ChatListSearchItemHeader — honour lowercase/lapslock mode instead of forcing ALL CAPS
++        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
++        textView.setAllCaps(plain && !lower);
++        if (lower && textView.getText() != null) {
++            textView.setText(org.telegram.ui.ios.IosStrings.lowerUiText(textView.getText()));
++        }
++        if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
++            textView.setTypeface(org.telegram.ui.ios.IosFonts.semibold());
++            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
++        }
++        ThemeBind.textColor(rightTextView, (plain || org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_graySectionText, resourcesProvider);
++        if (plain || org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
+             ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite, resourcesProvider);
+         } else {
+             ThemeBind.backgroundColor(this, Theme.key_graySection, resourcesProvider);
+@@ -108,9 +115,10 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
+     }
+ 
+     public void updateColors() {
+-        setBackgroundColor(noBackground ? 0 : getThemedColor(iosPlain ? Theme.key_windowBackgroundWhite : Theme.key_graySection));
++        final boolean cleanIos = iosPlain || org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
++        setBackgroundColor(noBackground ? 0 : getThemedColor(cleanIos ? Theme.key_windowBackgroundWhite : Theme.key_graySection));
+         textView.setTextColor(getThemedColor(Theme.key_graySectionText));
+-        rightTextView.setTextColor(getThemedColor(iosPlain ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_graySectionText));
++        rightTextView.setTextColor(getThemedColor(cleanIos ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_graySectionText));
+     }
+ 
+     @Override
+@@ -135,14 +143,18 @@ public class GraySectionCell extends FrameLayout implements Theme.Colorable {
+     }
+ 
+     public void setText(CharSequence text) {
+-        textView.setText(text);
++        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
++        textView.setAllCaps(iosPlain && !lower);
++        textView.setText(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(text) : text);
+         rightTextView.setVisibility(GONE);
+         rightTextView.setOnClickListener(null);
+     }
+ 
+     public void setText(CharSequence left, CharSequence right, OnClickListener onClickListener) {
+-        textView.setText(left);
+-        rightTextView.setText(right, false);
++        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
++        textView.setAllCaps(iosPlain && !lower);
++        textView.setText(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(left) : left);
++        rightTextView.setText(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(right) : right, false);
+         rightTextView.setOnClickListener(onClickListener);
+         rightTextView.setVisibility(VISIBLE);
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
+index 717a996..21fee8d 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
+@@ -160,8 +160,12 @@ public class HeaderCell extends FrameLayout {
+             textView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+             ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+-            // iOS: заголовки секций в iOS-пакете набраны капсом («НЕДАВНИЕ ЗВОНКИ», «ЭТО УСТРОЙСТВО»)
+-            textView.setAllCaps(true);
++            // Phase 8 #3d: iOS section headers are uppercase normally, lowercase when lapslock is active
++            final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
++            textView.setAllCaps(!lower);
++            if (lower && textView.getText() != null) {
++                textView.setText(org.telegram.ui.ios.IosStrings.lowerUiText(textView.getText()));
++            }
+         } else {
+             animatedTextView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+             animatedTextView.setTextSize(AndroidUtilities.dp(13));
+@@ -258,12 +262,17 @@ public class HeaderCell extends FrameLayout {
+     }
+ 
+     public void setText(CharSequence text, boolean animate) {
++        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
++        final CharSequence display = lower ? org.telegram.ui.ios.IosStrings.lowerUiText(text) : text;
+         if (this.animated) {
+             animatedTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+-            animatedTextView.setText(text, animate);
++            animatedTextView.setText(display, animate);
+         } else {
++            if (iosSectionStyled) {
++                textView.setAllCaps(!lower);
++            }
+             textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+-            textView.setText(text);
++            textView.setText(display);
+         }
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/PhotoAttachCameraCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/PhotoAttachCameraCell.java
+index 2129c30..7a483ee 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/PhotoAttachCameraCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/PhotoAttachCameraCell.java
+@@ -55,10 +55,13 @@ public class PhotoAttachCameraCell extends View {
+             // #65 R8: filled camera glyph (iOS tab-bar camera), not the outline one
+             iosIcon = getContext().getResources().getDrawable(org.telegram.messenger.R.drawable.ios_chat_list_tabs_iconcamera).mutate();
+         }
+-        // #65 R8 (user's design): dark theme — a black rounded square, light — a white one; the glyph filled in the accent
++        // Phase 8 #4: match the attach sheet background color (black/dark sheet in dark theme, sheet bg in light theme)
+         final boolean dark = iosResources != null ? iosResources.isDark() : Theme.isCurrentThemeDark();
+-        // 33g: the camera tile is a plain square like the photos of the gallery next to it (no rounded corners)
+-        iosFill.setColor(dark ? 0xFF1C1C1E : 0xFFF2F2F7);
++        int sheetBg = Theme.getColor(Theme.key_dialogBackground, iosResources);
++        if (android.graphics.Color.alpha(sheetBg) < 0xF0) {
++            sheetBg = dark ? 0xFF000000 : 0xFFFFFFFF;
++        }
++        iosFill.setColor(sheetBg);
+         canvas.drawRect(0, 0, itemSize, itemSize, iosFill);
+         final int is = Math.round(itemSize * 0.42f);
+         final int cx = itemSize / 2, cy = itemSize / 2;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/SettingsSearchCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/SettingsSearchCell.java
+index 5b5b3eb..3262093 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/SettingsSearchCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/SettingsSearchCell.java
+@@ -136,11 +136,21 @@ public class SettingsSearchCell extends FrameLayout {
+     }
+ 
+     private void setIosIcon(int icon) {
+-        final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+-        bg.setCornerRadius(AndroidUtilities.dp(7));
+-        bg.setColor(iosSectionColor(icon));
++        // Phase 8 #3b/#5: use crisp iOS SF-style list glyph + unified SettingCell.Background squircle (instead of old Android bubbles)
++        final int[] mapped = icon != 0 ? org.telegram.ui.ios.IosListIcons.colored(icon) : null;
++        final int glyphRes = mapped != null ? mapped[0] : icon;
++        final int cTop = mapped != null ? mapped[1] : iosSectionColor(icon);
++        final int cBot = mapped != null ? mapped[2] : cTop;
++        final org.telegram.ui.SettingsActivity.SettingCell.Background bg = new org.telegram.ui.SettingsActivity.SettingCell.Background();
++        bg.setColor(cTop, cBot);
++        bg.setDrawBorder(Theme.isCurrentThemeDark());
+         imageView.setBackground(bg);
+-        imageView.setImageResource(icon);
++        if (mapped != null) {
++            imageView.setPadding(0, 0, 0, 0);
++        } else {
++            imageView.setPadding(AndroidUtilities.dp(5), AndroidUtilities.dp(5), AndroidUtilities.dp(5), AndroidUtilities.dp(5));
++        }
++        imageView.setImageResource(glyphRes);
+         imageView.setVisibility(VISIBLE);
+     }
+ 
+@@ -166,7 +176,8 @@ public class SettingsSearchCell extends FrameLayout {
+     }
+ 
+     public void setTextAndValueAndIcon(CharSequence text, String[] value, int icon, boolean divider) {
+-        textView.setText(text);
++        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
++        textView.setText(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(text) : text);
+         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
+         layoutParams.leftMargin = AndroidUtilities.dp(LocaleController.isRTL ? 16 : 71);
+         layoutParams.rightMargin = AndroidUtilities.dp(LocaleController.isRTL ? 71 : 16);
+@@ -181,7 +192,7 @@ public class SettingsSearchCell extends FrameLayout {
+                     ThemeBind.drawableColorFilter(this, drawable, Theme.key_windowBackgroundWhiteGrayText2, PorterDuff.Mode.MULTIPLY);
+                     builder.setSpan(new VerticalImageSpan(drawable), builder.length() - 2, builder.length() - 1, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+                 }
+-                builder.append(value[a]);
++                builder.append(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(value[a]) : value[a]);
+             }
+             valueTextView.setText(builder);
+             valueTextView.setVisibility(VISIBLE);
+@@ -209,9 +220,11 @@ public class SettingsSearchCell extends FrameLayout {
+     }
+ 
+     public void setTextAndValue(CharSequence text, String[] value, boolean faq, boolean divider) {
++        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
++        final CharSequence displayText = lower ? org.telegram.ui.ios.IosStrings.lowerUiText(text) : text;
+         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
+         if (faq) {
+-            valueTextView.setText(text);
++            valueTextView.setText(displayText);
+             SpannableStringBuilder builder = new SpannableStringBuilder();
+             for (int a = 0; a < value.length; a++) {
+                 if (a != 0) {
+@@ -221,13 +234,13 @@ public class SettingsSearchCell extends FrameLayout {
+                     ThemeBind.drawableColorFilter(this, drawable, Theme.key_windowBackgroundWhiteBlackText, PorterDuff.Mode.MULTIPLY);
+                     builder.setSpan(new VerticalImageSpan(drawable), builder.length() - 2, builder.length() - 1, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+                 }
+-                builder.append(value[a]);
++                builder.append(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(value[a]) : value[a]);
+             }
+             textView.setText(builder);
+             valueTextView.setVisibility(VISIBLE);
+             layoutParams.topMargin = AndroidUtilities.dp(10);
+         } else {
+-            textView.setText(text);
++            textView.setText(displayText);
+             if (value != null) {
+                 SpannableStringBuilder builder = new SpannableStringBuilder();
+                 for (int a = 0; a < value.length; a++) {
+@@ -238,7 +251,7 @@ public class SettingsSearchCell extends FrameLayout {
+                         ThemeBind.drawableColorFilter(this, drawable, Theme.key_windowBackgroundWhiteGrayText2, PorterDuff.Mode.MULTIPLY);
+                         builder.setSpan(new VerticalImageSpan(drawable), builder.length() - 2, builder.length() - 1, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+                     }
+-                    builder.append(value[a]);
++                    builder.append(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(value[a]) : value[a]);
+                 }
+                 valueTextView.setText(builder);
+                 valueTextView.setVisibility(VISIBLE);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java
+index 49e28ce..fd8108f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java
+@@ -761,6 +761,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
+             SettingsActivity.SettingCell.Background drawable = new SettingsActivity.SettingCell.Background();
+             drawable.setColor(m[1], m[2]);
+             drawable.setDrawBorder(border);
++            drawable.setIgnoreAccentOverride(org.telegram.ui.ios.IosListIcons.isBrandColored(resId));
+             imageView.setBackground(drawable);
+             return;
+         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+index c3a500d..a3d9098 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+@@ -469,7 +469,10 @@ public class TextCheckCell extends FrameLayout {
+         imageView.setPadding(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2));
+         imageView.setImageResource(org.telegram.ui.ios.IosListIcons.outline(resId));
+         imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+-        imageView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(9), color));
++        final org.telegram.ui.SettingsActivity.SettingCell.Background sqBg = new org.telegram.ui.SettingsActivity.SettingCell.Background();
++        sqBg.setColor(color, color);
++        sqBg.setDrawBorder(resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark());
++        imageView.setBackground(sqBg);
+     }
+ 
+     // ---- #76 Q9: an iOS settings square in front of the title (UItem.iconResId; colours from IosListIcons) ----------
+@@ -535,6 +538,7 @@ public class TextCheckCell extends FrameLayout {
+         final org.telegram.ui.SettingsActivity.SettingCell.Background bg = new org.telegram.ui.SettingsActivity.SettingCell.Background();
+         bg.setColor(colorTop, colorBottom);
+         bg.setDrawBorder(Theme.isCurrentThemeDark());
++        bg.setIgnoreAccentOverride(org.telegram.ui.ios.IosListIcons.isBrandColored(glyphRes));
+         imageView.setBackground(bg);
+         applyIosSquareMargins(true);
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index c6b5d9a..dbf8585 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -1166,39 +1166,45 @@ public class ChatActivity extends BaseFragment implements
+     private AnimatorSet scrimAnimatorSet;
+     public ActionBarPopupWindow scrimPopupWindow;
+     private boolean scrimPopupWindowHideDimOnDismiss = true;
+-    /** 33f #9: how far the list was lifted so the menu fits under a tall/low bubble; animated back on dismiss */
+-    private int iosgramMenuLift;
+-    private int iosgramMenuLiftPending;
+-    private ValueAnimator iosgramLiftAnimator;
+-
+-    /** 33f #9: scrolls the list by {@code by} px over ~240 ms (iOS ContextController content move). */
+-    private void iosgramAnimateListShift(int by) {
+-        if (chatListView == null || by == 0 || isPaused) return;
+-        if (iosgramLiftAnimator != null) iosgramLiftAnimator.cancel();
+-        // Guard against overshooting top/bottom bounds when returning from a context menu
+-        final int clampedBy = Math.max(-chatListView.getHeight(), Math.min(chatListView.getHeight(), by));
+-        final int[] done = {0};
+-        iosgramLiftAnimator = ValueAnimator.ofFloat(0f, 1f);
+-        iosgramLiftAnimator.addUpdateListener(a -> {
+-            if (chatListView == null || isPaused || !chatListView.isAttachedToWindow()) {
+-                a.cancel();
+-                return;
++    /** Phase 8 #18: iOS ContextControllerExtractedPresentationNode — extracted scrim bubble shift & scroll sync (zero overlap). */
++    private boolean iosgramScrimActive;
++    private float iosgramScrimShiftY;
++    private float iosgramScrimScrollY;
++    private ValueAnimator iosgramScrimShiftAnimator;
++
++    private void iosgramAnimateScrimShift(float fromY, float toY, int durationMs) {
++        if (iosgramScrimShiftAnimator != null) {
++            iosgramScrimShiftAnimator.cancel();
++            iosgramScrimShiftAnimator = null;
++        }
++        iosgramScrimShiftY = fromY;
++        if (Math.abs(toY - fromY) < 0.5f || durationMs <= 0) {
++            iosgramScrimShiftY = toY;
++            if (contentView != null) {
++                contentView.invalidate();
+             }
+-            final int target = Math.round(clampedBy * (float) a.getAnimatedValue());
+-            final int step = target - done[0];
+-            if (step != 0) {
+-                final int dir = step > 0 ? 1 : -1;
+-                if (!chatListView.canScrollVertically(dir)) {
+-                    a.cancel();
+-                    return;
+-                }
+-                chatListView.scrollBy(0, step);
+-                done[0] = target;
++            return;
++        }
++        iosgramScrimShiftAnimator = ValueAnimator.ofFloat(fromY, toY);
++        iosgramScrimShiftAnimator.addUpdateListener(a -> {
++            iosgramScrimShiftY = (float) a.getAnimatedValue();
++            if (contentView != null) {
++                contentView.invalidate();
+             }
+         });
+-        iosgramLiftAnimator.setDuration(240);
+-        iosgramLiftAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+-        iosgramLiftAnimator.start();
++        iosgramScrimShiftAnimator.setDuration(durationMs);
++        iosgramScrimShiftAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
++        iosgramScrimShiftAnimator.start();
++    }
++
++    private void iosgramResetScrimShift() {
++        if (iosgramScrimShiftAnimator != null) {
++            iosgramScrimShiftAnimator.cancel();
++            iosgramScrimShiftAnimator = null;
++        }
++        iosgramScrimActive = false;
++        iosgramScrimShiftY = 0f;
++        iosgramScrimScrollY = 0f;
+     }
+     private int scrimPopupX, scrimPopupY;
+     private ActionBarMenuSubItem[] scrimPopupWindowItems;
+@@ -4517,10 +4523,12 @@ public class ChatActivity extends BaseFragment implements
+             searchIconItem = menu.addItem(search, isSupportedTags() ? R.drawable.navbar_search_tag : R.drawable.outline_header_search);
+             searchIconItem.setContentDescription(LocaleController.getString(R.string.Search));
+             searchItem = menu.addItem(chat_menu_search, R.drawable.outline_header_search, themeDelegate);
+-            searchItem.setSearchPaddingStart(7);
++            // Phase 8 #3c: iOS-proportioned leading inset so the "Поиск" placeholder never clips at the left edge
++            searchItem.setSearchPaddingStart(org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? 16 : 7);
+             searchItem.setIsSearchField(true);
+             searchItem.setActionBarMenuItemSearchListener(getSearchItemListener());
+-            searchItem.setSearchFieldHint(isSupportedTags() ? LocaleController.getString(R.string.SavedTagSearchHint) : LocaleController.getString(R.string.Search));
++            final String searchHint = isSupportedTags() ? LocaleController.getString(R.string.SavedTagSearchHint) : LocaleController.getString(R.string.Search);
++            searchItem.setSearchFieldHint(org.telegram.ui.ios.IosStrings.isLowercaseActive() ? org.telegram.ui.ios.IosStrings.lowerUiText(searchHint).toString() : searchHint);
+             if (chatMode == MODE_SAVED || chatMode == MODE_SUGGESTIONS || threadMessageId == 0 && !UserObject.isReplyUser(currentUser) || threadMessageObject != null && threadMessageObject.getRepliesCount() < 10) {
+                 searchItem.setVisibility(View.GONE);
+             } else {
+@@ -11930,6 +11938,7 @@ public class ChatActivity extends BaseFragment implements
+                     setScrimView(null);
+                     scrimViewTask = null;
+                     scrimViewReaction = null;
++                    iosgramResetScrimShift();
+                     contentView.invalidate();
+                     chatListView.invalidate();
+                 }
+@@ -18446,8 +18455,7 @@ public class ChatActivity extends BaseFragment implements
+     Runnable updatePinnedProgressRunnable;
+ 
+     public void scrollToMessageId(int id, int fromMessageId, boolean select, int loadIndex, boolean forceScroll, int forcePinnedMessageId) {
+-        iosgramMenuLift = 0;
+-        iosgramMenuLiftPending = 0;
++        iosgramResetScrimShift();
+         scrollToMessageId(id, fromMessageId, select, loadIndex, forceScroll, forcePinnedMessageId, null, null);
+     }
+ 
+@@ -19353,7 +19361,9 @@ public class ChatActivity extends BaseFragment implements
+             float canvasOffsetX = chatListView.getLeft() + cell.getX();
+             float canvasOffsetY = chatListView.getY() + cell.getY() + cell.getPaddingTop();
+             float alpha = cell.shouldDrawAlphaLayer() ? cell.getAlpha() : 1f;
+-            canvas.clipRect(chatListView.getLeft(), listTop, chatListView.getRight(), chatListView.getY() + chatListView.getMeasuredHeight() - blurredViewBottomOffset - windowInsetsStateHolder.getCurrentMaxBottomInset() - inputIslandHeightCurrent - dp(9));
++            if (!(iosgramScrimActive && scrimViewReaction == null && scrimViewTask == null)) {
++                canvas.clipRect(chatListView.getLeft(), listTop, chatListView.getRight(), chatListView.getY() + chatListView.getMeasuredHeight() - blurredViewBottomOffset - windowInsetsStateHolder.getCurrentMaxBottomInset() - inputIslandHeightCurrent - dp(9));
++            }
+             canvas.translate(canvasOffsetX, canvasOffsetY);
+             cell.setInvalidatesParent(true);
+             if (type == 0) {
+@@ -19513,6 +19523,21 @@ public class ChatActivity extends BaseFragment implements
+                     }
+                 } else {
+                     float listTop = chatListView.getY() + chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(4);
++                    final boolean iosExtracted = iosgramScrimActive && scrimViewReaction == null && scrimViewTask == null;
++                    int iosExtractedSave = -1;
++                    if (iosExtracted) {
++                        iosExtractedSave = canvas.save();
++                        final float origBottomClip = getMeasuredHeight()
++                            - windowInsetsStateHolder.getCurrentMaxBottomInset()
++                            - inputIslandHeightCurrent
++                            - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
++                            - dp(9);
++                        final float clipP = Utilities.clamp(scrimViewProgress * 1.6f, 1f, 0f);
++                        final float screenClipTop = lerp(listTop, 0f, clipP);
++                        final float screenClipBottom = lerp(origBottomClip, getMeasuredHeight(), clipP);
++                        canvas.clipRect(0, screenClipTop, getMeasuredWidth(), Math.max(screenClipTop, screenClipBottom));
++                        canvas.translate(0, iosgramScrimShiftY - iosgramScrimScrollY);
++                    }
+                     MessageObject.GroupedMessages scrimGroup;
+                     if (scrimView instanceof ChatMessageCell) {
+                         scrimGroup = ((ChatMessageCell) scrimView).getCurrentMessagesGroup();
+@@ -19554,12 +19579,14 @@ public class ChatActivity extends BaseFragment implements
+                                 b += scrimGroup.transitionParams.cell.getTranslationY();
+                             }
+ 
+-                            if (t < chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(20)) {
+-                                t = chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(20);
+-                            }
++                            if (!iosExtracted) {
++                                if (t < chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(20)) {
++                                    t = chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(20);
++                                }
+ 
+-                            if (b > chatListView.getMeasuredHeight() + AndroidUtilities.dp(20)) {
+-                                b = chatListView.getMeasuredHeight() + AndroidUtilities.dp(20);
++                                if (b > chatListView.getMeasuredHeight() + AndroidUtilities.dp(20)) {
++                                    b = chatListView.getMeasuredHeight() + AndroidUtilities.dp(20);
++                                }
+                             }
+ 
+                             boolean selected = true;
+@@ -19573,13 +19600,15 @@ public class ChatActivity extends BaseFragment implements
+                             }
+ 
+                             canvas.save();
+-                            float viewClipBottom2 = getMeasuredHeight()
+-                                    - windowInsetsStateHolder.getCurrentMaxBottomInset()
+-                                    - inputIslandHeightCurrent
+-                                    - dp(9)
+-                                    - (mentionContainer != null ? mentionContainer.clipBottom() : 0);
++                            if (!iosExtracted) {
++                                float viewClipBottom2 = getMeasuredHeight()
++                                        - windowInsetsStateHolder.getCurrentMaxBottomInset()
++                                        - inputIslandHeightCurrent
++                                        - dp(9)
++                                        - (mentionContainer != null ? mentionContainer.clipBottom() : 0);
+ 
+-                            canvas.clipRect(0, listTop + (mentionContainer != null ? mentionContainer.clipTop() : 0), getMeasuredWidth(), viewClipBottom2);
++                                canvas.clipRect(0, listTop + (mentionContainer != null ? mentionContainer.clipTop() : 0), getMeasuredWidth(), viewClipBottom2);
++                            }
+                             canvas.translate(0, chatListView.getY());
+                             scrimGroup.transitionParams.cell.drawBackground(canvas, (int) l, (int) t, (int) r, (int) b, scrimGroup.transitionParams.pinnedTop, scrimGroup.transitionParams.pinnedBotton, selected, 0);
+                             canvas.restore();
+@@ -19591,24 +19620,28 @@ public class ChatActivity extends BaseFragment implements
+                         }
+ 
+                         float viewClipLeft = chatListView.getLeft();
+-                        float viewClipTop = listTop;
++                        float viewClipTop = iosExtracted ? (chatListView.getY() + child.getY() - dp(4)) : listTop;
+                         float viewClipRight = chatListView.getRight();
+-                        float viewClipBottom = getMeasuredHeight()
+-                            - windowInsetsStateHolder.getCurrentMaxBottomInset()
+-                            - inputIslandHeightCurrent
+-                            - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
+-                            - dp(9);
++                        float viewClipBottom = iosExtracted
++                            ? (chatListView.getY() + child.getY() + child.getMeasuredHeight() + dp(4))
++                            : (getMeasuredHeight()
++                                - windowInsetsStateHolder.getCurrentMaxBottomInset()
++                                - inputIslandHeightCurrent
++                                - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
++                                - dp(9));
+ 
+-                        float clipTop = 0, clipBottom = 0;
+-                        if (mentionContainer != null) {
+-                            clipTop = Math.max(clipTop, mentionContainer.clipTop());
+-                            clipBottom = Math.max(clipBottom, mentionContainer.clipBottom());
+-                        }
+-                        if (chatActivityEnterView != null && chatActivityEnterView.botCommandsMenuContainer != null) {
+-                            clipBottom = Math.max(clipBottom, chatActivityEnterView.botCommandsMenuContainer.clipBottom());
++                        if (!iosExtracted) {
++                            float clipTop = 0, clipBottom = 0;
++                            if (mentionContainer != null) {
++                                clipTop = Math.max(clipTop, mentionContainer.clipTop());
++                                clipBottom = Math.max(clipBottom, mentionContainer.clipBottom());
++                            }
++                            if (chatActivityEnterView != null && chatActivityEnterView.botCommandsMenuContainer != null) {
++                                clipBottom = Math.max(clipBottom, chatActivityEnterView.botCommandsMenuContainer.clipBottom());
++                            }
++                            viewClipTop += clipTop;
++                            viewClipBottom -= clipBottom;
+                         }
+-                        viewClipTop += clipTop;
+-                        viewClipBottom -= clipBottom;
+ 
+                         if (cell == null || !cell.getTransitionParams().animateBackgroundBoundsInner) {
+                             viewClipLeft = Math.max(viewClipLeft, chatListView.getLeft() + child.getX());
+@@ -19813,6 +19846,9 @@ public class ChatActivity extends BaseFragment implements
+                         }
+                         drawReactionsAfter.clear();
+                     }
++                    if (iosExtractedSave != -1) {
++                        canvas.restoreToCount(iosExtractedSave);
++                    }
+                 }
+ 
+                 if (scrimViewReaction == null && scrimViewAlpha < 1f) {
+@@ -32291,8 +32327,7 @@ public class ChatActivity extends BaseFragment implements
+ 
+     @Override
+     public void onPause() {
+-        iosgramMenuLift = 0;
+-        iosgramMenuLiftPending = 0;
++        iosgramResetScrimShift();
+         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
+         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
+         super.onPause();
+@@ -32995,7 +33030,7 @@ public class ChatActivity extends BaseFragment implements
+     private void keepScrimPopupAboveKeyboard(ActionBarPopupWindow popupWindow) {
+         // the keyboard is usually drawn below the popup, but it's put on top of it when another window
+         // (e.g. an overlay of another app) is the ime layering target: then the popup gets the ime inset
+-        if (Build.VERSION.SDK_INT < 30 || popupWindow == null || !popupWindow.isShowing()) {
++        if (Build.VERSION.SDK_INT < 30 || popupWindow == null || !popupWindow.isShowing() || iosgramScrimActive) {
+             return;
+         }
+         final View content = popupWindow.getContentView();
+@@ -33083,7 +33118,7 @@ public class ChatActivity extends BaseFragment implements
+             // 33f #9: a second long press must not stack a second menu over the first one
+             closeMenu(true);
+         }
+-        iosgramMenuLiftPending = 0;
++        iosgramResetScrimShift();
+ 
+         MessageObject message;
+         MessageObject primaryMessage;
+@@ -34518,7 +34553,7 @@ public class ChatActivity extends BaseFragment implements
+                 @Override
+                 public boolean dispatchTouchEvent(MotionEvent ev) {
+                     boolean b = super.dispatchTouchEvent(ev);
+-                    if (ev.getAction() == MotionEvent.ACTION_DOWN && !b) {
++                    if (!iosgramScrimActive && ev.getAction() == MotionEvent.ACTION_DOWN && !b) {
+                         closeMenu();
+                     }
+                     return b;
+@@ -34761,7 +34796,554 @@ public class ChatActivity extends BaseFragment implements
+             if (reactionsLayout != null) {
+                 reactionsLayout.setParentLayout(scrimPopupContainerLayout);
+             }
+-            scrimPopupWindow = new ActionBarPopupWindow(scrimPopupContainerLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT) {
++            iosgramResetScrimShift();
++
++            final boolean useIosExtractedMenu = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED
++                && !isInsideContainer
++                && optionsView == null
++                && (v instanceof ChatMessageCell || v instanceof ChatActionCell)
++                && popupLayout.getParent() == scrimPopupContainerLayout
++                && contentView.getMeasuredWidth() > 0
++                && contentView.getMeasuredHeight() > 0;
++
++            scrimPopupContainerLayout.measure(
++                View.MeasureSpec.makeMeasureSpec(Math.max(dp(240), chatListView.getMeasuredWidth()), View.MeasureSpec.AT_MOST),
++                View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(3000), View.MeasureSpec.AT_MOST)
++            );
++            popupLayout.setFitItems(true);
++            ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
++
++            View popupRootView = scrimPopupContainerLayout;
++            int popupWindowWidth = LayoutHelper.WRAP_CONTENT;
++            int popupWindowHeight = LayoutHelper.WRAP_CONTENT;
++            int popupX = 0;
++            int popupY = 0;
++            boolean popupClippingEnabled = true;
++            boolean iosWillAnimateShift = false;
++            int iosDefaultScrollY = 0;
++            float iosTargetShiftY = 0f;
++            android.widget.ScrollView iosHostScrollRef = null;
++
++            if (useIosExtractedMenu) {
++                // Phase 8 #18: Exact Telegram-iOS ContextControllerExtractedPresentationNode.swift layout
++                // Stack is strictly: [reactions bar] -> [gap + tail] -> [extracted message bubble] -> [7dp gap] -> [actions menu (+ bottomView)].
++                // The extracted bubble is visually shifted via iosgramScrimShiftY (never blocked by RecyclerView top/bottom ends)
++                // and for ultra-tall messages the entire stack scrolls in lockstep with iosgramScrimScrollY.
++                final int contentW = contentView.getMeasuredWidth();
++                final int contentH = contentView.getMeasuredHeight();
++                final int chatLeft = chatListView.getLeft();
++                final int chatW = Math.max(dp(240), chatListView.getMeasuredWidth());
++                final int[] contentWinLoc = new int[2];
++                contentView.getLocationInWindow(contentWinLoc);
++
++                // 1. Exact visual bounds of the extracted message (or entire grouped album) in contentView coordinates
++                int origBubbleLeft, origBubbleTop, origBubbleRight, origBubbleBottom;
++                boolean isOutBubble = false;
++                boolean centerAlign = false;
++                if (v instanceof ChatMessageCell) {
++                    final ChatMessageCell iosCell = (ChatMessageCell) v;
++                    isOutBubble = iosCell.getMessageObject() != null && iosCell.getMessageObject().isOutOwner();
++                    final MessageObject.GroupedMessages scrimGroup = iosCell.getCurrentMessagesGroup();
++                    if (scrimGroup != null && scrimGroup.messages != null && scrimGroup.messages.size() > 1) {
++                        int gL = Integer.MAX_VALUE, gT = Integer.MAX_VALUE;
++                        int gR = Integer.MIN_VALUE, gB = Integer.MIN_VALUE;
++                        if (scrimGroup.transitionParams != null && scrimGroup.transitionParams.cell != null) {
++                            final float gx = scrimGroup.transitionParams.cell.getNonAnimationTranslationX(true);
++                            final float gty = scrimGroup.transitionParams.backgroundChangeBounds ? 0f : scrimGroup.transitionParams.cell.getTranslationY();
++                            gL = Math.min(gL, Math.round(chatLeft + scrimGroup.transitionParams.left + gx + scrimGroup.transitionParams.offsetLeft));
++                            gR = Math.max(gR, Math.round(chatLeft + scrimGroup.transitionParams.right + gx + scrimGroup.transitionParams.offsetRight));
++                            gT = Math.min(gT, Math.round(chatListView.getY() + scrimGroup.transitionParams.top + scrimGroup.transitionParams.offsetTop + gty));
++                            gB = Math.max(gB, Math.round(chatListView.getY() + scrimGroup.transitionParams.bottom + scrimGroup.transitionParams.offsetBottom + gty));
++                        }
++                        for (int ci = 0, cn = chatListView.getChildCount(); ci < cn; ci++) {
++                            final View ch = chatListView.getChildAt(ci);
++                            if (ch instanceof ChatMessageCell && ((ChatMessageCell) ch).getCurrentMessagesGroup() == scrimGroup) {
++                                final ChatMessageCell gc = (ChatMessageCell) ch;
++                                final float gy = chatListView.getY() + gc.getY();
++                                final int gpt = gc.getPaddingTop();
++                                int ct = gpt + gc.getBackgroundDrawableTop();
++                                int cb = gpt + gc.getBackgroundDrawableBottom();
++                                final int cFullB = gc.getMeasuredHeight() - gc.getPaddingBottom() - gc.getAdditionalPaddingHeight();
++                                if (cb <= ct) {
++                                    ct = gpt;
++                                    cb = cFullB;
++                                } else if (cFullB > cb + dp(4)) {
++                                    cb = cFullB;
++                                }
++                                if (gc.starsPriceTopPadding > 0 || gc.topicSeparatorTopPadding > 0) {
++                                    ct = Math.min(ct, dp(2));
++                                }
++                                gT = Math.min(gT, Math.round(gy + ct));
++                                gB = Math.max(gB, Math.round(gy + cb));
++                                int cl = gc.getBackgroundDrawableLeft();
++                                int cr = gc.getBackgroundDrawableRight();
++                                if (cr <= cl) {
++                                    cl = gc.getBoundsLeft();
++                                    cr = gc.getBoundsRight();
++                                }
++                                gL = Math.min(gL, Math.round(chatLeft + gc.getX() + cl));
++                                gR = Math.max(gR, Math.round(chatLeft + gc.getX() + cr));
++                            }
++                        }
++                        origBubbleLeft = gL < gR ? gL : chatLeft + dp(12);
++                        origBubbleRight = gL < gR ? gR : chatLeft + chatW - dp(12);
++                        origBubbleTop = gT < gB ? gT : Math.round(chatListView.getY() + iosCell.getY());
++                        origBubbleBottom = gT < gB ? gB : Math.round(chatListView.getY() + iosCell.getY() + iosCell.getMeasuredHeight());
++                    } else {
++                        final float baseY = chatListView.getY() + iosCell.getY();
++                        final int padTop = iosCell.getPaddingTop();
++                        int bTop = padTop + iosCell.getBackgroundDrawableTop();
++                        int bBottom = padTop + iosCell.getBackgroundDrawableBottom();
++                        final int fullBottom = iosCell.getMeasuredHeight() - iosCell.getPaddingBottom() - iosCell.getAdditionalPaddingHeight();
++                        if (bBottom <= bTop) {
++                            bTop = padTop;
++                            bBottom = fullBottom;
++                        }
++                        final ImageReceiver photo = iosCell.getPhotoImage();
++                        if (photo != null && photo.getImageHeight() > 0 && photo.getVisible()) {
++                            final int pTop = padTop + (int) Math.floor(photo.getImageY());
++                            final int pBottom = padTop + (int) Math.ceil(photo.getImageY() + photo.getImageHeight());
++                            if (pTop >= 0 && pTop < bTop) bTop = pTop;
++                            if (pBottom <= iosCell.getMeasuredHeight() && pBottom > bBottom) bBottom = pBottom;
++                        }
++                        // Include inline bot keyboard, comment button, external reactions under stickers/media, bottom action bar
++                        if (fullBottom > bBottom + dp(4)) {
++                            bBottom = fullBottom;
++                        }
++                        if (iosCell.starsPriceTopPadding > 0 || iosCell.topicSeparatorTopPadding > 0) {
++                            bTop = Math.min(bTop, dp(2));
++                        }
++                        int bLeft = iosCell.getBackgroundDrawableLeft();
++                        int bRight = iosCell.getBackgroundDrawableRight();
++                        if (bRight <= bLeft) {
++                            bLeft = iosCell.getBoundsLeft();
++                            bRight = iosCell.getBoundsRight();
++                        }
++                        origBubbleLeft = Math.round(chatLeft + iosCell.getX() + bLeft);
++                        origBubbleRight = Math.round(chatLeft + iosCell.getX() + bRight);
++                        origBubbleTop = Math.round(baseY + bTop);
++                        origBubbleBottom = Math.round(baseY + bBottom);
++                    }
++                } else {
++                    centerAlign = true;
++                    final float baseY = chatListView.getY() + v.getY();
++                    origBubbleTop = Math.round(baseY + v.getPaddingTop());
++                    origBubbleBottom = Math.round(baseY + v.getMeasuredHeight() - v.getPaddingBottom());
++                    origBubbleLeft = chatLeft + Math.round(v.getX()) + dp(24);
++                    origBubbleRight = chatLeft + Math.round(v.getX()) + v.getMeasuredWidth() - dp(24);
++                }
++                final int bubbleH = Math.max(dp(20), origBubbleBottom - origBubbleTop);
++                final int bubbleW = Math.max(dp(20), origBubbleRight - origBubbleLeft);
++
++                // 2. Safe vertical viewport (matching iOS topInset = statusBar + 8pt, bottomInset = 10pt + safeBottom/IME)
++                final int screenTop = (inBubbleMode ? 0 : AndroidUtilities.statusBarHeight) + dp(8);
++                int bottomInsetPx = AndroidUtilities.navigationBarHeight;
++                if (windowInsetsStateHolder != null) {
++                    bottomInsetPx = Math.max(bottomInsetPx, windowInsetsStateHolder.getCurrentMaxBottomInset());
++                }
++                if (Build.VERSION.SDK_INT >= 30) {
++                    final View rootV = contentView.getRootView();
++                    final WindowInsets rootIns = rootV != null ? rootV.getRootWindowInsets() : null;
++                    if (rootIns != null) {
++                        final int imeBottom = rootIns.getInsets(WindowInsets.Type.ime()).bottom;
++                        if (imeBottom > 0) {
++                            final int imeOverlap = (contentWinLoc[1] + contentH) - (rootV.getHeight() - imeBottom);
++                            if (imeOverlap > bottomInsetPx) {
++                                bottomInsetPx = imeOverlap;
++                            }
++                        }
++                    }
++                }
++                final int screenBottom = Math.max(screenTop + dp(120), contentH - bottomInsetPx - dp(10));
++                final int availableH = screenBottom - screenTop;
++
++                // 3. Natural measurements of reactions bar, popup menu, and optional bottom notice view
++                final boolean hasReactionsBar = isReactionsAvailable && reactionsLayout != null
++                    && reactionsLayout.getParent() == scrimPopupContainerLayout
++                    && reactionsLayout.getVisibility() != View.GONE;
++                int reactionsW = 0;
++                int reactionsH = 0;
++                int reactionsVisTop = 0;
++                int rPadL = 0;
++                int rPadR = 0;
++                if (hasReactionsBar) {
++                    rPadL = reactionsLayout.getPaddingLeft();
++                    rPadR = reactionsLayout.getPaddingRight();
++                    final int maxAllowedReactionsW = Math.max(dp(120), chatW - dp(22) + rPadL + rPadR);
++                    reactionsW = reactionsLayout.getMeasuredWidth();
++                    if (reactionsW <= 0) {
++                        reactionsW = reactionsLayout.getTotalWidth();
++                    }
++                    if (reactionsW > maxAllowedReactionsW) {
++                        reactionsW = maxAllowedReactionsW;
++                    }
++                    reactionsLayout.getLayoutParams().width = reactionsW;
++                    reactionsH = reactionsLayout.getMeasuredHeight();
++                    reactionsVisTop = Math.max(0, reactionsLayout.getPaddingTop());
++                }
++
++                // Real outer transparent padding of popupLayout's current background (BlurredBackgroundDrawable padding = 8dp)
++                final Rect menuBgPad = new Rect();
++                if (popupLayout.getBackground() != null) {
++                    popupLayout.getBackground().getPadding(menuBgPad);
++                } else {
++                    menuBgPad.set(backgroundPaddings);
++                }
++                popupLayout.measure(
++                    View.MeasureSpec.makeMeasureSpec(Math.max(dp(180), chatW - dp(24) + menuBgPad.left + menuBgPad.right), View.MeasureSpec.AT_MOST),
++                    View.MeasureSpec.makeMeasureSpec(dp(4000), View.MeasureSpec.AT_MOST)
++                );
++                final int popupNaturalW = popupLayout.getMeasuredWidth();
++                final int popupNaturalH = popupLayout.getMeasuredHeight();
++                final View menuChild0 = popupLayout.getSwipeBack() != null
++                    ? popupLayout.getSwipeBack().getChildAt(0)
++                    : popupLayout.getChildAt(0);
++                final int mainMenuW = (menuChild0 != null && menuChild0.getMeasuredWidth() > 0)
++                    ? Math.min(popupNaturalW, menuChild0.getMeasuredWidth() + popupLayout.getPaddingLeft() + popupLayout.getPaddingRight())
++                    : popupNaturalW;
++                final int menuVisW = Math.max(dp(120), mainMenuW - menuBgPad.left - menuBgPad.right);
++                final int swipeBackVisW = Math.max(menuVisW, popupNaturalW - menuBgPad.left - menuBgPad.right);
++                final int menuVisH = Math.max(0, popupNaturalH - menuBgPad.top - menuBgPad.bottom);
++
++                final View bottomNoticeView = scrimPopupContainerLayout.getBottomView();
++                int bottomVisH = 0;
++                int bottomW = 0;
++                if (bottomNoticeView != null && bottomNoticeView.getParent() == scrimPopupContainerLayout && bottomNoticeView.getVisibility() != View.GONE) {
++                    bottomW = Math.min(chatW - dp(24), menuVisW + dp(16));
++                    bottomNoticeView.measure(
++                        View.MeasureSpec.makeMeasureSpec(Math.max(dp(120), bottomW), View.MeasureSpec.EXACTLY),
++                        View.MeasureSpec.makeMeasureSpec(dp(600), View.MeasureSpec.AT_MOST)
++                    );
++                    final LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) bottomNoticeView.getLayoutParams();
++                    bottomVisH = Math.max(0, bottomNoticeView.getMeasuredHeight() + blp.topMargin + blp.bottomMargin);
++                }
++
++                // Clear spacing matching iOS ContextController: 7pt between bubble bottom and menu top,
++                // reactions tail circles finish strictly above bubble top (+2dp safety margin -> zero overlap).
++                final int reactionsTailClearance = hasReactionsBar ? dp(2) : 0;
++                final int contentActionsSpacing = dp(7);
++                final int bubbleTopInStack = hasReactionsBar ? (reactionsH + reactionsTailClearance) : 0;
++                final int reactionsTotalH = hasReactionsBar ? (bubbleTopInStack - reactionsVisTop) : 0;
++                final int actionsVisualH = menuVisH + bottomVisH;
++                final int iosBubbleSpacer = Math.max(0, bubbleH + reactionsTailClearance + contentActionsSpacing - menuBgPad.top);
++
++                // 4. Vertical placement (ContextControllerExtractedPresentationNode.swift lines 1299-1311 & 1589-1632)
++                final int contentTopInset = screenTop + reactionsTotalH;
++                final int totalStackVisH = reactionsTotalH + bubbleH + contentActionsSpacing + actionsVisualH;
++                final int freeForMenu = availableH - reactionsTotalH - bubbleH - contentActionsSpacing - bottomVisH;
++                final int minInternalScrollMenu = dp(228); // >= 5 iOS action rows
++
++                final int targetBubbleTop;
++                final int popupMaxHeightPx;
++                final boolean scrollMode;
++                if (totalStackVisH <= availableH) {
++                    // Case A: entire stack (reactions + bubble + full menu) fits on screen
++                    int tTop = origBubbleTop;
++                    if (tTop < contentTopInset) {
++                        tTop = contentTopInset;
++                    }
++                    if (tTop + bubbleH + contentActionsSpacing + actionsVisualH > screenBottom) {
++                        tTop = screenBottom - (bubbleH + contentActionsSpacing + actionsVisualH);
++                    }
++                    if (tTop < contentTopInset) {
++                        tTop = contentTopInset;
++                    }
++                    targetBubbleTop = tTop;
++                    popupMaxHeightPx = 0;
++                    scrollMode = false;
++                } else if (freeForMenu >= minInternalScrollMenu) {
++                    // Case B1: medium-tall bubble — keep 100% reactions + 100% bubble visible; menu scrolls cleanly below bubble
++                    targetBubbleTop = contentTopInset;
++                    popupMaxHeightPx = freeForMenu + menuBgPad.top + menuBgPad.bottom;
++                    scrollMode = false;
++                } else {
++                    // Case B2: ultra-tall bubble — full iOS scrollNode: reactions, bubble, and full menu scroll together with 0 overlap
++                    targetBubbleTop = contentTopInset;
++                    popupMaxHeightPx = 0;
++                    scrollMode = true;
++                }
++
++                // 5. Horizontal alignment (iOS ContextController + ReactionContextNode)
++                final int minMenuX = chatLeft + dp(12);
++                final int maxMenuX = Math.max(minMenuX, chatLeft + chatW - dp(12) - menuVisW);
++                int menuVisLeft;
++                if (centerAlign) {
++                    menuVisLeft = (origBubbleLeft + origBubbleRight - menuVisW) / 2;
++                } else if (isOutBubble) {
++                    menuVisLeft = origBubbleRight - menuVisW;
++                } else {
++                    menuVisLeft = origBubbleLeft;
++                }
++                menuVisLeft = Utilities.clamp(menuVisLeft, maxMenuX, minMenuX);
++                final int popupOffsetX = menuVisLeft - menuBgPad.left;
++
++                final int maxSwipeX = Math.max(minMenuX, chatLeft + chatW - dp(12) - swipeBackVisW);
++                int swipeVisLeft = centerAlign
++                    ? (origBubbleLeft + origBubbleRight - swipeBackVisW) / 2
++                    : (isOutBubble ? origBubbleRight - swipeBackVisW : origBubbleLeft);
++                swipeVisLeft = Utilities.clamp(swipeVisLeft, maxSwipeX, minMenuX);
++                final int popupSwipeBackOffsetX = swipeVisLeft - menuBgPad.left;
++
++                final int bottomOffsetX = bottomW > 0
++                    ? Utilities.clamp(menuVisLeft - (bottomW - menuVisW) / 2, Math.max(minMenuX, chatLeft + chatW - dp(12) - bottomW), minMenuX)
++                    : popupOffsetX;
++
++                int reactionsOffsetX = 0;
++                if (hasReactionsBar) {
++                    final int capsuleW = Math.max(dp(44), reactionsW - rPadL - rPadR);
++                    final int minCapX = chatLeft + dp(11);
++                    final int maxCapX = Math.max(minCapX, chatLeft + chatW - dp(11) - capsuleW);
++                    int capLeft;
++                    if (centerAlign) {
++                        capLeft = (origBubbleLeft + origBubbleRight - capsuleW) / 2;
++                    } else if (isOutBubble) {
++                        capLeft = origBubbleRight - capsuleW;
++                    } else {
++                        capLeft = origBubbleLeft;
++                    }
++                    capLeft = Utilities.clamp(capLeft, maxCapX, minCapX);
++                    reactionsOffsetX = capLeft - rPadL;
++
++                    // Aim reaction bubble tail circles cleanly toward the highlighted message edge (like ReactionContextNode)
++                    final boolean mirrorTail = !isOutBubble && !centerAlign;
++                    reactionsLayout.setMirrorX(mirrorTail);
++                    final int edgeInset = Math.min(dp(28), bubbleW / 2);
++                    int tailScreenX = centerAlign
++                        ? (origBubbleLeft + origBubbleRight) / 2
++                        : (isOutBubble ? origBubbleRight - edgeInset : origBubbleLeft + edgeInset);
++                    final int tailCapPad = Math.min(dp(24), capsuleW / 2);
++                    tailScreenX = Utilities.clamp(tailScreenX, capLeft + capsuleW - tailCapPad, capLeft + tailCapPad);
++                    final int tailLocalX = tailScreenX - reactionsOffsetX;
++                    reactionsLayout.bubblesOffset = 0;
++                    if (LocaleController.isRTL || mirrorTail) {
++                        reactionsLayout.bigCircleOffset = Math.max(dp(16), tailLocalX);
++                    } else {
++                        reactionsLayout.bigCircleOffset = Math.max(dp(16), reactionsW - tailLocalX);
++                    }
++                }
++
++                // 6. Apply exact split layout and host inside a full-size transparent ScrollView (matches iOS scrollNode)
++                scrimPopupContainerLayout.setIosSplitMode(
++                    true, iosBubbleSpacer, popupMaxHeightPx,
++                    reactionsOffsetX, popupOffsetX, popupSwipeBackOffsetX,
++                    bottomW, bottomOffsetX
++                );
++                scrimPopupContainerLayout.measure(
++                    View.MeasureSpec.makeMeasureSpec(contentW, View.MeasureSpec.EXACTLY),
++                    View.MeasureSpec.makeMeasureSpec(dp(8000), View.MeasureSpec.AT_MOST)
++                );
++
++                final int stackTopInContent = targetBubbleTop - bubbleTopInStack;
++                final int stackMeasuredH = scrimPopupContainerLayout.getMeasuredHeight();
++                final int stackVisualBottom = stackTopInContent + stackMeasuredH - menuBgPad.bottom;
++                final int bottomTailPad = contentH - screenBottom;
++                final int totalScrollContentH = scrollMode
++                    ? Math.max(contentH, stackVisualBottom + bottomTailPad)
++                    : contentH;
++                iosDefaultScrollY = scrollMode ? Math.max(0, totalScrollContentH - contentH) : 0;
++                iosTargetShiftY = targetBubbleTop - origBubbleTop;
++                iosWillAnimateShift = true;
++
++                final FrameLayout iosScrollContent = new FrameLayout(contentView.getContext());
++                iosScrollContent.setClipChildren(false);
++                iosScrollContent.setClipToPadding(false);
++                iosScrollContent.addView(
++                    scrimPopupContainerLayout,
++                    LayoutHelper.createFrame(contentW, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, Math.max(0, stackTopInContent), 0, 0)
++                );
++                if (stackTopInContent < 0) {
++                    scrimPopupContainerLayout.setTranslationY(stackTopInContent);
++                }
++
++                final ReactionsContainerLayout finalReactForHit = hasReactionsBar ? reactionsLayout : null;
++                final View finalBottomForHit = bottomNoticeView;
++                final int touchSlop = ViewConfiguration.get(contentView.getContext()).getScaledTouchSlop();
++                final boolean finalScrollMode = scrollMode;
++                final int[] hitLoc = new int[2];
++                final int[] popupWinLoc = new int[2];
++                final int[] curContentWinLoc = new int[2];
++
++                final android.widget.ScrollView iosHostScroll = new android.widget.ScrollView(contentView.getContext()) {
++                    private float downX, downY;
++                    private boolean downOnEmpty;
++                    private boolean movedBeyondSlop;
++
++                    private boolean isPointInside(View target, float rawX, float rawY, int padL, int padT, int padR, int padB) {
++                        if (target == null || target.getVisibility() != VISIBLE || target.getParent() == null) {
++                            return false;
++                        }
++                        target.getLocationOnScreen(hitLoc);
++                        return rawX >= hitLoc[0] + padL
++                            && rawX <= hitLoc[0] + target.getWidth() - padR
++                            && rawY >= hitLoc[1] + padT
++                            && rawY <= hitLoc[1] + target.getHeight() - padB;
++                    }
++
++                    private boolean isPointInInteractiveChrome(MotionEvent ev) {
++                        final float rx = ev.getRawX();
++                        final float ry = ev.getRawY();
++                        if (finalReactForHit != null && isPointInside(finalReactForHit, rx, ry,
++                                finalReactForHit.getPaddingLeft(), finalReactForHit.getPaddingTop(),
++                                finalReactForHit.getPaddingRight(), finalReactForHit.getPaddingBottom())) {
++                            return true;
++                        }
++                        if (isPointInside(popupLayout, rx, ry, menuBgPad.left, menuBgPad.top, menuBgPad.right, menuBgPad.bottom)) {
++                            return true;
++                        }
++                        if (finalBottomForHit != null && isPointInside(finalBottomForHit, rx, ry, 0, 0, 0, 0)) {
++                            return true;
++                        }
++                        return false;
++                    }
++
++                    @Override
++                    public boolean dispatchKeyEvent(KeyEvent event) {
++                        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getRepeatCount() == 0) {
++                            closeMenu();
++                            return true;
++                        }
++                        return super.dispatchKeyEvent(event);
++                    }
++
++                    @Override
++                    public boolean onInterceptTouchEvent(MotionEvent ev) {
++                        if (!finalScrollMode) {
++                            return false;
++                        }
++                        if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
++                            final float dx = Math.abs(ev.getX() - downX);
++                            final float dy = Math.abs(ev.getY() - downY);
++                            if (dx > dy && dx > touchSlop) {
++                                // Preserve horizontal reaction bar scroll & submenu swipe-back
++                                return false;
++                            }
++                        }
++                        return super.onInterceptTouchEvent(ev);
++                    }
++
++                    @Override
++                    public boolean dispatchTouchEvent(MotionEvent ev) {
++                        final int action = ev.getActionMasked();
++                        if (action == MotionEvent.ACTION_OUTSIDE) {
++                            closeMenu();
++                            return true;
++                        }
++                        if (action == MotionEvent.ACTION_DOWN) {
++                            downX = ev.getX();
++                            downY = ev.getY();
++                            movedBeyondSlop = false;
++                            downOnEmpty = !isPointInInteractiveChrome(ev);
++                            if (downOnEmpty && !finalScrollMode) {
++                                closeMenu();
++                                return true;
++                            }
++                        } else if (action == MotionEvent.ACTION_MOVE) {
++                            if (Math.abs(ev.getX() - downX) > touchSlop || Math.abs(ev.getY() - downY) > touchSlop) {
++                                movedBeyondSlop = true;
++                            }
++                        } else if (action == MotionEvent.ACTION_UP) {
++                            if (downOnEmpty && !movedBeyondSlop) {
++                                downOnEmpty = false;
++                                closeMenu();
++                                return true;
++                            }
++                            downOnEmpty = false;
++                        } else if (action == MotionEvent.ACTION_CANCEL) {
++                            downOnEmpty = false;
++                        }
++                        if (downOnEmpty && finalScrollMode) {
++                            return onTouchEvent(ev);
++                        }
++                        return super.dispatchTouchEvent(ev);
++                    }
++
++                    @Override
++                    protected void onScrollChanged(int l, int t, int oldl, int oldt) {
++                        super.onScrollChanged(l, t, oldl, oldt);
++                        if (iosgramScrimActive) {
++                            iosgramScrimScrollY = t;
++                            if (contentView != null) {
++                                contentView.invalidate();
++                            }
++                            scrimBlur3Factory.invalidateAllLinkedViews();
++                        }
++                    }
++
++                    @Override
++                    protected void onLayout(boolean changed, int l, int t, int r, int b) {
++                        super.onLayout(changed, l, t, r, b);
++                        if (contentView != null && isAttachedToWindow() && contentView.isAttachedToWindow()) {
++                            getLocationOnScreen(popupWinLoc);
++                            contentView.getLocationOnScreen(curContentWinLoc);
++                            final int dx = curContentWinLoc[0] - popupWinLoc[0];
++                            final int dy = curContentWinLoc[1] - popupWinLoc[1];
++                            if (iosScrollContent.getTranslationX() != dx) {
++                                iosScrollContent.setTranslationX(dx);
++                            }
++                            if (iosScrollContent.getTranslationY() != dy) {
++                                iosScrollContent.setTranslationY(dy);
++                            }
++                        }
++                    }
++                };
++                iosHostScroll.setBackgroundColor(0);
++                iosHostScroll.setVerticalScrollBarEnabled(false);
++                iosHostScroll.setHorizontalScrollBarEnabled(false);
++                iosHostScroll.setClipChildren(false);
++                iosHostScroll.setClipToPadding(false);
++                iosHostScroll.setOverScrollMode(finalScrollMode ? View.OVER_SCROLL_IF_CONTENT_SCROLLS : View.OVER_SCROLL_NEVER);
++                iosHostScroll.addView(iosScrollContent, new android.widget.FrameLayout.LayoutParams(contentW, totalScrollContentH));
++                // Disable stock dispatchTouchEvent auto-dismiss inside scrimPopupContainerLayout so empty drags scroll
++                scrimPopupContainerLayout.setOnTouchListener(null);
++
++                popupRootView = iosHostScroll;
++                popupWindowWidth = contentW;
++                popupWindowHeight = contentH;
++                popupX = contentWinLoc[0];
++                popupY = contentWinLoc[1];
++                popupClippingEnabled = false;
++                iosHostScrollRef = iosHostScroll;
++            } else {
++                popupX = v.getLeft() + (int) x - scrimPopupContainerLayout.getMeasuredWidth() + backgroundPaddings.left - AndroidUtilities.dp(28);
++                if (popupX < AndroidUtilities.dp(6)) {
++                    popupX = AndroidUtilities.dp(6);
++                } else if (popupX > chatListView.getMeasuredWidth() - AndroidUtilities.dp(6) - scrimPopupContainerLayout.getMeasuredWidth()) {
++                    popupX = chatListView.getMeasuredWidth() - AndroidUtilities.dp(6) - scrimPopupContainerLayout.getMeasuredWidth();
++                }
++                if (AndroidUtilities.isTablet()) {
++                    int[] location = new int[2];
++                    fragmentView.getLocationInWindow(location);
++                    popupX += location[0];
++                }
++                int totalHeight = contentView.getHeight();
++                int height = scrimPopupContainerLayout.getMeasuredHeight() + AndroidUtilities.dp(48);
++                int keyboardHeight = contentView.measureKeyboardHeight();
++                if (keyboardHeight > AndroidUtilities.dp(20)) {
++                    totalHeight += keyboardHeight;
++                }
++                int minY = (int) (chatListView.getY() + dp(24));
++                int maxY = totalHeight - height - dp(8);
++                if (height < totalHeight) {
++                    popupY = (int) (chatListView.getY() + v.getTop() + y);
++                    if (isInsideContainer) {
++                        int[] location = new int[2];
++                        v.getLocationInWindow(location);
++                        popupY = (int) (location[1] + y);
++
++                        chatListView.getLocationInWindow(location);
++                        minY = dp(24);
++                        maxY = Math.min(location[1] + chatListView.getMeasuredHeight(), AndroidUtilities.displaySize.y) - dp(8) - height;
++                    } else if (height - backgroundPaddings.top - backgroundPaddings.bottom > AndroidUtilities.dp(240)) {
++                        popupY += AndroidUtilities.dp(240) - height;
++                    }
++                    popupY = Utilities.clamp(popupY, maxY, minY);
++                } else {
++                    popupY = inBubbleMode ? 0 : AndroidUtilities.statusBarHeight;
++                }
++                scrimPopupContainerLayout.setMaxHeight(Math.max(dp(140), maxY + height - popupY));
++            }
++
++            scrimPopupWindow = new ActionBarPopupWindow(popupRootView, popupWindowWidth, popupWindowHeight) {
+                 @Override
+                 public void dismiss() {
+                     super.dismiss();
+@@ -34776,10 +35358,9 @@ public class ChatActivity extends BaseFragment implements
+                     menuDeleteItem = null;
+                     scrimPopupWindowItems = null;
+                     chatLayoutManager.setCanScrollVertically(true);
+-                    if (iosgramMenuLift > 0) {
+-                        final int back = iosgramMenuLift; // 33f #9: the bubble returns to where it was
+-                        iosgramMenuLift = 0;
+-                        AndroidUtilities.runOnUIThread(() -> iosgramAnimateListShift(-back), 60);
++                    if (iosgramScrimActive) {
++                        // Smoothly return extracted bubble to its exact in-list position (effective offset -> 0)
++                        iosgramAnimateScrimShift(iosgramScrimShiftY, iosgramScrimScrollY, 240);
+                     }
+                     if (scrimPopupWindowHideDimOnDismiss) {
+                         dimBehindView(false);
+@@ -34793,6 +35374,9 @@ public class ChatActivity extends BaseFragment implements
+ 
+                 @Override
+                 public void dismiss(boolean animated) {
++                    if (!animated && scrimPopupWindow == this && iosgramScrimActive) {
++                        iosgramAnimateScrimShift(iosgramScrimShiftY, iosgramScrimScrollY, 200);
++                    }
+                     super.dismiss(animated);
+                     if (finalReactionsLayout1 != null) {
+                         finalReactionsLayout1.dismissParent(animated);
+@@ -34802,189 +35386,50 @@ public class ChatActivity extends BaseFragment implements
+             scrimPopupWindow.setPauseNotifications(true);
+             scrimPopupWindow.setDismissAnimationDuration(220);
+             scrimPopupWindow.setOutsideTouchable(true);
+-            scrimPopupWindow.setClippingEnabled(true);
++            scrimPopupWindow.setClippingEnabled(popupClippingEnabled);
+             if (!isReactionsAvailable || reactionsLayout == null || !ReactionsContainerLayout.allowSmoothEnterTransition()) {
+                 scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
+             } else {
+                 scrimPopupWindow.setAnimationStyle(0);
+             }
+             scrimPopupWindow.setFocusable(true);
+-            scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
+             scrimPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
+             scrimPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+             scrimPopupWindow.getContentView().setFocusableInTouchMode(true);
+-            popupLayout.setFitItems(true);
+-
+-            ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
+-
+-            int popupX = v.getLeft() + (int) x - scrimPopupContainerLayout.getMeasuredWidth() + backgroundPaddings.left - AndroidUtilities.dp(28);
+-            if (popupX < AndroidUtilities.dp(6)) {
+-                popupX = AndroidUtilities.dp(6);
+-            } else if (popupX > chatListView.getMeasuredWidth() - AndroidUtilities.dp(6) - scrimPopupContainerLayout.getMeasuredWidth()) {
+-                popupX = chatListView.getMeasuredWidth() - AndroidUtilities.dp(6) - scrimPopupContainerLayout.getMeasuredWidth();
+-            }
+-            if (AndroidUtilities.isTablet()) {
+-                int[] location = new int[2];
+-                fragmentView.getLocationInWindow(location);
+-                popupX += location[0];
+-            }
+-            int totalHeight = contentView.getHeight();
+-            int height = scrimPopupContainerLayout.getMeasuredHeight() + AndroidUtilities.dp(48);
+-            int keyboardHeight = contentView.measureKeyboardHeight();
+-            if (keyboardHeight > AndroidUtilities.dp(20)) {
+-                totalHeight += keyboardHeight;
+-            }
+-            int popupY;
+-            int minY = (int) (chatListView.getY() + dp(24));
+-            int maxY = totalHeight - height - dp(8);
+-            if (height < totalHeight) {
+-                popupY = (int) (chatListView.getY() + v.getTop() + y);
+-                if (isInsideContainer) {
+-                    int[] location = new int[2];
+-                    v.getLocationInWindow(location);
+-                    popupY = (int) (location[1] + y);
+ 
+-                    chatListView.getLocationInWindow(location);
+-                    minY = dp(24);
+-                    maxY = Math.min(location[1] + chatListView.getMeasuredHeight(), AndroidUtilities.displaySize.y) - dp(8) - height;
+-                } else if (height - backgroundPaddings.top - backgroundPaddings.bottom > AndroidUtilities.dp(240)) {
+-                    popupY += AndroidUtilities.dp(240) - height;
+-                }
+-                popupY = Utilities.clamp(popupY, maxY, minY);
+-            } else {
+-                popupY = inBubbleMode ? 0 : AndroidUtilities.statusBarHeight;
+-            }
+-            if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED && !isInsideContainer && v instanceof ChatMessageCell
+-                    && !AndroidUtilities.isTablet() && height < totalHeight
+-                    && popupLayout.getParent() == scrimPopupContainerLayout && popupLayout.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+-                // #49, iOS ContextController: the message stays visible — reactions above the bubble, actions below it
+-                // (or the whole menu above / below the bubble), on the bubble's side; a tall message is scrolled up so
+-                // that the menu fits under its end, like iOS moves the content
+-                final ChatMessageCell iosCell = (ChatMessageCell) v;
+-                final int gap = dp(8);
+-                final int topLimit = (inBubbleMode ? 0 : AndroidUtilities.statusBarHeight) + dp(4);
+-                final int bottomLimit = totalHeight - dp(8);
+-                final LinearLayout.LayoutParams menuLp = (LinearLayout.LayoutParams) popupLayout.getLayoutParams();
+-                int menuTopInContainer = 0;
+-                int reactionsVisualTop = 0;
+-                if (reactionsLayout != null && reactionsLayout.getParent() == scrimPopupContainerLayout) {
+-                    final LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams) reactionsLayout.getLayoutParams();
+-                    menuTopInContainer = rlp.topMargin + reactionsLayout.getMeasuredHeight() + rlp.bottomMargin;
+-                    reactionsVisualTop = Math.max(0, rlp.topMargin + (int) reactionsLayout.getTopOffset());
+-                }
+-                final int containerH = scrimPopupContainerLayout.getMeasuredHeight();
+-                final int menuVisualH = popupLayout.getMeasuredHeight() - backgroundPaddings.top - backgroundPaddings.bottom;
+-                int iosY = Integer.MIN_VALUE;
+-                int iosMaxH = 0;
+-                for (int attempt = 0; attempt < 2 && iosY == Integer.MIN_VALUE; attempt++) {
+-                    int bTop = iosCell.getBackgroundDrawableTop();
+-                    int bBottom = iosCell.getBackgroundDrawableBottom();
+-                    if (bBottom <= bTop) {
+-                        bTop = 0;
+-                        bBottom = v.getMeasuredHeight();
+-                    }
+-                    final float baseY = chatListView.getY() + v.getTop() + v.getTranslationY();
+-                    final int bubbleTop = (int) (baseY + bTop);
+-                    final int bubbleBottom = (int) (baseY + bBottom);
+-                    // a) split: reactions end right above the bubble, the menu starts right below it
+-                    final int splitY = bubbleTop - gap - menuTopInContainer;
+-                    final int spacer = Math.max(0, bubbleBottom + gap - (splitY + menuTopInContainer) - backgroundPaddings.top);
+-                    final int splitBottom = splitY + menuTopInContainer + spacer + backgroundPaddings.top + menuVisualH;
+-                    // c) everything below the bubble
+-                    final int belowY = bubbleBottom + gap - (menuTopInContainer > 0 ? reactionsVisualTop : backgroundPaddings.top);
+-                    final int belowBottom = belowY + containerH - backgroundPaddings.bottom;
+-                    if (splitY + reactionsVisualTop >= topLimit && splitBottom <= bottomLimit) {
+-                        menuLp.topMargin = spacer;
+-                        iosY = splitY;
+-                        iosMaxH = bottomLimit - Math.max(topLimit, splitY);
+-                    } else if (bubbleTop - gap - (containerH - backgroundPaddings.bottom) + reactionsVisualTop >= topLimit) {
+-                        // b) everything above the bubble
+-                        menuLp.topMargin = 0;
+-                        iosY = bubbleTop - gap - (containerH - backgroundPaddings.bottom);
+-                        iosMaxH = Math.max(containerH, bottomLimit - Math.max(topLimit, iosY));
+-                    } else if (belowBottom <= bottomLimit && belowY + reactionsVisualTop >= topLimit) {
+-                        menuLp.topMargin = 0;
+-                        iosY = belowY;
+-                        iosMaxH = bottomLimit - Math.max(topLimit, belowY);
+-                    } else if (attempt == 0) {
+-                        final int delta = belowBottom - bottomLimit;
+-                        final int maxSafeShift = Math.max(0, Math.min(delta, bubbleTop - topLimit - gap - menuTopInContainer));
+-                        if (maxSafeShift > dp(4) && chatListView.canScrollVertically(1)) {
+-                            final int beforeTop = v.getTop();
+-                            chatListView.scrollBy(0, maxSafeShift);
+-                            final int actualShift = (v.getParent() == chatListView) ? (beforeTop - v.getTop()) : 0;
+-                            if (actualShift > 0) {
+-                                iosgramMenuLiftPending = actualShift;
+-                            } else {
+-                                break;
+-                            }
+-                        } else {
+-                            break;
+-                        }
+-                    } else {
+-                        // Never overlap a tall bubble when scrolling alone couldn't fit the full menu:
+-                        // place the scrollable menu in whichever free region (below or above the bubble) is larger.
+-                        menuLp.topMargin = 0;
+-                        final int freeBelow = bottomLimit - (bubbleBottom + gap);
+-                        final int freeAbove = (bubbleTop - gap) - topLimit;
+-                        final int minScrollableMenu = dp(156);
+-                        if (freeBelow >= freeAbove && freeBelow >= minScrollableMenu) {
+-                            iosY = bubbleBottom + gap - (menuTopInContainer > 0 ? reactionsVisualTop : backgroundPaddings.top);
+-                            iosMaxH = Math.max(minScrollableMenu, bottomLimit - Math.max(topLimit, iosY));
+-                        } else if (freeAbove >= minScrollableMenu) {
+-                            final int availH = Math.min(containerH, freeAbove + reactionsVisualTop + backgroundPaddings.bottom);
+-                            iosY = Math.max(topLimit, bubbleTop - gap - (availH - backgroundPaddings.bottom));
+-                            iosMaxH = Math.max(minScrollableMenu, (bubbleTop - gap) - iosY + backgroundPaddings.bottom);
+-                        } else {
+-                            // Full-screen message: pin menu at the very bottom with scrollable cap so the message stays readable above it
+-                            final int cap = Math.min(containerH, Math.max(dp(180), (int) (totalHeight * 0.44f)));
+-                            iosY = Math.max(topLimit, bottomLimit - cap);
+-                            iosMaxH = bottomLimit - iosY;
+-                        }
+-                    }
+-                }
+-                if (iosY != Integer.MIN_VALUE) {
+-                    if (menuLp.topMargin != 0) {
+-                        scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(3000), View.MeasureSpec.AT_MOST));
+-                    }
+-                    popupY = Math.max(inBubbleMode ? 0 : AndroidUtilities.statusBarHeight, iosY);
+-                    // Preserve full bottom room (do not subtract an extra 48dp which clipped the last menu row in half)
+-                    final int naturalMaxH = Math.max(scrimPopupContainerLayout.getMeasuredHeight(), totalHeight - dp(8) - popupY);
+-                    final int chosenMaxH = iosMaxH > 0 ? Math.min(totalHeight - dp(4) - popupY, Math.max(iosMaxH, Math.min(scrimPopupContainerLayout.getMeasuredHeight(), totalHeight - dp(4) - popupY))) : naturalMaxH;
+-                    maxY = popupY + chosenMaxH - height;
+-                    // side: outgoing — the menu's right edge under the bubble's right edge, incoming — left to left
+-                    final int menuW = popupLayout.getMeasuredWidth();
+-                    final int menuShift = menuLp.leftMargin + Math.round(popupLayout.getTranslationX());
+-                    if (iosCell.getMessageObject() != null && iosCell.getMessageObject().isOutOwner()) {
+-                        popupX = v.getLeft() + iosCell.getBackgroundDrawableRight() - menuShift - menuW + backgroundPaddings.right;
+-                    } else {
+-                        popupX = v.getLeft() + iosCell.getBackgroundDrawableLeft() - menuShift - backgroundPaddings.left;
+-                    }
+-                    popupX = Math.max(0, Math.min(popupX, chatListView.getMeasuredWidth() - scrimPopupContainerLayout.getMeasuredWidth()));
+-                }
+-            }
+             final int finalPopupX = scrimPopupX = popupX;
+             final int finalPopupY = scrimPopupY = popupY;
+-            scrimPopupContainerLayout.setMaxHeight(Math.max(dp(140), maxY + height - popupY));
+-            if (iosgramMenuLiftPending > 0) {
+-                // Restore immediately before starting smooth lift; track only actual scrolled px so dismiss never jumps to top/bottom
+-                final int beforeBack = v.getTop();
+-                chatListView.scrollBy(0, -iosgramMenuLiftPending);
+-                final int restored = (v.getParent() == chatListView) ? (v.getTop() - beforeBack) : 0;
+-                final int liftToAnimate = restored > 0 ? restored : iosgramMenuLiftPending;
+-                iosgramAnimateListShift(liftToAnimate);
+-                iosgramMenuLift = liftToAnimate;
+-                iosgramMenuLiftPending = 0;
+-            } else {
+-                iosgramMenuLift = 0;
+-            }
++            final boolean finalIosAnimate = iosWillAnimateShift;
++            final int finalIosDefaultScrollY = iosDefaultScrollY;
++            final float finalIosTargetShiftY = iosTargetShiftY;
++            final android.widget.ScrollView finalIosHostScroll = iosHostScrollRef;
+             ReactionsContainerLayout finalReactionsLayout = reactionsLayout;
+             Runnable showMenu = () -> {
+                 if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
+                     return;
+                 }
+-                scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
+-                keepScrimPopupAboveKeyboard(scrimPopupWindow);
++                if (finalIosAnimate) {
++                    iosgramScrimActive = true;
++                    iosgramScrimScrollY = finalIosDefaultScrollY;
++                    iosgramAnimateScrimShift(finalIosDefaultScrollY, finalIosTargetShiftY, 280);
++                }
++                scrimPopupWindow.showAtLocation(finalIosAnimate ? contentView : chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
++                if (finalIosHostScroll != null && finalIosDefaultScrollY > 0) {
++                    finalIosHostScroll.scrollTo(0, finalIosDefaultScrollY);
++                    finalIosHostScroll.post(() -> {
++                        if (scrimPopupWindow != null && scrimPopupWindow.isShowing()) {
++                            finalIosHostScroll.scrollTo(0, finalIosDefaultScrollY);
++                            iosgramScrimScrollY = finalIosHostScroll.getScrollY();
++                            if (contentView != null) {
++                                contentView.invalidate();
++                            }
++                            scrimBlur3Factory.invalidateAllLinkedViews();
++                        }
++                    });
++                }
++                if (!finalIosAnimate) {
++                    keepScrimPopupAboveKeyboard(scrimPopupWindow);
++                }
+                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
+                     finalReactionsLayout.startEnterAnimation(true);
+                 }
+@@ -39338,7 +39783,7 @@ public class ChatActivity extends BaseFragment implements
+             } else {
+                 openClickableLink(url, str, longPress, cell, messageObject, false);
+             }
+-        } else {
++        } else if (url instanceof URLSpan) {
+             final String urlFinal = ((URLSpan) url).getURL();
+             if (urlFinal != null && urlFinal.startsWith("tel:")) {
+                 didPressPhoneNumber(cell, url, urlFinal.substring(4));
+@@ -39381,6 +39826,18 @@ public class ChatActivity extends BaseFragment implements
+                 }
+                 processExternalUrl(2, urlFinal, url, cell, forceAlert, false);
+             }
++        } else if (url instanceof android.text.style.ClickableSpan) {
++            // Phase 8 #6: custom ClickableSpans such as voice transcription timecodes (IosgramVoiceSpeech)
++            if (!longPress) {
++                try {
++                    ((android.text.style.ClickableSpan) url).onClick(cell != null ? cell : chatListView);
++                } catch (Throwable e) {
++                    FileLog.e(e);
++                }
++            }
++            if (cell != null) {
++                cell.resetPressedLink(-1);
++            }
+         }
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+index b4f8c1f..48d0e37 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+@@ -20498,7 +20498,8 @@ public class ChatActivityEnterView extends FrameLayout implements
+             }
+             // user 11-25: no halo around the send button while Always-AI rewrites (aiFx.drawGlow)
+             if (isNewDesignSendButton) {
+-                canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
++                final float r = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? backgroundRect.height() / 2f : dp(RADIUS);
++                canvas.drawRoundRect(backgroundRect, r, r, backgroundPaint);
+             }
+             if (aiFxOn) aiFx.drawUnder(canvas, backgroundRect, backgroundPaint.getColor());
+ 
+@@ -20507,7 +20508,9 @@ public class ChatActivityEnterView extends FrameLayout implements
+ 
+             int x, y;
+             if (isNewDesignSendButton) {
+-                x = Math.round(backgroundRect.right - backgroundRect.height() / 2f - drawable.getIntrinsicWidth() / 2f);
++                x = Math.round(org.telegram.ui.ios.chat.IosChatMetrics.ENABLED
++                    ? backgroundRect.centerX() - drawable.getIntrinsicWidth() / 2f
++                    : backgroundRect.right - backgroundRect.height() / 2f - drawable.getIntrinsicWidth() / 2f);
+                 y = Math.round(backgroundRect.top + backgroundRect.height() / 2f - drawable.getIntrinsicHeight() / 2f);
+             } else {
+                 x = getMeasuredWidth() - getMeasuredHeight() / 2 - drawable.getIntrinsicWidth() / 2;
+@@ -20856,15 +20859,19 @@ public class ChatActivityEnterView extends FrameLayout implements
+ 
+         private void checkBackgroundRect() {
+             final float margin = dpf2(3);
+-            final float height = dpf2(38);
++            final boolean iosPill = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
++            // Phase 8 #4: modern iOS slightly oval pill send button (44x35dp) instead of a plain circle (38x38dp)
++            final float height = iosPill ? dpf2(35) : dpf2(38);
++            final float minWidth = iosPill ? dpf2(44) : height;
++            final float bottomMargin = iosPill ? dpf2(4.5f) : margin;
+             final float width = lerp(
+-                Math.max(height, dpf2(10 + 10) + priceText.getCurrentWidth()),
+-                height, sameWidthFactor);
++                Math.max(minWidth, dpf2(10 + 10) + priceText.getCurrentWidth()),
++                minWidth, sameWidthFactor);
+             backgroundRect.set(
+                     getMeasuredWidth() - width - margin,
+-                    getMeasuredHeight() - height - margin,
++                    getMeasuredHeight() - height - bottomMargin,
+                     getMeasuredWidth() - margin,
+-                    getMeasuredHeight() - margin
++                    getMeasuredHeight() - bottomMargin
+             );
+         }
+     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatScrimPopupContainerLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatScrimPopupContainerLayout.java
+index da28ec7..d30224a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatScrimPopupContainerLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatScrimPopupContainerLayout.java
+@@ -22,12 +22,68 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
+     private float bottomViewYOffset;
+     private float expandSize;
+     private float bottomViewReactionsOffset;
++    private boolean iosSplitMode;
++    private int iosBubbleSpacer;
++    private int iosPopupMaxHeight;
++    private int iosReactionsOffsetX;
++    private int iosPopupOffsetX;
++    private int iosPopupSwipeBackOffsetX;
++    private int iosBottomViewWidth;
++    private int iosBottomViewOffsetX;
+ 
+     public ChatScrimPopupContainerLayout(Context context) {
+         super(context);
+         setOrientation(LinearLayout.VERTICAL);
+     }
+ 
++    public void setIosSplitMode(boolean enabled, int bubbleSpacer, int popupMaxHeight,
++                                int reactionsOffsetX, int popupOffsetX, int popupSwipeBackOffsetX,
++                                int bottomViewWidth, int bottomViewOffsetX) {
++        this.iosSplitMode = enabled;
++        this.iosBubbleSpacer = Math.max(0, bubbleSpacer);
++        this.iosPopupMaxHeight = Math.max(0, popupMaxHeight);
++        this.iosReactionsOffsetX = reactionsOffsetX;
++        this.iosPopupOffsetX = popupOffsetX;
++        this.iosPopupSwipeBackOffsetX = popupSwipeBackOffsetX;
++        this.iosBottomViewWidth = bottomViewWidth;
++        this.iosBottomViewOffsetX = bottomViewOffsetX;
++        if (enabled) {
++            this.maxHeight = 0;
++            setClipChildren(false);
++            setClipToPadding(false);
++            if (reactionsLayout != null && reactionsLayout.getLayoutParams() instanceof LayoutParams) {
++                LayoutParams rlp = (LayoutParams) reactionsLayout.getLayoutParams();
++                rlp.topMargin = 0;
++                rlp.bottomMargin = 0;
++                rlp.leftMargin = 0;
++                rlp.rightMargin = 0;
++                rlp.gravity = android.view.Gravity.LEFT;
++            }
++            if (popupWindowLayout != null && popupWindowLayout.getLayoutParams() instanceof LayoutParams) {
++                LayoutParams plp = (LayoutParams) popupWindowLayout.getLayoutParams();
++                plp.topMargin = this.iosBubbleSpacer;
++                plp.bottomMargin = 0;
++                plp.leftMargin = 0;
++                plp.rightMargin = 0;
++                plp.gravity = android.view.Gravity.LEFT;
++            }
++            if (bottomView != null && bottomView.getLayoutParams() instanceof LayoutParams) {
++                LayoutParams blp = (LayoutParams) bottomView.getLayoutParams();
++                blp.leftMargin = 0;
++                blp.rightMargin = 0;
++                blp.gravity = android.view.Gravity.LEFT;
++                if (bottomViewWidth > 0) {
++                    blp.width = bottomViewWidth;
++                }
++            }
++            updatePopupTranslation();
++        }
++    }
++
++    public View getBottomView() {
++        return bottomView;
++    }
++
+     @Override
+     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+         super.onLayout(changed, l, t, r, b);
+@@ -35,6 +91,43 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
+ 
+     @Override
+     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++        if (iosSplitMode && popupWindowLayout != null) {
++            final int fullW = MeasureSpec.getSize(widthMeasureSpec);
++            final int widthAtMost = MeasureSpec.makeMeasureSpec(Math.max(dp(120), fullW), MeasureSpec.AT_MOST);
++            int totalH = getPaddingTop() + getPaddingBottom();
++            if (reactionsLayout != null && reactionsLayout.getParent() == this && reactionsLayout.getVisibility() != GONE) {
++                final LayoutParams rlp = (LayoutParams) reactionsLayout.getLayoutParams();
++                final int rWSpec = rlp.width > 0
++                    ? MeasureSpec.makeMeasureSpec(rlp.width, MeasureSpec.EXACTLY)
++                    : widthAtMost;
++                final int rHSpec = rlp.height > 0
++                    ? MeasureSpec.makeMeasureSpec(rlp.height, MeasureSpec.EXACTLY)
++                    : MeasureSpec.makeMeasureSpec(dp(300), MeasureSpec.AT_MOST);
++                reactionsLayout.measure(rWSpec, rHSpec);
++                totalH += rlp.topMargin + reactionsLayout.getMeasuredHeight() + rlp.bottomMargin;
++            }
++            final LayoutParams plp = (LayoutParams) popupWindowLayout.getLayoutParams();
++            plp.topMargin = iosBubbleSpacer;
++            final int pHSpec = iosPopupMaxHeight > 0
++                ? MeasureSpec.makeMeasureSpec(iosPopupMaxHeight, MeasureSpec.AT_MOST)
++                : MeasureSpec.makeMeasureSpec(dp(4000), MeasureSpec.AT_MOST);
++            popupWindowLayout.measure(widthAtMost, pHSpec);
++            totalH += plp.topMargin + popupWindowLayout.getMeasuredHeight() + plp.bottomMargin;
++
++            if (bottomView != null && bottomView.getParent() == this && bottomView.getVisibility() != GONE) {
++                final LayoutParams blp = (LayoutParams) bottomView.getLayoutParams();
++                final int bW = iosBottomViewWidth > 0 ? iosBottomViewWidth : popupWindowLayout.getMeasuredWidth();
++                blp.width = bW;
++                bottomView.measure(
++                    MeasureSpec.makeMeasureSpec(Math.max(dp(80), bW), MeasureSpec.EXACTLY),
++                    MeasureSpec.makeMeasureSpec(dp(600), MeasureSpec.AT_MOST)
++                );
++                totalH += blp.topMargin + bottomView.getMeasuredHeight() + blp.bottomMargin;
++            }
++            updatePopupTranslation();
++            setMeasuredDimension(fullW > 0 ? fullW : popupWindowLayout.getMeasuredWidth(), Math.max(totalH, 0));
++            return;
++        }
+         if (maxHeight != 0) {
+             heightMeasureSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+         }
+@@ -139,6 +232,19 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
+     }
+ 
+     private void updatePopupTranslation() {
++        if (iosSplitMode) {
++            final float px = AndroidUtilities.lerp(iosPopupOffsetX, iosPopupSwipeBackOffsetX, progressToSwipeBack);
++            if (popupWindowLayout != null) {
++                popupWindowLayout.setTranslationX(px);
++            }
++            if (bottomView != null) {
++                bottomView.setTranslationX(iosBottomViewOffsetX);
++            }
++            if (reactionsLayout != null) {
++                reactionsLayout.setTranslationX(iosReactionsOffsetX);
++            }
++            return;
++        }
+         float x = (1f - progressToSwipeBack) * popupLayoutLeftOffset;
+         popupWindowLayout.setTranslationX(x);
+         if (bottomView != null) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingDebug/FloatingDebugView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingDebug/FloatingDebugView.java
+index 5eaf200..5a199fa 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingDebug/FloatingDebugView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingDebug/FloatingDebugView.java
+@@ -205,21 +205,34 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
+             }
+         };
+         ImageView actionIcon = new ImageView(context);
+-        actionIcon.setImageResource(R.drawable.device_phone_android);
++        // Phase 8 #12: replace Android robot FAB icon with a crisp iOS settings glyph
++        actionIcon.setImageResource(org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? R.drawable.ios_item_list_icons_settings : R.drawable.device_phone_android);
++        actionIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
++        if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
++            final int p = AndroidUtilities.dp(11);
++            actionIcon.setPadding(p, p, p, p);
++        }
+         ThemeBind.colorFilter(actionIcon, Theme.key_chats_actionIcon, PorterDuff.Mode.SRC_IN);
+         floatingButtonContainer.addView(actionIcon);
+         floatingButtonContainer.setVisibility(GONE);
+-        addView(floatingButtonContainer, LayoutHelper.createFrame(56, 56));
++        final int fabDp = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? 48 : 56;
++        addView(floatingButtonContainer, LayoutHelper.createFrame(fabDp, fabDp));
+ 
+         bigLayout = new LinearLayout(context);
+         bigLayout.setOrientation(LinearLayout.VERTICAL);
+         bigLayout.setVisibility(GONE);
+ 
+         titleView = new TextView(context);
+-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+-        titleView.setText(LocaleController.getString(R.string.DebugMenu));
+-        titleView.setTypeface(AndroidUtilities.bold());
+-        titleView.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(19), AndroidUtilities.dp(24), AndroidUtilities.dp(19));
++        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? 17 : 20);
++        final String dbgTitle = org.telegram.ui.iosgram.IosgramConfig.t("Меню отладки", "Debug Menu");
++        titleView.setText(org.telegram.ui.ios.IosStrings.isLowercaseActive() ? org.telegram.ui.ios.IosStrings.lowerUiText(dbgTitle) : dbgTitle);
++        titleView.setTypeface(org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? org.telegram.ui.ios.IosFonts.semibold() : AndroidUtilities.bold());
++        if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
++            titleView.setGravity(Gravity.CENTER);
++            titleView.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(16), AndroidUtilities.dp(20), AndroidUtilities.dp(14));
++        } else {
++            titleView.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(19), AndroidUtilities.dp(24), AndroidUtilities.dp(19));
++        }
+         bigLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+ 
+         listView = new RecyclerListView(context);
+@@ -259,12 +272,25 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
+                     case SIMPLE: {
+                         AlertDialog.AlertDialogCell cell = (AlertDialog.AlertDialogCell) holder.itemView;
+                         cell.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+-                        cell.setTextAndIcon(item.title, 0);
++                        final CharSequence t = org.telegram.ui.ios.IosStrings.isLowercaseActive()
++                                ? org.telegram.ui.ios.IosStrings.lowerUiText(item.title) : item.title;
++                        cell.setTextAndIcon(t, 0);
++                        if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
++                            cell.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(14),
++                                    Theme.isCurrentThemeDark() ? 0xFF2C2C2E : 0xFFFFFFFF));
++                            final RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) cell.getLayoutParams();
++                            if (lp != null) {
++                                lp.leftMargin = AndroidUtilities.dp(14);
++                                lp.rightMargin = AndroidUtilities.dp(14);
++                                lp.bottomMargin = AndroidUtilities.dp(6);
++                            }
++                        }
+                         break;
+                     }
+                     case HEADER: {
+                         HeaderCell cell = (HeaderCell) holder.itemView;
+-                        cell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
++                        cell.setTextColor(Theme.getColor(org.telegram.ui.ios.chat.IosChatMetrics.ENABLED
++                                ? Theme.key_windowBackgroundWhiteGrayText4 : Theme.key_windowBackgroundWhiteBlueHeader));
+                         cell.setText(item.title);
+                         break;
+                     }
+@@ -333,17 +359,26 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
+     }
+ 
+     private void updateDrawables() {
+-        Drawable drawable = Theme.createSimpleSelectorCircleDrawable(AndroidUtilities.dp(56), Theme.getColor(Theme.key_chats_actionBackground), Theme.getColor(Theme.key_chats_actionPressedBackground));
++        final int fabDp = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED ? 48 : 56;
++        Drawable drawable = Theme.createSimpleSelectorCircleDrawable(AndroidUtilities.dp(fabDp), Theme.getColor(Theme.key_chats_actionBackground), Theme.getColor(Theme.key_chats_actionPressedBackground));
+         Drawable shadowDrawable = getResources().getDrawable(R.drawable.floating_shadow).mutate();
+         shadowDrawable.setColorFilter(new PorterDuffColorFilter(0xff000000, PorterDuff.Mode.MULTIPLY));
+         CombinedDrawable combinedDrawable = new CombinedDrawable(shadowDrawable, drawable, 0, 0);
+-        combinedDrawable.setIconSize(AndroidUtilities.dp(56), AndroidUtilities.dp(56));
++        combinedDrawable.setIconSize(AndroidUtilities.dp(fabDp), AndroidUtilities.dp(fabDp));
+         drawable = combinedDrawable;
+         floatingButtonBackground = drawable;
+ 
+-        drawable = getResources().getDrawable(R.drawable.popup_fixed_alert3);
+-        ThemeBind.drawableColorFilter(this, drawable, Theme.key_dialogBackground, PorterDuff.Mode.MULTIPLY);
+-        bigLayout.setBackground(drawable);
++        if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
++            final android.graphics.drawable.GradientDrawable iosBg = new android.graphics.drawable.GradientDrawable();
++            iosBg.setCornerRadius(AndroidUtilities.dp(28));
++            iosBg.setColor(Theme.isCurrentThemeDark() ? 0xFF1C1C1E : 0xFFF2F2F7);
++            iosBg.setStroke(Math.max(1, AndroidUtilities.dp(0.6f)), Theme.isCurrentThemeDark() ? 0x2EFFFFFF : 0x1A000000);
++            bigLayout.setBackground(iosBg);
++        } else {
++            drawable = getResources().getDrawable(R.drawable.popup_fixed_alert3);
++            ThemeBind.drawableColorFilter(this, drawable, Theme.key_dialogBackground, PorterDuff.Mode.MULTIPLY);
++            bigLayout.setBackground(drawable);
++        }
+ 
+         ThemeBind.textColor(titleView, Theme.key_dialogTextBlack);
+ 
+@@ -488,25 +523,29 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
+     private List<FloatingDebugController.DebugItem> getBuiltInDebugItems() {
+         List<FloatingDebugController.DebugItem> items = new ArrayList<>();
+ 
+-        items.add(new FloatingDebugController.DebugItem("Theme"));
+-        items.add(new FloatingDebugController.DebugItem("Draw action bar shadow", () -> {
++        // Phase 8 #12: localize built-in floating debug menu rows and respect lowercase mode via IosgramConfig.t()
++        items.add(new FloatingDebugController.DebugItem(org.telegram.ui.iosgram.IosgramConfig.t("Тема", "Theme")));
++        items.add(new FloatingDebugController.DebugItem(org.telegram.ui.iosgram.IosgramConfig.t("Тень верхней панели", "Draw action bar shadow")
++                + (SharedConfig.drawActionBarShadow ? "  ✓" : ""), () -> {
+             SharedConfig.drawActionBarShadow = !SharedConfig.drawActionBarShadow;
+             SharedConfig.saveDebugConfig();
+             AndroidUtilities.forEachViews(LaunchActivity.instance.drawerLayoutContainer.getRootView(), View::invalidate);
+         }));
+-        items.add(new FloatingDebugController.DebugItem("Show blur settings", () -> {
++        items.add(new FloatingDebugController.DebugItem(org.telegram.ui.iosgram.IosgramConfig.t("Настройки размытия", "Show blur settings"), () -> {
+             BlurSettingsBottomSheet.show(LaunchActivity.getLastFragment());
+             showBigMenu(false);
+         }));
+ 
+-        items.add(new FloatingDebugController.DebugItem(LocaleController.getString(R.string.DebugGeneral)));
++        items.add(new FloatingDebugController.DebugItem(org.telegram.ui.iosgram.IosgramConfig.t("Общее", "General")));
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+             items.add(new FloatingDebugController.DebugItem(LocaleController.getString(SharedConfig.debugWebView ? R.string.DebugMenuDisableWebViewDebug : R.string.DebugMenuEnableWebViewDebug), ()->{
+                 SharedConfig.toggleDebugWebView();
+                 Toast.makeText(getContext(), LocaleController.getString(SharedConfig.debugWebView ? R.string.DebugMenuWebViewDebugEnabled : R.string.DebugMenuWebViewDebugDisabled), Toast.LENGTH_SHORT).show();
+             }));
+         }
+-        items.add(new FloatingDebugController.DebugItem(Theme.isCurrentThemeDark() ? "Switch to day theme" : "Switch to dark theme", () -> {
++        items.add(new FloatingDebugController.DebugItem(Theme.isCurrentThemeDark()
++                ? org.telegram.ui.iosgram.IosgramConfig.t("Переключить на дневную тему", "Switch to day theme")
++                : org.telegram.ui.iosgram.IosgramConfig.t("Переключить на ночную тему", "Switch to dark theme"), () -> {
+             boolean toDark;
+ 
+             SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
+@@ -542,11 +581,14 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
+     }
+ 
+     private float clampX(DisplayMetrics displayMetrics, float x) {
+-        return MathUtils.clamp(x, AndroidUtilities.dp(16), displayMetrics.widthPixels - AndroidUtilities.dp(56 + 16));
++        return MathUtils.clamp(x, AndroidUtilities.dp(14), displayMetrics.widthPixels - AndroidUtilities.dp(48 + 14));
+     }
+ 
+     private float clampY(DisplayMetrics displayMetrics, float y) {
+-        return MathUtils.clamp(y, AndroidUtilities.dp(16), displayMetrics.heightPixels - AndroidUtilities.dp(56 + 16));
++        // Phase 8 #12: clear status bar at top and floating iOS tab bar + nav inset at bottom
++        final int topClear = AndroidUtilities.statusBarHeight + AndroidUtilities.dp(12);
++        final int bottomClear = AndroidUtilities.navigationBarHeight + AndroidUtilities.dp(48 + 92);
++        return MathUtils.clamp(y, topClear, Math.max(topClear, displayMetrics.heightPixels - bottomClear));
+     }
+ 
+     @Override
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java
+index 9f324ce..f17cf90 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileMusicView.java
+@@ -101,10 +101,56 @@ public class ProfileMusicView extends View {
+     private final float[] barHeightsDp = new float[]{11.5f, 7.5f, 4.0f};
+     private final float[] barVel = new float[]{0f, 0f, 0f};
+     private long lastBarFrameMs = 0L;
++    private boolean barTickerPosted = false;
++    private final Runnable barTickRunnable = () -> {
++        barTickerPosted = false;
++        if (!isAttachedToWindow()) {
++            lastBarFrameMs = 0L;
++            return;
++        }
++        final MessageObject pm = findMatchingPlayingMessage();
++        final MediaController mc = MediaController.getInstance();
++        final boolean playing = pm != null && !mc.isMessagePaused() && !mc.isDownloadingCurrentMessage();
++        if (playing) {
++            invalidate();
++            scheduleBarTick();
++        } else {
++            lastBarFrameMs = 0L;
++            barHeightsDp[0] = 11.5f;
++            barHeightsDp[1] = 7.5f;
++            barHeightsDp[2] = 4.0f;
++            barVel[0] = barVel[1] = barVel[2] = 0f;
++            invalidate();
++        }
++    };
++    private void scheduleBarTick() {
++        if (!barTickerPosted && isAttachedToWindow()) {
++            barTickerPosted = true;
++            postOnAnimation(barTickRunnable);
++        }
++    }
++    private void stopBarTick() {
++        if (barTickerPosted) {
++            removeCallbacks(barTickRunnable);
++            barTickerPosted = false;
++        }
++        lastBarFrameMs = 0L;
++        barHeightsDp[0] = 11.5f;
++        barHeightsDp[1] = 7.5f;
++        barHeightsDp[2] = 4.0f;
++        barVel[0] = barVel[1] = barVel[2] = 0f;
++    }
+     private int observedAccount = -1;
+     private final NotificationCenter.NotificationCenterDelegate playbackObserver = (id, account, args) -> {
+         if (isAttachedToWindow()) {
+-            postInvalidateOnAnimation();
++            invalidate();
++            final MessageObject pm = findMatchingPlayingMessage();
++            final MediaController mc = MediaController.getInstance();
++            if (pm != null && !mc.isMessagePaused() && !mc.isDownloadingCurrentMessage()) {
++                scheduleBarTick();
++            } else {
++                stopBarTick();
++            }
+         }
+     };
+ 
+@@ -217,6 +263,13 @@ public class ProfileMusicView extends View {
+         if (parentExpanded != expanded) {
+             parentExpanded = expanded;
+             checkTextColor();
++            final MessageObject pm = findMatchingPlayingMessage();
++            final MediaController mc = MediaController.getInstance();
++            if (pm != null && !mc.isMessagePaused() && !mc.isDownloadingCurrentMessage()) {
++                scheduleBarTick();
++            } else {
++                stopBarTick();
++            }
+             invalidate();
+         }
+     }
+@@ -322,20 +375,29 @@ public class ProfileMusicView extends View {
+     private MessageObject findMatchingPlayingMessage() {
+         final MediaController mc = MediaController.getInstance();
+         final MessageObject playing = mc.getPlayingMessageObject();
+-        if (playing == null) return null;
++        if (playing == null || !playing.isMusic()) return null;
+         final TLRPC.Document doc = playing.getDocument();
+         if (currentDocumentId != 0L && doc != null && doc.id == currentDocumentId) {
+             return playing;
+         }
+-        if (currentDocumentId != 0L && mc.currentSavedMusicList != null && mc.currentSavedMusicList.list != null) {
++        // Phase 8 #11: only match via savedMusicList when `playing` ITSELF belongs to the saved playlist
++        // (avoids sticking on stale currentSavedMusicList while another track plays or is paused)
++        if (currentDocumentId != 0L && doc != null && mc.currentSavedMusicList != null && mc.currentSavedMusicList.list != null) {
++            boolean hasCurrent = false;
++            boolean playingInList = false;
+             for (int i = 0, n = mc.currentSavedMusicList.list.size(); i < n; i++) {
+                 final MessageObject mo = mc.currentSavedMusicList.list.get(i);
+-                if (mo != null && mo.getDocument() != null && mo.getDocument().id == currentDocumentId) {
+-                    return playing;
++                final TLRPC.Document md = mo != null ? mo.getDocument() : null;
++                if (md != null) {
++                    if (md.id == currentDocumentId) hasCurrent = true;
++                    if (md.id == doc.id) playingInList = true;
+                 }
+             }
++            if (hasCurrent && playingInList) {
++                return playing;
++            }
+         }
+-        if (playing.isMusic() && doc != null && iosTitle != null) {
++        if (doc != null && iosTitle != null) {
+             final CharSequence pt = getTitle(doc);
+             final CharSequence curT = iosTitle.getText();
+             if (!TextUtils.isEmpty(pt) && !TextUtils.isEmpty(curT)
+@@ -473,7 +535,14 @@ public class ProfileMusicView extends View {
+             nc.addObserver(playbackObserver, NotificationCenter.messagePlayingDidReset);
+             nc.addObserver(playbackObserver, NotificationCenter.messagePlayingProgressDidChanged);
+         }
+-        postInvalidateOnAnimation();
++        final MessageObject pm = findMatchingPlayingMessage();
++        final MediaController mc = MediaController.getInstance();
++        if (pm != null && !mc.isMessagePaused() && !mc.isDownloadingCurrentMessage()) {
++            scheduleBarTick();
++        } else {
++            stopBarTick();
++        }
++        invalidate();
+     }
+ 
+     @Override
+@@ -488,7 +557,21 @@ public class ProfileMusicView extends View {
+             nc.removeObserver(playbackObserver, NotificationCenter.messagePlayingProgressDidChanged);
+             observedAccount = -1;
+         }
+-        lastBarFrameMs = 0L;
++        stopBarTick();
++    }
++
++    @Override
++    protected void onWindowVisibilityChanged(int visibility) {
++        super.onWindowVisibilityChanged(visibility);
++        if (visibility == VISIBLE) {
++            final MessageObject pm = findMatchingPlayingMessage();
++            final MediaController mc = MediaController.getInstance();
++            if (pm != null && !mc.isMessagePaused() && !mc.isDownloadingCurrentMessage()) {
++                scheduleBarTick();
++            }
++        } else {
++            stopBarTick();
++        }
+     }
+ 
+     protected float getContentWidth(float maxWidth) {
+@@ -542,54 +625,54 @@ public class ProfileMusicView extends View {
+         }
+     }
+ 
++    private void drawIosNote(Canvas canvas, float cy, int color, float alpha) {
++        final int iconSz = dp(14);
++        if (iosNoteGlyph == null || iosIconColor != color) {
++            iosIconColor = color;
++            iosNoteGlyph = new org.telegram.ui.iosgram.IosgramMusicUi.Glyph(
++                org.telegram.ui.iosgram.IosgramMusicUi.NOTE, 14, color
++            );
++        }
++        iosNoteGlyph.setAlpha((int) (255 * alpha));
++        iosNoteGlyph.setBounds(0, (int) (cy - iconSz / 2f), iconSz, (int) (cy + iconSz / 2f));
++        iosNoteGlyph.draw(canvas);
++        iosNoteGlyph.setAlpha(255);
++    }
++
+     protected void drawContent(Canvas canvas, float alpha) {
+         final float cy = getHeight() / 2f;
+         if (isMusicIsland()) {
++            final MediaController mc = MediaController.getInstance();
+             final MessageObject playingMsg = findMatchingPlayingMessage();
+-            final boolean isPlaying = playingMsg != null && !MediaController.getInstance().isMessagePaused();
+-            stepEqualizerBars(isPlaying && !isIosPlainRow());
++            final boolean isPlaying = playingMsg != null && !mc.isMessagePaused() && !mc.isDownloadingCurrentMessage();
+ 
+             final boolean onColoredOrPhoto = isOnProfilePhoto(); // 33h7
+             final int inkColor = onColoredOrPhoto
+-                ? textColor
++                ? Color.WHITE
+                 : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
+             final int subColor = onColoredOrPhoto
+-                ? Theme.multAlpha(textColor, 0.78f)
++                ? Theme.multAlpha(Color.WHITE, 0.80f)
+                 : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+ 
+-            final boolean barsMoving = isPlaying
+-                || (lastBarFrameMs != 0L && (Math.abs(barHeightsDp[0] - 11.5f) > 0.25f
+-                    || Math.abs(barHeightsDp[1] - 7.5f) > 0.25f
+-                    || Math.abs(barHeightsDp[2] - 4.0f) > 0.25f));
+-            if (!isIosPlainRow() && (isPlaying || barsMoving)) {
+-                // while this track plays the ♫ turns into the 3 spring equalizer bars (33c island)
++            // Phase 8 #11: strictly show live animated 3 bars ONLY when actively playing (both collapsed and expanded);
++            // when paused, idle, or buffering (including expanded avatar), ALWAYS draw the Apple Music double-note (♫) — never static bars.
++            if (isPlaying) {
++                stepEqualizerBars(true);
+                 barPaint.setColor(inkColor);
+                 barPaint.setAlpha((int) (255 * alpha));
+-                final float barW = dpf2(2.5f);
+-                final float barGap = dpf2(2f);
+-                final float barBaseY = cy + dpf2(6f);
++                final float barW = dpf2(2.4f);
++                final float barGap = dpf2(1.9f);
++                final float barBaseY = cy + dpf2(5.8f);
+                 for (int i = 0; i < 3; i++) {
+                     final float bh = dpf2(barHeightsDp[i]) * alpha;
+-                    final float bx = i * (barW + barGap);
++                    final float bx = dpf2(1.0f) + i * (barW + barGap);
+                     barRect.set(bx, barBaseY - bh, bx + barW, barBaseY);
+-                    canvas.drawRoundRect(barRect, dpf2(1.25f), dpf2(1.25f), barPaint);
+-                }
+-                if (isPlaying) {
+-                    postInvalidateOnAnimation();
++                    canvas.drawRoundRect(barRect, dpf2(1.2f), dpf2(1.2f), barPaint);
+                 }
++                scheduleBarTick();
+             } else {
+-                // Phase 7 #5: cached Apple Music double-note (music.note.2) — zero allocations in drawContent
+-                final int iconSz = dp(14);
+-                if (iosNoteGlyph == null || iosIconColor != inkColor) {
+-                    iosIconColor = inkColor;
+-                    iosNoteGlyph = new org.telegram.ui.iosgram.IosgramMusicUi.Glyph(
+-                        org.telegram.ui.iosgram.IosgramMusicUi.NOTE, 14, inkColor
+-                    );
+-                }
+-                iosNoteGlyph.setAlpha((int) (255 * alpha));
+-                iosNoteGlyph.setBounds(0, (int) cy - iconSz / 2, iconSz, (int) cy + iconSz / 2);
+-                iosNoteGlyph.draw(canvas);
+-                iosNoteGlyph.setAlpha(255);
++                stopBarTick();
++                drawIosNote(canvas, cy, inkColor, alpha);
+             }
+ 
+             float tx = dp(18);
+@@ -611,9 +694,13 @@ public class ProfileMusicView extends View {
+             return;
+         }
+ 
+-        final int iconSz = dp(13);
+-        icon.setBounds(0, (int) cy - iconSz / 2, iconSz, (int) cy + iconSz / 2);
+-        icon.draw(canvas);
++        if (ios) {
++            drawIosNote(canvas, cy, textColor, alpha);
++        } else {
++            final int iconSz = dp(13);
++            icon.setBounds(0, (int) cy - iconSz / 2, iconSz, (int) cy + iconSz / 2);
++            icon.draw(canvas);
++        }
+ 
+         canvas.translate(dp(16.6f), 0);
+         this.author.draw(canvas, 0, cy, textColor, alpha);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java
+index 3d834da..e830bbb 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java
+@@ -1718,11 +1718,15 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
+ //        commentTextView.setBackgroundColor(backgroundColor);
+         commentTextView.setHint(LocaleController.getString(R.string.ShareComment));
+         if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
+-            // iOS ShareInputFieldNode: Regular 17
+-            commentTextView.getEditText().setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
++            // Phase 8: keep placeholder crisp on a single line next to the iOS Send pill (fixes screenshot 215244 wrap)
++            commentTextView.getEditText().setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
++            commentTextView.getEditText().setEllipsize(TextUtils.TruncateAt.END);
++            commentTextView.getEditText().setMaxLines(4);
++            commentTextView.setPadding(0, 0, dp(138), 0);
++        } else {
++            commentTextView.setPadding(0, 0, dp(84), 0);
+         }
+         commentTextView.onResume();
+-        commentTextView.setPadding(0, 0, dp(84), 0);
+         frameLayout2.addView(commentTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
+         frameLayout2.setClipChildren(false);
+         frameLayout2.setClipToPadding(false);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+index eb2631c..0f7e3f4 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+@@ -625,7 +625,18 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+     }
+ 
+     private boolean hasPhotoVideoOptions(int type) {
+-        return type == TAB_PHOTOVIDEO || (type == TAB_STORIES || isStoryAlbumPageType(type)) && TextUtils.isEmpty(getStoriesHashtag()) || type == TAB_ARCHIVED_STORIES || type == TAB_SAVED_DIALOGS || type == TAB_BOT_PREVIEWS || type == TAB_GIFTS && giftsContainer != null && giftsContainer.canFilter();
++        // Phase 8 #7: expose the overflow filter menu across Photo/Video, Files, Voice/Round, Links, Music and GIF tabs
++        return type == TAB_PHOTOVIDEO
++                || type == TAB_FILES
++                || type == TAB_VOICE
++                || type == TAB_LINKS
++                || type == TAB_AUDIO
++                || type == TAB_GIF
++                || (type == TAB_STORIES || isStoryAlbumPageType(type)) && TextUtils.isEmpty(getStoriesHashtag())
++                || type == TAB_ARCHIVED_STORIES
++                || type == TAB_SAVED_DIALOGS
++                || type == TAB_BOT_PREVIEWS
++                || type == TAB_GIFTS && giftsContainer != null && giftsContainer.canFilter();
+     }
+ 
+     public float getSearchAlpha(float progress) {
+@@ -12908,6 +12919,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+     private interface OptionsSink {
+         ActionBarMenuSubItem add(int icon, CharSequence text, boolean red, boolean close, Runnable action);
+         ActionBarMenuSubItem addChecked(CharSequence text);
++        ActionBarMenuSubItem addChecked(int icon, CharSequence text);
+         void addGap();
+     }
+ 
+@@ -12930,7 +12942,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+ 
+             @Override
+             public ActionBarMenuSubItem addChecked(CharSequence text) {
+-                return simpleOptionsItem.addSubItem(0, 0, text, true);
++                return addChecked(0, text);
++            }
++
++            @Override
++            public ActionBarMenuSubItem addChecked(int icon, CharSequence text) {
++                return simpleOptionsItem.addSubItem(0, icon, text, true);
+             }
+ 
+             @Override
+@@ -12957,8 +12974,17 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+ 
+             @Override
+             public ActionBarMenuSubItem addChecked(CharSequence text) {
++                return addChecked(0, text);
++            }
++
++            @Override
++            public ActionBarMenuSubItem addChecked(int icon, CharSequence text) {
+                 final ActionBarMenuSubItem item = options.addChecked();
+-                item.setText(text);
++                if (icon != 0) {
++                    item.setTextAndIcon(text, icon);
++                } else {
++                    item.setText(text);
++                }
+                 return item;
+             }
+ 
+@@ -12993,44 +13019,96 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+         iosgramApplyExtraFilters();
+     }
+ 
+-    private void iosgramFillExtraMediaFilters(int tab, OptionsSink o) {
+-        if (tab < 0 || tab > 4) {
++    private void iosgramFillExtraMediaFilters(int tab, OptionsSink o, boolean leadingGap) {
++        if (tab != TAB_PHOTOVIDEO && tab != TAB_FILES && tab != TAB_VOICE && tab != TAB_LINKS && tab != TAB_AUDIO && tab != TAB_GIF) {
+             return;
+         }
+         final int account = profileActivity != null ? profileActivity.getCurrentAccount() : UserConfig.selectedAccount;
+-        o.addGap();
+-        final ArrayList<MessageObject> sample = tab < sharedMediaData.length && sharedMediaData[tab] != null ? sharedMediaData[tab].iosgramAllMessages : null;
++        if (leadingGap) {
++            o.addGap();
++        }
++        final ArrayList<MessageObject> sample = tab >= 0 && tab < sharedMediaData.length && sharedMediaData[tab] != null
++                ? sharedMediaData[tab].iosgramAllMessages : null;
+         o.add(R.drawable.msg_groups, org.telegram.ui.iosgram.IosgramSharedMediaFilters.peerLabel(iosgramMediaFilters, account), false, true,
+                 () -> org.telegram.ui.iosgram.IosgramSharedMediaFilters.showPeerPicker(getContext(), account, dialog_id, sample, iosgramMediaFilters, this::iosgramApplyExtraFilters));
+-        if (tab == 0 || tab == 1) {
+-            final ActionBarMenuSubItem large = o.addChecked(org.telegram.ui.iosgram.IosgramConfig.t("Крупные (> 10 МБ)", "Large (> 10 MB)"));
++
++        if (tab == TAB_PHOTOVIDEO) {
++            final ActionBarMenuSubItem large = o.addChecked(R.drawable.msg_stats, org.telegram.ui.iosgram.IosgramConfig.t("Крупные (> 10 МБ)", "Large (> 10 MB)"));
+             large.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_10MB);
+             large.setOnClickListener(v -> iosgramToggleSub(large, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_10MB));
+-        }
+-        if (tab == 1) {
+-            final ActionBarMenuSubItem docs = o.addChecked(org.telegram.ui.iosgram.IosgramConfig.t("Документы (PDF / Office)", "Documents (PDF / Office)"));
++            final ActionBarMenuSubItem caption = o.addChecked(R.drawable.msg_edit, org.telegram.ui.iosgram.IosgramConfig.t("С подписью", "With Caption"));
++            caption.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_WITH_CAPTION);
++            caption.setOnClickListener(v -> iosgramToggleSub(caption, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_WITH_CAPTION));
++        } else if (tab == TAB_FILES) {
++            final ActionBarMenuSubItem docs = o.addChecked(R.drawable.msg_log, org.telegram.ui.iosgram.IosgramConfig.t("Документы (PDF / Office)", "Documents (PDF / Office)"));
+             docs.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_PDF_OFFICE);
+             docs.setOnClickListener(v -> iosgramToggleSub(docs, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_PDF_OFFICE));
+-            final ActionBarMenuSubItem arch = o.addChecked(org.telegram.ui.iosgram.IosgramConfig.t("Архивы и APK", "Archives & APKs"));
++            final ActionBarMenuSubItem arch = o.addChecked(R.drawable.msg_archive, org.telegram.ui.iosgram.IosgramConfig.t("Архивы и APK", "Archives & APKs"));
+             arch.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_ARCHIVE_APK);
+             arch.setOnClickListener(v -> iosgramToggleSub(arch, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_ARCHIVE_APK));
+-        }
+-        if (tab == 2) {
+-            final ActionBarMenuSubItem voice = o.addChecked(org.telegram.ui.iosgram.IosgramConfig.t("Только голосовые", "Voice Notes Only"));
++            final ActionBarMenuSubItem code = o.addChecked(R.drawable.msg_edit, org.telegram.ui.iosgram.IosgramConfig.t("Текст и код", "Text & Code"));
++            code.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_CODE_TEXT);
++            code.setOnClickListener(v -> iosgramToggleSub(code, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_CODE_TEXT));
++            final ActionBarMenuSubItem mediaDocs = o.addChecked(R.drawable.msg_media, org.telegram.ui.iosgram.IosgramConfig.t("Медиафайлы", "Media Files"));
++            mediaDocs.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_MEDIA);
++            mediaDocs.setOnClickListener(v -> iosgramToggleSub(mediaDocs, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_DOCS_MEDIA));
++            final ActionBarMenuSubItem large = o.addChecked(R.drawable.msg_stats, org.telegram.ui.iosgram.IosgramConfig.t("Крупные (> 10 МБ)", "Large (> 10 MB)"));
++            large.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_10MB);
++            large.setOnClickListener(v -> iosgramToggleSub(large, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_10MB));
++        } else if (tab == TAB_VOICE) {
++            final ActionBarMenuSubItem voice = o.addChecked(R.drawable.msg_voice_speaker, org.telegram.ui.iosgram.IosgramConfig.t("Только голосовые", "Voice Notes Only"));
+             voice.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_VOICE_ONLY);
+             voice.setOnClickListener(v -> iosgramToggleSub(voice, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_VOICE_ONLY));
+-            final ActionBarMenuSubItem round = o.addChecked(org.telegram.ui.iosgram.IosgramConfig.t("Только видеокружки", "Video Notes Only"));
++            final ActionBarMenuSubItem round = o.addChecked(R.drawable.msg_videocall, org.telegram.ui.iosgram.IosgramConfig.t("Только видеокружки", "Video Notes Only"));
+             round.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_ROUND_ONLY);
+             round.setOnClickListener(v -> iosgramToggleSub(round, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_ROUND_ONLY));
+-        }
+-        final ActionBarMenuSubItem cached = o.addChecked(org.telegram.ui.iosgram.IosgramConfig.t("В кэше на устройстве", "Downloaded in Cache"));
+-        cached.setChecked(iosgramMediaFilters.onlyCached);
+-        cached.setOnClickListener(v -> {
+-            iosgramMediaFilters.onlyCached = !iosgramMediaFilters.onlyCached;
++            final ActionBarMenuSubItem longV = o.addChecked(R.drawable.msg_contacts_time, org.telegram.ui.iosgram.IosgramConfig.t("Длинные (> 1 мин)", "Long (> 1 min)"));
++            longV.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_VOICE_LONG_1M);
++            longV.setOnClickListener(v -> iosgramToggleSub(longV, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_VOICE_LONG_1M));
++            final ActionBarMenuSubItem unread = o.addChecked(R.drawable.msg_markunread, org.telegram.ui.iosgram.IosgramConfig.t("Непрослушанные", "Unplayed"));
++            unread.setChecked(iosgramMediaFilters.onlyUnread);
++            unread.setOnClickListener(v -> {
++                iosgramMediaFilters.onlyUnread = !iosgramMediaFilters.onlyUnread;
++                unread.setChecked(iosgramMediaFilters.onlyUnread);
++                iosgramApplyExtraFilters();
++            });
++        } else if (tab == TAB_AUDIO) {
++            final ActionBarMenuSubItem longA = o.addChecked(R.drawable.msg_contacts_time, org.telegram.ui.iosgram.IosgramConfig.t("Длинные (> 5 мин)", "Long (> 5 min)"));
++            longA.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_AUDIO_LONG_5M);
++            longA.setOnClickListener(v -> iosgramToggleSub(longA, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_AUDIO_LONG_5M));
++            final ActionBarMenuSubItem shortA = o.addChecked(R.drawable.msg2_animations, org.telegram.ui.iosgram.IosgramConfig.t("Короткие (< 3 мин)", "Short (< 3 min)"));
++            shortA.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_AUDIO_SHORT_3M);
++            shortA.setOnClickListener(v -> iosgramToggleSub(shortA, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_AUDIO_SHORT_3M));
++            final ActionBarMenuSubItem large = o.addChecked(R.drawable.msg_stats, org.telegram.ui.iosgram.IosgramConfig.t("Крупные (> 10 МБ)", "Large (> 10 MB)"));
++            large.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_10MB);
++            large.setOnClickListener(v -> iosgramToggleSub(large, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_10MB));
++        } else if (tab == TAB_LINKS) {
++            final ActionBarMenuSubItem tg = o.addChecked(R.drawable.msg_link, org.telegram.ui.iosgram.IosgramConfig.t("Ссылки Telegram (t.me)", "Telegram Links (t.me)"));
++            tg.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LINKS_TELEGRAM);
++            tg.setOnClickListener(v -> iosgramToggleSub(tg, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LINKS_TELEGRAM));
++            final ActionBarMenuSubItem video = o.addChecked(R.drawable.msg2_animations, org.telegram.ui.iosgram.IosgramConfig.t("Видео (YouTube / VK / др.)", "Video Links"));
++            video.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LINKS_VIDEO);
++            video.setOnClickListener(v -> iosgramToggleSub(video, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LINKS_VIDEO));
++            final ActionBarMenuSubItem prev = o.addChecked(R.drawable.menu_instant_view, org.telegram.ui.iosgram.IosgramConfig.t("С превью страницы", "With Web Preview"));
++            prev.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LINKS_WITH_PREVIEW);
++            prev.setOnClickListener(v -> iosgramToggleSub(prev, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LINKS_WITH_PREVIEW));
++        } else if (tab == TAB_GIF) {
++            final ActionBarMenuSubItem largeG = o.addChecked(R.drawable.msg_stats, org.telegram.ui.iosgram.IosgramConfig.t("Крупные (> 2 МБ)", "Large (> 2 MB)"));
++            largeG.setChecked(iosgramMediaFilters.subType == org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_2MB);
++            largeG.setOnClickListener(v -> iosgramToggleSub(largeG, org.telegram.ui.iosgram.IosgramSharedMediaFilters.SUB_LARGE_2MB));
++        }
++
++        if (tab != TAB_LINKS) {
++            final ActionBarMenuSubItem cached = o.addChecked(R.drawable.msg2_data, org.telegram.ui.iosgram.IosgramConfig.t("В кэше на устройстве", "Downloaded in Cache"));
+             cached.setChecked(iosgramMediaFilters.onlyCached);
+-            iosgramApplyExtraFilters();
+-        });
++            cached.setOnClickListener(v -> {
++                iosgramMediaFilters.onlyCached = !iosgramMediaFilters.onlyCached;
++                cached.setChecked(iosgramMediaFilters.onlyCached);
++                iosgramApplyExtraFilters();
++            });
++        }
+         if (iosgramMediaFilters.isActive()) {
++            o.addGap();
+             o.add(R.drawable.msg_reset, org.telegram.ui.iosgram.IosgramConfig.t("Сбросить фильтры", "Reset Filters"), true, true, () -> {
+                 iosgramMediaFilters.reset();
+                 iosgramApplyExtraFilters();
+@@ -13062,6 +13140,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+             return fillGiftsOptions(o);
+         }
+ 
++        // Phase 8 #7: dedicated filter menus for Files, Voice/Round, Links, Audio and GIF tabs
++        if (tab == TAB_FILES || tab == TAB_VOICE || tab == TAB_LINKS || tab == TAB_AUDIO || tab == TAB_GIF) {
++            iosgramFillExtraMediaFilters(tab, o, false);
++            return true;
++        }
++
+         if (tab == TAB_BOT_PREVIEWS && user != null && user.bot && user.bot_has_main_app && user.bot_can_edit && botPreviewsContainer != null) {
+             final int count = botPreviewsContainer.getItemsCount();
+             if (count < profileActivity.getMessagesController().config.botPreviewMediasMax.get()) {
+@@ -13132,7 +13216,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+             return true;
+         }
+         o.add(R.drawable.msg_calendar2, getString(R.string.Calendar), false, true, () -> showMediaCalendar(tab, false));
+-        iosgramFillExtraMediaFilters(tab, o);
++        iosgramFillExtraMediaFilters(tab, o, true);
+         if (info != null && !isStoriesView()) {
+             final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(info.id);
+             if (chat != null && chat.admin_rights != null && chat.admin_rights.edit_stories) {
+@@ -13152,8 +13236,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+             return true;
+         }
+         o.addGap();
+-        final ActionBarMenuSubItem showPhotosItem = o.addChecked(getString(R.string.MediaShowPhotos));
+-        final ActionBarMenuSubItem showVideosItem = o.addChecked(getString(R.string.MediaShowVideos));
++        final ActionBarMenuSubItem showPhotosItem = o.addChecked(R.drawable.msg_photos, getString(R.string.MediaShowPhotos));
++        final ActionBarMenuSubItem showVideosItem = o.addChecked(R.drawable.msg_videocall, getString(R.string.MediaShowVideos));
+         if (isStories) {
+             final StoriesAdapter adapter = storyAlbums_getStoriesAdapterByTabType(tab);
+             if (adapter != null && adapter.storiesList != null) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java
+index f7ce4ee..968a94d 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DataSettingsActivity.java
+@@ -142,7 +142,7 @@ public class DataSettingsActivity extends BaseFragment {
+         storageUsageRow = rowCount++;
+         dataUsageRow = rowCount++;
+         iosgramStatsRow = -1; // #102: «Статистика сообщений» is a checkbox of «Использование памяти» now, not its own row
+-        iosgramSpeechRow = rowCount++;
++        iosgramSpeechRow = org.telegram.ui.iosgram.IosgramConfig.consolidateSettings() ? -1 : rowCount++;
+         storageNumRow = -1;
+         storageDirs = AndroidUtilities.getRootDirs();
+         if (storageDirs.size() > 1) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java
+index 226663f..ea8f9ca 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java
+@@ -198,7 +198,6 @@ public class DebugSettingsActivity extends UniversalFragment {
+             items.add(UItem.asButton(ID_CLEAR_LOGS, R.drawable.ios_item_list_icons_delete, getString(R.string.DebugClearLogs))); // 33g: square icon kept (red() strips it)
+         }
+         // Moved from «Функции iOSgram» WITHOUT description per user instruction!
+-        items.add(icon(UItem.asCheck(ID_PERF_HUD, t("Счётчик кадров", "Frame Meter")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramPerfMonitor.enabled()));
+         items.add(UItem.asButton(ID_PROXY_DIAG, R.drawable.ios_item_list_icons_proxy, t("Диагностика прокси", "Proxy Diagnostics")));
+         items.add(UItem.asButton(ID_CRASH_REPORT, R.drawable.ios_item_list_icons_warning,
+                 t("Отчёт о последнем сбое", "Last Crash Report"),
+@@ -214,6 +213,7 @@ public class DebugSettingsActivity extends UniversalFragment {
+ 
+         // 2. Device, Performance & GPU / UI debug
+         items.add(UItem.asHeader(t("Производительность и интерфейс", "Performance and Interface")));
++        items.add(icon(UItem.asCheck(ID_PERF_HUD, t("Счётчик кадров", "Frame Meter")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramPerfMonitor.enabled()));
+         items.add(UItem.asButton(ID_PERFORMANCE_CLASS,
+                 t("Класс производительности", "Performance Class"),
+                 SharedConfig.performanceClassName(SharedConfig.getDevicePerformanceClass())));
+@@ -682,6 +682,7 @@ public class DebugSettingsActivity extends UniversalFragment {
+         SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
+         editor.remove("archivehint").remove("proximityhint").remove("archivehint_l").remove("searchpostsnew").remove("speedhint").remove("gifhint").remove("reminderhint").remove("soundHint").remove("themehint").remove("bganimationhint").remove("filterhint").remove("n_0").remove("storyprvhint").remove("storyhint").remove("storyhint2").remove("storydualhint").remove("storysvddualhint").remove("stories_camera").remove("dualcam").remove("dualmatrix").remove("dual_available").remove("archivehint").remove("askNotificationsAfter").remove("askNotificationsDuration").remove("viewoncehint").remove("voicepausehint").remove("taptostorysoundhint").remove("nothanos").remove("voiceoncehint").remove("savedhint").remove("savedsearchhint").remove("savedsearchtaghint").remove("newppsms").remove("monetizationadshint").remove("seekSpeedHintShowed").remove("unsupport_video/av01").remove("statusgiftpage").remove("multistorieshint").remove("trimvoicehint").remove("taptostoryhighlighthint").remove("proxycheckstatusip").remove("callmiconstart").remove("showchattagsinfo").remove("language_showed2").remove("aihintshown").remove("savedmsgschatshint").remove("walletcardstickerhint").apply();
+         HintsController.resetAll();
++        org.telegram.ui.iosgram.IosgramHints.resetAll();
+         org.telegram.ui.Dictation.DictationLid.forgetLanguage(); // [DICTATION]
+         SharedPrefsHelper.cleanupAccount(currentAccount);
+         MessagesController.getEmojiSettings(currentAccount).edit().remove("featured_hidden").remove("emoji_featured_hidden").commit();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+index f9e03e7..cde0f29 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+@@ -3651,8 +3651,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+ 
+             @Override
+             public void onTextChanged(EditText editText) {
+-                // 33e: «/admin», «/unread» … command suggestions under the top search field
+-                if (tabBarSearchDriven || !editText.hasFocus()) {
++                // 33e + Phase 8 #3c: «/admin», «/unread» … command suggestions under the top search field (don't drop first keystroke while focus settles)
++                final CharSequence curQuery = editText.getText();
++                final boolean looksLikeCmd = curQuery != null && curQuery.length() > 0 && curQuery.charAt(0) == '/';
++                if (tabBarSearchDriven || (!editText.hasFocus() && !looksLikeCmd)) {
+                     if (iosgramTopSearchCmdPopup != null) {
+                         iosgramTopSearchCmdPopup.dismiss();
+                     }
+@@ -3665,7 +3667,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                     if (iosgramTopSearchCmdPopup == null) {
+                         iosgramTopSearchCmdPopup = new org.telegram.ui.iosgram.IosgramSearchTags.CommandPopupController(editText);
+                     }
+-                    iosgramTopSearchCmdPopup.onTextChanged(editText.getText());
++                    iosgramTopSearchCmdPopup.onTextChanged(curQuery);
+                 }
+                 String text = editText.getText().toString();
+                 // #68 H6.4: the phrase alone is a normal search now; hidden chats open by holding «✕» (iosgramOnSearchClearHeld)
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+index ba1c8d8..62efea8 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+@@ -701,9 +701,11 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
+         items.add(ItemInner.asShadow(!getUserConfig().isPremium() ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
+             presentFragment(new PremiumPreviewFragment("settings"));
+         }) : LocaleController.getString(R.string.FolderShowTagsInfo)));
+-        // 33e: entry to the iOS-style channel news feed
+-        items.add(ItemInner.asNewsFeed(org.telegram.ui.iosgram.IosgramConfig.t("Лента новостей каналов", "Channel News Feed")));
+-        items.add(ItemInner.asShadow(org.telegram.ui.iosgram.IosgramConfig.t("Единая хронологическая лента публикаций из ваших каналов в стиле iOS.", "Unified chronological feed of posts from your channels in iOS style.")));
++        // 33e + Phase 8 #10: entry to the iOS-style channel news feed (moved to iOSgram Settings when consolidated)
++        if (!org.telegram.ui.iosgram.IosgramConfig.consolidateSettings()) {
++            items.add(ItemInner.asNewsFeed(org.telegram.ui.iosgram.IosgramConfig.t("Лента новостей каналов", "Channel News Feed")));
++            items.add(ItemInner.asShadow(org.telegram.ui.iosgram.IosgramConfig.t("Единая хронологическая лента публикаций из ваших каналов в стиле iOS.", "Unified chronological feed of posts from your channels in iOS style.")));
++        }
+ 
+         if (adapter != null) {
+             if (animated) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
+index 683836e..9c72b5b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
+@@ -630,9 +630,11 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                     //}
+                 }
+                 count++; // language header
+-                count++; // lowercase UI mode row (VIEW_TYPE_SETTINGS_2)
+-                count++; // quick language customizer row (VIEW_TYPE_LANG_CUSTOMIZER)
+-                count++; // speech & dictation row (VIEW_TYPE_SPEECH_SETTINGS)
++                if (!org.telegram.ui.iosgram.IosgramConfig.consolidateSettings()) {
++                    count++; // lowercase UI mode row (VIEW_TYPE_SETTINGS_2)
++                    count++; // quick language customizer row (VIEW_TYPE_LANG_CUSTOMIZER)
++                    count++; // speech & dictation row (VIEW_TYPE_SPEECH_SETTINGS)
++                }
+                 count += sortedLanguages.size();
+                 if (!unofficialLanguages.isEmpty()) {
+                     count += unofficialLanguages.size() + 1;
+@@ -883,9 +885,11 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                     settingsToPosition = -1;
+                 }
+                 if (i-- == 0) return VIEW_TYPE_HEADER;
+-                if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
+-                if (i-- == 0) return VIEW_TYPE_LANG_CUSTOMIZER;
+-                if (i-- == 0) return VIEW_TYPE_SPEECH_SETTINGS;
++                if (!org.telegram.ui.iosgram.IosgramConfig.consolidateSettings()) {
++                    if (i-- == 0) return VIEW_TYPE_SETTINGS_2;
++                    if (i-- == 0) return VIEW_TYPE_LANG_CUSTOMIZER;
++                    if (i-- == 0) return VIEW_TYPE_SPEECH_SETTINGS;
++                }
+                 if (!unofficialLanguages.isEmpty() && (i == unofficialLanguages.size() || i == unofficialLanguages.size() + sortedLanguages.size() + 1) || unofficialLanguages.isEmpty() && i == sortedLanguages.size()) {
+                     return VIEW_TYPE_SHADOW;
+                 }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+index fd59f79..4035316 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -565,8 +565,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             container.addView(subtitleTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, Gravity.LEFT | Gravity.TOP, 16, 0, 0, 0));
+ 
+             if (IOS) {
+-                // iOS GalleryTitleView: centered author name & date without over-padding the right edge
+-                container.setPadding(dp(12), 0, dp(12), 0);
++                // iOS GalleryTitleView: centered author name & date constrained strictly between back button and right menu buttons
++                container.setClipChildren(false);
++                titleLayout.setClipChildren(false);
++                container.setPadding(dp(58), 0, dp(58), 0);
+                 titleLayout.setPadding(0, 0, 0, 0);
+                 for (int i = 0; i < 2; ++i) {
+                     titleTextView[i].setGravity(Gravity.CENTER);
+@@ -583,12 +585,48 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                 subtitleTextView.setTextSize(dp(12));
+                 subtitleTextView.setTypeface(org.telegram.ui.ios.IosFonts.regular());
+                 subtitleTextView.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
++                subtitleTextView.setEllipsizeByGradient(true);
+                 final FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) subtitleTextView.getLayoutParams();
+                 slp.leftMargin = 0;
+                 slp.rightMargin = 0;
+             }
+         }
+ 
++        private void iosApplyContainerPadding(int totalWidth) {
++            if (!IOS || container == null) {
++                return;
++            }
++            final int leftMin = dp(58);
++            final int rightMin = Math.max(dp(58), (int) Math.ceil(this.rightPadding) + dp(8));
++            int padLeft = leftMin;
++            int padRight = rightMin;
++            if (totalWidth > 0 && rightMin > leftMin) {
++                final int symAvail = totalWidth - rightMin * 2 - dp(12);
++                if (symAvail > 0) {
++                    float titleW = 0f;
++                    CharSequence t = titleTextView[0].getText();
++                    if (!TextUtils.isEmpty(t)) {
++                        titleW = titleTextView[0].getPaint().measureText(t, 0, t.length());
++                    }
++                    float subW = 0f;
++                    CharSequence s = subtitleTextView.getText();
++                    if (!TextUtils.isEmpty(s)) {
++                        subW = subtitleTextView.getPaint().measureText(s, 0, s.length());
++                    }
++                    if (Math.max(titleW, subW) <= symAvail) {
++                        padLeft = rightMin;
++                        padRight = rightMin;
++                    }
++                }
++            }
++            if (container.getPaddingLeft() != padLeft || container.getPaddingRight() != padRight) {
++                container.setPadding(padLeft, 0, padRight, 0);
++            }
++            titleTextView[0].setRightPadding(0);
++            titleTextView[1].setRightPadding(0);
++            subtitleTextView.setRightPadding(0);
++        }
++
+         public void setTextShadows(boolean applyShadows) {
+             titleTextView[0].getPaint().setShadowLayer(dpf2(0.66f), 0, 1, applyShadows ? 0x72000000 : 0);
+             titleTextView[1].getPaint().setShadowLayer(dpf2(0.66f), 0, 1, applyShadows ? 0x72000000 : 0);
+@@ -607,6 +645,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             titleTextView[0].setAlpha(1);
+             titleTextView[0].setTranslationX(0);
+             titleTextView[0].setTranslationY(0);
++            iosApplyContainerPadding(getMeasuredWidth());
+         }
+ 
+         public CharSequence getTitle() {
+@@ -639,9 +678,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+ 
+             titleTextView[1].copyScrolling(titleTextView[0]);
+             titleTextView[1].setText(titleTextView[0].getText());
+-            titleTextView[1].setRightPadding((int) rightPadding);
++            titleTextView[1].setRightPadding(IOS ? 0 : (int) rightPadding);
+             titleTextView[0].resetScrolling();
+             titleTextView[0].setText(title);
++            iosApplyContainerPadding(getMeasuredWidth());
+ 
+             float amplitude = dp(8) * (direction ? 1 : -1);
+ 
+@@ -696,9 +736,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                 }
+ 
+                 final boolean isLandscape = AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y;
+-                final int subtitleTranslation = IOS ? dp((haveSubtitle ? 27 : 30) - (isLandscape ? 6 : 0)) : dp((haveSubtitle ? 30 : 33) - (isLandscape ? 6 : 0));
++                final int subtitleTranslation = IOS ? dp((haveSubtitle ? 28 : 31) - (isLandscape ? 6 : 0)) : dp((haveSubtitle ? 30 : 33) - (isLandscape ? 6 : 0));
+                 final float titleScale = IOS ? 1f : .87f;
+-                final int titleShift = IOS ? dp(-9) : dp(-12);
++                final int titleShift = IOS ? dp(-8) : dp(-12);
+ 
+                 if (animated) {
+                     ArrayList<Animator> arrayList = new ArrayList<>();
+@@ -721,6 +761,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             }
+             subtitleTextView.setText(subtitle, animated);
+             subtitleTextView.setContentDescription(TextUtils.isEmpty(subtitle) ? null : subtitle);
++            iosApplyContainerPadding(getMeasuredWidth());
+         }
+ 
+         public void updateOrientation() {
+@@ -743,9 +784,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                 rightPaddingAnimator = ValueAnimator.ofFloat(this.rightPadding, rightPadding);
+                 rightPaddingAnimator.addUpdateListener(anm -> {
+                     this.rightPadding = (float) anm.getAnimatedValue();
+-                    titleTextView[0].setRightPadding((int) rightPadding);
+-                    titleTextView[1].setRightPadding((int) rightPadding);
+-                    subtitleTextView.setRightPadding(rightPadding);
++                    if (IOS) {
++                        iosApplyContainerPadding(getMeasuredWidth());
++                    } else {
++                        titleTextView[0].setRightPadding((int) this.rightPadding);
++                        titleTextView[1].setRightPadding((int) this.rightPadding);
++                        subtitleTextView.setRightPadding(this.rightPadding);
++                    }
+                 });
+                 rightPaddingAnimator.addListener(new AnimatorListenerAdapter() {
+                     @Override
+@@ -758,8 +803,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                 rightPaddingAnimator.start();
+             } else {
+                 this.rightPadding = rightPadding;
+-                titleTextView[0].setRightPadding((int) rightPadding);
+-                subtitleTextView.setRightPadding(rightPadding);
++                if (IOS) {
++                    iosApplyContainerPadding(getMeasuredWidth());
++                } else {
++                    titleTextView[0].setRightPadding((int) rightPadding);
++                    titleTextView[1].setRightPadding((int) rightPadding);
++                    subtitleTextView.setRightPadding(rightPadding);
++                }
+             }
+         }
+ 
+@@ -774,6 +824,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                 lastHeight = AndroidUtilities.displaySize.y;
+                 updateOrientation();
+             }
++            if (IOS) {
++                iosApplyContainerPadding(width);
++            }
+             container.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height - t, MeasureSpec.EXACTLY));
+             setMeasuredDimension(width, height);
+         }
+@@ -3306,6 +3359,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             if (videoPlayerControlFrameLayout != null) {
+                 videoPlayerControlFrameLayout.parentWidth = widthSize;
+                 videoPlayerControlFrameLayout.parentHeight = heightSize;
++                if (IOS && videoPlayerControlFrameLayout.getLayoutParams() instanceof MarginLayoutParams) {
++                    final boolean sendShown = pickerViewSendButton != null
++                        && pickerViewSendButton.getVisibility() == View.VISIBLE
++                        && pickerViewSendButton.getAlpha() > 0.01f
++                        && pickerViewSendButton.getTranslationY() < dp(48);
++                    final int targetRight = sendShown
++                        ? Math.max(dp(64), pickerViewSendButton.getCircleWidth() + dp(20))
++                        : dp(8);
++                    final MarginLayoutParams vlp = (MarginLayoutParams) videoPlayerControlFrameLayout.getLayoutParams();
++                    if (vlp.rightMargin != targetRight) {
++                        vlp.rightMargin = targetRight;
++                    }
++                }
+             }
+ 
+             widthSize -= (getPaddingRight() + getPaddingLeft());
+@@ -6735,7 +6801,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             deleteItem.setBackground(Blur3Utils.wrapCenteredDrawable(
+                 iBlur3FactoryFrostedLiquidGlass.create(deleteItem)
+                     .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+-                    .setRadius(dp(20)).setPadding(dp(7)), dp(54), dp(54)));
++                    .setRadius(dp(IOS ? 22 : 20)).setPadding(dp(IOS ? 5 : 7)), dp(54), dp(54)));
+         }
+ 
+         editCoverButton = new EditCoverButton(parentActivity, LocaleController.getString(R.string.EditorSetCover), true) {
+@@ -7601,6 +7667,22 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         containerView.addView(videoAvatarTooltip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 0, 8, 0, 0));
+ 
+         pickerViewSendButton = new ChatActivityEnterView.SendButton(parentActivity, R.drawable.send_plane_24, resourcesProvider) {
++            @Override
++            public void setVisibility(int visibility) {
++                final boolean changed = getVisibility() != visibility;
++                super.setVisibility(visibility);
++                if (changed && IOS && videoPlayerControlFrameLayout != null) {
++                    videoPlayerControlFrameLayout.requestLayout();
++                }
++            }
++            @Override
++            public void setTranslationY(float translationY) {
++                final boolean wasHidden = getTranslationY() >= dp(48);
++                super.setTranslationY(translationY);
++                if (IOS && videoPlayerControlFrameLayout != null && wasHidden != (translationY >= dp(48))) {
++                    videoPlayerControlFrameLayout.requestLayout();
++                }
++            }
+             @Override
+             public boolean isOpen() {
+                 return true;
+@@ -8765,9 +8847,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         for (int i = 0; i < menu.getChildCount(); ++i) {
+             View child = menu.getChildAt(i);
+             if (child.getVisibility() == View.VISIBLE) {
+-                width += 2 * Math.min(.5f, child.getAlpha()) * child.getWidth();
++                final int cw = child.getWidth() > 0 ? child.getWidth() : child.getMeasuredWidth();
++                width += 2 * Math.min(.5f, child.getAlpha()) * cw;
+             }
+         }
++        if (IOS && width > 0 && actionBar != null && actionBar.getWidth() > 0 && menu.getRight() > 0) {
++            width += Math.max(0, actionBar.getWidth() - menu.getRight()) + Math.max(0, -menu.getTranslationX());
++        }
+         if (checkImageView != null && checkImageView.getVisibility() == View.VISIBLE) {
+             width = Math.max(width, dp(48));
+         }
+@@ -15627,7 +15713,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         if (IOS && !iosItemsGlassed) {
+             iosItemsGlassed = true;
+             if (sendItem != null) sendItem.setIcon(R.drawable.ios_chat_list_navigationshare);
+-            for (View item : new View[] { sendItem, editItem, masksItem }) {
++            for (View item : new View[] { sendItem, videoItem, editItem, masksItem }) {
+                 if (item == null) continue;
+                 item.setBackground(Blur3Utils.wrapCenteredDrawable(
+                     iBlur3FactoryFrostedLiquidGlass.create(item)
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+index cc015f1..62b25db 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+@@ -745,7 +745,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
+         passwordRow = rowCount++;
+         autoDeleteMesages = rowCount++;
+         passcodeRow = rowCount++;
+-        iosgramHiddenChatsRow = rowCount++; // iOSgram F2
++        iosgramHiddenChatsRow = org.telegram.ui.iosgram.IosgramConfig.consolidateSettings() ? -1 : rowCount++; // iOSgram F2 + Phase 8 #10
+         if (getMessagesController().config.settingsDisplayPasskeys.get() && Build.VERSION.SDK_INT >= 28 && BuildVars.SUPPORTS_PASSKEYS) {
+             passkeysRow = rowCount++;
+         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+index 0b97646..12298ea 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+@@ -15942,6 +15942,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+                     new SearchResult(402, getString(R.string.AskAQuestion), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> f.showDialog(AlertsCreator.createSupportAlert(f, null))).withLink("tg://settings/ask-question"),
+                     new SearchResult(403, getString(R.string.TelegramFAQ), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> Browser.openUrl(f.getParentActivity(), getString(R.string.TelegramFaqUrl))).withLink("tg://settings/faq"),
+                     new SearchResult(404, getString(R.string.PrivacyPolicy), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> Browser.openUrl(f.getParentActivity(), getString(R.string.PrivacyPolicyUrl))).withLink("tg://settings/privacy-policy"),
++
++                    // Phase 8 #3b: index iOSgram features in global settings search
++                    new SearchResult(9001, org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), "iOSgram", R.drawable.iosgram_settings_features, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
++                    new SearchResult(9002, org.telegram.ui.iosgram.IosgramMyMusicActivity.title(), "iOSgram", R.drawable.iosgram_settings_music, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMyMusicActivity())),
++                    new SearchResult(9003, org.telegram.ui.iosgram.IosgramMusicSourcesActivity.title(), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_play, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMusicSourcesActivity())),
++                    new SearchResult(9004, org.telegram.ui.iosgram.IosgramStickerCatalogActivity.title(), "iOSgram", R.drawable.ios_item_list_icons_sticker, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramStickerCatalogActivity())),
++                    new SearchResult(9005, org.telegram.ui.iosgram.IosgramGiftCatalogActivity.title(), "iOSgram", R.drawable.ios_item_list_icons_gift, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramGiftCatalogActivity())),
++                    new SearchResult(9006, org.telegram.ui.iosgram.IosgramMaterialActivity.title().toString(), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_appearance, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMaterialActivity())),
++                    new SearchResult(9007, org.telegram.ui.iosgram.IosgramConfig.t("Свой язык (быстрый редактор)", "Custom Language (Quick Editor)"), getString(R.string.Language), R.drawable.ios_item_list_icons_language, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramLangCustomizerActivity())),
++                    new SearchResult(9008, org.telegram.ui.iosgram.IosgramConfig.t("Строчные буквы (лапслок)", "Lowercase UI"), getString(R.string.Language), R.drawable.ios_item_list_icons_richtext, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramLangCustomizerActivity())),
++                    new SearchResult(9009, org.telegram.ui.iosgram.IosgramConfig.t("Голос в текст / Распознавание речи", "Speech to Text"), getString(R.string.Language), R.drawable.ios_item_list_icons_microphone, () -> f.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity())),
++                    new SearchResult(9010, org.telegram.ui.iosgram.IosgramConfig.t("Итоги года (Wrapped)", "Year in Review (Wrapped)"), "iOSgram", R.drawable.ios_item_list_icons_stats, () -> { if (f.getParentActivity() != null) new org.telegram.ui.iosgram.IosgramWrappedSheet(f.getParentActivity(), f.getCurrentAccount()).show(); }),
++                    new SearchResult(9011, org.telegram.ui.iosgram.IosgramConfig.t("Режим призрака", "Ghost Mode"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_eyeslash, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
++                    new SearchResult(9012, org.telegram.ui.iosgram.IosgramConfig.t("Скрытые чаты", "Hidden Chats"), getString(R.string.PrivacySettings), R.drawable.ios_item_list_icons_privacy, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramHiddenChatsSetupActivity())),
++                    new SearchResult(9013, org.telegram.ui.iosgram.IosgramConfig.t("Все настройки iOSgram в одном месте", "Consolidate iOSgram Settings"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_settings, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
++                    new SearchResult(9014, org.telegram.ui.iosgram.IosgramConfig.t("Лента новостей каналов", "Channel News Feed"), getString(R.string.SettingsFolders), R.drawable.ios_item_list_icons_channel, () -> f.presentFragment(new org.telegram.ui.NewsActivity())),
+             };
+         }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+index 74189b4..c6aeb9f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -542,18 +542,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+         versionView.setPadding(dp(21), dp(10), dp(21), dp(10));
+         versionView.setGravity(Gravity.CENTER);
+         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
+-        versionView.setOnClickListener(v -> {
+-            versionViewPressCount++;
+-            if (versionViewPressCount < 2 && !BuildVars.DEBUG_PRIVATE_VERSION) {
+-                try {
+-                    Toast.makeText(getParentActivity(), getString(R.string.DebugMenuLongPress), Toast.LENGTH_SHORT).show();
+-                } catch (Exception e) {
+-                    FileLog.e(e);
+-                }
+-                return;
+-            }
+-            presentFragment(new DebugSettingsActivity());
+-        });
++        versionView.setOnClickListener(null);
++        versionView.setClickable(false);
+ 
+         navigationBar = new View(context);
+ //        fragmentView.addView(navigationBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
+@@ -1127,22 +1117,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+                 hasStatus ? org.telegram.ui.iosgram.IosgramConfig.t("Сменить эмодзи-статус", "Change Emoji Status")
+                     : org.telegram.ui.iosgram.IosgramConfig.t("Установить эмодзи-статус", "Set Emoji Status")));
+         }
+-        // iOSgram F4.3: «Моя музыка» right under «Мой профиль» (pink Apple Music note)
+-        items.add(SettingCell.Factory.of(ID_IOSGRAM_MY_MUSIC, 0xFFFB5C74, 0xFFFA233B, R.drawable.iosgram_settings_music, org.telegram.ui.iosgram.IosgramMyMusicActivity.title()));
++        final boolean consolidated = org.telegram.ui.iosgram.IosgramConfig.consolidateSettings();
++        // iOSgram F4.3: «Моя музыка» right under «Мой профиль» (pink Apple Music note); hidden when consolidated (#10)
++        if (!consolidated) {
++            items.add(SettingCell.Factory.of(ID_IOSGRAM_MY_MUSIC, 0xFFFB5C74, 0xFFFA233B, R.drawable.iosgram_settings_music, org.telegram.ui.iosgram.IosgramMyMusicActivity.title()));
++        }
+         if (!org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
+             // в iOS строки «Аккаунт» нет: эти настройки открываются кнопкой «Изм.» в навбаре
+             items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
+         }
+-        items.add(UItem.asShadow(null));
+-        // #74 O2 / #76 Q8: the catalogs — their own card: stickers & emoji (iOS orange) and NFT gift collections (indigo → purple)
+-        items.add(SettingCell.Factory.of(ID_IOSGRAM_STICKER_CATALOG, 0xFFFF9500, 0xFFFF9500, R.drawable.ios_item_list_icons_sticker, org.telegram.ui.iosgram.IosgramStickerCatalogActivity.title()));
+-        if (!org.telegram.ui.iosgram.IosgramConfig.sectionHidden(org.telegram.ui.iosgram.IosgramConfig.SECTION_GIFTS)) {
+-            items.add(SettingCell.Factory.of(ID_IOSGRAM_GIFT_CATALOG, 0xFF5E5CE6, 0xFFAF52DE, R.drawable.ios_item_list_icons_gift, org.telegram.ui.iosgram.IosgramGiftCatalogActivity.title()));
++        if (!consolidated) {
++            items.add(UItem.asShadow(null));
++            // #74 O2 / #76 Q8: the catalogs — their own card: stickers & emoji (iOS orange) and NFT gift collections (indigo → purple)
++            items.add(SettingCell.Factory.of(ID_IOSGRAM_STICKER_CATALOG, 0xFFFF9500, 0xFFFF9500, R.drawable.ios_item_list_icons_sticker, org.telegram.ui.iosgram.IosgramStickerCatalogActivity.title()));
++            if (!org.telegram.ui.iosgram.IosgramConfig.sectionHidden(org.telegram.ui.iosgram.IosgramConfig.SECTION_GIFTS)) {
++                items.add(SettingCell.Factory.of(ID_IOSGRAM_GIFT_CATALOG, 0xFF5E5CE6, 0xFFAF52DE, R.drawable.ios_item_list_icons_gift, org.telegram.ui.iosgram.IosgramGiftCatalogActivity.title()));
++            }
+         }
+         items.add(UItem.asShadow(null));
+-        // #71 L6: «Функции iOSgram» — its own plate between «Мой профиль / Моя музыка» and the main settings
++        // #71 L6: «Функции iOSgram» — its own plate between «Мой профиль / Моя музыка» and the main settings (always kept!)
+         items.add(SettingCell.Factory.of(ID_IOSGRAM_FEATURES, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.iosgram_settings_features, org.telegram.ui.iosgram.IosgramFeaturesActivity.title()));
+-        if (org.telegram.ui.iosgram.IosgramWrappedSheet.isWrappedSeason()) {
++        if (!consolidated && org.telegram.ui.iosgram.IosgramWrappedSheet.isWrappedSeason()) {
+             items.add(SettingCell.Factory.of(ID_IOSGRAM_WRAPPED, IconBackgroundColors.ORANGE.top, IconBackgroundColors.RED.bottom, R.drawable.ios_item_list_icons_stats, org.telegram.ui.iosgram.IosgramConfig.t("Итоги года", "Year in Telegram")));
+         }
+         items.add(UItem.asShadow(null));
+@@ -1254,15 +1249,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+ 
+         // iOS port switches (variants where open sources disagree, see MISMATCHES.md)
+         // #97: through t() — they did not follow the lowercase language file
+-        items.add(UItem.asShadow(null));
+-        items.add(UItem.asHeader(org.telegram.ui.iosgram.IosgramConfig.t("Интерфейс iOS", "iOS Interface")));
+-        items.add(UItem.asCheck(44, org.telegram.ui.iosgram.IosgramConfig.t("Вкладки App Store 13.3", "App Store 13.3 Tabs")).setChecked(org.telegram.ui.ios.IosConfig.appStoreTabBar()));
+-        items.add(UItem.asCheck(45, org.telegram.ui.iosgram.IosgramConfig.t("Профиль v2 (новый экран)", "Profile v2 (New Screen)")).setChecked(org.telegram.ui.ios.IosConfig.profileV2()));
+-        items.add(UItem.asCheck(46, org.telegram.ui.iosgram.IosgramConfig.t("Жирный шрифт", "Bold Text")).setChecked(org.telegram.ui.ios.IosConfig.boldText()));
+-        items.add(UItem.asCheck(48, org.telegram.ui.iosgram.IosgramConfig.t("Камера в галерее по нажатию", "Gallery Camera on Tap")).setChecked(org.telegram.ui.ios.IosConfig.lazyAttachCamera()));
+-        items.add(UItem.asButton(47, org.telegram.ui.iosgram.IosgramConfig.t("Масштаб интерфейса", "Interface Scale"), org.telegram.ui.ios.IosUiScale.label(org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext))));
+-        // #71 L4: the material of players, sheets and menus
+-        items.add(UItem.asButton(ID_IOSGRAM_MATERIAL, org.telegram.ui.iosgram.IosgramMaterialActivity.title(), org.telegram.ui.iosgram.IosgramMaterial.name(org.telegram.ui.iosgram.IosgramMaterial.get())));
++        // Phase 8 #10: moved inside «Функции iOSgram» when consolidated
++        if (!consolidated) {
++            items.add(UItem.asShadow(null));
++            items.add(UItem.asHeader(org.telegram.ui.iosgram.IosgramConfig.t("Интерфейс iOS", "iOS Interface")));
++            items.add(UItem.asCheck(44, org.telegram.ui.iosgram.IosgramConfig.t("Вкладки App Store 13.3", "App Store 13.3 Tabs")).setChecked(org.telegram.ui.ios.IosConfig.appStoreTabBar()));
++            items.add(UItem.asCheck(45, org.telegram.ui.iosgram.IosgramConfig.t("Профиль v2 (новый экран)", "Profile v2 (New Screen)")).setChecked(org.telegram.ui.ios.IosConfig.profileV2()));
++            items.add(UItem.asCheck(46, org.telegram.ui.iosgram.IosgramConfig.t("Жирный шрифт", "Bold Text")).setChecked(org.telegram.ui.ios.IosConfig.boldText()));
++            items.add(UItem.asCheck(48, org.telegram.ui.iosgram.IosgramConfig.t("Камера в галерее по нажатию", "Gallery Camera on Tap")).setChecked(org.telegram.ui.ios.IosConfig.lazyAttachCamera()));
++            items.add(UItem.asButton(47, org.telegram.ui.iosgram.IosgramConfig.t("Масштаб интерфейса", "Interface Scale"), org.telegram.ui.ios.IosUiScale.label(org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext))));
++            // #71 L4: the material of players, sheets and menus
++            items.add(UItem.asButton(ID_IOSGRAM_MATERIAL, org.telegram.ui.iosgram.IosgramMaterialActivity.title(), org.telegram.ui.iosgram.IosgramMaterial.name(org.telegram.ui.iosgram.IosgramMaterial.get())));
++        }
+ 
+         items.add(UItem.asCustomShadow(versionView));
+     }
+@@ -2258,9 +2256,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             // #73 N15: «значки в цвет акцента» — the square takes the accent (checked at draw time, so it follows the theme)
+             private final Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+             private int accentPaintColor;
++            private boolean ignoreAccentOverride;
++
++            /** Phase 8 #17: keep brand-colored squares (e.g. music providers) in their real brand colors. */
++            public void setIgnoreAccentOverride(boolean ignore) {
++                this.ignoreAccentOverride = ignore;
++            }
+ 
+             private Paint fillPaint() {
+-                if (!org.telegram.ui.iosgram.IosgramAccent.accentIcons()) return paint;
++                if (ignoreAccentOverride || !org.telegram.ui.iosgram.IosgramAccent.accentIcons()) return paint;
+                 final int a = org.telegram.ui.ios.IosColors.accent() | 0xFF000000;
+                 if (a != accentPaintColor || accentPaint.getShader() == null) {
+                     accentPaintColor = a;
+@@ -2280,7 +2284,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+ 
+             @Override
+             public void draw(@NonNull Canvas canvas) {
+-                final float r = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED && getBounds().width() >= dp(30) ? dp(7.5f) : dp(10);
++                // Phase 8 #5: unified iOS squircle corner radius (~24% of icon side) across main Settings & all sub-screens
++                final float side = Math.min(getBounds().width(), getBounds().height());
++                final float r = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED
++                    ? (side > 0 ? side * 0.24f : dp(7.2f))
++                    : dp(10);
+                 AndroidUtilities.rectTmp.set(getBounds());
+                 matrix.reset();
+                 matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+index 45b4676..0569af5 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+@@ -897,13 +897,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+             createNewThemeRow = rowCount++;
+             lastShadowRow = rowCount++;
+         } else if (currentType == THEME_TYPE_BASIC) {
++            final boolean showIosgramRows = !org.telegram.ui.iosgram.IosgramConfig.consolidateSettings();
+             if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
+                 // iOS ThemeSettingsController: «ЦВЕТОВАЯ ТЕМА» → превью чата (+ размер текста) → карусель тем → фон / цвет имени
+                 themeHeaderRow = rowCount++;
+                 textSizeRow = rowCount++;
+-                iosgramMessageFontRow = rowCount++;
++                if (showIosgramRows) {
++                    iosgramMessageFontRow = rowCount++;
++                }
+                 themeListRow2 = rowCount++;
+-                if (org.telegram.ui.iosgram.IosgramAccent.available()) {
++                if (showIosgramRows && org.telegram.ui.iosgram.IosgramAccent.available()) {
+                     iosgramAccentRow = rowCount++; // #72 M11: iOS accent colours + colour field
+                     // #80 U8: message colours, incoming colour and the theme from a picture live in a folding group
+                     iosgramColorsMoreRow = rowCount++;
+@@ -930,16 +933,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+             }
+ 
+             bubbleRadiusHeaderRow = rowCount++;
+-            if (org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
++            if (showIosgramRows && org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) {
+                 iosgramBubbleModeRow = rowCount++;
+             }
+             bubbleRadiusRow = rowCount++;
+             bubbleRadiusInfoRow = rowCount++;
+ 
+             // iOSgram F7.2: sticker size (smaller or larger than stock)
+-            iosgramStickerSizeHeaderRow = rowCount++;
+-            iosgramStickerSizeRow = rowCount++;
+-            iosgramStickerSizeInfoRow = rowCount++;
++            if (showIosgramRows) {
++                iosgramStickerSizeHeaderRow = rowCount++;
++                iosgramStickerSizeRow = rowCount++;
++                iosgramStickerSizeInfoRow = rowCount++;
++            }
+ 
+             chatListHeaderRow = rowCount++;
+             chatListRow = rowCount++;
+@@ -958,7 +963,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+ 
+             appIconHeaderRow = rowCount++;
+             appIconSelectorRow = rowCount++;
+-            if (iosOrder) {
++            if (iosOrder && showIosgramRows) {
+                 iosgramAccentIconsRow = rowCount++; // #74 O1: moved here from «Функции iOSgram»
+             }
+             appIconShadowRow = rowCount++;
+diff --git a/gradle.properties b/gradle.properties
+index 9b5afa9..4b47181 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7396
++APP_VERSION_CODE=7397
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

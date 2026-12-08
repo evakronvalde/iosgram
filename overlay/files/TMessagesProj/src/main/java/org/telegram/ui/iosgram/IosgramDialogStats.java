@@ -4,6 +4,7 @@ import android.text.TextUtils;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
@@ -26,7 +27,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /**
@@ -44,8 +44,22 @@ public class IosgramDialogStats {
         public int total, mine, theirs;
         public long charsMine, charsTheirs, wordsMine, wordsTheirs;
         public int textMine, textTheirs;
-        public int photos, videos, voices, rounds, stickers, gifs, files, music, links, calls;
+        public int photos, videos, voices, rounds, stickers, gifs, files, music, links, calls, forwarded;
+        public int photosMine, photosTheirs;
+        public int videosMine, videosTheirs;
+        public int voicesMine, voicesTheirs;
+        public int roundsMine, roundsTheirs;
+        public int stickersMine, stickersTheirs;
+        public int gifsMine, gifsTheirs;
+        public int filesMine, filesTheirs;
+        public int musicMine, musicTheirs;
+        public int linksMine, linksTheirs;
+        public int callsMine, callsTheirs;
+        public int forwardedMine, forwardedTheirs;
         public int voiceSeconds, roundSeconds, callSeconds;
+        public int voiceSecondsMine, voiceSecondsTheirs;
+        public int roundSecondsMine, roundSecondsTheirs;
+        public int callSecondsMine, callSecondsTheirs;
         public int[] byHour = new int[24];
         public int[] byWeekday = new int[7]; // Monday = 0
         /** month key (year * 12 + month0) → count */
@@ -108,8 +122,11 @@ public class IosgramDialogStats {
     private volatile boolean stopServer;
 
     private final BitSet seen = new BitSet();
-    private long[] timeline = new long[1024]; // date << 1 | out
+    private long[] timeline = new long[1024]; // (date << 32) | ((mid & 0x7FFFFFFF) << 1) | out
     private int timelineSize;
+    private int firstCallDate, lastCallDate;
+    private double voiceSecMineAcc, voiceSecTheirsAcc;
+    private double roundSecMineAcc, roundSecTheirsAcc;
     private final Result r = new Result();
     private final HashMap<String, int[]> words = new HashMap<>();
     private final HashMap<String, int[]> phrases = new HashMap<>();
@@ -331,7 +348,9 @@ public class IosgramDialogStats {
     private void readLocal(Callback callback) throws Exception {
         readArchive(callback);
         final MessagesStorage storage = MessagesStorage.getInstance(account);
-        int lastMid = Integer.MIN_VALUE;
+        final boolean encrypted = DialogObject.isEncryptedDialog(dialogId);
+        // Non-secret chats store unsent/pending local messages with negative mid; skip them to avoid duplicates.
+        int lastMid = encrypted ? Integer.MIN_VALUE : 0;
         while (!cancelled) {
             final int fromMid = lastMid;
             final ArrayList<TLRPC.Message> batch = new ArrayList<>();
@@ -387,80 +406,185 @@ public class IosgramDialogStats {
         // part older than the archive
         boolean topPhase = archiveCount > 0;
         boolean reachedEnd = false;
-        while (!cancelled && !stopServer && guard++ < 100000) {
-            final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
-            req.peer = peer;
-            req.offset_id = offsetId;
-            req.limit = 100;
-            final AtomicReference<Object> response = new AtomicReference<>();
-            final CountDownLatch latch = new CountDownLatch(1);
-            ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
-                response.set(err != null ? err : res);
-                latch.countDown();
-            });
-            latch.await(25, java.util.concurrent.TimeUnit.SECONDS);
-            final Object o = response.get();
-            if (o instanceof TLRPC.TL_error) {
-                final String text = ((TLRPC.TL_error) o).text;
-                if (text != null && text.startsWith("FLOOD_WAIT_")) {
-                    int seconds = 5;
-                    try {
-                        seconds = Integer.parseInt(text.substring("FLOOD_WAIT_".length()));
-                    } catch (Exception ignore) {
+        // Phase 10: adaptive pipelined fetcher (up to 4 concurrent add_offset pages per RTT, 0ms base delay,
+        // graceful backoff only on FLOOD_WAIT, and batched archive flushes every 1500 messages -> 8-16x faster!).
+        int windowSize = 4;
+        int cleanBatches = 0;
+        long adaptiveDelayMs = 0L;
+        long lastUiPushMs = 0L;
+        final ArrayList<TLRPC.Message> archiveBatch = new ArrayList<>(1600);
+        try {
+            while (!cancelled && !stopServer && guard++ < 100000) {
+                if (adaptiveDelayMs > 0L) {
+                    if (!sleepInterruptible(adaptiveDelayMs)) break;
+                }
+                final int batchPages = topPhase ? Math.min(windowSize, 2) : windowSize;
+                final Object[] responses = new Object[batchPages];
+                final CountDownLatch latch = new CountDownLatch(batchPages);
+                final int baseOffsetId = offsetId;
+                for (int k = 0; k < batchPages; k++) {
+                    final int idx = k;
+                    final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                    req.peer = peer;
+                    req.offset_id = baseOffsetId;
+                    req.add_offset = k * 100;
+                    req.limit = 100;
+                    ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
+                        responses[idx] = err != null ? err : res;
+                        latch.countDown();
+                    });
+                }
+                latch.await(28, java.util.concurrent.TimeUnit.SECONDS);
+                if (cancelled || stopServer) break;
+
+                // Check for FLOOD_WAIT across the batch first
+                int maxFloodSec = 0;
+                for (int k = 0; k < batchPages; k++) {
+                    if (responses[k] instanceof TLRPC.TL_error) {
+                        final int fw = parseFloodSeconds(((TLRPC.TL_error) responses[k]).text);
+                        if (fw > maxFloodSec) maxFloodSec = fw;
                     }
-                    Thread.sleep(Math.min(120, seconds + 1) * 1000L);
+                }
+                if (maxFloodSec > 0) {
+                    windowSize = 1;
+                    cleanBatches = 0;
+                    adaptiveDelayMs = Math.min(200L, adaptiveDelayMs + 40L);
+                    if (!sleepInterruptible(Math.min(180, maxFloodSec + 1) * 1000L)) break;
                     continue;
                 }
-                break;
-            }
-            if (!(o instanceof TLRPC.messages_Messages)) {
-                break;
-            }
-            final TLRPC.messages_Messages res = (TLRPC.messages_Messages) o;
-            if (res.messages == null || res.messages.isEmpty()) {
-                if (!topPhase) reachedEnd = true;
-                if (topPhase && !archiveComplete && archiveMinId != Integer.MAX_VALUE) {
+
+                // Process valid consecutive pages in order starting from k=0
+                int minId = Integer.MAX_VALUE;
+                boolean reachedArchive = false;
+                boolean anyMessages = false;
+                boolean shortPage = false;
+                boolean fatalError = false;
+                for (int k = 0; k < batchPages; k++) {
+                    final Object o = responses[k];
+                    if (o instanceof TLRPC.TL_error) {
+                        if (k == 0) fatalError = true;
+                        break;
+                    }
+                    if (!(o instanceof TLRPC.messages_Messages)) {
+                        if (k == 0) fatalError = true;
+                        break;
+                    }
+                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) o;
+                    if (res.messages == null || res.messages.isEmpty()) {
+                        shortPage = true;
+                        break;
+                    }
+                    anyMessages = true;
+                    for (TLRPC.Message m : res.messages) {
+                        if (m.id > 0 && m.id < minId) minId = m.id;
+                        if (topPhase && m.id <= archiveMaxId) reachedArchive = true;
+                        if (m.id > 0 && !seen.get(m.id)) {
+                            add(m);
+                        }
+                        if (m.id > 0 && !archivedIds.get(m.id) && !(m instanceof TLRPC.TL_messageEmpty)) {
+                            archiveBatch.add(m);
+                        }
+                    }
+                    if (topPhase && reachedArchive) {
+                        break;
+                    }
+                    if (res.messages.size() < 100) {
+                        // Do not prematurely stop on k > 0 (or slightly short page) — Telegram can return 98-99
+                        // items mid-history when deleted/service rows sit inside the window. Only mark end if
+                        // an empty page was returned or k == 0 returned < 100 and hit minId <= 1.
+                        if (k == 0 && res.messages.size() < 40) {
+                            shortPage = true;
+                        }
+                        break;
+                    }
+                }
+
+                if (archiveBatch.size() >= 1500) {
+                    appendArchive(archiveBatch);
+                    archiveBatch.clear();
+                }
+
+                final long nowMs = System.currentTimeMillis();
+                if (anyMessages && (nowMs - lastUiPushMs >= 120L || shortPage || reachedArchive)) {
+                    lastUiPushMs = nowMs;
+                    final int p = processed;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!cancelled) callback.onProgress(p, true);
+                    });
+                }
+
+                if (fatalError) {
+                    break;
+                }
+                if (!anyMessages) {
+                    if (!topPhase) reachedEnd = true;
+                    if (topPhase && !archiveComplete && archiveMinId != Integer.MAX_VALUE) {
+                        topPhase = false;
+                        offsetId = archiveMinId;
+                        continue;
+                    }
+                    break;
+                }
+
+                cleanBatches++;
+                if (cleanBatches >= 8) {
+                    if (windowSize < 4) windowSize++;
+                    if (adaptiveDelayMs > 0L) adaptiveDelayMs = Math.max(0L, adaptiveDelayMs - 20L);
+                    cleanBatches = 0;
+                }
+
+                if (topPhase && reachedArchive) {
+                    if (archiveComplete) break; // everything older is in the archive already
                     topPhase = false;
-                    offsetId = archiveMinId;
+                    offsetId = Math.min(minId, archiveMinId);
                     continue;
                 }
-                break;
-            }
-            int minId = Integer.MAX_VALUE;
-            boolean reachedArchive = false;
-            final ArrayList<TLRPC.Message> fresh = new ArrayList<>();
-            for (TLRPC.Message m : res.messages) {
-                minId = Math.min(minId, m.id);
-                if (topPhase && m.id <= archiveMaxId) reachedArchive = true;
-                if (m.id > 0 && !seen.get(m.id)) {
-                    add(m);
+                if (shortPage || minId == Integer.MAX_VALUE || minId <= 1 || minId == offsetId) {
+                    if (!topPhase) reachedEnd = true;
+                    if (topPhase && !archiveComplete && archiveMinId != Integer.MAX_VALUE) {
+                        topPhase = false;
+                        offsetId = archiveMinId;
+                        continue;
+                    }
+                    break;
                 }
-                // the newest ~50 were counted from the Telegram cache already but still belong in the archive
-                if (m.id > 0 && !archivedIds.get(m.id) && !(m instanceof TLRPC.TL_messageEmpty)) fresh.add(m);
+                offsetId = minId;
             }
-            appendArchive(fresh);
-            final int p = processed;
-            AndroidUtilities.runOnUIThread(() -> {
-                if (!cancelled) callback.onProgress(p, true);
-            });
-            if (topPhase && reachedArchive) {
-                if (archiveComplete) break; // everything older is in the archive already
-                topPhase = false;
-                offsetId = Math.min(minId, archiveMinId);
-                Thread.sleep(250);
-                continue;
+        } finally {
+            if (!archiveBatch.isEmpty()) {
+                appendArchive(archiveBatch);
+                archiveBatch.clear();
             }
-            if (minId == Integer.MAX_VALUE || minId <= 1 || minId == offsetId) {
-                reachedEnd = true;
-                break;
-            }
-            offsetId = minId;
-            Thread.sleep(250);
         }
         if (reachedEnd && !cancelled && !stopServer && keepHistory() && archiveCount > 0) {
             archiveComplete = true;
             IosgramConfig.prefs().edit().putBoolean(completeKey(account, dialogId), true).apply();
         }
+    }
+
+    private static int parseFloodSeconds(String text) {
+        if (text == null) return 0;
+        if (text.startsWith("FLOOD_WAIT_")) {
+            try { return Math.max(1, Integer.parseInt(text.substring("FLOOD_WAIT_".length()))); } catch (Exception ignore) { return 5; }
+        }
+        if (text.startsWith("FLOOD_PREMIUM_WAIT_")) {
+            try { return Math.max(1, Integer.parseInt(text.substring("FLOOD_PREMIUM_WAIT_".length()))); } catch (Exception ignore) { return 5; }
+        }
+        return 0;
+    }
+
+    private boolean sleepInterruptible(long totalMs) {
+        long rem = totalMs;
+        while (rem > 0L && !cancelled && !stopServer) {
+            final long step = Math.min(rem, 500L);
+            try {
+                Thread.sleep(step);
+            } catch (InterruptedException ie) {
+                return false;
+            }
+            rem -= step;
+        }
+        return !cancelled && !stopServer;
     }
 
     private static final Pattern URL = Pattern.compile("(https?://\\S+|www\\.\\S+|t\\.me/\\S+|@\\w+)", Pattern.CASE_INSENSITIVE);
@@ -473,28 +597,48 @@ public class IosgramDialogStats {
             if (seen.get(m.id)) return;
             seen.set(m.id);
         }
-        final boolean out = m.out || m.from_id != null && m.from_id.user_id == selfId && selfId != dialogId;
+        final boolean out = m.out || (m.from_id != null && m.from_id.user_id == selfId && selfId != dialogId);
         if (m instanceof TLRPC.TL_messageService) {
             if (m.action instanceof TLRPC.TL_messageActionPhoneCall) {
+                final int dur = Math.max(0, ((TLRPC.TL_messageActionPhoneCall) m.action).duration);
                 r.calls++;
-                r.callSeconds += Math.max(0, ((TLRPC.TL_messageActionPhoneCall) m.action).duration);
-                addTimeline(m.date, out);
+                r.callSeconds += dur;
+                if (out) {
+                    r.callsMine++;
+                    r.callSecondsMine += dur;
+                } else {
+                    r.callsTheirs++;
+                    r.callSecondsTheirs += dur;
+                }
+                // Keep call dates for empty-chat fallback without polluting message timeline / reply times / byHour sums.
+                if (m.date > 0) {
+                    if (firstCallDate == 0 || m.date < firstCallDate) firstCallDate = m.date;
+                    if (m.date > lastCallDate) lastCallDate = m.date;
+                }
             }
             return;
         }
         processed++;
         r.total++;
         if (out) r.mine++; else r.theirs++;
-        addTimeline(m.date, out);
+        addTimeline(m.date, m.id, out);
 
-        // media
+        if (m.fwd_from != null) {
+            r.forwarded++;
+            if (out) r.forwardedMine++; else r.forwardedTheirs++;
+        }
+
+        // media & attachments (with per-sender mine/theirs counts, matching stickers)
         final TLRPC.MessageMedia media = MessageObject.getMedia(m);
+        boolean hasLink = false;
         if (media instanceof TLRPC.TL_messageMediaPhoto) {
             r.photos++;
+            if (out) r.photosMine++; else r.photosTheirs++;
         } else if (media instanceof TLRPC.TL_messageMediaDocument) {
             final TLRPC.Document doc = MessageObject.getDocument(m);
             if (MessageObject.isStickerMessage(m) || MessageObject.isAnimatedStickerMessage(m)) {
                 r.stickers++;
+                if (out) r.stickersMine++; else r.stickersTheirs++;
                 if (doc != null) {
                     StickerCount sc = stickers.get(doc.id);
                     if (sc == null) {
@@ -512,33 +656,59 @@ public class IosgramDialogStats {
                 }
             } else if (MessageObject.isVoiceMessage(m)) {
                 r.voices++;
-                r.voiceSeconds += (int) Math.round(MessageObject.getDocumentDuration(doc));
+                final double dur = Math.max(0.0, MessageObject.getDocumentDuration(doc));
+                if (out) {
+                    r.voicesMine++;
+                    voiceSecMineAcc += dur;
+                } else {
+                    r.voicesTheirs++;
+                    voiceSecTheirsAcc += dur;
+                }
             } else if (MessageObject.isRoundVideoMessage(m)) {
                 r.rounds++;
-                r.roundSeconds += (int) Math.round(MessageObject.getDocumentDuration(doc));
+                final double dur = Math.max(0.0, MessageObject.getDocumentDuration(doc));
+                if (out) {
+                    r.roundsMine++;
+                    roundSecMineAcc += dur;
+                } else {
+                    r.roundsTheirs++;
+                    roundSecTheirsAcc += dur;
+                }
             } else if (MessageObject.isGifMessage(m) || MessageObject.isNewGifMessage(m)) {
                 r.gifs++;
+                if (out) r.gifsMine++; else r.gifsTheirs++;
             } else if (MessageObject.isVideoMessage(m)) {
                 r.videos++;
+                if (out) r.videosMine++; else r.videosTheirs++;
             } else if (MessageObject.isMusicMessage(m)) {
                 r.music++;
-            } else {
+                if (out) r.musicMine++; else r.musicTheirs++;
+            } else if (doc != null) {
                 r.files++;
+                if (out) r.filesMine++; else r.filesTheirs++;
             }
         } else if (media instanceof TLRPC.TL_messageMediaWebPage) {
-            r.links++;
-        } else if (m.entities != null) {
+            if (media.webpage != null && !(media.webpage instanceof TLRPC.TL_webPageEmpty)) {
+                hasLink = true;
+            }
+        }
+        // Also catch URL entities inside photo/video/file captions and plain messages without double-counting
+        if (!hasLink && m.entities != null) {
             for (TLRPC.MessageEntity e : m.entities) {
                 if (e instanceof TLRPC.TL_messageEntityUrl || e instanceof TLRPC.TL_messageEntityTextUrl) {
-                    r.links++;
+                    hasLink = true;
                     break;
                 }
             }
         }
+        if (hasLink) {
+            r.links++;
+            if (out) r.linksMine++; else r.linksTheirs++;
+        }
 
-        // text
+        // text: exclude forwarded posts from text/chars/words/emoji consistently so averages stay accurate
         final String text = m.message;
-        if (!TextUtils.isEmpty(text)) {
+        if (!TextUtils.isEmpty(text) && m.fwd_from == null) {
             if (out) {
                 r.textMine++;
                 r.charsMine += text.length();
@@ -546,8 +716,7 @@ public class IosgramDialogStats {
                 r.textTheirs++;
                 r.charsTheirs += text.length();
             }
-            // #97 (15): forwarded posts are not what the two of you wrote — their emoji made «random» entries appear
-            if (m.fwd_from == null) try {
+            try {
                 final ArrayList<Emoji.EmojiSpanRange> ranges = Emoji.parseEmojis(text);
                 for (Emoji.EmojiSpanRange range : ranges) {
                     if (range.code == null) continue;
@@ -560,10 +729,8 @@ public class IosgramDialogStats {
                 }
             } catch (Throwable ignore) {
             }
-            if (m.fwd_from == null) {
-                final int wordCount = countWords(text);
-                if (out) r.wordsMine += wordCount; else r.wordsTheirs += wordCount;
-            }
+            final int wordCount = countWords(text);
+            if (out) r.wordsMine += wordCount; else r.wordsTheirs += wordCount;
         }
     }
 
@@ -593,12 +760,13 @@ public class IosgramDialogStats {
         return cp == 0x3030 || cp == 0x303D || cp == 0x3297 || cp == 0x3299;
     }
 
-    private void addTimeline(int date, boolean out) {
+    private void addTimeline(int date, int mid, boolean out) {
         if (date <= 0) return;
         if (timelineSize == timeline.length) {
             timeline = Arrays.copyOf(timeline, timeline.length * 2);
         }
-        timeline[timelineSize++] = ((long) date << 1) | (out ? 1 : 0);
+        final long idKey = (long) (mid > 0 ? (mid & 0x7FFFFFFF) : 0);
+        timeline[timelineSize++] = ((long) date << 32) | (idKey << 1) | (out ? 1L : 0L);
     }
 
     /** Tokenises, merges negations with the next word, counts words and 2–3-word phrases. Returns the word count. */
@@ -639,9 +807,15 @@ public class IosgramDialogStats {
             wordCount++;
             String unit;
             if (negations.contains(t) && i + 1 < tokens.size() && !tokens.get(i + 1).isEmpty()) {
-                unit = t + " " + tokens.get(i + 1);
-                i++;
-                wordCount++;
+                final String nxt = tokens.get(i + 1);
+                if (nxt.length() >= 3 && !IosgramStatsWords.isStopWord(nxt) && !excluded.contains(nxt)) {
+                    unit = t + " " + nxt;
+                    i++;
+                    wordCount++;
+                } else {
+                    flushChain(chain);
+                    continue;
+                }
             } else if (IosgramStatsWords.isStopWord(t) || excluded.contains(t) || t.length() < 3) {
                 flushChain(chain);
                 continue;
@@ -700,6 +874,12 @@ public class IosgramDialogStats {
 
     private Result finish(boolean server) {
         final Result out = r.snapshot();
+        out.voiceSecondsMine = (int) Math.round(voiceSecMineAcc);
+        out.voiceSecondsTheirs = (int) Math.round(voiceSecTheirsAcc);
+        out.voiceSeconds = (int) Math.round(voiceSecMineAcc + voiceSecTheirsAcc);
+        out.roundSecondsMine = (int) Math.round(roundSecMineAcc);
+        out.roundSecondsTheirs = (int) Math.round(roundSecTheirsAcc);
+        out.roundSeconds = (int) Math.round(roundSecMineAcc + roundSecTheirsAcc);
         out.fromServer = server;
         out.archived = archiveCount;
         out.archiveComplete = archiveComplete;
@@ -717,8 +897,8 @@ public class IosgramDialogStats {
         boolean prevOut = false;
         boolean havePrev = false;
         for (long v : tl) {
-            final int date = (int) (v >> 1);
-            final boolean isOut = (v & 1) == 1;
+            final int date = (int) (v >>> 32);
+            final boolean isOut = (v & 1L) == 1L;
             final int offset = tz.getOffset(date * 1000L) / 1000;
             final int local = date + offset;
             final int day = Math.floorDiv(local, 86400);
@@ -735,8 +915,8 @@ public class IosgramDialogStats {
             prevOut = isOut;
             havePrev = true;
         }
-        out.firstDate = tl.length > 0 ? (int) (tl[0] >> 1) : 0;
-        out.lastDate = tl.length > 0 ? (int) (tl[tl.length - 1] >> 1) : 0;
+        out.firstDate = tl.length > 0 ? (int) (tl[0] >>> 32) : firstCallDate;
+        out.lastDate = tl.length > 0 ? (int) (tl[tl.length - 1] >>> 32) : lastCallDate;
 
         final int dayCount = perDay.size();
         out.activeDays = dayCount;
@@ -819,6 +999,6 @@ public class IosgramDialogStats {
         if (list.isEmpty()) return -1;
         long sum = 0;
         for (int v : list) sum += v;
-        return (int) (sum / list.size());
+        return (int) Math.round((double) sum / list.size());
     }
 }

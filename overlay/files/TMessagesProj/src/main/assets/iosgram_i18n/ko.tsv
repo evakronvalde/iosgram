@@ -1,0 +1,173 @@
+Close	닫기
+Cancel	취소
+Save	저장
+Done	완료
+Clear	지우기
+Reset	재설정
+Delete	삭제
+Remove	제거
+Create	만들기
+Rename	이름 바꾸기
+Continue	계속
+Yes	예
+Proxy	프록시
+Proxy & WS-Proxy	프록시 및 WS-Proxy
+API Key	API 키
+Custom API Key (api_id / api_hash)	사용자 지정 API 키 (api_id / api_hash)
+Is this the correct number?	이 번호가 맞나요?
+Slow connection	느린 연결
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram이 아직 응답하지 않습니다. 네트워크가 제한된 경우 WS-Proxy 또는 프록시를 켜세요.
+Wrapped	연말 결산
+Review 	결산 
+All time	전체 기간
+All Time	전체
+All-Time Review	전체 기간 결산
+All	전체
+Stop	중지
+Sync	동기화
+Sync From Server	서버에서 동기화
+Syncing server: 	서버 동기화: 
+Fetching dialogs from server…	서버에서 대화 목록 가져오는 중…
+Collecting Your Year	통계 수집 중
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Telegram 서버에서 대화를 분석 중입니다. 잠시 후 결과가 표시됩니다.
+No Messages Found	메시지가 없습니다
+Try selecting another year or tap Sync to fetch again from the server.	다른 연도를 선택하거나 동기화를 탭하세요.
+Telegram server	Telegram 서버
+Server (partial)	서버 (일부)
+Local cache	로컬 캐시
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Telegram 계정에서 직접 불러와 로컬 캐시와 병합했습니다. 모든 처리는 기기 내에서만 수행됩니다.
+Showing local device cache. Tap Sync to load history from Telegram servers.	로컬 캐시 표시 중. 서버 기록을 불러오려면 동기화를 탭하세요.
+Total Messages	총 메시지
+messages across 	메시지 · 
+across 	· 
+conversations	개의 대화
+chats	채팅
+msgs	개
+min	분
+Active Days	활동 일수
+Daily Average	일평균
+Per Day	하루 평균
+Longest Streak	최장 연속
+Best Streak	최고 연속
+Words Written	작성한 단어
+Media Items	미디어
+Overview	개요
+Chats	채팅
+Activity	활동
+Media	미디어
+Words	단어
+Card	카드
+Chat	채팅
+Top People	주요 인물
+Top Groups	주요 그룹
+Conversation Balance	대화 비율
+Sent	보냄
+Received	받음
+Hourly Rhythm	시간대별 활동
+Peak 	피크 
+Peak hour: 	최고 활동 시간: 
+Most active around 	가장 활발한 시간: 
+Monthly Activity	월별 활동
+Busiest day: 	최다 활동일: 
+Media & Voice	미디어 및 음성
+Photos & Videos	사진 및 동영상
+Voice Messages	음성 메시지
+Video Notes	비디오 메시지
+Total Voice & Video	총 재생 시간
+Stickers	스티커
+Characters Typed	입력한 글자
+Top Emoji	자주 쓴 이모지
+Share Summary	공유
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	핵심 통계가 담긴 미니멀 1080×1920 iOS 26 요약 카드를 내보냅니다.
+Share PNG	PNG 공유
+Share Review	결산 공유
+Summary card saved to gallery	요약 카드가 갤러리에 저장됨
+Statistics	통계
+No Cached Messages	캐시된 메시지 없음
+Load this chat's history from the server to view detailed statistics.	자세한 통계를 보려면 서버에서 이 채팅 기록을 불러오세요.
+Statistics are computed locally on this device. No data is sent anywhere.	통계는 이 기기에서 로컬로 계산되며 외부로 전송되지 않습니다.
+Load Entire History	전체 기록 불러오기
+Delete Saved History	저장된 기록 삭제
+Who writes more	누가 더 많이 쓸까요
+Activity by hour	시간대별 활동
+By weekday	요일별
+By month	월별
+Streaks	연속 기록
+Replies and conversations	답장 및 대화
+Frequent words	자주 쓴 단어
+Share	공유
+Image	이미지
+Text	텍스트
+You	나
+Them	상대방
+Characters	글자 수
+Words per message	메시지당 단어
+Music Sources	음악 소스
+My Music	내 음악
+Search Music	음악 검색
+Music Proxy	음악 프록시
+Auto	자동
+Music proxy cleared	음악 프록시가 초기화됨
+Invalid proxy format (host:port required)	잘못된 프록시 형식 (host:port 필요)
+Saved: 	저장됨: 
+Tokens & Authorization	토큰 및 인증
+Personal Library	개인 보관함
+Import by Link	링크로 가져오기
+Import Track or Playlist	트랙 또는 재생목록 가져오기
+Catalog, Cache & Proxy	카탈로그, 캐시 및 프록시
+Search Albums Alongside Songs	곡과 함께 앨범 검색
+Show Telegram Chats Search Tab	Telegram 채팅 검색 탭 표시
+Allow direct lookups with an MTProto proxy	MTProto 프록시에서 직접 요청 허용
+Clear Stream Audio Cache	스트리밍 오디오 캐시 지우기
+Stream audio cache cleared	오디오 캐시가 삭제됨
+Renew	갱신
+Set	설정됨
+Optional	선택 사항
+Encrypted	암호화됨
+Configure Token…	토큰 설정…
+Import My Library	보관함 가져오기
+Sign In Required	로그인 필요
+Sign In Required: 	로그인 필요: 
+No Connection	연결 없음
+No Internet Connection	인터넷 연결 없음
+Unavailable	사용 불가
+Nothing Here	항목 없음
+No Results	결과 없음
+Try again or set a Music Proxy in Sources.	다시 시도하거나 소스에서 음악 프록시를 설정하세요.
+Show More	더 보기
+tracks	곡
+sources	개 소스
+Playlist	재생목록
+Playlists	재생목록
+Artists	아티스트
+Albums	앨범
+All Songs	모든 곡
+Downloaded	다운로드됨
+Favourite Songs	즐겨찾는 곡
+Local Folders	로컬 폴더
+Add Music	음악 추가
+Play	재생
+Shuffle	셔플
+Play Next	다음에 재생
+Play Later	나중에 재생
+Add to Library	보관함에 추가
+Added to Library	보관함에 추가됨
+Go to Artist	아티스트로 이동
+Copy Track Link	링크 복사
+Link copied	링크가 복사됨
+Recently Played	최근 재생
+Recently Added	최근 추가
+Your Playlists	내 재생목록
+New Playlist	새 재생목록
+New Playlist…	새 재생목록…
+Recommended	추천
+Made for You	맞춤 추천
+Sort: 	정렬: 
+Mini-App Tab	미니앱 탭
+MINI-APP OR BOT LINK	미니앱 또는 봇 링크
+Tab title (e.g. Wallet)	탭 이름 (예: Wallet)
+TAB BAR LABEL	탭 바 레이블
+TAB ICON	탭 아이콘
+Save Tab	탭 저장
+Open «Year in Review»	«연말 결산» 열기
+Force-Show «Year in Review» (Debug)	«연말 결산» 강제 표시 (디버그)

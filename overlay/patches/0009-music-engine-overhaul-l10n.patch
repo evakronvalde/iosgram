@@ -1,0 +1,192 @@
+diff --git a/gradle.properties b/gradle.properties
+index c8169af..eeec6d3 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7391
++APP_VERSION_CODE=7392
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java b/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
+index 9b8f84c..df58588 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
+@@ -1488,14 +1488,92 @@ public class LocaleController {
+         return value;
+     }
+ 
+-    /** #49: «IosLowercase» of the applied language file (first / all), or "" for another local file, or null. */
++    private String iosCachedExtLowerKey;
++    private String iosCachedExtLowerMode;
++    private int iosCachedExtLowerSig = -1;
++    private String iosLocalizedResKey;
++    private android.content.res.Resources iosLocalizedRes;
++
++    private android.content.res.Resources getIosLocalizedResources(Context context) {
++        final Locale target = org.telegram.ui.iosgram.IosgramConfig.isRussian()
++            ? new Locale("ru")
++            : (currentLocale != null ? currentLocale : Locale.ENGLISH);
++        final String key = target.getLanguage();
++        if (iosLocalizedRes != null && key.equals(iosLocalizedResKey)) {
++            return iosLocalizedRes;
++        }
++        try {
++            final Configuration cfg = new Configuration(context.getResources().getConfiguration());
++            cfg.setLocale(target);
++            iosLocalizedRes = context.createConfigurationContext(cfg).getResources();
++            iosLocalizedResKey = key;
++            return iosLocalizedRes;
++        } catch (Throwable ignore) {
++            return context.getResources();
++        }
++    }
++
++    /** #49 + Phase 3: detects explicit IosLowercase tag OR auto-detects unofficial/local lowercase Telegram packs. */
+     public String getExternalIosLowercaseMode() {
+         final LocaleInfo cur = currentLocaleInfo;
+         final String mode = localizationExternal.getByResName("IosLowercase");
+         if (mode != null) {
+             return mode;
+         }
+-        return cur != null && cur.isLocal() ? "" : null;
++        if (cur == null || (!cur.isLocal() && !cur.isUnofficial())) {
++            return null;
++        }
++        final String cacheKey = cur.shortName + "|" + cur.version + "|" + cur.baseLangCode + "|" + cur.pluralLangCode;
++        final String probeSettings = localizationExternal.getByResName("Settings");
++        final int sig = probeSettings != null ? probeSettings.hashCode() : 0;
++        if (cacheKey.equals(iosCachedExtLowerKey) && sig == iosCachedExtLowerSig) {
++            return iosCachedExtLowerMode;
++        }
++        final String[] probes = {
++            "Settings", "Search", "Contacts", "Notifications", "PrivacySettings",
++            "SavedMessages", "DataSettings", "ChatBackground", "Delete", "Cancel",
++            "Folders", "Appearance"
++        };
++        int checked = 0;
++        int lowerFirst = 0;
++        int multiChecked = 0;
++        int multiAllLower = 0;
++        for (String p : probes) {
++            final String v = localizationExternal.getByResName(p);
++            if (v == null || v.isEmpty()) continue;
++            int firstLetter = -1;
++            for (int i = 0; i < v.length(); i++) {
++                final char ch = v.charAt(i);
++                if (Character.isLetter(ch)) {
++                    firstLetter = ch;
++                    break;
++                }
++            }
++            if (firstLetter < 0) continue;
++            checked++;
++            if (Character.isLowerCase(firstLetter)) {
++                lowerFirst++;
++            }
++            if (v.indexOf(' ') > 0) {
++                multiChecked++;
++                boolean hasUpper = false;
++                for (int i = 0; i < v.length(); i++) {
++                    if (Character.isUpperCase(v.charAt(i))) {
++                        hasUpper = true;
++                        break;
++                    }
++                }
++                if (!hasUpper) multiAllLower++;
++            }
++        }
++        String detected = cur.isLocal() ? "" : null;
++        if (checked >= 4 && lowerFirst * 100 >= checked * 75) {
++            detected = (multiChecked >= 1 && multiAllLower == multiChecked) ? "all" : "first";
++        }
++        iosCachedExtLowerKey = cacheKey;
++        iosCachedExtLowerSig = sig;
++        iosCachedExtLowerMode = detected;
++        return detected;
+     }
+ 
+     /** #49 + 32c: active lowercase mode (first / all) from either an imported XML pack or in-app Lowercase UI setting. */
+@@ -4834,8 +4912,11 @@ public class LocaleController {
+         // #49: a language file applied by the user (e.g. langpacks/telegram-ios-{ru,en}-lowercase-*.xml) owns its strings —
+         // the iOS overrides must not shadow it
+         final LocaleInfo iosCur = currentLocaleInfo;
+-        final boolean iosLocalPack = iosCur != null && iosCur.isLocal() || localizationExternal.getByResName("IosLowercase") != null;
+-        final boolean iosInlineLower = !iosLocalPack && org.telegram.ui.iosgram.IosgramConfig.getLowercaseMode() != org.telegram.ui.iosgram.IosgramConfig.LOWERCASE_OFF;
++        final String iosExtMode = getExternalIosLowercaseMode();
++        final boolean iosLocalPack = (iosCur != null && (iosCur.isLocal() || iosCur.isUnofficial())) || iosExtMode != null;
++        final String iosUnifiedLower = getIosLowercaseMode();
++        final boolean iosHasLower = "first".equals(iosUnifiedLower) || "all".equals(iosUnifiedLower);
++        final boolean iosInlineLower = (iosExtMode == null || iosExtMode.isEmpty()) && org.telegram.ui.iosgram.IosgramConfig.getLowercaseMode() != org.telegram.ui.iosgram.IosgramConfig.LOWERCASE_OFF;
+         final boolean iosSkipLowerKey = key != null && (key.startsWith("formatter") || key.startsWith("chatDate") || "chatFullDate".equals(key) || "formatDateAtTime".equals(key)
+             || "LanguageCode".equals(key) || "PluralCode".equals(key) || "LanguageName".equals(key) || "LanguageNameInEnglish".equals(key) || "IosLowercase".equals(key));
+         if (!iosLocalPack) {
+@@ -4872,14 +4953,27 @@ public class LocaleController {
+         checkLocalizationInternal();
+         value = localizationInternal.getByResNameOrResId(context, key, stringRes);
+         if (value != null) {
+-            if ((iosInlineLower || localizationExternal.getByResName("IosLowercase") != null) && !iosSkipLowerKey) {
++            if (iosHasLower && !iosSkipLowerKey) {
+                 value = org.telegram.ui.ios.IosStrings.lowerServerText(value);
+             }
+             return value;
+         }
+ 
+         value = localizationInternal.getByResName(fallback);
+-        if (value != null && (iosInlineLower || localizationExternal.getByResName("IosLowercase") != null) && !iosSkipLowerKey) {
++        if (value == null && stringRes != 0 && context != null) {
++            try {
++                final String entryName = key != null ? key : context.getResources().getResourceEntryName(stringRes);
++                if (BuildVars.USE_CLOUD_STRINGS && entryName != null) {
++                    value = localizationExternal.getByResName(entryName);
++                    if (value != null) {
++                        return (iosInlineLower && !iosSkipLowerKey) ? org.telegram.ui.ios.IosStrings.lowerServerText(value) : value;
++                    }
++                }
++                value = getIosLocalizedResources(context).getString(stringRes);
++            } catch (Throwable ignore) {
++            }
++        }
++        if (value != null && iosHasLower && !iosSkipLowerKey) {
+             value = org.telegram.ui.ios.IosStrings.lowerServerText(value);
+         }
+         return value;
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+index 7d02683..4c63e24 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -4103,9 +4103,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+                     } else {
+                         isStreamingCurrentAudio = true;
+                         Utilities.globalQueue.postRunnable(() -> {
++                            final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
++                                org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath);
+                             try {
+-                                final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
+-                                    org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath);
+                                 final org.telegram.ui.iosgram.music.IosgramMusicStream stream =
+                                     org.telegram.ui.iosgram.music.IosgramMusicProviders.resolveStreamBlocking(mtr);
+                                 AndroidUtilities.runOnUIThread(() -> {
+@@ -4113,6 +4113,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+                                         return;
+                                     }
+                                     iosMusicConsecutiveErrors = 0;
++                                    if (stream.isPreview) {
++                                        org.telegram.ui.iosgram.music.IosgramMusicProviders.notifyStreamPreview(mtr, stream);
++                                    }
+                                     if (stream.isHls) {
+                                         org.telegram.ui.iosgram.music.IosgramMusicProviders.registerActiveHlsStream(stream);
+                                         audioPlayer.preparePlayer(Uri.parse(stream.streamUrl), "hls");
+@@ -4126,6 +4129,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+                                 AndroidUtilities.runOnUIThread(() -> {
+                                     if (targetTag != playerNum) return;
+                                     iosMusicConsecutiveErrors++;
++                                    if (iosMusicConsecutiveErrors == 1 || playlist.size() <= 1) {
++                                        org.telegram.ui.iosgram.music.IosgramMusicProviders.notifyStreamError(mtr, err);
++                                    }
+                                     if (iosMusicConsecutiveErrors < 3 && !playlist.isEmpty() && playlist.size() > 1) {
+                                         playNextMessageWithoutOrder(true);
+                                     } else {

@@ -21,7 +21,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -47,10 +49,19 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * F9 «Просмотр» — an in-app Quick Look in the iOS style: glass ✕ / title capsule / ⋯ over the content, find in text,
@@ -74,6 +85,8 @@ public class IosgramQuickLook extends BaseFragment {
     private EditText searchField;
     private TextView searchCount;
     private IosgramQuickLookContent.Page page;
+    private volatile byte[] currentHtmlBytes;
+    private final ConcurrentHashMap<Integer, File> pdfPageFiles = new ConcurrentHashMap<>();
     private boolean searching;
 
     private DispatchQueue pdfQueue;
@@ -142,6 +155,8 @@ public class IosgramQuickLook extends BaseFragment {
                 q.recycle();
             });
         }
+        currentHtmlBytes = null;
+        pdfPageFiles.clear();
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -167,6 +182,13 @@ public class IosgramQuickLook extends BaseFragment {
         s.setTextZoom(100);
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request == null || request.getUrl() == null) return null;
+                final WebResourceResponse resp = interceptLocalAsset(request.getUrl(), request.getRequestHeaders());
+                return resp != null ? resp : super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
             }
@@ -179,6 +201,13 @@ public class IosgramQuickLook extends BaseFragment {
             @Override
             public void onPageFinished(WebView view, String url) {
                 spinner.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    spinner.setVisibility(View.GONE);
+                }
             }
         });
         webView.setFindListener((activeMatchOrdinal, numberOfMatches, isDoneCounting) -> {
@@ -352,7 +381,12 @@ public class IosgramQuickLook extends BaseFragment {
                 error = e;
             }
             if (p == null) {
-                p = unknownPage(css, error != null);
+                try {
+                    p = IosgramQuickLookContent.binaryFallback(file, name, type, css, error != null);
+                } catch (Throwable e2) {
+                    FileLog.e(e2);
+                    p = unknownPage(css, true);
+                }
             }
             final IosgramQuickLookContent.Page fp = p;
             AndroidUtilities.runOnUIThread(() -> show(fp));
@@ -384,6 +418,8 @@ public class IosgramQuickLook extends BaseFragment {
     private void show(IosgramQuickLookContent.Page p) {
         if (webView == null) return;
         page = p;
+        pdfPageFiles.clear();
+        currentHtmlBytes = p.html != null ? p.html.getBytes(StandardCharsets.UTF_8) : null;
         webView.removeJavascriptInterface("Ql");
         webView.removeJavascriptInterface("Pdf");
         if (p.javascript && p.nativeBridge) {
@@ -391,14 +427,17 @@ public class IosgramQuickLook extends BaseFragment {
             webView.addJavascriptInterface(new PdfBridge(), "Pdf");
         }
         final WebSettings s = webView.getSettings();
-        s.setAllowFileAccess(p.url != null || p.pdf != null);
+        // Serve local fonts/images/audio/video/PDF pages strictly through https://ql.iosgram.local/ in shouldInterceptRequest
+        // so file:// access stays disabled for security while @font-face and media avoid Chromium opaque-origin CORS blocks.
+        s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setAllowFileAccessFromFileURLs(false);
         s.setAllowUniversalAccessFromFileURLs(false);
         s.setJavaScriptEnabled(p.javascript);
         s.setSupportZoom(true);
-        s.setLoadWithOverviewMode(p.url != null);
-        s.setUseWideViewPort(p.url != null);
+        final boolean directDoc = p.allowDirectDoc && p.assetFile != null;
+        s.setLoadWithOverviewMode(directDoc || p.url != null);
+        s.setUseWideViewPort(directDoc || p.url != null);
         if (p.pdf != null) {
             pdfQueue = new DispatchQueue("iosgramPdf");
             pdfQueue.postRunnable(() -> {
@@ -410,16 +449,162 @@ public class IosgramQuickLook extends BaseFragment {
                 }
             });
         }
-        if (p.url != null) {
+        if (directDoc) {
+            webView.loadUrl(IosgramQuickLookContent.DOC_URL);
+        } else if (p.url != null) {
+            s.setAllowFileAccess(true);
             webView.loadUrl(p.url);
+        } else if (currentHtmlBytes != null) {
+            webView.loadUrl(IosgramQuickLookContent.INDEX_URL);
         } else {
-            webView.loadDataWithBaseURL(p.baseUrl, p.html, "text/html", "utf-8", null);
+            spinner.setVisibility(View.GONE);
+        }
+    }
+
+    private WebResourceResponse interceptLocalAsset(Uri uri, Map<String, String> headers) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
+            || !IosgramQuickLookContent.ASSET_HOST.equalsIgnoreCase(uri.getHost())) {
+            return null;
+        }
+        final String path = uri.getPath();
+        final IosgramQuickLookContent.Page p = page;
+        if (p == null || path == null) {
+            return emptyResponse(404, "Not Found");
+        }
+        if ("/index.html".equals(path)) {
+            final byte[] html = currentHtmlBytes;
+            if (html == null) return emptyResponse(404, "Not Found");
+            final Map<String, String> rh = new HashMap<>();
+            rh.put("Cache-Control", "no-store");
+            return new WebResourceResponse("text/html", "utf-8", 200, "OK", rh, new ByteArrayInputStream(html));
+        }
+        if ("/doc".equals(path) && p.allowDirectDoc && p.assetFile != null && p.assetFile.isFile()) {
+            final Map<String, String> extra = new HashMap<>();
+            extra.put("Content-Security-Policy", "script-src 'none'; object-src 'none'; base-uri 'none'");
+            return serveFile(p.assetFile, p.assetMime != null ? p.assetMime : "text/html", headers, extra);
+        }
+        if ("/asset".equals(path) && p.assetFile != null && p.assetFile.isFile()) {
+            final Map<String, String> extra = new HashMap<>();
+            extra.put("Access-Control-Allow-Origin", "*");
+            return serveFile(p.assetFile, p.assetMime != null ? p.assetMime : "application/octet-stream", headers, extra);
+        }
+        if ("/font-fallback.png".equals(path) && p.fontFallback && p.assetFile != null && p.assetFile.isFile()) {
+            final byte[] png = IosgramQuickLookContent.renderNativeFontFallbackPng(p.assetFile, IosgramViewerChrome.dark());
+            if (png == null) return emptyResponse(404, "Not Found");
+            final Map<String, String> rh = new HashMap<>();
+            rh.put("Cache-Control", "no-store");
+            rh.put("Access-Control-Allow-Origin", "*");
+            return new WebResourceResponse("image/png", null, 200, "OK", rh, new ByteArrayInputStream(png));
+        }
+        if (path.startsWith("/pdf/")) {
+            try {
+                final int idx = Integer.parseInt(path.substring(5));
+                final File out = pdfPageFiles.get(idx);
+                if (out != null && out.isFile()) {
+                    return serveFile(out, "image/jpeg", headers, null);
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return emptyResponse(404, "Not Found");
+    }
+
+    private static WebResourceResponse emptyResponse(int status, String reason) {
+        return new WebResourceResponse("text/plain", "utf-8", status, reason, Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static WebResourceResponse serveFile(File f, String mimeType, Map<String, String> reqHeaders, Map<String, String> extraHeaders) {
+        try {
+            final long total = f.length();
+            final Map<String, String> rh = new HashMap<>();
+            rh.put("Cache-Control", "no-store");
+            rh.put("Accept-Ranges", "bytes");
+            if (extraHeaders != null) rh.putAll(extraHeaders);
+            final String encoding = mimeType.startsWith("text/") || mimeType.contains("svg") ? "utf-8" : null;
+            String range = null;
+            if (reqHeaders != null) {
+                for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
+                    if ("range".equalsIgnoreCase(e.getKey())) {
+                        range = e.getValue();
+                        break;
+                    }
+                }
+            }
+            if (range != null && range.startsWith("bytes=") && total > 0) {
+                final String spec = range.substring(6).trim();
+                final int comma = spec.indexOf(',');
+                final String first = comma >= 0 ? spec.substring(0, comma).trim() : spec;
+                final int dash = first.indexOf('-');
+                if (dash >= 0) {
+                    long start = 0;
+                    long end = total - 1;
+                    final String sPart = first.substring(0, dash).trim();
+                    final String ePart = first.substring(dash + 1).trim();
+                    if (sPart.isEmpty() && !ePart.isEmpty()) {
+                        final long suffix = Long.parseLong(ePart);
+                        start = Math.max(0, total - suffix);
+                    } else if (!sPart.isEmpty()) {
+                        start = Long.parseLong(sPart);
+                        if (!ePart.isEmpty()) end = Math.min(total - 1, Long.parseLong(ePart));
+                    }
+                    if (start < 0 || start >= total || end < start) {
+                        rh.put("Content-Range", "bytes */" + total);
+                        return new WebResourceResponse("text/plain", "utf-8", 416, "Range Not Satisfiable", rh, new ByteArrayInputStream(new byte[0]));
+                    }
+                    final long len = end - start + 1;
+                    rh.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                    rh.put("Content-Length", String.valueOf(len));
+                    return new WebResourceResponse(mimeType, encoding, 206, "Partial Content", rh, new BoundedFileInputStream(f, start, len));
+                }
+            }
+            rh.put("Content-Length", String.valueOf(total));
+            return new WebResourceResponse(mimeType, encoding, 200, "OK", rh, new FileInputStream(f));
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return emptyResponse(500, "Internal Error");
+        }
+    }
+
+    private static final class BoundedFileInputStream extends InputStream {
+        private final RandomAccessFile raf;
+        private long remaining;
+
+        BoundedFileInputStream(File file, long offset, long length) throws IOException {
+            this.raf = new RandomAccessFile(file, "r");
+            this.raf.seek(offset);
+            this.remaining = length;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (remaining <= 0) return -1;
+            final int b = raf.read();
+            if (b >= 0) remaining--;
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (remaining <= 0) return -1;
+            final int toRead = (int) Math.min(len, remaining);
+            final int n = raf.read(b, off, toRead);
+            if (n > 0) remaining -= n;
+            return n;
+        }
+
+        @Override
+        public void close() throws IOException {
+            raf.close();
         }
     }
 
     private boolean handleUrl(Uri uri) {
         if (uri == null) return true;
         final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (scheme.equals("https") && IosgramQuickLookContent.ASSET_HOST.equalsIgnoreCase(uri.getHost())) {
+            final String p = uri.getPath();
+            return !"/index.html".equals(p) && !"/doc".equals(p);
+        }
         if (scheme.equals("file") || scheme.equals("data") || scheme.equals("about") || scheme.equals("javascript")) {
             return false; // in-document navigation of exported / local pages
         }
@@ -633,9 +818,10 @@ public class IosgramQuickLook extends BaseFragment {
                         }
                         b.recycle();
                     }
-                    final String url = Uri.fromFile(out).toString();
+                    pdfPageFiles.put(index, out);
+                    final String url = IosgramQuickLookContent.ASSET_BASE + "pdf/" + index;
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (webView != null) webView.evaluateJavascript("setPage(" + index + ",'" + url.replace("'", "\\'") + "')", null);
+                        if (webView != null) webView.evaluateJavascript("setPage(" + index + ",'" + url + "')", null);
                     });
                 } catch (Throwable e) {
                     FileLog.e(e);

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the Go WS proxy and its JNI bridge for arm64-v8a.
+# Build the upstream Go WS proxy (Regstar2/tg-ws-proxy-android) and its JNI bridge for arm64-v8a,
+# plus the embedded ByeDPI (hufrea/byedpi) library for RF music/web DPI bypass.
 set -euo pipefail
 
 PROJECT=${IOSGRAM_PROJECT_DIR:-$HOME/tg-ios2android}
@@ -39,191 +40,547 @@ OUT="$NATIVE/arm64-v8a"
 mkdir -p "$OUT"
 
 cd "$EXT/native/tgwsproxy"
-git checkout -- mtproxyfrontend/runtime.go mtproxyfrontend/session.go mtproto_worker_route.go 2>/dev/null || true
-python3 - <<'PY'
-with open("mtproto_worker_route.go", "r") as f:
-    mw = f.read()
-old_loop_top = """\tvar lastErr error
-\tvar lastReason string
-\tfor i := 0; i < maxAttempts; i++ {"""
-new_loop_top = """\tvar lastErr error
-\tvar lastReason string
-\tfor i := 0; i < maxAttempts; i++ {
-\t\tif candidates[i].Transport == workerTransportChunkRelay && workerChunkRelayIncompatible(candidates[i].Domain) {
-\t\t\tfor j := i + 1; j < maxAttempts; j++ {
-\t\t\t\tif candidates[j].Domain == candidates[i].Domain && candidates[j].Transport == workerTransportLegacyWebSocket {
-\t\t\t\t\tgoto skipIncompatibleChunkRelay
-\t\t\t\t}
-\t\t\t}
-\t\t}
-\t\tgoto runWorkerCandidate
-\tskipIncompatibleChunkRelay:
-\t\tcontinue
-\trunWorkerCandidate:"""
-assert old_loop_top in mw, "mtproto_worker_route loop top not found"
-
-old_err_block = """\t\tif err != nil {
-\t\t\tlastErr = err
-\t\t\tlastReason = classifyWorkerConnectFailure(err)"""
-new_err_block = """\t\tif err != nil {
-\t\t\tlastErr = err
-\t\t\tlastReason = classifyWorkerConnectFailure(err)
-\t\t\tif transport == workerTransportChunkRelay && isChunkRelayProtocolIncompatible(err) {
-\t\t\t\tmarkWorkerChunkRelayIncompatible(candidate.Domain)
-\t\t\t\tlastReason = "worker_protocol_incompatible"
-\t\t\t}"""
-assert old_err_block in mw, "mtproto_worker_route err block not found"
-
-old_success_block = """\t\tif logInfo != nil {
-\t\t\tlogInfo.Printf("MTProto Worker connected session_id=%s worker_transport=%s worker_host=%s worker_dst=%s", sessionID, transport, candidate.Domain, target)
-\t\t}"""
-new_success_block = """\t\tif transport == workerTransportChunkRelay {
-\t\t\tclearWorkerChunkRelayIncompatible(candidate.Domain)
-\t\t}
-\t\tif logInfo != nil {
-\t\t\tlogInfo.Printf("MTProto Worker connected session_id=%s worker_transport=%s worker_host=%s worker_dst=%s", sessionID, transport, candidate.Domain, target)
-\t\t}"""
-assert old_success_block in mw, "mtproto_worker_route success block not found"
-
-mw = mw.replace(old_loop_top, new_loop_top, 1).replace(old_err_block, new_err_block, 1).replace(old_success_block, new_success_block, 1)
-with open("mtproto_worker_route.go", "w") as f:
-    f.write(mw)
-
-with open("mtproxyfrontend/session.go", "r") as f:
-    s = f.read()
-old_chain = """func chainStreams(decryptor, encryptor cipher.Stream) StreamTransform {
-\treturn func(chunk []byte) []byte {
-\t\tplain := make([]byte, len(chunk))
-\t\tdecryptor.XORKeyStream(plain, chunk)
-\t\ttransformed := make([]byte, len(chunk))
-\t\tencryptor.XORKeyStream(transformed, plain)
-\t\treturn transformed
-\t}
-}"""
-new_chain = """func chainStreams(decryptor, encryptor cipher.Stream) StreamTransform {
-\treturn func(chunk []byte) []byte {
-\t\tdecryptor.XORKeyStream(chunk, chunk)
-\t\tencryptor.XORKeyStream(chunk, chunk)
-\t\treturn chunk
-\t}
-}"""
-assert old_chain in s, "chainStreams not found"
-with open("mtproxyfrontend/session.go", "w") as f:
-    f.write(s.replace(old_chain, new_chain, 1))
-
-with open("mtproxyfrontend/runtime.go", "r") as f:
-    r = f.read()
-old_copy = """\tbuf := make([]byte, 64*1024)
-\tfor {
-\t\tn, err := src.Read(buf)
-\t\tif n > 0 {
-\t\t\tchunk := append([]byte(nil), buf[:n]...)
-\t\t\tif transform != nil {
-\t\t\t\tchunk = transform(chunk)
-\t\t\t}"""
-new_copy = """\tpbuf := copyBufPool.Get().(*[]byte)
-\tdefer copyBufPool.Put(pbuf)
-\tbuf := *pbuf
-\tfor {
-\t\tn, err := src.Read(buf)
-\t\tif n > 0 {
-\t\t\tchunk := buf[:n]
-\t\t\tif transform != nil {
-\t\t\t\tchunk = transform(chunk)
-\t\t\t}"""
-assert old_copy in r, "copyTransformed buf not found"
-pool_decl = """var copyBufPool = sync.Pool{
-\tNew: func() any {
-\t\tb := make([]byte, 64*1024)
-\t\treturn &b
-\t},
-}
-
-func copyTransformed("""
-r = r.replace("func copyTransformed(", pool_decl, 1).replace(old_copy, new_copy, 1)
-with open("mtproxyfrontend/runtime.go", "w") as f:
-    f.write(r)
-PY
+# Keep upstream Regstar2/tg-ws-proxy-android Go core intact, adding only:
+#  1) mobile GC headroom (memlimit_iosgram.go)
+#  2) Flowseal 4a338a0f / koted0 4f951021 parity: port 80 plain HTTP/WS (/apiws) for CF Worker,
+#     plus optional embedded ByeDPI SOCKS5 forwarding (@worker_socks5), clean Cloudflare Anycast
+#     edge IP override (@worker_edge_ip), and automatic Anycast IPv4 fallback on ISP NXDOMAIN.
+git checkout -- . 2>/dev/null || true
+rm -f memlimit_iosgram.go worker_port80_iosgram.go
 cat > memlimit_iosgram.go <<'EOF'
 package main
 
-import (
-	"runtime/debug"
-	"strings"
-	"sync"
-	"time"
-)
+import "runtime/debug"
 
 func init() {
-	// Give Go GC comfortable headroom (48 MiB / GOGC=100) so bridge bursts don't spin GC CPU.
+	// Comfortable GC headroom (48 MiB / GOGC=100) for mobile devices without altering proxy routing or timers.
 	debug.SetMemoryLimit(48 << 20)
 	debug.SetGCPercent(100)
 }
+EOF
 
-var chunkRelayIncompatibleDomains = struct {
-	sync.Mutex
-	until map[string]time.Time
-}{until: make(map[string]time.Time)}
+cat > worker_port80_iosgram.go <<'EOF'
+package main
 
-func workerChunkRelayIncompatible(domain string) bool {
-	key := workerCircuitKey(domain)
-	if key == "" {
-		return false
+import (
+	"context"
+	"crypto/tls"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+var (
+	iosgramWorkerCfgMu      sync.RWMutex
+	iosgramWorkerSocks5Addr string
+	iosgramWorkerEdgeIPAddr string
+	iosgramCachedEdgeIPAddr string
+	// 0 = prefer SOCKS5 (ByeDPI) when configured; 1 = prefer direct after ByeDPI failed & direct succeeded.
+	iosgramWorkerSocksSticky atomic.Int32
+	// Clean Cloudflare Anycast IPv4 edges used only when ISP DNS fails (NXDOMAIN / no such host).
+	iosgramCFEdgeIPs = []string{
+		"188.114.96.3",
+		"162.159.135.42",
+		"104.16.132.229",
+		"104.18.2.161",
+		"172.64.155.209",
 	}
-	now := time.Now()
-	chunkRelayIncompatibleDomains.Lock()
-	defer chunkRelayIncompatibleDomains.Unlock()
-	exp, ok := chunkRelayIncompatibleDomains.until[key]
-	if !ok {
-		return false
+)
+
+func setIosgramWorkerSocks5(addr string) {
+	addr = strings.TrimSpace(addr)
+	iosgramWorkerCfgMu.Lock()
+	if iosgramWorkerSocks5Addr != addr {
+		iosgramWorkerSocksSticky.Store(0)
 	}
-	if !now.Before(exp) {
-		delete(chunkRelayIncompatibleDomains.until, key)
-		return false
-	}
-	return true
+	iosgramWorkerSocks5Addr = addr
+	iosgramWorkerCfgMu.Unlock()
 }
 
-func markWorkerChunkRelayIncompatible(domain string) {
-	key := workerCircuitKey(domain)
-	if key == "" {
-		return
-	}
-	chunkRelayIncompatibleDomains.Lock()
-	chunkRelayIncompatibleDomains.until[key] = time.Now().Add(30 * time.Minute)
-	chunkRelayIncompatibleDomains.Unlock()
-	if logInfo != nil {
-		logInfo.Printf("Worker chunk_relay incompatible on domain=%s; caching legacy_websocket preference for 30m", key)
-	}
+func getIosgramWorkerSocks5() string {
+	iosgramWorkerCfgMu.RLock()
+	v := iosgramWorkerSocks5Addr
+	iosgramWorkerCfgMu.RUnlock()
+	return v
 }
 
-func clearWorkerChunkRelayIncompatible(domain string) {
-	key := workerCircuitKey(domain)
-	if key == "" {
-		return
+func setIosgramWorkerEdgeIP(ip string) {
+	ip = strings.TrimSpace(ip)
+	if ip != "" && net.ParseIP(ip) == nil {
+		ip = ""
 	}
-	chunkRelayIncompatibleDomains.Lock()
-	delete(chunkRelayIncompatibleDomains.until, key)
-	chunkRelayIncompatibleDomains.Unlock()
+	iosgramWorkerCfgMu.Lock()
+	iosgramWorkerEdgeIPAddr = ip
+	iosgramCachedEdgeIPAddr = ""
+	iosgramWorkerCfgMu.Unlock()
 }
 
-func isChunkRelayProtocolIncompatible(err error) bool {
+func getIosgramWorkerEdgeIP() string {
+	iosgramWorkerCfgMu.RLock()
+	v := iosgramWorkerEdgeIPAddr
+	iosgramWorkerCfgMu.RUnlock()
+	return v
+}
+
+func getIosgramCachedEdgeIP() string {
+	iosgramWorkerCfgMu.RLock()
+	v := iosgramCachedEdgeIPAddr
+	iosgramWorkerCfgMu.RUnlock()
+	return v
+}
+
+func setIosgramCachedEdgeIP(ip string) {
+	iosgramWorkerCfgMu.Lock()
+	iosgramCachedEdgeIPAddr = ip
+	iosgramWorkerCfgMu.Unlock()
+}
+
+type socks5ReplyError struct {
+	code byte
+}
+
+func (e *socks5ReplyError) Error() string {
+	return fmt.Sprintf("socks5 connect rejected (rep=0x%02x)", e.code)
+}
+
+func isWorkerDNSFailure(err error) bool {
 	if err == nil {
 		return false
 	}
-	if status, _, ok := chunkRelayHTTPErrorDetails(err); ok {
-		return status == 400 || status == 403 || status == 404 || status == 405 || status == 426 || status == 200
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && (dnsErr.IsNotFound || strings.Contains(strings.ToLower(dnsErr.Err), "no such host")) {
+		return true
 	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "missing relay revision") ||
-		strings.Contains(msg, "open chunk relay: http 200") ||
-		strings.Contains(msg, "open chunk relay: http 400") ||
-		strings.Contains(msg, "open chunk relay: http 404") ||
-		strings.Contains(msg, "open chunk relay: http 405") ||
-		strings.Contains(msg, "open chunk relay: http 426")
+	var s5 *socks5ReplyError
+	if errors.As(err, &s5) && (s5.code == 0x04 || s5.code == 0x01) {
+		return true
+	}
+	low := strings.ToLower(err.Error())
+	return strings.Contains(low, "no such host") || strings.Contains(low, "nxdomain")
+}
+
+// Minimal RFC 1928 SOCKS5 TCP CONNECT client (no-auth) for forwarding Worker traffic
+// through iOSgram's embedded libiosgramdpi.so (ByeDPI / ciadpi) listener.
+func dialViaSocks5(ctx context.Context, proxyAddr, targetHost string, targetPort int, timeout time.Duration) (net.Conn, error) {
+	if timeout <= 0 {
+		timeout = 6 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
+	}
+	d := &net.Dialer{Deadline: deadline}
+	conn, err := d.DialContext(ctx, "tcp", proxyAddr)
+	if err != nil {
+		return nil, err
+	}
+	_ = conn.SetDeadline(deadline)
+
+	if _, err := conn.Write([]byte{0x05, 0x01, 0x00}); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	var authResp [2]byte
+	if _, err := io.ReadFull(conn, authResp[:]); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	if authResp[0] != 0x05 || authResp[1] != 0x00 {
+		_ = conn.Close()
+		return nil, fmt.Errorf("socks5 auth failed: %x %x", authResp[0], authResp[1])
+	}
+
+	req := make([]byte, 0, 7+len(targetHost))
+	req = append(req, 0x05, 0x01, 0x00)
+	if ip := net.ParseIP(targetHost); ip != nil {
+		if ip4 := ip.To4(); ip4 != nil {
+			req = append(req, 0x01)
+			req = append(req, ip4...)
+		} else {
+			req = append(req, 0x04)
+			req = append(req, ip.To16()...)
+		}
+	} else {
+		if len(targetHost) == 0 || len(targetHost) > 255 {
+			_ = conn.Close()
+			return nil, fmt.Errorf("socks5 invalid hostname length: %d", len(targetHost))
+		}
+		req = append(req, 0x03, byte(len(targetHost)))
+		req = append(req, targetHost...)
+	}
+	var portBuf [2]byte
+	binary.BigEndian.PutUint16(portBuf[:], uint16(targetPort))
+	req = append(req, portBuf[:]...)
+
+	if _, err := conn.Write(req); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	var hdr [4]byte
+	if _, err := io.ReadFull(conn, hdr[:]); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	if hdr[0] != 0x05 {
+		_ = conn.Close()
+		return nil, fmt.Errorf("socks5 bad reply version: 0x%02x", hdr[0])
+	}
+	if hdr[1] != 0x00 {
+		_ = conn.Close()
+		return nil, &socks5ReplyError{code: hdr[1]}
+	}
+	var skipLen int
+	switch hdr[3] {
+	case 0x01:
+		skipLen = 4 + 2
+	case 0x04:
+		skipLen = 16 + 2
+	case 0x03:
+		var lb [1]byte
+		if _, err := io.ReadFull(conn, lb[:]); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+		skipLen = int(lb[0]) + 2
+	default:
+		_ = conn.Close()
+		return nil, fmt.Errorf("socks5 bad atyp: 0x%02x", hdr[3])
+	}
+	if skipLen > 0 {
+		if _, err := io.CopyN(io.Discard, conn, int64(skipLen)); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return conn, nil
+}
+
+func dialWorkerRawOne(ctx context.Context, network, targetHost string, port int, socksAddr string, timeout time.Duration) (net.Conn, error) {
+	if socksAddr != "" {
+		raw, err := dialViaSocks5(ctx, socksAddr, targetHost, port, timeout)
+		if err != nil {
+			return nil, err
+		}
+		setSockOpts(raw)
+		return raw, nil
+	}
+	if network == "" {
+		network = "tcp"
+	}
+	d := &net.Dialer{Timeout: timeout}
+	raw, err := d.DialContext(ctx, network, joinAddr(targetHost, port))
+	if err != nil {
+		return nil, err
+	}
+	setSockOpts(raw)
+	return raw, nil
+}
+
+func workerEdgeFallbackList() []string {
+	cached := getIosgramCachedEdgeIP()
+	out := make([]string, 0, len(iosgramCFEdgeIPs)+1)
+	if cached != "" {
+		out = append(out, cached)
+	}
+	for _, ip := range iosgramCFEdgeIPs {
+		if ip != cached {
+			out = append(out, ip)
+		}
+	}
+	return out
+}
+
+func dialWorkerTLSOnce(ctx context.Context, network, targetHost string, port int, socksAddr string, config *tls.Config, timeout time.Duration, profileState *atomic.Int32) (net.Conn, error) {
+	return workerTLSConnect(ctx, config, profileState, func(profile *tls.Config) (net.Conn, error) {
+		dialTimeout := timeout
+		if dialTimeout <= 0 || dialTimeout > 10*time.Second {
+			dialTimeout = 10 * time.Second
+		}
+		raw, err := dialWorkerRawOne(ctx, network, targetHost, port, socksAddr, dialTimeout)
+		if err != nil {
+			return nil, &wsStageError{Stage: "tcp_dial", Err: err}
+		}
+		conn := tls.Client(raw, profile)
+		handshakeCtx, cancel := context.WithTimeout(ctx, dialTimeout)
+		defer cancel()
+		if err := conn.HandshakeContext(handshakeCtx); err != nil {
+			_ = conn.Close()
+			return nil, &wsStageError{Stage: "tls_handshake", Err: err}
+		}
+		return conn, nil
+	})
+}
+
+func dialWorkerTLSWithBypass(ctx context.Context, network, address string, config *tls.Config, timeout time.Duration, profileState *atomic.Int32) (net.Conn, error) {
+	host, portStr, splitErr := net.SplitHostPort(address)
+	port := 443
+	if splitErr != nil {
+		host = address
+	} else if p, err := strconv.Atoi(portStr); err == nil && p > 0 {
+		port = p
+	}
+	explicitEdge := getIosgramWorkerEdgeIP()
+	dialHost := host
+	if explicitEdge != "" {
+		dialHost = explicitEdge
+	}
+	socksAddr := getIosgramWorkerSocks5()
+
+	var primarySocks, secondarySocks string
+	hasFallback := false
+	if socksAddr != "" {
+		hasFallback = true
+		if iosgramWorkerSocksSticky.Load() == 1 {
+			primarySocks = ""
+			secondarySocks = socksAddr
+		} else {
+			primarySocks = socksAddr
+			secondarySocks = ""
+		}
+	}
+
+	primaryTimeout := timeout
+	if primaryTimeout <= 0 || primaryTimeout > 10*time.Second {
+		primaryTimeout = 10 * time.Second
+	}
+	if hasFallback && primaryTimeout > 6*time.Second {
+		primaryTimeout = 6 * time.Second
+	}
+
+	conn, err := dialWorkerTLSOnce(ctx, network, dialHost, port, primarySocks, config, primaryTimeout, profileState)
+	if err == nil {
+		return conn, nil
+	}
+
+	// If ISP DNS returned NXDOMAIN / no such host (and user didn't pin an edge IP), try clean Cloudflare Anycast IPs.
+	if ctx.Err() == nil && explicitEdge == "" && net.ParseIP(dialHost) == nil && isWorkerDNSFailure(err) {
+		for _, cfIP := range workerEdgeFallbackList() {
+			if ctx.Err() != nil {
+				break
+			}
+			edgeConn, edgeErr := dialWorkerTLSOnce(ctx, "tcp4", cfIP, port, primarySocks, config, 4*time.Second, profileState)
+			if edgeErr == nil {
+				setIosgramCachedEdgeIP(cfIP)
+				if logInfo != nil {
+					logInfo.Printf("Worker DNS failed for %s; connected via CF Anycast %s (byedpi=%v)", host, cfIP, primarySocks != "")
+				}
+				return edgeConn, nil
+			}
+		}
+	}
+
+	// If primary path failed (and not a cert verification error or caller cancel), try secondary (direct <-> ByeDPI).
+	if hasFallback && ctx.Err() == nil && !isCertificateVerificationFailure(err) {
+		secTimeout := 5 * time.Second
+		if timeout > 0 && timeout < secTimeout {
+			secTimeout = timeout
+		}
+		conn2, err2 := dialWorkerTLSOnce(ctx, network, dialHost, port, secondarySocks, config, secTimeout, profileState)
+		if err2 == nil {
+			if secondarySocks == "" {
+				iosgramWorkerSocksSticky.Store(1)
+			} else {
+				iosgramWorkerSocksSticky.Store(0)
+			}
+			if logInfo != nil {
+				logInfo.Printf("Worker TLS switched path host=%s via_byedpi=%v", host, secondarySocks != "")
+			}
+			return conn2, nil
+		}
+	}
+	return nil, err
+}
+
+func dialWorkerPlainHTTP80(ctx context.Context, host string, timeout time.Duration) (net.Conn, error) {
+	dialTimeout := timeout
+	if dialTimeout <= 0 || dialTimeout > 8*time.Second {
+		dialTimeout = 8 * time.Second
+	}
+	explicitEdge := getIosgramWorkerEdgeIP()
+	dialHost := host
+	if explicitEdge != "" {
+		dialHost = explicitEdge
+	}
+	socksAddr := getIosgramWorkerSocks5()
+	if socksAddr != "" {
+		t1 := dialTimeout
+		if t1 > 5*time.Second {
+			t1 = 5 * time.Second
+		}
+		if raw, err := dialWorkerRawOne(ctx, "tcp", dialHost, 80, socksAddr, t1); err == nil {
+			return raw, nil
+		} else if ctx.Err() == nil && explicitEdge == "" && net.ParseIP(dialHost) == nil && isWorkerDNSFailure(err) {
+			for _, cfIP := range workerEdgeFallbackList() {
+				if ctx.Err() != nil {
+					break
+				}
+				if rawCF, errCF := dialWorkerRawOne(ctx, "tcp4", cfIP, 80, socksAddr, 3*time.Second); errCF == nil {
+					setIosgramCachedEdgeIP(cfIP)
+					return rawCF, nil
+				}
+			}
+		}
+	}
+	raw, err := dialWorkerRawOne(ctx, "tcp", dialHost, 80, "", dialTimeout)
+	if err == nil {
+		return raw, nil
+	}
+	if ctx.Err() == nil && explicitEdge == "" && net.ParseIP(dialHost) == nil && isWorkerDNSFailure(err) {
+		for _, cfIP := range workerEdgeFallbackList() {
+			if ctx.Err() != nil {
+				break
+			}
+			if rawCF, errCF := dialWorkerRawOne(ctx, "tcp4", cfIP, 80, "", 3*time.Second); errCF == nil {
+				setIosgramCachedEdgeIP(cfIP)
+				return rawCF, nil
+			}
+		}
+	}
+	return nil, &wsStageError{Stage: "tcp_dial_port80", Err: err}
+}
+
+func dialFlowsealWorkerConn(ctx context.Context, host, domain string, timeout time.Duration, profileState *atomic.Int32) (net.Conn, bool, error) {
+	if getCfProxyConfig().NoTLS {
+		if c, err := dialWorkerPlainHTTP80(ctx, host, timeout); err == nil {
+			if logInfo != nil {
+				logInfo.Printf("Worker WS connected via port 80 (no_tls) host=%s byedpi=%v", host, getIosgramWorkerSocks5() != "")
+			}
+			return c, false, nil
+		} else if ctx.Err() != nil {
+			return nil, false, err
+		}
+	}
+	tlsConn, err := dialWorkerTLS(ctx, "tcp", joinAddr(host, 443), flowsealWorkerVerifiedTLSConfig(domain), timeout, profileState)
+	if err == nil {
+		return tlsConn, true, nil
+	}
+	if ctx.Err() == nil && !getCfProxyConfig().NoTLS && !isCertificateVerificationFailure(err) {
+		// Flowseal commit 4a338a0f parity: auto-fallback to port 80 plain WS when TLS to *.workers.dev is dropped by DPI.
+		if c80, err80 := dialWorkerPlainHTTP80(ctx, host, timeout); err80 == nil {
+			if logInfo != nil {
+				logInfo.Printf("Worker WS port 443 failed (%v), fell back to port 80 host=%s", err, host)
+			}
+			return c80, false, nil
+		}
+	}
+	return nil, false, err
+}
+
+func flowsealTlsLogFields(c net.Conn) (uint16, uint16) {
+	if tc, ok := c.(*tls.Conn); ok {
+		st := tc.ConnectionState()
+		return st.Version, st.CipherSuite
+	}
+	return 0, 0
 }
 EOF
+
+python3 - <<'PY'
+from pathlib import Path
+
+# 1. Patch flowseal_websocket_connect.go for port 80 plain WS + fallback
+p = Path("flowseal_websocket_connect.go")
+src = p.read_text(encoding="utf-8")
+old_dial = '''\ttlsNetConn, err := dialWorkerTLS(ctx, "tcp", joinAddr(host, 443), flowsealWorkerVerifiedTLSConfig(domain), time.Duration(timeout*float64(time.Second)), &profileState)
+\tif err != nil {
+\t\treturn nil, err
+\t}
+\ttlsConn := tlsNetConn.(*tls.Conn)'''
+new_dial = '''\ttlsConn, _, err := dialFlowsealWorkerConn(ctx, host, domain, time.Duration(timeout*float64(time.Second)), &profileState)
+\tif err != nil {
+\t\treturn nil, err
+\t}'''
+old_log = '''\t\t\tstate := tlsConn.ConnectionState()
+\t\t\tlogInfo.Printf("MTProto Worker transport ready session_id=%s remote=%s tls_version=%x cipher=%x tls_record_sizing=fixed worker_revision=%s",
+\t\t\t\tflowsealSessionIDFromPath(path), tlsConn.RemoteAddr(), state.Version, state.CipherSuite,
+\t\t\t\tflowsealResponseHeader(responseLines, "X-Tgws-Worker-Revision"))'''
+new_log = '''\t\t\ttlsVer, tlsCipher := flowsealTlsLogFields(tlsConn)
+\t\t\tlogInfo.Printf("MTProto Worker transport ready session_id=%s remote=%s tls_version=%x cipher=%x tls_record_sizing=fixed worker_revision=%s",
+\t\t\t\tflowsealSessionIDFromPath(path), tlsConn.RemoteAddr(), tlsVer, tlsCipher,
+\t\t\t\tflowsealResponseHeader(responseLines, "X-Tgws-Worker-Revision"))'''
+assert old_dial in src, "old_dial not found in flowseal_websocket_connect.go"
+assert old_log in src, "old_log not found in flowseal_websocket_connect.go"
+p.write_text(src.replace(old_dial, new_dial, 1).replace(old_log, new_log, 1), encoding="utf-8")
+
+# 2. Patch worker_tls.go so both chunk_relay and legacy_websocket route through dialWorkerTLSWithBypass
+wt = Path("worker_tls.go")
+wtsrc = wt.read_text(encoding="utf-8")
+old_wt = '''func dialWorkerTLS(ctx context.Context, network, address string, config *tls.Config, timeout time.Duration, profileState *atomic.Int32) (net.Conn, error) {
+\treturn workerTLSConnect(ctx, config, profileState, func(profile *tls.Config) (net.Conn, error) {
+\t\tdialTimeout := timeout
+\t\tif dialTimeout > 10*time.Second {
+\t\t\tdialTimeout = 10 * time.Second
+\t\t}
+\t\tdialer := &net.Dialer{Timeout: dialTimeout}
+\t\traw, err := dialer.DialContext(ctx, network, address)
+\t\tif err != nil {
+\t\t\treturn nil, &wsStageError{Stage: "tcp_dial", Err: err}
+\t\t}
+\t\tsetSockOpts(raw)
+\t\tconn := tls.Client(raw, profile)
+\t\thandshakeCtx, cancel := context.WithTimeout(ctx, timeout)
+\t\tdefer cancel()
+\t\tif err := conn.HandshakeContext(handshakeCtx); err != nil {
+\t\t\t_ = conn.Close()
+\t\t\treturn nil, &wsStageError{Stage: "tls_handshake", Err: err}
+\t\t}
+\t\treturn conn, nil
+\t})
+}'''
+new_wt = '''func dialWorkerTLS(ctx context.Context, network, address string, config *tls.Config, timeout time.Duration, profileState *atomic.Int32) (net.Conn, error) {
+\treturn dialWorkerTLSWithBypass(ctx, network, address, config, timeout, profileState)
+}'''
+assert old_wt in wtsrc, "old_wt not found in worker_tls.go"
+wt.write_text(wtsrc.replace(old_wt, new_wt, 1), encoding="utf-8")
+
+# 3. Patch tg-ws-proxy.go config token parser to accept @worker_socks5 and @worker_edge_ip
+main_go = Path("tg-ws-proxy.go")
+msrc = main_go.read_text(encoding="utf-8")
+old_tok = '''\t\t\tcase "worker_transport":
+\t\t\t\tsettings.Worker.Transport = normalizeWorkerTransport(val)'''
+new_tok = '''\t\t\tcase "worker_transport":
+\t\t\t\tsettings.Worker.Transport = normalizeWorkerTransport(val)
+\t\t\tcase "worker_socks5":
+\t\t\t\tsetIosgramWorkerSocks5(val)
+\t\t\tcase "worker_edge_ip":
+\t\t\t\tsetIosgramWorkerEdgeIP(val)'''
+assert old_tok in msrc, "old_tok not found in tg-ws-proxy.go"
+main_go.write_text(msrc.replace(old_tok, new_tok, 1), encoding="utf-8")
+print("Patched flowseal_websocket_connect.go, worker_tls.go, and tg-ws-proxy.go cleanly.")
+PY
+
 GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$CC" "$GO_BIN" build -buildmode=c-shared -trimpath -ldflags "-s -w -extldflags=-Wl,-z,max-page-size=16384" -o "$OUT/libtgwsproxy.so" .
 rm -f "$OUT/libtgwsproxy.h"
 "$CC" -shared -fPIC -O2 -Wl,-z,max-page-size=16384 -o "$OUT/libiosgramws.so" "$PROJECT/tools/wsproxy_jni.c" -L"$OUT" -ltgwsproxy -llog
+
+# Embedded ByeDPI (hufrea/byedpi, ciadpi) HTTP CONNECT + SOCKS5 library for RF music/web DPI bypass (YouTube, SoundCloud)
+BYEDPI_COMMIT=${IOSGRAM_BYEDPI_COMMIT:-97bdf6b4735ae0d004bed76aee4af0372cd55ab7}
+BYEDPI_DIR=${IOSGRAM_BYEDPI_SOURCE_DIR:-$CACHE/ext/byedpi}
+if [ ! -d "$BYEDPI_DIR/.git" ]; then
+  mkdir -p "$(dirname "$BYEDPI_DIR")"
+  git clone --depth 1 https://github.com/hufrea/byedpi.git "$BYEDPI_DIR"
+fi
+git -C "$BYEDPI_DIR" fetch --depth 1 origin "$BYEDPI_COMMIT"
+git -C "$BYEDPI_DIR" checkout --detach "$BYEDPI_COMMIT"
+git -C "$BYEDPI_DIR" checkout -- desync.c conev.c 2>/dev/null || true
+
+BYEDPI_OBJ=$(mktemp -d)
+trap 'rm -rf "$BYEDPI_OBJ"' EXIT
+for f in packets.c conev.c desync.c mpool.c extend.c; do
+  "$CC" -D_DEFAULT_SOURCE -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$BYEDPI_DIR/$f" -o "$BYEDPI_OBJ/${f%.c}.o"
+done
+"$CC" -D_DEFAULT_SOURCE -Dmain=ciadpi_main -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$BYEDPI_DIR/main.c" -o "$BYEDPI_OBJ/main.o"
+"$CC" -D_DEFAULT_SOURCE -Dsignal=ciadpi_noop_signal -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$BYEDPI_DIR/proxy.c" -o "$BYEDPI_OBJ/proxy.o"
+"$CC" -D_DEFAULT_SOURCE -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused-function -c "$PROJECT/tools/byedpi_jni.c" -o "$BYEDPI_OBJ/byedpi_jni.o"
+"$CC" -shared -fPIC -O2 -Wl,-z,max-page-size=16384 -Wl,--strip-all -o "$OUT/libiosgramdpi.so" "$BYEDPI_OBJ"/*.o -llog
+rm -rf "$BYEDPI_OBJ"
+trap - EXIT
 ls -la "$OUT"

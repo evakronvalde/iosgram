@@ -1,0 +1,173 @@
+Close	إغلاق
+Cancel	إلغاء
+Save	حفظ
+Done	تم
+Clear	مسح
+Reset	إعادة تعيين
+Delete	حذف
+Remove	إزالة
+Create	إنشاء
+Rename	إعادة التسمية
+Continue	متابعة
+Yes	نعم
+Proxy	الوكيل
+Proxy & WS-Proxy	الوكيل و WS-Proxy
+API Key	مفتاح API
+Custom API Key (api_id / api_hash)	مفتاح API مخصص (api_id / api_hash)
+Is this the correct number?	هل هذا الرقم صحيح؟
+Slow connection	اتصال بطيء
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	لم يستجب تيليجرام بعد. إذا كان الوصول مقيداً في شبكتك، فعّل WS-Proxy أو وكيلاً.
+Wrapped	ملخص العام
+Review 	ملخص 
+All time	كل الأوقات
+All Time	الكل
+All-Time Review	الملخص الكامل
+All	الكل
+Stop	إيقاف
+Sync	مزامنة
+Sync From Server	تحميل من الخادم
+Syncing server: 	جارٍ المزامنة: 
+Fetching dialogs from server…	جارٍ جلب المحادثات من الخادم…
+Collecting Your Year	جارٍ جمع إحصاءاتك
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	جارٍ فحص المحادثات من خوادم تيليجرام. ستظهر النتائج خلال ثوانٍ.
+No Messages Found	لا توجد رسائل
+Try selecting another year or tap Sync to fetch again from the server.	جرّب اختيار عام آخر أو اضغط مزامنة.
+Telegram server	خادم تيليجرام
+Server (partial)	الخادم (جزئي)
+Local cache	الذاكرة المحلية
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	تم التحميل مباشرة من حسابك في تيليجرام ودمجه مع الذاكرة المحلية. تتم المعالجة على جهازك فقط.
+Showing local device cache. Tap Sync to load history from Telegram servers.	يتم عرض الذاكرة المحلية. اضغط مزامنة للتحميل من خوادم تيليجرام.
+Total Messages	إجمالي الرسائل
+messages across 	رسالة في 
+across 	في 
+conversations	محادثة
+chats	محادثة
+msgs	رسالة
+min	د
+Active Days	أيام النشاط
+Daily Average	المتوسط اليومي
+Per Day	يومياً
+Longest Streak	أطول سلسلة
+Best Streak	أفضل سلسلة
+Words Written	كلمات مكتوبة
+Media Items	وسائط
+Overview	نظرة عامة
+Chats	المحادثات
+Activity	النشاط
+Media	الوسائط
+Words	الكلمات
+Card	البطاقة
+Chat	محادثة
+Top People	أقرب الأشخاص
+Top Groups	أهم المجموعات
+Conversation Balance	توازن المحادثات
+Sent	مرسلة
+Received	مستلمة
+Hourly Rhythm	الإيقاع اليومي
+Peak 	الذروة 
+Peak hour: 	ساعة الذروة: 
+Most active around 	الأكثر نشاطاً حوالي 
+Monthly Activity	النشاط الشهري
+Busiest day: 	أكثر يوم نشاطاً: 
+Media & Voice	الوسائط والصوت
+Photos & Videos	صور وفيديو
+Voice Messages	رسائل صوتية
+Video Notes	رسائل فيديو
+Total Voice & Video	المدة الإجمالية
+Stickers	ملصقات
+Characters Typed	أحرف مكتوبة
+Top Emoji	أكثر الرموز استخداماً
+Share Summary	مشاركة
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	احفظ بطاقة ملخص بسيطة 1080×1920 بأسلوب iOS 26 بأهم أرقامك.
+Share PNG	مشاركة PNG
+Share Review	مشاركة الملخص
+Summary card saved to gallery	تم حفظ البطاقة في المعرض
+Statistics	الإحصاءات
+No Cached Messages	لا توجد رسائل مخزنة
+Load this chat's history from the server to view detailed statistics.	حمّل سجل هذه المحادثة من الخادم لعرض الإحصاءات التفصيلية.
+Statistics are computed locally on this device. No data is sent anywhere.	تُحسب الإحصاءات محلياً على هذا الجهاز ولا تُرسل أي بيانات.
+Load Entire History	تحميل السجل بالكامل
+Delete Saved History	حذف السجل المحفوظ
+Who writes more	من يكتب أكثر
+Activity by hour	النشاط حسب الساعة
+By weekday	حسب يوم الأسبوع
+By month	حسب الشهر
+Streaks	السلاسل
+Replies and conversations	الردود والمحادثات
+Frequent words	كلمات متكررة
+Share	مشاركة
+Image	صورة
+Text	نص
+You	أنت
+Them	الطرف الآخر
+Characters	الأحرف
+Words per message	كلمات لكل رسالة
+Music Sources	مصادر الموسيقى
+My Music	موسيقاي
+Search Music	ابحث عن موسيقى
+Music Proxy	وكيل الموسيقى
+Auto	تلقائي
+Music proxy cleared	تم مسح وكيل الموسيقى
+Invalid proxy format (host:port required)	تنسيق الوكيل غير صالح (host:port)
+Saved: 	تم الحفظ: 
+Tokens & Authorization	الرموز والتفويض
+Personal Library	المكتبة الشخصية
+Import by Link	استيراد عبر رابط
+Import Track or Playlist	استيراد مقطع أو قائمة
+Catalog, Cache & Proxy	الكتالوج والذاكرة والوكيل
+Search Albums Alongside Songs	البحث عن الألبومات مع الأغاني
+Show Telegram Chats Search Tab	إظهار تبويب البحث في المحادثات
+Allow direct lookups with an MTProto proxy	السماح بالطلبات المباشرة مع وكيل MTProto
+Clear Stream Audio Cache	مسح ذاكرة بث الصوت
+Stream audio cache cleared	تم مسح ذاكرة الصوت
+Renew	تجديد
+Set	مضبوط
+Optional	اختياري
+Encrypted	مشفّر
+Configure Token…	إعداد الرمز…
+Import My Library	استيراد مكتبتي
+Sign In Required	تسجيل الدخول مطلوب
+Sign In Required: 	يلزم تسجيل الدخول: 
+No Connection	لا يوجد اتصال
+No Internet Connection	لا يوجد اتصال بالإنترنت
+Unavailable	غير متاح
+Nothing Here	لا يوجد شيء هنا
+No Results	لا توجد نتائج
+Try again or set a Music Proxy in Sources.	أعد المحاولة أو اضبط وكيل الموسيقى في المصادر.
+Show More	عرض المزيد
+tracks	مقاطع
+sources	مصادر
+Playlist	قائمة تشغيل
+Playlists	قوائم التشغيل
+Artists	الفنانون
+Albums	الألبومات
+All Songs	كل الأغاني
+Downloaded	التنزيلات
+Favourite Songs	المفضلة
+Local Folders	مجلدات محلية
+Add Music	إضافة موسيقى
+Play	تشغيل
+Shuffle	عشوائي
+Play Next	تشغيل التالي
+Play Later	تشغيل لاحقاً
+Add to Library	إضافة للمكتبة
+Added to Library	تمت الإضافة للمكتبة
+Go to Artist	الانتقال للفنان
+Copy Track Link	نسخ الرابط
+Link copied	تم نسخ الرابط
+Recently Played	المشغّلة مؤخراً
+Recently Added	المضافة مؤخراً
+Your Playlists	قوائمك
+New Playlist	قائمة جديدة
+New Playlist…	قائمة جديدة…
+Recommended	مقترح
+Made for You	مختار لك
+Sort: 	ترتيب: 
+Mini-App Tab	تبويب تطبيق مصغّر
+MINI-APP OR BOT LINK	رابط البوت أو التطبيق المصغّر
+Tab title (e.g. Wallet)	اسم التبويب (مثلاً Wallet)
+TAB BAR LABEL	التسمية في الشريط
+TAB ICON	أيقونة التبويب
+Save Tab	حفظ التبويب
+Open «Year in Review»	فتح «ملخص العام»
+Force-Show «Year in Review» (Debug)	إظهار «ملخص العام» الآن (تصحيح)

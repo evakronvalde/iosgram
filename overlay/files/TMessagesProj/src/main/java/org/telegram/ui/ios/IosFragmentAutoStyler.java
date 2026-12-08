@@ -278,7 +278,65 @@ public final class IosFragmentAutoStyler {
         hideInternalUnderlines(container);
     }
 
+    /**
+     * Safely locates a primary full-bleed vertical RecyclerListView inside a legacy BaseFragment
+     * that has not explicitly overridden getListViewForSimpleGlass(), so the uniform iOS progressive
+     * scroll-edge blur header applies automatically on scroll across every standard list screen.
+     */
+    public static RecyclerListView findAutoHeaderBlurList(BaseFragment fragment, android.widget.FrameLayout root) {
+        if (!IosInsetGroups.enabled() || fragment == null || root == null) {
+            return null;
+        }
+        if (isChatOrMainFragment(fragment) || isExcludedFragment(fragment)) {
+            return null;
+        }
+        final String cls = fragment.getClass().getName();
+        if (cls.contains(".Wallet.") || cls.contains(".web.") || cls.contains(".Call")
+                || cls.contains(".VoIP") || cls.contains(".Payment") || cls.contains(".Passport")
+                || cls.contains(".GroupCall") || cls.endsWith(".DialogsActivity")
+                || cls.endsWith(".TopicsFragment") || cls.endsWith(".MediaActivity")
+                || cls.endsWith(".Components.MediaActivity") || cls.endsWith(".ChannelBoostLayout")
+                || cls.endsWith(".StatisticActivity") || cls.endsWith(".ChannelMonetizationLayout")
+                || cls.endsWith(".ChatUsersActivity") || cls.endsWith(".StickerPreviewViewer")
+                || cls.endsWith(".ArticleViewer") || cls.endsWith(".ThemePreviewActivity")) {
+            return null;
+        }
+        final ActionBar ab = fragment.getActionBar();
+        if (ab == null || fragment.getSimpleActionBar() != null || !ab.shouldAddToContainer()) {
+            return null;
+        }
+        // Only auto-attach for clean single-list containers without custom top toolbars/tabs
+        if (root.getChildCount() == 0 || root.getChildCount() > 4) {
+            return null;
+        }
+        RecyclerListView candidate = null;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            final View c = root.getChildAt(i);
+            if (c instanceof RecyclerListView) {
+                final RecyclerListView rlv = (RecyclerListView) c;
+                final ViewGroup.LayoutParams lp = rlv.getLayoutParams();
+                if (lp == null || lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                    return null;
+                }
+                if (lp instanceof ViewGroup.MarginLayoutParams && ((ViewGroup.MarginLayoutParams) lp).topMargin > 0) {
+                    return null;
+                }
+                if (rlv.getPaddingTop() > dp(16)) {
+                    return null;
+                }
+                if (candidate != null) {
+                    return null; // multiple full-bleed lists (e.g., dual search/filter lists)
+                }
+                candidate = rlv;
+            } else if (c.getClass().getSimpleName().contains("Tab") || c.getClass().getSimpleName().contains("Search")) {
+                return null;
+            }
+        }
+        return candidate;
+    }
+
     private static void styleLegacySettingsListIfApplicable(BaseFragment fragment, ViewGroup parent, RecyclerListView listView) {
+        attachMarqueeToList(listView);
         if (listView.hasSections()) {
             return;
         }
@@ -292,5 +350,24 @@ public final class IosFragmentAutoStyler {
             IosInsetGroups.page(parent);
             fragment.setHasOwnBackground(true);
         }
+    }
+
+    private static final int TAG_MARQUEE_LIST = 0x494F5302;
+
+    private static void attachMarqueeToList(RecyclerListView listView) {
+        if (listView == null || Boolean.TRUE.equals(listView.getTag(TAG_MARQUEE_LIST))) {
+            return;
+        }
+        listView.setTag(TAG_MARQUEE_LIST, Boolean.TRUE);
+        listView.addOnChildAttachStateChangeListener(new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
+            @Override
+            public void onChildViewAttachedToWindow(@androidx.annotation.NonNull View view) {
+                IosMarquee.applyToTree(view);
+            }
+
+            @Override
+            public void onChildViewDetachedFromWindow(@androidx.annotation.NonNull View view) {
+            }
+        });
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Audius: clean symmetric rounded geometric A chevron-mark (30dp iOS safe-box) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M13.68,7.9C14.27,6.88 15.73,6.88 16.32,7.9L22.76,19.15C23.34,20.17 22.61,21.45 21.43,21.45L17.92,21.45C17.38,21.45 16.88,21.16 16.61,20.69L15.0,17.85L13.39,20.69C13.12,21.16 12.62,21.45 12.08,21.45L8.57,21.45C7.39,21.45 6.66,20.17 7.24,19.15ZM15.0,12.25L13.25,15.45L16.75,15.45Z" />
+</vector>

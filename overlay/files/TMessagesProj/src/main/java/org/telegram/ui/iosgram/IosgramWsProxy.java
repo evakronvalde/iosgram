@@ -49,7 +49,6 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.ui.ios.IosColorTokens;
 import org.telegram.utils.proxy.ProxySettings;
 
 public final class IosgramWsProxy {
@@ -65,6 +64,11 @@ public final class IosgramWsProxy {
     private static volatile int runningPort;
     private static volatile boolean sFreezerWatchdogInstalled;
     private static volatile long sLastProbeUptimeMs;
+    private static volatile boolean sProbing;
+
+    public static boolean isProbing() {
+        return sProbing;
+    }
     public static final String MODE_AUTO = "auto";
     public static final String MODE_DIRECT = "direct_with_fallback";
     public static final String MODE_CF_FIRST = "cf_first";
@@ -73,8 +77,199 @@ public final class IosgramWsProxy {
     public static final String MODE_WORKER_ONLY = "worker_only";
     public static final String MODE_DIRECT_ONLY = "direct_only";
     public static final String MODE_WARP = "warp";
-    public static final String[] MODES = {MODE_AUTO, MODE_DIRECT, MODE_CF_FIRST, MODE_CF_ONLY, MODE_WORKER_FIRST, MODE_WORKER_ONLY, MODE_DIRECT_ONLY, MODE_WARP};
-    private static final String[] WARP_FALLBACK_ENDPOINTS = {"162.159.195.1:2408", "188.114.98.1:7559", "188.114.98.1:2408", "162.159.192.1:2408"};
+    public static final String MODE_WARP_FIRST = "warp_first";
+    public static final String[] MODES = {MODE_AUTO, MODE_WARP, MODE_WARP_FIRST, MODE_CF_FIRST, MODE_CF_ONLY, MODE_WORKER_FIRST, MODE_WORKER_ONLY, MODE_DIRECT, MODE_DIRECT_ONLY};
+    // Exact upstream Regstar2 order (AwgWarpEndpointCandidates.kt & TgWsProxyController.java)
+    private static final String[] WARP_FALLBACK_ENDPOINTS = {
+        "188.114.98.1:7559",
+        "188.114.98.1:2408",
+        "162.159.195.1:2408"
+    };
+    // Extra Cloudflare WARP public pool endpoints & alternate UDP ports used during manual retune
+    // when default :2408 endpoints are dropped by TSPU/DPI.
+    private static final String[] WARP_RETUNE_EXTRA_ENDPOINTS = {
+        "188.114.96.1:854",
+        "188.114.96.3:859",
+        "188.114.96.1:7559",
+        "188.114.96.192:2371",
+        "188.114.97.1:908",
+        "188.114.97.66:1074",
+        "188.114.97.1:2408",
+        "188.114.98.224:4500",
+        "188.114.98.12:864",
+        "188.114.99.1:859",
+        "188.114.99.1:3854",
+        "188.114.99.224:8854",
+        "162.159.193.1:500",
+        "162.159.193.5:1701",
+        "162.159.193.10:4500",
+        "162.159.192.10:894",
+        "162.159.192.1:2408",
+        "162.159.192.121:942",
+        "162.159.195.2:7156",
+        "162.159.195.15:3138",
+        "162.159.195.42:5956",
+        "engage.cloudflareclient.com:2408"
+    };
+    // Clean Cloudflare Anycast IPv4 edges used as DNS/IP-block bypass candidates for CF Worker.
+    private static final String[] CF_ANYCAST_EDGE_IPS = {
+        "188.114.96.3",
+        "162.159.135.42",
+        "104.16.132.229",
+        "104.18.2.161",
+        "172.64.155.209"
+    };
+    // Exact upstream Regstar2 BuiltInWarpProvisioningWorkers (provisioning-only, never added to cf_worker_ws pool)
+    private static final String[] BUILT_IN_AWG_WORKERS = {
+        "floral-surf-cc2c.awpmxkmo.workers.dev",
+        "lucky-frog-795f.ixmxdpw8.workers.dev",
+        "steep-snow-3ae9.4048pm01.workers.dev"
+    };
+    // Decoded from Flowseal/tg-ws-proxy/.github/cfproxy-domains.txt via upstream Regstar2 DecodeFlowsealCFDomain (.co.uk!)
+    private static final String FLOWSEAL_CF_CACHED_DOMAINS =
+        "pclead.co.uk|offshor.co.uk|cakeisalie.co.uk|noskomnadzor.co.uk|lovetrue.co.uk|"
+        + "sorokdva.co.uk|pyatdesyatdva.co.uk|kartoshka.co.uk|sorokodin.co.uk|pyatdesyatodin.co.uk|"
+        + "notelega.co.uk|ebally.co.uk|nebally.co.uk|havegreatday.co.uk|pomogite.co.uk|"
+        + "fixtelega.co.uk|sadnews.co.uk|onedaychamp.co.uk|stopblocking.co.uk|nothingthere.co.uk";
+    private static volatile int sLastWarpConfigureRc = -1;
+    private static volatile String sLastWarpConfigureEndpoint = "";
+
+    public static int lastWarpConfigureRc() {
+        return sLastWarpConfigureRc;
+    }
+
+    public static String lastWarpConfigureEndpoint() {
+        return sLastWarpConfigureEndpoint;
+    }
+
+    public static boolean isWarpConfigValid() {
+        if (!hasWarpProfile() || !ensureLoaded()) return false;
+        try {
+            return nativeValidateWarp(warpConfigFile().getAbsolutePath()) == 0;
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    public static final int DEFAULT_WARP_MTU = 1280;
+    public static final int[] WARP_MTU_PRESETS = {1280, 1200, 1160, 1120, 1024};
+
+    public static String currentWarpEndpoint() {
+        try {
+            File f = warpConfigFile();
+            if (f.exists() && f.length() > 0) {
+                String text = new String(readAll(f), StandardCharsets.UTF_8);
+                Matcher m = Pattern.compile("(?m)^\\s*Endpoint\\s*=\\s*(\\S+)\\s*$").matcher(text);
+                if (m.find()) {
+                    return m.group(1).trim();
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return prefs().getString("warp_endpoint", "");
+    }
+
+    public static int warpMtu() {
+        try {
+            File f = warpConfigFile();
+            if (f.exists() && f.length() > 0) {
+                String text = new String(readAll(f), StandardCharsets.UTF_8);
+                Matcher m = Pattern.compile("(?im)^\\s*MTU\\s*=\\s*(\\d+)\\s*$").matcher(text);
+                if (m.find()) {
+                    int parsed = Integer.parseInt(m.group(1));
+                    if (parsed >= 576 && parsed <= 1500) {
+                        return parsed;
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        int saved = prefs().getInt("warp_mtu", DEFAULT_WARP_MTU);
+        return (saved >= 576 && saved <= 1500) ? saved : DEFAULT_WARP_MTU;
+    }
+
+    public static boolean setWarpMtu(int mtu) {
+        int clamped = Math.max(576, Math.min(1500, mtu));
+        prefs().edit().putInt("warp_mtu", clamped).apply();
+        try {
+            File f = warpConfigFile();
+            if (f.exists() && f.length() > 0) {
+                String text = new String(readAll(f), StandardCharsets.UTF_8);
+                String updated = replaceOrInsertMtu(text, clamped);
+                if (!updated.equals(text)) {
+                    write(f, updated);
+                }
+                if (loaded) {
+                    try { nativeResetWarp(); } catch (Throwable ignore) {}
+                }
+                sLastWarpConfigureRc = -1;
+            }
+            return true;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    /**
+     * Returns true when WARP is actively uploading bytes (>= 4 KB) with zero downstream bytes
+     * delivered to Telegram — typical signature of PMTU/UDP blackhole on :2408 where a tiny
+     * 178-byte req_pq_multi probe still passes even though real MTProto flows stall.
+     */
+    public static boolean isWarpDownlinkStalled() {
+        if (!running || !hasWarpProfile()) {
+            return false;
+        }
+        String m = mode();
+        if (!"warp".equals(m) && !"warp_auto".equals(m)) {
+            return false;
+        }
+        String st = stats();
+        if (TextUtils.isEmpty(st)) {
+            return false;
+        }
+        long up = parseStatLong(st, "bytes_up");
+        long down = parseStatLong(st, "bytes_down");
+        if (up < 0) {
+            up = parseStatLong(st, "up");
+        }
+        if (down < 0) {
+            down = parseStatLong(st, "down");
+        }
+        if (up >= 4096L && down == 0L) {
+            return true;
+        }
+        return IosgramWsProxyWatchdog.restartCount >= 2 && down == 0L && up > 0L;
+    }
+
+    private static long parseStatLong(String s, String key) {
+        if (s == null || key == null) return -1L;
+        String needle = key + "=";
+        int start = 0;
+        while (start < s.length()) {
+            int idx = s.indexOf(needle, start);
+            if (idx < 0) return -1L;
+            if (idx > 0) {
+                char prev = s.charAt(idx - 1);
+                if (Character.isLetterOrDigit(prev) || prev == '_') {
+                    start = idx + needle.length();
+                    continue;
+                }
+            }
+            int p = idx + needle.length();
+            int e = p;
+            while (e < s.length() && s.charAt(e) >= '0' && s.charAt(e) <= '9') {
+                e++;
+            }
+            if (e == p) return -1L;
+            try {
+                return Long.parseLong(s.substring(p, e));
+            } catch (Throwable ignore) {
+                return -1L;
+            }
+        }
+        return -1L;
+    }
 
     public interface Callback {
         void run(boolean z, String str);
@@ -190,25 +385,32 @@ public final class IosgramWsProxy {
     }
 
     public static String workerTransport() {
-        String s = prefs().getString("worker_transport", "auto");
-        if ("chunk_relay".equals(s) || "legacy_websocket".equals(s) || "auto".equals(s)) {
-            return s;
+        String s = prefs().getString("worker_transport", "chunk_relay");
+        if ("legacy_websocket".equals(s)) {
+            return "legacy_websocket";
         }
-        return "auto";
+        // Upstream Regstar2 WorkerTransport default (no fake auto downgrade)
+        return "chunk_relay";
     }
 
     public static String workerTransportTitle(String s) {
-        if ("chunk_relay".equals(s)) {
-            return "Chunk Relay (HTTPS / DO)";
-        }
         if ("legacy_websocket".equals(s)) {
-            return "Flowseal WebSocket (/apiws)";
+            return "WebSocket (/apiws)";
         }
-        return IosgramConfig.t("Авто (Chunk Relay → WebSocket)", "Auto (Chunk Relay → WebSocket)");
+        return "Chunk Relay (HTTPS)";
     }
 
     public static boolean cfNoTls() {
         return prefs().getBoolean("cf_no_tls", true);
+    }
+
+    public static boolean workerUseByeDpi() {
+        return prefs().getBoolean("worker_use_byedpi", true);
+    }
+
+    public static String workerEdgeIp() {
+        String s = prefs().getString("worker_edge_ip", "");
+        return s == null ? "" : s.trim();
     }
 
     public static int poolSize() {
@@ -298,7 +500,7 @@ public final class IosgramWsProxy {
             try {
                 Socket socket = new Socket();
                 try {
-                    socket.connect(new InetSocketAddress("127.0.0.1", iPort), IosColorTokens.list_itemDisclosureActions_accent_foregroundColor);
+                    socket.connect(new InetSocketAddress("127.0.0.1", iPort), 500);
                     try {
                         socket.close();
                     } catch (Throwable unused) {
@@ -313,6 +515,7 @@ public final class IosgramWsProxy {
                 }
             } catch (Throwable unused2) {
                 FileLog.d("iosgram ws: POT-04 freezer thaw detected dead loopback on " + iPort + " — restarting");
+                IosgramWsProxyLog.recordWarn("DOZE_FREEZER", "Freezer/Doze thaw detected dead loopback on 127.0.0.1:" + iPort + " — auto-restarting");
                 stop(new Callback() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda15
                     @Override // org.telegram.ui.iosgram.IosgramWsProxy.Callback
                     public final void run(boolean z, String str) {
@@ -375,7 +578,9 @@ public final class IosgramWsProxy {
             case "cf_first":
                 return IosgramConfig.t("Сначала Cloudflare", "Cloudflare first");
             case "warp":
-                return IosgramConfig.t("WARP (AmneziaWG)", "WARP (AmneziaWG)");
+                return IosgramConfig.t("Только WARP (AmneziaWG)", "WARP only (AmneziaWG)");
+            case "warp_first":
+                return IosgramConfig.t("Сначала WARP, затем запасные", "WARP first, then fallbacks");
             case "worker_first":
                 return IosgramConfig.t("Сначала CF Worker", "CF Worker first");
             case "cf_only":
@@ -387,142 +592,187 @@ public final class IosgramWsProxy {
         }
     }
 
-            static String buildConfig() {
-        boolean objArr;
-        ArrayList<String> arrayList = new ArrayList<>();
-        String strMode = mode();
-        boolean objArr2 = MODE_WARP.equals(strMode) && hasWarpProfile();
-        String str = MODE_WARP.equals(strMode) ? MODE_AUTO : strMode;
-        arrayList.add("@connection_mode=" + str);
-        arrayList.add("@cfproxy=" + (!MODE_DIRECT_ONLY.equals(str) ? 1 : 0));
-        arrayList.add("@cfproxy_priority=" + (MODE_CF_FIRST.equals(str) ? 1 : 0));
-        arrayList.add("@cfproxy_only=" + (MODE_CF_ONLY.equals(str) ? 1 : 0));
-        if (cfNoTls()) {
-            arrayList.add("@cfproxy_no_tls=1");
+    private static boolean isCurrentNetworkWifi() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                ApplicationLoader.applicationContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                android.net.Network active = cm.getActiveNetwork();
+                if (active == null) return false;
+                android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+                return caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+            }
+            android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected() && info.getType() == android.net.ConnectivityManager.TYPE_WIFI;
+        } catch (Throwable ignore) {
+            return false;
         }
-        boolean zIsEmpty = TextUtils.isEmpty(workerDomain().trim());
-        ArrayList arrayList2 = new ArrayList();
-        strMode.hashCode();
+    }
+
+    private static ArrayList<String> parseHostList(String raw) {
+        ArrayList<String> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (String token : raw.split("[\\s,;|]+")) {
+            String s = token.trim().toLowerCase(Locale.US);
+            if (s.startsWith("https://")) s = s.substring(8);
+            if (s.startsWith("http://")) s = s.substring(7);
+            int slash = s.indexOf('/');
+            if (slash >= 0) s = s.substring(0, slash);
+            while (s.endsWith(".")) s = s.substring(0, s.length() - 1);
+            if (!s.isEmpty() && !out.contains(s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    static String buildConfig() {
+        // Aligned 1:1 with upstream Regstar2/telegram-wsp (TgWsProxyController.java) and
+        // Regstar2/tg-ws-proxy-android (ConnectionRuntimeConfig.kt).
+        ArrayList<String> tokens = new ArrayList<>();
+        String strMode = mode();
+        boolean awgReady = hasWarpProfile() && (sLastWarpConfigureRc == 0 || MODE_WARP.equals(strMode));
+        ArrayList<String> workers = parseHostList(workerDomain());
+        boolean workerReady = !workers.isEmpty();
+        boolean wifi = isCurrentNetworkWifi();
+
+        String legacyMode = (MODE_WARP.equals(strMode) || MODE_WARP_FIRST.equals(strMode)) ? MODE_AUTO : strMode;
+        tokens.add("@connection_mode=" + legacyMode);
+        tokens.add("@cfproxy=" + ((!MODE_DIRECT_ONLY.equals(strMode) && !MODE_WARP.equals(strMode) && !MODE_WORKER_ONLY.equals(strMode)) ? 1 : 0));
+        tokens.add("@cfproxy_priority=" + ((MODE_CF_FIRST.equals(strMode) || MODE_AUTO.equals(strMode)) ? 1 : 0));
+        tokens.add("@cfproxy_only=" + (MODE_CF_ONLY.equals(strMode) ? 1 : 0));
+        tokens.add("@cfproxy_no_tls=" + (cfNoTls() ? 1 : 0));
+
+        ArrayList<String> order = new ArrayList<>();
+        boolean allowFallback;
         switch (strMode) {
             case "direct_only":
-                arrayList2.add("direct_ws");
-                objArr = false;
+                order.add("direct_ws");
+                allowFallback = false;
                 break;
             case "direct_with_fallback":
-                arrayList2.add("direct_ws");
-                arrayList2.add("cf_proxy_ws");
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                arrayList2.add("tcp_fallback");
-                objArr = true;
+                order.add("direct_ws");
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (workerReady) order.add("worker_ws");
+                allowFallback = true;
                 break;
             case "cf_first":
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                objArr = true;
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (workerReady) order.add("worker_ws");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
             case "warp":
-                if (objArr2) {
-                    arrayList2.add("awg_warp");
-                }
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                objArr = true;
+                // Exact upstream Regstar2/telegram-wsp ROUTE_AWG: strict awg_warp only, never silently substitute Cloudflare
+                order.add("awg_warp");
+                allowFallback = false;
+                break;
+            case "warp_first":
+                if (awgReady) order.add("awg_warp");
+                order.add("cf_proxy_ws");
+                if (workerReady) order.add("worker_ws");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
             case "worker_first":
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                objArr = true;
+                if (workerReady) order.add("worker_ws");
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
             case "cf_only":
-                arrayList2.add("cf_proxy_ws");
-                objArr = false;
+                order.add("cf_proxy_ws");
+                allowFallback = false;
                 break;
             case "worker_only":
-                arrayList2.add(!zIsEmpty ? "worker_ws" : "cf_proxy_ws");
-                objArr = false;
+                // Strict cf_worker_ws only, never silently substitute Cloudflare
+                order.add("worker_ws");
+                allowFallback = false;
                 break;
             default:
-                arrayList2.add("cf_proxy_ws");
-                arrayList2.add("direct_ws");
-                if (!zIsEmpty) {
-                    arrayList2.add("worker_ws");
-                }
-                arrayList2.add("tcp_fallback");
-                objArr = true;
+                // Upstream Regstar2/telegram-wsp ROUTE_AUTO order: cf_proxy_ws -> awg_warp -> worker_ws -> direct_ws (Wi-Fi only)
+                order.add("cf_proxy_ws");
+                if (awgReady) order.add("awg_warp");
+                if (workerReady) order.add("worker_ws");
+                if (wifi) order.add("direct_ws");
+                allowFallback = true;
                 break;
         }
-        arrayList.add("@route_order=" + TextUtils.join("|", arrayList2));
-        arrayList.add("@route_direct_ws=" + (arrayList2.contains("direct_ws") ? 1 : 0));
-        arrayList.add("@route_worker_ws=" + (arrayList2.contains("worker_ws") ? 1 : 0));
-        arrayList.add("@route_cf_proxy_ws=" + (arrayList2.contains("cf_proxy_ws") ? 1 : 0));
-        arrayList.add("@route_awg_warp=" + (arrayList2.contains("awg_warp") ? 1 : 0));
-        arrayList.add("@route_tcp_fallback=" + (arrayList2.contains("tcp_fallback") ? 1 : 0));
-        arrayList.add("@preferred_route=" + ((String) arrayList2.get(0)));
-        StringBuilder sb = new StringBuilder("@route_fallback=");
-        sb.append((!objArr || arrayList2.size() <= 1) ? 0 : 1);
-        arrayList.add(sb.toString());
-        if (objArr2) {
-            arrayList.add("@awg_warp_config_path=" + warpConfigFile().getAbsolutePath());
+        if (order.isEmpty()) {
+            order.add("cf_proxy_ws");
         }
-        ArrayList arrayList3 = new ArrayList();
-        for (String str2 : cfDomains().split("[\\s,;|]+")) {
-            String lowerCase = str2.trim().toLowerCase();
-            if (lowerCase.startsWith("https://")) {
-                lowerCase = lowerCase.substring(8);
-            }
-            if (lowerCase.startsWith("http://")) {
-                lowerCase = lowerCase.substring(7);
-            }
-            while (lowerCase.endsWith("/")) {
-                lowerCase = lowerCase.substring(0, lowerCase.length() - 1);
-            }
-            if (!lowerCase.isEmpty() && !arrayList3.contains(lowerCase)) {
-                arrayList3.add(lowerCase);
-            }
+
+        boolean allowDirect = order.contains("direct_ws");
+        boolean allowCf = order.contains("cf_proxy_ws");
+        boolean allowAwg = order.contains("awg_warp") && awgReady;
+        boolean allowWorker = order.contains("worker_ws") && workerReady;
+
+        tokens.add("@route_order=" + TextUtils.join("|", order));
+        tokens.add("@route_direct_ws=" + (allowDirect ? 1 : 0));
+        tokens.add("@route_worker_ws=" + (allowWorker ? 1 : 0));
+        tokens.add("@route_cf_proxy_ws=" + (allowCf ? 1 : 0));
+        tokens.add("@route_awg_warp=" + (allowAwg ? 1 : 0));
+        tokens.add("@route_tcp_fallback=0");
+        tokens.add("@preferred_route=" + order.get(0));
+        tokens.add("@route_fallback=" + ((allowFallback && order.size() > 1) ? 1 : 0));
+        tokens.add("@network_profile_type=" + (wifi ? "wifi" : "mobile"));
+        tokens.add("@network_profile_id=" + (wifi ? "iosgram_wifi" : "iosgram_mobile"));
+        tokens.add("@mtproto_worker_preconnect=0");
+
+        if (allowAwg) {
+            tokens.add("@awg_warp_config_path=" + warpConfigFile().getAbsolutePath());
         }
-        if (!arrayList3.isEmpty()) {
-            arrayList.add("@cf_manual_domains=" + TextUtils.join("|", arrayList3));
-            arrayList.add("@cfproxy_domain=" + ((String) arrayList3.get(0)));
-            arrayList.add("@cf_use_manual_domain=1");
-        }
-        String lowerCase2 = workerDomain().trim().toLowerCase();
-        if (lowerCase2.startsWith("https://")) {
-            lowerCase2 = lowerCase2.substring(8);
-        }
-        while (lowerCase2.endsWith("/")) {
-            lowerCase2 = lowerCase2.substring(0, lowerCase2.length() - 1);
-        }
-        arrayList.add("@worker_enabled=" + (!lowerCase2.isEmpty() ? 1 : 0));
-        String wTrans = workerTransport();
-        if ("legacy_websocket".equals(wTrans)) {
-            arrayList.add("@worker_transport=legacy_websocket");
-        } else if ("chunk_relay".equals(wTrans)) {
-            arrayList.add("@worker_transport=chunk_relay");
+
+        ArrayList<String> manualCf = parseHostList(cfDomains());
+        if (!manualCf.isEmpty()) {
+            tokens.add("@cf_manual_domains=" + TextUtils.join("|", manualCf));
+            tokens.add("@cfproxy_domain=" + manualCf.get(0));
+            tokens.add("@cf_use_manual_domain=1");
         } else {
-            arrayList.add("@worker_transport=chunk_relay");
-            if (!lowerCase2.isEmpty()) {
-                arrayList.add("@worker_failover_enabled=1");
-                arrayList.add("@worker_failover_max_attempts=2");
-                arrayList.add("@worker_failover_candidates=cr:" + lowerCase2 + ":chunk_relay|ws:" + lowerCase2 + ":legacy_websocket");
+            // Exact decoded Flowseal/tg-ws-proxy cfproxy-domains.txt rotation pool (.co.uk, matching Regstar2 DecodeFlowsealCFDomain)
+            tokens.add("@cf_cached_domains=" + FLOWSEAL_CF_CACHED_DOMAINS);
+        }
+
+        String socksToken = "";
+        if (workerReady && allowWorker && workerUseByeDpi()) {
+            try {
+                int dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+                if (dpiPort > 0) {
+                    socksToken = "127.0.0.1:" + dpiPort;
+                }
+            } catch (Throwable ignore) {
             }
         }
-        if (!lowerCase2.isEmpty()) {
-            arrayList.add("@worker_domain=" + lowerCase2);
+        tokens.add("@worker_socks5=" + socksToken);
+        tokens.add("@worker_edge_ip=" + workerEdgeIp());
+        if (workerReady) {
+            String wTrans = workerTransport();
+            tokens.add("@worker_enabled=" + (allowWorker ? 1 : 0));
+            tokens.add("@worker_transport=" + wTrans);
+            tokens.add("@worker_domain=" + workers.get(0));
+            // Match upstream Regstar2: enable multi-worker failover ONLY when multiple distinct domains exist,
+            // and include explicit 3rd field :<transport> so parseWorkerFailoverCandidates preserves legacy_websocket.
+            if (workers.size() > 1) {
+                tokens.add("@worker_failover_enabled=1");
+                tokens.add("@worker_failover_max_attempts=" + workers.size());
+                ArrayList<String> encoded = new ArrayList<>();
+                for (int i = 0; i < workers.size(); i++) {
+                    encoded.add("w" + (i + 1) + ":" + workers.get(i) + ":" + wTrans);
+                }
+                tokens.add("@worker_failover_candidates=" + TextUtils.join("|", encoded));
+            } else {
+                tokens.add("@worker_failover_enabled=0");
+            }
+        } else {
+            tokens.add("@worker_enabled=0");
         }
-        arrayList.add("@worker_destination_mode=preserve_original_dst");
-        arrayList.add("@auto_strategy=balanced");
-        return TextUtils.join(",", arrayList);
+        tokens.add("@worker_destination_mode=preserve_original_dst");
+        tokens.add("@auto_strategy=balanced");
+        return TextUtils.join(",", tokens);
     }
 
     public static void autoStart() {
@@ -540,13 +790,32 @@ public final class IosgramWsProxy {
         }
     }
 
+    private static volatile long lastStartOkElapsedMs;
+    private static volatile String lastStartSignature;
+
     public static void start(Callback cb) {
         Utilities.globalQueue.postRunnable(() -> {
+            final File wfForSig = warpConfigFile();
+            final String sig = mode() + "|" + mtFrontend() + "|" + port() + "|" + poolSize()
+                + "|" + workerTransport() + "|" + cfNoTls() + "|" + workerDomain().trim() + "|" + cfDomains().trim()
+                + "|" + (wfForSig.exists() ? wfForSig.lastModified() : 0L);
+            final long nowElapsed = android.os.SystemClock.elapsedRealtime();
+            // Deduplicate redundant back-to-back background starts (e.g. autoStart + VPN guard) within 2s
+            if (cb == null && running && sig.equals(lastStartSignature) && (nowElapsed - lastStartOkElapsedMs) < 2000L) {
+                return;
+            }
             String err = null;
             boolean ok = false;
+            IosgramWsProxyLog.beginInitWindow("start mode=" + mode()
+                + " frontend=" + (mtFrontend() ? "mtproto" : "socks5")
+                + " port=" + port() + " pool=" + poolSize()
+                + " worker_transport=" + workerTransport()
+                + " cf_no_tls=" + cfNoTls()
+                + " warp_ep=" + currentWarpEndpoint());
             try {
                 if (!ensureLoaded()) {
                     err = IosgramConfig.t("Ядро прокси не загрузилось: ", "Proxy core failed to load: ") + loadErrorText();
+                    IosgramWsProxyLog.recordError("start.load", err);
                 } else {
                     if (running) {
                         try {
@@ -559,40 +828,114 @@ public final class IosgramWsProxy {
                         }
                         running = false;
                     }
+                    // Always reset AWG/WARP runtime before reconfiguring: upstream awg_warp_route_runtime.go
+                    // skips reloading when ConfigPath matches the previous file, which kept stale profiles
+                    // and dead UDP sockets alive across restarts, profile edits, and Wi-Fi/mobile switches.
+                    try {
+                        nativeResetWarp();
+                    } catch (Throwable ignoreReset) {
+                    }
+                    sLastWarpConfigureRc = -1;
+                    sLastWarpConfigureEndpoint = "";
+
                     final int port = port();
                     fixStrayTestBackends(); // #79
-                    repairWarpEndpoint(); // #79
-                    final boolean warp = MODE_WARP.equals(mode()) && hasWarpProfile();
-                    if (warp) {
-                        nativeConfigureWarp(warpConfigFile().getAbsolutePath(), 1, 1, 1);
-                    } else {
-                        nativeResetWarp();
-                    }
-                    nativeSetPoolSize(poolSize());
+                    final String curMode = mode();
+                    final boolean strictWarp = MODE_WARP.equals(curMode);
+                    final boolean strictWorker = MODE_WORKER_ONLY.equals(curMode);
                     final boolean mt = mtFrontend();
-                    final String cfg = buildConfig();
-                    final int r = mt ? nativeStartMt("127.0.0.1", port, mtSecret(), cfg, 0) : nativeStart("127.0.0.1", port, cfg, 0);
-                    if (r == 0) {
-                        ok = true;
-                        running = true;
-                        runningMt = mt;
-                        runningPort = port;
-                    } else if (r == -1) {
-                        err = IosgramConfig.t("Прокси уже запущен", "Proxy is already running");
-                    } else if (r == -2) {
-                        err = mt ? IosgramConfig.t("Неверный секрет MTProto", "Invalid MTProto secret")
-                            : IosgramConfig.t("Ошибка в настройках (домены, Worker)", "Invalid settings (domains, Worker)");
-                    } else if (r == -4) {
-                        err = IosgramConfig.t("Маршрут не настроен (нет Worker / профиля WARP)", "No usable route (no Worker / WARP profile)");
-                    } else if (r == -3) {
-                        err = IosgramConfig.t("Порт " + port + " занят — выберите другой", "Port " + port + " is busy — choose another one");
+                    final boolean hasWarp = hasWarpProfile();
+                    final boolean hasWorker = !parseHostList(workerDomain()).isEmpty();
+
+                    if (strictWarp && !hasWarp) {
+                        err = IosgramConfig.t("Сначала создайте или вставьте профиль WARP ниже", "Create or paste a WARP profile below first");
+                        IosgramWsProxyLog.recordError("start.warp_missing", err);
+                    } else if (strictWarp && !mt) {
+                        err = IosgramConfig.t("Маршрут WARP работает только с типом MTProto", "WARP route works only with MTProto type");
+                        IosgramWsProxyLog.recordError("start.warp_socks5", err);
+                    } else if (strictWorker && !hasWorker) {
+                        err = IosgramConfig.t("Сначала укажите адрес CF Worker ниже", "Set a CF Worker address below first");
+                        IosgramWsProxyLog.recordError("start.worker_missing", err);
                     } else {
-                        err = "code " + r;
+                        final boolean warpInChain = hasWarp
+                            && mt
+                            && !MODE_DIRECT_ONLY.equals(curMode)
+                            && !MODE_CF_ONLY.equals(curMode)
+                            && !MODE_WORKER_ONLY.equals(curMode);
+                        boolean warpConfigFailedStrict = false;
+                        if (warpInChain) {
+                            final String warpPath = warpConfigFile().getAbsolutePath();
+                            final String ep = currentWarpEndpoint();
+                            sLastWarpConfigureEndpoint = ep;
+                            final int validRc = nativeValidateWarp(warpPath);
+                            if (validRc != 0) {
+                                sLastWarpConfigureRc = validRc;
+                                IosgramWsProxyLog.recordError("start.warp_validate", "ValidateAWGWarpConfig rc=" + validRc + " endpoint=" + ep);
+                                if (strictWarp) {
+                                    err = IosgramConfig.t("Профиль WARP не прошёл проверку — пересоздайте или вставьте .conf",
+                                        "WARP profile validation failed — recreate or paste .conf");
+                                    warpConfigFailedStrict = true;
+                                }
+                            } else {
+                                final int preferred = (strictWarp || MODE_WARP_FIRST.equals(curMode)) ? 1 : 0;
+                                final int warpFallback = strictWarp ? 0 : 1;
+                                final int cfgRc = nativeConfigureWarp(warpPath, 1, preferred, warpFallback);
+                                sLastWarpConfigureRc = cfgRc;
+                                if (cfgRc != 0) {
+                                    try { nativeResetWarp(); } catch (Throwable ignore) {}
+                                    IosgramWsProxyLog.recordError("start.warp_configure", "ConfigureAWGWarp rc=" + cfgRc + " endpoint=" + ep);
+                                    if (strictWarp) {
+                                        err = IosgramConfig.t("Ядро WARP не смогло инициализировать профиль (endpoint " + ep + ") — проверьте DNS или подберите endpoint",
+                                            "WARP core failed to initialize profile (endpoint " + ep + ") — check DNS or retune endpoint");
+                                        warpConfigFailedStrict = true;
+                                    }
+                                } else {
+                                    IosgramWsProxyLog.noteIfRecording("WARP_INIT", "ok endpoint=" + ep + " preferred=" + preferred + " fallback=" + warpFallback);
+                                }
+                            }
+                        }
+                        if (!warpConfigFailedStrict) {
+                            nativeSetPoolSize(poolSize());
+                            final String cfg = buildConfig();
+                            final int r = mt ? nativeStartMt("127.0.0.1", port, mtSecret(), cfg, 0) : nativeStart("127.0.0.1", port, cfg, 0);
+                            if (r == 0) {
+                                ok = true;
+                                running = true;
+                                runningMt = mt;
+                                runningPort = port;
+                                lastStartOkElapsedMs = android.os.SystemClock.elapsedRealtime();
+                                lastStartSignature = sig;
+                                IosgramWsProxyLog.recordConnectedOk("listening 127.0.0.1:" + port + " (" + (mt ? "MTProto" : "SOCKS5") + ")");
+                            } else {
+                                try { nativeResetWarp(); } catch (Throwable ignore) {}
+                                if (r == -1) {
+                                    err = IosgramConfig.t("Прокси уже запущен", "Proxy is already running");
+                                    IosgramWsProxyLog.recordWarn("ALREADY_RUNNING", err);
+                                } else if (r == -2) {
+                                    err = mt ? IosgramConfig.t("Неверный секрет MTProto", "Invalid MTProto secret")
+                                        : IosgramConfig.t("Ошибка в настройках (домены, Worker)", "Invalid settings (domains, Worker)");
+                                    IosgramWsProxyLog.recordError("start.config", "code -2: " + err);
+                                } else if (r == -4) {
+                                    err = IosgramConfig.t("Маршрут не настроен (нет Worker / профиля WARP)", "No usable route (no Worker / WARP profile)");
+                                    IosgramWsProxyLog.recordError("start.route", "code -4: " + err);
+                                } else if (r == -3) {
+                                    err = IosgramConfig.t("Порт " + port + " занят — выберите другой", "Port " + port + " is busy — choose another one");
+                                    IosgramWsProxyLog.recordError("start.bind", "code -3: address already in use on port " + port);
+                                } else {
+                                    err = "code " + r;
+                                    IosgramWsProxyLog.recordError("start.native", "nativeStart returned " + r);
+                                }
+                            }
+                        }
                     }
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
                 err = e.getClass().getSimpleName() + ": " + e.getMessage();
+                IosgramWsProxyLog.recordError("start.exception", err);
+            }
+            if (!ok) {
+                IosgramWsProxyLog.captureCoreTailForError();
             }
             final boolean fok = ok;
             final String ferr = err;
@@ -786,6 +1129,15 @@ public final class IosgramWsProxy {
     }
 
     public static Diagnostics diagnose() {
+        sProbing = true;
+        try {
+            return diagnoseLocked();
+        } finally {
+            sProbing = false;
+        }
+    }
+
+    private static Diagnostics diagnoseLocked() {
         final Diagnostics d = new Diagnostics();
         final StringBuilder sum = new StringBuilder();
         final StringBuilder rep = new StringBuilder();
@@ -894,18 +1246,55 @@ public final class IosgramWsProxy {
             int okCount = 0;
             for (int i = 0; i < dcs.length; i++) {
                 final String r = res[i] == null ? "✗ timeout" : res[i];
-                if (r.startsWith("✓")) okCount++;
+                if (r.startsWith("✓")) {
+                    okCount++;
+                    IosgramWsProxyLog.noteIfRecording("PROBE_OK", "DC" + dcs[i] + ": " + r);
+                } else {
+                    IosgramWsProxyLog.recordError("probe.DC" + dcs[i], r);
+                }
                 final String line = "DC" + Math.abs(dcs[i]) + (dcs[i] < 0 ? IosgramConfig.t(" медиа", " media") : "") + ": " + r;
                 sum.append(line).append('\n');
                 rep.append(line).append('\n');
             }
+            if (hasWarpProfile() && (MODE_WARP.equals(mode()) || MODE_WARP_FIRST.equals(mode()) || okCount == 0)) {
+                final String ep = currentWarpEndpoint();
+                final String wInfo = "WARP: endpoint=" + (TextUtils.isEmpty(ep) ? "none" : ep)
+                    + ", valid=" + (isWarpConfigValid() ? "✓" : "✗")
+                    + ", init_rc=" + sLastWarpConfigureRc;
+                sum.append(wInfo).append('\n');
+                rep.append(wInfo).append('\n');
+                if (okCount == 0 && (MODE_WARP.equals(mode()) || MODE_WARP_FIRST.equals(mode()))) {
+                    try {
+                        final JSONObject wp = new JSONObject(nativeProbeWarp(warpConfigFile().getAbsolutePath(), WARP_PROBE_TARGET, 10000));
+                        final String pLine = "WARP probe: " + (wp.optBoolean("ok") ? "✓ " : "✗ ")
+                            + wp.optString("code", wp.optString("error", "unknown"));
+                        sum.append(pLine).append('\n');
+                        rep.append(pLine).append('\n');
+                        IosgramWsProxyLog.noteIfRecording("WARP_PROBE", pLine);
+                    } catch (Throwable ignore) {
+                    }
+                }
+            }
+            final ArrayList<String> diagWorkers = parseHostList(workerDomain());
+            if (!diagWorkers.isEmpty() && (MODE_WORKER_ONLY.equals(mode()) || MODE_WORKER_FIRST.equals(mode()) || okCount == 0)) {
+                final WorkerProbeResult wr = probeWorker(diagWorkers.get(0));
+                final String wLine = "CF Worker: " + wr.shortSummary();
+                sum.append(wLine).append('\n');
+                rep.append(wr.detailedReport()).append('\n');
+                IosgramWsProxyLog.noteIfRecording("WORKER_PROBE", wr.detailedReport().replace('\n', ' '));
+            }
             final String verdict;
             if (okCount == dcs.length) {
+                IosgramWsProxyLog.recordConnectedOk("all " + okCount + " DCs reachable");
                 verdict = secretOk ? IosgramConfig.t("Маршрут работает. Если Telegram всё равно «соединяется» — пришлите отчёт.", "The route works. If Telegram still says «connecting», send the report.")
                     : IosgramConfig.t("Маршрут работает, но Telegram настроен не на этот прокси — включите прокси заново.", "The route works but Telegram is not set to this proxy — turn the proxy off and on.");
             } else if (okCount == 0) {
-                verdict = IosgramConfig.t("Маршрут не работает в этой сети — попробуйте другой маршрут.", "The route does not work on this network — try another route.");
+                IosgramWsProxyLog.captureCoreTailForError();
+                final String causeLine = IosgramWsProxyLog.lastFailureBanner();
+                verdict = IosgramConfig.t("Маршрут не работает в этой сети — попробуйте другой маршрут.", "The route does not work on this network — try another route.")
+                    + (TextUtils.isEmpty(causeLine) ? "" : "\n\n" + IosgramConfig.t("Вероятная причина: ", "Likely cause: ") + causeLine);
             } else {
+                IosgramWsProxyLog.captureCoreTailForError();
                 verdict = IosgramConfig.t("Маршрут работает частично.", "The route works partially.");
             }
             sum.append(verdict);
@@ -1058,6 +1447,302 @@ public final class IosgramWsProxy {
         }
     }
 
+    private static Socket openSocks5RawSocket(int socksPort, String targetHost, int targetPort, int timeoutMs) throws IOException {
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress("127.0.0.1", socksPort), Math.min(timeoutMs, 3000));
+            s.setSoTimeout(timeoutMs);
+            OutputStream out = s.getOutputStream();
+            InputStream in = s.getInputStream();
+            out.write(new byte[]{0x05, 0x01, 0x00});
+            out.flush();
+            byte[] auth = new byte[2];
+            readFullyBytes(in, auth, 0, 2);
+            if (auth[0] != 0x05 || auth[1] != 0x00) {
+                throw new IOException("socks5 auth rejected");
+            }
+            byte[] ipv4 = parseIpv4Bytes(targetHost);
+            ByteArrayOutputStream req = new ByteArrayOutputStream(32);
+            req.write(0x05);
+            req.write(0x01);
+            req.write(0x00);
+            if (ipv4 != null) {
+                req.write(0x01);
+                req.write(ipv4);
+            } else {
+                byte[] hb = targetHost.getBytes(StandardCharsets.US_ASCII);
+                if (hb.length == 0 || hb.length > 255) {
+                    throw new IOException("socks5 bad hostname");
+                }
+                req.write(0x03);
+                req.write(hb.length);
+                req.write(hb);
+            }
+            req.write((targetPort >> 8) & 0xFF);
+            req.write(targetPort & 0xFF);
+            out.write(req.toByteArray());
+            out.flush();
+            byte[] hdr = new byte[4];
+            readFullyBytes(in, hdr, 0, 4);
+            if (hdr[0] != 0x05 || hdr[1] != 0x00) {
+                throw new IOException("socks5_rep_" + (hdr[1] & 0xFF));
+            }
+            int skip;
+            if (hdr[3] == 0x01) {
+                skip = 6;
+            } else if (hdr[3] == 0x04) {
+                skip = 18;
+            } else if (hdr[3] == 0x03) {
+                int len = in.read();
+                if (len < 0) throw new EOFException("socks5 eof");
+                skip = len + 2;
+            } else {
+                throw new IOException("socks5 bad atyp");
+            }
+            if (skip > 0) {
+                byte[] buf = new byte[skip];
+                readFullyBytes(in, buf, 0, skip);
+            }
+            return s;
+        } catch (IOException e) {
+            try { s.close(); } catch (Throwable ignore) {}
+            throw e;
+        }
+    }
+
+    private static void readFullyBytes(InputStream in, byte[] buf, int off, int len) throws IOException {
+        int got = 0;
+        while (got < len) {
+            int n = in.read(buf, off + got, len - got);
+            if (n < 0) throw new EOFException("eof");
+            got += n;
+        }
+    }
+
+    public static boolean isValidIpv4(String s) {
+        return parseIpv4Bytes(s) != null;
+    }
+
+    private static byte[] parseIpv4Bytes(String s) {
+        if (s == null) return null;
+        String[] parts = s.trim().split("\\.");
+        if (parts.length != 4) return null;
+        byte[] out = new byte[4];
+        for (int i = 0; i < 4; i++) {
+            if (parts[i].isEmpty() || parts[i].length() > 3) return null;
+            int v = 0;
+            for (int j = 0; j < parts[i].length(); j++) {
+                char c = parts[i].charAt(j);
+                if (c < '0' || c > '9') return null;
+                v = v * 10 + (c - '0');
+            }
+            if (v > 255) return null;
+            out[i] = (byte) v;
+        }
+        return out;
+    }
+
+    private static SSLSocket openVerifiedTlsSocket(String connectHost, String sniHost, int port, int socksPort, int timeoutMs) throws IOException {
+        Socket raw = null;
+        SSLSocket tls = null;
+        try {
+            if (socksPort > 0) {
+                raw = openSocks5RawSocket(socksPort, connectHost, port, timeoutMs);
+            } else {
+                raw = new Socket();
+                raw.connect(new InetSocketAddress(connectHost, port), timeoutMs);
+                raw.setSoTimeout(timeoutMs);
+            }
+            SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+            tls = (SSLSocket) factory.createSocket(raw, sniHost, port, true);
+            tls.setSoTimeout(timeoutMs);
+            SSLParameters params = tls.getSSLParameters();
+            if (Build.VERSION.SDK_INT >= 24) {
+                params.setServerNames(Collections.singletonList(new SNIHostName(sniHost)));
+            }
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            tls.setSSLParameters(params);
+            tls.startHandshake();
+            return tls;
+        } catch (IOException e) {
+            if (tls != null) {
+                try { tls.close(); } catch (Throwable ignore) {}
+            } else if (raw != null) {
+                try { raw.close(); } catch (Throwable ignore) {}
+            }
+            throw e;
+        }
+    }
+
+    private static boolean checkBootstrapWorkerHealth(String host) {
+        int dpiPort = 0;
+        try {
+            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+        } catch (Throwable ignore) {
+        }
+        int[] ports = dpiPort > 0 ? new int[]{dpiPort, 0} : new int[]{0};
+        for (int sp : ports) {
+            SSLSocket tls = null;
+            try {
+                tls = openVerifiedTlsSocket(host, host, 443, sp, 4000);
+                String req = "GET /warp-bootstrap/health HTTP/1.1\r\n"
+                    + "Host: " + host + "\r\n"
+                    + "User-Agent: okhttp/3.12.1\r\n"
+                    + "Accept: application/json\r\n"
+                    + "Connection: close\r\n\r\n";
+                OutputStream out = tls.getOutputStream();
+                out.write(req.getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                String body = readHttpJsonResponse(tls.getInputStream());
+                JSONObject obj = new JSONObject(body);
+                if ("warp-bootstrap".equals(obj.optString("service"))
+                    && "warp-bootstrap-v1".equals(obj.optString("revision"))) {
+                    return true;
+                }
+            } catch (Throwable ignore) {
+            } finally {
+                if (tls != null) {
+                    try { tls.close(); } catch (Throwable ignore) {}
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String httpsViaBootstrapWorker(String host, String method, String path, String jsonBody, String bearer) throws Exception {
+        int dpiPort = 0;
+        try {
+            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+        } catch (Throwable ignore) {
+        }
+        int[] ports = dpiPort > 0 ? new int[]{dpiPort, 0} : new int[]{0};
+        Exception lastErr = null;
+        for (int sp : ports) {
+            SSLSocket tls = null;
+            try {
+                tls = openVerifiedTlsSocket(host, host, 443, sp, 8000);
+                tls.setSoTimeout(15000);
+                byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
+                StringBuilder sb = new StringBuilder();
+                sb.append(method).append(" /warp-bootstrap").append(path).append(" HTTP/1.1\r\n");
+                sb.append("Host: ").append(host).append("\r\n");
+                sb.append("User-Agent: okhttp/3.12.1\r\n");
+                sb.append("CF-Client-Version: a-6.11-2223\r\n");
+                sb.append("Accept: application/json\r\n");
+                sb.append("Content-Type: application/json; charset=UTF-8\r\n");
+                if (bearer != null) {
+                    sb.append("Authorization: Bearer ").append(bearer).append("\r\n");
+                }
+                sb.append("Content-Length: ").append(bytes.length).append("\r\nConnection: close\r\n\r\n");
+                OutputStream out = tls.getOutputStream();
+                out.write(sb.toString().getBytes(StandardCharsets.US_ASCII));
+                out.write(bytes);
+                out.flush();
+                return readHttpJsonResponse(tls.getInputStream());
+            } catch (Exception e) {
+                lastErr = e;
+            } finally {
+                if (tls != null) {
+                    try { tls.close(); } catch (Throwable ignore) {}
+                }
+            }
+        }
+        throw lastErr != null ? lastErr : new IOException("bootstrap_worker_unreachable");
+    }
+
+    private static String readHttpJsonResponse(InputStream in) throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        do {
+            int n = in.read(buf);
+            if (n <= 0) break;
+            baos.write(buf, 0, n);
+        } while (baos.size() <= 524288);
+        byte[] all = baos.toByteArray();
+        int sep = -1;
+        for (int i = 0; i <= all.length - 4; i++) {
+            if (all[i] == 13 && all[i + 1] == 10 && all[i + 2] == 13 && all[i + 3] == 10) {
+                sep = i;
+                break;
+            }
+        }
+        if (sep < 0) throw new Exception("bad response");
+        String hdr = new String(all, 0, sep, StandardCharsets.ISO_8859_1);
+        int bodyStart = sep + 4;
+        byte[] bodyBytes = hdr.toLowerCase(Locale.ROOT).contains("transfer-encoding: chunked")
+            ? dechunkBytes(all, bodyStart)
+            : Arrays.copyOfRange(all, bodyStart, all.length);
+        String bodyStr = new String(bodyBytes, StandardCharsets.UTF_8);
+        String[] statusParts = hdr.split("\r\n")[0].split(" ");
+        int statusCode = statusParts.length > 1 ? Utilities.parseInt(statusParts[1]).intValue() : 0;
+        if (statusCode < 200 || statusCode >= 300) {
+            throw new Exception("WARP API " + statusCode);
+        }
+        return bodyStr;
+    }
+
+    private static String readBoundedStream(InputStream in, int maxBytes) throws IOException {
+        if (in == null) return "";
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[2048];
+            int total = 0;
+            while (total < maxBytes) {
+                int n = in.read(buf, 0, Math.min(buf.length, maxBytes - total));
+                if (n <= 0) break;
+                baos.write(buf, 0, n);
+                total += n;
+            }
+            return new String(baos.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            try { in.close(); } catch (Throwable ignore) {}
+        }
+    }
+
+    private static ArrayList<int[]> buildWarpTransportCandidates(String seedMaterial) {
+        // Exact upstream Regstar2 AwgWarpTransportCandidates.forProvisioning (6 presets + 3 seeded samples)
+        ArrayList<int[]> out = new ArrayList<>();
+        out.add(new int[]{6, 10, 50, 1});
+        out.add(new int[]{6, 10, 50, 0});
+        out.add(new int[]{4, 10, 40, 1});
+        out.add(new int[]{5, 20, 70, 1});
+        out.add(new int[]{6, 30, 110, 1});
+        out.add(new int[]{4, 40, 70, 0});
+        long hash = 1469598103934665603L;
+        if (seedMaterial != null) {
+            for (int i = 0; i < seedMaterial.length(); i++) {
+                hash = (hash ^ seedMaterial.charAt(i)) * 1099511628211L;
+            }
+        }
+        java.util.Random rnd = new java.util.Random(hash);
+        for (int i = 0; i < 3; i++) {
+            int jc = 4 + rnd.nextInt(3);
+            int jmin = 10 + rnd.nextInt(41);
+            int span = 20 + rnd.nextInt(81);
+            int jmax = Math.min(150, jmin + span);
+            int i1 = rnd.nextBoolean() ? 1 : 0;
+            boolean dup = false;
+            for (int[] e : out) {
+                if (e[0] == jc && e[1] == jmin && e[2] == jmax && e[3] == i1) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) out.add(new int[]{jc, jmin, jmax, i1});
+        }
+        return out;
+    }
+
+    private static void addUniqueEndpoint(ArrayList<String> list, String ep) {
+        if (ep == null) return;
+        String trimmed = ep.trim();
+        if (trimmed.isEmpty() || trimmed.endsWith(":0")) return;
+        for (String existing : list) {
+            if (existing.equalsIgnoreCase(trimmed)) return;
+        }
+        list.add(trimmed);
+    }
+
     public static void createWarpProfile(Progress progress, Callback cb) {
         Utilities.globalQueue.postRunnable(() -> {
             String err = null;
@@ -1072,69 +1757,183 @@ public final class IosgramWsProxy {
                 final String priv = keys.getString("private_key");
                 final String pub = keys.getString("public_key");
 
+                // 1. Register Consumer WARP: direct first, then Regstar2 built-in bootstrap Workers (as in TgWsProxyController.java)
                 stage(progress, IosgramConfig.t("Регистрация в Cloudflare WARP…", "Registering with Cloudflare WARP…"));
-                final JSONObject reg = new JSONObject(https("POST", WARP_REG, new JSONObject().put("key", pub).toString(), null));
-                final String id = reg.optString("id");
-                final String token = reg.optString("token");
-                if (!TextUtils.isEmpty(id) && !TextUtils.isEmpty(token)) {
-                    try {
-                        https("PATCH", WARP_REG + "/" + id, new JSONObject().put("warp_enabled", true).toString(), token);
-                    } catch (Throwable e) {
-                        FileLog.e(e); // registration already gives a working consumer profile on most accounts
+                final String regBody = new JSONObject().put("key", pub).toString();
+                String regJson = null;
+                String usedBootstrapWorker = null;
+                Exception directErr = null;
+                try {
+                    regJson = https("POST", WARP_REG, regBody, null);
+                } catch (Exception e) {
+                    directErr = e;
+                    IosgramWsProxyLog.noteIfRecording("WARP_REG", "direct failed: " + e.getMessage());
+                }
+                if (regJson == null) {
+                    for (int i = 0; i < BUILT_IN_AWG_WORKERS.length; i++) {
+                        final String bw = BUILT_IN_AWG_WORKERS[i];
+                        stage(progress, IosgramConfig.t("Регистрация через шлюз " + (i + 1) + "/3…", "Registering via gateway " + (i + 1) + "/3…"));
+                        if (!checkBootstrapWorkerHealth(bw)) continue;
+                        try {
+                            regJson = httpsViaBootstrapWorker(bw, "POST", WARP_REG, regBody, null);
+                            usedBootstrapWorker = bw;
+                            IosgramWsProxyLog.noteIfRecording("WARP_REG", "registered via built-in bootstrap worker #" + (i + 1));
+                            break;
+                        } catch (Exception be) {
+                            IosgramWsProxyLog.noteIfRecording("WARP_REG", "bootstrap worker #" + (i + 1) + " failed: " + be.getMessage());
+                        }
                     }
                 }
+                if (regJson == null) {
+                    throw directErr != null ? directErr : new Exception("registration_failed");
+                }
+
+                final JSONObject reg = new JSONObject(regJson);
+                final String id = reg.optString("id", "").trim();
+                final String token = reg.optString("token", "").trim();
+                if (TextUtils.isEmpty(id) || TextUtils.isEmpty(token)) {
+                    throw new Exception("registration_response_incomplete");
+                }
+
+                // 2. Mandatory activation (PATCH warp_enabled=true), matching upstream Regstar2/telegram-wsp
+                stage(progress, IosgramConfig.t("Активация WARP…", "Activating WARP…"));
+                final String actPath = WARP_REG + "/" + id;
+                final String actBody = new JSONObject().put("warp_enabled", true).toString();
+                boolean activated = false;
+                try {
+                    if (usedBootstrapWorker != null) {
+                        httpsViaBootstrapWorker(usedBootstrapWorker, "PATCH", actPath, actBody, token);
+                    } else {
+                        https("PATCH", actPath, actBody, token);
+                    }
+                    activated = true;
+                } catch (Exception ae) {
+                    IosgramWsProxyLog.noteIfRecording("WARP_ACT", "primary activation failed: " + ae.getMessage());
+                }
+                if (!activated) {
+                    for (String bw : BUILT_IN_AWG_WORKERS) {
+                        if (bw.equals(usedBootstrapWorker)) continue;
+                        if (!checkBootstrapWorkerHealth(bw)) continue;
+                        try {
+                            httpsViaBootstrapWorker(bw, "PATCH", actPath, actBody, token);
+                            activated = true;
+                            break;
+                        } catch (Exception ignore) {
+                        }
+                    }
+                }
+                if (!activated) {
+                    throw new Exception(IosgramConfig.t(
+                        "Не удалось активировать профиль WARP (activation_failed). Попробуйте с VPN.",
+                        "Failed to activate WARP profile (activation_failed). Try with a VPN."));
+                }
+
                 final JSONObject config = reg.getJSONObject("config");
                 final JSONObject addresses = config.getJSONObject("interface").getJSONObject("addresses");
                 final JSONObject peer = config.getJSONArray("peers").getJSONObject(0);
-                final String v4 = addresses.optString("v4");
-                final String v6 = addresses.optString("v6");
-                final String peerKey = peer.getString("public_key");
+                final String v4 = addresses.optString("v4", "").trim();
+                final String v6 = addresses.optString("v6", "").trim();
+                final String peerKey = peer.getString("public_key").trim();
                 final JSONObject ep = peer.getJSONObject("endpoint");
-                String endpoint = ep.optString("host");
-                if (TextUtils.isEmpty(endpoint)) endpoint = ep.optString("v4");
+                String regHost = ep.optString("host", "").trim();
+                String regV4 = ep.optString("v4", "").trim();
 
+                // 3. Exact upstream Regstar2 AwgWarpEndpointCandidates order:
+                // provider endpoint -> 188.114.98.1:7559 -> 188.114.98.1:2408 -> 162.159.195.1:2408
                 stage(progress, IosgramConfig.t("Подбор параметров…", "Tuning…"));
                 final ArrayList<String> endpoints = new ArrayList<>();
-                final String regV4 = ep.optString("v4"); // e.g. "162.159.192.5:0" — the IP of the host, port unusable
-                for (String e : WARP_FALLBACK_ENDPOINTS) endpoints.add(e);
+                addUniqueEndpoint(endpoints, regHost);
                 if (!TextUtils.isEmpty(regV4)) {
-                    final int c = regV4.lastIndexOf(':');
-                    final String ip = c > 0 ? regV4.substring(0, c) : regV4;
-                    if (ip.matches("\\d+\\.\\d+\\.\\d+\\.\\d+") && !endpoints.contains(ip + ":2408")) endpoints.add(1, ip + ":2408");
+                    int colon = regV4.lastIndexOf(':');
+                    String ip = colon > 0 ? regV4.substring(0, colon) : regV4;
+                    if (ip.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) {
+                        addUniqueEndpoint(endpoints, ip + ":2408");
+                    }
                 }
-                if (!TextUtils.isEmpty(endpoint) && isIpEndpoint(endpoint) && !endpoints.contains(endpoint)) endpoints.add(endpoint);
-                final int[][] junk = {{6, 10, 50, 1}, {6, 10, 50, 0}, {4, 10, 40, 1}, {5, 20, 70, 1}, {6, 30, 110, 1}, {4, 40, 70, 0}};
+                for (String e : WARP_FALLBACK_ENDPOINTS) {
+                    addUniqueEndpoint(endpoints, e);
+                }
+
+                // 4. Bounded 16-attempt autotune (3 waves matching AwgWarpTuneCandidates.forProvisioning)
+                final ArrayList<int[]> transports = buildWarpTransportCandidates(pub);
+                final ArrayList<String> candEp = new ArrayList<>();
+                final ArrayList<int[]> candTr = new ArrayList<>();
+                final java.util.HashSet<String> seen = new java.util.HashSet<>();
+                final int maxAttempts = 16;
+                // Wave 1: all endpoints with baseline warpscout-default (6/10/50 + I1)
+                for (String e : endpoints) {
+                    if (candEp.size() >= maxAttempts) break;
+                    int[] tr = transports.get(0);
+                    String k = e.toLowerCase(Locale.US) + "|" + Arrays.toString(tr);
+                    if (seen.add(k)) { candEp.add(e); candTr.add(tr); }
+                }
+                // Wave 2: primary endpoint with remaining transports
+                for (int t = 1; t < transports.size() && candEp.size() < maxAttempts; t++) {
+                    String e = endpoints.get(0);
+                    int[] tr = transports.get(t);
+                    String k = e.toLowerCase(Locale.US) + "|" + Arrays.toString(tr);
+                    if (seen.add(k)) { candEp.add(e); candTr.add(tr); }
+                }
+                // Wave 3: alternate endpoints combined with remaining transports
+                int offset = 0;
+                while (candEp.size() < maxAttempts && endpoints.size() > 1 && transports.size() > 1) {
+                    boolean added = false;
+                    for (int ei = 1; ei < endpoints.size() && candEp.size() < maxAttempts; ei++) {
+                        int ti = 1 + ((offset + ei - 1) % (transports.size() - 1));
+                        String e = endpoints.get(ei);
+                        int[] tr = transports.get(ti);
+                        String k = e.toLowerCase(Locale.US) + "|" + Arrays.toString(tr);
+                        if (seen.add(k)) { candEp.add(e); candTr.add(tr); added = true; }
+                    }
+                    if (!added) break;
+                    offset++;
+                }
+
                 final File target = warpConfigFile();
                 final File staging = new File(target.getParentFile(), "iosgram_warp.staging.conf");
                 String lastCode = "autotune_candidates_exhausted";
-                int attempt = 0;
-                outer:
-                for (int j = 0; j < junk.length; j++) {
-                    for (int e = 0; e < endpoints.size(); e++) {
-                        if (j > 0 && e > 0 && attempt >= 12) break outer;
-                        attempt++;
-                        stage(progress, IosgramConfig.t("Проверка " + attempt + "…", "Checking " + attempt + "…"));
-                        final String text = serialize(priv, v4, v6, peerKey, endpoints.get(e), junk[j]);
-                        write(staging, text);
-                        final JSONObject probe = new JSONObject(nativeProbeWarp(staging.getAbsolutePath(), WARP_PROBE_TARGET, 15000));
-                        if (probe.optBoolean("ok")) {
-                            write(target, text);
-                            staging.delete();
-                            prefs().edit().putString("warp_endpoint", endpoints.get(e)).putLong("warp_created", System.currentTimeMillis()).apply();
-                            ok = true;
-                            break outer;
-                        }
-                        lastCode = probe.optString("code", lastCode);
-                        if (j == 0) continue; // first wave: all endpoints with the baseline
-                        break; // later waves: the primary endpoint only
+                for (int i = 0; i < candEp.size(); i++) {
+                    stage(progress, IosgramConfig.t("Проверка " + (i + 1) + "/" + candEp.size() + "…", "Checking " + (i + 1) + "/" + candEp.size() + "…"));
+                    final String text = serialize(priv, v4, v6, peerKey, candEp.get(i), candTr.get(i));
+                    write(staging, text);
+                    if (nativeValidateWarp(staging.getAbsolutePath()) != 0) {
+                        lastCode = "config_invalid";
+                        continue;
                     }
+                    final JSONObject probe = new JSONObject(nativeProbeWarp(staging.getAbsolutePath(), WARP_PROBE_TARGET, 10000));
+                    if (probe.optBoolean("ok")) {
+                        write(target, text);
+                        staging.delete();
+                        try { nativeResetWarp(); } catch (Throwable ignore) {}
+                        sLastWarpConfigureRc = -1;
+                        prefs().edit()
+                            .putString("warp_endpoint", candEp.get(i))
+                            .putLong("warp_created", System.currentTimeMillis())
+                            .putBoolean("warp_imported", false)
+                            .putBoolean("warp_verified", true)
+                            .apply();
+                        ok = true;
+                        break;
+                    }
+                    lastCode = probe.optString("code", lastCode);
                 }
                 staging.delete();
                 if (!ok) {
-                    // keep the registered profile anyway — the network may simply block the probe right now
-                    write(target, serialize(priv, v4, v6, peerKey, endpoints.get(0), junk[0]));
-                    err = IosgramConfig.t("Профиль создан, но проверка соединения не прошла (" + lastCode + "). Он сохранён — попробуйте позже.",
-                        "Profile created but the connection check failed (" + lastCode + "). It is saved — try again later.");
+                    // Save activated profile with upstream primary fallback 188.114.98.1:7559 (not blocked 162.159.195.1:2408)
+                    // so user can run «Проверить и подобрать endpoint» later without re-registering (e.g. after disabling VPN).
+                    final String savedEp = WARP_FALLBACK_ENDPOINTS[0];
+                    write(target, serialize(priv, v4, v6, peerKey, savedEp, transports.get(0)));
+                    try { nativeResetWarp(); } catch (Throwable ignore) {}
+                    sLastWarpConfigureRc = -1;
+                    prefs().edit()
+                        .putString("warp_endpoint", savedEp)
+                        .putLong("warp_created", System.currentTimeMillis())
+                        .putBoolean("warp_imported", false)
+                        .putBoolean("warp_verified", false)
+                        .apply();
+                    err = IosgramConfig.t(
+                        "Профиль активирован и сохранён (" + savedEp + "), но тест Telegram не прошёл (" + lastCode + "). Выключите VPN и нажмите «Проверить и подобрать endpoint».",
+                        "Profile activated & saved (" + savedEp + "), but Telegram check failed (" + lastCode + "). Turn off VPN and tap «Check & Tune Endpoint».");
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -1144,6 +1943,887 @@ public final class IosgramWsProxy {
             final String ferr = err;
             AndroidUtilities.runOnUIThread(() -> cb.run(fok, ferr));
         });
+    }
+
+    /**
+     * Checks the current saved WARP/AWG profile against Telegram MTProto and, if unreachable,
+     * searches upstream Regstar2 + public Cloudflare WARP endpoints and junk presets without re-registering.
+     */
+    public static void retuneWarpProfile(Progress progress, Callback cb) {
+        retuneWarpProfile(false, progress, cb);
+    }
+
+    public static void retuneWarpProfile(boolean forceSwitch, Progress progress, Callback cb) {
+        Utilities.globalQueue.postRunnable(() -> {
+            String err = null;
+            boolean ok = false;
+            try {
+                if (!ensureLoaded()) {
+                    throw new Exception(IosgramConfig.t("ядро прокси не загрузилось", "proxy core failed to load"));
+                }
+                final File target = warpConfigFile();
+                if (!target.exists() || target.length() == 0) {
+                    throw new Exception(IosgramConfig.t("Сначала создайте или вставьте профиль WARP", "Create or paste a WARP profile first"));
+                }
+                final String original = new String(readAll(target), StandardCharsets.UTF_8);
+                final String currentEp = currentWarpEndpoint();
+                final boolean vpnActive = IosgramVpnProxyGuard.isVpnActive();
+                final boolean stalled = isWarpDownlinkStalled();
+                final boolean skipCurrent = forceSwitch || stalled;
+                final int curMtu = warpMtu();
+                // On downlink stall (bytes_up > 0, bytes_down = 0), step down 1280 -> 1200 to clear home Wi-Fi PPPoE/TSPU PMTU drops.
+                final int targetMtu = (stalled && curMtu >= 1280) ? 1200 : curMtu;
+                final boolean loweredMtu = targetMtu != curMtu;
+
+                // 1. Test current profile as-is unless user asked to rotate or live downlink is stalled
+                // (a tiny 178-byte req_pq_multi probe can still succeed on a :2408 endpoint that blackholes full MTProto responses).
+                if (!skipCurrent) {
+                    stage(progress, IosgramConfig.t("Проверка текущего (" + currentEp + ")…", "Checking current (" + currentEp + ")…"));
+                    if (nativeValidateWarp(target.getAbsolutePath()) == 0) {
+                        final JSONObject curProbe = new JSONObject(nativeProbeWarp(target.getAbsolutePath(), WARP_PROBE_TARGET, 10000));
+                        if (curProbe.optBoolean("ok")) {
+                            try { nativeResetWarp(); } catch (Throwable ignore) {}
+                            sLastWarpConfigureRc = -1;
+                            prefs().edit().putString("warp_endpoint", currentEp).putBoolean("warp_verified", !vpnActive).apply();
+                            ok = true;
+                            err = vpnActive
+                                ? IosgramConfig.t("Доступно через активный VPN (" + currentEp + "). Выключите VPN и проверьте снова, чтобы подобрать рабочий endpoint оператора.",
+                                    "Reachable via active VPN (" + currentEp + "). Turn off VPN and re-check to verify your ISP endpoint.")
+                                : IosgramConfig.t("WARP работает (" + currentEp + ")", "WARP works (" + currentEp + ")");
+                        }
+                    }
+                } else if (stalled) {
+                    stage(progress, IosgramConfig.t(
+                        "Нет входящих на " + currentEp + " — подбираем другой…",
+                        "Downlink stalled on " + currentEp + " — trying alternatives…"));
+                }
+
+                if (!ok) {
+                    final boolean imported = prefs().getBoolean("warp_imported", false);
+                    final boolean hasCustomAwg = Pattern.compile("(?im)^\\s*(S[1-4]|H[1-4]|I[2-5]|HeaderProtectionKey)\\s*=").matcher(original).find();
+                    final Matcher epMatcher = Pattern.compile("(?m)^(\\s*Endpoint\\s*=\\s*)(\\S+)(\\s*)$").matcher(original);
+                    if (!epMatcher.find()) {
+                        throw new Exception(IosgramConfig.t("В профиле не найден Endpoint", "Endpoint not found in profile"));
+                    }
+                    final String baseConf = loweredMtu ? replaceOrInsertMtu(original, targetMtu) : original;
+                    final ArrayList<String> endpoints = new ArrayList<>();
+                    for (String e : WARP_FALLBACK_ENDPOINTS) addUniqueEndpoint(endpoints, e);
+                    for (String e : WARP_RETUNE_EXTRA_ENDPOINTS) addUniqueEndpoint(endpoints, e);
+                    if (!skipCurrent || loweredMtu) {
+                        addUniqueEndpoint(endpoints, currentEp);
+                    }
+
+                    final int[][] presets = (imported && hasCustomAwg)
+                        ? new int[][]{null}
+                        : new int[][]{{6, 10, 50, 1}, {6, 10, 50, 0}, {4, 10, 40, 1}, {5, 20, 70, 1}};
+
+                    final ArrayList<String> candEps = new ArrayList<>();
+                    final ArrayList<int[]> candPresets = new ArrayList<>();
+                    final int maxAttempts = (imported && hasCustomAwg) ? endpoints.size() : (endpoints.size() + 6);
+                    outerBuild:
+                    for (int p = 0; p < presets.length; p++) {
+                        for (int ei = 0; ei < endpoints.size(); ei++) {
+                            if (candEps.size() >= maxAttempts) break outerBuild;
+                            final String ep = endpoints.get(ei);
+                            if (p == 0 && ep.equalsIgnoreCase(currentEp) && !loweredMtu) continue;
+                            if (skipCurrent && ep.equalsIgnoreCase(currentEp) && p == 0) continue;
+                            candEps.add(ep);
+                            candPresets.add(presets[p]);
+                            if (p > 0 && ei >= 1) break; // waves 2+: test top 2 endpoints per alternate junk preset
+                        }
+                    }
+                    if (loweredMtu && !TextUtils.isEmpty(currentEp)) {
+                        // Last-resort fallback: keep current endpoint with lowered MTU=1200 if all alternates fail.
+                        candEps.add(currentEp);
+                        candPresets.add(null);
+                    }
+
+                    final int totalCand = candEps.size();
+                    final java.util.concurrent.atomic.AtomicInteger nextIdx = new java.util.concurrent.atomic.AtomicInteger(0);
+                    final java.util.concurrent.atomic.AtomicInteger doneCnt = new java.util.concurrent.atomic.AtomicInteger(0);
+                    final java.util.concurrent.atomic.AtomicBoolean foundFlag = new java.util.concurrent.atomic.AtomicBoolean(false);
+                    final java.util.concurrent.atomic.AtomicReference<String> winEp = new java.util.concurrent.atomic.AtomicReference<>(null);
+                    final java.util.concurrent.atomic.AtomicReference<String> winConf = new java.util.concurrent.atomic.AtomicReference<>(null);
+                    final java.util.concurrent.atomic.AtomicReference<String> lastCodeRef = new java.util.concurrent.atomic.AtomicReference<>("no_handshake");
+
+                    final int workers = Math.max(1, Math.min(4, totalCand));
+                    final Thread[] pool = new Thread[workers];
+                    for (int wi = 0; wi < workers; wi++) {
+                        final int slot = wi;
+                        pool[wi] = new Thread(() -> {
+                            final File staging = new File(target.getParentFile(), "iosgram_warp.retune." + slot + ".conf");
+                            try {
+                                while (!foundFlag.get()) {
+                                    final int idx = nextIdx.getAndIncrement();
+                                    if (idx >= totalCand) break;
+                                    final String ep = candEps.get(idx);
+                                    final int[] preset = candPresets.get(idx);
+                                    stage(progress, IosgramConfig.t(
+                                        "Подбор " + Math.min(doneCnt.get() + 1, totalCand) + "/" + totalCand + ": " + ep,
+                                        "Tuning " + Math.min(doneCnt.get() + 1, totalCand) + "/" + totalCand + ": " + ep));
+                                    try {
+                                        String candidate = replaceEndpoint(baseConf, ep);
+                                        if (preset != null) {
+                                            candidate = replaceSimpleJunk(candidate, preset);
+                                        }
+                                        write(staging, candidate);
+                                        if (nativeValidateWarp(staging.getAbsolutePath()) != 0) {
+                                            lastCodeRef.set("config_invalid");
+                                            continue;
+                                        }
+                                        final JSONObject probe = new JSONObject(nativeProbeWarp(staging.getAbsolutePath(), WARP_PROBE_TARGET, 8500));
+                                        if (probe.optBoolean("ok")) {
+                                            if (foundFlag.compareAndSet(false, true)) {
+                                                winEp.set(ep);
+                                                winConf.set(candidate);
+                                            }
+                                            break;
+                                        }
+                                        lastCodeRef.set(probe.optString("code", "no_handshake"));
+                                    } catch (Throwable ignore) {
+                                    } finally {
+                                        doneCnt.incrementAndGet();
+                                    }
+                                }
+                            } finally {
+                                staging.delete();
+                            }
+                        }, "iosgram-warp-retune-" + slot);
+                        pool[wi].start();
+                    }
+                    for (Thread t : pool) {
+                        try { t.join(); } catch (InterruptedException ignore) {}
+                    }
+                    if (foundFlag.get() && winEp.get() != null && winConf.get() != null) {
+                        final String foundEp = winEp.get();
+                        write(target, winConf.get());
+                        try { nativeResetWarp(); } catch (Throwable ignore) {}
+                        sLastWarpConfigureRc = -1;
+                        prefs().edit()
+                            .putString("warp_endpoint", foundEp)
+                            .putInt("warp_mtu", targetMtu)
+                            .putBoolean("warp_verified", !vpnActive)
+                            .apply();
+                        ok = true;
+                        final String mtuNoteRu = loweredMtu ? (" (MTU снижен до " + targetMtu + ")") : "";
+                        final String mtuNoteEn = loweredMtu ? (" (MTU lowered to " + targetMtu + ")") : "";
+                        err = vpnActive
+                            ? IosgramConfig.t("Найден через VPN: " + foundEp + mtuNoteRu + ". Выключите VPN и проверьте снова.",
+                                "Found via VPN: " + foundEp + mtuNoteEn + ". Turn off VPN and re-check.")
+                            : IosgramConfig.t("Найден рабочий endpoint: " + foundEp + mtuNoteRu,
+                                "Working endpoint found: " + foundEp + mtuNoteEn);
+                    }
+                    if (!ok) {
+                        prefs().edit().putBoolean("warp_verified", false).apply();
+                        err = IosgramConfig.t(
+                            "Проверено " + totalCand + " вариантов WARP — ответа нет (" + lastCodeRef.get() + "). Попробуйте снизить WARP MTU (1200/1120) или переключиться на CF Worker через ByeDPI.",
+                            "Checked " + totalCand + " WARP candidates — no response (" + lastCodeRef.get() + "). Try lowering WARP MTU (1200/1120) or switching to CF Worker via ByeDPI.");
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+                err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            }
+            final boolean fok = ok;
+            final String ferr = err;
+            AndroidUtilities.runOnUIThread(() -> cb.run(fok, ferr));
+        });
+    }
+
+    private static String replaceOrInsertMtu(String conf, int mtu) {
+        Pattern p = Pattern.compile("(?im)^(\\s*MTU\\s*=\\s*)\\d+(\\s*)$");
+        if (p.matcher(conf).find()) {
+            return p.matcher(conf).replaceFirst("MTU = " + mtu);
+        }
+        StringBuilder out = new StringBuilder();
+        boolean inserted = false;
+        for (String line : conf.split("\\r?\\n", -1)) {
+            out.append(line).append('\n');
+            if (!inserted && "[interface]".equalsIgnoreCase(line.trim())) {
+                out.append("MTU = ").append(mtu).append('\n');
+                inserted = true;
+            }
+        }
+        if (!inserted) {
+            return "MTU = " + mtu + "\n" + conf;
+        }
+        return out.toString();
+    }
+
+    private static String replaceEndpoint(String conf, String newEndpoint) {
+        return Pattern.compile("(?m)^(\\s*Endpoint\\s*=\\s*)\\S+(\\s*)$")
+            .matcher(conf)
+            .replaceFirst(Matcher.quoteReplacement("Endpoint = " + newEndpoint));
+    }
+
+    private static String replaceSimpleJunk(String conf, int[] junk) {
+        StringBuilder out = new StringBuilder();
+        boolean inIface = false;
+        boolean injected = false;
+        for (String line : conf.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                if (inIface && !injected) {
+                    appendJunk(out, junk);
+                    injected = true;
+                }
+                inIface = "[interface]".equalsIgnoreCase(trimmed);
+                out.append(line).append('\n');
+                continue;
+            }
+            if (inIface) {
+                String low = trimmed.toLowerCase(Locale.US);
+                if (low.startsWith("jc ") || low.startsWith("jc=")
+                    || low.startsWith("jmin ") || low.startsWith("jmin=")
+                    || low.startsWith("jmax ") || low.startsWith("jmax=")
+                    || low.startsWith("i1 ") || low.startsWith("i1=")) {
+                    continue;
+                }
+            }
+            out.append(line).append('\n');
+        }
+        if (inIface && !injected) {
+            appendJunk(out, junk);
+        }
+        return out.toString();
+    }
+
+    private static void appendJunk(StringBuilder sb, int[] junk) {
+        sb.append("Jc = ").append(junk[0]).append('\n');
+        sb.append("Jmin = ").append(junk[1]).append('\n');
+        sb.append("Jmax = ").append(junk[2]).append('\n');
+        if (junk[3] == 1) {
+            sb.append("I1 = ").append(DEFAULT_I1).append('\n');
+        }
+    }
+
+    public static final class WorkerProbeResult {
+        public String domain;
+        public String resolvedIps;
+        public boolean dnsFailed;
+        public boolean dnsPoisoned;
+        public boolean byeDpiAvailable;
+        public boolean dpiTested;
+        public boolean chunkRelayOk;
+        public int chunkRelayStatus;
+        public String chunkRelayError;
+        public String chunkRelayRevision;
+        public String chunkRelayHubRevision;
+        public String chunkRelayWorkerState;
+        public long chunkRelayMs;
+        public boolean legacyWsOk;
+        public int legacyWsStatus;
+        public String legacyWsError;
+        public long legacyWsMs;
+        public boolean legacyWs80Ok;
+        public int legacyWs80Status;
+        public String legacyWs80Error;
+        public long legacyWs80Ms;
+        // ByeDPI results (same domain, routed through embedded libiosgramdpi.so SOCKS5)
+        public boolean dpiChunkRelayOk;
+        public int dpiChunkRelayStatus;
+        public String dpiChunkRelayError;
+        public long dpiChunkRelayMs;
+        public boolean dpiWs443Ok;
+        public int dpiWs443Status;
+        public String dpiWs443Error;
+        public long dpiWs443Ms;
+        public boolean dpiWs80Ok;
+        public int dpiWs80Status;
+        public String dpiWs80Error;
+        public long dpiWs80Ms;
+        // Clean Cloudflare Anycast IP probe result (only tested if domain paths all failed)
+        public boolean edgeTested;
+        public String edgeIp;
+        public boolean edgeOk;
+        public boolean edgeViaByeDpi;
+        public boolean edgePort80;
+        public String edgeTransport;
+        public String edgeError;
+        public long edgeMs;
+        public boolean vpnWasActive;
+
+        public String recTransport() {
+            if (chunkRelayOk) return "chunk_relay";
+            if (dpiChunkRelayOk) return "chunk_relay";
+            if (legacyWsOk || legacyWs80Ok || dpiWs443Ok || dpiWs80Ok) return "legacy_websocket";
+            if (edgeOk && edgeTransport != null) return edgeTransport;
+            return null;
+        }
+
+        public boolean recUseByeDpi() {
+            if (chunkRelayOk || legacyWsOk || legacyWs80Ok) return false;
+            if (dpiChunkRelayOk || dpiWs443Ok || dpiWs80Ok) return true;
+            return edgeOk && edgeViaByeDpi;
+        }
+
+        public boolean recPort80NoTls() {
+            if (chunkRelayOk || dpiChunkRelayOk || legacyWsOk || dpiWs443Ok) return false;
+            if (legacyWs80Ok || dpiWs80Ok) return true;
+            return edgeOk && edgePort80;
+        }
+
+        public String recEdgeIp() {
+            if (chunkRelayOk || dpiChunkRelayOk || legacyWsOk || dpiWs443Ok || legacyWs80Ok || dpiWs80Ok) {
+                return "";
+            }
+            return edgeOk && edgeIp != null ? edgeIp : "";
+        }
+
+        public boolean hasWorkingRecommendation() {
+            return recTransport() != null;
+        }
+
+        public String recommendationButtonLabel() {
+            if (chunkRelayOk) {
+                return IosgramConfig.t("Включить Chunk Relay", "Use Chunk Relay");
+            }
+            if (dpiChunkRelayOk) {
+                return IosgramConfig.t("ByeDPI + Chunk Relay", "Use ByeDPI + Chunk Relay");
+            }
+            if (legacyWsOk) {
+                return IosgramConfig.t("Включить WS (443)", "Use WS (443)");
+            }
+            if (dpiWs443Ok) {
+                return IosgramConfig.t("ByeDPI + WS (443)", "Use ByeDPI + WS (443)");
+            }
+            if (legacyWs80Ok) {
+                return IosgramConfig.t("Включить WS (порт 80)", "Use WS (port 80)");
+            }
+            if (dpiWs80Ok) {
+                return IosgramConfig.t("ByeDPI + WS (порт 80)", "Use ByeDPI + WS (port 80)");
+            }
+            if (edgeOk) {
+                String mode = "chunk_relay".equals(edgeTransport) ? "Chunk Relay" : (edgePort80 ? "WS:80" : "WS:443");
+                return (edgeViaByeDpi ? "ByeDPI + " : "") + "CF IP + " + mode;
+            }
+            return null;
+        }
+
+        public String recommendedTransport() {
+            return recTransport();
+        }
+
+        public boolean recommendsPort80NoTls() {
+            return recPort80NoTls();
+        }
+
+        public String shortSummary() {
+            if (hasWorkingRecommendation()) {
+                return "OK (" + recommendationButtonLabel() + ")";
+            }
+            String cr = "CR:" + chunkRelayError;
+            String ws = "WS443:" + legacyWsError + ", WS80:" + legacyWs80Error;
+            if (byeDpiAvailable) {
+                ws += ", DPI-CR:" + dpiChunkRelayError + ", DPI-WS:" + dpiWs443Error + "/" + dpiWs80Error;
+            }
+            return cr + ", " + ws;
+        }
+
+        private static void appendProbeLine(StringBuilder sb, String label, boolean ok, int status, String err, long ms, String extra) {
+            sb.append(label).append(": ");
+            if (ok) {
+                sb.append("✓ ");
+                if (status == 101) sb.append("HTTP 101, ");
+                sb.append(ms).append(IosgramConfig.t(" мс", " ms"));
+                if (!TextUtils.isEmpty(extra)) sb.append(' ').append(extra);
+            } else {
+                sb.append("✗ ").append(err != null ? err : "failed");
+                if (status > 0) sb.append(" (HTTP ").append(status).append(')');
+                if (!TextUtils.isEmpty(extra)) sb.append(' ').append(extra);
+                if (ms > 0) sb.append(", ").append(ms).append(IosgramConfig.t(" мс", " ms"));
+            }
+            sb.append('\n');
+        }
+
+        private static boolean hasSpeakingKeyword(String host) {
+            if (host == null) return false;
+            String low = host.toLowerCase(Locale.US);
+            return low.contains("tgproxy") || low.contains("tgws") || low.contains("telegram")
+                || low.contains("mtproto") || low.startsWith("proxy.") || low.startsWith("proxy-");
+        }
+
+        public String detailedReport() {
+            StringBuilder sb = new StringBuilder();
+            sb.append("Worker: ").append(domain).append('\n');
+            if (dnsFailed) {
+                sb.append("DNS: ✗ ").append(IosgramConfig.t("не разрешился (NXDOMAIN / сбой DNS)", "failed (NXDOMAIN / DNS error)")).append('\n');
+            } else if (!TextUtils.isEmpty(resolvedIps)) {
+                sb.append("DNS: ").append(resolvedIps);
+                if (dnsPoisoned) {
+                    sb.append(" ⚠ ").append(IosgramConfig.t("похоже на заглушку", "looks poisoned"));
+                }
+                sb.append('\n');
+            }
+            if (vpnWasActive) {
+                sb.append(IosgramConfig.t("⚠ Активен системный VPN — результат проверки отражает VPN, а не вашего оператора.\n",
+                    "⚠ System VPN is active — check reflects VPN, not your ISP.\n"));
+            }
+            String crExtra = "";
+            if (chunkRelayOk && !TextUtils.isEmpty(chunkRelayRevision)) {
+                crExtra = "(" + chunkRelayRevision + ", " + chunkRelayHubRevision + ")";
+            } else {
+                StringBuilder ex = new StringBuilder();
+                if (!TextUtils.isEmpty(chunkRelayWorkerState)) ex.append('[').append(chunkRelayWorkerState).append(']');
+                if (!TextUtils.isEmpty(chunkRelayRevision)) {
+                    if (ex.length() > 0) ex.append(' ');
+                    ex.append("rev=").append(chunkRelayRevision);
+                }
+                crExtra = ex.toString();
+            }
+            sb.append(IosgramConfig.t("— Напрямую:\n", "— Direct:\n"));
+            appendProbeLine(sb, "Chunk Relay (443)", chunkRelayOk, chunkRelayStatus, chunkRelayError, chunkRelayMs, crExtra);
+            appendProbeLine(sb, "WebSocket WSS (443 /apiws)", legacyWsOk, legacyWsStatus, legacyWsError, legacyWsMs, null);
+            appendProbeLine(sb, "WebSocket WS (80 /apiws)", legacyWs80Ok, legacyWs80Status, legacyWs80Error, legacyWs80Ms, null);
+
+            if (byeDpiAvailable && dpiTested) {
+                sb.append(IosgramConfig.t("— Через встроенный ByeDPI:\n", "— Via built-in ByeDPI:\n"));
+                appendProbeLine(sb, "Chunk Relay (443)", dpiChunkRelayOk, dpiChunkRelayStatus, dpiChunkRelayError, dpiChunkRelayMs, null);
+                appendProbeLine(sb, "WebSocket WSS (443 /apiws)", dpiWs443Ok, dpiWs443Status, dpiWs443Error, dpiWs443Ms, null);
+                appendProbeLine(sb, "WebSocket WS (80 /apiws)", dpiWs80Ok, dpiWs80Status, dpiWs80Error, dpiWs80Ms, null);
+            }
+            if (edgeTested) {
+                sb.append(IosgramConfig.t("— Прямой Cloudflare Anycast IP:\n", "— Direct Cloudflare Anycast IP:\n"));
+                if (edgeOk) {
+                    String mode = "chunk_relay".equals(edgeTransport) ? "Chunk Relay 443" : (edgePort80 ? "WS 80" : "WSS 443");
+                    sb.append("✓ ").append(edgeIp).append(" (").append(mode)
+                        .append(edgeViaByeDpi ? ", ByeDPI" : ", direct").append("), ")
+                        .append(edgeMs).append(IosgramConfig.t(" мс\n", " ms\n"));
+                } else {
+                    sb.append("✗ ").append(edgeError != null ? edgeError : "timeout")
+                        .append(" (").append(edgeMs).append(IosgramConfig.t(" мс)\n", " ms)\n"));
+                }
+            }
+
+            if (dpiChunkRelayOk || dpiWs443Ok || dpiWs80Ok) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: напрямую оператор режет workers.dev, но через встроенный ByeDPI Worker отвечает! Нажмите кнопку ниже, чтобы применить.",
+                    "Hint: direct access to workers.dev is blocked, but embedded ByeDPI reaches the Worker! Tap the button below to apply."));
+            } else if (edgeOk) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: оператор блокирует DNS/IP вашего workers.dev, но чистый Cloudflare IP (" + edgeIp + ") работает! Нажмите кнопку ниже, чтобы применить.",
+                    "Hint: ISP blocks your workers.dev DNS/IP, but clean Cloudflare IP (" + edgeIp + ") works! Tap the button below to apply."));
+            } else if (legacyWs80Ok && !legacyWsOk && !chunkRelayOk) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: оператор блокирует TLS (443), но порт 80 работает! Нажмите кнопку ниже.",
+                    "Hint: ISP blocks TLS (443), but port 80 works! Tap the button below."));
+            } else if ("missing_chunk_relay_binding".equals(chunkRelayError) || "missing_chunk_relay_binding".equals(dpiChunkRelayError)) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: в Cloudflare Dashboard не подключён Durable Object binding CHUNK_RELAY (Regstar2 dashboard-worker.js).",
+                    "Hint: Durable Object binding CHUNK_RELAY is missing in Cloudflare Dashboard."));
+            } else if ("do_quota_exhausted".equals(chunkRelayError) || "do_quota_exhausted".equals(dpiChunkRelayError)) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: дневной лимит Durable Objects исчерпан (do-quota-exhausted).",
+                    "Hint: Durable Objects daily quota exhausted (do-quota-exhausted)."));
+            } else if ("revision_mismatch".equals(chunkRelayError) || "revision_mismatch".equals(dpiChunkRelayError)) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: устаревший скрипт Worker — нужен chunk-relay-mtproto-v10.",
+                    "Hint: outdated Worker script — requires chunk-relay-mtproto-v10."));
+            } else if (legacyWsOk && !chunkRelayOk) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: на этом адресе скрипт Flowseal WebSocket (/apiws), а не Chunk Relay.",
+                    "Hint: this Worker runs Flowseal WebSocket (/apiws), not Chunk Relay."));
+            } else if (chunkRelayOk && !legacyWsOk) {
+                sb.append(IosgramConfig.t(
+                    "Подсказка: на этом адресе Regstar2 Chunk Relay v10.",
+                    "Hint: this Worker runs Regstar2 Chunk Relay v10."));
+            } else if (!hasWorkingRecommendation()) {
+                if (dnsFailed || dnsPoisoned) {
+                    sb.append(IosgramConfig.t(
+                        "Подсказка: DNS-запрос к " + domain + " заблокирован или подменён оператором. Даже при прямом IP ТСПУ может резать *.workers.dev — лучше привязать нейтральный собственный домен в Cloudflare или сменить пресет ByeDPI.",
+                        "Hint: DNS lookup for " + domain + " failed or is poisoned. If clean Cloudflare IPs also fail, attach a neutral custom domain in Cloudflare or switch ByeDPI preset."));
+                } else {
+                    sb.append(IosgramConfig.t(
+                        "Подсказка: оператор/ТСПУ блокирует соединения к *.workers.dev и напрямую, и с текущим пресетом ByeDPI. Попробуйте сменить пресет ByeDPI (Настройки → Источники музыки / DPI) или привязать собственный домен в Cloudflare.",
+                        "Hint: ISP/DPI drops *.workers.dev both directly and with the current ByeDPI preset. Try another ByeDPI preset or attach a custom domain in Cloudflare."));
+                }
+            }
+            if (!hasWorkingRecommendation() && hasSpeakingKeyword(domain)) {
+                sb.append('\n').append(IosgramConfig.t(
+                    "⚠ Имя «" + domain + "» содержит ключевое слово (tgproxy/proxy/tg) — некоторые сети фильтруют такие имена по SNI и HTTP Host. Переименуйте Worker в нейтральное слово (например, notes-sync).",
+                    "⚠ Hostname «" + domain + "» contains a keyword (tgproxy/proxy/tg) that some DPI filters block by SNI/Host. Rename the Worker to a neutral name."));
+            }
+            return sb.toString().trim();
+        }
+    }
+
+    private static String classifyStageError(String stage, Throwable e) {
+        if (e instanceof java.net.UnknownHostException) return "dns_fail";
+        if (e instanceof SocketTimeoutException) return stage + "_timeout";
+        String msg = e.getMessage() != null ? e.getMessage().toLowerCase(Locale.US) : "";
+        if (msg.contains("socks5_rep_4") || msg.contains("no such host") || msg.contains("eai_noname")) return "dns_fail";
+        if (msg.contains("reset") || msg.contains("broken pipe")) return stage + "_reset";
+        if (msg.contains("refused")) return stage + "_refused";
+        if (msg.contains("eof") || e instanceof EOFException) return stage + "_eof";
+        if (e instanceof javax.net.ssl.SSLHandshakeException || e instanceof javax.net.ssl.SSLException) return "tls_fail";
+        return stage + "_" + e.getClass().getSimpleName();
+    }
+
+    private static boolean isPoisonedIp(String ip) {
+        if (ip == null) return false;
+        return ip.equals("0.0.0.0") || ip.startsWith("127.") || ip.equals("::") || ip.equals("::1")
+            || ip.startsWith("10.") || ip.startsWith("192.168.");
+    }
+
+    private static void probeChunkRelayOne(String connectHost, String domain, String dst, int socksPort, int timeoutMs,
+                                           boolean[] outOk, int[] outStatus, String[] outErr, String[] outMeta, long[] outMs) {
+        final long t0 = SystemClock.elapsedRealtime();
+        final String sid = "diag_" + java.util.UUID.randomUUID().toString().replace("-", "");
+        final String q = "sid=" + sid + "&dst=" + dst;
+        boolean opened = false;
+        final String[] stg = new String[]{"tcp"};
+        try {
+            int[] st = new int[1];
+            String[] hdrs = new String[3];
+            chunkRelaySocketReq(connectHost, domain, "/chunk-relay/open?" + q, "POST", socksPort, timeoutMs, st, hdrs, stg);
+            outStatus[0] = st[0];
+            if (outMeta != null && outMeta.length >= 3) {
+                outMeta[0] = hdrs[0];
+                outMeta[1] = hdrs[1];
+                outMeta[2] = hdrs[2];
+            }
+            opened = st[0] == 204;
+            String err = classifyChunkRelayProbe(st[0], 204, 204, hdrs);
+            if (err == null) {
+                chunkRelaySocketReq(connectHost, domain, "/chunk-relay/up?" + q + "&seq=0", "POST", socksPort, Math.min(timeoutMs, 3000), st, hdrs, stg);
+                outStatus[0] = st[0];
+                err = classifyChunkRelayProbe(st[0], 400, 400, hdrs);
+            }
+            if (err == null) {
+                chunkRelaySocketReq(connectHost, domain, "/chunk-relay/down?" + q + "&ack=0&wait=0", "GET", socksPort, Math.min(timeoutMs, 3000), st, hdrs, stg);
+                outStatus[0] = st[0];
+                err = classifyChunkRelayProbe(st[0], 204, 200, hdrs);
+            }
+            if (err == null) {
+                outOk[0] = true;
+                outErr[0] = "none";
+            } else {
+                outErr[0] = err;
+            }
+        } catch (Throwable e) {
+            outErr[0] = classifyStageError(stg[0], e);
+        }
+        if (opened) {
+            try {
+                chunkRelaySocketReq(connectHost, domain, "/chunk-relay/close?" + q, "GET", socksPort, 1500, new int[1], new String[3], new String[]{"tcp"});
+            } catch (Throwable ignore) {}
+        }
+        outMs[0] = Math.max(0L, SystemClock.elapsedRealtime() - t0);
+    }
+
+    private static void chunkRelaySocketReq(String connectHost, String domain, String path, String method, int socksPort, int timeoutMs,
+                                            int[] outStatus, String[] outHdrs, String[] outStage) throws Exception {
+        Socket raw = null;
+        SSLSocket tls = null;
+        try {
+            outStage[0] = "tcp";
+            if (socksPort > 0) {
+                raw = openSocks5RawSocket(socksPort, connectHost, 443, timeoutMs);
+            } else {
+                raw = new Socket();
+                raw.connect(new InetSocketAddress(connectHost, 443), timeoutMs);
+                raw.setSoTimeout(timeoutMs);
+            }
+            outStage[0] = "tls";
+            SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+            tls = (SSLSocket) factory.createSocket(raw, domain, 443, true);
+            tls.setSoTimeout(timeoutMs);
+            SSLParameters params = tls.getSSLParameters();
+            if (Build.VERSION.SDK_INT >= 24) {
+                params.setServerNames(Collections.singletonList(new SNIHostName(domain)));
+            }
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            tls.setSSLParameters(params);
+            tls.startHandshake();
+            outStage[0] = "http";
+            StringBuilder req = new StringBuilder();
+            req.append(method).append(' ').append(path).append(" HTTP/1.1\r\n")
+                .append("Host: ").append(domain).append("\r\n")
+                .append("Cache-Control: no-store\r\n")
+                .append("Connection: close\r\n");
+            if ("POST".equals(method)) {
+                req.append("Content-Length: 0\r\n");
+            }
+            req.append("\r\n");
+            OutputStream out = tls.getOutputStream();
+            out.write(req.toString().getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(tls.getInputStream(), StandardCharsets.US_ASCII));
+            String statusLine = br.readLine();
+            if (statusLine == null) throw new EOFException("empty http status");
+            String[] parts = statusLine.split(" ");
+            if (parts.length > 1) outStatus[0] = Utilities.parseInt(parts[1]).intValue();
+            for (int i = 0; i < 48; i++) {
+                String ln = br.readLine();
+                if (ln == null || ln.isEmpty()) break;
+                int c = ln.indexOf(':');
+                if (c > 0) {
+                    String k = ln.substring(0, c).trim().toLowerCase(Locale.US);
+                    String v = ln.substring(c + 1).trim();
+                    if ("x-tgws-chunk-relay-revision".equals(k)) outHdrs[0] = v;
+                    else if ("x-tgws-relay-hub-revision".equals(k)) outHdrs[1] = v;
+                    else if ("x-tgws-worker-state".equals(k)) outHdrs[2] = v;
+                }
+            }
+        } finally {
+            if (tls != null) {
+                try { tls.close(); } catch (Throwable ignore) {}
+            } else if (raw != null) {
+                try { raw.close(); } catch (Throwable ignore) {}
+            }
+        }
+    }
+
+    private static void probeLegacyWsOne(String connectHost, String domain, String dst, boolean useTls, int socksPort, int timeoutMs,
+                                         boolean[] outOk, int[] outStatus, String[] outErr, long[] outMs) {
+        final long t0 = SystemClock.elapsedRealtime();
+        Socket raw = null;
+        SSLSocket tls = null;
+        String stage = "tcp";
+        try {
+            byte[] kb = new byte[16];
+            new SecureRandom().nextBytes(kb);
+            String wsKey = android.util.Base64.encodeToString(kb, android.util.Base64.NO_WRAP);
+            int port = useTls ? 443 : 80;
+            if (socksPort > 0) {
+                raw = openSocks5RawSocket(socksPort, connectHost, port, timeoutMs);
+            } else {
+                raw = new Socket();
+                raw.connect(new InetSocketAddress(connectHost, port), timeoutMs);
+                raw.setSoTimeout(timeoutMs);
+            }
+            InputStream in;
+            OutputStream out;
+            if (useTls) {
+                stage = "tls";
+                SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+                tls = (SSLSocket) factory.createSocket(raw, domain, 443, true);
+                tls.setSoTimeout(timeoutMs);
+                SSLParameters params = tls.getSSLParameters();
+                if (Build.VERSION.SDK_INT >= 24) {
+                    params.setServerNames(Collections.singletonList(new SNIHostName(domain)));
+                }
+                params.setEndpointIdentificationAlgorithm("HTTPS");
+                tls.setSSLParameters(params);
+                tls.startHandshake();
+                in = tls.getInputStream();
+                out = tls.getOutputStream();
+            } else {
+                in = raw.getInputStream();
+                out = raw.getOutputStream();
+            }
+            stage = "http";
+            String req = "GET /apiws?dst=" + dst + " HTTP/1.1\r\n"
+                + "Host: " + domain + "\r\n"
+                + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Key: " + wsKey + "\r\n"
+                + "Sec-WebSocket-Version: 13\r\n\r\n";
+            out.write(req.getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(in, StandardCharsets.US_ASCII));
+            String statusLine = br.readLine();
+            if (statusLine == null) {
+                outErr[0] = "incomplete_upgrade";
+            } else {
+                String[] parts = statusLine.split(" ");
+                if (parts.length > 1) outStatus[0] = Utilities.parseInt(parts[1]).intValue();
+                String accept = null;
+                boolean hasUpgrade = false;
+                for (int i = 0; i < 40; i++) {
+                    String ln = br.readLine();
+                    if (ln == null || ln.isEmpty()) break;
+                    int c = ln.indexOf(':');
+                    if (c > 0) {
+                        String k = ln.substring(0, c).trim().toLowerCase(Locale.US);
+                        String v = ln.substring(c + 1).trim();
+                        if ("sec-websocket-accept".equals(k)) accept = v;
+                        if ("upgrade".equals(k) && v.toLowerCase(Locale.US).contains("websocket")) hasUpgrade = true;
+                    }
+                }
+                MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+                String expectedAccept = android.util.Base64.encodeToString(
+                    sha1.digest((wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)),
+                    android.util.Base64.NO_WRAP);
+                if (outStatus[0] == 101 && hasUpgrade && expectedAccept.equals(accept)) {
+                    outOk[0] = true;
+                    outErr[0] = "none";
+                } else {
+                    outErr[0] = "incompatible_protocol";
+                }
+            }
+        } catch (Throwable e) {
+            outErr[0] = classifyStageError(stage, e);
+        } finally {
+            if (tls != null) {
+                try { tls.close(); } catch (Throwable ignore) {}
+            } else if (raw != null) {
+                try { raw.close(); } catch (Throwable ignore) {}
+            }
+        }
+        outMs[0] = Math.max(0L, SystemClock.elapsedRealtime() - t0);
+    }
+
+    /**
+     * Stage-aware CF Worker diagnostics: checks DNS, direct (Chunk Relay 443, WSS 443, WS 80),
+     * embedded ByeDPI SOCKS5, and clean Cloudflare Anycast IPv4 bypasses.
+     */
+    public static WorkerProbeResult probeWorker(String rawDomain) {
+        WorkerProbeResult r = new WorkerProbeResult();
+        ArrayList<String> list = parseHostList(rawDomain);
+        if (list.isEmpty()) {
+            r.domain = "";
+            r.chunkRelayError = "empty_domain";
+            r.legacyWsError = "empty_domain";
+            return r;
+        }
+        final String domain = list.get(0);
+        r.domain = domain;
+        r.vpnWasActive = IosgramVpnProxyGuard.isVpnActive();
+        final String dst = "149.154.167.51:443";
+
+        // 0. DNS lookup check (prefer IPv4 to avoid broken cellular IPv6 blackholes)
+        String firstV4 = null;
+        try {
+            java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(domain);
+            if (addrs == null || addrs.length == 0) {
+                r.dnsFailed = true;
+            } else {
+                ArrayList<String> shown = new ArrayList<>();
+                for (java.net.InetAddress a : addrs) {
+                    String ip = a.getHostAddress();
+                    if (ip == null) continue;
+                    if (isPoisonedIp(ip)) r.dnsPoisoned = true;
+                    if (firstV4 == null && a instanceof java.net.Inet4Address) firstV4 = ip;
+                    if (shown.size() < 2) shown.add(ip);
+                }
+                r.resolvedIps = TextUtils.join(", ", shown);
+            }
+        } catch (Throwable e) {
+            r.dnsFailed = true;
+        }
+
+        final String directTarget = firstV4 != null ? firstV4 : domain;
+        if (r.dnsFailed) {
+            r.chunkRelayError = "dns_fail";
+            r.legacyWsError = "dns_fail";
+            r.legacyWs80Error = "dns_fail";
+        } else {
+            boolean[] ok = new boolean[1];
+            int[] st = new int[1];
+            String[] er = new String[1];
+            String[] meta = new String[3];
+            long[] ms = new long[1];
+            probeChunkRelayOne(directTarget, domain, dst, 0, 3500, ok, st, er, meta, ms);
+            r.chunkRelayOk = ok[0]; r.chunkRelayStatus = st[0]; r.chunkRelayError = er[0]; r.chunkRelayMs = ms[0];
+            r.chunkRelayRevision = meta[0]; r.chunkRelayHubRevision = meta[1]; r.chunkRelayWorkerState = meta[2];
+
+            ok[0] = false; st[0] = 0; er[0] = null; ms[0] = 0;
+            probeLegacyWsOne(directTarget, domain, dst, true, 0, 3500, ok, st, er, ms);
+            r.legacyWsOk = ok[0]; r.legacyWsStatus = st[0]; r.legacyWsError = er[0]; r.legacyWsMs = ms[0];
+
+            ok[0] = false; st[0] = 0; er[0] = null; ms[0] = 0;
+            probeLegacyWsOne(directTarget, domain, dst, false, 0, 3200, ok, st, er, ms);
+            r.legacyWs80Ok = ok[0]; r.legacyWs80Status = st[0]; r.legacyWs80Error = er[0]; r.legacyWs80Ms = ms[0];
+        }
+
+        // B. Embedded ByeDPI probe (only if direct didn't already give full TLS success)
+        int dpiPort = 0;
+        try {
+            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+        } catch (Throwable ignore) {
+        }
+        r.byeDpiAvailable = dpiPort > 0;
+        if (dpiPort > 0 && !r.chunkRelayOk && !r.legacyWsOk && !r.dnsFailed) {
+            r.dpiTested = true;
+            boolean[] ok = new boolean[1];
+            int[] st = new int[1];
+            String[] er = new String[1];
+            long[] ms = new long[1];
+            probeChunkRelayOne(directTarget, domain, dst, dpiPort, 3800, ok, st, er, null, ms);
+            r.dpiChunkRelayOk = ok[0]; r.dpiChunkRelayStatus = st[0]; r.dpiChunkRelayError = er[0]; r.dpiChunkRelayMs = ms[0];
+
+            ok[0] = false; st[0] = 0; er[0] = null; ms[0] = 0;
+            probeLegacyWsOne(directTarget, domain, dst, true, dpiPort, 3800, ok, st, er, ms);
+            r.dpiWs443Ok = ok[0]; r.dpiWs443Status = st[0]; r.dpiWs443Error = er[0]; r.dpiWs443Ms = ms[0];
+
+            ok[0] = false; st[0] = 0; er[0] = null; ms[0] = 0;
+            probeLegacyWsOne(directTarget, domain, dst, false, dpiPort, 3200, ok, st, er, ms);
+            r.dpiWs80Ok = ok[0]; r.dpiWs80Status = st[0]; r.dpiWs80Error = er[0]; r.dpiWs80Ms = ms[0];
+        } else if (dpiPort > 0 && r.dnsFailed) {
+            r.dpiChunkRelayError = "dns_fail";
+            r.dpiWs443Error = "dns_fail";
+            r.dpiWs80Error = "dns_fail";
+        }
+
+        // C. Clean Cloudflare Anycast IPv4 bypass probe if normal domain paths all failed
+        if (!r.hasWorkingRecommendation()) {
+            r.edgeTested = true;
+            final long te0 = SystemClock.elapsedRealtime();
+            String customEdge = workerEdgeIp();
+            ArrayList<String> edges = new ArrayList<>();
+            if (!TextUtils.isEmpty(customEdge) && parseIpv4Bytes(customEdge) != null) edges.add(customEdge);
+            for (String ip : CF_ANYCAST_EDGE_IPS) {
+                if (!edges.contains(ip) && !ip.equals(firstV4)) edges.add(ip);
+            }
+            int limit = Math.min(3, edges.size());
+            String lastEdgeErr = "timeout";
+            int testSocks = dpiPort > 0 ? dpiPort : 0;
+            edgeLoop:
+            for (int i = 0; i < limit; i++) {
+                String cfIp = edges.get(i);
+                int[] portsToTry = testSocks > 0 ? new int[]{testSocks, 0} : new int[]{0};
+                for (int sp : portsToTry) {
+                    boolean[] ok = new boolean[1];
+                    int[] st = new int[1];
+                    String[] er = new String[1];
+                    long[] ms = new long[1];
+                    probeLegacyWsOne(cfIp, domain, dst, true, sp, 2600, ok, st, er, ms);
+                    if (ok[0]) {
+                        r.edgeOk = true; r.edgeIp = cfIp; r.edgeViaByeDpi = sp > 0;
+                        r.edgePort80 = false; r.edgeTransport = "legacy_websocket"; r.edgeError = "none";
+                        break edgeLoop;
+                    }
+                    // If server responded with non-101 HTTP status on 443, Worker IS reachable — check Chunk Relay!
+                    if (st[0] > 0 && "incompatible_protocol".equals(er[0])) {
+                        boolean[] cok = new boolean[1]; int[] cst = new int[1]; String[] cer = new String[1]; long[] cms = new long[1];
+                        probeChunkRelayOne(cfIp, domain, dst, sp, 2800, cok, cst, cer, null, cms);
+                        if (cok[0]) {
+                            r.edgeOk = true; r.edgeIp = cfIp; r.edgeViaByeDpi = sp > 0;
+                            r.edgePort80 = false; r.edgeTransport = "chunk_relay"; r.edgeError = "none";
+                            break edgeLoop;
+                        }
+                        lastEdgeErr = cer[0];
+                    } else if (er[0] != null) {
+                        lastEdgeErr = er[0];
+                    }
+                    ok[0] = false; st[0] = 0; er[0] = null; ms[0] = 0;
+                    probeLegacyWsOne(cfIp, domain, dst, false, sp, 2200, ok, st, er, ms);
+                    if (ok[0]) {
+                        r.edgeOk = true; r.edgeIp = cfIp; r.edgeViaByeDpi = sp > 0;
+                        r.edgePort80 = true; r.edgeTransport = "legacy_websocket"; r.edgeError = "none";
+                        break edgeLoop;
+                    }
+                }
+            }
+            if (!r.edgeOk) r.edgeError = lastEdgeErr;
+            r.edgeMs = Math.max(0L, SystemClock.elapsedRealtime() - te0);
+        }
+        return r;
+    }
+
+    private static String classifyChunkRelayProbe(int status, int exp1, int exp2, String[] hdrs) {
+        if (status == 404 || status == 405 || status == 101) return "incompatible_protocol";
+        if (status >= 500) {
+            if ("do-quota-exhausted".equals(hdrs[2])) return "do_quota_exhausted";
+            if ("missing-chunk-relay-binding".equals(hdrs[2])) return "missing_chunk_relay_binding";
+            return "worker_server_error";
+        }
+        if (TextUtils.isEmpty(hdrs[0]) || TextUtils.isEmpty(hdrs[1])) return "incompatible_protocol";
+        if (!"chunk-relay-mtproto-v10".equals(hdrs[0]) || !"relay-hub-v1".equals(hdrs[1])) return "revision_mismatch";
+        if (status == 409) return "sequence_conflict";
+        if (status == 410) return "session_lost";
+        if (status != exp1 && status != exp2) return "unexpected_http_status";
+        return null;
     }
 
 
@@ -1165,14 +2845,19 @@ public final class IosgramWsProxy {
                     }
                     write(fileWarpConfigFile, str.trim() + "\n");
                     file.delete();
+                    try {
+                        nativeResetWarp();
+                    } catch (Throwable unused) {
+                    }
+                    sLastWarpConfigureRc = -1;
                     String strTrim = "";
                     for (String str2 : str.split("\n")) {
                         String strTrim2 = str2.trim();
-                        if (strTrim2.toLowerCase().startsWith("endpoint") && (iIndexOf = strTrim2.indexOf(61)) > 0) {
+                        if (strTrim2.toLowerCase(Locale.US).startsWith("endpoint") && (iIndexOf = strTrim2.indexOf(61)) > 0) {
                             strTrim = strTrim2.substring(iIndexOf + 1).trim();
                         }
                     }
-                    prefs().edit().putString("warp_endpoint", strTrim).putLong("warp_created", System.currentTimeMillis()).putBoolean("warp_imported", true).apply();
+                    prefs().edit().putString("warp_endpoint", strTrim).putLong("warp_created", System.currentTimeMillis()).putBoolean("warp_imported", true).remove("warp_verified").apply();
                     return null;
                 }
             } catch (Throwable th) {
@@ -1185,7 +2870,9 @@ public final class IosgramWsProxy {
 
     public static void deleteWarpProfile() {
         warpConfigFile().delete();
-        prefs().edit().remove("warp_endpoint").remove("warp_created").remove("warp_imported").apply();
+        prefs().edit().remove("warp_endpoint").remove("warp_created").remove("warp_imported").remove("warp_verified").apply();
+        sLastWarpConfigureRc = -1;
+        sLastWarpConfigureEndpoint = "";
         if (loaded) {
             try {
                 nativeResetWarp();
@@ -1213,25 +2900,8 @@ public final class IosgramWsProxy {
     }
 
     static void repairWarpEndpoint() {
-        try {
-            File fileWarpConfigFile = warpConfigFile();
-            if (fileWarpConfigFile.exists()) {
-                String str = new String(readAll(fileWarpConfigFile), StandardCharsets.UTF_8);
-                Matcher matcher = Pattern.compile("(?m)^\\s*Endpoint\\s*=\\s*(\\S+)\\s*$").matcher(str);
-                if (matcher.find() && !isIpEndpoint(matcher.group(1)) && matcher.group(1).contains("cloudflareclient.com")) {
-                    StringBuilder sb = new StringBuilder();
-                    sb.append(str.substring(0, matcher.start(1)));
-                    String[] strArr = WARP_FALLBACK_ENDPOINTS;
-                    sb.append(strArr[0]);
-                    sb.append(str.substring(matcher.end(1)));
-                    write(fileWarpConfigFile, sb.toString());
-                    prefs().edit().putString("warp_endpoint", strArr[0]).apply();
-                    FileLog.d("iosgram ws: WARP endpoint " + matcher.group(1) + " -> " + strArr[0]);
-                }
-            }
-        } catch (Throwable th) {
-            FileLog.e(th);
-        }
+        // Phase 13: kept as no-op matching upstream Regstar2 (awg_warp_dialer.go resolves hostnames natively).
+        // Previously rewrote engage.cloudflareclient.com to 162.159.195.1:2408 on every start, breaking valid profiles.
     }
 
     private static byte[] readAll(File file) throws IOException {
@@ -1277,7 +2947,9 @@ public final class IosgramWsProxy {
         }
         sb.append("Address = ");
         sb.append(TextUtils.join(", ", arrayList));
-        sb.append("\nMTU = 1280\nJc = ");
+        sb.append("\nMTU = ");
+        sb.append(warpMtu());
+        sb.append("\nJc = ");
         sb.append(iArr[0]);
         sb.append("\nJmin = ");
         sb.append(iArr[1]);
@@ -1311,44 +2983,32 @@ public final class IosgramWsProxy {
     }
 
     private static SSLSocket openWarpApiSocket() throws Exception {
-        Socket socket;
-        String[] strArr = {WARP_API, "104.16.123.96", "104.16.124.96", "162.159.192.1"};
-        SSLSocketFactory sSLSocketFactory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-        Exception e = null;
-        for (int i = 0; i < 4; i++) {
-            String str = strArr[i];
-            try {
-                socket = new Socket();
+        String[] hosts = {WARP_API, "104.16.123.96", "104.16.124.96", "162.159.192.1"};
+        int dpiPort = 0;
+        try {
+            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+        } catch (Throwable ignore) {
+        }
+        Exception lastErr = null;
+        // Prefer direct with short timeout first; if TSPU drops api.cloudflareclient.com, fall back to built-in ByeDPI SOCKS5.
+        int[] socksPorts = dpiPort > 0 ? new int[]{0, dpiPort} : new int[]{0};
+        for (int sp : socksPorts) {
+            int limit = (sp == 0 && dpiPort > 0) ? 2 : hosts.length;
+            int timeoutMs = (sp == 0 && dpiPort > 0) ? 4500 : 6500;
+            for (int i = 0; i < limit; i++) {
                 try {
-                    socket.connect(new InetSocketAddress(str, 443), 8000);
-                    SSLSocket sSLSocket = (SSLSocket) sSLSocketFactory.createSocket(socket, WARP_API, 443, true);
-                    sSLSocket.setSoTimeout(15000);
-                    SSLParameters sSLParameters = sSLSocket.getSSLParameters();
-                    if (Build.VERSION.SDK_INT >= 24) {
-                        sSLParameters.setServerNames(Collections.singletonList(new SNIHostName(WARP_API)));
-                    }
-                    sSLParameters.setEndpointIdentificationAlgorithm("HTTPS");
-                    sSLSocket.setSSLParameters(sSLParameters);
-                    sSLSocket.startHandshake();
-                    return sSLSocket;
-                } catch (Exception e2) {
-                    e = e2;
-                    if (socket != null) {
-                        try {
-                            socket.close();
-                        } catch (Throwable unused) {
-                        }
-                    }
+                    SSLSocket sock = openVerifiedTlsSocket(hosts[i], WARP_API, 443, sp, timeoutMs);
+                    sock.setSoTimeout(15000);
+                    return sock;
+                } catch (Exception e) {
+                    lastErr = e;
                 }
-            } catch (Exception e3) {
-                e = e3;
-                socket = null;
             }
         }
-        if (e == null) {
+        if (lastErr == null) {
             throw new Exception("WARP API unreachable");
         }
-        throw e;
+        throw lastErr;
     }
 
     private static String https(String str, String str2, String str3, String str4) throws Exception {

@@ -1,0 +1,173 @@
+Close	Tutup
+Cancel	Batal
+Save	Simpan
+Done	Selesai
+Clear	Hapus
+Reset	Atur ulang
+Delete	Hapus
+Remove	Hapus
+Create	Buat
+Rename	Ganti nama
+Continue	Lanjutkan
+Yes	Ya
+Proxy	Proksi
+Proxy & WS-Proxy	Proksi & WS-Proxy
+API Key	Kunci API
+Custom API Key (api_id / api_hash)	Kunci API kustom (api_id / api_hash)
+Is this the correct number?	Apakah nomor ini benar?
+Slow connection	Koneksi lambat
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram belum merespons. Jika akses dibatasi di jaringan Anda, aktifkan WS-Proxy atau proksi.
+Wrapped	Kilas balik
+Review 	Ringkasan 
+All time	Sepanjang waktu
+All Time	Semua
+All-Time Review	Ringkasan total
+All	Semua
+Stop	Berhenti
+Sync	Sinkronkan
+Sync From Server	Muat dari server
+Syncing server: 	Menyinkronkan: 
+Fetching dialogs from server…	Mengambil obrolan dari server…
+Collecting Your Year	Mengumpulkan data Anda
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Memindai obrolan dari server Telegram. Hasil akan muncul dalam beberapa detik.
+No Messages Found	Tidak ada pesan
+Try selecting another year or tap Sync to fetch again from the server.	Pilih tahun lain atau ketuk Sinkronkan.
+Telegram server	Server Telegram
+Server (partial)	Server (sebagian)
+Local cache	Cache lokal
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Dimuat langsung dari akun Telegram Anda dan digabung dengan cache lokal. Diproses hanya di perangkat ini.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Menampilkan cache lokal. Ketuk Sinkronkan untuk memuat dari server.
+Total Messages	Total pesan
+messages across 	pesan di 
+across 	di 
+conversations	obrolan
+chats	obrolan
+msgs	pesan
+min	mnt
+Active Days	Hari aktif
+Daily Average	Rata-rata/hari
+Per Day	Per hari
+Longest Streak	Rekor beruntun
+Best Streak	Seri terbaik
+Words Written	Kata ditulis
+Media Items	Media
+Overview	Ringkasan
+Chats	Obrolan
+Activity	Aktivitas
+Media	Media
+Words	Kata
+Card	Kartu
+Chat	Obrolan
+Top People	Kontak teratas
+Top Groups	Grup teratas
+Conversation Balance	Keseimbangan chat
+Sent	Terkirim
+Received	Diterima
+Hourly Rhythm	Ritme per jam
+Peak 	Puncak 
+Peak hour: 	Jam puncak: 
+Most active around 	Paling aktif sekitar 
+Monthly Activity	Aktivitas bulanan
+Busiest day: 	Hari tersibuk: 
+Media & Voice	Media & suara
+Photos & Videos	Foto & video
+Voice Messages	Pesan suara
+Video Notes	Pesan video
+Total Voice & Video	Total durasi
+Stickers	Stiker
+Characters Typed	Karakter diketik
+Top Emoji	Emoji teratas
+Share Summary	Bagikan
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Ekspor kartu ringkasan minimalis 1080×1920 bergaya iOS 26 dengan angka utama Anda.
+Share PNG	Bagikan PNG
+Share Review	Bagikan ringkasan
+Summary card saved to gallery	Kartu disimpan ke galeri
+Statistics	Statistik
+No Cached Messages	Tidak ada pesan di cache
+Load this chat's history from the server to view detailed statistics.	Muat riwayat obrolan ini dari server untuk melihat statistik lengkap.
+Statistics are computed locally on this device. No data is sent anywhere.	Statistik dihitung secara lokal di perangkat ini. Tidak ada data yang dikirim.
+Load Entire History	Muat seluruh riwayat
+Delete Saved History	Hapus riwayat tersimpan
+Who writes more	Siapa lebih banyak menulis
+Activity by hour	Aktivitas per jam
+By weekday	Per hari
+By month	Per bulan
+Streaks	Beruntun
+Replies and conversations	Balasan & percakapan
+Frequent words	Kata populer
+Share	Bagikan
+Image	Gambar
+Text	Teks
+You	Anda
+Them	Lawan bicara
+Characters	Karakter
+Words per message	Kata per pesan
+Music Sources	Sumber musik
+My Music	Musik saya
+Search Music	Cari musik
+Music Proxy	Proksi musik
+Auto	Otomatis
+Music proxy cleared	Proksi musik dihapus
+Invalid proxy format (host:port required)	Format proksi tidak valid (host:port)
+Saved: 	Tersimpan: 
+Tokens & Authorization	Token & otorisasi
+Personal Library	Pustaka pribadi
+Import by Link	Impor lewat tautan
+Import Track or Playlist	Impor lagu atau playlist
+Catalog, Cache & Proxy	Katalog, cache & proksi
+Search Albums Alongside Songs	Cari album bersama lagu
+Show Telegram Chats Search Tab	Tampilkan tab pencarian obrolan
+Allow direct lookups with an MTProto proxy	Izinkan permintaan langsung dengan MTProto
+Clear Stream Audio Cache	Hapus cache audio streaming
+Stream audio cache cleared	Cache audio dihapus
+Renew	Perbarui
+Set	Diatur
+Optional	Opsional
+Encrypted	Terenkripsi
+Configure Token…	Atur token…
+Import My Library	Impor pustaka saya
+Sign In Required	Perlu masuk
+Sign In Required: 	Perlu masuk: 
+No Connection	Tidak ada koneksi
+No Internet Connection	Tidak ada koneksi internet
+Unavailable	tidak tersedia
+Nothing Here	Kosong
+No Results	Tidak ada hasil
+Try again or set a Music Proxy in Sources.	Coba lagi atau atur proksi musik di Sumber.
+Show More	Tampilkan lainnya
+tracks	lagu
+sources	sumber
+Playlist	Playlist
+Playlists	Playlist
+Artists	Artis
+Albums	Album
+All Songs	Semua lagu
+Downloaded	Diunduh
+Favourite Songs	Favorit
+Local Folders	Folder lokal
+Add Music	Tambah musik
+Play	Putar
+Shuffle	Acak
+Play Next	Putar berikutnya
+Play Later	Putar nanti
+Add to Library	Tambah ke pustaka
+Added to Library	Ditambahkan ke pustaka
+Go to Artist	Buka artis
+Copy Track Link	Salin tautan
+Link copied	Tautan disalin
+Recently Played	Baru diputar
+Recently Added	Baru ditambahkan
+Your Playlists	Playlist Anda
+New Playlist	Playlist baru
+New Playlist…	Playlist baru…
+Recommended	Direkomendasikan
+Made for You	Untuk Anda
+Sort: 	Urutkan: 
+Mini-App Tab	Tab mini-app
+MINI-APP OR BOT LINK	TAUTAN MINI-APP ATAU BOT
+Tab title (e.g. Wallet)	Nama tab (mis. Wallet)
+TAB BAR LABEL	LABEL BILAH TAB
+TAB ICON	IKON TAB
+Save Tab	Simpan tab
+Open «Year in Review»	Buka «Kilas Balik»
+Force-Show «Year in Review» (Debug)	Paksa tampilkan «Kilas Balik» (debug)

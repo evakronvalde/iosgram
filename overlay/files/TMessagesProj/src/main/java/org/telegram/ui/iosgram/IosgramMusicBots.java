@@ -88,6 +88,7 @@ public final class IosgramMusicBots {
         public final ArrayList<IosgramMusicLibrary.Track> botTracks = new ArrayList<>();
         public final ArrayList<AlbumHit> albums = new ArrayList<>();
         public final ArrayList<Source> chatBots = new ArrayList<>();
+        public String errorSummary;
     }
 
     public static final class Source {
@@ -214,6 +215,7 @@ public final class IosgramMusicBots {
         // Native Multi-Source Music Engine (Yandex, VK, SoundCloud, YouTube Music) — zero bots
         org.telegram.ui.iosgram.music.IosgramMusicProviders.searchFederated(str, fed -> {
             if (fed != null) {
+                searchBundle.errorSummary = fed.errorSummary;
                 for (org.telegram.ui.iosgram.music.IosgramMusicTrack mtr : fed.tracks) {
                     final IosgramMusicLibrary.Track dto = IosgramMusicLibrary.buildNativeTrackDto(i, mtr);
                     if (dto != null) {
@@ -1089,6 +1091,9 @@ public final class IosgramMusicBots {
     }
 
     private static void buildTelegramAlbumHits(String str, ArrayList<IosgramMusicLibrary.Track> arrayList, ArrayList<IosgramMusicLibrary.Track> arrayList2, ArrayList<AlbumHit> arrayList3) {
+        if (!org.telegram.ui.iosgram.music.IosgramMusicProviders.telegramChannelSearchEnabled()) {
+            return;
+        }
         LinkedHashMap linkedHashMap = new LinkedHashMap();
         ArrayList<IosgramMusicLibrary.Track> arrayList4 = new ArrayList();
         if (arrayList2 != null) {

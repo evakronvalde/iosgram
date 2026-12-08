@@ -183,3 +183,55 @@ AnonymousPoll	Anonim Oylama
 @Attachment.LocationAccessTitle	Konumunuza Erişim
 @AccessDenied.Title	Lütfen Erişime İzin Verin
 @Common.NotNow	Şimdi Değil
+IosMusicSourcesTitle	Müzik kaynakları
+IosMusicAllSources	Tüm kaynaklar
+IosMusicLibrarySource	Kitaplık
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Tümü
+IosMusicCatTracks	Parçalar
+IosMusicCatAlbums	Albümler
+IosMusicCatPlaylists	Listeler
+IosMusicCatArtists	Sanatçılar
+IosMusicAlbumKind	Albüm
+IosMusicPlaylistKind	Çalma listesi
+IosMusicArtistKind	Sanatçı
+IosMusicPreviewBadge	30 sn önizleme
+IosMusicPreviewShort	30 sn
+IosMusicFullPlay	Tümünü çal
+IosMusicShufflePlay	Karıştır
+IosMusicSaveAll	Kitaplığa kaydet
+IosMusicLoadMore	Daha fazla yükle
+IosMusicLoadingMore	Yükleniyor…
+IosMusicRetry	Tekrar dene
+IosMusicOpenSources	Kaynaklar
+IosMusicConfigureToken	Token ayarla
+IosMusicSearchingIn	%1$s içinde aranıyor…
+IosMusicNothingIn	%1$s içinde sonuç bulunamadı
+IosMusicTracksCount	%1$d parça
+IosMusicLoadingTracklist	Parça listesi yükleniyor…
+IosMusicLoadingArtist	Sanatçı yükleniyor…
+IosMusicTracklistEmpty	Parça listesi boş veya kullanılamıyor
+IosMusicArtistEmpty	Bu sanatçı için parça veya albüm bulunamadı
+IosMusicTopTracks	Popüler parçalar
+IosMusicDiscography	Albümler ve yayınlar
+IosMusicErrNetworkReset	%1$s: bağlantı sıfırlandı. Ağ, sağlayıcı veya proxy TLS bağlantısını kesti.
+IosMusicErrTimeout	%1$s zamanında yanıt vermedi. Bağlantıyı veya proxy ayarını kontrol edin.
+IosMusicErrOffline	İnternet bağlantısı yok. Bir ağa bağlanıp tekrar deneyin.
+IosMusicErrProxyBlocked	MTProto proxy etkinken dış istekler engellendi. Müzik kaynaklarında doğrudan HTTP’ye izin verin veya SOCKS5 kullanın.
+IosMusicErrRateLimit	%1$s istekleri geçici olarak sınırladı (HTTP 429). Bekleyip tekrar deneyin.
+IosMusicErrAuthRequired	%1$s aramak ve çalmak için erişim tokeni gerektiriyor.
+IosMusicErrAuthExpired	%1$s oturumu veya tokeni sona erdi. Müzik kaynaklarında güncelleyin.
+IosMusicErrProvider	%1$s geçici olarak kullanılamıyor (%2$s).
+IosMusicErrUnavailable	Bu parça veya yayın %1$s üzerinde kullanılamıyor.
+IosMusicPreviewNoticeYandex	Yandex Music 30 sn önizleme çalınıyor. Tam parçalar için Müzik kaynaklarına OAuth token ekleyin.
+IosMusicPreviewNoticeGeneric	%1$s 30 sn önizleme çalınıyor (tam sürüm için abonelik veya token gerekir).
+IosMusicPlaybackFailed	%1$s kaynağından çalınamadı: %2$s
+IosMusicCrossFallbackToggle	30 sn önizlemeleri diğer kaynaklardan tamamla
+IosMusicCrossFallbackNote	Kaynak izolasyonu için varsayılan olarak kapalıdır. Açıldığında önizlemeler başka kaynaktan tam akışla değiştirilebilir.
+IosMusicSavedTracksCount	Kitaplığa %1$d parça kaydedildi
+IosMusicCapTokenSet	Token ayarlandı
+IosMusicCapTokenRequired	Token gerekli
+IosMusicCapNoKey	Anahtar gerekmez
+IosMusicCapLibrary	Kitaplık
+IosMusicCapPreview	Tokensiz 30 sn önizleme
+IosMusicWsProxyNote	Yerleşik WS proxy yalnızca Telegram sunucularını tüneller; ayrı proxy veya VPN yoksa müzik doğrudan bağlanır.

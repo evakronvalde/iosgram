@@ -1,0 +1,1279 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+index 9649813..1911a30 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+@@ -4415,7 +4415,8 @@ public class AndroidUtilities {
+                 }
+             }
+             // iOSgram F9: open viewable files in the built-in Quick Look viewer
+-            if (org.telegram.ui.iosgram.IosgramConfig.inAppViewer() && activity instanceof org.telegram.ui.LaunchActivity
++            if (org.telegram.ui.iosgram.IosgramConfig.inAppViewer()
++                && AndroidUtilities.findActivity(activity) instanceof org.telegram.ui.LaunchActivity
+                 && !"application/vnd.android.package-archive".equals(realMimeType)
+                 && org.telegram.ui.iosgram.IosgramQuickLook.handlesExternally(f, fileName, realMimeType != null ? realMimeType : mimeType)
+                 && org.telegram.ui.iosgram.IosgramQuickLook.open(f, fileName, realMimeType != null ? realMimeType : mimeType)) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+index 462341f..cf834aa 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+@@ -774,6 +774,8 @@ public class ApplicationLoader extends Application {
+                 org.telegram.ui.iosgram.IosgramMusicLibrary.trimMemory();
+                 org.telegram.ui.iosgram.music.IosgramMusicProviders.trimMemory();
+                 org.telegram.ui.iosgram.IosgramVoiceSpeech.trimMemory();
++                org.telegram.ui.iosgram.IosgramLocalPremium.trimMemory();
++                org.telegram.ui.ios.IosGlassForeground.trimMemory();
+                 org.telegram.ui.ios.IosBoldIcons.clearCache();
+             }
+             org.telegram.ui.iosgram.IosgramWsProxy.onTrimMemory(level);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 00fc11a..a798e95 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -3862,17 +3862,22 @@ public class ChatActivity extends BaseFragment implements
+         }
+         actionBarBackgroundPaint.setColor(getThemedColor(Theme.key_actionBarDefault));
+         sharedResources = new ChatMessageSharedResources(context);
+-        // 32d PERF-25: warm up shared ChatMessageCell pool on main Looper idle slices without blocking createView()
++        // 32d PERF-25: warm up shared ChatMessageCell pool on main Looper idle slices without pinning ChatActivity.this
++        final int poolAccount = currentAccount;
++        final java.lang.ref.WeakReference<android.app.Activity> poolActRef = new java.lang.ref.WeakReference<>(getParentActivity());
+         android.os.Looper.myQueue().addIdleHandler(() -> {
+-            if (getParentActivity() == null) return false;
+-            ArrayList<ChatMessageCell> pool = chatMessageCellsCache.get(currentAccount);
++            final android.app.Activity act = poolActRef.get();
++            if (act == null || act.isFinishing() || act.isDestroyed()) return false;
++            ArrayList<ChatMessageCell> pool = chatMessageCellsCache.get(poolAccount);
+             if (pool == null) {
+-                chatMessageCellsCache.put(currentAccount, pool = new ArrayList<>(CHAT_CELL_POOL_MAX));
++                chatMessageCellsCache.put(poolAccount, pool = new ArrayList<>(CHAT_CELL_POOL_MAX));
+             }
+             if (pool.size() >= CHAT_CELL_POOL_MAX) return false;
+             final int batch = Math.min(2, CHAT_CELL_POOL_MAX - pool.size());
+             for (int i = 0; i < batch; i++) {
+-                pool.add(new ChatMessageCell(getParentActivity(), currentAccount, true, sharedResources, themeDelegate));
++                // Pass null sharedResources/resourcesProvider so pooled cells never retain a destroyed ChatActivity via ThemeDelegate;
++                // onCreateViewHolder rebinds both before binding any message.
++                pool.add(new ChatMessageCell(act, poolAccount, true, null, null));
+             }
+             return pool.size() < CHAT_CELL_POOL_MAX;
+         });
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+index a5f5892..1d90db3 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+@@ -11645,8 +11645,10 @@ public class ChatActivityEnterView extends FrameLayout implements
+ 
+     private void hideRecordedAudioPanel(boolean wasSent) {
+         if (recordPannelAnimation != null && recordPannelAnimation.isRunning()) {
+-            return;
++            recordPannelAnimation.cancel();
++            recordPannelAnimation = null;
+         }
++        pausePreviewPendingUntil = 0;
+         if (newVoiceActive) {
+             setNewVoiceIslands(false, true);
+         }
+@@ -12025,6 +12027,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+                 return;
+             }
+             dismissSendPreviewSent = true;
++            pausePreviewPendingUntil = 0;
+             if (videoToSendMessageObject != null) {
+                 delegate.needStartRecordVideo(4, notify, scheduleDate, 0, voiceOnce ? 0x7FFFFFFF : 0, effectId, payStars);
+                 sendButton.setEffect(effectId = 0);
+@@ -12793,6 +12796,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+                         public void onAnimationCancel(Animator animation) {
+                             if (animation.equals(runningAnimation)) {
+                                 runningAnimation = null;
++                                runningAnimationType = 0;
+                             }
+                         }
+                     });
+@@ -13018,6 +13022,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+                         public void onAnimationCancel(Animator animation) {
+                             if (animation.equals(runningAnimation)) {
+                                 runningAnimation = null;
++                                runningAnimationType = 0;
+                             }
+                         }
+                     });
+@@ -13232,6 +13237,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+                     public void onAnimationCancel(Animator animation) {
+                         if (animation.equals(runningAnimation)) {
+                             runningAnimation = null;
++                            runningAnimationType = 0;
+                         }
+                     }
+                 });
+@@ -13393,15 +13399,18 @@ public class ChatActivityEnterView extends FrameLayout implements
+                     animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.SCALE_X, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.SCALE_Y, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.ALPHA, 0.0f));
+-                } else if (expandStickersButton != null && expandStickersButton.getVisibility() == VISIBLE) {
++                }
++                if (expandStickersButton != null && expandStickersButton.getVisibility() == VISIBLE) {
+                     animators.add(ObjectAnimator.ofFloat(expandStickersButton, View.SCALE_X, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(expandStickersButton, View.SCALE_Y, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(expandStickersButton, View.ALPHA, 0.0f));
+-                } else if (slowModeButton.getVisibility() == VISIBLE) {
++                }
++                if (slowModeButton.getVisibility() == VISIBLE) {
+                     animators.add(ObjectAnimator.ofFloat(slowModeButton, View.SCALE_X, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(slowModeButton, View.SCALE_Y, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(slowModeButton, View.ALPHA, 0.0f));
+-                } else {
++                }
++                if (getSendButtonInternal().getVisibility() == VISIBLE) {
+                     animators.add(ObjectAnimator.ofFloat(getSendButtonInternal(), View.SCALE_X, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(getSendButtonInternal(), View.SCALE_Y, 0.1f));
+                     animators.add(ObjectAnimator.ofFloat(getSendButtonInternal(), View.ALPHA, 0.0f));
+@@ -13413,6 +13422,11 @@ public class ChatActivityEnterView extends FrameLayout implements
+                     @Override
+                     public void onAnimationEnd(Animator animation) {
+                         if (animation.equals(runningAnimation)) {
++                            getSendButtonInternal().setVisibility(GONE);
++                            cancelBotButton.setVisibility(GONE);
++                            if (expandStickersButton != null) {
++                                expandStickersButton.setVisibility(GONE);
++                            }
+                             setSlowModeButtonVisible(false);
+                             runningAnimation = null;
+                             runningAnimationType = 0;
+@@ -13427,6 +13441,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+                     public void onAnimationCancel(Animator animation) {
+                         if (animation.equals(runningAnimation)) {
+                             runningAnimation = null;
++                            runningAnimationType = 0;
+                         }
+                     }
+                 });
+@@ -14518,6 +14533,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+                             if (recordCircle != null) {
+                                 recordCircle.setSendButtonInvisible();
+                             }
++                            checkSendButton(false);
+                         }
+                     }
+                 }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
+index 6593c4a..8d92f07 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
+@@ -77,8 +77,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+     private final TextureView textureView;
+     private final BackupImageView textureOverlayView;
+     private final LinearLayout buttonsLayout;
++    private final boolean isNewDesign;
+     private final FlashViews.ImageViewInvertable switchCameraButton;
+     private final FlashViews.ImageViewInvertable flashButton;
++    private final FlashViews.ImageViewInvertable filterButton;
++    private final org.telegram.ui.iosgram.IosgramRoundCameraControls iosControls;
++    private float exposureProgress;
++    private boolean zoomHeldBySlider;
++    private long lastCircleTapMs;
++    private float lastCircleTapX, lastCircleTapY;
+     private final ImageView muteImageView;
+     private final FlashViews flashViews;
+     private final int[] screenPosition = new int[2];
+@@ -155,6 +162,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         super(context);
+         this.delegate = delegate;
+         this.resourcesProvider = resourcesProvider;
++        this.isNewDesign = isNewDesign;
+         recordingGuid = delegate.getClassGuid();
+         secretChat = delegate.isSecretChat();
+         parentView = delegate.getFragmentView();
+@@ -257,6 +265,40 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         flashButton.setScaleType(ImageView.ScaleType.CENTER);
+         buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
+         flashButton.setOnClickListener(view -> toggleFlash());
++        flashButton.setOnLongClickListener(view -> cycleFlashColor());
++
++        filterButton = new FlashViews.ImageViewInvertable(context);
++        filterButton.setScaleType(ImageView.ScaleType.CENTER);
++        filterButton.setImageResource(R.drawable.msg_colors);
++        filterButton.setContentDescription(org.telegram.ui.iosgram.IosgramConfig.t("Фильтр", "Filter"));
++        filterButton.setVisibility(org.telegram.ui.iosgram.IosgramRoundCamera.enabled() ? VISIBLE : GONE);
++        buttonsLayout.addView(filterButton, LayoutHelper.createLinear(44, 44));
++        filterButton.setOnClickListener(view -> cycleFilter());
++
++        iosControls = new org.telegram.ui.iosgram.IosgramRoundCameraControls(context);
++        iosControls.setListener(new org.telegram.ui.iosgram.IosgramRoundCameraControls.Listener() {
++            @Override
++            public void onZoom(float zoomRatio) {
++                if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
++                if (zoomResetAnimator != null) zoomResetAnimator.cancel();
++                final float maxZoom = capabilities == null ? 1f : capabilities.getMaximumZoomRatio();
++                zoomProgress = maxZoom <= 1f ? 0f : clamp((zoomRatio - 1f) / (maxZoom - 1f), 0f, 1f);
++                zoomHeldBySlider = zoomProgress > 0.001f;
++                session.setZoom(zoomProgress);
++            }
++
++            @Override
++            public void onExposure(float exposure) {
++                if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
++                exposureProgress = clamp(exposure, -1f, 1f);
++                session.setExposure(exposureProgress);
++            }
++        });
++        addView(iosControls, indexOfChild(buttonsLayout), LayoutHelper.createFrame(
++                LayoutHelper.MATCH_PARENT,
++                LayoutHelper.MATCH_PARENT,
++                Gravity.FILL
++        ));
+ 
+         buttonIconSize = dp(isNewDesign ? 24 : 28);
+         switchCameraDrawable = new RLottieDrawable(
+@@ -272,9 +314,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         if (!isNewDesign) {
+             flashViews.add(switchCameraButton);
+             flashViews.add(flashButton);
++            flashViews.add(filterButton);
+         } else if (resourcesProvider != null && !resourcesProvider.isDark()) {
+             switchCameraButton.setInvert(0.6f);
+             flashButton.setInvert(0.6f);
++            filterButton.setInvert(0.6f);
+         }
+ 
+         muteImageView = new ImageView(context);
+@@ -346,6 +390,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+             upload = null;
+         }
+         setScreenFlashEnabled(false);
++        exposureProgress = 0f;
++        zoomProgress = 0f;
++        zoomHeldBySlider = false;
++        if (iosControls != null) {
++            iosControls.setState(false, 1f, 1f, false, 0f);
++        }
+         MediaController.getInstance().requestRecordAudioFocus(false);
+         startHeavyOperations();
+     }
+@@ -389,16 +439,27 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         progressView.setProgress(0f);
+         showInitialPlaceholder();
+         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
+-        // 33d: «Камера кружков» (IosgramRoundCamera) — quality / start camera / bitrate / 60 fps override the stock settings
++        // 33d: «Камера кружков» (IosgramRoundCamera) — quality / start camera / bitrate / 60 fps / filter / flash color / sliders
+         final boolean iosRound = org.telegram.ui.iosgram.IosgramRoundCamera.enabled();
+         final int iosSize = org.telegram.ui.iosgram.IosgramRoundCamera.videoSize(currentAccount);
+         if (iosRound && iosSize >= 640) {
+             activeOutputResolution = RoundVideoSession.OutputResolution.P640;
++        } else if (iosRound && iosSize >= 512) {
++            activeOutputResolution = RoundVideoSession.OutputResolution.P512;
+         } else if (iosRound && iosSize >= 480) {
+             activeOutputResolution = RoundVideoSession.OutputResolution.P480;
++        } else if (iosRound && iosSize >= 384) {
++            activeOutputResolution = RoundVideoSession.OutputResolution.P384;
+         } else {
+             activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
+         }
++        exposureProgress = 0f;
++        zoomProgress = 0f;
++        zoomHeldBySlider = false;
++        lastCircleTapMs = 0L;
++        if (filterButton != null) {
++            filterButton.setVisibility(iosRound ? VISIBLE : GONE);
++        }
+         session = new RoundVideoSession.Builder(getContext(), textureView)
+                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
+                 .setInitialFacing(iosRound ? (org.telegram.ui.iosgram.IosgramRoundCamera.startFront() ? RoundVideoSession.CameraFacing.FRONT : RoundVideoSession.CameraFacing.BACK) : SharedSettings.roundVideoLastCamera.get())
+@@ -411,6 +472,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+                 .setOutputListener(upload)
+                 .setScreenFlashController(this::setScreenFlashEnabled)
+                 .build();
++        if (iosRound) {
++            final int f = org.telegram.ui.iosgram.IosgramRoundCamera.filter();
++            session.setColorFilter(f == 0 ? null : org.telegram.ui.iosgram.IosgramRoundCamera.filterMatrix(f));
++            flashViews.setCustomColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]);
++        } else {
++            flashViews.setWarmth(0.5f);
++        }
++        updateFilterButtonTint();
+         MediaController.getInstance().requestRecordAudioFocus(true);
+         session.start();
+         startAnimation(true, fromPaused);
+@@ -684,6 +753,97 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         int height = MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY);
+         flashViews.backgroundView.measure(width, height);
+         flashViews.foregroundView.measure(width, height);
++        if (iosControls != null) {
++            iosControls.measure(width, height);
++        }
++    }
++
++    @Override
++    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
++        super.onLayout(changed, left, top, right, bottom);
++        updateIosControlsCircle();
++    }
++
++    @Override
++    public boolean dispatchTouchEvent(MotionEvent ev) {
++        if (iosControls != null
++                && org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()
++                && stateInfo != null
++                && stateInfo.canControlCamera()
++                && iosControls.handleTouch(ev)) {
++            return true;
++        }
++        return super.dispatchTouchEvent(ev);
++    }
++
++    private void updateIosControlsCircle() {
++        if (iosControls == null || cameraContainer == null) return;
++        final float pad = dp(14);
++        final float tx = cameraContainer.getTranslationX();
++        final float ty = cameraContainer.getTranslationY();
++        iosControls.setCircle(
++                cameraContainer.getLeft() + pad + tx,
++                cameraContainer.getTop() + pad + ty,
++                cameraContainer.getRight() - pad + tx,
++                cameraContainer.getBottom() - pad + ty
++        );
++    }
++
++    private void updateIosControlsState() {
++        if (iosControls == null) return;
++        final boolean show = org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()
++                && stateInfo != null
++                && stateInfo.canControlCamera()
++                && !cameraFlipInProgress;
++        final float maxZoom = capabilities == null ? 1f : Math.max(1f, capabilities.getMaximumZoomRatio());
++        final float zoomRatio = 1f + zoomProgress * (maxZoom - 1f);
++        final boolean hasExp = capabilities != null && capabilities.isExposureSupported();
++        iosControls.setState(show, zoomRatio, maxZoom, hasExp, exposureProgress);
++    }
++
++    private void updateFilterButtonTint() {
++        if (filterButton == null) return;
++        final boolean activeFilter = org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.filter() != 0;
++        if (activeFilter) {
++            filterButton.setColorFilter(org.telegram.ui.ios.IosColors.accent(), android.graphics.PorterDuff.Mode.SRC_IN);
++        } else if (isNewDesign && resourcesProvider != null && !resourcesProvider.isDark()) {
++            filterButton.setInvert(0.6f);
++        } else {
++            filterButton.clearColorFilter();
++        }
++    }
++
++    private void cycleFilter() {
++        if (!org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) return;
++        final int next = (org.telegram.ui.iosgram.IosgramRoundCamera.filter() + 1)
++                % org.telegram.ui.iosgram.IosgramRoundCamera.FILTER_COUNT;
++        org.telegram.ui.iosgram.IosgramRoundCamera.setFilter(next);
++        if (session != null) {
++            session.setColorFilter(next == 0 ? null : org.telegram.ui.iosgram.IosgramRoundCamera.filterMatrix(next));
++        }
++        updateFilterButtonTint();
++        if (iosControls != null) {
++            updateIosControlsCircle();
++            iosControls.showLabel(org.telegram.ui.iosgram.IosgramRoundCamera.filterName(next));
++        }
++        AndroidUtilities.vibrateCursor(filterButton);
++    }
++
++    private boolean cycleFlashColor() {
++        if (!org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) return false;
++        final int len = org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS.length;
++        final int next = (org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex() + 1) % len;
++        org.telegram.ui.iosgram.IosgramRoundCamera.setFlashColorIndex(next);
++        flashViews.setCustomColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[next]);
++        if (iosControls != null) {
++            updateIosControlsCircle();
++            iosControls.showLabel(org.telegram.ui.iosgram.IosgramRoundCamera.flashColorName(next));
++        }
++        AndroidUtilities.vibrateCursor(flashButton);
++        return true;
+     }
+ 
+     private boolean isRecordingState() {
+@@ -780,6 +940,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+             capabilities = cameraCapabilities;
+             if (cameraCapabilities.getActiveFacing() != null) {
+                 SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
++                if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
++                    org.telegram.ui.iosgram.IosgramRoundCamera.rememberFacing(
++                            cameraCapabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT
++                    );
++                }
+             }
+             updateButtons();
+         }
+@@ -1005,8 +1170,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+                         ? RoundVideoSession.CameraFacing.BACK
+                         : RoundVideoSession.CameraFacing.FRONT;
+         if (session.setCameraFacing(facing)) {
++            zoomProgress = 0f;
++            exposureProgress = 0f;
++            zoomHeldBySlider = false;
++            if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
++                org.telegram.ui.iosgram.IosgramRoundCamera.rememberFacing(facing == RoundVideoSession.CameraFacing.FRONT);
++            }
+             switchCameraDrawable.setCurrentFrame(0);
+             switchCameraDrawable.start();
++            updateIosControlsState();
+         }
+     }
+ 
+@@ -1050,7 +1222,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         flashButton.setEnabled(cameraControls
+                 && capabilities != null
+                 && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
++        if (filterButton != null) {
++            final boolean iosRound = org.telegram.ui.iosgram.IosgramRoundCamera.enabled();
++            filterButton.setVisibility(iosRound ? VISIBLE : GONE);
++            filterButton.setEnabled(cameraControls && iosRound);
++            updateFilterButtonTint();
++        }
+         updateFlashIcon();
++        updateIosControlsState();
+     }
+ 
+     private void togglePreviewMuted() {
+@@ -1076,6 +1255,19 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+             zoomPointerId2 = -1;
+             if (stateInfo.getState() == RoundVideoSession.State.PREVIEWING) {
+                 togglePreviewMuted();
++            } else if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled() && stateInfo.canControlCamera()) {
++                final long now = SystemClock.uptimeMillis();
++                final float dx = event.getX() - lastCircleTapX;
++                final float dy = event.getY() - lastCircleTapY;
++                final float slop = dp(42);
++                if (now - lastCircleTapMs <= 300L && (dx * dx + dy * dy) <= slop * slop) {
++                    lastCircleTapMs = 0L;
++                    switchCamera();
++                } else {
++                    lastCircleTapMs = now;
++                    lastCircleTapX = event.getX();
++                    lastCircleTapY = event.getY();
++                }
+             }
+             return true;
+         }
+@@ -1110,6 +1302,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+                             1f
+                     );
+             session.setZoom(zoomProgress);
++            updateIosControlsState();
+             return true;
+         }
+         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
+@@ -1139,17 +1332,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         pinchZoomActive = false;
+         zoomPointerId1 = -1;
+         zoomPointerId2 = -1;
++        if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()) {
++            zoomHeldBySlider = zoomProgress > 0.001f;
++            updateIosControlsState();
++            return;
++        }
+         animateZoomReset();
+     }
+ 
+     private void animateZoomReset() {
+         if (session == null) return;
++        if (zoomHeldBySlider) return;
+         if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+         zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, 0f);
+         zoomResetAnimator.setDuration(350L);
+         zoomResetAnimator.addUpdateListener(animation -> {
+             zoomProgress = (float) animation.getAnimatedValue();
+             if (session != null) session.setZoom(zoomProgress);
++            updateIosControlsState();
+         });
+         zoomResetAnimator.start();
+     }
+@@ -1160,6 +1361,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         if (activity == null) return;
+         WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
+         if (enabled) {
++            if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
++                flashViews.setCustomColor(
++                        org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]
++                );
++            } else {
++                flashViews.setWarmth(0.5f);
++            }
+             if (Float.isNaN(previousWindowBrightness)) {
+                 previousWindowBrightness = attributes.screenBrightness;
+             }
+@@ -1177,6 +1385,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+ 
+     private void updateTranslationY() {
+         cameraContainer.setTranslationY(animationTranslationY + panTranslationY);
++        updateIosControlsCircle();
+     }
+ 
+     private void showInitialPlaceholder() {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java
+index bcef820..3871855 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java
+@@ -454,11 +454,15 @@ public class DownscaleScrollableNoiseSuppressor {
+         }
+ 
+         if (updatedCount > 0) {
+-            return invalidateResultRenderNodes(width, height);
++            final boolean res = invalidateResultRenderNodes(width, height);
++            captureGeneration++;
++            return res;
+         }
+         for (int a = 0; a < resultRenderNodes.length; a++) {
+             if (!resultRenderNodes[a].hasDisplayList()) {
+-                return invalidateResultRenderNodes(width, height);
++                final boolean res = invalidateResultRenderNodes(width, height);
++                captureGeneration++;
++                return res;
+             }
+         }
+         return false;
+@@ -529,11 +533,16 @@ public class DownscaleScrollableNoiseSuppressor {
+ 
+     private final ArrayList<SourcePart> rectRenderNodes = new ArrayList<>();
+     private int rectRenderNodesCount;
++    private int captureGeneration;
+ 
+     public int getRenderNodesCount() {
+         return rectRenderNodesCount;
+     }
+ 
++    public int getCaptureGeneration() {
++        return captureGeneration;
++    }
++
+     public void setupRenderNodes(GlassPositionsArray positions) {
+         rectRenderNodesCount = positions.size();
+ 
+@@ -544,6 +553,7 @@ public class DownscaleScrollableNoiseSuppressor {
+         for (int a = 0; a < rectRenderNodesCount; a++) {
+             rectRenderNodes.get(a).setPosition(positions.get(a));
+         }
++        captureGeneration++;
+     }
+ 
+     public void setupRenderNodes(List<RectF> positions, int count) {
+@@ -556,6 +566,7 @@ public class DownscaleScrollableNoiseSuppressor {
+         for (int a = 0; a < rectRenderNodesCount; a++) {
+             rectRenderNodes.get(a).setPosition(positions.get(a));
+         }
++        captureGeneration++;
+     }
+ 
+     private int recordingIndex;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+index 2495ada..f9e03e7 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+@@ -3317,6 +3317,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             undoView[0].hide(true, 0);
+         }
+         notificationsLocker.unlock();
++        parentGlassOnCaptured = null;
+         delegate = null;
+         SuggestClearDatabaseBottomSheet.dismissDialog();
+     }
+@@ -11552,6 +11553,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             }
+             updateUnreadOnlyBanner(true);
+             slowedReloadAfterDialogClick = false;
++            iosInvalidateGlassEngineThrottled();
+         } else if (id == NotificationCenter.topicsDidLoaded) {
+             updateVisibleRows(0);
+             // a forum's unread state comes from its topics: lists hiding read dialogs may change once they load
+@@ -15932,6 +15934,35 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, hasBottomBlur ? 2 : 1);
+         }
+         scrollableViewNoiseSuppressor.invalidateResultRenderNodes(iBlur3Capture, fragmentView.getMeasuredWidth(), fragmentView.getMeasuredHeight());
++        final Runnable onCaptured = parentGlassOnCaptured;
++        if (onCaptured != null && !notifyingParentGlass) {
++            notifyingParentGlass = true;
++            try {
++                onCaptured.run();
++            } finally {
++                notifyingParentGlass = false;
++            }
++        }
++    }
++
++    private @Nullable Runnable parentGlassOnCaptured;
++    private final RectF parentGlassCaptureRect = new RectF();
++    private boolean notifyingParentGlass;
++
++    @Override
++    public void setParentGlass(@Nullable RectF position, @Nullable Runnable onCaptured) {
++        final boolean rectChanged = (position == null) != parentGlassCaptureRect.isEmpty()
++            || (position != null && !parentGlassCaptureRect.equals(position));
++        if (position == null) {
++            parentGlassCaptureRect.setEmpty();
++        } else {
++            parentGlassCaptureRect.set(position);
++        }
++        final boolean hadCallback = parentGlassOnCaptured != null;
++        parentGlassOnCaptured = onCaptured;
++        if (glassEngine != null && (rectChanged || (!hadCallback && onCaptured != null))) {
++            glassEngine.invalidate();
++        }
+     }
+ 
+     private int calculateListViewPaddingBottom() {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+index 74c0594..d2180b6 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+@@ -196,8 +196,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+         final MainTabsActivity cur = iosgramCurrent();
+         if (cur == null || cur.viewPager == null) return;
+         final int active = cur.viewPager.getCurrentPosition();
+-        for (int p : new int[]{POSITION_CONTACTS, POSITION_CALLS, POSITION_PROFILE, POSITION_MUSIC}) {
+-            if (p != active && cur.fragmentsArr.get(p) != null) {
++        final int count = cur.fragmentsArr.size();
++        final int[] keys = new int[count];
++        for (int i = 0; i < count; i++) {
++            keys[i] = cur.fragmentsArr.keyAt(i);
++        }
++        for (int p : keys) {
++            if (p != active && p != POSITION_CHATS && cur.fragmentsArr.get(p) != null) {
+                 try {
+                     cur.dropFragmentAtPosition(p);
+                 } catch (Throwable ignore) {}
+@@ -312,6 +317,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+                             hash.addF(fragmentPosition.left);
+                             hash.addF(fragmentPosition.top);
+                             hash.add(fragment.getClassGuid());
++                            hash.add(pageSource.getCaptureGeneration());
+                         }
+                     }
+                 }
+@@ -428,6 +434,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+         checkUnreadCount(true);
+         iosRecheckTabsVisible();
+         AndroidUtilities.runOnUIThread(this::iosRecheckTabsVisible, 400);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && contentView != null) {
++            contentView.post(this::blur3_onFragmentGlassCaptured);
++        }
+ 
+         showAccountChangeHint();
+         showIosTabMenuHint();
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java b/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java
+index 47fc658..9217ff8 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java
+@@ -74,13 +74,26 @@ public class GlassEngine {
+     }
+ 
+     public void registerDrawable(@NonNull View view, @NonNull GlassDrawable drawable) {
++        for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
++            final ViewPositionState s = viewPositionStates.get(a);
++            final GlassDrawable d = s.drawableRef.get();
++            final View v = s.viewRef.get();
++            if (d == null || v == null) {
++                if (viewPositionStates.remove(a).visible) {
++                    externalCapturePositionInvalidated = true;
++                }
++            } else if (d == drawable) {
++                return;
++            }
++        }
+         viewPositionStates.add(new ViewPositionState(view, drawable));
+     }
+ 
+     /** A glass that goes away before the screen, e.g. of a bulletin: its area is not captured any more. */
+     public void unregisterDrawable(@NonNull GlassDrawable drawable) {
+         for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
+-            if (viewPositionStates.get(a).drawable == drawable) {
++            final GlassDrawable d = viewPositionStates.get(a).drawableRef.get();
++            if (d == null || d == drawable) {
+                 // the capture goes without its area on the next frame
+                 if (viewPositionStates.remove(a).visible) {
+                     externalCapturePositionInvalidated = true;
+@@ -325,16 +338,24 @@ public class GlassEngine {
+             }
+         }
+ 
+-        for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
++        for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
+             final ViewPositionState state = viewPositionStates.get(a);
++            final View v = state.viewRef.get();
++            final GlassDrawable d = state.drawableRef.get();
++            if (v == null || d == null) {
++                if (viewPositionStates.remove(a).visible) {
++                    externalCapturePositionInvalidated = true;
++                }
++                continue;
++            }
+             if (BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_LITE_MODE)) {
+-                state.drawable.setGlassSettings(glassSettings);
++                d.setGlassSettings(glassSettings);
+             }
+             if (BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_THEMED)) {
+-                state.drawable.updateColors();
++                d.updateColors();
+             }
+-            state.drawable.invalidateSelf();
+-            state.view.invalidate();
++            d.invalidateSelf();
++            v.invalidate();
+             state.invalidated = true;
+         }
+ 
+@@ -402,15 +423,23 @@ public class GlassEngine {
+                 || BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL_EDGES);
+ 
+             Trace.beginSection("G.UpdateDisplayLists");
+-            for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
++            for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
+                 final ViewPositionState state = viewPositionStates.get(a);
++                final View v = state.viewRef.get();
++                final GlassDrawable d = state.drawableRef.get();
++                if (v == null || d == null) {
++                    if (viewPositionStates.remove(a).visible) {
++                        externalCapturePositionInvalidated = true;
++                    }
++                    continue;
++                }
+                 if (state.visible && (state.invalidated || invalidateAll || invalidateScroll)) {
+                     state.invalidated = false;
+-                    if (state.drawable.shouldHaveDisplayList()) {
+-                        state.drawable.buildDisplayList();
++                    if (d.shouldHaveDisplayList()) {
++                        d.buildDisplayList();
+                     } else {
+-                        state.drawable.invalidateSelf();
+-                        state.view.invalidate();
++                        d.invalidateSelf();
++                        v.invalidate();
+                     }
+                 }
+             }
+@@ -452,9 +481,17 @@ public class GlassEngine {
+             hasInvalidatedPositionsOrVisibility = true;
+         }
+ 
+-        for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
++        for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
+             final ViewPositionState state = viewPositionStates.get(a);
+-            if (!ViewPositionWatcher.computeRectInParent(state.view, rootView, tmpPositionRect)) {
++            final View view = state.viewRef.get();
++            final GlassDrawable drawable = state.drawableRef.get();
++            if (view == null || drawable == null) {
++                if (viewPositionStates.remove(a).visible) {
++                    hasInvalidatedPositionsOrVisibility = true;
++                }
++                continue;
++            }
++            if (!ViewPositionWatcher.computeRectInParent(view, rootView, tmpPositionRect)) {
+                 if (state.visible) {
+                     state.visible = false;
+                     state.invalidated = true;
+@@ -469,11 +506,11 @@ public class GlassEngine {
+             if (!state.viewPositionRelativeRoot.equals(tmpPositionRect)) {
+                 state.viewPositionRelativeRoot.set(tmpPositionRect);
+                 state.invalidated = true;
+-                state.drawable.setSourceOffset(state.viewPositionRelativeRoot.left, state.viewPositionRelativeRoot.top);
++                drawable.setSourceOffset(state.viewPositionRelativeRoot.left, state.viewPositionRelativeRoot.top);
+                 invalidated = true;
+             }
+ 
+-            state.drawable.getBoundsWithPaddingInset(tmpPositionRect2);
++            drawable.getBoundsWithPaddingInset(tmpPositionRect2);
+             tmpPositionRect.set(tmpPositionRect2);
+             if (!state.drawableBoundsRelativeView.equals(tmpPositionRect)) {
+                 state.drawableBoundsRelativeView.set(tmpPositionRect);
+@@ -489,7 +526,7 @@ public class GlassEngine {
+             }
+ 
+             tmpPositionRect.set(state.drawableBoundsRelativeRoot);
+-            tmpPositionRect.inset(-state.drawable.getOutsetX(), -state.drawable.getOutsetY());
++            tmpPositionRect.inset(-drawable.getOutsetX(), -drawable.getOutsetY());
+             if (!state.drawableBoundsRelativeRootWithOutset.equals(tmpPositionRect)) {
+                 state.drawableBoundsRelativeRootWithOutset.set(tmpPositionRect);
+                 state.invalidated = true;
+@@ -498,29 +535,28 @@ public class GlassEngine {
+ 
+             // what is captured: the bounds with the area the glass may still grow to
+             tmpPositionRect.set(state.drawableBoundsRelativeRoot);
+-            if (state.drawable.getReservedBounds(tmpReservedRect)) {
++            if (drawable.getReservedBounds(tmpReservedRect)) {
+                 tmpPositionRect.union(
+                     tmpReservedRect.left + state.viewPositionRelativeRoot.left,
+                     tmpReservedRect.top + state.viewPositionRelativeRoot.top,
+                     tmpReservedRect.right + state.viewPositionRelativeRoot.left,
+                     tmpReservedRect.bottom + state.viewPositionRelativeRoot.top);
+             }
+-            tmpPositionRect.inset(-state.drawable.getOutsetX(), -state.drawable.getOutsetY());
++            tmpPositionRect.inset(-drawable.getOutsetX(), -drawable.getOutsetY());
+             if (!state.captureBoundsRelativeRootWithOutset.equals(tmpPositionRect)) {
+                 state.captureBoundsRelativeRootWithOutset.set(tmpPositionRect);
+                 captureInvalidated = true;
+             }
+ 
+-            final View view = state.view;
+             final boolean isViewVisible = !state.drawableBoundsRelativeRoot.isEmpty()
+                 && view.isAttachedToWindow()
+                 && state.drawableBoundsRelativeRoot.intersects(0, 0, W, H)
+-                && state.drawable.getAlpha() > 0
++                && drawable.getAlpha() > 0
+                 && isShownInRoot(view)
+                 && view.getScaleX() != 0
+                 && view.getScaleY() != 0;
+ 
+-            final boolean hasDisplayList = isViewVisible && state.drawable.hasDisplayList();
++            final boolean hasDisplayList = isViewVisible && drawable.hasDisplayList();
+             final boolean visibilityInvalidated = state.visible != isViewVisible || isViewVisible && !hasDisplayList;
+             if (visibilityInvalidated) {
+                 state.visible = isViewVisible;
+@@ -542,7 +578,8 @@ public class GlassEngine {
+             allVisibleDrawablesWithDisplayListPositions.clear();
+             for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
+                 final ViewPositionState state = viewPositionStates.get(a);
+-                if (state.visible && state.drawable.shouldHaveDisplayList()) {
++                final GlassDrawable drawable = state.drawableRef.get();
++                if (state.visible && drawable != null && drawable.shouldHaveDisplayList()) {
+                     allVisibleDrawablesWithDisplayListPositions.add(state.captureBoundsRelativeRootWithOutset);
+                 }
+             }
+@@ -580,8 +617,8 @@ public class GlassEngine {
+     /* * */
+ 
+     private static class ViewPositionState {
+-        private final @NonNull View view;
+-        private final @NonNull GlassDrawable drawable;
++        private final @NonNull java.lang.ref.WeakReference<View> viewRef;
++        private final @NonNull java.lang.ref.WeakReference<GlassDrawable> drawableRef;
+         private final RectF viewPositionRelativeRoot = new RectF();
+         private final RectF drawableBoundsRelativeView = new RectF();
+         private final RectF drawableBoundsRelativeRoot = new RectF();
+@@ -591,8 +628,8 @@ public class GlassEngine {
+         private boolean visible;
+ 
+         private ViewPositionState(@NonNull View view, @NonNull GlassDrawable drawable) {
+-            this.view = view;
+-            this.drawable = drawable;
++            this.viewRef = new java.lang.ref.WeakReference<>(view);
++            this.drawableRef = new java.lang.ref.WeakReference<>(drawable);
+         }
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/glass/source/GlassSourceRenderNode.java b/TMessagesProj/src/main/java/org/telegram/utils/glass/source/GlassSourceRenderNode.java
+index 371936c..17a5b99 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/glass/source/GlassSourceRenderNode.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/glass/source/GlassSourceRenderNode.java
+@@ -64,6 +64,13 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
+         this.scrollableNoiseSuppressorIndex = index;
+     }
+ 
++    public int getCaptureGeneration() {
++        if (scrollableNoiseSuppressor != null) {
++            return scrollableNoiseSuppressor.getCaptureGeneration();
++        }
++        return renderNode.hasDisplayList() ? 1 : 0;
++    }
++
+     @RequiresApi(api = Build.VERSION_CODES.S)
+     public void setGlassCaptureSourceCanvas(GlassCaptureSourceCanvas glassCaptureSourceCanvas, GlassCaptureSourceCanvas.SourceIndex sourceIndex) {
+         this.glassCaptureSourceCanvas = glassCaptureSourceCanvas.getSource(sourceIndex);
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoCameraController.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoCameraController.java
+index efc66dd..d1d747b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoCameraController.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoCameraController.java
+@@ -62,6 +62,7 @@ final class RoundVideoCameraController {
+         final Size recordingSize;
+         final float maximumZoomRatio;
+         final boolean torchAvailable;
++        final boolean exposureSupported;
+ 
+         CameraInfo(
+                 RoundVideoSession.CameraFacing facing,
+@@ -69,7 +70,8 @@ final class RoundVideoCameraController {
+                 RoundVideoSession.FrameRate frameRate,
+                 Size recordingSize,
+                 float maximumZoomRatio,
+-                boolean torchAvailable
++                boolean torchAvailable,
++                boolean exposureSupported
+         ) {
+             this.facing = facing;
+             this.cameraResolution = cameraResolution;
+@@ -77,6 +79,7 @@ final class RoundVideoCameraController {
+             this.recordingSize = recordingSize;
+             this.maximumZoomRatio = maximumZoomRatio;
+             this.torchAvailable = torchAvailable;
++            this.exposureSupported = exposureSupported;
+         }
+     }
+ 
+@@ -182,6 +185,8 @@ final class RoundVideoCameraController {
+     private OutputPair regularFallbackPair;
+     private long timelineOffsetUs;
+     private volatile float zoomProgress;
++    private volatile float exposureProgress;
++    private volatile float[] colorFilterMatrix;
+     private float maximumZoomRatio = 1f;
+     private boolean torchEnabled;
+     private boolean torchVerificationPending;
+@@ -355,6 +360,46 @@ final class RoundVideoCameraController {
+         return true;
+     }
+ 
++    private final Runnable applyExposureRunnable = this::applyRepeatingRequest;
++
++    boolean setExposure(float progress) {
++        exposureProgress = clamp(progress, -1f, 1f);
++        Handler handler = cameraHandler;
++        if (!active || handler == null) return false;
++        handler.removeCallbacks(applyExposureRunnable);
++        handler.post(applyExposureRunnable);
++        return true;
++    }
++
++    void setColorFilter(@Nullable float[] matrix16) {
++        final float[] copy = matrix16 != null && matrix16.length >= 16 ? matrix16.clone() : null;
++        colorFilterMatrix = copy;
++        RoundVideoGlProcessor processor = glProcessor;
++        if (processor != null) {
++            processor.setColorFilter(copy);
++        }
++    }
++
++    private boolean isExposureSupported() {
++        Range<Integer> range = characteristics == null
++                ? null
++                : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
++        return range != null && range.getLower() < range.getUpper();
++    }
++
++    private void applyExposure(@NonNull CaptureRequest.Builder builder) {
++        Range<Integer> range = characteristics == null
++                ? null
++                : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
++        if (range == null || range.getLower() >= range.getUpper()) return;
++        float p = clamp(exposureProgress, -1f, 1f);
++        int comp = p >= 0f
++                ? Math.round(p * range.getUpper())
++                : Math.round(-p * range.getLower());
++        comp = Math.max(range.getLower(), Math.min(range.getUpper(), comp));
++        builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, comp);
++    }
++
+     boolean setTorchEnabled(boolean enabled) {
+         Handler handler = cameraHandler;
+         if (!active || handler == null) return false;
+@@ -769,6 +814,7 @@ final class RoundVideoCameraController {
+         });
+         appliedDisplayRotation = displayRotationDegrees();
+         glProcessor.setDisplayRotation(appliedDisplayRotation);
++        glProcessor.setColorFilter(colorFilterMatrix);
+         recordingSurface = glProcessor.start();
+         if (dualActiveMode) {
+             CameraSelection secondarySelection = selectionForFacing(
+@@ -821,6 +867,7 @@ final class RoundVideoCameraController {
+         torchEnabled = false;
+         torchVerificationPending = false;
+         zoomProgress = 0f;
++        exposureProgress = 0f;
+         callback.onCameraSwitchStarted(facing);
+         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
+         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
+@@ -933,7 +980,8 @@ final class RoundVideoCameraController {
+                         activeFrameRate,
+                         recordingSize,
+                         maximumZoomRatio,
+-                        isTorchAvailable()
++                        isTorchAvailable(),
++                        isExposureSupported()
+                 ),
+                 true
+         );
+@@ -1467,7 +1515,8 @@ final class RoundVideoCameraController {
+                                         activeFrameRate,
+                                         recordingSize,
+                                         maximumZoomRatio,
+-                                        isTorchAvailable()
++                                        isTorchAvailable(),
++                                        isExposureSupported()
+                                 ),
+                                 wasSwitch
+                         );
+@@ -1684,6 +1733,7 @@ final class RoundVideoCameraController {
+         if (activeControls) {
+             applyZoom(builder);
+             applyTorch(builder);
++            applyExposure(builder);
+             if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled() && org.telegram.ui.iosgram.IosgramRoundCamera.stabilization()) {
+                 // 33d: OIS first, EIS when the lens has none
+                 try {
+@@ -2125,6 +2175,12 @@ final class RoundVideoCameraController {
+         if (dualDisabled) {
+             return;
+         }
++        if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled() && !org.telegram.ui.iosgram.IosgramRoundCamera.fastFlip()) {
++            dualDisabled = true;
++            dualActiveMode = false;
++            diagnostics.log("camera dual-active capability: disabled by iOSgram fastFlip setting");
++            return;
++        }
+         if (dualPairSupported) {
+             dualActiveMode = true;
+             return;
+@@ -2841,7 +2897,7 @@ final class RoundVideoCameraController {
+         if (cameraResolution == RoundVideoSession.CameraResolution.LOW) {
+             return outputResolution.getSize();
+         }
+-        if (outputResolution == RoundVideoSession.OutputResolution.P480 || outputResolution == RoundVideoSession.OutputResolution.P640) {
++        if (outputResolution.getSize() >= 480) {
+             return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 960 : 720;
+         }
+         return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 720 : 540;
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoGlProcessor.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoGlProcessor.java
+index e4fb333..7dc7e91 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoGlProcessor.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoGlProcessor.java
+@@ -440,6 +440,19 @@ final class RoundVideoGlProcessor {
+         }
+     }
+ 
++    private volatile float[] colorFilterMatrix;
++
++    /** Applies an optional column-major 4x4 GL color matrix to both preview and recorded output. Safe before start. */
++    public void setColorFilter(float[] matrix16) {
++        final float[] copy = matrix16 != null && matrix16.length >= 16 ? matrix16.clone() : null;
++        colorFilterMatrix = copy;
++        Handler currentHandler = handler;
++        if (!started || currentHandler == null) return;
++        currentHandler.post(() -> {
++            if (overlayRenderer != null) overlayRenderer.setColorFilter(copy);
++        });
++    }
++
+     /**
+      * Rotates the recorded and previewed frame by the display rotation (0, 90, 180 or 270
+      * degrees) so a device held in landscape records an upright picture. Safe before start.
+@@ -582,6 +595,7 @@ final class RoundVideoGlProcessor {
+                 compositionEnabled
+         );
+         overlayRenderer.setDisplayRotation(displayRotation);
++        overlayRenderer.setColorFilter(colorFilterMatrix);
+         GLES20.glViewport(0, 0, outputSize, outputSize);
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java
+index bd6d025..3a6ea15 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoOverlayRenderer.java
+@@ -86,8 +86,9 @@ final class RoundVideoOverlayRenderer {
+             "uniform samplerExternalOES sTexture;\n" +
+             "uniform sampler2D bTexture;\n" +
+             "uniform sampler2D mTexture;\n" +
++            "uniform mat4 uColorMatrix;\n" +
+             "void main() {\n" +
+-            "    vec3 sharp = texture2D(sTexture, vTextureCoord).rgb;\n" +
++            "    vec3 sharp = clamp((uColorMatrix * vec4(texture2D(sTexture, vTextureCoord).rgb, 1.0)).rgb, 0.0, 1.0);\n" +
+             "    vec3 blurred = texture2D(bTexture, vScreenTextureCoord).rgb * 0.25;\n" +
+             "    float mask = texture2D(mTexture, vScreenTextureCoord).a;\n" +
+             "    gl_FragColor = vec4(mix(blurred, sharp, mask), 1.0);\n" +
+@@ -110,8 +111,11 @@ final class RoundVideoOverlayRenderer {
+             "precision mediump float;\n" +
+             "varying vec2 vTextureCoord;\n" +
+             "uniform samplerExternalOES sTexture;\n" +
++            "uniform mat4 uColorMatrix;\n" +
+             "void main() {\n" +
+-            "    gl_FragColor = texture2D(sTexture, vTextureCoord);\n" +
++            "    vec4 src = texture2D(sTexture, vTextureCoord);\n" +
++            "    vec3 rgb = clamp((uColorMatrix * vec4(src.rgb, 1.0)).rgb, 0.0, 1.0);\n" +
++            "    gl_FragColor = vec4(rgb, src.a);\n" +
+             "}\n";
+ 
+     private static final String COPY_FRAGMENT_SHADER =
+@@ -132,6 +136,7 @@ final class RoundVideoOverlayRenderer {
+             "uniform vec2 sampleStepX;\n" +
+             "uniform vec2 sampleStepY;\n" +
+             "uniform float historyWeight;\n" +
++            "uniform mat4 uColorMatrix;\n" +
+             "void main() {\n" +
+             "    vec3 current = texture2D(sTexture, vTextureCoord).rgb * 0.25;\n" +
+             "    current += (texture2D(sTexture, vTextureCoord + sampleStepX).rgb\n" +
+@@ -142,6 +147,7 @@ final class RoundVideoOverlayRenderer {
+             "            + texture2D(sTexture, vTextureCoord + sampleStepX - sampleStepY).rgb\n" +
+             "            + texture2D(sTexture, vTextureCoord - sampleStepX + sampleStepY).rgb\n" +
+             "            + texture2D(sTexture, vTextureCoord - sampleStepX - sampleStepY).rgb) * 0.0625;\n" +
++            "    current = clamp((uColorMatrix * vec4(current, 1.0)).rgb, 0.0, 1.0);\n" +
+             "    vec3 history = texture2D(hTexture, vScreenTextureCoord).rgb;\n" +
+             "    float difference = dot(abs(current - history), vec3(0.333333));\n" +
+             "    float motion = smoothstep(0.035, 0.18, difference);\n" +
+@@ -275,6 +281,21 @@ final class RoundVideoOverlayRenderer {
+     private boolean historyValid;
+     private boolean switchNewFrameCaptured;
+     private float newSwitchBlurRadius = -1f;
++    private final float[] colorMatrix = new float[] {
++            1f, 0f, 0f, 0f,
++            0f, 1f, 0f, 0f,
++            0f, 0f, 1f, 0f,
++            0f, 0f, 0f, 1f
++    };
++
++    void setColorFilter(float[] matrix16) {
++        if (matrix16 != null && matrix16.length >= 16) {
++            System.arraycopy(matrix16, 0, colorMatrix, 0, 16);
++        } else {
++            android.opengl.Matrix.setIdentityM(colorMatrix, 0);
++        }
++        historyValid = false;
++    }
+ 
+     RoundVideoOverlayRenderer(
+             int outputSize,
+@@ -810,6 +831,9 @@ final class RoundVideoOverlayRenderer {
+                 selectedTextureBuffer
+         );
+         GLES20.glUniformMatrix4fv(program.textureMatrixHandle, 1, false, textureMatrix, 0);
++        if (program.colorMatrixHandle >= 0) {
++            GLES20.glUniformMatrix4fv(program.colorMatrixHandle, 1, false, colorMatrix, 0);
++        }
+     }
+ 
+     private void bindProgram(Program program, int textureOffset, int vertexOffset) {
+@@ -1306,10 +1330,12 @@ final class RoundVideoOverlayRenderer {
+ 
+     private static class CameraProgram extends Program {
+         final int textureMatrixHandle;
++        final int colorMatrixHandle;
+ 
+         CameraProgram(String fragmentShaderSource) {
+             super(CAMERA_VERTEX_SHADER, fragmentShaderSource);
+             textureMatrixHandle = GLES20.glGetUniformLocation(program, "uTextureMatrix");
++            colorMatrixHandle = GLES20.glGetUniformLocation(program, "uColorMatrix");
+         }
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoSession.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoSession.java
+index d54720c..50e4a6e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoSession.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/round/RoundVideoSession.java
+@@ -35,8 +35,12 @@ public final class RoundVideoSession {
+     public enum OutputResolution {
+         /** 640 x 640 output (33d: iOSgram «Камера кружков», max quality). */
+         P640(640),
++        /** 512 x 512 output (iOSgram «Камера кружков», high quality). */
++        P512(512),
+         /** 480 x 480 output. */
+         P480(480),
++        /** 384 x 384 output (iOSgram «Камера кружков», standard quality). */
++        P384(384),
+         /** 360 x 360 output. */
+         P360(360);
+ 
+@@ -406,6 +410,7 @@ public final class RoundVideoSession {
+         private final FrameRate activeFrameRate;
+         private final FlashType flashType;
+         private final float maximumZoomRatio;
++        private final boolean exposureSupported;
+ 
+         private CameraCapabilities(
+                 CameraFacing requestedFacing,
+@@ -415,7 +420,8 @@ public final class RoundVideoSession {
+                 FrameRate requestedFrameRate,
+                 FrameRate activeFrameRate,
+                 FlashType flashType,
+-                float maximumZoomRatio
++                float maximumZoomRatio,
++                boolean exposureSupported
+         ) {
+             this.requestedFacing = requestedFacing;
+             this.activeFacing = activeFacing;
+@@ -425,6 +431,7 @@ public final class RoundVideoSession {
+             this.activeFrameRate = activeFrameRate;
+             this.flashType = flashType;
+             this.maximumZoomRatio = maximumZoomRatio;
++            this.exposureSupported = exposureSupported;
+         }
+ 
+         /** Returns the camera requested for the current or next segment. */
+@@ -453,6 +460,9 @@ public final class RoundVideoSession {
+ 
+         /** Returns whether the configured camera supports zoom. */
+         public boolean isZoomSupported() { return maximumZoomRatio > 1f; }
++
++        /** Returns whether the configured camera supports AE exposure compensation. */
++        public boolean isExposureSupported() { return exposureSupported; }
+     }
+ 
+     /** Immutable description of the completed output file. */
+@@ -528,7 +538,9 @@ public final class RoundVideoSession {
+     private FrameRate activeFrameRate;
+     private FlashType flashType = FlashType.NONE;
+     private float maximumZoomRatio = 1f;
++    private boolean exposureSupported;
+     private float zoomProgress;
++    private float exposureProgress;
+     private boolean flashEnabled;
+     private boolean screenFlashEnabled;
+     private boolean cameraSwitching;
+@@ -754,6 +766,23 @@ public final class RoundVideoSession {
+         return cameraController.setZoom(zoomProgress);
+     }
+ 
++    /** Applies normalized AE exposure compensation in the inclusive range from -1 to +1. */
++    @MainThread
++    public boolean setExposure(float progress) {
++        requireMainThread();
++        if (state != State.RECORDING || cameraSwitching || !exposureSupported) return false;
++        exposureProgress = clamp(progress, -1f, 1f);
++        return cameraController.setExposure(exposureProgress);
++    }
++
++    /** Applies an optional column-major 4x4 GL color filter matrix to preview and recorded video. */
++    @MainThread
++    public void setColorFilter(@Nullable float[] matrix16) {
++        requireMainThread();
++        if (isTerminalState()) return;
++        cameraController.setColorFilter(matrix16);
++    }
++
+     /** Enables the rear torch or requests front-camera screen flash. */
+     @MainThread
+     public boolean setFlashEnabled(boolean enabled) {
+@@ -952,6 +981,7 @@ public final class RoundVideoSession {
+         activeCameraResolution = info.cameraResolution;
+         activeFrameRate = info.frameRate;
+         maximumZoomRatio = info.maximumZoomRatio;
++        exposureSupported = info.exposureSupported;
+         flashType = info.facing == CameraFacing.FRONT
+                 ? screenFlashController == null ? FlashType.NONE : FlashType.SCREEN
+                 : info.torchAvailable ? FlashType.TORCH : FlashType.NONE;
+@@ -1436,14 +1466,17 @@ public final class RoundVideoSession {
+                 requestedFrameRate,
+                 activeFrameRate,
+                 flashType,
+-                maximumZoomRatio
++                maximumZoomRatio,
++                exposureSupported
+         ));
+     }
+ 
+     private void disableCameraEffects() {
+         zoomProgress = 0f;
++        exposureProgress = 0f;
+         flashEnabled = false;
+         cameraController.setZoom(0f);
++        cameraController.setExposure(0f);
+         cameraController.setTorchEnabled(false);
+         setScreenFlashEnabled(false);
+     }
+diff --git a/gradle.properties b/gradle.properties
+index eeec6d3..9f47775 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7392
++APP_VERSION_CODE=7393
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

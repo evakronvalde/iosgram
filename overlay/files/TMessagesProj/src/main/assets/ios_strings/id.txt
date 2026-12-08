@@ -176,3 +176,55 @@ PollMultiple	Pilihan Berganda
 @Attachment.LocationAccessTitle	Akses Lokasi Anda
 @AccessDenied.Title	Silakan Izinkan Akses
 @Common.NotNow	Tidak Sekarang
+IosMusicSourcesTitle	Sumber musik
+IosMusicAllSources	Semua sumber
+IosMusicLibrarySource	Pustaka
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Semua
+IosMusicCatTracks	Lagu
+IosMusicCatAlbums	Album
+IosMusicCatPlaylists	Playlist
+IosMusicCatArtists	Artis
+IosMusicAlbumKind	Album
+IosMusicPlaylistKind	Playlist
+IosMusicArtistKind	Artis
+IosMusicPreviewBadge	Pratinjau 30 dtk
+IosMusicPreviewShort	30 dtk
+IosMusicFullPlay	Putar semua
+IosMusicShufflePlay	Acak
+IosMusicSaveAll	Simpan ke pustaka
+IosMusicLoadMore	Muat lainnya
+IosMusicLoadingMore	Memuat…
+IosMusicRetry	Coba lagi
+IosMusicOpenSources	Sumber
+IosMusicConfigureToken	Atur token
+IosMusicSearchingIn	Mencari di %1$s…
+IosMusicNothingIn	Tidak ada hasil di %1$s
+IosMusicTracksCount	%1$d lagu
+IosMusicLoadingTracklist	Memuat daftar lagu…
+IosMusicLoadingArtist	Memuat artis…
+IosMusicTracklistEmpty	Daftar lagu kosong atau tidak tersedia
+IosMusicArtistEmpty	Tidak ada lagu atau album untuk artis ini
+IosMusicTopTracks	Lagu populer
+IosMusicDiscography	Album & rilisan
+IosMusicErrNetworkReset	%1$s: koneksi terputus. Jaringan, ISP, atau proksi memutus TLS.
+IosMusicErrTimeout	%1$s tidak merespons tepat waktu. Periksa koneksi atau proksi Anda.
+IosMusicErrOffline	Tidak ada koneksi internet. Hubungkan ke jaringan lalu coba lagi.
+IosMusicErrProxyBlocked	Permintaan eksternal diblokir saat proksi MTProto aktif. Izinkan HTTP langsung di Sumber musik atau gunakan SOCKS5.
+IosMusicErrRateLimit	%1$s membatasi permintaan sementara (HTTP 429). Tunggu lalu coba lagi.
+IosMusicErrAuthRequired	%1$s memerlukan token akses untuk mencari dan memutar lagu.
+IosMusicErrAuthExpired	Sesi atau token %1$s kedaluwarsa. Perbarui di Sumber musik.
+IosMusicErrProvider	%1$s sementara tidak tersedia (%2$s).
+IosMusicErrUnavailable	Lagu atau rilisan ini tidak tersedia di %1$s.
+IosMusicPreviewNoticeYandex	Memutar pratinjau 30 dtk dari Yandex Music. Tambahkan token OAuth di Sumber musik untuk lagu penuh.
+IosMusicPreviewNoticeGeneric	Memutar pratinjau 30 dtk dari %1$s (lagu penuh memerlukan langganan atau token).
+IosMusicPlaybackFailed	Gagal memutar dari %1$s: %2$s
+IosMusicCrossFallbackToggle	Ganti pratinjau 30 dtk dari sumber lain
+IosMusicCrossFallbackNote	Mati secara default untuk isolasi sumber. Jika aktif, pratinjau dapat diganti dengan streaming penuh dari sumber lain.
+IosMusicSavedTracksCount	%1$d lagu disimpan ke pustaka
+IosMusicCapTokenSet	Token diatur
+IosMusicCapTokenRequired	Perlu token
+IosMusicCapNoKey	Tanpa kunci
+IosMusicCapLibrary	Pustaka
+IosMusicCapPreview	Pratinjau 30 dtk tanpa token
+IosMusicWsProxyNote	Proksi WS bawaan hanya meneruskan server Telegram; trafik musik langsung kecuali memakai proksi musik atau VPN.

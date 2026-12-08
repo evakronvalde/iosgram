@@ -43,8 +43,16 @@ public final class IosStrings {
     private static String lang() {
         try {
             final LocaleController.LocaleInfo info = LocaleController.getInstance().getCurrentLocaleInfo();
-            if (info != null && info.shortName != null) {
-                return info.getLangCode().toLowerCase();
+            if (info != null) {
+                if (info.baseLangCode != null && !info.baseLangCode.isEmpty()) {
+                    return info.baseLangCode.toLowerCase();
+                }
+                if (info.pluralLangCode != null && !info.pluralLangCode.isEmpty() && (info.isUnofficial() || info.isLocal())) {
+                    return info.pluralLangCode.toLowerCase();
+                }
+                if (info.shortName != null) {
+                    return info.getLangCode().toLowerCase();
+                }
             }
         } catch (Throwable ignore) {
         }
@@ -86,7 +94,7 @@ public final class IosStrings {
     private static final java.util.HashSet<String> EN_PROPER = new java.util.HashSet<>(java.util.Arrays.asList(
         "Telegram", "iOS", "iOSgram", "iPhone", "iPad", "Mac", "macOS", "Apple", "Watch",
         "AirPlay", "FaceTime", "Siri", "iCloud", "Android", "Google", "Chrome", "Firefox",
-        "Safari", "YouTube", "Instagram", "Twitter", "WhatsApp", "TikTok", "Spotify",
+        "Safari", "YouTube", "SoundCloud", "Audius", "Bandcamp", "Instagram", "Twitter", "WhatsApp", "TikTok", "Spotify",
         "Yandex", "VK", "Bluetooth", "Premium", "TON", "Fragment", "BotFather",
         "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
         "January", "February", "March", "April", "May", "June", "July", "August",
@@ -345,6 +353,10 @@ public final class IosStrings {
 
     /** iOS-only строка по iOS-ключу (например "Profile.Username"), иначе Android-строка fallbackRes. */
     public static String ios(String iosKey, int fallbackRes) {
+        final String custom = org.telegram.ui.iosgram.IosgramLangCustomizer.overrideIos(iosKey);
+        if (custom != null) {
+            return custom;
+        }
         if (ENABLED) {
             try {
                 ensureLoaded();
@@ -411,6 +423,21 @@ public final class IosStrings {
             }
         }
         return sb;
+    }
+
+    /** Phase 8 #3d: true when either the built-in lowercase UI setting or a lowercase langpack is active. */
+    public static boolean isLowercaseActive() {
+        if (!ENABLED) return false;
+        if (org.telegram.ui.iosgram.IosgramConfig.getLowercaseMode() > 0) {
+            return true;
+        }
+        try {
+            final LocaleController lc = LocaleController.getInstance();
+            final String extMode = lc != null ? lc.getExternalIosLowercaseMode() : null;
+            return "all".equals(extMode) || "first".equals(extMode);
+        } catch (Throwable ignore) {
+            return false;
+        }
     }
 
     /** iOS Common.Edit в навбаре списка чатов: «Изм.» / "Edit". */

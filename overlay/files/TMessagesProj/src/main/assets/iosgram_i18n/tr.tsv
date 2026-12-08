@@ -1,0 +1,173 @@
+Close	Kapat
+Cancel	İptal
+Save	Kaydet
+Done	Bitti
+Clear	Temizle
+Reset	Sıfırla
+Delete	Sil
+Remove	Kaldır
+Create	Oluştur
+Rename	Yeniden adlandır
+Continue	Devam et
+Yes	Evet
+Proxy	Proxy
+Proxy & WS-Proxy	Proxy ve WS-Proxy
+API Key	API anahtarı
+Custom API Key (api_id / api_hash)	Özel API anahtarı (api_id / api_hash)
+Is this the correct number?	Bu numara doğru mu?
+Slow connection	Yavaş bağlantı
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram henüz yanıt vermedi. Ağınızda kısıtlama varsa WS-Proxy veya proxy etkinleştirin.
+Wrapped	Yıl özeti
+Review 	Özet 
+All time	Tüm zamanlar
+All Time	Tümü
+All-Time Review	Genel özet
+All	Tümü
+Stop	Durdur
+Sync	Eşitle
+Sync From Server	Sunucudan yükle
+Syncing server: 	Eşitleniyor: 
+Fetching dialogs from server…	Sohbetler sunucudan alınıyor…
+Collecting Your Year	Yılınız hazırlanıyor
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Telegram sunucularındaki sohbetler taranıyor. Sonuçlar birkaç saniyede görünecek.
+No Messages Found	Mesaj bulunamadı
+Try selecting another year or tap Sync to fetch again from the server.	Başka bir yıl seçin veya Eşitle’ye dokunun.
+Telegram server	Telegram sunucusu
+Server (partial)	Sunucu (kısmi)
+Local cache	Yerel önbellek
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Doğrudan Telegram hesabınızdan yüklendi ve yerel önbellekle birleştirildi. Yalnızca bu cihazda işlenir.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Yerel önbellek gösteriliyor. Sunucudan yüklemek için Eşitle’ye dokunun.
+Total Messages	Toplam mesaj
+messages across 	mesaj, 
+across 	
+conversations	sohbette
+chats	sohbet
+msgs	msj
+min	dk
+Active Days	Aktif gün
+Daily Average	Günlük ortalama
+Per Day	Günlük
+Longest Streak	En uzun seri
+Best Streak	En iyi seri
+Words Written	Yazılan kelime
+Media Items	Medya öğesi
+Overview	Özet
+Chats	Sohbetler
+Activity	Etkinlik
+Media	Medya
+Words	Kelimeler
+Card	Kart
+Chat	Sohbet
+Top People	En yakın kişiler
+Top Groups	En aktif gruplar
+Conversation Balance	Mesaj dengesi
+Sent	Gönderilen
+Received	Alınan
+Hourly Rhythm	Saatlik ritim
+Peak 	Zirve 
+Peak hour: 	En aktif saat: 
+Most active around 	En aktif saat: 
+Monthly Activity	Aylık etkinlik
+Busiest day: 	En yoğun gün: 
+Media & Voice	Medya ve ses
+Photos & Videos	Fotoğraf ve video
+Voice Messages	Sesli mesajlar
+Video Notes	Görüntülü mesajlar
+Total Voice & Video	Toplam süre
+Stickers	Çıkartmalar
+Characters Typed	Yazılan karakter
+Top Emoji	En çok kullanılan emoji
+Share Summary	Paylaş
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Öne çıkan sayılarla minimalist 1080×1920 iOS 26 özet kartı oluşturun.
+Share PNG	PNG paylaş
+Share Review	Özeti paylaş
+Summary card saved to gallery	Kart galeriye kaydedildi
+Statistics	İstatistikler
+No Cached Messages	Önbellekte mesaj yok
+Load this chat's history from the server to view detailed statistics.	Ayrıntılı istatistikler için sohbet geçmişini sunucudan yükleyin.
+Statistics are computed locally on this device. No data is sent anywhere.	İstatistikler bu cihazda yerel olarak hesaplanır. Veri gönderilmez.
+Load Entire History	Tüm geçmişi yükle
+Delete Saved History	Kaydedilen geçmişi sil
+Who writes more	Kim daha çok yazıyor
+Activity by hour	Saatlik etkinlik
+By weekday	Haftanın günlerine göre
+By month	Aylara göre
+Streaks	Seriler
+Replies and conversations	Yanıtlar ve sohbetler
+Frequent words	Sık kelimeler
+Share	Paylaş
+Image	Görsel
+Text	Metin
+You	Sen
+Them	Karşı taraf
+Characters	Karakterler
+Words per message	Mesaj başı kelime
+Music Sources	Müzik kaynakları
+My Music	Müziğim
+Search Music	Müzik ara
+Music Proxy	Müzik proxy’si
+Auto	Oto
+Music proxy cleared	Müzik proxy’si temizlendi
+Invalid proxy format (host:port required)	Geçersiz proxy biçimi (host:port)
+Saved: 	Kaydedildi: 
+Tokens & Authorization	Tokenlar ve yetkilendirme
+Personal Library	Kişisel kitaplık
+Import by Link	Bağlantıyla içe aktar
+Import Track or Playlist	Parça veya liste içe aktar
+Catalog, Cache & Proxy	Katalog, önbellek ve proxy
+Search Albums Alongside Songs	Albümleri şarkılarla birlikte ara
+Show Telegram Chats Search Tab	Telegram sohbet arama sekmesini göster
+Allow direct lookups with an MTProto proxy	MTProto proxy ile doğrudan isteklere izin ver
+Clear Stream Audio Cache	Ses akışı önbelleğini temizle
+Stream audio cache cleared	Ses önbelleği temizlendi
+Renew	Yenile
+Set	Ayarlandı
+Optional	İsteğe bağlı
+Encrypted	Şifreli
+Configure Token…	Token ayarla…
+Import My Library	Kitaplığımı içe aktar
+Sign In Required	Giriş gerekli
+Sign In Required: 	Giriş gerekli: 
+No Connection	Bağlantı yok
+No Internet Connection	İnternet bağlantısı yok
+Unavailable	kullanılamıyor
+Nothing Here	Burada bir şey yok
+No Results	Sonuç yok
+Try again or set a Music Proxy in Sources.	Tekrar deneyin veya Kaynaklar’da müzik proxy’si ayarlayın.
+Show More	Daha fazla göster
+tracks	parça
+sources	kaynak
+Playlist	Çalma listesi
+Playlists	Listeler
+Artists	Sanatçılar
+Albums	Albümler
+All Songs	Tüm şarkılar
+Downloaded	İndirilenler
+Favourite Songs	Favoriler
+Local Folders	Yerel klasörler
+Add Music	Müzik ekle
+Play	Çal
+Shuffle	Karıştır
+Play Next	Sonraki çal
+Play Later	Sonra çal
+Add to Library	Kitaplığa ekle
+Added to Library	Kitaplığa eklendi
+Go to Artist	Sanatçıya git
+Copy Track Link	Bağlantıyı kopyala
+Link copied	Bağlantı kopyalandı
+Recently Played	Son çalınanlar
+Recently Added	Son eklenenler
+Your Playlists	Listelerin
+New Playlist	Yeni liste
+New Playlist…	Yeni liste…
+Recommended	Önerilen
+Made for You	Senin için
+Sort: 	Sırala: 
+Mini-App Tab	Mini uygulama sekmesi
+MINI-APP OR BOT LINK	MİNİ UYGULAMA VEYA BOT BAĞLANTISI
+Tab title (e.g. Wallet)	Sekme adı (örn. Wallet)
+TAB BAR LABEL	SEKME ETİKETİ
+TAB ICON	SEKME SİMGESİ
+Save Tab	Sekmeyi kaydet
+Open «Year in Review»	«Yıl Özeti»ni aç
+Force-Show «Year in Review» (Debug)	«Yıl Özeti»ni zorla göster (Hata ayıklama)

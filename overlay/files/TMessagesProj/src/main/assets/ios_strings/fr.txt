@@ -161,3 +161,55 @@ AnonymousPoll	Vote anonyme
 @Attachment.LocationAccessTitle	Accès à votre position
 @AccessDenied.Title	Accès requis
 @Common.NotNow	Pas maintenant
+IosMusicSourcesTitle	Sources musicales
+IosMusicAllSources	Toutes les sources
+IosMusicLibrarySource	Bibliothèque
+IosMusicTelegramSource	Telegram
+IosMusicCatAll	Tout
+IosMusicCatTracks	Titres
+IosMusicCatAlbums	Albums
+IosMusicCatPlaylists	Playlists
+IosMusicCatArtists	Artistes
+IosMusicAlbumKind	Album
+IosMusicPlaylistKind	Playlist
+IosMusicArtistKind	Artiste
+IosMusicPreviewBadge	Extrait 30 s
+IosMusicPreviewShort	30 s
+IosMusicFullPlay	Tout lire
+IosMusicShufflePlay	Aléatoire
+IosMusicSaveAll	Enregistrer
+IosMusicLoadMore	Charger plus
+IosMusicLoadingMore	Chargement…
+IosMusicRetry	Réessayer
+IosMusicOpenSources	Sources
+IosMusicConfigureToken	Définir le jeton
+IosMusicSearchingIn	Recherche dans %1$s…
+IosMusicNothingIn	Aucun résultat dans %1$s
+IosMusicTracksCount	%1$d titres
+IosMusicLoadingTracklist	Chargement des titres…
+IosMusicLoadingArtist	Chargement de l’artiste…
+IosMusicTracklistEmpty	Liste de titres vide ou indisponible
+IosMusicArtistEmpty	Aucun titre ni album trouvé pour cet artiste
+IosMusicTopTracks	Titres populaires
+IosMusicDiscography	Albums et sorties
+IosMusicErrNetworkReset	%1$s : connexion réinitialisée. Le réseau, le FAI ou le proxy a interrompu TLS.
+IosMusicErrTimeout	%1$s n’a pas répondu à temps. Vérifiez votre connexion ou proxy.
+IosMusicErrOffline	Aucune connexion Internet. Connectez-vous et réessayez.
+IosMusicErrProxyBlocked	Requêtes externes bloquées sous proxy MTProto. Autorisez HTTP direct dans Sources musicales ou utilisez SOCKS5.
+IosMusicErrRateLimit	%1$s a temporairement limité les requêtes (HTTP 429). Patientez et réessayez.
+IosMusicErrAuthRequired	%1$s nécessite un jeton d’accès pour rechercher et lire.
+IosMusicErrAuthExpired	La session ou le jeton %1$s a expiré. Mettez-le à jour dans Sources musicales.
+IosMusicErrProvider	%1$s est temporairement indisponible (%2$s).
+IosMusicErrUnavailable	Ce titre ou cette sortie est indisponible sur %1$s.
+IosMusicPreviewNoticeYandex	Extrait de 30 s depuis Yandex Music. Ajoutez un jeton OAuth dans Sources musicales pour les titres complets.
+IosMusicPreviewNoticeGeneric	Extrait de 30 s depuis %1$s (titre complet soumis à abonnement ou jeton).
+IosMusicPlaybackFailed	Impossible de lire depuis %1$s : %2$s
+IosMusicCrossFallbackToggle	Remplacer les extraits 30 s via d’autres sources
+IosMusicCrossFallbackNote	Désactivé par défaut pour isoler les sources. Activé, un extrait peut être remplacé par un flux complet d’une autre source.
+IosMusicSavedTracksCount	%1$d titres enregistrés dans la bibliothèque
+IosMusicCapTokenSet	Jeton configuré
+IosMusicCapTokenRequired	Jeton requis
+IosMusicCapNoKey	Sans clé
+IosMusicCapLibrary	Bibliothèque
+IosMusicCapPreview	Extrait 30 s sans jeton
+IosMusicWsProxyNote	Le proxy WS intégré ne relaie que Telegram ; la musique passe en direct sauf si vous définissez un proxy ou un VPN.

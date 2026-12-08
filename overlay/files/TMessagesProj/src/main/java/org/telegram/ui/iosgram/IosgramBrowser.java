@@ -31,6 +31,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.webkit.WebSettingsCompat;
@@ -78,6 +79,11 @@ public class IosgramBrowser extends BaseFragment {
     private LinearLayout topBar;
     private FrameLayout topBg;
     private WebView webView;
+    private LinearLayout errorOverlay;
+    private TextView errorTitleView;
+    private TextView errorDetailView;
+    private String lastFailedUrl;
+    private String upgradedFromHttpUrl;
 
     public boolean isSupportEdgeToEdge() {
         return true;
@@ -162,14 +168,41 @@ public class IosgramBrowser extends BaseFragment {
             @Override // android.webkit.WebViewClient
             public void onPageStarted(WebView webView, String str, Bitmap bitmap) {
                 IosgramBrowser.this.loading = true;
+                IosgramBrowser.this.hideIosErrorPage();
                 IosgramBrowser.this.updateChrome(str);
             }
 
             @Override // android.webkit.WebViewClient
             public void onPageFinished(WebView webView, String str) {
                 IosgramBrowser.this.loading = false;
+                if (str != null && IosgramBrowser.this.upgradedFromHttpUrl != null && str.startsWith("https://")) {
+                    IosgramBrowser.this.upgradedFromHttpUrl = null;
+                }
                 IosgramAdBlock.applyCosmeticRules(webView);
                 IosgramBrowser.this.updateChrome(str);
+            }
+
+            @Override // android.webkit.WebViewClient
+            public void onReceivedError(WebView webView, WebResourceRequest request, android.webkit.WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    final String failed = request.getUrl() != null ? request.getUrl().toString() : "";
+                    final CharSequence desc = (android.os.Build.VERSION.SDK_INT >= 23 && error != null) ? error.getDescription() : null;
+                    final int code = (android.os.Build.VERSION.SDK_INT >= 23 && error != null) ? error.getErrorCode() : -1;
+                    if (IosgramBrowser.this.tryFallbackToHttp(failed)) {
+                        return;
+                    }
+                    IosgramBrowser.this.showIosErrorPage(failed, code, desc != null ? desc.toString() : "");
+                }
+            }
+
+            @Override // android.webkit.WebViewClient
+            @SuppressWarnings("deprecation")
+            public void onReceivedError(WebView webView, int errorCode, String description, String failingUrl) {
+                if (android.os.Build.VERSION.SDK_INT >= 23) return;
+                if (IosgramBrowser.this.tryFallbackToHttp(failingUrl)) {
+                    return;
+                }
+                IosgramBrowser.this.showIosErrorPage(failingUrl, errorCode, description != null ? description : "");
             }
 
             @Override // android.webkit.WebViewClient
@@ -227,9 +260,160 @@ public class IosgramBrowser extends BaseFragment {
                 return IosgramBrowser.this.lambda_createView_2(layoutParams, view, windowInsets);
             }
         });
-        this.webView.loadUrl(this.startUrl);
-        updateChrome(this.startUrl);
+        String initialUrl = this.startUrl;
+        if (initialUrl != null && initialUrl.startsWith("http://")) {
+            this.upgradedFromHttpUrl = initialUrl;
+            initialUrl = "https://" + initialUrl.substring(7);
+        }
+        this.webView.loadUrl(initialUrl);
+        updateChrome(initialUrl);
         return this.root;
+    }
+
+    private boolean tryFallbackToHttp(String failedUrl) {
+        if (this.upgradedFromHttpUrl != null && failedUrl != null && failedUrl.startsWith("https://")) {
+            final String origHttp = this.upgradedFromHttpUrl;
+            this.upgradedFromHttpUrl = null;
+            if (this.webView != null) {
+                this.webView.post(() -> {
+                    if (this.webView != null) {
+                        this.webView.loadUrl(origHttp);
+                        updateChrome(origHttp);
+                    }
+                });
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void hideIosErrorPage() {
+        if (this.errorOverlay != null) {
+            this.errorOverlay.setVisibility(View.GONE);
+        }
+    }
+
+    private void showIosErrorPage(String url, int errorCode, String description) {
+        final Context ctx = this.root != null ? this.root.getContext() : null;
+        if (ctx == null) return;
+        this.loading = false;
+        this.lastFailedUrl = !TextUtils.isEmpty(url) ? url : this.startUrl;
+        // Hide stock Android green-robot WebView error HTML immediately
+        if (this.webView != null) {
+            try {
+                final boolean d = Theme.isCurrentThemeDark();
+                this.webView.loadDataWithBaseURL(null,
+                    "<html><body style='margin:0;background:" + (d ? "#000" : "#F2F2F7") + "'></body></html>",
+                    "text/html", "UTF-8", null);
+            } catch (Throwable ignore) {
+            }
+        }
+        final boolean dark = Theme.isCurrentThemeDark();
+        if (this.errorOverlay == null) {
+            this.errorOverlay = new LinearLayout(ctx);
+            this.errorOverlay.setOrientation(LinearLayout.VERTICAL);
+            this.errorOverlay.setGravity(android.view.Gravity.CENTER);
+            this.errorOverlay.setPadding(AndroidUtilities.dp(32f), AndroidUtilities.dp(24f), AndroidUtilities.dp(32f), AndroidUtilities.dp(24f));
+            this.errorOverlay.setBackgroundColor(dark ? 0xFF000000 : 0xFFF2F2F7);
+
+            final ImageView icon = new ImageView(ctx);
+            icon.setImageResource(R.drawable.msg_link);
+            icon.setColorFilter(new android.graphics.PorterDuffColorFilter(dark ? 0xFF636366 : 0xFF8E8E93, android.graphics.PorterDuff.Mode.SRC_IN));
+            final FrameLayout badge = new FrameLayout(ctx);
+            final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            bg.setColor(dark ? 0xFF1C1C1E : 0xFFE5E5EA);
+            badge.setBackground(bg);
+            badge.addView(icon, LayoutHelper.createFrame(32, 32, android.view.Gravity.CENTER));
+            this.errorOverlay.addView(badge, LayoutHelper.createLinear(68, 68, 0, 0, 0, 18));
+
+            this.errorTitleView = new TextView(ctx);
+            this.errorTitleView.setTypeface(IosFonts.semibold());
+            this.errorTitleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 19f);
+            this.errorTitleView.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
+            this.errorTitleView.setGravity(android.view.Gravity.CENTER);
+            this.errorOverlay.addView(this.errorTitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+
+            this.errorDetailView = new TextView(ctx);
+            this.errorDetailView.setTypeface(IosFonts.regular());
+            this.errorDetailView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+            this.errorDetailView.setTextColor(dark ? 0xFF8E8E93 : 0xFF6E6E73);
+            this.errorDetailView.setGravity(android.view.Gravity.CENTER);
+            this.errorDetailView.setLineSpacing(AndroidUtilities.dp(3f), 1f);
+            this.errorOverlay.addView(this.errorDetailView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 22, 0));
+
+            final LinearLayout btnRow = new LinearLayout(ctx);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            btnRow.setGravity(android.view.Gravity.CENTER);
+
+            final TextView retryBtn = new TextView(ctx);
+            retryBtn.setTypeface(IosFonts.semibold());
+            retryBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+            retryBtn.setTextColor(0xFFFFFFFF);
+            retryBtn.setGravity(android.view.Gravity.CENTER);
+            retryBtn.setPadding(AndroidUtilities.dp(22f), AndroidUtilities.dp(11f), AndroidUtilities.dp(22f), AndroidUtilities.dp(11f));
+            retryBtn.setText(IosgramConfig.t("Повторить", "Try Again"));
+            final android.graphics.drawable.GradientDrawable retryBg = new android.graphics.drawable.GradientDrawable();
+            retryBg.setCornerRadius(AndroidUtilities.dp(20f));
+            retryBg.setColor(IosColors.accent());
+            retryBtn.setBackground(retryBg);
+            retryBtn.setOnClickListener(v -> {
+                hideIosErrorPage();
+                if (this.webView != null && !TextUtils.isEmpty(this.lastFailedUrl)) {
+                    this.webView.loadUrl(this.lastFailedUrl);
+                }
+            });
+            btnRow.addView(retryBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 10, 0));
+
+            final TextView extBtn = new TextView(ctx);
+            extBtn.setTypeface(IosFonts.medium());
+            extBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15f);
+            extBtn.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
+            extBtn.setGravity(android.view.Gravity.CENTER);
+            extBtn.setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(11f), AndroidUtilities.dp(18f), AndroidUtilities.dp(11f));
+            extBtn.setText(IosgramConfig.t("В браузере", "Open in Browser"));
+            final android.graphics.drawable.GradientDrawable extBg = new android.graphics.drawable.GradientDrawable();
+            extBg.setCornerRadius(AndroidUtilities.dp(20f));
+            extBg.setColor(dark ? 0xFF2C2C2E : 0xFFE5E5EA);
+            extBtn.setBackground(extBg);
+            extBtn.setOnClickListener(v -> openExternal());
+            btnRow.addView(extBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+            this.errorOverlay.addView(btnRow, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 22, 0, 0));
+            final FrameLayout.LayoutParams elp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT);
+            elp.topMargin = AndroidUtilities.statusBarHeight + AndroidUtilities.dp(60f);
+            elp.bottomMargin = AndroidUtilities.dp(64f) + AndroidUtilities.navigationBarHeight;
+            this.root.addView(this.errorOverlay, elp);
+            if (this.topBg != null) this.topBg.bringToFront();
+            if (this.topBar != null) this.topBar.bringToFront();
+            if (this.bottomBg != null) this.bottomBg.bringToFront();
+        }
+        String host = "";
+        try {
+            final String h = Uri.parse(this.lastFailedUrl).getHost();
+            if (!TextUtils.isEmpty(h)) host = h;
+        } catch (Throwable ignore) {
+        }
+        final String dLow = description != null ? description.toLowerCase(java.util.Locale.ROOT) : "";
+        final String reason;
+        if (dLow.contains("internet_disconnected") || dLow.contains("network_changed")) {
+            reason = IosgramConfig.t("Нет подключения к интернету. Проверьте сеть и попробуйте снова.", "You are not connected to the Internet. Check your connection and try again.");
+        } else if (dLow.contains("name_not_resolved")) {
+            reason = IosgramConfig.t("Не удалось найти сервер «" + host + "».", "The server «" + host + "» could not be found.");
+        } else if (dLow.contains("timed_out")) {
+            reason = IosgramConfig.t("Сервер «" + host + "» перестал отвечать.", "The server «" + host + "» stopped responding.");
+        } else if (dLow.contains("connection_reset") || dLow.contains("connection_refused") || dLow.contains("connection_closed")) {
+            reason = IosgramConfig.t("Соединение с «" + host + "» было сброшено. Возможно, сайт ограничен в вашей сети.", "The connection to «" + host + "» was reset. The site may be restricted on your network.");
+        } else if (dLow.contains("cleartext")) {
+            reason = IosgramConfig.t("Сайт «" + host + "» использует незащищённый протокол HTTP.", "The site «" + host + "» uses an unencrypted HTTP connection.");
+        } else if (!TextUtils.isEmpty(description)) {
+            reason = IosgramConfig.t("Не удалось загрузить «" + host + "».\n" + description, "Could not load «" + host + "».\n" + description);
+        } else {
+            reason = IosgramConfig.t("Не удалось открыть «" + host + "».", "Could not open «" + host + "».");
+        }
+        this.errorTitleView.setText(IosgramConfig.t("Не удаётся открыть страницу", "Cannot Open Page"));
+        this.errorDetailView.setText(reason);
+        this.errorOverlay.setVisibility(View.VISIBLE);
     }
 
         public void lambda_createView_1(int i, int i2, boolean z) {

@@ -1,0 +1,173 @@
+Close	Chiudi
+Cancel	Annulla
+Save	Salva
+Done	Fine
+Clear	Cancella
+Reset	Ripristina
+Delete	Elimina
+Remove	Rimuovi
+Create	Crea
+Rename	Rinomina
+Continue	Continua
+Yes	Sì
+Proxy	Proxy
+Proxy & WS-Proxy	Proxy e WS-Proxy
+API Key	Chiave API
+Custom API Key (api_id / api_hash)	Chiave API personalizzata (api_id / api_hash)
+Is this the correct number?	Questo numero è corretto?
+Slow connection	Connessione lenta
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	Telegram non risponde ancora. Se l’accesso è limitato, attiva WS-Proxy o un proxy.
+Wrapped	Riepilogo
+Review 	Riepilogo 
+All time	Di sempre
+All Time	Sempre
+All-Time Review	Riepilogo totale
+All	Tutto
+Stop	Ferma
+Sync	Sincronizza
+Sync From Server	Carica dal server
+Syncing server: 	Sincronizzazione: 
+Fetching dialogs from server…	Recupero chat dal server…
+Collecting Your Year	Raccolta del tuo anno
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	Scansione delle chat dai server Telegram. I risultati appariranno tra poco.
+No Messages Found	Nessun messaggio trovato
+Try selecting another year or tap Sync to fetch again from the server.	Prova un altro anno o tocca Sincronizza.
+Telegram server	Server Telegram
+Server (partial)	Server (parziale)
+Local cache	Cache locale
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	Caricato dal tuo account Telegram e unito alla cache locale. Elaborato solo su questo dispositivo.
+Showing local device cache. Tap Sync to load history from Telegram servers.	Cache locale mostrata. Tocca Sincronizza per caricare dal server.
+Total Messages	Messaggi totali
+messages across 	messaggi in 
+across 	in 
+conversations	chat
+chats	chat
+msgs	msg
+min	min
+Active Days	Giorni attivi
+Daily Average	Media al giorno
+Per Day	Al giorno
+Longest Streak	Serie più lunga
+Best Streak	Serie migliore
+Words Written	Parole scritte
+Media Items	Elementi media
+Overview	Panoramica
+Chats	Chat
+Activity	Attività
+Media	Media
+Words	Parole
+Card	Scheda
+Chat	Chat
+Top People	Contatti top
+Top Groups	Gruppi top
+Conversation Balance	Bilancio chat
+Sent	Inviati
+Received	Ricevuti
+Hourly Rhythm	Ritmo orario
+Peak 	Picco 
+Peak hour: 	Ora di punta: 
+Most active around 	Più attivo verso le 
+Monthly Activity	Per mese
+Busiest day: 	Giorno record: 
+Media & Voice	Media e voce
+Photos & Videos	Foto e video
+Voice Messages	Messaggi vocali
+Video Notes	Videomessaggi
+Total Voice & Video	Durata totale
+Stickers	Sticker
+Characters Typed	Caratteri scritti
+Top Emoji	Emoji frequenti
+Share Summary	Condividi
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	Esporta una scheda minimalista 1080×1920 in stile iOS 26 con i tuoi dati principali.
+Share PNG	Condividi PNG
+Share Review	Condividi riepilogo
+Summary card saved to gallery	Scheda salvata in galleria
+Statistics	Statistiche
+No Cached Messages	Nessun messaggio in cache
+Load this chat's history from the server to view detailed statistics.	Carica la cronologia dal server per visualizzare le statistiche.
+Statistics are computed locally on this device. No data is sent anywhere.	Le statistiche sono calcolate localmente. Nessun dato viene inviato.
+Load Entire History	Carica tutta la cronologia
+Delete Saved History	Elimina cronologia salvata
+Who writes more	Chi scrive di più
+Activity by hour	Attività per ora
+By weekday	Per giorno
+By month	Per mese
+Streaks	Serie
+Replies and conversations	Risposte e conversazioni
+Frequent words	Parole frequenti
+Share	Condividi
+Image	Immagine
+Text	Testo
+You	Tu
+Them	Contatto
+Characters	Caratteri
+Words per message	Parole per messaggio
+Music Sources	Fonti musicali
+My Music	La mia musica
+Search Music	Cerca musica
+Music Proxy	Proxy musicale
+Auto	Auto
+Music proxy cleared	Proxy musicale rimosso
+Invalid proxy format (host:port required)	Formato proxy non valido (host:port)
+Saved: 	Salvato: 
+Tokens & Authorization	Token e autorizzazione
+Personal Library	Libreria personale
+Import by Link	Importa da link
+Import Track or Playlist	Importa brano o playlist
+Catalog, Cache & Proxy	Catalogo, cache e proxy
+Search Albums Alongside Songs	Cerca album insieme ai brani
+Show Telegram Chats Search Tab	Mostra scheda ricerca chat
+Allow direct lookups with an MTProto proxy	Consenti richieste dirette con MTProto
+Clear Stream Audio Cache	Svuota cache audio
+Stream audio cache cleared	Cache audio svuotata
+Renew	Rinnova
+Set	Attivo
+Optional	Opzionale
+Encrypted	Crittografato
+Configure Token…	Configura token…
+Import My Library	Importa libreria
+Sign In Required	Accesso richiesto
+Sign In Required: 	Accesso richiesto: 
+No Connection	Nessuna connessione
+No Internet Connection	Nessuna connessione Internet
+Unavailable	non disponibile
+Nothing Here	Nulla qui
+No Results	Nessun risultato
+Try again or set a Music Proxy in Sources.	Riprova o imposta un proxy musicale in Fonti.
+Show More	Mostra altro
+tracks	brani
+sources	fonti
+Playlist	Playlist
+Playlists	Playlist
+Artists	Artisti
+Albums	Album
+All Songs	Tutti i brani
+Downloaded	Scaricati
+Favourite Songs	Preferiti
+Local Folders	Cartelle locali
+Add Music	Aggiungi musica
+Play	Riproduci
+Shuffle	Casuale
+Play Next	Riproduci dopo
+Play Later	Riproduci più tardi
+Add to Library	Aggiungi alla libreria
+Added to Library	Aggiunto alla libreria
+Go to Artist	Vai all’artista
+Copy Track Link	Copia link
+Link copied	Link copiato
+Recently Played	Ascoltati di recente
+Recently Added	Aggiunti di recente
+Your Playlists	Le tue playlist
+New Playlist	Nuova playlist
+New Playlist…	Nuova playlist…
+Recommended	Consigliati
+Made for You	Per te
+Sort: 	Ordina: 
+Mini-App Tab	Scheda mini-app
+MINI-APP OR BOT LINK	LINK MINI-APP O BOT
+Tab title (e.g. Wallet)	Titolo scheda (es. Wallet)
+TAB BAR LABEL	ETICHETTA BARRA
+TAB ICON	ICONA SCHEDA
+Save Tab	Salva scheda
+Open «Year in Review»	Apri «Riepilogo anno»
+Force-Show «Year in Review» (Debug)	Forza «Riepilogo anno» (Debug)

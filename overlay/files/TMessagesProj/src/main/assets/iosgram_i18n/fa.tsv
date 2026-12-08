@@ -1,0 +1,173 @@
+Close	بستن
+Cancel	لغو
+Save	ذخیره
+Done	انجام شد
+Clear	پاک کردن
+Reset	بازنشانی
+Delete	حذف
+Remove	حذف
+Create	ایجاد
+Rename	تغییر نام
+Continue	ادامه
+Yes	بله
+Proxy	پراکسی
+Proxy & WS-Proxy	پراکسی و WS-Proxy
+API Key	کلید API
+Custom API Key (api_id / api_hash)	کلید API سفارشی (api_id / api_hash)
+Is this the correct number?	آیا این شماره درست است؟
+Slow connection	اتصال کند
+Telegram hasn't responded yet. If access is restricted on your network, enable WS-Proxy or a proxy.	تلگرام هنوز پاسخ نداده است. اگر دسترسی محدود است، WS-Proxy یا پراکسی را فعال کنید.
+Wrapped	مرور سال
+Review 	مرور 
+All time	همه زمان‌ها
+All Time	همیشه
+All-Time Review	مرور کامل
+All	همه
+Stop	توقف
+Sync	همگام‌سازی
+Sync From Server	بارگیری از سرور
+Syncing server: 	در حال همگام‌سازی: 
+Fetching dialogs from server…	در حال دریافت گفتگوها…
+Collecting Your Year	در حال جمع‌آوری آمار شما
+Scanning dialogs from Telegram servers. Results appear in a few seconds.	در حال بررسی گفتگوها از سرور تلگرام. نتایج تا چند ثانیه دیگر نمایش داده می‌شود.
+No Messages Found	پیامی یافت نشد
+Try selecting another year or tap Sync to fetch again from the server.	سال دیگری انتخاب کنید یا همگام‌سازی را بزنید.
+Telegram server	سرور تلگرام
+Server (partial)	سرور (ناقص)
+Local cache	حافظه محلی
+Loaded directly from your Telegram account and merged with local cache. Processed strictly on this device.	مستقیماً از حساب تلگرام شما بارگیری و با حافظه محلی ادغام شد. پردازش فقط روی این دستگاه انجام می‌شود.
+Showing local device cache. Tap Sync to load history from Telegram servers.	نمایش حافظه محلی. برای دریافت از سرور، همگام‌سازی را بزنید.
+Total Messages	کل پیام‌ها
+messages across 	پیام در 
+across 	در 
+conversations	گفتگو
+chats	گفتگو
+msgs	پیام
+min	دقیقه
+Active Days	روزهای فعال
+Daily Average	میانگین روزانه
+Per Day	در روز
+Longest Streak	طولانی‌ترین دوره
+Best Streak	بهترین دوره
+Words Written	کلمات نوشته‌شده
+Media Items	رسانه‌ها
+Overview	نمای کلی
+Chats	گفتگوها
+Activity	فعالیت
+Media	رسانه
+Words	کلمات
+Card	کارت
+Chat	گفتگو
+Top People	افراد برتر
+Top Groups	گروه‌های برتر
+Conversation Balance	تعادل گفتگو
+Sent	ارسالی
+Received	دریافتی
+Hourly Rhythm	ریتم ساعتی
+Peak 	اوج 
+Peak hour: 	ساعت اوج: 
+Most active around 	بیشترین فعالیت حدود 
+Monthly Activity	فعالیت ماهانه
+Busiest day: 	پرفعالیت‌ترین روز: 
+Media & Voice	رسانه و صدا
+Photos & Videos	عکس و ویدیو
+Voice Messages	پیام‌های صوتی
+Video Notes	پیام‌های ویدیویی
+Total Voice & Video	مدت کل
+Stickers	استیکرها
+Characters Typed	نویسه‌های تایپ‌شده
+Top Emoji	ایموجی‌های برتر
+Share Summary	اشتراک‌گذاری
+Export a minimalist 1080×1920 iOS 26 summary card with your key highlights.	یک کارت خلاصه مینیمال ۱۰۸۰×۱۹۲۰ به سبک iOS 26 با آمار اصلی ذخیره کنید.
+Share PNG	اشتراک PNG
+Share Review	اشتراک مرور سال
+Summary card saved to gallery	کارت در گالری ذخیره شد
+Statistics	آمار
+No Cached Messages	پیامی در حافظه نیست
+Load this chat's history from the server to view detailed statistics.	برای دیدن آمار دقیق، تاریخچه این گفتگو را از سرور بارگیری کنید.
+Statistics are computed locally on this device. No data is sent anywhere.	آمار به‌صورت محلی روی دستگاه محاسبه می‌شود و هیچ داده‌ای ارسال نمی‌شود.
+Load Entire History	بارگیری کل تاریخچه
+Delete Saved History	حذف تاریخچه ذخیره‌شده
+Who writes more	چه کسی بیشتر می‌نویسد
+Activity by hour	فعالیت ساعتی
+By weekday	بر اساس روز هفته
+By month	بر اساس ماه
+Streaks	دوره‌های متوالی
+Replies and conversations	پاسخ‌ها و گفتگوها
+Frequent words	کلمات پرتکرار
+Share	اشتراک‌گذاری
+Image	تصویر
+Text	متن
+You	شما
+Them	مخاطب
+Characters	نویسه‌ها
+Words per message	کلمه در هر پیام
+Music Sources	منابع موسیقی
+My Music	موسیقی من
+Search Music	جستجوی موسیقی
+Music Proxy	پراکسی موسیقی
+Auto	خودکار
+Music proxy cleared	پراکسی موسیقی پاک شد
+Invalid proxy format (host:port required)	قالب پراکسی نامعتبر (host:port)
+Saved: 	ذخیره شد: 
+Tokens & Authorization	توکن‌ها و احراز هویت
+Personal Library	کتابخانه شخصی
+Import by Link	وارد کردن با لینک
+Import Track or Playlist	وارد کردن آهنگ یا پلی‌لیست
+Catalog, Cache & Proxy	کاتالوگ، کش و پراکسی
+Search Albums Alongside Songs	جستجوی آلبوم‌ها همراه آهنگ‌ها
+Show Telegram Chats Search Tab	نمایش تب جستجو در گفتگوها
+Allow direct lookups with an MTProto proxy	اجازه درخواست مستقیم با پراکسی MTProto
+Clear Stream Audio Cache	پاک کردن کش صوتی
+Stream audio cache cleared	کش صوتی پاک شد
+Renew	تمدید
+Set	تنظیم‌شده
+Optional	اختیاری
+Encrypted	رمزنگاری‌شده
+Configure Token…	تنظیم توکن…
+Import My Library	وارد کردن کتابخانه
+Sign In Required	ورود لازم است
+Sign In Required: 	ورود لازم است: 
+No Connection	بدون اتصال
+No Internet Connection	اتصال اینترنت قطع است
+Unavailable	در دسترس نیست
+Nothing Here	موردی نیست
+No Results	نتیجه‌ای یافت نشد
+Try again or set a Music Proxy in Sources.	دوباره تلاش کنید یا در منابع یک پراکسی موسیقی تنظیم کنید.
+Show More	نمایش بیشتر
+tracks	آهنگ
+sources	منبع
+Playlist	پلی‌لیست
+Playlists	پلی‌لیست‌ها
+Artists	هنرمندان
+Albums	آلبوم‌ها
+All Songs	همه آهنگ‌ها
+Downloaded	دانلودشده
+Favourite Songs	محبوب‌ها
+Local Folders	پوشه‌های محلی
+Add Music	افزودن موسیقی
+Play	پخش
+Shuffle	تصادفی
+Play Next	پخش بعدی
+Play Later	پخش در آخر
+Add to Library	افزودن به کتابخانه
+Added to Library	به کتابخانه اضافه شد
+Go to Artist	رفتن به هنرمند
+Copy Track Link	کپی لینک
+Link copied	لینک کپی شد
+Recently Played	پخش‌شده اخیر
+Recently Added	اضافه‌شده اخیر
+Your Playlists	پلی‌لیست‌های شما
+New Playlist	پلی‌لیست جدید
+New Playlist…	پلی‌لیست جدید…
+Recommended	پیشنهادی
+Made for You	برای شما
+Sort: 	مرتب‌سازی: 
+Mini-App Tab	تب مینی‌اپ
+MINI-APP OR BOT LINK	لینک ربات یا مینی‌اپ
+Tab title (e.g. Wallet)	نام تب (مثلاً Wallet)
+TAB BAR LABEL	برچسب نوار تب
+TAB ICON	آیکون تب
+Save Tab	ذخیره تب
+Open «Year in Review»	باز کردن «مرور سال»
+Force-Show «Year in Review» (Debug)	نمایش اجباری «مرور سال» (اشکال‌زدایی)

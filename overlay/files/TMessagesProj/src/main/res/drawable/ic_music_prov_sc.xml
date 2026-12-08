@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SoundCloud: crisp geometric cloud + distinct equal-spaced waveform bars (30dp iOS safe-box) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <!-- Left equalizer bars (rounded vertical strokes with clear gaps) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.4,15.4C6.4,14.96 6.76,14.6 7.2,14.6C7.64,14.6 8.0,14.96 8.0,15.4L8.0,18.7C8.0,19.14 7.64,19.5 7.2,19.5C6.76,19.5 6.4,19.14 6.4,18.7Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.0,13.6C9.0,13.16 9.36,12.8 9.8,12.8C10.24,12.8 10.6,13.16 10.6,13.6L10.6,18.7C10.6,19.14 10.24,19.5 9.8,19.5C9.36,19.5 9.0,19.14 9.0,18.7Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.6,12.1C11.6,11.66 11.96,11.3 12.4,11.3C12.84,11.3 13.2,11.66 13.2,12.1L13.2,18.7C13.2,19.14 12.84,19.5 12.4,19.5C11.96,19.5 11.6,19.14 11.6,18.7Z" />
+    <!-- Right cloud body -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14.3,10.75C14.3,10.35 14.6,10.02 15.0,9.95C15.32,9.89 15.65,9.86 15.98,9.86C18.45,9.86 20.47,11.68 20.82,14.05C22.45,14.12 23.75,15.38 23.75,16.82C23.75,18.3 22.52,19.5 21.0,19.5L15.1,19.5C14.66,19.5 14.3,19.14 14.3,18.7Z" />
+</vector>

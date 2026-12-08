@@ -27,16 +27,25 @@ public class IosgramTabGlyph extends Drawable {
     public static final int MINI_APP_ICON_COUNT = 42; // 33h: +6 (wand, apps grid, paper plane, lock, chat, gear) → 7 full rows
 
     /**
-     * 33f #5: icons that have a native SF-symbol Lottie (res/raw/ios_tab_bot_*.json, 28dp optical in the tab bar).
-     * Returns 0 for glyph-only icons.
+     * Filled iOS SF-symbol animated Lottie icons (res/raw/ios_tab_bot_*.json, 512x512 @ 60fps, 28dp optical in tab bar).
+     * Returns 0 for vector-only icons.
      */
     public static int miniAppLottie(int iconIndex) {
         switch (normalizeMiniAppIndex(iconIndex)) {
+            case 0: return org.telegram.messenger.R.raw.ios_tab_bot_diamond;
+            case 1: return org.telegram.messenger.R.raw.ios_tab_bot_wallet;
             case 2: return org.telegram.messenger.R.raw.ios_tab_bot_bag;
             case 3: return org.telegram.messenger.R.raw.ios_tab_bot_game;
             case 4: return org.telegram.messenger.R.raw.ios_tab_bot_spark;
             case 5: return org.telegram.messenger.R.raw.ios_tab_bot_globe;
+            case 6: return org.telegram.messenger.R.raw.ios_tab_bot_rocket;
+            case 7: return org.telegram.messenger.R.raw.ios_tab_bot_star;
+            case 8: return org.telegram.messenger.R.raw.ios_tab_bot_gift;
+            case 9: return org.telegram.messenger.R.raw.ios_tab_bot_robot;
+            case 11: return org.telegram.messenger.R.raw.ios_tab_bot_code;
             case 19: return org.telegram.messenger.R.raw.ios_tab_bot_bolt;
+            case 20: return org.telegram.messenger.R.raw.ios_tab_bot_heart;
+            case 33: return org.telegram.messenger.R.raw.ios_tab_saved;
             case 36: return org.telegram.messenger.R.raw.ios_tab_bot_wand;
             case 37: return org.telegram.messenger.R.raw.ios_tab_bot_grid;
             default: return 0;
@@ -180,16 +189,19 @@ public class IosgramTabGlyph extends Drawable {
     }
 
     private void drawSaved(Canvas c, float u) {
-        path.moveTo(7.0f * u, 2.5f * u);
-        path.lineTo(17.0f * u, 2.5f * u);
-        path.quadTo(20.0f * u, 2.5f * u, 20.0f * u, 5.5f * u);
-        path.lineTo(20.0f * u, 21.5f * u);
-        path.lineTo(12.0f * u, 16.0f * u);
-        path.lineTo(4.0f * u, 21.5f * u);
-        path.lineTo(4.0f * u, 5.5f * u);
-        path.quadTo(4.0f * u, 2.5f * u, 7.0f * u, 2.5f * u);
+        path.reset();
+        path.moveTo(7.2f * u, 2.8f * u);
+        path.lineTo(16.8f * u, 2.8f * u);
+        path.quadTo(19.6f * u, 2.8f * u, 19.6f * u, 5.6f * u);
+        path.lineTo(19.6f * u, 20.6f * u);
+        path.quadTo(19.6f * u, 21.5f * u, 18.7f * u, 20.9f * u);
+        path.lineTo(12.0f * u, 16.2f * u);
+        path.lineTo(5.3f * u, 20.9f * u);
+        path.quadTo(4.4f * u, 21.5f * u, 4.4f * u, 20.6f * u);
+        path.lineTo(4.4f * u, 5.6f * u);
+        path.quadTo(4.4f * u, 2.8f * u, 7.2f * u, 2.8f * u);
         path.close();
-        c.drawPath(path, strokePaint);
+        c.drawPath(path, fillPaint);
     }
 
     private void drawMiniAppIcon(Canvas c, float u, int idx) {

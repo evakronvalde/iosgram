@@ -6,16 +6,19 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.os.Build;
 import java.net.NetworkInterface;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 
 public final class IosgramVpnProxyGuard {
@@ -24,6 +27,9 @@ public final class IosgramVpnProxyGuard {
     private static final String KEY_PAUSED_WS = "vpn_guard_paused_ws_proxy";
     private static volatile boolean lastKnownVpn = false;
     private static volatile boolean registered = false;
+    private static ConnectivityManager.NetworkCallback networkCallback;
+    private static final AtomicBoolean evalInFlight = new AtomicBoolean(false);
+    private static final Runnable EVALUATE_RUNNABLE = IosgramVpnProxyGuard::evaluateNow;
 
     private IosgramVpnProxyGuard() {
     }
@@ -34,15 +40,25 @@ public final class IosgramVpnProxyGuard {
 
     public static void setEnabled(boolean z) {
         IosgramConfig.prefs().edit().putBoolean(KEY_ENABLED, z).apply();
-        ensureRegistered();
         if (z) {
-            evaluateNow();
+            ensureRegistered();
+            scheduleEvaluate(150L);
         } else {
+            unregisterIfRegistered();
             restoreIfPaused();
         }
     }
 
+    private static void scheduleEvaluate(long delayMs) {
+        AndroidUtilities.cancelRunOnUIThread(EVALUATE_RUNNABLE);
+        AndroidUtilities.runOnUIThread(EVALUATE_RUNNABLE, delayMs);
+    }
+
     public static synchronized void ensureRegistered() {
+        if (!enabled()) {
+            unregisterIfRegistered();
+            return;
+        }
         if (registered) {
             return;
         }
@@ -50,43 +66,85 @@ public final class IosgramVpnProxyGuard {
         if (context == null) {
             return;
         }
-        registered = true;
         try {
-            ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService("connectivity");
+            ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (connectivityManager != null) {
-                connectivityManager.registerNetworkCallback(new NetworkRequest.Builder().removeCapability(15).build(), new ConnectivityManager.NetworkCallback() { // from class: org.telegram.ui.iosgram.IosgramVpnProxyGuard.1
-                    @Override // android.net.ConnectivityManager.NetworkCallback
+                NetworkRequest request = new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build();
+                ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
+                    @Override
                     public void onAvailable(Network network) {
-                        AndroidUtilities.runOnUIThread(() -> IosgramVpnProxyGuard.evaluateNow(), 250L);
+                        scheduleEvaluate(250L);
                     }
 
-                    @Override // android.net.ConnectivityManager.NetworkCallback
+                    @Override
                     public void onLost(Network network) {
-                        AndroidUtilities.runOnUIThread(() -> IosgramVpnProxyGuard.evaluateNow(), 350L);
+                        scheduleEvaluate(350L);
                     }
 
-                    @Override // android.net.ConnectivityManager.NetworkCallback
+                    @Override
                     public void onCapabilitiesChanged(Network network, NetworkCapabilities networkCapabilities) {
-                        AndroidUtilities.runOnUIThread(() -> IosgramVpnProxyGuard.evaluateNow(), 250L);
+                        boolean vpnNow = networkCapabilities != null && networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+                        if (vpnNow != lastKnownVpn) {
+                            scheduleEvaluate(300L);
+                        }
                     }
-                });
+                };
+                connectivityManager.registerNetworkCallback(request, cb);
+                networkCallback = cb;
+                registered = true;
             }
         } catch (Throwable th) {
             FileLog.e(th);
         }
-        AndroidUtilities.runOnUIThread(() -> IosgramVpnProxyGuard.evaluateNow(), 600L);
+        scheduleEvaluate(600L);
+    }
+
+    private static synchronized void unregisterIfRegistered() {
+        AndroidUtilities.cancelRunOnUIThread(EVALUATE_RUNNABLE);
+        if (!registered && networkCallback == null) {
+            return;
+        }
+        ConnectivityManager.NetworkCallback cb = networkCallback;
+        networkCallback = null;
+        registered = false;
+        if (cb != null) {
+            try {
+                Context context = ApplicationLoader.applicationContext;
+                if (context != null) {
+                    ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+                    if (cm != null) {
+                        cm.unregisterNetworkCallback(cb);
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
     }
 
     public static boolean isVpnActive() {
         ConnectivityManager connectivityManager;
-        Network[] allNetworks;
         try {
             Context context = ApplicationLoader.applicationContext;
-            if (context != null && (connectivityManager = (ConnectivityManager) context.getSystemService("connectivity")) != null && (allNetworks = connectivityManager.getAllNetworks()) != null) {
-                for (Network network : allNetworks) {
-                    NetworkCapabilities networkCapabilities = connectivityManager.getNetworkCapabilities(network);
-                    if (networkCapabilities != null && networkCapabilities.hasTransport(4)) {
-                        return true;
+            if (context != null && (connectivityManager = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE)) != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Network active = connectivityManager.getActiveNetwork();
+                    if (active != null) {
+                        NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(active);
+                        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                            return true;
+                        }
+                    }
+                }
+                Network[] allNetworks = connectivityManager.getAllNetworks();
+                if (allNetworks != null) {
+                    for (Network network : allNetworks) {
+                        NetworkCapabilities networkCapabilities = connectivityManager.getNetworkCapabilities(network);
+                        if (networkCapabilities != null && networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                            return true;
+                        }
                     }
                 }
             }
@@ -107,15 +165,31 @@ public final class IosgramVpnProxyGuard {
     }
 
     public static void evaluateNow() {
-        if (enabled()) {
-            boolean zIsVpnActive = isVpnActive();
-            lastKnownVpn = zIsVpnActive;
-            if (zIsVpnActive) {
-                pauseActiveProxyIfNeeded();
-            } else {
-                restoreIfPaused();
-            }
+        if (!enabled()) {
+            return;
         }
+        if (!evalInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            final boolean vpnActive;
+            try {
+                vpnActive = isVpnActive();
+            } finally {
+                evalInFlight.set(false);
+            }
+            lastKnownVpn = vpnActive;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!enabled()) {
+                    return;
+                }
+                if (vpnActive) {
+                    pauseActiveProxyIfNeeded();
+                } else {
+                    restoreIfPaused();
+                }
+            });
+        });
     }
 
     private static void pauseActiveProxyIfNeeded() {
@@ -128,7 +202,7 @@ public final class IosgramVpnProxyGuard {
                 IosgramWsProxy.stop(null);
             }
             if (z) {
-                globalMainSettings.edit().putBoolean("proxy_enabled", false).putBoolean("proxy_enabled_calls", false).commit();
+                globalMainSettings.edit().putBoolean("proxy_enabled", false).putBoolean("proxy_enabled_calls", false).apply();
                 if (SharedConfig.currentProxy != null) {
                     ConnectionsManager.setProxySettings(false, SharedConfig.currentProxy.settings);
                 }
@@ -151,7 +225,7 @@ public final class IosgramVpnProxyGuard {
                 return;
             }
             SharedConfig.ProxyInfo proxyInfo = SharedConfig.currentProxy;
-            MessagesController.getGlobalMainSettings().edit().putBoolean("proxy_enabled", true).commit();
+            MessagesController.getGlobalMainSettings().edit().putBoolean("proxy_enabled", true).apply();
             ConnectionsManager.setProxySettings(true, proxyInfo.settings);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged, new Object[0]);
         }

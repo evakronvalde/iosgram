@@ -3,6 +3,7 @@ package org.telegram.ui.iosgram;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
@@ -15,7 +16,6 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -28,17 +28,22 @@ import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosLiquidPillDrawable;
 
 /**
- * Configuration sheet for the customizable Mini-App tab in the iOSgram bottom navigation bar:
- * - Enter any Mini-App link (`t.me/wallet`, `t.me/bot/app`, `@bot`, or `https://...`) + quick presets
- * - Custom tab bar label
- * - 36 varied SF-Symbol vector icons in a clean 6-column caption-free grid
- * - True iOS 26 pill capsule Save button (radius = height / 2)
+ * Configuration sheet for the customizable Mini-App / Bot tab in the iOSgram bottom navigation bar.
+ * Curated 18-icon (3×6) grid of crisp SF-Symbol glyphs — no redundant or sparse extra cells.
  */
 public class IosgramMiniAppTabSheet extends BottomSheet {
 
     public static final int ICON_COUNT = IosgramTabGlyph.MINI_APP_ICON_COUNT;
+
+    /** Curated 18 distinct icon indices (3 balanced rows of 6: all 15 animated Lottie SF glyphs + 3 crisp essentials). */
+    private static final int[] CURATED_ICONS = {
+        0,  1,  2,  3,  4,  5,   // Diamond, Wallet, Bag, Game, Spark, Globe
+        6,  7,  8,  9, 11, 19,   // Rocket, Star, Gift, Bot, Code, Bolt
+        20, 33, 36, 37, 10, 40   // Heart, Bookmark, Wand, Grid, Chart, Chat
+    };
 
     public static int resolveLottieRes(int iconIndex) {
         return R.raw.tab_models;
@@ -51,15 +56,13 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
     private static final String[][] PRESETS = {
         {"Кошелёк", "Wallet", "https://t.me/wallet", "1"},
         {"Fragment", "Fragment", "https://fragment.com", "0"},
-        {"Durger King", "Durger King", "https://t.me/DurgerKingBot", "2"},
-        {"Gamee", "Gamee", "https://t.me/gamee", "3"},
         {"Стикеры", "Stickers", "https://t.me/Stickers", "4"},
-        {"TON Space", "TON Space", "https://t.me/wallet/start", "10"},
+        {"Gamee", "Gamee", "https://t.me/gamee", "3"},
     };
 
     private int selectedIcon;
-    private final FrameLayout[] iconCells = new FrameLayout[ICON_COUNT];
-    private final ImageView[] iconImages = new ImageView[ICON_COUNT];
+    private final FrameLayout[] iconCells = new FrameLayout[CURATED_ICONS.length];
+    private final ImageView[] iconImages = new ImageView[CURATED_ICONS.length];
 
     public IosgramMiniAppTabSheet(Context context, Runnable onSaved) {
         super(context, true);
@@ -100,27 +103,13 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
         root.addView(grabber, LayoutHelper.createLinear(36, 5, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 10));
 
         // Header
-        final FrameLayout header = new FrameLayout(context);
         final TextView titleView = new TextView(context);
         titleView.setText(IosgramConfig.t("Вкладка мини-приложения", "Mini-App Tab"));
         titleView.setTypeface(IosFonts.semibold());
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         titleView.setTextColor(textPrimary);
         titleView.setGravity(Gravity.CENTER);
-        header.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 40, 0, 40, 0));
-
-        final ImageView closeBtn = new ImageView(context);
-        closeBtn.setScaleType(ImageView.ScaleType.CENTER);
-        closeBtn.setImageResource(R.drawable.ic_close_white);
-        closeBtn.setColorFilter(new PorterDuffColorFilter(textSecondary, PorterDuff.Mode.SRC_IN));
-        final GradientDrawable closeBg = new GradientDrawable();
-        closeBg.setShape(GradientDrawable.OVAL);
-        closeBg.setColor(dark ? 0xFF2C2C2E : 0xFFE5E5EA);
-        closeBtn.setBackground(closeBg);
-        closeBtn.setOnClickListener(v -> dismiss());
-        closeBtn.setVisibility(View.GONE); // 33f #10: no ✕ — grabber + swipe-down like every iOSgram sheet
-        header.addView(closeBtn, LayoutHelper.createFrame(30, 30, Gravity.END | Gravity.CENTER_VERTICAL));
-        root.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36, 0, 0, 0, 14));
+        root.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 34, 0, 0, 0, 14));
 
         // URL section
         root.addView(makeSectionLabel(context, IosgramConfig.t("ССЫЛКА НА МИНИ-ПРИЛОЖЕНИЕ ИЛИ БОТА", "MINI-APP OR BOT LINK"), textSecondary),
@@ -130,12 +119,11 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
             "t.me/wallet, t.me/bot/app, @bot", IosgramTabs.miniAppUrl());
         root.addView(urlInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 10));
 
-        //Title section (created before preset clicks reference it)
         final EditText labelInput = makeField(context, cardColor, textPrimary, textSecondary,
             IosgramConfig.t("Подпись вкладки (напр. Кошелёк)", "Tab title (e.g. Wallet)"),
             IosgramTabs.miniAppCustomTitle());
 
-        // Presets horizontal pills
+        // Presets horizontal Liquid Glass pills
         final HorizontalScrollView presetsScroll = new HorizontalScrollView(context);
         presetsScroll.setHorizontalScrollBarEnabled(false);
         final LinearLayout presetsRow = new LinearLayout(context);
@@ -146,13 +134,10 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
             chip.setText(IosgramConfig.t(p[0], p[1]));
             chip.setTypeface(IosFonts.medium());
             chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            chip.setTextColor(accent);
+            chip.setTextColor(textPrimary);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(14), 0, dp(14), 0);
-            final GradientDrawable chipBg = new GradientDrawable();
-            chipBg.setColor(cardColor);
-            chipBg.setCornerRadius(dp(17)); // exact height/2 (34dp)
-            chip.setBackground(chipBg);
+            chip.setBackground(IosLiquidPillDrawable.filterPill(false, dark));
             chip.setOnClickListener(v -> {
                 urlInput.setText(p[2]);
                 urlInput.setSelection(urlInput.getText().length());
@@ -161,7 +146,7 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
                 }
                 try {
                     selectedIcon = Integer.parseInt(p[3]);
-                    refreshIconSelection(cardColor, accent, textPrimary);
+                    refreshIconSelection(dark, accent, textPrimary);
                 } catch (Throwable ignore) {
                 }
             });
@@ -174,42 +159,40 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 6));
         root.addView(labelInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 16));
 
-        // Caption-free 6x6 icon grid (36 varied icons!)
+        // Clean 3x6 icon grid (18 curated icons — no redundant extra rows)
         root.addView(makeSectionLabel(context, IosgramConfig.t("ЗНАЧОК ВКЛАДКИ", "TAB ICON"), textSecondary),
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 8));
 
-        // 33f #5: GridLayout.spec(.., 1f) inside a ScrollView measured the cells at 0 width → rows of weighted cells.
-        // Icons with an SF-symbol lottie render the real RLottieDrawable and play it when picked.
         final LinearLayout grid = new LinearLayout(context);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout gridRow = null;
-        for (int i = 0; i < ICON_COUNT; i++) {
-            final int idx = i;
+        for (int i = 0; i < CURATED_ICONS.length; i++) {
+            final int iconIdx = CURATED_ICONS[i];
             if (i % 6 == 0) {
                 gridRow = new LinearLayout(context);
                 gridRow.setOrientation(LinearLayout.HORIZONTAL);
-                grid.addView(gridRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 52));
+                grid.addView(gridRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 54));
             }
             final FrameLayout cell = new FrameLayout(context);
 
             final ImageView iv = new ImageView(context);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            final int lottie = IosgramTabGlyph.miniAppLottie(idx);
+            final int lottie = IosgramTabGlyph.miniAppLottie(iconIdx);
             if (lottie != 0) {
-                final org.telegram.ui.Components.RLottieDrawable d = new org.telegram.ui.Components.RLottieDrawable(lottie, dp(44), dp(44));
+                final org.telegram.ui.Components.RLottieDrawable d = new org.telegram.ui.Components.RLottieDrawable(lottie, dp(42), dp(42));
                 d.setAutoRepeat(0);
                 d.setAllowDecodeSingleFrame(true);
                 d.setCurrentFrame(Math.max(0, d.getFramesCount() - 1), false);
                 iv.setImageDrawable(d);
-                cell.addView(iv, LayoutHelper.createFrame(44, 44, Gravity.CENTER));
+                cell.addView(iv, LayoutHelper.createFrame(42, 42, Gravity.CENTER));
             } else {
-                iv.setImageDrawable(IosgramTabGlyph.forMiniAppPreview(idx, 26));
-                cell.addView(iv, LayoutHelper.createFrame(26, 26, Gravity.CENTER));
+                iv.setImageDrawable(IosgramTabGlyph.forMiniAppPreview(iconIdx, 24));
+                cell.addView(iv, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
             }
 
             cell.setOnClickListener(v -> {
-                selectedIcon = idx;
-                refreshIconSelection(cardColor, accent, textPrimary);
+                selectedIcon = iconIdx;
+                refreshIconSelection(dark, accent, textPrimary);
                 if (iv.getDrawable() instanceof org.telegram.ui.Components.RLottieDrawable) {
                     final org.telegram.ui.Components.RLottieDrawable d = (org.telegram.ui.Components.RLottieDrawable) iv.getDrawable();
                     d.setCurrentFrame(0, false);
@@ -217,19 +200,19 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
                 }
             });
 
-            gridRow.addView(cell, LayoutHelper.createLinear(0, 46, 1f, 3, 3, 3, 3));
+            gridRow.addView(cell, LayoutHelper.createLinear(0, 48, 1f, 3, 3, 3, 3));
             iconCells[i] = cell;
             iconImages[i] = iv;
         }
-        refreshIconSelection(cardColor, accent, textPrimary);
+        refreshIconSelection(dark, accent, textPrimary);
         root.addView(grid, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 20));
 
-        // Save button — true iOS 26 pill capsule (height = 50dp, cornerRadius = 25dp)
+        // Save button — true iOS 26 pill capsule
         final TextView saveBtn = new TextView(context);
         saveBtn.setText(IosgramConfig.t("Сохранить вкладку", "Save Tab"));
         saveBtn.setTypeface(IosFonts.semibold());
         saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        saveBtn.setTextColor(0xFFFFFFFF);
+        saveBtn.setTextColor(Color.WHITE);
         saveBtn.setGravity(Gravity.CENTER);
         final GradientDrawable saveBg = new GradientDrawable();
         saveBg.setColor(accent);
@@ -263,22 +246,14 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
         setCustomView(scrollView);
     }
 
-    private void refreshIconSelection(int cardColor, int accent, int textPrimary) {
-        for (int i = 0; i < ICON_COUNT; i++) {
+    private void refreshIconSelection(boolean dark, int accent, int textPrimary) {
+        for (int i = 0; i < CURATED_ICONS.length; i++) {
             final FrameLayout cell = iconCells[i];
             if (cell == null) continue;
-            final boolean sel = (i == selectedIcon);
-            final GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(14));
-            if (sel) {
-                bg.setColor((accent & 0x00FFFFFF) | 0x26000000);
-                bg.setStroke(dp(1.8f), accent);
-            } else {
-                bg.setColor(cardColor);
-            }
-            cell.setBackground(bg);
+            final boolean sel = (CURATED_ICONS[i] == selectedIcon);
+            cell.setBackground(new IosLiquidPillDrawable(sel, dark, sel ? accent : 0, 14f));
             if (iconImages[i] != null) {
-                iconImages[i].setColorFilter(new PorterDuffColorFilter(sel ? accent : textPrimary, PorterDuff.Mode.SRC_IN));
+                iconImages[i].setColorFilter(new PorterDuffColorFilter(sel ? (dark ? Color.WHITE : accent) : textPrimary, PorterDuff.Mode.SRC_IN));
             }
         }
     }
@@ -306,7 +281,7 @@ public class IosgramMiniAppTabSheet extends BottomSheet {
         et.setPadding(dp(16), 0, dp(16), 0);
         final GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius(dp(24)); // true pill input field (48dp / 2)
+        bg.setCornerRadius(dp(24));
         et.setBackground(bg);
         return et;
     }

@@ -60,6 +60,8 @@ public final class IosgramVoiceSpeech {
     private static final String URL_RU = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip";
     private static volatile Model cachedModel;
     private static volatile String loadedLang;
+    private static int activeTranscriptions;
+    private static boolean pendingCloseModel;
     private static final DispatchQueue QUEUE = new DispatchQueue("iosgramVoskSpeech");
     private static final Set<String> OPEN_TIMECODE_MSGS = Collections.newSetFromMap(new ConcurrentHashMap());
 
@@ -146,6 +148,17 @@ public final class IosgramVoiceSpeech {
 
     public static synchronized void trimMemory() {
         if (cachedModel != null) {
+            if (activeTranscriptions > 0) {
+                pendingCloseModel = true;
+                return;
+            }
+            closeCachedModelLocked();
+        }
+    }
+
+    private static void closeCachedModelLocked() {
+        pendingCloseModel = false;
+        if (cachedModel != null) {
             try {
                 cachedModel.close();
             } catch (Throwable unused) {
@@ -157,12 +170,11 @@ public final class IosgramVoiceSpeech {
 
     public static synchronized void clearModels() {
         if (cachedModel != null) {
-            try {
-                cachedModel.close();
-            } catch (Throwable unused) {
+            if (activeTranscriptions > 0) {
+                pendingCloseModel = true;
+            } else {
+                closeCachedModelLocked();
             }
-            cachedModel = null;
-            loadedLang = null;
         }
         deleteRec(modelsRoot());
     }
@@ -378,17 +390,21 @@ public final class IosgramVoiceSpeech {
 
     static void lambda_runRecognitionAsync_10(MessageObject messageObject, String str, final Utilities.Callback callback) {
         String strDecodeAndRecognize = null;
-        Model orLoadModel;
+        Model orLoadModel = null;
         String strTrim = "";
         try {
             File fileEnsureMediaFileDownloaded = ensureMediaFileDownloaded(messageObject);
-            if (fileEnsureMediaFileDownloaded == null || !fileEnsureMediaFileDownloaded.exists() || (orLoadModel = getOrLoadModel(str)) == null) {
+            if (fileEnsureMediaFileDownloaded == null || !fileEnsureMediaFileDownloaded.exists() || (orLoadModel = acquireModel(str)) == null) {
                 strDecodeAndRecognize = "";
             } else {
                 strDecodeAndRecognize = decodeAndRecognize(messageObject, fileEnsureMediaFileDownloaded, orLoadModel);
             }
         } catch (Throwable th) {
             FileLog.e(th);
+        } finally {
+            if (orLoadModel != null) {
+                releaseModel();
+            }
         }
         if (strDecodeAndRecognize != null) {
             strTrim = strDecodeAndRecognize.trim();
@@ -400,6 +416,23 @@ public final class IosgramVoiceSpeech {
                 callback.run(strTrimFinal);
             }
         });
+    }
+
+    private static synchronized Model acquireModel(String str) throws Exception {
+        Model m = getOrLoadModel(str);
+        if (m != null) {
+            activeTranscriptions++;
+        }
+        return m;
+    }
+
+    private static synchronized void releaseModel() {
+        if (activeTranscriptions > 0) {
+            activeTranscriptions--;
+        }
+        if (activeTranscriptions == 0 && pendingCloseModel) {
+            closeCachedModelLocked();
+        }
     }
 
     private static synchronized Model getOrLoadModel(String str) throws Exception {
@@ -846,17 +879,23 @@ public final class IosgramVoiceSpeech {
                 messageObject.audioProgress = fMax;
                 messageObject.audioProgressSec = i;
                 mediaController.playMessage(messageObject);
-                AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramVoiceSpeech$$ExternalSyntheticLambda11
-                    @Override // java.lang.Runnable
-                    public final void run() {
+                final Runnable retrySeek = () -> {
+                    if (mediaController.isPlayingMessage(messageObject)) {
                         mediaController.seekToProgress(messageObject, fMax);
                     }
-                }, 120L);
+                };
+                AndroidUtilities.runOnUIThread(retrySeek, 120L);
+                AndroidUtilities.runOnUIThread(retrySeek, 320L);
                 return;
             }
             mediaController.seekToProgress(messageObject, fMax);
             if (mediaController.isMessagePaused()) {
                 mediaController.playMessage(messageObject);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (mediaController.isPlayingMessage(messageObject)) {
+                        mediaController.seekToProgress(messageObject, fMax);
+                    }
+                }, 120L);
             }
         }
     }

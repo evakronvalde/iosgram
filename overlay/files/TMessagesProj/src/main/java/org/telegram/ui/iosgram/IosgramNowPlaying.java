@@ -220,7 +220,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         }
         coverPlaceholder = new ImageView(context);
         coverPlaceholder.setScaleType(ImageView.ScaleType.CENTER);
-        coverPlaceholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 72, S));
+        coverPlaceholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 112, S));
         final GradientDrawable pg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{org.telegram.ui.ios.IosColors.multAlpha(A, 0.30f), org.telegram.ui.ios.IosColors.multAlpha(A, 0.12f)});
         coverPlaceholder.setBackground(pg);
         coverWrap.addView(coverPlaceholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -234,6 +234,49 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
         });
         coverWrap.addView(coverView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        final float[] coverSwipeDown = new float[2];
+        final boolean[] coverSwiping = new boolean[1];
+        coverWrap.setOnTouchListener((v, ev) -> {
+            if (mode != MODE_MAIN) return false;
+            final int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                coverSwipeDown[0] = ev.getRawX();
+                coverSwipeDown[1] = ev.getRawY();
+                coverSwiping[0] = false;
+                return false;
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                final float dx = ev.getRawX() - coverSwipeDown[0];
+                final float dy = ev.getRawY() - coverSwipeDown[1];
+                if (!coverSwiping[0] && Math.abs(dx) > dp(18) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    coverSwiping[0] = true;
+                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                if (coverSwiping[0]) {
+                    final float damped = dx * 0.42f;
+                    v.setTranslationX(damped);
+                    v.setRotation(Math.max(-5f, Math.min(5f, damped / dp(45))));
+                    return true;
+                }
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                if (coverSwiping[0]) {
+                    coverSwiping[0] = false;
+                    final float dx = ev.getRawX() - coverSwipeDown[0];
+                    final boolean trigger = act == MotionEvent.ACTION_UP && Math.abs(dx) > dp(58);
+                    if (trigger) {
+                        try {
+                            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                        } catch (Throwable ignore) {
+                        }
+                        if (dx < 0) MediaController.getInstance().playNextMessage();
+                        else MediaController.getInstance().playPreviousMessage();
+                    }
+                    v.animate().translationX(0f).rotation(0f).setDuration(240)
+                        .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    return true;
+                }
+            }
+            return false;
+        });
         coverWrap.setOnClickListener(v -> {
             if (mode != MODE_MAIN) setMode(MODE_MAIN);
         });
@@ -243,9 +286,11 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         titleBlock = new LinearLayout(context);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
         titleView = text(context, 24, IosFonts.semibold(), P);
+        titleView.setLetterSpacing(-0.02f);
         // #72 M3: the author one step heavier than Regular — but with Bold Text Medium and Semibold both become Bold,
         // so the title and the author looked the same (#80): there the author stays one step under the title
         artistView = text(context, 19, IosFonts.boldText() ? IosFonts.regular() : IosFonts.medium(), S);
+        artistView.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.TEXT, 19f));
         // #69: centred under the big artwork (OverlayAudioPlayerControlsNode: expanded → title centred)
         titleView.setGravity(Gravity.CENTER_HORIZONTAL);
         artistView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -410,7 +455,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
                 return true;
             }
             final String line = lyrics.lines.get(position).text;
-            final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, view);
+            final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, view).setBlur(true, true);
             if (!TextUtils.isEmpty(line)) {
                 o.add(R.drawable.msg_copy, t("Копировать строку", "Copy Line"), () -> copyText(line));
             }
@@ -542,18 +587,74 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
     // #71 L3: the material from «iOS UI» — by default the blur of the chat context menu (snapshot of the window)
     private IosgramMaterial.Backdrop backdrop;
     private float backdropAlpha;
-    private static final boolean MENU_BLUR = false;
+    private ValueAnimator backdropFadeAnimator;
+    private static final boolean MENU_BLUR = true;
 
     private int glassFill() {
-        return BG;
+        final boolean darkTheme = AndroidUtilities.computePerceivedBrightness(P) > 0.5f;
+        // #73 N13 (explicit designer exception): Now Playing always keeps context-menu frosted blur
+        if (MENU_BLUR) {
+            return androidx.core.graphics.ColorUtils.blendARGB(
+                IosgramMaterial.fallbackTint(darkTheme),
+                IosgramMaterial.blurTint(darkTheme),
+                backdropAlpha
+            );
+        }
+        if (!glass) return BG;
+        if (glassNoBlur) return darkTheme ? 0xD81C1C1E : 0xE0F2F2F7;
+        return darkTheme ? 0xA61C1C1E : 0xBFF2F2F7;
     }
 
     private void enableGlass() {
-        // Telegram-iOS 13.5 full-screen modal player: opaque solid sheet surface (38 dp top corners, no FLAG_BLUR_BEHIND)
-        glass = false;
-        glassNoBlur = true;
-        backdrop = null;
-        if (root != null) root.invalidate();
+        if (getWindow() == null) return;
+        if (MENU_BLUR || !IosgramMaterial.isGlass()) {
+            glass = false;
+            glassNoBlur = true;
+            if (MENU_BLUR) {
+                final IosgramMaterial.Backdrop old = backdrop;
+                backdrop = null;
+                if (old != null) old.recycle();
+                backdropAlpha = 0f;
+                IosgramMaterial.capture(AndroidUtilities.findActivity(getContext()), 1.6f, b -> {
+                    if (b == null) return;
+                    if (!isShowing() || root == null) {
+                        b.recycle();
+                        return;
+                    }
+                    final IosgramMaterial.Backdrop prev = backdrop;
+                    backdrop = b;
+                    if (prev != null && prev != b) prev.recycle();
+                    IosgramMaterial.watchLocation(root);
+                    if (backdropFadeAnimator != null) backdropFadeAnimator.cancel();
+                    backdropFadeAnimator = ValueAnimator.ofFloat(0f, 1f);
+                    backdropFadeAnimator.setDuration(180);
+                    backdropFadeAnimator.addUpdateListener(v -> {
+                        backdropAlpha = (float) v.getAnimatedValue();
+                        if (root != null) root.invalidate();
+                    });
+                    backdropFadeAnimator.start();
+                });
+            }
+            if (root != null) root.invalidate();
+            return;
+        }
+        try {
+            final android.view.WindowManager wm = (android.view.WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
+            glass = true;
+            if (Build.VERSION.SDK_INT < 31 || wm == null || !wm.isCrossWindowBlurEnabled()) {
+                glassNoBlur = true;
+            } else {
+                final android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.flags |= android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                lp.setBlurBehindRadius(1);
+                getWindow().setAttributes(lp);
+                animateBlur(1, dp(26));
+            }
+            if (root != null) root.invalidate();
+        } catch (Throwable e) {
+            FileLog.e(e);
+            glass = false;
+        }
     }
 
     private void animateBlur(int from, int to) {
@@ -681,6 +782,19 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         nc.removeObserver(this, NotificationCenter.moreMusicDidLoad);
         nc.removeObserver(this, NotificationCenter.fileLoaded);
         IosgramMusicLikes.removeListener(this);
+        if (backdropFadeAnimator != null) {
+            backdropFadeAnimator.cancel();
+            backdropFadeAnimator = null;
+        }
+        if (blurAnimator != null) {
+            blurAnimator.cancel();
+            blurAnimator = null;
+        }
+        if (backdrop != null) {
+            backdrop.recycle();
+            backdrop = null;
+            backdropAlpha = 0f;
+        }
         if (volumeReceiver != null) {
             try {
                 getContext().unregisterReceiver(volumeReceiver);
@@ -785,31 +899,45 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         }
         backgroundFromThumbAllowed = true;
         coverPlaceholder.setVisibility(View.VISIBLE);
-        // #77 R4: the same choice as the My Music list and the notification (own → sharp server cover of this song /
-        // its thumb → stock artwork). The ID3 picture of the file (often an old, different cover) only as the last resort.
-        // #73 N12: a 1200 px cover of exactly this song; the stock guess only when there is no embedded thumb
-        final TLRPC.PhotoSize embedded = doc != null ? FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 360) : null;
-        final boolean hasEmbedded = embedded instanceof TLRPC.TL_photoSize || embedded instanceof TLRPC.TL_photoSizeProgressive;
-        final String artworkUrl = hasEmbedded ? MessageObject.iosgramStrictArtworkUrl(doc, false) : mo.getArtworkUrl(false);
-        ImageLocation thumbLocation = null;
+        // Never overwrite an authentic track cover (own edit, native provider cover, ID3 HQ cover,
+        // or embedded Telegram thumb) with a fuzzy iTunes search guess that swaps in ~1s later.
+        final String attachPath = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        final boolean isNativeProvider = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attachPath);
+        final org.telegram.ui.iosgram.music.IosgramMusicTrack nativeTrack = isNativeProvider
+            ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath) : null;
+        final boolean hasNativeCover = nativeTrack != null && !TextUtils.isEmpty(nativeTrack.coverUrl);
         final TLRPC.PhotoSize thumb = doc != null ? FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 360) : null;
-        // #80: the full picture from the file's tags instead of the 90–320 px thumb (the matched server cover still wins)
+        final boolean hasEmbedded = thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive;
         final String hq = IosgramCoverCache.get(mo, () -> {
             if (key.equals(coverKey)) {
                 coverKey = null;
                 updateCover();
             }
         });
+        ImageLocation primaryLoc = null;
+        ImageLocation thumbLocation = null;
         if (hq != null) {
-            thumbLocation = ImageLocation.getForPath(hq);
-        } else if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) {
+            primaryLoc = ImageLocation.getForPath(hq);
+        } else if (hasNativeCover) {
+            primaryLoc = ImageLocation.getForPath(nativeTrack.coverUrl);
+        } else if (hasEmbedded) {
             thumbLocation = ImageLocation.getForDocument(thumb, doc);
-        } else {
-            final String small = mo.getArtworkUrl(true);
-            if (small != null) thumbLocation = ImageLocation.getForPath(small);
+        } else if (info != null && info.getCover() != null) {
+            coverView.setImageBitmap(info.getCover());
+            coverPlaceholder.setVisibility(View.INVISIBLE);
+            return;
+        } else if (!isNativeProvider) {
+            final String artworkUrl = MessageObject.iosgramStrictArtworkUrl(doc, false);
+            if (!TextUtils.isEmpty(artworkUrl)) {
+                primaryLoc = ImageLocation.getForPath(artworkUrl);
+            }
+            final String small = MessageObject.iosgramStrictArtworkUrl(doc, true);
+            if (!TextUtils.isEmpty(small)) {
+                thumbLocation = ImageLocation.getForPath(small);
+            }
         }
-        if (!TextUtils.isEmpty(artworkUrl)) {
-            coverView.setImage(ImageLocation.getForPath(artworkUrl), null, thumbLocation, null, null, 0, 1, mo);
+        if (primaryLoc != null) {
+            coverView.setImage(primaryLoc, null, thumbLocation, null, null, 0, 1, mo);
         } else if (thumbLocation != null) {
             coverView.setImage(null, null, thumbLocation, null, null, 0, 1, mo);
         } else if (info != null && info.getCover() != null) {
@@ -853,7 +981,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
 
     private float computeSmoothProgress(MessageObject mo) {
         if (mo == null) return 0f;
-        final float raw = mo.audioProgress;
+        final float raw = Math.max(0f, Math.min(1f, mo.audioProgress));
         final int id = mo.getId();
         final long now = android.os.SystemClock.elapsedRealtime();
         if (id != smoothAnchorMsgId || smoothAnchorProgress < 0f || Math.abs(raw - smoothAnchorProgress) > 0.0001f) {
@@ -861,14 +989,18 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             smoothAnchorProgress = raw;
             smoothAnchorMs = now;
         }
-        if (MediaController.getInstance().isMessagePaused()) {
+        final MediaController mc = MediaController.getInstance();
+        final long docId = mo.getDocument() != null ? mo.getDocument().id : 0L;
+        if (mc.isMessagePaused() || mc.isDownloadingCurrentMessage()
+                || org.telegram.ui.iosgram.music.IosgramMusicProviders.isResolvingStream(docId)) {
             return raw;
         }
+        // Never extrapolate past 0 while resolving/buffering or when synthetic stream duration is unknown (<= 1s)
         final double durSec = mo.getDuration();
-        if (durSec <= 0.25) {
+        if (durSec <= 1.5 || (raw <= 0.0001f && mo.audioProgressSec <= 0)) {
             return raw;
         }
-        final float speed = Math.max(0.25f, MediaController.getInstance().getPlaybackSpeed(true));
+        final float speed = Math.max(0.25f, mc.getPlaybackSpeed(true));
         final float dtSec = Math.min(0.6f, Math.max(0f, (now - smoothAnchorMs) / 1000f));
         final float interp = smoothAnchorProgress + (float) ((dtSec * speed) / durSec);
         return Math.max(0f, Math.min(1f, interp));
@@ -902,8 +1034,35 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
 
     private void updateTimes(float progress) {
         final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
-        final int duration = mo != null ? (int) Math.round(mo.getDuration()) : 0;
-        final int pos = Math.round(duration * progress);
+        int duration = mo != null ? (int) Math.round(mo.getDuration()) : 0;
+        if (duration <= 1 && mo != null) {
+            if (mo.audioPlayerDuration > 1) {
+                duration = mo.audioPlayerDuration;
+            } else {
+                final int known = org.telegram.ui.iosgram.music.IosgramMusicProviders.lookupKnownDuration(mo);
+                if (known > 1) {
+                    duration = known;
+                }
+            }
+            if (duration > 1) {
+                org.telegram.ui.iosgram.music.IosgramMusicProviders.backfillMessageDuration(mo, duration);
+            }
+        }
+        final String ap = mo != null && mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        final boolean unknownStreamDur = ap != null && ap.startsWith("iosmusic://") && duration <= 1;
+        if (unknownStreamDur) {
+            final int livePos = mo != null ? Math.max(0, mo.audioProgressSec) : 0;
+            if (lastElapsedSec != livePos) {
+                lastElapsedSec = livePos;
+                elapsedView.setText(AndroidUtilities.formatShortDuration(livePos));
+            }
+            if (lastRemainingSec != -999) {
+                lastRemainingSec = -999;
+                remainingView.setText("--:--");
+            }
+            return;
+        }
+        final int pos = Math.max(0, Math.min(duration, Math.round(duration * progress)));
         final int rem = Math.max(0, duration - pos);
         if (pos != lastElapsedSec) {
             lastElapsedSec = pos;
@@ -1064,7 +1223,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         final String attach = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
         final boolean isIosMusic = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attach);
         final boolean isSaf = attach != null && attach.startsWith("content://");
-        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton);
+        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton).setBlur(true, true);
         if (!isIosMusic && !isSaf) {
             o.add(R.drawable.msg_message, t("Перейти к сообщению", "Show in Chat"), () -> openMessage(mo));
             o.add(R.drawable.msg_share, t("Поделиться", "Share"), () -> {
@@ -1094,9 +1253,9 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
         }
         final float speed = MediaController.getInstance().getPlaybackSpeed(true);
-        o.add(R.drawable.msg_speed, t("Скорость", "Speed") + " · " + formatSpeed(speed), this::showSpeed);
+        o.add(R.drawable.msg_speed, t("Скорость", "Speed") + ", " + formatSpeed(speed), this::showSpeed);
         final int cf = IosgramConfig.getCrossfadeSeconds();
-        o.add(R.drawable.msg_tone_on, t("Плавный переход", "Crossfade") + " · " + (cf == 0 ? t("Выкл.", "Off") : (cf + t(" с", " s"))), this::showCrossfadeMenu);
+        o.add(R.drawable.msg_tone_on, t("Плавный переход", "Crossfade") + ", " + (cf == 0 ? t("Выкл.", "Off") : (cf + t(" с", " s"))), this::showCrossfadeMenu);
         if (lyrics != null && lyrics.synced) {
             final String sign = lyricsSyncOffsetMs > 0 ? "+" : "";
             final String offLabel = String.format(Locale.US, "%s%.1f %s", sign, lyricsSyncOffsetMs / 1000f, t("с", "s"));
@@ -1109,7 +1268,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
     }
 
     private void showCrossfadeMenu() {
-        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton);
+        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton).setBlur(true, true);
         final int cur = IosgramConfig.getCrossfadeSeconds();
         final int[] opts = {0, 2, 4, 6};
         for (int sec : opts) {
@@ -1159,7 +1318,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
 
     private void showSpeed() {
         // #73 N17: a scale in 0.05 steps + «Менять высоту тона» instead of six fixed speeds
-        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton);
+        final ItemOptions o = ItemOptions.makeOptions(root, resourcesProvider, moreButton).setBlur(true, true);
         final int text = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
         final int sub = org.telegram.ui.ios.IosColors.multAlpha(text, 0.55f);
         o.addView(new IosgramSpeedScale(getContext(), text, sub, A), LayoutHelper.createLinear(300, LayoutHelper.WRAP_CONTENT));
@@ -1374,11 +1533,13 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             if (viewType == TYPE_LINE) {
                 tv.setTypeface(IosFonts.bold());
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 27);
+                tv.setLetterSpacing(-0.025f);
                 tv.setLineSpacing(0, 1.05f);
                 tv.setPadding(dp(30), dp(9), dp(30), dp(9));
             } else {
                 tv.setTypeface(IosFonts.regular());
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                tv.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.TEXT, 13f));
                 tv.setPadding(dp(30), dp(18), dp(30), dp(18));
             }
             tv.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1657,7 +1818,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             CharSequence from = TextUtils.isEmpty(chat) ? t("Из текущего плейлиста", "From the current playlist") : t("Из чата «", "From “") + chat + t("»", "”");
             // lc_32 #417: hand-queued tracks («Воспроизвести далее» / «В конец очереди») are counted in front
             final int queued = MediaController.getInstance().iosgramPriorityCount();
-            subtitle.setText(queued > 0 ? t("В очереди: ", "Queued: ") + queued + " · " + from : from);
+            subtitle.setText(queued > 0 ? t("В очереди: ", "Queued: ") + queued + ", " + from : from);
             subtitle.setVisibility(View.VISIBLE);
             setPillIcon(shuffle, R.drawable.iosgram_mp_shuffle); // #73 N20: SF shuffle / repeat / repeat.1
             setPillActive(shuffle, SharedConfig.shuffleMusic);
@@ -1713,7 +1874,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             cover.setClipToOutline(true);
             placeholder = new ImageView(context);
             placeholder.setScaleType(ImageView.ScaleType.CENTER);
-            placeholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 22, S));
+            placeholder.setImageDrawable(new IosgramMusicUi.Glyph(IosgramMusicUi.NOTE, 26, S));
             placeholder.setBackgroundColor(F);
             cover.addView(placeholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             image = new BackupImageView(context);
@@ -1759,9 +1920,19 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             } else if (thumb != null) {
                 image.setImage(ImageLocation.getForDocument(thumb, doc), "48_48", (Drawable) null, mo);
             } else {
-                final String url = mo.getArtworkUrl(false);
-                if (url != null) {
-                    image.setImage(ImageLocation.getForPath(url), "48_48", (Drawable) null, mo);
+                final String ap = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+                final boolean isNat = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(ap);
+                final org.telegram.ui.iosgram.music.IosgramMusicTrack ntr = isNat
+                    ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(ap) : null;
+                if (ntr != null && !TextUtils.isEmpty(ntr.coverUrl)) {
+                    image.setImage(ImageLocation.getForPath(ntr.coverUrl), "48_48", (Drawable) null, mo);
+                } else if (!isNat) {
+                    final String url = MessageObject.iosgramStrictArtworkUrl(doc, true);
+                    if (url != null) {
+                        image.setImage(ImageLocation.getForPath(url), "48_48", (Drawable) null, mo);
+                    } else {
+                        image.setImageDrawable(null);
+                    }
                 } else {
                     image.setImageDrawable(null);
                 }

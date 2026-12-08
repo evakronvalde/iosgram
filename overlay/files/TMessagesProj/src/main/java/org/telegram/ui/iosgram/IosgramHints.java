@@ -48,21 +48,108 @@ public final class IosgramHints {
     public static final String HINT_MENU_EDIT_HISTORY = "menu_edit_history";
     public static final String HINT_F_HQ_AVATARS = "f_hq_avatars"; // #95
 
+    private static final java.util.Set<String> SHOWN_MEM =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
     private static SharedPreferences prefs() {
         return IosgramConfig.prefs();
     }
 
     public static boolean wasShown(String key) {
+        if (key == null) return true;
+        if (SHOWN_MEM.contains(key)) return true;
         try {
-            return prefs().getBoolean("hint_" + key, false);
+            final boolean v = prefs().getBoolean("hint_" + key, false);
+            if (v) SHOWN_MEM.add(key);
+            return v;
         } catch (Throwable e) {
             return true;
         }
     }
 
     public static void markShown(String key) {
+        if (key == null) return;
+        SHOWN_MEM.add(key);
         try {
             prefs().edit().putBoolean("hint_" + key, true).apply();
+            // Phase 8 #8: durable async commit so hints never replay after a quick swipe-kill
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                try {
+                    prefs().edit().putBoolean("hint_" + key, true).commit();
+                } catch (Throwable ignore) {
+                }
+            });
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** Phase 8 #8: clears all in-memory + persisted hint flags (used by Debug -> Reset All Hints). */
+    public static void resetAll() {
+        SHOWN_MEM.clear();
+        try {
+            final SharedPreferences p = prefs();
+            final SharedPreferences.Editor ed = p.edit();
+            for (String k : new java.util.ArrayList<>(p.getAll().keySet())) {
+                if (k != null && k.startsWith("hint_")) {
+                    ed.remove(k);
+                }
+            }
+            ed.apply();
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                try {
+                    final SharedPreferences.Editor e2 = prefs().edit();
+                    for (String k : new java.util.ArrayList<>(prefs().getAll().keySet())) {
+                        if (k != null && k.startsWith("hint_")) {
+                            e2.remove(k);
+                        }
+                    }
+                    e2.commit();
+                } catch (Throwable ignore) {
+                }
+            });
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** Phase 8 #8: marks all «NEW» feature badges inside «Функции iOSgram» as seen once the user views the screen. */
+    public static void markFeatureBadgesSeen() {
+        final String[] keys = new String[]{
+            HINT_FEATURES_VIEWER,
+            HINT_FEATURES_BROWSER,
+            HINT_FEATURES_UPDATES,
+            HINT_F_DOUBLE_TAP,
+            HINT_F_CONFIRM_SEND,
+            HINT_F_CHAR_COUNTER,
+            HINT_F_MEDIA,
+            HINT_F_GHOST,
+            HINT_F_HIDE_SECTIONS,
+            HINT_F_HEADER_BTN,
+            HINT_F_KEEP_DELETED,
+            HINT_F_EDIT_HISTORY,
+            HINT_F_HQ_AVATARS
+        };
+        try {
+            final SharedPreferences.Editor ed = prefs().edit();
+            boolean changed = false;
+            for (String k : keys) {
+                if (SHOWN_MEM.add(k) || !prefs().getBoolean("hint_" + k, false)) {
+                    ed.putBoolean("hint_" + k, true);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                ed.apply();
+                org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                    try {
+                        final SharedPreferences.Editor e2 = prefs().edit();
+                        for (String k : keys) e2.putBoolean("hint_" + k, true);
+                        e2.commit();
+                    } catch (Throwable ignore) {
+                    }
+                });
+            }
         } catch (Throwable e) {
             FileLog.e(e);
         }
