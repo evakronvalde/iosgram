@@ -523,6 +523,49 @@ public final class IosgramMusicLibrary {
         return 0;
     }
 
+    /**
+     * Метаданные трека для «Итогов года»: {исполнитель, название, жанр}.
+     * Только чтение уже известных локальных тегов и атрибутов документа —
+     * файл не скачивается, сеть не используется.
+     */
+    public String[] yearReviewTags(long docId) {
+        if (docId == 0) return null;
+        final HashMap<Long, AudioTags> tags = this.audioTags;
+        final AudioTags t = tags != null ? tags.get(Long.valueOf(docId)) : null;
+        String artist = t != null ? t.artist : null;
+        String title = t != null ? t.title : null;
+        String genre = t != null ? t.genre : null;
+        if (TextUtils.isEmpty(artist) || TextUtils.isEmpty(title)) {
+            final Track tr = this.tracks.get(Long.valueOf(docId));
+            if (tr != null) {
+                if (TextUtils.isEmpty(artist)) artist = tr.artist;
+                if (TextUtils.isEmpty(title)) title = tr.title;
+                if (TextUtils.isEmpty(genre)) genre = tr.genre;
+            }
+        }
+        if (TextUtils.isEmpty(artist) && TextUtils.isEmpty(title) && TextUtils.isEmpty(genre)) return null;
+        return new String[]{artist == null ? "" : artist, title == null ? "" : title,
+            genre == null ? "" : genre};
+    }
+
+    /**
+     * Локальные прослушивания для «Итогов года»: docId → сколько раз включали в плеере iOSgram.
+     * Часы и даты прослушиваний не сохраняются, поэтому по месяцам они не раскладываются.
+     */
+    public java.util.Map<Long, Integer> yearReviewPlayCounts() {
+        ensurePlayed();
+        return new java.util.HashMap<>(this.playCounts);
+    }
+
+    /**
+     * Жанр рядом с уже известными исполнителем/названием: используется, когда Telegram
+     * не хранит жанр в документе, но локальные теги файла его знают.
+     */
+    public String yearReviewGenre(long docId) {
+        final String[] tags = yearReviewTags(docId);
+        return tags != null ? tags[2] : "";
+    }
+
     public static void notePlayed(final MessageObject messageObject) {
         if (messageObject != null) {
             try {
@@ -552,6 +595,21 @@ public final class IosgramMusicLibrary {
             arrayList.remove(arrayList.size() - 1);
         }
         this.playCounts.put(Long.valueOf(j), Integer.valueOf(playCount(j) + 1));
+        // Месяц прослушивания — для хронологии вкуса в «Итогах года» (только локально).
+        try {
+            ensurePlayMonths();
+            final java.util.Calendar nowCal = java.util.Calendar.getInstance();
+            final int month = nowCal.get(java.util.Calendar.MONTH);
+            final int year = nowCal.get(java.util.Calendar.YEAR);
+            final String mpKey = year + ":" + month;
+            final HashMap<Integer, Integer> byMonth = this.playMonths.get(Long.valueOf(j));
+            final HashMap<Integer, Integer> bucket = byMonth != null ? byMonth : new HashMap<>();
+            final Integer prev = bucket.get(month);
+            bucket.put(month, prev == null ? 1 : prev + 1);
+            this.playMonths.put(Long.valueOf(j), bucket);
+            savePlayMonthsAsync();
+        } catch (Throwable ignore) {
+        }
         JSONArray jSONArray = new JSONArray();
         Iterator<Long> it = this.played.iterator();
         while (it.hasNext()) {
@@ -2776,6 +2834,75 @@ public final class IosgramMusicLibrary {
             }
         }
         return map;
+    }
+
+    private static final String PREF_PLAY_MONTHS = "play_months_";
+
+    /** docId → {month: count} для карточки «как менялся музыкальный вкус». */
+    private HashMap<Long, HashMap<Integer, Integer>> playMonths;
+
+    private void ensurePlayMonths() {
+        if (this.playMonths != null) return;
+        this.playMonths = new HashMap<>();
+        try {
+            final JSONObject root = new JSONObject(prefs().getString(PREF_PLAY_MONTHS + this.account, "{}"));
+            final Iterator<String> keys = root.keys();
+            while (keys.hasNext()) {
+                final String docKey = keys.next();
+                final JSONObject months = root.optJSONObject(docKey);
+                if (months == null) continue;
+                final HashMap<Integer, Integer> byMonth = new HashMap<>();
+                final Iterator<String> mk = months.keys();
+                while (mk.hasNext()) {
+                    final String m = mk.next();
+                    try {
+                        final int month = Integer.parseInt(m);
+                        if (month >= 0 && month <= 11) byMonth.put(month, months.optInt(m, 0));
+                    } catch (Exception ignore) {
+                    }
+                }
+                if (!byMonth.isEmpty()) {
+                    try {
+                        this.playMonths.put(Long.valueOf(Long.parseLong(docKey)), byMonth);
+                    } catch (Exception ignore) {
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private void savePlayMonthsAsync() {
+        if (this.playMonths == null) return;
+        final JSONObject root = new JSONObject();
+        try {
+            for (Map.Entry<Long, HashMap<Integer, Integer>> e : this.playMonths.entrySet()) {
+                final JSONObject months = new JSONObject();
+                for (Map.Entry<Integer, Integer> m : e.getValue().entrySet()) {
+                    months.put(String.valueOf(m.getKey()), m.getValue());
+                }
+                root.put(String.valueOf(e.getKey()), months);
+            }
+        } catch (Throwable ignore) {
+        }
+        final String payload = root.toString();
+        QUEUE.postRunnable(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    prefs().edit().putString(PREF_PLAY_MONTHS + IosgramMusicLibrary.this.account, payload).apply();
+                } catch (Throwable ignore) {
+                }
+            }
+        });
+    }
+
+    /** Месяцы прослушиваний (0..11) конкретного документа; пустая карта, если данных нет. */
+    public java.util.Map<Integer, Integer> yearReviewPlayMonths(long docId) {
+        ensurePlayMonths();
+        final HashMap<Integer, Integer> byMonth = this.playMonths.get(Long.valueOf(docId));
+        if (byMonth == null) return java.util.Collections.emptyMap();
+        return new java.util.HashMap<>(byMonth);
     }
 
     private static String storedTag(JSONObject item, String key) {

@@ -2588,6 +2588,53 @@ public final class IosgramWrappedStore {
         }
     }
 
+    /**
+     * Фасад локальных прослушиваний для «Итогов года». Данные берутся из уже существующего
+     * локального кэша плеера iOSgram ({@code IosgramMusicLibrary}), ничего не скачивается.
+     * Часы/даты прослушиваний не сохраняются; месяцы есть только с v4-кэша.
+     */
+    public static final class LocalPlayback implements IosgramWrappedYearCore.PlaybackSource {
+        private final int account;
+
+        public LocalPlayback(int account) {
+            this.account = account;
+        }
+
+        @Override
+        public Map<Long, Integer> playCounts() {
+            try {
+                return IosgramMusicLibrary.get(account).yearReviewPlayCounts();
+            } catch (Throwable e) {
+                FileLog.e(e);
+                return Collections.emptyMap();
+            }
+        }
+
+        /** Прослушивания считаются доступными, только если в них есть хоть один трек. */
+        @Override
+        public boolean available() {
+            try {
+                return !playCounts().isEmpty();
+            } catch (Throwable e) {
+                return false;
+            }
+        }
+
+        /** Месяцы прослушиваний конкретного документа: 0..11 → count (может быть пусто). */
+        public Map<Integer, Integer> playMonths(long docId, int year) {
+            try {
+                final Map<Integer, Integer> raw = IosgramMusicLibrary.get(account).yearReviewPlayMonths(docId);
+                if (raw.isEmpty() || year <= 0) return raw;
+                // Кэш хранит месяцы без года; для прошлых лет не приписываем их этому году.
+                final Calendar now = Calendar.getInstance();
+                if (now.get(Calendar.YEAR) != year) return Collections.emptyMap();
+                return raw;
+            } catch (Throwable e) {
+                return Collections.emptyMap();
+            }
+        }
+    }
+
     /** Агрегат музыкального файла за день: только метаданные, без текста сообщений. */
     private static final class DayMusicDelta {
         final String dayKey;
