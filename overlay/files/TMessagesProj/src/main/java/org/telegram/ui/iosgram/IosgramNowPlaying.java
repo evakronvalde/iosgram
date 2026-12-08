@@ -979,7 +979,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
 
     private float computeSmoothProgress(MessageObject mo) {
         if (mo == null) return 0f;
-        final float raw = mo.audioProgress;
+        final float raw = Math.max(0f, Math.min(1f, mo.audioProgress));
         final int id = mo.getId();
         final long now = android.os.SystemClock.elapsedRealtime();
         if (id != smoothAnchorMsgId || smoothAnchorProgress < 0f || Math.abs(raw - smoothAnchorProgress) > 0.0001f) {
@@ -987,14 +987,18 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             smoothAnchorProgress = raw;
             smoothAnchorMs = now;
         }
-        if (MediaController.getInstance().isMessagePaused()) {
+        final MediaController mc = MediaController.getInstance();
+        final long docId = mo.getDocument() != null ? mo.getDocument().id : 0L;
+        if (mc.isMessagePaused() || mc.isDownloadingCurrentMessage()
+                || org.telegram.ui.iosgram.music.IosgramMusicProviders.isResolvingStream(docId)) {
             return raw;
         }
+        // Never extrapolate past 0 while resolving/buffering or when synthetic stream duration is unknown (<= 1s)
         final double durSec = mo.getDuration();
-        if (durSec <= 0.25) {
+        if (durSec <= 1.5 || (raw <= 0.0001f && mo.audioProgressSec <= 0)) {
             return raw;
         }
-        final float speed = Math.max(0.25f, MediaController.getInstance().getPlaybackSpeed(true));
+        final float speed = Math.max(0.25f, mc.getPlaybackSpeed(true));
         final float dtSec = Math.min(0.6f, Math.max(0f, (now - smoothAnchorMs) / 1000f));
         final float interp = smoothAnchorProgress + (float) ((dtSec * speed) / durSec);
         return Math.max(0f, Math.min(1f, interp));
@@ -1029,6 +1033,19 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
     private void updateTimes(float progress) {
         final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
         final int duration = mo != null ? (int) Math.round(mo.getDuration()) : 0;
+        final String ap = mo != null && mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        final boolean unknownStreamDur = ap != null && ap.startsWith("iosmusic://") && duration <= 1;
+        if (unknownStreamDur) {
+            if (lastElapsedSec != 0) {
+                lastElapsedSec = 0;
+                elapsedView.setText("0:00");
+            }
+            if (lastRemainingSec != -999) {
+                lastRemainingSec = -999;
+                remainingView.setText("--:--");
+            }
+            return;
+        }
         final int pos = Math.round(duration * progress);
         final int rem = Math.max(0, duration - pos);
         if (pos != lastElapsedSec) {

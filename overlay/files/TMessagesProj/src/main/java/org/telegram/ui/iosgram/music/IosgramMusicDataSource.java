@@ -46,6 +46,8 @@ public final class IosgramMusicDataSource extends BaseDataSource {
     private boolean retriedMidStream;
     private IosgramMusicTrack activeTrack;
     private String activeStreamUrl;
+    private String activeClientProfile;
+    private boolean activeOmitDefaultUa;
     private Map<String, String> activeHeaders;
 
     public IosgramMusicDataSource() {
@@ -61,6 +63,8 @@ public final class IosgramMusicDataSource extends BaseDataSource {
         retriedMidStream = false;
         activeTrack = null;
         activeStreamUrl = null;
+        activeClientProfile = null;
+        activeOmitDefaultUa = false;
         activeHeaders = null;
         isHlsRequest = false;
 
@@ -99,18 +103,25 @@ public final class IosgramMusicDataSource extends BaseDataSource {
         IosgramMusicStream stream = IosgramMusicProviders.resolveStreamBlocking(track, false);
         activeStreamUrl = stream.streamUrl;
         activeHeaders = stream.headers;
+        activeClientProfile = stream.resolvedClientProfile;
+        activeOmitDefaultUa = stream.omitDefaultUserAgent;
         currentUri = Uri.parse(stream.streamUrl);
 
-        int responseCode = openHttpConnectionOnly(stream.streamUrl, stream.headers, currentPosition, requestedLength, false);
+        int responseCode = openHttpConnectionOnly(stream.streamUrl, stream.headers, currentPosition, requestedLength, false, activeOmitDefaultUa);
         if (responseCode == 401 || responseCode == 403 || responseCode == 404 || responseCode == 410) {
-            // Stream URL expired or IP-bound after Wi-Fi/5G switch: refresh once and retry
+            // Stream URL expired, IP-bound, or PO-token rejected (e.g. ANDROID_VR 403): put client on cooldown & switch client
             closeConnectionQuietly();
+            if (!TextUtils.isEmpty(stream.resolvedClientProfile)) {
+                YouTubeMusicProvider.noteClientMediaFailure(stream.resolvedClientProfile, responseCode);
+            }
             IosgramMusicProviders.invalidateStreamCache(track.ensureDocId());
             stream = IosgramMusicProviders.resolveStreamBlocking(track, true);
             activeStreamUrl = stream.streamUrl;
             activeHeaders = stream.headers;
+            activeClientProfile = stream.resolvedClientProfile;
+            activeOmitDefaultUa = stream.omitDefaultUserAgent;
             currentUri = Uri.parse(stream.streamUrl);
-            responseCode = openHttpConnectionOnly(stream.streamUrl, stream.headers, currentPosition, requestedLength, false);
+            responseCode = openHttpConnectionOnly(stream.streamUrl, stream.headers, currentPosition, requestedLength, false, activeOmitDefaultUa);
         }
         if (responseCode < 200 || responseCode >= 300) {
             closeConnectionQuietly();
@@ -124,7 +135,7 @@ public final class IosgramMusicDataSource extends BaseDataSource {
     }
 
     private void openHttpStream(String url, Map<String, String> headers, long position, long length, boolean trackRedirectHost) throws IOException {
-        final int code = openHttpConnectionOnly(url, headers, position, length, trackRedirectHost);
+        final int code = openHttpConnectionOnly(url, headers, position, length, trackRedirectHost, false);
         if (code < 200 || code >= 300) {
             closeConnectionQuietly();
             throw new IOException("Music stream HTTP " + code);
@@ -133,7 +144,8 @@ public final class IosgramMusicDataSource extends BaseDataSource {
     }
 
     private int openHttpConnectionOnly(String url, Map<String, String> headers,
-                                       long position, long length, boolean trackRedirectHost) throws IOException {
+                                       long position, long length, boolean trackRedirectHost,
+                                       boolean omitDefaultUa) throws IOException {
         String current = url;
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection conn = null;
@@ -143,7 +155,9 @@ public final class IosgramMusicDataSource extends BaseDataSource {
                 conn = IosgramHttp.open(current, 9000, 15000);
                 conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod("GET");
-                conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+                if (!omitDefaultUa) {
+                    conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+                }
                 final String lowUrl = current != null ? current.toLowerCase(java.util.Locale.ROOT) : "";
                 final boolean isPlaylistManifest = lowUrl.contains(".m3u8") || lowUrl.contains(".mpd");
                 if (!trackRedirectHost || !isPlaylistManifest) {
@@ -289,14 +303,19 @@ public final class IosgramMusicDataSource extends BaseDataSource {
                 closeStreamAndConnectionQuietly();
                 try {
                     final long remLen = bytesRemaining != C.LENGTH_UNSET ? bytesRemaining : C.LENGTH_UNSET;
-                    int code = openHttpConnectionOnly(activeStreamUrl, activeHeaders, currentPosition, remLen, false);
+                    int code = openHttpConnectionOnly(activeStreamUrl, activeHeaders, currentPosition, remLen, false, activeOmitDefaultUa);
                     if (code == 401 || code == 403 || code == 410) {
                         closeConnectionQuietly();
+                        if (!TextUtils.isEmpty(activeClientProfile)) {
+                            YouTubeMusicProvider.noteClientMediaFailure(activeClientProfile, code);
+                        }
                         IosgramMusicProviders.invalidateStreamCache(activeTrack.ensureDocId());
                         final IosgramMusicStream refreshed = IosgramMusicProviders.resolveStreamBlocking(activeTrack, true);
                         activeStreamUrl = refreshed.streamUrl;
                         activeHeaders = refreshed.headers;
-                        code = openHttpConnectionOnly(activeStreamUrl, activeHeaders, currentPosition, remLen, false);
+                        activeClientProfile = refreshed.resolvedClientProfile;
+                        activeOmitDefaultUa = refreshed.omitDefaultUserAgent;
+                        code = openHttpConnectionOnly(activeStreamUrl, activeHeaders, currentPosition, remLen, false, activeOmitDefaultUa);
                     }
                     if (code >= 200 && code < 300) {
                         finalizeOpenStream(code, currentPosition, remLen);

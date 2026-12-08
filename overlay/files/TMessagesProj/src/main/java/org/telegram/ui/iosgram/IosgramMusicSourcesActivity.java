@@ -54,6 +54,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     private static final int ID_CROSS_FALLBACK = 7;
     private static final int ID_MUSIC_PROXY = 8;
     private static final int ID_DPI_BYPASS = 9;
+    private static final int ID_YT_DIAG = 10;
     private static final int ID_PROVIDER_TOGGLE_BASE = 100;
     private static final int ID_PROVIDER_TOKEN_BASE = 200;
     private static final int ID_PROVIDER_LIBRARY_BASE = 300;
@@ -62,6 +63,7 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
     private EditTextCell linkInputCell;
     private boolean importingLink;
     private boolean importingLibrary;
+    private boolean runningYtDiag;
     private long cachedAudioBytes = -1L;
     private int bottomInsetPx;
 
@@ -328,6 +330,32 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         }));
     }
 
+    private void runYtMusicDiagnostics() {
+        if (runningYtDiag) return;
+        final Context ctx = getParentActivity();
+        if (ctx == null) return;
+        runningYtDiag = true;
+        if (listView != null && listView.adapter != null) listView.adapter.update(false);
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
+            t("Проверяем клиенты YouTube Music…", "Testing YouTube Music clients…")).show();
+        IosgramMusicProviders.runYouTubeDiagnosticsAsync(report -> {
+            runningYtDiag = false;
+            if (listView != null && listView.adapter != null) listView.adapter.update(false);
+            final Context cur = getParentActivity();
+            if (cur == null || report == null) return;
+            final org.telegram.ui.ActionBar.AlertDialog.Builder b = new org.telegram.ui.ActionBar.AlertDialog.Builder(cur, getResourceProvider())
+                .setTitle(t("Диагностика YouTube Music", "YouTube Music Diagnostic"))
+                .setMessage(report)
+                .setPositiveButton(LocaleController.getString(R.string.OK), null)
+                .setNeutralButton(LocaleController.getString(R.string.Copy), (d, w) -> {
+                    AndroidUtilities.addToClipboard(report);
+                    BulletinFactory.of(IosgramMusicSourcesActivity.this).createCopyBulletin(
+                        t("Отчёт скопирован", "Diagnostic report copied")).show();
+                });
+            showDialog(b.create());
+        });
+    }
+
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         final List<IosgramMusicProvider> providers = IosgramMusicProviders.all();
@@ -400,6 +428,9 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_DPI_BYPASS, R.drawable.ios_item_list_icons_privacy,
             t("Обход блокировок", "DPI Bypass"),
             IosgramDpiBypass.shortStatusLabel()));
+        items.add(UItem.asButton(ID_YT_DIAG, R.drawable.ic_music_prov_ytm,
+            t("Проверить YouTube Music", "Test YouTube Music"),
+            runningYtDiag ? "…" : t("Тест", "Run")));
         final IosgramHttp.ProxySpec musicProxy = IosgramHttp.parseProxyUrl(IosgramConfig.musicProxyUrl());
         items.add(UItem.asButton(ID_MUSIC_PROXY, R.drawable.ios_item_list_icons_proxy,
             t("Свой прокси", "Custom Proxy"),
@@ -462,6 +493,10 @@ public class IosgramMusicSourcesActivity extends UniversalFragment {
         }
         if (item.id == ID_DPI_BYPASS) {
             showDpiBypassDialog();
+            return;
+        }
+        if (item.id == ID_YT_DIAG) {
+            runYtMusicDiagnostics();
             return;
         }
         if (item.id == ID_MUSIC_PROXY) {

@@ -15,6 +15,9 @@ public final class IosgramMusicStream {
     public final int bitrateKbps;
     public final int knownDurationSec;
     public String resolvedFromProviderId;
+    public String resolvedClientProfile;
+    public boolean omitDefaultUserAgent;
+    public boolean isMuxedVideoAudio;
     public final Map<String, String> headers = new HashMap<>();
 
     public IosgramMusicStream(String streamUrl, String mimeType, boolean isHls, long ttlMs) {

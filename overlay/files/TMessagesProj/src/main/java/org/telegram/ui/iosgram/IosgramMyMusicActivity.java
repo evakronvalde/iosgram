@@ -688,12 +688,12 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         });
         frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         if (pinnedSearch()) {
-            // Soft top gradient scrim preventing scrolled track artwork/text from bleeding through behind search pills
+            // Solid top scrim covering action bar + search field + floating scope pills, fading only over bottom ~22dp
             searchHeaderScrim = new View(context);
             final int scrimBg = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
             searchHeaderScrim.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{scrimBg, scrimBg, scrimBg & 0x00FFFFFF}));
+                new int[]{scrimBg, scrimBg, scrimBg, scrimBg, scrimBg, scrimBg & 0x00FFFFFF}));
             searchHeaderScrim.setClickable(false);
             searchHeaderScrim.setFocusable(false);
             frame.addView(searchHeaderScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.TOP));
@@ -785,7 +785,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             }
             if (searchHeaderScrim != null && searchHeaderScrim.getParent() instanceof FrameLayout) {
                 final ViewGroup.LayoutParams glp = searchHeaderScrim.getLayoutParams();
-                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(18);
+                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(26);
                 if (glp.height != scrimH) {
                     glp.height = scrimH;
                     searchHeaderScrim.setLayoutParams(glp);
@@ -3467,12 +3467,18 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 smoothAnchorProgress = raw;
                 smoothAnchorMs = now;
             }
-            if (MediaController.getInstance().isMessagePaused()) {
+            final MediaController mc = MediaController.getInstance();
+            final long docId = mo.getDocument() != null ? mo.getDocument().id : 0L;
+            if (mc.isMessagePaused() || mc.isDownloadingCurrentMessage()
+                    || IosgramMusicProviders.isResolvingStream(docId)) {
                 return raw;
             }
+            // Never extrapolate forward from 0 while stream is resolving/buffering or duration is placeholder (<= 1s)
             final double durSec = mo.getDuration();
-            if (durSec <= 0.25) return raw;
-            final float speed = Math.max(0.25f, MediaController.getInstance().getPlaybackSpeed(true));
+            if (durSec <= 1.5 || (raw <= 0.0001f && mo.audioProgressSec <= 0)) {
+                return raw;
+            }
+            final float speed = Math.max(0.25f, mc.getPlaybackSpeed(true));
             final float dtSec = Math.min(0.6f, Math.max(0f, (now - smoothAnchorMs) / 1000f));
             return Math.max(0f, Math.min(1f, smoothAnchorProgress + (float) ((dtSec * speed) / durSec)));
         }

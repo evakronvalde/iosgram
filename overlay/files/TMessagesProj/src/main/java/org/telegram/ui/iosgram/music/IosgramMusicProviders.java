@@ -87,8 +87,13 @@ public final class IosgramMusicProviders {
     ));
 
     private static final AtomicInteger SEARCH_TID = new AtomicInteger(1);
+    private static final AtomicInteger RESOLVE_TID = new AtomicInteger(1);
     private static final ThreadPoolExecutor SEARCH_POOL;
     private static final ThreadPoolExecutor CACHE_POOL;
+    private static final ThreadPoolExecutor RESOLVE_POOL;
+    private static final Object RESOLVE_LOCK = new Object();
+    private static Future<?> activeResolveFuture;
+    private static volatile long activeResolvingDocId = 0L;
 
     static {
         SEARCH_POOL = new ThreadPoolExecutor(
@@ -112,6 +117,105 @@ public final class IosgramMusicProviders {
             }
         );
         CACHE_POOL.allowCoreThreadTimeOut(true);
+
+        RESOLVE_POOL = new ThreadPoolExecutor(
+            0, 3, 25L, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(),
+            r -> {
+                final Thread t = new Thread(r, "iosgramMusicResolve-" + RESOLVE_TID.getAndIncrement());
+                t.setPriority(Thread.NORM_PRIORITY);
+                return t;
+            }
+        );
+        RESOLVE_POOL.allowCoreThreadTimeOut(true);
+    }
+
+    /**
+     * Submits an async stream resolution job on a dedicated pool, immediately interrupting any previous
+     * in-flight resolve so switching tracks never queues behind a slow track on Utilities.globalQueue.
+     */
+    public static void submitStreamResolve(long docId, Runnable task) {
+        if (task == null) return;
+        synchronized (RESOLVE_LOCK) {
+            if (activeResolveFuture != null && !activeResolveFuture.isDone()) {
+                activeResolveFuture.cancel(true);
+            }
+            activeResolvingDocId = docId;
+            activeResolveFuture = RESOLVE_POOL.submit(() -> {
+                try {
+                    task.run();
+                } finally {
+                    if (activeResolvingDocId == docId) {
+                        activeResolvingDocId = 0L;
+                    }
+                }
+            });
+        }
+    }
+
+    public static void cancelActiveStreamResolve() {
+        synchronized (RESOLVE_LOCK) {
+            if (activeResolveFuture != null && !activeResolveFuture.isDone()) {
+                activeResolveFuture.cancel(true);
+            }
+            activeResolveFuture = null;
+            activeResolvingDocId = 0L;
+        }
+    }
+
+    public static boolean isResolvingStream(long docId) {
+        return docId != 0L && activeResolvingDocId == docId;
+    }
+
+    public static void runYouTubeDiagnosticsAsync(Utilities.Callback<String> callback) {
+        if (callback == null) return;
+        SEARCH_POOL.submit(() -> {
+            final String report = YouTubeMusicProvider.runDiagnostics();
+            AndroidUtilities.runOnUIThread(() -> callback.run(report));
+        });
+    }
+
+    /** Backfills real duration into a synthetic iosmusic:// MessageObject when search omitted lengthSeconds. */
+    public static void backfillMessageDuration(org.telegram.messenger.MessageObject mo, int durationSec) {
+        if (mo == null || durationSec <= 1) return;
+        final org.telegram.tgnet.TLRPC.Document doc = mo.getDocument();
+        if (doc == null || doc.attributes == null) return;
+        boolean changed = false;
+        for (int i = 0; i < doc.attributes.size(); i++) {
+            final org.telegram.tgnet.TLRPC.DocumentAttribute attr = doc.attributes.get(i);
+            if (attr instanceof org.telegram.tgnet.TLRPC.TL_documentAttributeAudio) {
+                final org.telegram.tgnet.TLRPC.TL_documentAttributeAudio a =
+                    (org.telegram.tgnet.TLRPC.TL_documentAttributeAudio) attr;
+                if (a.duration <= 1 || Math.abs(a.duration - durationSec) > 3) {
+                    a.duration = durationSec;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            if (doc.size <= 0) {
+                doc.size = Math.max(256_000L, durationSec * 24_000L);
+            }
+            final IosgramMusicTrack rt = runtimeTracks.get(doc.id);
+            if (rt != null && rt.durationSec <= 1) {
+                rt.durationSec = durationSec;
+            }
+        }
+    }
+
+    /** Marks the active YouTube client profile in cooldown if ExoPlayer reports a 403/410 stream failure. */
+    public static void notePlaybackFailure(IosgramMusicTrack track, Throwable error) {
+        if (track == null) return;
+        final long did = track.ensureDocId();
+        final IosgramMusicStream cached = streamCache.get(did);
+        if (cached != null && !TextUtils.isEmpty(cached.resolvedClientProfile)) {
+            final String msg = error != null && error.getMessage() != null ? error.getMessage() : "";
+            final int code = msg.contains("403") ? 403 : (msg.contains("410") ? 410 : 0);
+            if (code != 0) {
+                YouTubeMusicProvider.noteClientMediaFailure(cached.resolvedClientProfile, code);
+            }
+        }
+        invalidateStreamCache(did);
     }
 
     private static final DispatchQueue IO_QUEUE = new DispatchQueue("iosgramMusicEngineIo");
@@ -1356,7 +1460,8 @@ public final class IosgramMusicProviders {
     }
 
     private static void scheduleCacheProgressiveInBackground(IosgramMusicTrack track, IosgramMusicStream stream) {
-        if (track == null || stream == null || stream.isHls || track.isPreview || stream.isPreview) return;
+        // Never double-download muxed video/mp4 (e.g. IOS_PRODUCER itag 18 360p) while streaming over mobile data
+        if (track == null || stream == null || stream.isHls || stream.isMuxedVideoAudio || track.isPreview || stream.isPreview) return;
         final long did = track.ensureDocId();
         if (getCachedAudioFile(did) != null) return;
         final long gen = cacheGeneration.incrementAndGet();
@@ -1382,7 +1487,9 @@ public final class IosgramMusicProviders {
                 if (cacheGeneration.get() != gen) return;
                 conn = IosgramHttp.open(stream.streamUrl, 10000, 15000);
                 conn.setInstanceFollowRedirects(true);
-                conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+                if (!stream.omitDefaultUserAgent) {
+                    conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+                }
                 conn.setRequestProperty("Accept-Encoding", "identity");
                 for (Map.Entry<String, String> e : stream.headers.entrySet()) {
                     conn.setRequestProperty(e.getKey(), e.getValue());

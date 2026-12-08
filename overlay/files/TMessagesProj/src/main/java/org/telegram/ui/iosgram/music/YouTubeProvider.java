@@ -188,6 +188,7 @@ public final class YouTubeProvider implements IosgramMusicProvider {
                 lastHttp = resp.code;
                 if (resp.isSuccess() && !TextUtils.isEmpty(resp.body)) {
                     final JSONObject root = new JSONObject(resp.body);
+                    YouTubeMusicProvider.captureVisitorDataFromJson(root);
                     parseSearchRoot(root, page, max);
                     final String next = extractContinuation(root);
                     if (!TextUtils.isEmpty(next) && !page.isEmpty()) {
