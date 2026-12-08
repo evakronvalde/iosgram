@@ -1,4 +1,5 @@
 package org.telegram.ui.iosgram;
+import org.telegram.ui.iosgram.IosgramWrappedAppearances.WrappedAppearance;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.iosgram.IosgramConfig.t;
@@ -91,7 +92,8 @@ import java.util.Random;
 public class IosgramWrappedSheet extends BottomSheet {
 
     private static final String KEY_FORCE_SHOW = "iosgram_wrapped_force_show";
-    private static final int CARD_COUNT = 12;
+    private static final int CARD_COUNT_LEGACY = 12;
+    private static final int CARD_COUNT_YEAR_REVIEW = 7;
 
     // ---- Preserved Public API -----------------------------------------------------------------
 
@@ -296,6 +298,17 @@ public class IosgramWrappedSheet extends BottomSheet {
     private int forecastCardIdx = 0;
     private boolean forecastRevealed = false;
 
+    // --- Режим новых карточек «Итогов года» (темы/музыка/квиз/прогнозы) ---
+    private boolean yearReviewMode = true;
+    private IosgramWrappedYearCore.YearProfile yearProfile;
+    private int yearProfileFor = Integer.MIN_VALUE;
+    private final IosgramWrappedYearUi.State yearUiState = new IosgramWrappedYearUi.State();
+    private View yearReviewBg;
+    private final Runnable onYearQuizAnswered = () -> {
+        renderAll();
+        updateProgressSegments();
+    };
+
     // Quiz session state (persists while swiping cards in the same sheet/year)
     private int quizYear = -1;
     private List<QuizQuestion> quizQuestions = new ArrayList<>();
@@ -387,6 +400,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         this.defaultYear = computeDefaultWrappedYear();
         this.targetYear = defaultYear;
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        this.yearReviewMode = yearReviewPref();
 
         setApplyTopPadding(false);
         setApplyBottomPadding(false);
@@ -419,6 +433,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         statsScroll.setVerticalScrollBarEnabled(false);
         statsScroll.setClipToPadding(false);
         statsScroll.setBackgroundColor(statsBgColor());
+        syncYearReviewBackground();
         statsScroll.setPadding(0, topInset + dp(104), 0, botInset + dp(28));
         statsScroll.setVisibility(View.GONE);
         statsContent = new LinearLayout(context);
@@ -433,13 +448,13 @@ public class IosgramWrappedSheet extends BottomSheet {
         progressSegs = new LinearLayout(context);
         progressSegs.setOrientation(LinearLayout.HORIZONTAL);
         progressSegs.setGravity(Gravity.CENTER_VERTICAL);
-        for (int i = 0; i < CARD_COUNT; i++) {
+        for (int i = 0; i < cardCount(); i++) {
             final View seg = new View(context);
             final GradientDrawable sg = new GradientDrawable();
             sg.setCornerRadius(dp(2));
             sg.setColor(i == 0 ? 0xFFFFFFFF : 0x45FFFFFF);
             seg.setBackground(sg);
-            progressSegs.addView(seg, LayoutHelper.createLinear(0, 3, 1f, i == 0 ? 0 : 2, 0, i == CARD_COUNT - 1 ? 0 : 2, 0));
+            progressSegs.addView(seg, LayoutHelper.createLinear(0, 3, 1f, i == 0 ? 0 : 2, 0, i == cardCount() - 1 ? 0 : 2, 0));
         }
         final FrameLayout.LayoutParams segLp = new FrameLayout.LayoutParams(-1, dp(8), Gravity.TOP);
         segLp.setMargins(dp(16), topInset + dp(8), dp(16), 0);
@@ -510,6 +525,16 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         modeToggleBtn = makeGlassPillBtn(context, t("Сводка", "Summary"), 12.5f, this::toggleMode);
         topRow.addView(modeToggleBtn, LayoutHelper.createFrame(-2, 34, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+
+        // Переключение набора карточек: новые «Итоги года» ↔ прежние 12 карточек.
+        final TextView deckSwitchBtn = makeGlassPillBtn(context,
+            t("Прежние карточки", "Classic cards"), 11.5f, () -> {
+                setYearReviewMode(!yearReviewMode);
+                refreshDeckSwitchLabel();
+            });
+        deckSwitchBtn.setTag("deckSwitch");
+        topRow.addView(deckSwitchBtn, LayoutHelper.createFrame(-2, 30,
+            Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 108, 0));
         topChrome.addView(topRow, LayoutHelper.createLinear(-1, 40));
 
         // Compact live background-sync pill
@@ -631,6 +656,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         NotificationCenter.getGlobalInstance().addObserver(emojiLoadedDelegate, NotificationCenter.emojiLoaded);
         store.addListener(syncListener);
 
+        refreshDeckSwitchLabel();
         updateSyncBanner(store.getSyncState());
         reloadFromStore(true);
     }
@@ -752,7 +778,8 @@ public class IosgramWrappedSheet extends BottomSheet {
         winterView.setAnimating(cardMode);
         statsScroll.setVisibility(cardMode ? View.GONE : View.VISIBLE);
         modeToggleBtn.setText(cardMode ? t("Сводка", "Summary") : t("Карточки", "Cards"));
-        fixNavigationBar(cardMode ? 0xFF141418 : statsBgColor());
+        syncYearReviewBackground();
+        if (!yearReviewMode) fixNavigationBar(cardMode ? 0xFF141418 : statsBgColor());
         final View ht = rootView.findViewWithTag("headerTitle");
         if (ht instanceof TextView) {
             ((TextView) ht).setTextColor(cardMode ? 0xFFFFFFFF : statsTextColor());
@@ -879,7 +906,10 @@ public class IosgramWrappedSheet extends BottomSheet {
     // ---- Navigation & swipe gestures ----------------------------------------------------------
 
     private void goCard(int index) {
-        final int clamped = Math.max(0, Math.min(CARD_COUNT - 1, index));
+        final int clamped = Math.max(0, Math.min(cardCount() - 1, index));
+        if (yearReviewMode && yearProfile != null && yearProfileFor != targetYear) {
+            loadYearProfile(targetYear);
+        }
         if (clamped == currentCard && cardContent.getChildCount() > 0) return;
         currentCard = clamped;
         winterView.setPaletteIndex(currentCard);
@@ -896,6 +926,26 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
     }
 
+    /** Пересобирает точки прогресса под текущий набор карточек (12 старых или 7 новых). */
+    private void rebuildProgressSegments() {
+        final int count = cardCount();
+        if (progressSegs.getChildCount() == count) {
+            updateProgressSegments();
+            return;
+        }
+        progressSegs.removeAllViews();
+        for (int i = 0; i < count; i++) {
+            final View seg = new View(getContext());
+            final GradientDrawable gd = new GradientDrawable();
+            gd.setCornerRadius(dp(1.5f));
+            gd.setColor(i <= currentCard ? 0xF2FFFFFF : 0x3DFFFFFF);
+            seg.setBackground(gd);
+            progressSegs.addView(seg, LayoutHelper.createLinear(0, 3, 1f, i == 0 ? 0 : 2, 0,
+                i == count - 1 ? 0 : 2, 0));
+        }
+        updateProgressSegments();
+    }
+
     private void updateProgressSegments() {
         for (int i = 0; i < progressSegs.getChildCount(); i++) {
             final View seg = progressSegs.getChildAt(i);
@@ -904,7 +954,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                     i <= currentCard ? 0xF2FFFFFF : 0x3DFFFFFF);
             }
         }
-        cardNavCounter.setText((currentCard + 1) + " / " + CARD_COUNT);
+        cardNavCounter.setText((currentCard + 1) + " / " + cardCount());
     }
 
     private boolean interceptDeckTouch(MotionEvent ev) {
@@ -953,7 +1003,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             case MotionEvent.ACTION_CANCEL:
                 final int thresh = Math.max(dp(56), cardHost.getWidth() / 5);
                 winterView.setSwipeParallax(0f);
-                if (dx < -thresh && currentCard < CARD_COUNT - 1) {
+                if (dx < -thresh && currentCard < cardCount() - 1) {
                     goCard(currentCard + 1);
                 } else if (dx > thresh && currentCard > 0) {
                     goCard(currentCard - 1);
@@ -988,6 +1038,48 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     // ---- Rendering dispatcher -----------------------------------------------------------------
 
+    /** Подпись кнопки переключения набора карточек: показывает, что откроется по нажатию. */
+    private void refreshDeckSwitchLabel() {
+        if (rootView == null) return;
+        final View btn = rootView.findViewWithTag("deckSwitch");
+        if (btn instanceof TextView) {
+            ((TextView) btn).setText(yearReviewMode
+                ? t("Прежние карточки", "Classic cards")
+                : t("Новые карточки", "New cards"));
+        }
+    }
+
+    private int cardCount() {
+        return yearReviewMode ? CARD_COUNT_YEAR_REVIEW : CARD_COUNT_LEGACY;
+    }
+
+    /** Запоминаем выбор владельца между открытиями; по умолчанию включены новые карточки. */
+    private boolean yearReviewPref() {
+        try {
+            return MessagesController.getGlobalMainSettings().getBoolean("iosgram_wrapped_year_review", true);
+        } catch (Throwable e) {
+            return true;
+        }
+    }
+
+    private void setYearReviewMode(boolean enabled) {
+        if (yearReviewMode == enabled) return;
+        yearReviewMode = enabled;
+        try {
+            MessagesController.getGlobalMainSettings().edit()
+                .putBoolean("iosgram_wrapped_year_review", enabled).apply();
+        } catch (Throwable ignore) {
+        }
+        yearUiState.reset(null);
+        yearProfile = null;
+        yearProfileFor = Integer.MIN_VALUE;
+        currentCard = 0;
+        rebuildProgressSegments();
+        refreshDeckSwitchLabel();
+        syncYearReviewBackground();
+        reloadFromStore(false);
+    }
+
     private void renderAll() {
         updateProgressSegments();
         if (cardMode) {
@@ -1009,6 +1101,11 @@ public class IosgramWrappedSheet extends BottomSheet {
             return;
         }
 
+        if (yearReviewMode) {
+            renderYearReviewCard(ctx);
+            return;
+        }
+
         switch (currentCard) {
             case 0: buildCard0Hero(ctx, st); break;
             case 1: buildCard1CloseCircle(ctx, st); break;
@@ -1023,6 +1120,72 @@ public class IosgramWrappedSheet extends BottomSheet {
             case 10: buildCard10Forecast(ctx, st); break;
             case 11: default: buildCard11Poster(ctx, st); break;
         }
+    }
+
+    // ---- Year in Review: новые карточки (темы/музыка/квиз/прогнозы) ----------------------------
+
+    /**
+     * Фон карточек: новые карточки берут цвет из палитры своей роли и темы,
+     * старые — прежний «полярный» фон WinterView. Переключение темы не ломает вид.
+     */
+    private void syncYearReviewBackground() {
+        if (!cardMode) {
+            if (yearReviewBg != null) yearReviewBg.setVisibility(View.GONE);
+            return;
+        }
+        if (yearReviewBg == null) {
+            final View v = new View(getContext());
+            v.setBackgroundColor(0xFF141418);
+            // вставляем сразу под стеклянную подложку карточки
+            cardsContainer.addView(v, 0, LayoutHelper.createFrame(-1, -1));
+            yearReviewBg = v;
+        }
+        final boolean enabled = yearReviewMode;
+        yearReviewBg.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        winterView.setVisibility(enabled ? View.GONE : View.VISIBLE);
+        if (enabled) {
+            final WrappedAppearance a = IosgramWrappedYearUi.appearanceFor(true,
+                Math.min(currentCard, IosgramWrappedAppearances.ROLE_FINALE));
+            final GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{a.bgTop, a.bgMid, a.bgBottom});
+            yearReviewBg.setBackground(gd);
+            fixNavigationBar(a.navBarColor);
+        } else {
+            winterView.setAnimating(true);
+            fixNavigationBar(0xFF141418);
+        }
+    }
+
+    private void renderYearReviewCard(Context ctx) {
+        if (yearProfile == null || yearProfileFor != targetYear) {
+            // Первый кадр после смены года: профиль ещё считается в фоне.
+            final TextView loading = label(ctx, 16f, IosFonts.medium(), 0xE0FFFFFF);
+            loading.setText(t("Собираем темы и музыку…", "Reading themes and music…"));
+            loading.setGravity(Gravity.CENTER);
+            cardContent.addView(loading, LayoutHelper.createLinear(-1, -2, 0, 120, 0, 0));
+            loadYearProfile(targetYear);
+            return;
+        }
+        final boolean dark = true; // карточки живут на тёмном «полярном» фоне, как и прежние
+        final int role = Math.min(currentCard, IosgramWrappedAppearances.ROLE_FINALE);
+        syncYearReviewBackground();
+        IosgramWrappedYearUi.render(ctx, cardContent, yearProfile, dark, role, yearUiState, onYearQuizAnswered);
+    }
+
+    private void loadYearProfile(int year) {
+        final int reqYear = year;
+        yearProfileFor = reqYear;
+        Utilities.globalQueue.postRunnable(() -> {
+            final IosgramWrappedYearCore.YearProfile profile =
+                IosgramWrappedYearUi.loadProfile(getContext(), store, reqYear, null);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!isShowing() || targetYear != reqYear) return;
+                yearProfile = profile;
+                if (profile != null) yearUiState.reset(profile);
+                renderAll();
+                updateProgressSegments();
+            });
+        });
     }
 
     // ---- Card 0: Hero + Archetype + Dynamic Year Strip ----------------------------------------
