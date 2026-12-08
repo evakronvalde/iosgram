@@ -36,8 +36,11 @@ if [ "${1:-}" = "--native" ] || [ ! -f $NATIVE/arm64-v8a/libtmessages.49.so ]; t
   for l in libtmessages.49.so libtwidget.so; do $STRIP --strip-unneeded -o "$NATIVE/arm64-v8a/$l" "$CXX_REL/$l" || $STRIP --strip-unneeded -o "$NATIVE/arm64-v8a/$l" "$CXX_REL/twidget/$l"; done
   rm -rf "$CXX_REL"
 fi
-if [ ! -f "$NATIVE/arm64-v8a/libtgwsproxy.so" ] || [ ! -f "$NATIVE/arm64-v8a/libiosgramws.so" ] || [ ! -f "$NATIVE/arm64-v8a/libiosgramdpi.so" ]; then
-  bash $T/tools/build_wsproxy.sh
+PROXY_HASH="$(sha256sum "$T/tools/build_wsproxy.sh" "$T/tools/byedpi_jni.c" "$T/tools/wsproxy_jni.c" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+CACHED_PROXY_HASH="$(cat "$NATIVE/arm64-v8a/proxy_sources.sha256" 2>/dev/null || true)"
+if [ ! -f "$NATIVE/arm64-v8a/libtgwsproxy.so" ] || [ ! -f "$NATIVE/arm64-v8a/libiosgramws.so" ] || [ ! -f "$NATIVE/arm64-v8a/libiosgramdpi.so" ] || [ "$CACHED_PROXY_HASH" != "$PROXY_HASH" ]; then
+  bash "$T/tools/build_wsproxy.sh"
+  echo "$PROXY_HASH" > "$NATIVE/arm64-v8a/proxy_sources.sha256"
 fi
 # libs extracted from an old APK that come from AARs → "2 files found with path" in mergeNativeLibs
 rm -f $NATIVE/arm64-v8a/liblanguage_id_l2c_jni.so $NATIVE/arm64-v8a/libdatastore_shared_counter.so $NATIVE/arm64-v8a/libjnidispatch.so $NATIVE/arm64-v8a/libvosk.so $NATIVE/arm64-v8a/libjnidispatch.so $NATIVE/arm64-v8a/libvosk.so $NATIVE/arm64-v8a/libjnidispatch.so $NATIVE/arm64-v8a/libvosk.so

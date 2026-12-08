@@ -108,6 +108,12 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_UPDATES = 9;
     private static final int ID_VOICE_SPEECH = 73;
     private static final int ID_WRAPPED = 96;
+    private static final int ID_WRAPPED_AUTO_DAILY = 140;
+    private static final int ID_WRAPPED_SYNC_NOW = 141;
+    private static final int ID_WRAPPED_DAY = 142;
+    private static final int ID_WRAPPED_WEEK = 143;
+    private static final int ID_WRAPPED_MONTH = 144;
+    private static final int ID_WRAPPED_DELETE = 145;
     private static final int REQ_EXPORT_JSON = 9101;
     private static final int REQ_IMPORT_JSON = 9102;
     private String filterQuery = "";
@@ -496,9 +502,39 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Итоги года (Wrapped)", "Year in Review (Wrapped)")));
-        arrayList.add(icon(UItem.asCheck(101, IosgramConfig.t("Показать «Итоги года» сейчас (отладка)", "Force-Show «Year in Review» (Debug)")), R.drawable.ios_item_list_icons_view).setChecked(IosgramWrappedSheet.isForceShowEnabled()));
-        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Открыть «Итоги года»", "Open «Year in Review»"), IosgramWrappedSheet.dateRangeLabel(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Для всех пользователей «Итоги года» открываются автоматически 25 декабря (с 1 января по текущий день). Переключатель выше показывает баннер в Настройках и статистике чата в любое время.", "«Year in Review» unlocks automatically for everyone on December 25 (covering Jan 1 through today). The toggle above forces the entry point in Settings and chat stats year-round.")));
+        final java.util.Calendar wrappedCal = java.util.Calendar.getInstance();
+        final int wrappedDefaultYear = (wrappedCal.get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY && wrappedCal.get(java.util.Calendar.DAY_OF_MONTH) <= 15)
+            ? (wrappedCal.get(java.util.Calendar.YEAR) - 1)
+            : wrappedCal.get(java.util.Calendar.YEAR);
+        final IosgramWrappedStore wrappedStore = IosgramWrappedStore.getInstance(this.currentAccount);
+        final IosgramWrappedStore.SyncState wrappedSync = wrappedStore.getSyncState();
+        final long wrappedBytes = wrappedStore.getStorageSizeBytes();
+        final int wrappedDays = wrappedStore.getTotalTrackedDays();
+        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Открыть «Итоги года»", "Open «Year in Review»"), String.valueOf(wrappedDefaultYear)));
+        arrayList.add(icon(UItem.asCheck(ID_WRAPPED_AUTO_DAILY, IosgramConfig.t("Ежедневный фоновый сбор", "Automatic Daily Collection")), R.drawable.ios_item_list_icons_clock).setChecked(IosgramWrappedStore.isAutoDailySyncEnabled()));
+        final String syncVal;
+        if (wrappedSync != null && wrappedSync.running) {
+            syncVal = IosgramConfig.t("идёт (", "syncing (") + wrappedSync.dialogsDone + "/" + Math.max(wrappedSync.dialogsDone, wrappedSync.dialogsTotal) + ")";
+        } else if (wrappedDays > 0) {
+            syncVal = wrappedDays + IosgramConfig.t(" дн.", " d");
+        } else {
+            syncVal = IosgramConfig.t("обновить", "sync");
+        }
+        arrayList.add(UItem.asButton(ID_WRAPPED_SYNC_NOW, R.drawable.ios_item_list_icons_update,
+            (wrappedSync != null && wrappedSync.running)
+                ? IosgramConfig.t("Пауза сбора итогов", "Pause Wrapped Sync")
+                : IosgramConfig.t("Собрать данные в фоне", "Sync Data in Background"),
+            syncVal));
+        arrayList.add(icon(UItem.asCheck(101, IosgramConfig.t("Показать в настройках (отладка)", "Show in Settings (Debug)")), R.drawable.ios_item_list_icons_view).setChecked(IosgramWrappedSheet.isForceShowEnabled()));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Каждый день незаметно сохраняются только ваши отправленные сообщения и статистика ваших каналов (чужие каналы не скачиваются). В конце каждого года итоги откроются мгновенно (25 декабря – 15 января).", "Silently aggregates only your own sent messages and your own channels each day (foreign channel histories are never downloaded). Year in Review unlocks automatically Dec 25 – Jan 15 for every year.")));
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Дополнительные сводки", "Optional Recaps")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_DAY, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Итоги дня", "Day Recap")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_WEEK, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Итоги недели", "Week Recap")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Итоги месяца", "Month Recap")));
+        arrayList.add(UItem.asButton(ID_WRAPPED_DELETE, R.drawable.ios_item_list_icons_delete,
+            IosgramConfig.t("Стереть статистику для итогов года", "Erase Year in Review Data"),
+            org.telegram.messenger.AndroidUtilities.formatFileSize(wrappedBytes)).red());
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Сводки за день, неделю и месяц скрыты по умолчанию и открываются только здесь по желанию. Обычная очистка кэша Telegram не удаляет эту базу — стереть её можно только кнопкой выше.", "Day, week, and month recaps are optional and never shown by default. Regular Telegram cache clearing never deletes this database — use the button above to erase it.")));
         if (this.filterQuery.isEmpty()) {
             return;
         }
@@ -1099,6 +1135,55 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                     case 96:
                                         if (getParentActivity() != null) {
                                             new IosgramWrappedSheet(getParentActivity(), this.currentAccount).show();
+                                        }
+                                        break;
+                                    case ID_WRAPPED_AUTO_DAILY: {
+                                        final boolean next = !IosgramWrappedStore.isAutoDailySyncEnabled();
+                                        IosgramWrappedStore.setAutoDailySyncEnabled(next);
+                                        if (next) {
+                                            IosgramWrappedStore.scheduleDeferredAutoSync(1500L);
+                                        }
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        break;
+                                    }
+                                    case ID_WRAPPED_SYNC_NOW: {
+                                        final IosgramWrappedStore ws = IosgramWrappedStore.getInstance(this.currentAccount);
+                                        if (ws.isSyncing()) {
+                                            ws.pauseSync();
+                                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Синхронизация итогов на паузе", "Wrapped sync paused")).show();
+                                        } else {
+                                            ws.startSync(IosgramWrappedStore.currentYear(), true);
+                                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Фоновый сбор запущен — можно закрыть настройки", "Background sync started — you can leave settings")).show();
+                                        }
+                                        if (this.listView != null && this.listView.adapter != null) {
+                                            this.listView.adapter.update(true);
+                                        }
+                                        break;
+                                    }
+                                    case ID_WRAPPED_DAY:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showPeriodRecap(getParentActivity(), this.currentAccount, IosgramWrappedPeriodSheet.MODE_DAY);
+                                        }
+                                        break;
+                                    case ID_WRAPPED_WEEK:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showPeriodRecap(getParentActivity(), this.currentAccount, IosgramWrappedPeriodSheet.MODE_WEEK);
+                                        }
+                                        break;
+                                    case ID_WRAPPED_MONTH:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showPeriodRecap(getParentActivity(), this.currentAccount, IosgramWrappedPeriodSheet.MODE_MONTH);
+                                        }
+                                        break;
+                                    case ID_WRAPPED_DELETE:
+                                        if (getParentActivity() != null) {
+                                            IosgramWrappedSheet.showDeleteDialog(getParentActivity(), this.currentAccount, () -> {
+                                                if (this.listView != null && this.listView.adapter != null) {
+                                                    this.listView.adapter.update(true);
+                                                }
+                                            });
                                         }
                                         break;
                                     case 101:

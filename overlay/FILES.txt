@@ -236,7 +236,9 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramViewerChrome.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramVoiceSpeech.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramVpnProxyGuard.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWalReadPool.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedPeriodSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedSheet.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedStore.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedWinterView.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWsProxy.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramByeDpiActivity.java

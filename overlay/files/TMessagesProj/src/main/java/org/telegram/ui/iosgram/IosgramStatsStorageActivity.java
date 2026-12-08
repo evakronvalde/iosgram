@@ -23,6 +23,8 @@ public class IosgramStatsStorageActivity extends UniversalFragment {
 
     private static final int ID_KEEP = 1;
     private static final int ID_DELETE = 2;
+    private static final int ID_WRAPPED_AUTO = 3;
+    private static final int ID_WRAPPED_DELETE = 4;
 
     public static String title() {
         return t("Статистика сообщений", "Message Statistics");
@@ -69,11 +71,29 @@ public class IosgramStatsStorageActivity extends UniversalFragment {
 
         items.add(UItem.asHeader(t("Занято", "Used")));
         items.add(UItem.asButton(0, R.drawable.ios_item_list_icons_data, t("Сохранённые чаты", "Saved Chats"),
-            total[0] + " · " + AndroidUtilities.formatFileSize(total[1])));
+            total[0] + ", " + AndroidUtilities.formatFileSize(total[1])));
         if (total[0] > 0) {
             items.add(UItem.asButton(ID_DELETE, R.drawable.ios_item_list_icons_delete, t("Удалить всю сохранённую историю", "Delete All Saved History")).red());
         }
         items.add(UItem.asShadow(t("Историю отдельного чата можно удалить на экране его статистики.", "The history of a single chat can be deleted on its statistics screen.")));
+
+        final IosgramWrappedStore ws = IosgramWrappedStore.getInstance(currentAccount);
+        final long wBytes = ws.getStorageSizeBytes();
+        final int wDays = ws.getTotalTrackedDays();
+        final int wMsgs = ws.getTotalTrackedMessages();
+        items.add(UItem.asHeader(t("Статистика для итогов года", "Year in Review Statistics")));
+        final UItem wAuto = UItem.asCheck(ID_WRAPPED_AUTO, t("Ежедневный фоновый сбор", "Automatic Daily Collection"))
+            .setChecked(IosgramWrappedStore.isAutoDailySyncEnabled());
+        wAuto.iconResId = R.drawable.ios_item_list_icons_clock;
+        items.add(wAuto);
+        final String wInfo = wDays > 0
+            ? (wDays + t(" дн., ", " d, ") + wMsgs + t(" сообщ., ", " msgs, ") + AndroidUtilities.formatFileSize(wBytes))
+            : AndroidUtilities.formatFileSize(wBytes);
+        items.add(UItem.asButton(0, R.drawable.ios_item_list_icons_data, t("Защищённая база", "Protected Database"), wInfo));
+        items.add(UItem.asButton(ID_WRAPPED_DELETE, R.drawable.ios_item_list_icons_delete,
+            t("Стереть статистику для итогов года", "Erase Year in Review Data")).red());
+        items.add(UItem.asShadow(t("Обычная очистка кэша Telegram не удаляет ежедневную базу для Итогов года. Стереть её можно только кнопкой выше или в разделе «Функции iOSgram».",
+            "Regular Telegram cache clearing never removes the daily database used for Year in Review. You can erase it only using the button above or in iOSgram Features.")));
     }
 
     @Override
@@ -86,6 +106,21 @@ public class IosgramStatsStorageActivity extends UniversalFragment {
             IosgramDialogStats.deleteAllArchives();
             listView.adapter.update(true);
             BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, t("Сохранённая история удалена", "Saved history deleted")).show();
+        } else if (item.id == ID_WRAPPED_AUTO) {
+            final boolean next = !IosgramWrappedStore.isAutoDailySyncEnabled();
+            IosgramWrappedStore.setAutoDailySyncEnabled(next);
+            if (next) {
+                IosgramWrappedStore.scheduleDeferredAutoSync(1500L);
+            }
+            listView.adapter.update(true);
+        } else if (item.id == ID_WRAPPED_DELETE) {
+            if (getParentActivity() != null) {
+                IosgramWrappedSheet.showDeleteDialog(getParentActivity(), currentAccount, () -> {
+                    if (listView != null && listView.adapter != null) {
+                        listView.adapter.update(true);
+                    }
+                });
+            }
         }
     }
 

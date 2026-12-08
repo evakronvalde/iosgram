@@ -188,15 +188,15 @@ public final class IosgramDpiBypass {
         return activePreset().args;
     }
 
-    /** Compact label shown on the "DPI Bypass" row in Music Sources / Features. */
+    /** Compact label shown on the "DPI Bypass" row in Music Sources / Features (no dot separator). */
     public static String shortStatusLabel() {
         final int mode = IosgramConfig.musicDpiBypassMode();
         if (mode == MODE_OFF) return IosgramConfig.t("Выкл.", "Off");
         if (mode != MODE_AUTO) return modeLabel(mode);
         if (IosgramConfig.byeDpiUseCustomArgs() && !TextUtils.isEmpty(IosgramConfig.byeDpiCustomArgs())) {
-            return IosgramConfig.t("ByeDPI · Своя", "ByeDPI · Custom");
+            return IosgramConfig.t("ByeDPI, своя", "ByeDPI, custom");
         }
-        return "ByeDPI · " + activePreset().name();
+        return "ByeDPI, " + activePreset().name();
     }
 
     /**
@@ -367,7 +367,7 @@ public final class IosgramDpiBypass {
                 return IosgramConfig.t("Выкл.", "Off");
             case MODE_AUTO:
             default:
-                return IosgramConfig.t("Авто (ByeDPI, рекомендуется)", "Auto (ByeDPI, Recommended)");
+                return IosgramConfig.t("Авто (ByeDPI)", "Auto (ByeDPI)");
         }
     }
 

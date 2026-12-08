@@ -24,23 +24,31 @@ import org.telegram.messenger.AndroidUtilities;
  */
 public final class IosgramWrappedWinterView extends View {
 
-    /** 8 distinct iOS 26 New Year palettes {top, mid, bottom, auroraA, auroraB}. */
+    /** 12 distinct iOS 26 New Year palettes {top, mid, bottom, auroraA, auroraB}. */
     private static final int[][] PALETTES = {
         // 0: Hero — Polar Aurora Sapphire & Cyan
         {0xFF071429, 0xFF0E2C54, 0xFF14183B, 0xFF38BDF8, 0xFFA855F7},
         // 1: Top Peers — Festive Ruby & Warm Rose
         {0xFF23091B, 0xFF4A1030, 0xFF1B0E2E, 0xFFFF4D8D, 0xFFFF9F43},
-        // 2: Chronotype — Midnight Indigo & Starlight
+        // 2: Compatibility — Velvet Magenta & Electric Coral
+        {0xFF260A29, 0xFF4F1449, 0xFF1B0D33, 0xFFF472B6, 0xFFFB7185},
+        // 3: Channels (Own + Favorite) — Deep Ocean Teal & Sky
+        {0xFF041826, 0xFF0B3A52, 0xFF0D1B36, 0xFF2DD4BF, 0xFF38BDF8},
+        // 4: Chronotype — Midnight Indigo & Starlight
         {0xFF090B24, 0xFF1A1F54, 0xFF0D1D3A, 0xFF818CF8, 0xFF22D3EE},
-        // 3: Streaks — Pine Emerald & Northern Mint
+        // 5: Streaks — Pine Emerald & Northern Mint
         {0xFF041D18, 0xFF0B3B31, 0xFF0B1F33, 0xFF34D399, 0xFF38BDF8},
-        // 4: Media — Champagne Gold & Deep Amber Night
+        // 6: Media — Champagne Gold & Deep Amber Night
         {0xFF1F1407, 0xFF3F260B, 0xFF1A1026, 0xFFFBBF24, 0xFFFF6B6B},
-        // 5: Stickers & Emoji — Northern Amethyst & Frost Pink
+        // 7: Stickers & Emoji — Northern Amethyst & Frost Pink
         {0xFF180A2E, 0xFF35175E, 0xFF12183A, 0xFFC084FC, 0xFFF472B6},
-        // 6: Vocabulary & Insights — Glacier Frost & Ice Blue
+        // 8: Vocabulary & Insights — Glacier Frost & Ice Blue
         {0xFF061B29, 0xFF0F3D57, 0xFF0E1B36, 0xFF67E8F9, 0xFF60A5FA},
-        // 7: Summary Poster — New Year Eve Royal Gold & Aurora
+        // 9: Year Memory Quiz — Arcade Violet & Mint Spark
+        {0xFF140B2E, 0xFF2B1661, 0xFF0C1D3A, 0xFFA78BFA, 0xFF34D399},
+        // 10: Next-Year Forecast (2027/2028/…) — Mystic Celestial Blue & Gold
+        {0xFF080D29, 0xFF192459, 0xFF221238, 0xFFFDE047, 0xFF818CF8},
+        // 11: Summary Poster — New Year Eve Royal Gold & Aurora
         {0xFF0A1026, 0xFF1F1947, 0xFF2A1230, 0xFFFCD34D, 0xFF38BDF8},
     };
 
@@ -104,6 +112,13 @@ public final class IosgramWrappedWinterView extends View {
     private int cachedW = -1;
     private int cachedH = -1;
     private int lastC0, lastC1, lastC2;
+    private Runnable onFrameCallback;
+    private long lastCallbackMs;
+
+    /** Optional throttled hook (~12 fps) so frosted card glass reflects animated gradients & snow. */
+    public void setOnFrameCallback(Runnable cb) {
+        this.onFrameCallback = cb;
+    }
 
     public IosgramWrappedWinterView(Context context) {
         super(context);
@@ -325,6 +340,15 @@ public final class IosgramWrappedWinterView extends View {
 
         // 7. Near bokeh snow layer
         drawSnowLayer(canvas, w, h, dt, paraPx, 2);
+
+        if (onFrameCallback != null) {
+            final long nowCb = SystemClock.uptimeMillis();
+            final long minGap = paletteBlend < 1f ? 40L : 110L;
+            if (nowCb - lastCallbackMs >= minGap) {
+                lastCallbackMs = nowCb;
+                post(onFrameCallback);
+            }
+        }
 
         if (animating && getVisibility() == VISIBLE && getWindowVisibility() == VISIBLE) {
             postInvalidateOnAnimation();

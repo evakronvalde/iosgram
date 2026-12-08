@@ -176,10 +176,10 @@ public class IosgramByeDpiActivity extends UniversalFragment {
         final String lastErr = IosgramDpiBypass.lastError();
         final String version = IosgramDpiBypass.engineVersion();
 
-        items.add(UItem.asHeader(t("Состояние ядра", "Engine Status")));
+        items.add(UItem.asHeader(t("Состояние", "Status")));
         final String statusVal;
         if (mode == IosgramDpiBypass.MODE_OFF) {
-            statusVal = t("Отключён", "Disabled");
+            statusVal = t("Выкл.", "Off");
         } else if (!isByeDpi) {
             statusVal = t("Java-режим", "Java mode");
         } else if (running && port > 0) {
@@ -190,20 +190,18 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             statusVal = t("Запуск…", "Starting…");
         }
         items.add(UItem.asButton(ID_STATUS, R.drawable.ios_item_list_icons_proxy,
-            version, statusVal));
+            version.startsWith("ciadpi ") ? "ciadpi 0.17.3" : version, statusVal));
         items.add(UItem.asButton(ID_MODE, R.drawable.ios_item_list_icons_settings,
-            t("Режим обхода", "Bypass Mode"),
+            t("Режим", "Mode"),
             IosgramDpiBypass.modeLabel(mode)));
 
         if (isByeDpi) {
             items.add(UItem.asButton(ID_TEST_NOW, R.drawable.ios_item_list_icons_view,
-                busyTesting ? t("Проверяем сайты…", "Testing sites…") : t("Проверить текущую стратегию", "Test Current Strategy"),
+                busyTesting ? t("Проверяем…", "Testing…") : t("Проверить стратегию", "Test Strategy"),
                 busyTesting ? "…" : "").accent());
             items.add(UItem.asButton(ID_AUTO_PICK, R.drawable.ios_item_list_icons_speed,
-                busyAutoPick ? t("Остановить автоподбор", "Stop Auto-Pick") : t("Автоподбор лучшей стратегии", "Auto-Pick Best Strategy"),
-                busyAutoPick ? t("Идёт…", "Running…") : (IosgramDpiBypass.presets().length + " " + t("пресетов", "presets"))).accent());
-            items.add(UItem.asButton(ID_RESTART, R.drawable.ios_item_list_icons_update,
-                t("Перезапустить ByeDPI", "Restart ByeDPI")));
+                busyAutoPick ? t("Остановить", "Stop") : t("Автоподбор", "Auto-Pick"),
+                busyAutoPick ? t("Идёт…", "Running…") : (IosgramDpiBypass.presets().length + " " + t("шт.", "presets"))).accent());
         }
 
         final StringBuilder statusNote = new StringBuilder();
@@ -214,8 +212,8 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             statusNote.append(liveTestSummary).append("\n\n");
         }
         statusNote.append(t(
-            "Встроенное ядро hufrea/byedpi (ciadpi) работает локально внутри iOSgram без root и без VpnService, перехватывая HTTPS-запросы через HTTP CONNECT (127.0.0.1). Не затрагивает Telegram WS-прокси.",
-            "Embedded hufrea/byedpi (ciadpi) core runs in-process inside iOSgram without root or VpnService, tunneling HTTPS strictly through local HTTP CONNECT (127.0.0.1). Keeps Telegram WS-Proxy untouched."));
+            "Встроенный ByeDPI (ciadpi) работает локально без root и VPN, через HTTP CONNECT (127.0.0.1). Нажмите на строку статуса, чтобы перезапустить ядро. Telegram WS-прокси не затрагивается.",
+            "Embedded ByeDPI (ciadpi) runs locally without root or VPN over HTTP CONNECT (127.0.0.1). Tap the status row to restart the engine. Telegram WS-Proxy stays untouched."));
         items.add(UItem.asShadow(statusNote.toString()));
 
         if (isByeDpi) {
@@ -224,24 +222,24 @@ public class IosgramByeDpiActivity extends UniversalFragment {
 
             items.add(UItem.asHeader(t("Своя стратегия", "Custom Strategy")));
             items.add(icon(UItem.asCheck(ID_CUSTOM_ENABLE,
-                t("Использовать свою команду", "Use Custom Command")),
+                t("Своя команда", "Custom Command")),
                 R.drawable.ios_item_list_icons_key).setChecked(useCustom));
             final String customPreview;
             if (TextUtils.isEmpty(customArgs)) {
                 customPreview = t("Не задана", "Not set");
-            } else if (customArgs.length() > 26) {
-                customPreview = customArgs.substring(0, 25) + "…";
+            } else if (customArgs.length() > 22) {
+                customPreview = customArgs.substring(0, 21) + "…";
             } else {
                 customPreview = customArgs;
             }
             items.add(UItem.asButton(ID_CUSTOM_EDIT, R.drawable.ios_item_list_icons_richtext,
-                t("Командная строка ciadpi", "ciadpi Command Line"),
+                t("Аргументы", "Arguments"),
                 customPreview));
             items.add(UItem.asShadow(t(
-                "Можно вставить любую строку аргументов из ByeDPIAndroid, ByeByeDPI или hufrea/byedpi (например: -s0 -o1 -d1 -r1+s -At,r,s -f-1 -t5 -n www.google.com). Флаги -i и -p подставляются автоматически.",
-                "Paste any argument line from ByeDPIAndroid, ByeByeDPI, or hufrea/byedpi (e.g. -s0 -o1 -d1 -r1+s -At,r,s -f-1 -t5 -n www.google.com). Flags -i and -p are managed automatically.")));
+                "Подойдёт любая строка из ByeDPIAndroid, ByeByeDPI или hufrea/byedpi. Флаги -i и -p подставляются автоматически.",
+                "Paste any flag string from ByeDPIAndroid, ByeByeDPI, or hufrea/byedpi. Flags -i and -p are added automatically.")));
 
-            items.add(UItem.asHeader(t("Популярные пресеты (2025–2026)", "Popular Presets (2025–2026)")));
+            items.add(UItem.asHeader(t("Пресеты", "Presets")));
             final IosgramDpiBypass.Preset[] presets = IosgramDpiBypass.presets();
             final String activeId = IosgramConfig.byeDpiPresetId();
             for (int i = 0; i < presets.length; i++) {
@@ -261,22 +259,19 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                 items.add(UItem.asButton(ID_PRESET_BASE + i, p.name(), rightVal));
             }
             items.add(UItem.asShadow(t(
-                "Нажмите на пресет, чтобы применить и сразу перезапустить ByeDPI. Удерживайте любой пресет, чтобы посмотреть, скопировать или отредактировать его аргументы как свою стратегию.",
-                "Tap a preset to apply and restart ByeDPI immediately. Long-press any preset to inspect, copy, or customize its CLI flags.")));
+                "Нажатие применяет пресет. Удержание открывает аргументы для просмотра или копирования.",
+                "Tap to apply a preset. Long-press to inspect or copy its flags.")));
 
-            items.add(UItem.asHeader(t("Дополнительно", "Advanced")));
+            items.add(UItem.asHeader(t("Параметры", "Options")));
             items.add(icon(UItem.asCheck(ID_IPV4_ONLY,
                 t("Только IPv4 (-X)", "IPv4 Only (-X)")),
                 R.drawable.ios_item_list_icons_data).setChecked(IosgramConfig.byeDpiIpv4Only()));
             items.add(icon(UItem.asCheck(ID_DOH_FALLBACK,
-                t("DoH при подмене DNS", "DoH Fallback on Poisoned DNS")),
+                t("DoH при подмене DNS", "DoH DNS Fallback")),
                 R.drawable.ios_item_list_icons_language).setChecked(IosgramConfig.byeDpiDohEnabled()));
-            items.add(icon(UItem.asCheck(ID_PROXY_ALL,
-                t("Проксировать все внешние сайты", "Proxy All External Sites")),
-                R.drawable.ios_item_list_icons_link).setChecked(IosgramConfig.byeDpiProxyAllHosts()));
             items.add(UItem.asShadow(t(
-                "«Только IPv4 (-X)» отключает сломанный IPv6 у мобильных операторов. «DoH» автоматически подставляет чистый IP через DNS-over-HTTPS (с сохранением SNI и проверки сертификата), если провайдер подменяет DNS.",
-                "«IPv4 Only (-X)» avoids broken mobile IPv6 routes. «DoH Fallback» resolves clean IPv4 addresses over DNS-over-HTTPS (preserving true TLS SNI and cert verification) if your ISP poisons DNS.")));
+                "«Только IPv4» обходит сломанный IPv6 у операторов. «DoH» подставляет чистый IP при подмене DNS (SNI и проверка сертификата сохраняются).",
+                "«IPv4 Only» avoids broken mobile IPv6 routes. «DoH» resolves clean IPv4 addresses if your ISP poisons DNS (TLS SNI and certs stay verified).")));
         }
     }
 
@@ -506,7 +501,7 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                 }
                 if (autoPickCancel.get()) break;
                 final long avgMs = ok > 0 ? (sumMs / ok) : 9999L;
-                presetProbeBadges.put(p.id, ok > 0 ? (ok + "/" + AUTO_PICK_URLS.length + " · " + avgMs + "ms") : "0/" + AUTO_PICK_URLS.length);
+                presetProbeBadges.put(p.id, ok > 0 ? (ok + "/" + AUTO_PICK_URLS.length + ", " + avgMs + "ms") : "0/" + AUTO_PICK_URLS.length);
                 if (ok > bestOk || (ok == bestOk && ok > 0 && avgMs < bestMs)) {
                     bestOk = ok;
                     bestMs = avgMs;
@@ -556,7 +551,9 @@ public class IosgramByeDpiActivity extends UniversalFragment {
         if (item == null) return;
         switch (item.id) {
             case ID_STATUS:
-                runLiveTest();
+                if (IosgramConfig.musicDpiBypassMode() == IosgramDpiBypass.MODE_AUTO) {
+                    restartAsync(t("ByeDPI перезапущен", "ByeDPI restarted"));
+                }
                 return;
             case ID_MODE:
                 showModeDialog();

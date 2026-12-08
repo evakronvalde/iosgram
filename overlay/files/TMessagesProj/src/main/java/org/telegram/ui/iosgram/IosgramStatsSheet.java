@@ -147,25 +147,26 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     static int cardColor() {
-        // Phase 8 #1: match Settings inset-grouped card surface exactly
-        return Theme.getColor(Theme.key_windowBackgroundWhite);
+        // Match IosgramExportSheet neutral iOS 26 grouped surface
+        return isDark() ? 0x1AFFFFFF : 0xB3FFFFFF;
     }
 
     static int sheetTint() {
-        return sheetOpaque();
+        return IosgramMaterial.blurTint(isDark());
+    }
+
+    static int edgeColor() {
+        final int c = isDark() ? 0xFF1E1E1F : 0xFFF2F2F5;
+        return (c & 0x00FFFFFF) | 0xF0000000;
     }
 
     static int sheetOpaque() {
-        // Phase 8 #1: match Settings base page background exactly (pure black in Night, tinted in Night Tinted, grouped gray in Day)
-        return Theme.getColor(Theme.key_windowBackgroundGray);
+        // Match IosgramExportSheet neutral charcoal (#1C1C1E) / grouped light (#F2F2F7)
+        return isDark() ? 0xFF1C1C1E : 0xFFF2F2F7;
     }
 
     static int separatorColor() {
-        final int d = Theme.getColor(Theme.key_divider);
-        if ((d >>> 24) >= 16) {
-            return d;
-        }
-        return isDark() ? 0x26FFFFFF : 0x1F000000;
+        return isDark() ? 0x5C545458 : 0x4A3C3C43;
     }
 
     private static int accentOnTextColor() {
@@ -282,45 +283,14 @@ public class IosgramStatsSheet extends BottomSheet {
         nestedScrollView.addView(this.content, new FrameLayout.LayoutParams(-1, -2));
         sheetView.addView(nestedScrollView, 0, LayoutHelper.createFrame(-1, -1, 48));
 
-        // Phase 8 #1: REAL GPU Liquid Glass (GlassEngine + BaseFragmentSimpleGlass) capturing ONLY the sibling
-        // NestedScrollView (never floating header/close button -> zero RenderNode recursion).
+        // Match IosgramExportSheet smooth neutral top fade & neutral capsule close button
         View topFade = new View(context);
         topFade.setClickable(false);
-        try {
-            final Theme.ResourcesProvider rp = baseFragment.getResourceProvider();
-            this.statsGlassEngine = new org.telegram.utils.glass.GlassEngine();
-            this.statsSimpleGlass = new org.telegram.utils.glass.BaseFragmentSimpleGlass(this.statsGlassEngine, IosgramStatsSheet::sheetOpaque);
-            this.statsGlassEngine.setRoot(sheetView);
-            this.statsSimpleGlass.setViews(sheetView, (View) null, rp);
-            this.statsSimpleGlass.setClipView(nestedScrollView);
-            this.statsSimpleGlass.setCapture((canvas, position) ->
-                org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(
-                    (c, pos) -> {
-                        c.save();
-                        c.translate(-nestedScrollView.getScrollX(), -nestedScrollView.getScrollY());
-                        nestedScrollView.draw(c);
-                        c.restore();
-                    }, canvas, position, nestedScrollView, sheetView));
-            topFade.setBackground(this.statsSimpleGlass.createActionBarFadeDrawable(topFade));
-
-            final org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable closeGlass =
-                this.statsSimpleGlass.factory.create(
-                    closeButton,
-                    org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.simpleActionBar(rp));
-            closeGlass.setRadius(AndroidUtilities.dp(22.0f));
-            closeGlass.setPadding(0);
-            closeButton.setRealGlass(closeGlass);
-
-            nestedScrollView.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener) (v, sx, sy, osx, osy) -> {
-                if (this.statsGlassEngine != null) {
-                    this.statsGlassEngine.invalidateScroll();
-                }
-            });
-        } catch (Throwable ignore) {
-            int iEdgeColor = sheetOpaque();
-            topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{iEdgeColor, (-788529153) & iEdgeColor, 16777215 & iEdgeColor}));
-        }
-        sheetView.addView(topFade, LayoutHelper.createFrame(-1, IosColorTokens.chat_message_freeform_withoutWallpaper_reactionActiveMediaPlaceholder, 48));
+        final int ec = edgeColor();
+        topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{ec, ec & 0xD0FFFFFF, ec & 0x00FFFFFF}));
+        closeButton.setRealGlass(null);
+        sheetView.addView(topFade, LayoutHelper.createFrame(-1, 104, 48));
         View grabber = new View(context);
         GradientDrawable grabBg = new GradientDrawable();
         grabBg.setCornerRadius(AndroidUtilities.dp(2.5f));
@@ -683,7 +653,8 @@ public class IosgramStatsSheet extends BottomSheet {
     private void addKpiGrid(IosgramDialogStats.Result result) {
         final int days = Math.max(0, result.activeDays);
         final int perDay = days > 0 ? Math.max(1, Math.round((float) result.total / days)) : result.total;
-        final int media = result.photos + result.videos + result.voices + result.rounds;
+        final int media = result.photos + result.videos + result.voices + result.rounds
+            + result.stickers + result.gifs + result.files + result.music;
 
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -703,13 +674,11 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private View makeKpiTile(String value, String label, String emoji) {
-        final boolean dark = isDark();
         LinearLayout tile = new LinearLayout(getContext());
         tile.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(cardColor());
         bg.setCornerRadius(AndroidUtilities.dp(20f));
-        bg.setStroke(Math.max(1, AndroidUtilities.dp(0.67f)), dark ? 0x22FFFFFF : 0x10000000);
         tile.setBackground(bg);
         tile.setPadding(AndroidUtilities.dp(15f), AndroidUtilities.dp(13f), AndroidUtilities.dp(15f), AndroidUtilities.dp(13f));
 
@@ -745,36 +714,41 @@ public class IosgramStatsSheet extends BottomSheet {
             IosgramConfig.t("Медиа", "Media"),
             IosgramConfig.t("Слова", "Words")
         };
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(getContext());
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout bar = new LinearLayout(getContext());
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(2f));
+        // Match IosgramExportSheet segmented capsule control (track 0x3D767680, raised thumb 0xFF636366 / 0xFFFFFFFF)
+        LinearLayout track = new LinearLayout(getContext());
+        track.setOrientation(LinearLayout.HORIZONTAL);
+        track.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        track.setPadding(AndroidUtilities.dp(2.5f), AndroidUtilities.dp(2.5f), AndroidUtilities.dp(2.5f), AndroidUtilities.dp(2.5f));
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setCornerRadius(AndroidUtilities.dp(20f));
+        trackBg.setColor(dark ? 0x3D767680 : 0x1F767680);
+        track.setBackground(trackBg);
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             final boolean sel = this.activeSection == idx;
-            final int acc = accent();
-            TextView pill = text(13.5f, sel ? IosFonts.semibold() : IosFonts.medium(),
-                sel ? accentOnTextColor() : secondaryColor());
+            TextView pill = text(13.2f, sel ? IosFonts.semibold() : IosFonts.medium(), textColor());
             pill.setText(labels[i]);
             pill.setGravity(android.view.Gravity.CENTER);
             pill.setSingleLine(true);
-            pill.setPadding(AndroidUtilities.dp(15f), AndroidUtilities.dp(8f), AndroidUtilities.dp(15f), AndroidUtilities.dp(8f));
-            GradientDrawable pillBg = new GradientDrawable();
-            pillBg.setCornerRadius(AndroidUtilities.dp(18f));
-            pillBg.setColor(sel ? acc : cardColor());
-            pill.setBackground(pillBg);
+            pill.setEllipsize(TextUtils.TruncateAt.END);
+            pill.setPadding(AndroidUtilities.dp(6f), AndroidUtilities.dp(8f), AndroidUtilities.dp(6f), AndroidUtilities.dp(8f));
+            if (sel) {
+                GradientDrawable pillBg = new GradientDrawable();
+                pillBg.setCornerRadius(AndroidUtilities.dp(18f));
+                pillBg.setColor(dark ? 0xFF636366 : 0xFFFFFFFF);
+                pill.setBackground(pillBg);
+                pill.setElevation(AndroidUtilities.dp(1.5f));
+            }
             pill.setOnClickListener(v -> {
                 if (this.activeSection != idx) {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                     this.activeSection = idx;
                     rebuild();
                 }
             });
-            bar.addView(pill, LayoutHelper.createLinear(-2, -2, 0, 0, i < labels.length - 1 ? 8 : 0, 0));
+            track.addView(pill, LayoutHelper.createLinear(0, 35, 1f));
         }
-        hs.addView(bar, new FrameLayout.LayoutParams(-2, -2));
-        this.content.addView(hs, LayoutHelper.createLinear(-1, -2));
+        this.content.addView(track, LayoutHelper.createLinear(-1, 40, 16f, 14f, 16f, 2f));
     }
 
     private void addShare(final IosgramDialogStats.Result result) {
@@ -875,20 +849,30 @@ public class IosgramStatsSheet extends BottomSheet {
         sb.append(" / ");
         sb.append(formatNumber(result.charsTheirs));
         sb.append('\n');
-        sb.append(IosgramConfig.t("Фото / видео / голосовые / кружки / стикеры: ", "Photos / videos / voice / round / stickers: "));
-        sb.append(result.photos);
-        sb.append(" / ");
-        sb.append(result.videos);
-        sb.append(" / ");
-        sb.append(result.voices);
-        sb.append(" / ");
-        sb.append(result.rounds);
-        sb.append(" / ");
-        sb.append(result.stickers);
-        sb.append('\n');
+        sb.append(IosgramConfig.t("Фото: ", "Photos: ")).append(result.photos)
+            .append(" (").append(result.photosMine).append('/').append(result.photosTheirs).append("), ")
+            .append(IosgramConfig.t("видео: ", "videos: ")).append(result.videos)
+            .append(" (").append(result.videosMine).append('/').append(result.videosTheirs).append("), ")
+            .append(IosgramConfig.t("ГС: ", "voice: ")).append(result.voices)
+            .append(" (").append(result.voicesMine).append('/').append(result.voicesTheirs).append("), ")
+            .append(IosgramConfig.t("кружки: ", "rounds: ")).append(result.rounds)
+            .append(" (").append(result.roundsMine).append('/').append(result.roundsTheirs).append("), ")
+            .append(IosgramConfig.t("стикеры: ", "stickers: ")).append(result.stickers)
+            .append(" (").append(result.stickersMine).append('/').append(result.stickersTheirs).append(")\n");
+        if (result.gifs + result.music + result.files + result.links + result.forwarded > 0) {
+            sb.append("GIF: ").append(result.gifs).append(" (").append(result.gifsMine).append('/').append(result.gifsTheirs).append("), ")
+                .append(IosgramConfig.t("музыка: ", "music: ")).append(result.music).append(" (").append(result.musicMine).append('/').append(result.musicTheirs).append("), ")
+                .append(IosgramConfig.t("файлы: ", "files: ")).append(result.files).append(" (").append(result.filesMine).append('/').append(result.filesTheirs).append("), ")
+                .append(IosgramConfig.t("ссылки: ", "links: ")).append(result.links).append(" (").append(result.linksMine).append('/').append(result.linksTheirs).append(")");
+            if (result.forwarded > 0) {
+                sb.append(", ").append(IosgramConfig.t("пересланные: ", "forwarded: ")).append(result.forwarded)
+                    .append(" (").append(result.forwardedMine).append('/').append(result.forwardedTheirs).append(")");
+            }
+            sb.append('\n');
+        }
         if (result.calls > 0) {
             sb.append(IosgramConfig.t("Звонков: ", "Calls: "));
-            sb.append(result.calls);
+            sb.append(result.calls).append(" (").append(result.callsMine).append('/').append(result.callsTheirs).append(')');
             sb.append('\n');
         }
         if (result.activeDays > 0) {
@@ -1318,7 +1302,7 @@ public class IosgramStatsSheet extends BottomSheet {
             linearLayoutCard.addView(textViewText6, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, 2.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
         }
         int i2 = 2;
-        String[][] strArr = {new String[]{IosgramConfig.t("Слов", "Words"), formatNumber(result.wordsMine + result.wordsTheirs)}, new String[]{IosgramConfig.t("Медиа", "Media"), formatNumber(result.photos + result.videos + result.voices + result.rounds + result.stickers + result.gifs)}, new String[]{IosgramConfig.t("Дней с перепиской", "Active days"), formatNumber(result.activeDays)}, new String[]{IosgramConfig.t("Лучшая серия", "Longest streak"), count(result.longestStreak, "день", "дня", "дней", "day", "days")}};
+        String[][] strArr = {new String[]{IosgramConfig.t("Слов", "Words"), formatNumber(result.wordsMine + result.wordsTheirs)}, new String[]{IosgramConfig.t("Медиа", "Media"), formatNumber(result.photos + result.videos + result.voices + result.rounds + result.stickers + result.gifs + result.files + result.music)}, new String[]{IosgramConfig.t("Дней с перепиской", "Active days"), formatNumber(result.activeDays)}, new String[]{IosgramConfig.t("Лучшая серия", "Longest streak"), count(result.longestStreak, "день", "дня", "дней", "day", "days")}};
         int i3 = 0;
         while (true) {
             float f = 10.0f;
@@ -1804,13 +1788,9 @@ public class IosgramStatsSheet extends BottomSheet {
         ((LinearLayout.LayoutParams) linearLayoutCard2.getLayoutParams()).topMargin = AndroidUtilities.dp(10.0f);
         rowDuo(linearLayoutCard2, R.drawable.ios_item_list_icons_richtext, -16087809, IosgramConfig.t("Символы", "Characters"), formatNumber(result.charsMine), formatNumber(result.charsTheirs));
         rowDuo(linearLayoutCard2, R.drawable.ios_item_list_icons_messages, IosListIcons.GREEN, IosgramConfig.t("Слова", "Words"), formatNumber(result.wordsMine), formatNumber(result.wordsTheirs));
-        int i = result.textMine;
-        float f = GlassRim.LIGHT_TOP;
-        float f2 = i > 0 ? result.wordsMine / result.textMine : 0.0f;
-        if (result.textTheirs > 0) {
-            f = result.wordsTheirs / result.textTheirs;
-        }
-        rowDuo(linearLayoutCard2, R.drawable.ios_item_list_icons_chat, -27392, IosgramConfig.t("Слов в сообщении", "Words per message"), oneDecimal(f2), oneDecimal(f));
+        final float avgWordsMine = result.textMine > 0 ? (float) result.wordsMine / result.textMine : 0.0f;
+        final float avgWordsTheirs = result.textTheirs > 0 ? (float) result.wordsTheirs / result.textTheirs : 0.0f;
+        rowDuo(linearLayoutCard2, R.drawable.ios_item_list_icons_chat, -27392, IosgramConfig.t("Слов в сообщении", "Words per message"), oneDecimal(avgWordsMine), oneDecimal(avgWordsTheirs));
     }
 
     private View side(TLRPC.User user, String str, int i, int i2, int i3, boolean z) {
@@ -2075,120 +2055,145 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void addMedia(IosgramDialogStats.Result result) {
-        char c;
-        char c2;
-        IosgramStatsSheet iosgramStatsSheet = this;
-        ArrayList<Object[]> arrayList = new ArrayList();
+        final ArrayList<MediaSplitItem> items = new ArrayList<>();
         if (result.photos > 0) {
-            arrayList.add(new Object[]{Integer.valueOf(R.drawable.ios_item_list_icons_photo), -16087809, IosgramConfig.t("Фото", "Photos"), formatNumber(result.photos)});
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_photo, 0xFF0A84FF,
+                IosgramConfig.t("Фото", "Photos"), result.photos, result.photosMine, result.photosTheirs, -1, -1, -1));
         }
         if (result.videos > 0) {
-            arrayList.add(new Object[]{Integer.valueOf(R.drawable.ios_item_list_icons_video), -27392, IosgramConfig.t("Видео", "Videos"), formatNumber(result.videos)});
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_video, 0xFFFF9500,
+                IosgramConfig.t("Видео", "Videos"), result.videos, result.videosMine, result.videosTheirs, -1, -1, -1));
         }
         if (result.voices > 0) {
-            Integer numValueOf = Integer.valueOf(R.drawable.ios_item_list_icons_microphone);
-            String strT = IosgramConfig.t("Голосовые", "Voice messages");
-            StringBuilder sb = new StringBuilder();
-            c = 3;
-            c2 = 2;
-            sb.append(formatNumber(result.voices));
-            sb.append(" (");
-            sb.append(duration(result.voiceSeconds));
-            sb.append(")");
-            arrayList.add(new Object[]{numValueOf, -47814, strT, sb.toString()});
-        } else {
-            c = 3;
-            c2 = 2;
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_microphone, 0xFFFF453A,
+                IosgramConfig.t("Голосовые", "Voice messages"), result.voices, result.voicesMine, result.voicesTheirs,
+                result.voiceSeconds, result.voiceSecondsMine, result.voiceSecondsTheirs));
         }
         if (result.rounds > 0) {
-            Integer numValueOf2 = Integer.valueOf(R.drawable.ios_item_list_icons_view);
-            String strT2 = IosgramConfig.t("Видеосообщения", "Video messages");
-            String str = formatNumber(result.rounds) + " (" + duration(result.roundSeconds) + ")";
-            Object[] objArr = new Object[4];
-            objArr[0] = numValueOf2;
-            objArr[1] = -10593050;
-            objArr[c2] = strT2;
-            objArr[c] = str;
-            arrayList.add(objArr);
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_view, 0xFF5E5CE6,
+                IosgramConfig.t("Видеосообщения", "Video messages"), result.rounds, result.roundsMine, result.roundsTheirs,
+                result.roundSeconds, result.roundSecondsMine, result.roundSecondsTheirs));
         }
         if (result.stickers > 0) {
-            Integer numValueOf3 = Integer.valueOf(R.drawable.ios_item_list_icons_sticker);
-            String strT3 = IosgramConfig.t("Стикеры", "Stickers");
-            String number = formatNumber(result.stickers);
-            Object[] objArr2 = new Object[4];
-            objArr2[0] = numValueOf3;
-            objArr2[1] = -27392;
-            objArr2[c2] = strT3;
-            objArr2[c] = number;
-            arrayList.add(objArr2);
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_sticker, 0xFFFF9F0A,
+                IosgramConfig.t("Стикеры", "Stickers"), result.stickers, result.stickersMine, result.stickersTheirs, -1, -1, -1));
         }
         if (result.gifs > 0) {
-            Integer numValueOf4 = Integer.valueOf(R.drawable.ios_item_list_icons_gif);
-            Integer numValueOf5 = Integer.valueOf(IosListIcons.GREEN);
-            String number2 = formatNumber(result.gifs);
-            Object[] objArr3 = new Object[4];
-            objArr3[0] = numValueOf4;
-            objArr3[1] = numValueOf5;
-            objArr3[c2] = "GIF";
-            objArr3[c] = number2;
-            arrayList.add(objArr3);
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_gif, IosListIcons.GREEN,
+                "GIF", result.gifs, result.gifsMine, result.gifsTheirs, -1, -1, -1));
         }
         if (result.music > 0) {
-            Integer numValueOf6 = Integer.valueOf(R.drawable.ios_item_list_icons_play);
-            Integer numValueOf7 = Integer.valueOf(IosListIcons.PINK);
-            String strT4 = IosgramConfig.t("Музыка", "Music");
-            String number3 = formatNumber(result.music);
-            Object[] objArr4 = new Object[4];
-            objArr4[0] = numValueOf6;
-            objArr4[1] = numValueOf7;
-            objArr4[c2] = strT4;
-            objArr4[c] = number3;
-            arrayList.add(objArr4);
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_play, IosListIcons.PINK,
+                IosgramConfig.t("Музыка", "Music"), result.music, result.musicMine, result.musicTheirs, -1, -1, -1));
         }
         if (result.files > 0) {
-            Integer numValueOf8 = Integer.valueOf(R.drawable.ios_item_list_icons_file);
-            String strT5 = IosgramConfig.t("Файлы", "Files");
-            String number4 = formatNumber(result.files);
-            Object[] objArr5 = new Object[4];
-            objArr5[0] = numValueOf8;
-            objArr5[1] = -16087809;
-            objArr5[c2] = strT5;
-            objArr5[c] = number4;
-            arrayList.add(objArr5);
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_file, 0xFF0A84FF,
+                IosgramConfig.t("Файлы", "Files"), result.files, result.filesMine, result.filesTheirs, -1, -1, -1));
         }
         if (result.links > 0) {
-            Integer numValueOf9 = Integer.valueOf(R.drawable.ios_item_list_icons_link);
-            Integer numValueOf10 = Integer.valueOf(IosListIcons.GRAY);
-            String strT6 = IosgramConfig.t("Ссылки", "Links");
-            String number5 = formatNumber(result.links);
-            Object[] objArr6 = new Object[4];
-            objArr6[0] = numValueOf9;
-            objArr6[1] = numValueOf10;
-            objArr6[c2] = strT6;
-            objArr6[c] = number5;
-            arrayList.add(objArr6);
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_link, IosListIcons.GRAY,
+                IosgramConfig.t("Ссылки", "Links"), result.links, result.linksMine, result.linksTheirs, -1, -1, -1));
+        }
+        if (result.forwarded > 0) {
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_share, 0xFF64D2FF,
+                IosgramConfig.t("Пересланные", "Forwarded"), result.forwarded, result.forwardedMine, result.forwardedTheirs, -1, -1, -1));
         }
         if (result.calls > 0) {
-            Integer numValueOf11 = Integer.valueOf(R.drawable.ios_item_list_icons_phone);
-            Integer numValueOf12 = Integer.valueOf(IosListIcons.GREEN);
-            String strT7 = IosgramConfig.t("Звонки", "Calls");
-            String str2 = formatNumber(result.calls) + " (" + duration(result.callSeconds) + ")";
-            Object[] objArr7 = new Object[4];
-            objArr7[0] = numValueOf11;
-            objArr7[1] = numValueOf12;
-            objArr7[c2] = strT7;
-            objArr7[c] = str2;
-            arrayList.add(objArr7);
+            items.add(new MediaSplitItem(R.drawable.ios_item_list_icons_phone, IosListIcons.GREEN,
+                IosgramConfig.t("Звонки", "Calls"), result.calls, result.callsMine, result.callsTheirs,
+                result.callSeconds, result.callSecondsMine, result.callSecondsTheirs));
         }
-        if (arrayList.isEmpty()) {
+        if (items.isEmpty()) {
             return;
         }
-        iosgramStatsSheet.addHeader(IosgramConfig.t("Медиа", "Media"));
-        LinearLayout linearLayoutCard = iosgramStatsSheet.card(false);
-        for (Object[] objArr8 : arrayList) {
-            iosgramStatsSheet.row(linearLayoutCard, ((Integer) objArr8[0]).intValue(), ((Integer) objArr8[1]).intValue(), (String) objArr8[c2], (String) objArr8[c], false, null);
-            iosgramStatsSheet = this;
+        addHeader(IosgramConfig.t("Медиа и вложения", "Media & attachments"));
+        final LinearLayout card = card(false);
+        for (MediaSplitItem item : items) {
+            rowMediaSplit(card, item);
         }
+    }
+
+    private static final class MediaSplitItem {
+        final int iconRes, iconBg;
+        final String title;
+        final int total, mine, theirs;
+        final int totalSec, mineSec, theirsSec;
+
+        MediaSplitItem(int iconRes, int iconBg, String title, int total, int mine, int theirs, int totalSec, int mineSec, int theirsSec) {
+            this.iconRes = iconRes;
+            this.iconBg = iconBg;
+            this.title = title;
+            this.total = total;
+            this.mine = mine;
+            this.theirs = theirs;
+            this.totalSec = totalSec;
+            this.mineSec = mineSec;
+            this.theirsSec = theirsSec;
+        }
+    }
+
+    private void rowMediaSplit(LinearLayout card, MediaSplitItem item) {
+        if (card.getChildCount() > 0) {
+            View sep = new View(getContext());
+            sep.setBackgroundColor(separatorColor());
+            card.addView(sep, LayoutHelper.createLinear(-1, 0, 59.0f, 0f, 0f, 0f));
+            sep.getLayoutParams().height = Math.max(1, AndroidUtilities.dp(0.33f));
+        }
+        final LinearLayout outer = new LinearLayout(getContext());
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        outer.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        outer.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(10f), AndroidUtilities.dp(16f), AndroidUtilities.dp(10f));
+
+        final ImageView iv = new ImageView(getContext());
+        iv.setImageResource(item.iconRes);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        final GradientDrawable iconBg = new GradientDrawable();
+        iconBg.setColor(item.iconBg);
+        iconBg.setCornerRadius(AndroidUtilities.dp(7.5f));
+        iv.setBackground(iconBg);
+        outer.addView(iv, LayoutHelper.createLinear(30, 30, android.view.Gravity.CENTER_VERTICAL, 0, 0, 13, 0));
+
+        final LinearLayout body = new LinearLayout(getContext());
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        final LinearLayout topLine = new LinearLayout(getContext());
+        topLine.setOrientation(LinearLayout.HORIZONTAL);
+        topLine.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+        final TextView titleTv = text(16.0f, IosFonts.regular(), textColor());
+        titleTv.setText(item.title);
+        titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        topLine.addView(titleTv, LayoutHelper.createLinear(0, -2, 1f, android.view.Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+
+        final String totalLabel = item.totalSec > 0
+            ? (formatNumber(item.total) + " (" + duration(item.totalSec) + ")")
+            : formatNumber(item.total);
+        final TextView totalTv = text(15.5f, IosFonts.semibold(), textColor());
+        totalTv.setText(totalLabel);
+        totalTv.setSingleLine(true);
+        topLine.addView(totalTv, LayoutHelper.createLinear(-2, -2, android.view.Gravity.CENTER_VERTICAL));
+        body.addView(topLine, LayoutHelper.createLinear(-1, -2));
+
+        // Per-sender split («you / partner» mini-avatars just like stickers & emoji)
+        final boolean hasSplit = item.mine > 0 || item.theirs > 0;
+        if (hasSplit) {
+            final String mineLabel = item.mine > 0
+                ? (item.mineSec > 0 ? formatNumber(item.mine) + " (" + duration(item.mineSec) + ")" : formatNumber(item.mine))
+                : "0";
+            final String theirsLabel = item.theirs > 0
+                ? (item.theirsSec > 0 ? formatNumber(item.theirs) + " (" + duration(item.theirsSec) + ")" : formatNumber(item.theirs))
+                : "0";
+            final LinearLayout splitRow = duo(mineLabel, theirsLabel, 12.5f, 15);
+            body.addView(splitRow, LayoutHelper.createLinear(-2, -2, 0f, 4f, 0f, 0f));
+
+            if (item.mine + item.theirs > 0) {
+                body.addView(new IosgramStatsCharts.SplitBar(getContext(), item.mine, item.theirs, accent(), partnerColor()),
+                    LayoutHelper.createLinear(-1, 4, 0f, 5f, 0f, 0f));
+            }
+        }
+        outer.addView(body, LayoutHelper.createLinear(0, -2, 1f, android.view.Gravity.CENTER_VERTICAL));
+        card.addView(outer, LayoutHelper.createLinear(-1, -2));
     }
 
     private void addWords(IosgramDialogStats.Result result) {
@@ -2577,18 +2582,14 @@ public class IosgramStatsSheet extends BottomSheet {
             float width = getWidth() / 2.0f;
             float height = getHeight() / 2.0f;
             if (realGlass == null) {
-                float r = Math.min(width, height) - AndroidUtilities.dp(1f);
+                float r = Math.min(width, height);
                 this.fill.setStyle(Paint.Style.FILL);
-                this.fill.setColor(IosgramStatsSheet.cardColor());
-                canvas.drawCircle(width, height, r, this.fill);
-                this.fill.setStyle(Paint.Style.STROKE);
-                this.fill.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(0.67f)));
-                this.fill.setColor(dark ? 0x29FFFFFF : 0x18000000);
+                this.fill.setColor(dark ? 0x3D767680 : 0x1F767680);
                 canvas.drawCircle(width, height, r, this.fill);
             }
-            this.stroke.setColor(dark ? 0xFFEBEBF5 : 0xFF1C1C1E);
-            this.stroke.setStrokeWidth(AndroidUtilities.dp(1.9f));
-            float fDp = AndroidUtilities.dp(5.6f);
+            this.stroke.setColor(dark ? 0xFFEBEBF5 : 0xFF3C3C43);
+            this.stroke.setStrokeWidth(AndroidUtilities.dp(2.2f));
+            float fDp = AndroidUtilities.dp(6.5f);
             float f = width - fDp;
             float f2 = height - fDp;
             float f3 = width + fDp;

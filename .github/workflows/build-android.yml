@@ -108,7 +108,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/iosgram-native
-          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
+          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v2-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
           restore-keys: |
             iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
@@ -168,14 +168,24 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-logs"
           native_dir="$IOSGRAM_NATIVE_DIR/arm64-v8a"
-          if [ -s "$native_dir/libtmessages.49.so" ] \
-            && [ -s "$native_dir/libtwidget.so" ] \
-            && [ -s "$native_dir/libtgwsproxy.so" ] \
-            && [ -s "$native_dir/libiosgramws.so" ] \
-            && [ -s "$native_dir/libiosgramdpi.so" ]; then
-            echo "Warm native cache hit: $(ls -lh "$native_dir")"
+          proxy_hash="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          cached_hash="$(cat "$native_dir/proxy_sources.sha256" 2>/dev/null || true)"
+          if [ -s "$native_dir/libtmessages.49.so" ] && [ -s "$native_dir/libtwidget.so" ]; then
+            if [ -s "$native_dir/libtgwsproxy.so" ] \
+              && [ -s "$native_dir/libiosgramws.so" ] \
+              && [ -s "$native_dir/libiosgramdpi.so" ] \
+              && [ "$cached_hash" = "$proxy_hash" ]; then
+              echo "Warm native cache hit (proxy_hash=$proxy_hash): $(ls -lh "$native_dir")"
+            else
+              echo "Rebuilding proxy/ByeDPI native libs (cached=${cached_hash:-none} current=$proxy_hash)..."
+              rm -f "$native_dir/libtgwsproxy.so" "$native_dir/libiosgramws.so" "$native_dir/libiosgramdpi.so" "$native_dir/proxy_sources.sha256"
+              bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/01-native-proxy.log"
+              echo "$proxy_hash" > "$native_dir/proxy_sources.sha256"
+            fi
           else
+            rm -f "$native_dir/proxy_sources.sha256"
             bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/01-native.log"
+            echo "$proxy_hash" > "$native_dir/proxy_sources.sha256"
           fi
 
       - name: Compile Java & Android resources (Javac)
