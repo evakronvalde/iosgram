@@ -53,6 +53,8 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     private static final int ID_WARP_RETUNE = 22;
     private static final int ID_WORKER = 5;
     private static final int ID_WORKER_CHECK = 21;
+    private static final int ID_WORKER_BYEDPI = 23;
+    private static final int ID_WORKER_EDGE_IP = 24;
     private boolean busy;
     private boolean retuningWarp;
     private String lastError;
@@ -187,9 +189,12 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(16, R.drawable.ios_item_list_icons_shuffle, IosgramConfig.t("Протокол Worker", "Worker Protocol"), IosgramWsProxy.workerTransportTitle(IosgramWsProxy.workerTransport())));
         if (hasWorker) {
             arrayList.add(UItem.asButton(ID_WORKER_CHECK, R.drawable.ios_item_list_icons_speed, IosgramConfig.t("Проверить CF Worker", "Check CF Worker")));
+            arrayList.add(icon(UItem.asCheck(ID_WORKER_BYEDPI, IosgramConfig.t("Worker через встроенный ByeDPI", "Worker via built-in ByeDPI")), R.drawable.ios_item_list_icons_key).setChecked(IosgramWsProxy.workerUseByeDpi()));
+            String edgeIp = IosgramWsProxy.workerEdgeIp();
+            arrayList.add(UItem.asButton(ID_WORKER_EDGE_IP, R.drawable.ios_item_list_icons_link, IosgramConfig.t("Cloudflare IP для Worker", "Worker Cloudflare IP"), edgeIp.isEmpty() ? IosgramConfig.t("Авто (DNS)", "Auto (DNS)") : edgeIp));
         }
         arrayList.add(icon(UItem.asCheck(6, IosgramConfig.t("CF без TLS (порт 80)", "CF without TLS (port 80)")), R.drawable.ios_item_list_icons_wifi).setChecked(IosgramWsProxy.cfNoTls()));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Домены — свои домены на Cloudflare, проксирующие kws*.web.telegram.org (через запятую). Worker — адрес своего Cloudflare Worker (например, name.user.workers.dev). Chunk Relay требует скрипт dashboard-worker.js с Durable Object CHUNK_RELAY из Regstar2; для обычного Flowseal-скрипта выберите WebSocket (/apiws). Без TLS соединение с Cloudflare идёт по порту 80; трафик Telegram при этом всё равно зашифрован.", "Domains — your own Cloudflare domains proxying kws*.web.telegram.org (comma-separated). Worker — your Cloudflare Worker address (e.g. name.user.workers.dev). Chunk Relay requires Regstar2 dashboard-worker.js with Durable Object binding CHUNK_RELAY; for classic Flowseal worker script choose WebSocket (/apiws). Without TLS Cloudflare is reached over port 80; Telegram traffic stays encrypted anyway.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Домены — свои домены на Cloudflare, проксирующие kws*.web.telegram.org (через запятую). Worker — адрес своего Cloudflare Worker (например, name.user.workers.dev). Встроенный ByeDPI десинхронизирует TLS/HTTP к workers.dev (используется тот же пресет, что и для музыки); при сбое DNS (no such host) прокси автоматически пробует чистые Cloudflare Anycast IP. Chunk Relay требует dashboard-worker.js с CHUNK_RELAY (Regstar2); для Flowseal выберите WebSocket (/apiws).", "Domains — your own Cloudflare domains proxying kws*.web.telegram.org (comma-separated). Worker — your Cloudflare Worker address (e.g. name.user.workers.dev). Built-in ByeDPI desynchronizes TLS/HTTP to workers.dev using your active DPI preset; on DNS failure (no such host) clean Cloudflare Anycast IPs are tried automatically. Chunk Relay requires Regstar2 dashboard-worker.js with CHUNK_RELAY; for Flowseal choose WebSocket (/apiws).")));
         arrayList.add(UItem.asHeader("WARP"));
         if (IosgramWsProxy.hasWarpProfile()) {
             String epValue = IosgramWsProxy.currentWarpEndpoint();
@@ -601,6 +606,30 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             case ID_WORKER_CHECK:
                 runWorkerProbe();
                 break;
+            case ID_WORKER_BYEDPI:
+                IosgramWsProxy.prefs().edit().putBoolean("worker_use_byedpi", !IosgramWsProxy.workerUseByeDpi()).apply();
+                refresh();
+                restartIfRunning();
+                break;
+            case ID_WORKER_EDGE_IP:
+                askText(
+                    IosgramConfig.t("Cloudflare IP для Worker", "Worker Cloudflare IP"),
+                    IosgramConfig.t("Необязательный IPv4 Cloudflare Anycast (например, 188.114.96.3 или 162.159.135.42) для обхода блокировки DNS/IP. Оставьте пустым для авто.",
+                        "Optional Cloudflare Anycast IPv4 (e.g. 188.114.96.3 or 162.159.135.42) to bypass DNS/IP blocks. Leave empty for Auto."),
+                    IosgramWsProxy.workerEdgeIp(),
+                    "188.114.96.3",
+                    false,
+                    val -> {
+                        String trimmed = val == null ? "" : val.trim();
+                        if (!trimmed.isEmpty() && !IosgramWsProxy.isValidIpv4(trimmed)) {
+                            BulletinFactory.of(this).createErrorBulletin(IosgramConfig.t("Введите корректный IPv4 или оставьте пустым", "Enter a valid IPv4 or leave empty")).show();
+                            return;
+                        }
+                        IosgramWsProxy.prefs().edit().putString("worker_edge_ip", trimmed).apply();
+                        refresh();
+                        restartIfRunning();
+                    });
+                break;
             case ID_WARP_RETUNE:
                 if (!this.busy) {
                     this.busy = true;
@@ -691,20 +720,27 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
                 b.setTitle(IosgramConfig.t("Проверка CF Worker", "CF Worker Check"));
                 b.setMessage(res.detailedReport());
-                final String rec = res.recommendedTransport();
-                if (res.recommendsPort80NoTls()) {
-                    b.setPositiveButton(IosgramConfig.t("Включить WS (порт 80)", "Enable WS (port 80)"), (d, w) -> {
-                        IosgramWsProxy.prefs().edit()
-                            .putString("worker_transport", "legacy_websocket")
-                            .putBoolean("cf_no_tls", true)
-                            .apply();
-                        refresh();
-                        restartIfRunning();
-                    });
-                    b.setNegativeButton(IosgramConfig.t("Закрыть", "Close"), null);
-                } else if (rec != null && !rec.equals(IosgramWsProxy.workerTransport())) {
-                    b.setPositiveButton(IosgramConfig.t("Включить ", "Switch to ") + IosgramWsProxy.workerTransportTitle(rec), (d, w) -> {
-                        IosgramWsProxy.prefs().edit().putString("worker_transport", rec).apply();
+                final String btnLabel = res.recommendationButtonLabel();
+                final String recTr = res.recTransport();
+                final boolean recDpi = res.recUseByeDpi();
+                final boolean recP80 = res.recPort80NoTls();
+                final String recEdge = res.recEdgeIp();
+                final boolean differs = recTr != null && (
+                    !recTr.equals(IosgramWsProxy.workerTransport())
+                    || recDpi != IosgramWsProxy.workerUseByeDpi()
+                    || (recP80 && !IosgramWsProxy.cfNoTls())
+                    || !recEdge.equals(IosgramWsProxy.workerEdgeIp())
+                );
+                if (differs && btnLabel != null) {
+                    b.setPositiveButton(btnLabel, (d, w) -> {
+                        android.content.SharedPreferences.Editor ed = IosgramWsProxy.prefs().edit()
+                            .putString("worker_transport", recTr)
+                            .putBoolean("worker_use_byedpi", recDpi)
+                            .putString("worker_edge_ip", recEdge);
+                        if (recP80) {
+                            ed.putBoolean("cf_no_tls", true);
+                        }
+                        ed.apply();
                         refresh();
                         restartIfRunning();
                     });

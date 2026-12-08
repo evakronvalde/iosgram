@@ -520,6 +520,12 @@ public final class IosgramWsProxyLog {
         sb.append("pool_size: ").append(IosgramWsProxy.poolSize()).append('\n');
         sb.append("worker_configured: ").append(!TextUtils.isEmpty(IosgramWsProxy.workerDomain().trim())).append('\n');
         sb.append("worker_transport: ").append(IosgramWsProxy.workerTransport()).append('\n');
+        sb.append("worker_use_byedpi: ").append(IosgramWsProxy.workerUseByeDpi())
+            .append(" (byedpi_port=").append(IosgramDpiBypass.activePort()).append(")\n");
+        String edgeIp = IosgramWsProxy.workerEdgeIp();
+        if (!TextUtils.isEmpty(edgeIp)) {
+            sb.append("worker_edge_ip: ").append(edgeIp).append('\n');
+        }
         sb.append("cf_custom_domains_count: ").append(TextUtils.isEmpty(IosgramWsProxy.cfDomains().trim())
             ? 0 : IosgramWsProxy.cfDomains().trim().split("[\\s,;|]+").length).append('\n');
         sb.append("cf_no_tls_port80: ").append(IosgramWsProxy.cfNoTls()).append('\n');
