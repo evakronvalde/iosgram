@@ -48,14 +48,18 @@ import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import android.os.Build;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.ui.ios.IosActivityIndicatorDrawable;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosGlass;
 import org.telegram.ui.ios.IosLiquidPillDrawable;
 import org.telegram.ui.ios.IosStrings;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
@@ -435,20 +439,24 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         if (this.simpleGlass != null) {
             try {
-                this.simpleGlass.addViewToCapture((c, rect) -> {
+                this.simpleGlass.setViews(rootView, null, resourcesProvider);
+                this.simpleGlass.setCapture((canvas, position) -> {
                     if (winterBackdrop != null && winterBackdrop.getVisibility() == View.VISIBLE) {
-                        winterBackdrop.draw(c);
-                        return true;
+                        Blur3Utils.captureRelativeParent(winterBackdrop, canvas, position, winterBackdrop, rootView);
                     }
-                    return false;
                 });
-                this.simpleGlass.setRootView(rootView);
-                this.simpleGlass.onViewCreated();
                 winterBackdrop.setOnFrameRenderedListener(() -> {
-                    if (!dismissed && simpleGlass != null && simpleGlass.isGlassSupported()) {
-                        simpleGlass.invalidateBlur();
+                    if (!dismissed && glassEngine != null) {
+                        glassEngine.invalidate();
                     }
                 });
+                if (stepScrollView != null) {
+                    stepScrollView.getViewTreeObserver().addOnScrollChangedListener(() -> {
+                        if (!dismissed && glassEngine != null) {
+                            glassEngine.invalidateScroll();
+                        }
+                    });
+                }
             } catch (Throwable ignore) {}
         }
 
@@ -465,16 +473,8 @@ public class IosgramWrappedSheet extends BottomSheet {
     @Override
     public void dismiss() {
         dismissed = true;
-        if (syncSpinnerDrawable != null) {
-            syncSpinnerDrawable.stop();
-        }
         if (winterBackdrop != null) {
             winterBackdrop.setOnFrameRenderedListener(null);
-        }
-        if (simpleGlass != null) {
-            try {
-                simpleGlass.onViewDestroyed();
-            } catch (Throwable ignore) {}
         }
         store.removeListener(syncListener);
         NotificationCenter.getGlobalInstance().removeObserver(emojiDelegate, NotificationCenter.emojiLoaded);
@@ -510,10 +510,9 @@ public class IosgramWrappedSheet extends BottomSheet {
         if (showSpinner && stepCardHost != null) {
             stepCardHost.removeAllViews();
             final ImageView spinner = new ImageView(getContext());
-            final IosActivityIndicatorDrawable ind = new IosActivityIndicatorDrawable(28f);
+            final IosActivityIndicatorDrawable ind = new IosActivityIndicatorDrawable(dp(28));
             ind.setColor(pal.textSecondary);
             spinner.setImageDrawable(ind);
-            ind.start();
             stepCardHost.addView(spinner, LayoutHelper.createLinear(32, 32, Gravity.CENTER, 0, 56, 0, 56));
         }
         final int yr = targetYear;
@@ -576,8 +575,8 @@ public class IosgramWrappedSheet extends BottomSheet {
         fixNavigationBar(pal.rootBg);
         rootView.setBackgroundColor(pal.rootBg);
         winterBackdrop.setDarkMode(darkTheme);
-        if (simpleGlass != null) {
-            simpleGlass.invalidateBlur();
+        if (glassEngine != null) {
+            glassEngine.invalidate();
         }
         styleChromeControls();
         renderActiveView();
@@ -703,7 +702,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         syncBanner.setPadding(dp(12), dp(7), dp(12), dp(7));
         syncBanner.setVisibility(View.GONE);
         final ImageView miniSpinView = new ImageView(context);
-        syncSpinnerDrawable = new IosActivityIndicatorDrawable(15f);
+        syncSpinnerDrawable = new IosActivityIndicatorDrawable(dp(15));
         syncSpinnerDrawable.setColor(pal.accentPine);
         miniSpinView.setImageDrawable(syncSpinnerDrawable);
         syncBanner.addView(miniSpinView, LayoutHelper.createLinear(16, 16, 0, 0, 8, 0));
@@ -761,11 +760,13 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     // ---- iOS 26 Frosted Blur & Liquid Glass Surface Builders ----------------------------------
 
-    private Drawable buildFrostedGlassDrawable(int radiusDp) {
+    private Drawable buildFrostedGlassDrawable(View targetView, int radiusDp) {
         final float rPx = dp(radiusDp);
-        if (simpleGlass != null && simpleGlass.isGlassSupported()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && simpleGlass != null && targetView != null) {
             try {
-                final Drawable gpuBlur = simpleGlass.frostedFactory.createBackgroundWithPadding(0, (int) rPx);
+                final BlurredBackgroundDrawable gpuBlur = simpleGlass.frostedFactory.create(targetView)
+                    .setColorProvider(IosGlass.panel(resourcesProvider))
+                    .setRadius(rPx);
                 final GradientDrawable tintAndRim = new GradientDrawable();
                 tintAndRim.setCornerRadius(rPx);
                 tintAndRim.setColor(pal.frostedTint);
@@ -780,12 +781,14 @@ public class IosgramWrappedSheet extends BottomSheet {
         return fallback;
     }
 
-    private Drawable buildLiquidCapsuleDrawable(int radiusDp) {
+    private Drawable buildLiquidCapsuleDrawable(View targetView, int radiusDp) {
         final float rPx = dp(radiusDp);
-        final IosLiquidPillDrawable specPill = new IosLiquidPillDrawable(pal.pillTint, rPx, darkTheme);
-        if (simpleGlass != null && simpleGlass.isGlassSupported()) {
+        final IosLiquidPillDrawable specPill = new IosLiquidPillDrawable(false, darkTheme, pal.pillTint, radiusDp);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && simpleGlass != null && targetView != null) {
             try {
-                final Drawable liquid = simpleGlass.factory.createBackgroundWithPadding(0, (int) rPx);
+                final BlurredBackgroundDrawable liquid = simpleGlass.factory.create(targetView)
+                    .setColorProvider(IosGlass.clear(resourcesProvider))
+                    .setRadius(rPx);
                 return new LayerDrawable(new Drawable[]{liquid, specPill});
             } catch (Throwable ignore) {}
         }
@@ -798,7 +801,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         ll.setPadding(dp(18), dp(16), dp(18), dp(16));
         ll.setClipChildren(false);
         ll.setClipToPadding(false);
-        ll.setBackground(buildFrostedGlassDrawable(24));
+        ll.setBackground(buildFrostedGlassDrawable(ll, 24));
         return ll;
     }
 
@@ -826,7 +829,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                 styleLiquidCapsule((TextView) ch);
             }
         }
-        syncBanner.setBackground(buildFrostedGlassDrawable(14));
+        syncBanner.setBackground(buildFrostedGlassDrawable(syncBanner, 14));
         if (syncSpinnerDrawable != null) {
             syncSpinnerDrawable.setColor(pal.accentPine);
         }
@@ -849,7 +852,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void styleLiquidCapsule(TextView tv) {
         tv.setTextColor(pal.textPrimary);
-        tv.setBackground(buildLiquidCapsuleDrawable(16));
+        tv.setBackground(buildLiquidCapsuleDrawable(tv, 16));
     }
 
     private TextView makeNavButton(Context ctx, boolean primary, Runnable onClick) {
@@ -870,7 +873,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         navPrevBtn.setAlpha(first ? 0.36f : 1f);
         navPrevBtn.setEnabled(!first);
         navPrevBtn.setText(t("Назад", "Back"));
-        navPrevBtn.setBackground(buildLiquidCapsuleDrawable(23));
+        navPrevBtn.setBackground(buildLiquidCapsuleDrawable(navPrevBtn, 23));
         navPrevBtn.setTextColor(pal.textPrimary);
 
         final GradientDrawable nextBg = new GradientDrawable();
@@ -913,11 +916,9 @@ public class IosgramWrappedSheet extends BottomSheet {
     private void updateSyncBanner(IosgramWrappedStore.SyncState st) {
         if (syncBanner == null) return;
         if (st == null || !st.running) {
-            if (syncSpinnerDrawable != null) syncSpinnerDrawable.stop();
             syncBanner.setVisibility(View.GONE);
             return;
         }
-        if (syncSpinnerDrawable != null) syncSpinnerDrawable.start();
         syncBanner.setVisibility(View.VISIBLE);
         if (st.floodWaitSec > 0) {
             syncBannerText.setText(t("Пауза Telegram: ", "Telegram pause: ") + st.floodWaitSec + "s");
@@ -1249,7 +1250,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                 pill.setClipToPadding(false);
                 pill.setMinimumWidth(dp(56));
                 pill.setPadding(dp(12), dp(10), dp(12), dp(9));
-                pill.setBackground(buildLiquidCapsuleDrawable(16));
+                pill.setBackground(buildLiquidCapsuleDrawable(pill, 16));
 
                 final TextView et = new TextView(ctx);
                 et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24f);
@@ -1289,7 +1290,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                     final TextView chip = label(ctx, 13f, IosFonts.semibold(), pal.textPrimary);
                     chip.setText(we.getKey() + "  " + fmt(we.getValue()));
                     chip.setPadding(dp(12), dp(7), dp(12), dp(7));
-                    chip.setBackground(buildLiquidCapsuleDrawable(14));
+                    chip.setBackground(buildLiquidCapsuleDrawable(chip, 14));
                     wRow.addView(chip, LayoutHelper.createLinear(-2, -2, 0, 4, 8, 0));
                 }
                 whs.addView(wRow);
@@ -2157,7 +2158,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                 bg.setStroke(Math.max(1, dp(0.85f)), pal.accentGold);
                 chip.setBackground(bg);
             } else {
-                chip.setBackground(buildLiquidCapsuleDrawable(16));
+                chip.setBackground(buildLiquidCapsuleDrawable(chip, 16));
             }
             attachSpringPress(chip);
             chip.setOnClickListener(v -> {
@@ -2419,7 +2420,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER_HORIZONTAL);
         tile.setPadding(dp(6), dp(8), dp(6), dp(7));
-        tile.setBackground(buildLiquidCapsuleDrawable(15));
+        tile.setBackground(buildLiquidCapsuleDrawable(tile, 15));
 
         if (ss.document != null) {
             final BackupImageView iv = new BackupImageView(ctx);
@@ -2489,7 +2490,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             bg.setColor(pal.primaryCtaBg);
             tv.setBackground(bg);
         } else {
-            tv.setBackground(buildLiquidCapsuleDrawable(22));
+            tv.setBackground(buildLiquidCapsuleDrawable(tv, 22));
         }
         attachSpringPress(tv);
         tv.setOnClickListener(v -> {
