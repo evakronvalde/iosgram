@@ -160,7 +160,7 @@ def line_of(text, pos):
 
 
 class ClassInfo:
-    __slots__ = ("fqn", "package", "name", "path", "methods", "fields", "nested", "superclass", "interfaces", "imports", "kind")
+    __slots__ = ("fqn", "package", "name", "path", "methods", "fields", "field_types", "nested", "superclass", "interfaces", "imports", "kind")
 
     def __init__(self, fqn, package, name, path, kind):
         self.fqn = fqn
@@ -169,6 +169,7 @@ class ClassInfo:
         self.path = path
         self.methods = {}
         self.fields = set()
+        self.field_types = {}
         self.nested = {}
         self.superclass = None
         self.interfaces = []
@@ -330,8 +331,11 @@ def collect_type(t, package, outer, imports, path, out):
     for m in t.methods or []:
         ci.methods.setdefault(sig_of(m), m)
     for f in t.fields or []:
+        ftn = _type_name(f.type)
         for d in f.declarators:
             ci.fields.add(d.name)
+            if ftn:
+                ci.field_types[d.name] = ftn
     for c in t.constructors or []:
         ci.methods.setdefault("<init>(" + ",".join(p.type.name for p in c.parameters) + ")", c)
     out.append(ci)
@@ -363,51 +367,246 @@ def build_index(root):
     return index, by_simple, files
 
 
+def _nodes(tree, kind):
+    """javalang 0.13's filter() yields (parent, node); older/newer may yield the node alone."""
+    for item in tree.filter(kind):
+        yield item[1] if isinstance(item, tuple) else item
+
+
+def _type_name(t):
+    """A declared type's dotted name: `ProfileV2Geometry.Collapse` is name + sub_type chain."""
+    if t is None:
+        return None
+    parts = []
+    seen = set()
+    while t is not None and id(t) not in seen:
+        seen.add(id(t))
+        name = getattr(t, "name", None)
+        if name:
+            parts.append(name)
+        t = getattr(t, "sub_type", None)
+    return ".".join(parts) if parts else None
+
+
+def _member_span(m):
+    """(first line, last line) of a member: its position to just before the next member in the class."""
+    pos = getattr(m, "position", None)
+    if pos is None:
+        return None, None
+    return pos.line, getattr(m, "_span_end", None)
+
+
+def collect_var_scopes(tree):
+    """Field types (whole class) plus each method/constructor's own variable types, keyed by line range."""
+    fields = {}
+    for t in tree.types:
+        for f in getattr(t, "fields", None) or []:
+            tn = _type_name(f.type)
+            for d in f.declarators:
+                if tn:
+                    fields[d.name] = tn
+
+    scopes = []  # (start_line, end_line, {name: type})
+    for t in tree.types:
+        members = []
+        for group in (getattr(t, "methods", None) or [], getattr(t, "constructors", None) or []):
+            members.extend(group)
+            for m in group:
+                pos = getattr(m, "position", None)
+                if pos is not None:
+                    members_pos = pos.line
+        starts = sorted({getattr(m, "position").line for m in members if getattr(m, "position", None)})
+        for m in members:
+            pos = getattr(m, "position", None)
+            if pos is None:
+                continue
+            later = [l for l in starts if l > pos.line]
+            end = (later[0] - 1) if later else 10 ** 9
+            vt = {}
+            for prm in m.parameters or []:
+                tn = _type_name(prm.type)
+                if tn:
+                    vt[prm.name] = tn
+            for node in m.filter(javalang.tree.LocalVariableDeclaration):
+                real = node[1] if isinstance(node, tuple) else node
+                tn = _type_name(real.type)
+                for v in real.declarators:
+                    if tn:
+                        vt[v.name] = tn
+            for node in m.filter(javalang.tree.VariableDeclaration):
+                real = node[1] if isinstance(node, tuple) else node
+                tn = _type_name(getattr(real, "type", None))
+                for v in real.declarators:
+                    if tn:
+                        vt[v.name] = tn
+            for node in m.filter(javalang.tree.EnhancedForControl):
+                real = node[1] if isinstance(node, tuple) else node
+                tn = _type_name(getattr(real.var, "type", None)) if getattr(real, "var", None) is not None else None
+                if tn and getattr(real.var, "name", None):
+                    vt[real.var.name] = tn
+            scopes.append((pos.line, end, vt))
+    return fields, scopes
+
+
+def types_at(fields, scopes, line):
+    for start, end, vt in scopes:
+        if start <= line <= end:
+            merged = dict(fields)
+            merged.update(vt)
+            return merged
+    return dict(fields)
+
+
+def resolve_type(name, pkg, imports, local, pkg_classes, index, by_simple):
+    if not name:
+        return None
+    base = name.split("<")[0]
+    if "." in base:
+        # A qualified nested type: Outer.Inner (the index stores Outer$Inner).
+        head, rest = base.split(".", 1)
+        outer = resolve_type(head, pkg, imports, local, pkg_classes, index, by_simple)
+        if outer is not None:
+            inner = index.get(outer.fqn + "$" + rest.split(".")[0])
+            if inner is None:
+                inner = index.get(outer.fqn + "$" + rest.split(".")[0].replace(".", "$"))
+            if inner is not None:
+                return inner
+    if base in local:
+        return local[base]
+    if base in imports and imports[base] in index:
+        return index[imports[base]]
+    if base in pkg_classes:
+        return pkg_classes[base]
+    cands = by_simple.get(base) or []
+    same = [c for c in cands if c.package == pkg]
+    if same:
+        return same[0]
+    if len(cands) == 1:
+        return cands[0]
+    return None
+
+
+def all_members(ci, index, pkg_classes, by_simple, pkg, seen=None):
+    """The class's methods (name -> list of arities) and fields, following project superclasses."""
+    if seen is None:
+        seen = set()
+    if ci is None or ci.fqn in seen:
+        return {}, set()
+    seen.add(ci.fqn)
+    methods, fields = {}, set(ci.fields)
+    for k in ci.methods:
+        name = k.split("(")[0]
+        params = k[len(name) + 1:-1]
+        arity = 0 if not params else len(params.split(","))
+        methods.setdefault(name, set()).add(arity)
+    if ci.superclass:
+        sup = resolve_type(ci.superclass, pkg, {}, {}, pkg_classes, index, by_simple)
+        sm, sf = all_members(sup, index, pkg_classes, by_simple, pkg, seen)
+        for k, v in sm.items():
+            methods.setdefault(k, set()).update(v)
+        fields.update(sf)
+    return methods, fields
+
+
+# Members inherited from the JDK/Android that a project superclass chain cannot prove: a call to any of these is
+# never reported (a false negative is better than a file of false positives).
+FRAMEWORK_MEMBERS = {
+    "setVisibility", "getVisibility", "measure", "layout", "getMeasuredWidth", "getMeasuredHeight",
+    "getMeasuredWidthAndState", "getMeasuredHeightAndState", "setOnLongClickListener", "setOnClickListener",
+    "getAlpha", "setAlpha", "getHeight", "getWidth", "getLeft", "getTop", "getRight", "getBottom",
+    "requestLayout", "invalidate", "postInvalidateOnAnimation", "postInvalidate", "post", "postDelayed",
+    "sendAccessibilityEvent", "setContentDescription", "getContext", "getResources", "getParent",
+    "performClick", "onTouchEvent", "dispatchDraw", "onMeasure", "onLayout", "setTag", "getTag",
+    "setBackground", "setPadding", "getPaddingLeft", "getPaddingTop", "getPaddingRight", "getPaddingBottom",
+    "setClipToPadding", "setClipChildren", "getLayoutParams", "setLayoutParams", "bringToFront",
+    "setTranslationX", "setTranslationY", "setScaleX", "setScaleY", "animate", "getParentActivity",
+    "getMessagesController", "getUserConfig", "getConnectionsManager", "getNotificationCenter",
+    "getMessagesStorage", "getAccountInstance", "getParentLayout", "getFileLoader", "getMediaDataController",
+    "getSendMessagesHelper", "getContactsController", "getNotificationsController", "getLocationController",
+    "presentFragment", "finishFragment", "removeSelfFromStack", "showDialog", "scrollToPosition",
+    "setImage", "setImageCoords", "draw", "setRoundRadius", "onAttachedToWindow", "onDetachedFromWindow",
+    "clearImage", "setForUserOrChat", "setAllowStartAnimation", "setAutoRepeat", "setLayerNum",
+    "setInvalidateAll", "setColorFilter", "setBounds", "setStrokeWidth", "setStyle", "setColor",
+    "setShader", "setTextSize", "setTypeface", "setTextColor", "setText", "setGravity", "setOrientation",
+    "addView", "removeView", "getChildCount", "getChildAt", "setEnabled", "setSelected", "setPressed",
+    "setClickable", "setFocusable", "setWillNotDraw", "setImportantForAccessibility", "setId",
+    "getDisplayMetrics", "getWindow", "getX", "getY", "setMinimumWidth", "setMinimumHeight",
+    "setLayerType", "getLayerType", "setOutlineProvider", "setElevation", "getElevation",
+    "setClipBounds", "getScrollX", "getScrollY", "setScrollX", "setScrollY", "smoothScrollTo",
+    "smoothScrollBy", "scrollBy", "scrollTo", "requestDisallowInterceptTouchEvent", "getRootView",
+    "setOverScrollMode", "setVerticalScrollBarEnabled", "setHorizontalScrollBarEnabled",
+    "setFitsSystemWindows", "getPaddingStart", "getPaddingEnd", "setPaddingRelative", "getBaseline",
+    "setLineSpacing", "setMaxLines", "setEllipsize", "setSingleLine", "append", "getText", "length",
+    "toString", "equals", "hashCode", "getClass", "notify", "wait", "clone", "finalize",
+    "attach", "detach", "set", "setParentActivity", "update", "onDraw", "computeScroll",
+}
+
+
 def check_members(path, tree, index, by_simple, problems):
-    """Call sites `X.foo()` where X resolves to a project class that lacks foo."""
-    # local type declarations and imports of the file
+    """`x.member(...)` / `x.field` where x's declared type is a project class that lacks the member, plus arity."""
     local = {}
-    pkg_classes = {}
     for ci in collect(tree, path):
         local[ci.name] = ci
     pkg = tree.package.name if tree.package else ""
     imports = {i.path.split(".")[-1]: i.path for i in tree.imports if not i.wildcard}
+    pkg_classes = {}
     for ci in index.values():
         if ci.package == pkg:
             pkg_classes[ci.name] = ci
-    for path_nodes in tree.filter(javalang.tree.MethodInvocation):
-        node = path_nodes[1] if isinstance(path_nodes, tuple) else path_nodes
+    fields_types, scopes = collect_var_scopes(tree)
+
+    def receiver_ci(qualifier, line=0):
+        var_types = types_at(fields_types, scopes, line)
+        parts = qualifier.split(".")
+        head = parts[0]
+        base = resolve_type(var_types.get(head) or head, pkg, imports, local, pkg_classes, index, by_simple)
+        # a.b.c: one level of field chaining
+        for hop in parts[1:]:
+            if base is None:
+                return None
+            methods, fields = all_members(base, index, pkg_classes, by_simple, pkg)
+            ftn = None
+            for fname, ftype in getattr(base, "field_types", {}).items():
+                if fname == hop:
+                    ftn = ftype
+                    break
+            base = resolve_type(ftn, pkg, imports, local, pkg_classes, index, by_simple) if ftn else None
+        return base
+
+    for node in _nodes(tree, javalang.tree.MethodInvocation):
         qualifier = node.qualifier
         if not qualifier:
             continue
-        parts = qualifier.split(".")
-        recv = parts[0]
-        target = local.get(recv) or (imports.get(recv) and index.get(imports.get(recv))) or pkg_classes.get(recv)
-        static_chain = False
-        if target is None and recv[:1].isupper() and recv in by_simple:
-            cands = [c for c in by_simple[recv] if c.methods]
-            # same-package first, then any (a wildcard import)
-            target = next((c for c in cands if c.package == pkg), None) or (cands[0] if len(cands) == 1 else None)
-        if target is None or not target.methods:
+        line = line_of(tree, node.position)
+        target = receiver_ci(qualifier, line)
+        if target is None:
             continue
+        methods, fields = all_members(target, index, pkg_classes, by_simple, pkg)
         name = node.member
-        if any(k.split("(")[0] == name for k in target.methods) or name in target.fields:
+        argc = len(node.arguments or [])
+        if name in methods:
+            if argc not in methods[name]:
+                problems.append((path, line_of(tree, node.position),
+                                 "%s.%s(...) called with %d argument(s); %s takes %s"
+                                 % (qualifier, name, argc, target.fqn,
+                                    "/".join(str(a) for a in sorted(methods[name])))))
             continue
-        # inherited members of project superclasses
-        seen = set()
-        sup = target
-        found = False
-        while sup is not None and sup.superclass and sup.superclass not in seen:
-            seen.add(sup.superclass)
-            sup = pkg_classes.get(sup.superclass) or index.get(sup.superclass) or by_simple.get(sup.superclass, [None])[0]
-            if sup is None:
-                break
-            if any(k.split("(")[0] == name for k in sup.methods) or name in sup.fields:
-                found = True
-                break
-        if found:
+        if name in fields or name in FRAMEWORK_MEMBERS:
             continue
         problems.append((path, line_of(tree, node.position), "%s.%s(...) — %s has no such member" % (qualifier, name, target.fqn)))
+
+    for node in _nodes(tree, javalang.tree.MemberReference):
+        if getattr(node, "prefix_operators", None) or node.qualifier is None:
+            continue
+        qualifier = node.qualifier
+        if not qualifier:
+            continue
+        target = receiver_ci(qualifier, line_of(tree, node.position))
+        if target is None:
+            continue
+        methods, fields = all_members(target, index, pkg_classes, by_simple, pkg)
+        if node.member not in fields and node.member not in FRAMEWORK_MEMBERS:
+            problems.append((path, line_of(tree, node.position), "%s.%s — %s has no such field" % (qualifier, node.member, target.fqn)))
 
 
 def main():

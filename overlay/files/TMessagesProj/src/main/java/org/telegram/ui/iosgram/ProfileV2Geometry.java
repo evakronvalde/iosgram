@@ -612,7 +612,7 @@ public final class ProfileV2Geometry {
         final float pillInset = header.balancePillFrame != null || header.musicIslandFrame != null ? ProfileMusicIslandMetrics.PUSH : 0f;
         final float contentTop = header.statusCenterY + HeaderMetrics.BUTTONS_BELOW_STATUS + pillInset;
         out.collapsedScroll = Math.max(collapseAt, contentTop - (rowCenterY + CollapseMetrics.HEADER_BOTTOM_OFFSET));
-        out.hiddenScroll = out.buttonFramesEmpty(header)
+        out.hiddenScroll = buttonFramesEmpty(header)
                 ? out.collapsedScroll
                 : Math.max(out.collapsedScroll, contentTop + HeaderMetrics.CARD_BELOW_BUTTONS_TOP - (rowCenterY + CollapseMetrics.HEADER_BOTTOM_OFFSET));
         out.pocketAlpha = smooth(ramp(scroll, out.collapsedScroll, out.collapsedScroll + CollapseMetrics.POCKET_FADE));
