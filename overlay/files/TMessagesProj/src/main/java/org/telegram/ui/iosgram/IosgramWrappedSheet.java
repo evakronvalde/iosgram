@@ -56,7 +56,6 @@ import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
-import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.ui.ios.IosActivityIndicatorDrawable;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.IosGlass;
@@ -442,7 +441,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                 this.simpleGlass.setViews(rootView, null, resourcesProvider);
                 this.simpleGlass.setCapture((canvas, position) -> {
                     if (winterBackdrop != null && winterBackdrop.getVisibility() == View.VISIBLE) {
-                        Blur3Utils.captureRelativeParent(winterBackdrop, canvas, position, winterBackdrop, rootView);
+                        winterBackdrop.draw(canvas);
                     }
                 });
                 winterBackdrop.setOnFrameRenderedListener(() -> {
@@ -1273,7 +1272,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         // Top Words Strip (excluding #1 if reserved for Quiz)
         if (!stats.topWords.isEmpty()) {
-            final boolean maskW1 = isReserved(IosgramWrappedEngine.FactKey.SIGNATURE_WORD_1);
+            final boolean maskW1 = isReserved(IosgramWrappedEngine.FactKey.TOP_WORD_1);
             final int startIdx = maskW1 ? 1 : 0;
             if (stats.topWords.size() > startIdx) {
                 final LinearLayout wCard = makeFrostedCard(ctx);
