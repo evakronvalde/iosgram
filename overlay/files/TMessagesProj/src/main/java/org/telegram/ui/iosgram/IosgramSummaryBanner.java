@@ -58,7 +58,12 @@ public final class IosgramSummaryBanner {
 
     private static void markDismissed(int account, String key) {
         IosgramConfig.prefs().edit().putBoolean(PREF_DISMISS_PREFIX + account + "_" + key, true).apply();
+        cachedDueAtMs = 0L;
     }
+
+    private static volatile long cachedDueAtMs;
+    private static volatile int cachedDueAccount = -1;
+    private static volatile DueBanner cachedDueVal;
 
     private static final class DueBanner {
         final int kind;
@@ -77,6 +82,19 @@ public final class IosgramSummaryBanner {
     }
 
     private static DueBanner computeDue(int account) {
+        if (!isEnabled()) return null;
+        final long nowElapsed = android.os.SystemClock.elapsedRealtime();
+        if (cachedDueAccount == account && cachedDueAtMs > 0L && nowElapsed - cachedDueAtMs < 60_000L) {
+            return cachedDueVal;
+        }
+        final DueBanner computed = computeDueUncached(account);
+        cachedDueAccount = account;
+        cachedDueVal = computed;
+        cachedDueAtMs = nowElapsed;
+        return computed;
+    }
+
+    private static DueBanner computeDueUncached(int account) {
         if (!isEnabled()) return null;
         final Calendar now = Calendar.getInstance();
         final int hour = now.get(Calendar.HOUR_OF_DAY);

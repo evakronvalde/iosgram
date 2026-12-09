@@ -92,6 +92,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private final TextView nextBtn;
     private final TextView recalcBtn;
     private final TextView titleTv;
+    private final TextView subTv;
     private final ScrollView scroll;
     private final LinearLayout content;
     private String pendingSelectKey;
@@ -207,49 +208,58 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         headerWrap.setOrientation(LinearLayout.VERTICAL);
         headerWrap.setPadding(dp(16), dp(18), dp(16), 0);
 
-        final FrameLayout titleRow = new FrameLayout(context);
+        final LinearLayout titleRow = new LinearLayout(context);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setBaselineAligned(false);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
         final View closeBtn = makeCloseButton(context);
         closeBtn.setOnClickListener(v -> dismiss());
-        titleRow.addView(closeBtn, LayoutHelper.createFrame(40, 40, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        titleRow.addView(closeBtn, LayoutHelper.createLinear(40, 40));
 
         final LinearLayout titleBox = new LinearLayout(context);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleBox.setGravity(Gravity.CENTER_HORIZONTAL);
-        titleTv = txt(context, 17f, IosFonts.semibold(), textColor());
+        titleTv = txt(context, 16.5f, IosFonts.semibold(), textColor());
+        titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
         titleTv.setText(modeHeaderTitle(this.mode));
         titleBox.addView(titleTv, LayoutHelper.createLinear(-2, -2));
-        final TextView subTv = txt(context, 12f, IosFonts.regular(), secondaryColor());
-        subTv.setText(t("Только ваши отправленные сообщения", "Your sent messages only"));
+        subTv = txt(context, 11.5f, IosFonts.regular(), secondaryColor());
+        subTv.setSingleLine(true);
+        subTv.setEllipsize(TextUtils.TruncateAt.END);
+        subTv.setText(t("Только отправленные вами", "Your sent messages only"));
         titleBox.addView(subTv, LayoutHelper.createLinear(-2, -2));
-        titleRow.addView(titleBox, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+        titleRow.addView(titleBox, LayoutHelper.createLinear(0, -2, 1f, 8, 0, 8, 0));
 
         final LinearLayout rightActions = new LinearLayout(context);
         rightActions.setOrientation(LinearLayout.HORIZONTAL);
+        rightActions.setBaselineAligned(false);
         rightActions.setGravity(Gravity.CENTER_VERTICAL);
 
-        recalcBtn = txt(context, 12f, IosFonts.semibold(), textColor());
-        recalcBtn.setText(t("Пересчитать", "Recalc"));
+        recalcBtn = txt(context, 16f, IosFonts.semibold(), textColor());
+        recalcBtn.setText("↻");
         recalcBtn.setGravity(Gravity.CENTER);
-        recalcBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        recalcBtn.setContentDescription(t("Пересчитать", "Recalculate"));
         final GradientDrawable rcBg = new GradientDrawable();
-        rcBg.setCornerRadius(dp(16));
-        rcBg.setColor(isDark() ? 0x1FFFFFFF : 0x10000000);
+        rcBg.setCornerRadius(dp(19));
+        rcBg.setColor(isDark() ? 0x22FFFFFF : 0x12000000);
         recalcBtn.setBackground(rcBg);
         recalcBtn.setOnClickListener(v -> onRecalculateClick());
-        rightActions.addView(recalcBtn, LayoutHelper.createLinear(-2, 34, 0, 0, 6, 0));
+        rightActions.addView(recalcBtn, LayoutHelper.createLinear(38, 38, 0, 0, 6, 0));
 
-        final TextView shareBtn = txt(context, 12f, IosFonts.semibold(), accent());
-        shareBtn.setText(t("Копия", "Copy"));
+        final TextView shareBtn = txt(context, 15f, IosFonts.semibold(), accent());
+        shareBtn.setText("⎘");
         shareBtn.setGravity(Gravity.CENTER);
-        shareBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        shareBtn.setContentDescription(t("Копировать", "Copy"));
         final GradientDrawable shBg = new GradientDrawable();
-        shBg.setCornerRadius(dp(16));
+        shBg.setCornerRadius(dp(19));
         shBg.setColor(isDark() ? 0x26FFFFFF : 0x14000000);
         shareBtn.setBackground(shBg);
         shareBtn.setOnClickListener(v -> copyCurrentRecap());
-        rightActions.addView(shareBtn, LayoutHelper.createLinear(-2, 34));
+        rightActions.addView(shareBtn, LayoutHelper.createLinear(38, 38));
 
-        titleRow.addView(rightActions, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        titleRow.addView(rightActions, LayoutHelper.createLinear(-2, 40));
         headerWrap.addView(titleRow, LayoutHelper.createLinear(-1, 46));
 
         // iOS 26 Segmented Control: День | Неделя | Месяц
@@ -329,10 +339,16 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private void updateRecalcLabel(IosgramWrappedStore.SyncState st) {
         if (recalcBtn == null) return;
         if (st != null && st.running) {
-            final String p = st.dialogsTotal > 0 ? (" " + st.dialogsDone + "/" + st.dialogsTotal) : "…";
-            recalcBtn.setText(t("Сбор", "Sync") + p);
+            recalcBtn.setText("⏸");
+            if (subTv != null) {
+                final String p = st.dialogsTotal > 0 ? (" " + st.dialogsDone + "/" + st.dialogsTotal) : "…";
+                subTv.setText(t("Сбор в фоне", "Syncing") + p);
+            }
         } else {
-            recalcBtn.setText(t("Пересчитать", "Recalc"));
+            recalcBtn.setText("↻");
+            if (subTv != null) {
+                subTv.setText(t("Только отправленные вами", "Your sent messages only"));
+            }
         }
     }
 
@@ -542,7 +558,9 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         // Share / PNG export card at the bottom
         final LinearLayout shareRow = new LinearLayout(ctx);
         shareRow.setOrientation(LinearLayout.HORIZONTAL);
-        final TextView pngBtn = makeSecondaryButton(ctx, t("Сохранить картинкой", "Save PNG"));
+        shareRow.setBaselineAligned(false);
+        shareRow.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView pngBtn = makeSecondaryButton(ctx, t("Сохранить PNG", "Save PNG"));
         pngBtn.setOnClickListener(v -> saveCurrentPng(key));
         final TextView copyBtn = makeSecondaryButton(ctx, t("Скопировать текст", "Copy Text"));
         copyBtn.setOnClickListener(v -> copyCurrentRecap());
@@ -1324,6 +1342,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
 
     private void addSectionHeader(Context ctx, String title) {
         final TextView tv = txt(ctx, 12.5f, IosFonts.semibold(), secondaryColor());
+        tv.setAllCaps(true);
         tv.setText(title.toUpperCase(Locale.getDefault()));
         content.addView(tv, LayoutHelper.createLinear(-1, -2, 28, 16, 20, 6));
     }
@@ -1360,9 +1379,12 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     }
 
     private TextView makePrimaryButton(Context ctx, String title) {
-        final TextView tv = txt(ctx, 15.5f, IosFonts.semibold(), contrastOn(accent()));
+        final TextView tv = txt(ctx, 15f, IosFonts.semibold(), contrastOn(accent()));
         tv.setText(title);
         tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setPadding(dp(12), 0, dp(12), 0);
         final GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(22));
         bg.setColor(accent());
@@ -1371,9 +1393,12 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     }
 
     private TextView makeSecondaryButton(Context ctx, String title) {
-        final TextView tv = txt(ctx, 14f, IosFonts.semibold(), textColor());
+        final TextView tv = txt(ctx, 13.8f, IosFonts.semibold(), textColor());
         tv.setText(title);
         tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setPadding(dp(10), 0, dp(10), 0);
         final GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(20));
         bg.setColor(cardColor());

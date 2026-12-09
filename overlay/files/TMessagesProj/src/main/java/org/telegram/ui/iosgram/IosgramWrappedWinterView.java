@@ -7,6 +7,8 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -24,7 +26,8 @@ public final class IosgramWrappedWinterView extends View {
 
     private static final int FLAKE_COUNT = 40;
     private static final int TREE_COUNT = 11;
-    private static final long FRAME_DELAY_MS = 33L;
+    private static final long FRAME_DELAY_MS = 42L;
+    private static final long FRAME_DELAY_THERMAL_MS = 84L;
 
     // 3D snowflake state (0 = far, 1 = mid crystal, 2 = near 3D dendrite)
     private final int[] fLayer = new int[FLAKE_COUNT];
@@ -71,12 +74,28 @@ public final class IosgramWrappedWinterView extends View {
     private long lastGlassNotifyMs;
     private Runnable onFrameRenderedListener;
 
+    private PowerManager powerManager;
+
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
             if (!isAttachedToWindow() || getVisibility() != VISIBLE) return;
             invalidate();
-            postDelayed(this, FRAME_DELAY_MS);
+            long delay = FRAME_DELAY_MS;
+            try {
+                if (powerManager == null) {
+                    powerManager = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                }
+                if (powerManager != null) {
+                    if (powerManager.isPowerSaveMode()) {
+                        delay = FRAME_DELAY_THERMAL_MS;
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                            && powerManager.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_LIGHT) {
+                        delay = FRAME_DELAY_THERMAL_MS;
+                    }
+                }
+            } catch (Throwable ignore) {}
+            postDelayed(this, delay);
         }
     };
 
@@ -264,7 +283,7 @@ public final class IosgramWrappedWinterView extends View {
         // 6. Foreground macro 3D tumbling ice crystals
         drawSnowLayer(canvas, w, h, d, dt, t, 2);
 
-        if (onFrameRenderedListener != null && (now - lastGlassNotifyMs) >= 66L) {
+        if (onFrameRenderedListener != null && (now - lastGlassNotifyMs) >= 90L) {
             lastGlassNotifyMs = now;
             onFrameRenderedListener.run();
         }

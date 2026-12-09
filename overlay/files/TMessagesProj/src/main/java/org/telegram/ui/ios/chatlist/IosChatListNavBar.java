@@ -377,7 +377,9 @@ public class IosChatListNavBar extends FrameLayout {
     // title view (SimpleTextView only re-creates its text layout) — the offset was then the one of the previous text.
     // Re-checked before every frame; it only moves the title when the position really changed.
     private final android.view.ViewTreeObserver.OnPreDrawListener titlePreDraw = () -> {
-        applyTitleOffset();
+        if (isShown() && getWindowVisibility() == View.VISIBLE && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+            applyTitleOffset();
+        }
         return true;
     };
 

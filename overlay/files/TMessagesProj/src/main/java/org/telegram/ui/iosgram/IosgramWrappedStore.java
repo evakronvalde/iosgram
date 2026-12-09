@@ -113,7 +113,7 @@ public final class IosgramWrappedStore {
 
     /** Called once from ApplicationLoader.postInitApplication() with deferred background delay. */
     public static void scheduleDeferredAutoSync() {
-        scheduleDeferredAutoSync(12_000L);
+        scheduleDeferredAutoSync(90_000L);
     }
 
     public static void scheduleDeferredAutoSync(long delayMs) {
@@ -127,7 +127,9 @@ public final class IosgramWrappedStore {
                             if (id == NotificationCenter.didUpdateConnectionState && isAutoDailySyncEnabled()) {
                                 final int state = ConnectionsManager.getInstance(acc).getConnectionState();
                                 if (state == ConnectionsManager.ConnectionStateConnected
-                                    && UserConfig.getInstance(acc).isClientActivated()) {
+                                    && UserConfig.getInstance(acc).isClientActivated()
+                                    && ApplicationLoader.isScreenOn
+                                    && !ApplicationLoader.mainInterfacePaused) {
                                     getInstance(acc).maybeRunAutoDailySync();
                                 }
                             }
@@ -143,7 +145,7 @@ public final class IosgramWrappedStore {
                 && UserConfig.getInstance(active).isClientActivated()) {
                 getInstance(active).maybeRunAutoDailySync();
             }
-        }, Math.max(1000L, delayMs));
+        }, Math.max(15_000L, delayMs));
     }
 
     public static File storageDir() {
@@ -1905,9 +1907,25 @@ public final class IosgramWrappedStore {
 
     // ---- Automatic daily silent collection ----------------------------------------------------
 
+    private volatile long lastAutoCheckRamMs = 0L;
+
     public void maybeRunAutoDailySync() {
         if (!isAutoDailySyncEnabled()) return;
         if (syncRunning.get()) return;
+        if (!ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused) return;
+        final long nowRam = android.os.SystemClock.elapsedRealtime();
+        if (lastAutoCheckRamMs > 0L && nowRam - lastAutoCheckRamMs < 30L * 60_000L) return;
+        lastAutoCheckRamMs = nowRam;
+        try {
+            final android.os.PowerManager pm = (android.os.PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                if (pm.isPowerSaveMode()) return;
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+                        && pm.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_LIGHT) {
+                    return;
+                }
+            }
+        } catch (Throwable ignore) {}
         final String lastStr = getMeta("last_daily_sync_ts");
         long lastMs = 0L;
         if (!TextUtils.isEmpty(lastStr)) {
@@ -2129,7 +2147,7 @@ public final class IosgramWrappedStore {
                             emitProgress(new SyncState(true, softAuto, year, done, total, addedCount.get(), dt.title, fwSec, getLastSyncTs()));
                         }
                         if (softAuto && !cancelRequested.get()) {
-                            sleepInterruptible(120L);
+                            sleepInterruptible(420L);
                         }
                     }
                 } catch (Throwable e) {

@@ -7,8 +7,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -24,6 +29,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -55,13 +61,20 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 import org.telegram.ui.ios.IosActivityIndicatorDrawable;
+import org.telegram.ui.ios.IosCircleButtonDrawable;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.IosGlass;
 import org.telegram.ui.ios.IosLiquidPillDrawable;
 import org.telegram.ui.ios.IosStrings;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.glass.GlassCaptureSourceCanvas;
+import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -292,10 +305,10 @@ public class IosgramWrappedSheet extends BottomSheet {
             this.dark = dark;
             if (dark) {
                 rootBg = 0xFF08111E;
-                frostedTint = 0x52102032;
-                cardFallbackBg = 0xBF102032;
-                cardSpecularRim = 0x30FFFFFF;
-                pillTint = 0x26FFFFFF;
+                frostedTint = 0x521C1C1E;
+                cardFallbackBg = 0xA81C1C1E;
+                cardSpecularRim = 0x33FFFFFF;
+                pillTint = 0x24FFFFFF;
                 pillActiveBg = 0x36F3CA7E;
                 textPrimary = 0xFFF8FAFC;
                 textSecondary = 0xFFD4E0EC;
@@ -314,10 +327,10 @@ public class IosgramWrappedSheet extends BottomSheet {
                 primaryCtaText = 0xFF101A24;
             } else {
                 rootBg = 0xFFE8F1FB;
-                frostedTint = 0x66FFFFFF;
-                cardFallbackBg = 0xD9FFFFFF;
-                cardSpecularRim = 0x66FFFFFF;
-                pillTint = 0x52FFFFFF;
+                frostedTint = 0x6EFFFFFF;
+                cardFallbackBg = 0xC7FFFFFF;
+                cardSpecularRim = 0x70FFFFFF;
+                pillTint = 0x4DFFFFFF;
                 pillActiveBg = 0x28C4831D;
                 textPrimary = 0xFF0F1E2C;
                 textSecondary = 0xFF3A5065;
@@ -345,6 +358,8 @@ public class IosgramWrappedSheet extends BottomSheet {
     private boolean darkTheme;
     private Palette pal;
     private BaseFragmentSimpleGlass simpleGlass;
+    private BlurredBackgroundDrawableViewFactory liveFrostedFactory;
+    private BlurredBackgroundDrawableViewFactory liveLiquidFactory;
 
     private int targetYear;
     private List<Integer> availableYears = new ArrayList<>();
@@ -364,8 +379,8 @@ public class IosgramWrappedSheet extends BottomSheet {
     private LinearLayout storyContainer;
     private LinearLayout segBar;
     private TextView stepBadgeView;
-    private TextView themeBtn;
-    private TextView summaryToggleBtn;
+    private ImageView topCloseBtn;
+    private ImageView topReplayBtn;
     private LinearLayout syncBanner;
     private IosActivityIndicatorDrawable syncSpinnerDrawable;
     private TextView syncBannerText;
@@ -429,8 +444,27 @@ public class IosgramWrappedSheet extends BottomSheet {
         try {
             this.simpleGlass = new BaseFragmentSimpleGlass(this.glassEngine, () -> pal != null ? pal.rootBg : 0xFF08111E);
             this.simpleGlass.setCaptureIgnoresBlurSetting(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && this.simpleGlass.getCaptureSourceCanvas() != null) {
+                final GlassCaptureSourceCanvas cap = this.simpleGlass.getCaptureSourceCanvas();
+                final GlassSourceColor fallbackColor = new GlassSourceColor();
+                fallbackColor.setColor(pal.rootBg);
+                final GlassSourceRenderNode frostedNode = new GlassSourceRenderNode(fallbackColor);
+                frostedNode.setUnderSource(fallbackColor);
+                frostedNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.FROSTED_GLASS);
+                this.liveFrostedFactory = new BlurredBackgroundDrawableViewFactory(frostedNode);
+                this.liveFrostedFactory.setGlassEngine(this.glassEngine);
+
+                final GlassSourceRenderNode liquidNode = new GlassSourceRenderNode(fallbackColor);
+                liquidNode.setUnderSource(fallbackColor);
+                liquidNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.GLASS);
+                this.liveLiquidFactory = new BlurredBackgroundDrawableViewFactory(liquidNode, frostedNode, frostedNode);
+                this.liveLiquidFactory.setGlassEngine(this.glassEngine);
+                this.liveLiquidFactory.setLiquidGlassEffectAllowed(true);
+            }
         } catch (Throwable ignore) {
             this.simpleGlass = null;
+            this.liveFrostedFactory = null;
+            this.liveLiquidFactory = null;
         }
 
         buildRootUi(context);
@@ -438,6 +472,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         if (this.simpleGlass != null) {
             try {
+                this.glassEngine.setRoot(rootView);
                 this.simpleGlass.setViews(rootView, null, resourcesProvider);
                 this.simpleGlass.setCapture((canvas, position) -> {
                     if (winterBackdrop != null && winterBackdrop.getVisibility() == View.VISIBLE) {
@@ -456,12 +491,28 @@ public class IosgramWrappedSheet extends BottomSheet {
                         }
                     });
                 }
+                if (summaryScroll != null) {
+                    summaryScroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
+                        if (!dismissed && glassEngine != null) {
+                            glassEngine.invalidateScroll();
+                        }
+                    });
+                }
+                this.glassEngine.invalidate();
             } catch (Throwable ignore) {}
         }
 
         NotificationCenter.getGlobalInstance().addObserver(emojiDelegate, NotificationCenter.emojiLoaded);
         store.addListener(syncListener);
         initialBootstrap();
+    }
+
+    @Override
+    public void onOpenAnimationEnd() {
+        super.onOpenAnimationEnd();
+        if (!dismissed && glassEngine != null) {
+            glassEngine.invalidate();
+        }
     }
 
     @Override
@@ -630,6 +681,14 @@ public class IosgramWrappedSheet extends BottomSheet {
         };
         rootView.setBackgroundColor(pal.rootBg);
         rootView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH));
+        rootView.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                final int r = dp(28);
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + r, r);
+            }
+        });
+        rootView.setClipToOutline(true);
 
         winterBackdrop = new IosgramWrappedWinterView(context);
         winterBackdrop.setDarkMode(darkTheme);
@@ -642,6 +701,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         // 1. Minimalist iOS Story Progress Bar (8 tappable hairlines)
         segBar = new LinearLayout(context);
         segBar.setOrientation(LinearLayout.HORIZONTAL);
+        segBar.setBaselineAligned(false);
         segBar.setPadding(dp(16), dp(14), dp(16), dp(6));
         for (int i = 0; i < STEP_COUNT; i++) {
             final int targetStep = i;
@@ -659,44 +719,49 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
         storyContainer.addView(segBar, LayoutHelper.createLinear(-1, -2));
 
-        // 2. Top Liquid Glass Chrome Bar
+        // 2. Native iPhone Circular Liquid Glass Top Bar: Close (✕) left, centered step title, Replay (↻) right
         final LinearLayout topBar = new LinearLayout(context);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setBaselineAligned(false);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(16), dp(2), dp(16), dp(6));
+        topBar.setPadding(dp(16), dp(4), dp(16), dp(6));
 
-        stepBadgeView = label(context, 13f, IosFonts.semibold(), pal.textSecondary);
+        topCloseBtn = makeCircularLiquidButton(context, true, this::dismiss);
+        topCloseBtn.setContentDescription(t("Закрыть", "Close"));
+        topBar.addView(topCloseBtn, LayoutHelper.createLinear(40, 40));
+
+        stepBadgeView = label(context, 13.5f, IosFonts.semibold(), pal.textSecondary);
+        stepBadgeView.setGravity(Gravity.CENTER);
         stepBadgeView.setSingleLine(true);
         stepBadgeView.setEllipsize(TextUtils.TruncateAt.END);
-        topBar.addView(stepBadgeView, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 8, 0));
+        stepBadgeView.setPadding(dp(8), dp(6), dp(8), dp(6));
+        stepBadgeView.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            setSummaryMode(true);
+        });
+        topBar.addView(stepBadgeView, LayoutHelper.createLinear(0, -2, 1f, 8, 0, 8, 0));
 
-        themeBtn = makeLiquidCapsule(context, darkTheme ? "☀" : "☾", this::toggleTheme);
-        topBar.addView(themeBtn, LayoutHelper.createLinear(-2, 32, 0, 0, 6, 0));
-
-        summaryToggleBtn = makeLiquidCapsule(context, t("Сводка", "Summary"), () -> setSummaryMode(true));
-        topBar.addView(summaryToggleBtn, LayoutHelper.createLinear(-2, 32, 0, 0, 6, 0));
-
-        final TextView syncBtn = makeLiquidCapsule(context, "↻", () -> {
-            final int yr = targetYear > 0 ? targetYear : IosgramWrappedStore.currentYear();
-            if (store.isSyncing()) {
-                Toast.makeText(context, t("Синхронизация уже идёт в фоне", "Background sync is already running"), Toast.LENGTH_SHORT).show();
+        topReplayBtn = makeCircularLiquidButton(context, false, () -> {
+            if (stepIndex > 0) {
+                jumpToStep(0);
             } else {
-                store.startSync(yr, true);
-                Toast.makeText(context, t("Обновляем статистику в фоне…", "Refreshing stats in background…"), Toast.LENGTH_SHORT).show();
+                triggerBackgroundSync(context);
             }
         });
-        syncBtn.setTag("chrome_pill");
-        topBar.addView(syncBtn, LayoutHelper.createLinear(-2, 32, 0, 0, 6, 0));
-
-        final TextView closeBtn = makeLiquidCapsule(context, "✕", this::dismiss);
-        closeBtn.setTag("chrome_pill");
-        topBar.addView(closeBtn, LayoutHelper.createLinear(-2, 32));
+        topReplayBtn.setOnLongClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            triggerBackgroundSync(context);
+            return true;
+        });
+        topReplayBtn.setContentDescription(t("Переиграть", "Replay"));
+        topBar.addView(topReplayBtn, LayoutHelper.createLinear(40, 40));
 
         storyContainer.addView(topBar, LayoutHelper.createLinear(-1, -2));
 
         // 3. Minimalist iOS Sync Status Pill (with native iOS gear spinner)
         syncBanner = new LinearLayout(context);
         syncBanner.setOrientation(LinearLayout.HORIZONTAL);
+        syncBanner.setBaselineAligned(false);
         syncBanner.setGravity(Gravity.CENTER_VERTICAL);
         syncBanner.setPadding(dp(12), dp(7), dp(12), dp(7));
         syncBanner.setVisibility(View.GONE);
@@ -730,6 +795,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         // 5. Floating Liquid Glass Bottom Navigation
         final LinearLayout bottomBar = new LinearLayout(context);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
+        bottomBar.setBaselineAligned(false);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
         bottomBar.setPadding(dp(16), dp(6), dp(16), dp(16));
 
@@ -757,20 +823,39 @@ public class IosgramWrappedSheet extends BottomSheet {
         styleChromeControls();
     }
 
-    // ---- iOS 26 Frosted Blur & Liquid Glass Surface Builders ----------------------------------
+    private void triggerBackgroundSync(Context context) {
+        final int yr = targetYear > 0 ? targetYear : IosgramWrappedStore.currentYear();
+        if (store.isSyncing()) {
+            Toast.makeText(context, t("Синхронизация уже идёт в фоне", "Background sync is already running"), Toast.LENGTH_SHORT).show();
+        } else {
+            store.startSync(yr, true);
+            Toast.makeText(context, t("Обновляем статистику в фоне…", "Refreshing stats in background…"), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ---- iOS 26 Context-Menu Backdrop Blur & Circular Liquid Glass Builders -------------------
 
     private Drawable buildFrostedGlassDrawable(View targetView, int radiusDp) {
         final float rPx = dp(radiusDp);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && simpleGlass != null && targetView != null) {
+        final BlurredBackgroundDrawableViewFactory fac = liveFrostedFactory != null
+            ? liveFrostedFactory
+            : (simpleGlass != null ? simpleGlass.frostedFactory : null);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && fac != null && targetView != null) {
             try {
-                final BlurredBackgroundDrawable gpuBlur = simpleGlass.frostedFactory.create(targetView)
-                    .setColorProvider(IosGlass.panel(resourcesProvider))
+                final int tint = pal.frostedTint;
+                final int rim = pal.cardSpecularRim;
+                final float strokePx = Math.max(1f, dp(0.75f));
+                final BlurredBackgroundProvider ctxBlurProvider = new BlurredBackgroundProviderBuilder(resourcesProvider)
+                    .setBackgroundColor((r, isDark) -> tint)
+                    .setStrokeColorTop(rim, rim)
+                    .setStrokeColorBottom(rim, rim)
+                    .setStrokeWidth(strokePx, strokePx)
+                    .setShadowColor(0x1E000000, 0x1E000000)
+                    .setShadowLayer(IosGlass.cgBlurToAndroidRadiusPx(22f), 0, 0)
+                    .build();
+                return fac.create(targetView)
+                    .setColorProvider(ctxBlurProvider)
                     .setRadius(rPx);
-                final GradientDrawable tintAndRim = new GradientDrawable();
-                tintAndRim.setCornerRadius(rPx);
-                tintAndRim.setColor(pal.frostedTint);
-                tintAndRim.setStroke(Math.max(1, dp(0.75f)), pal.cardSpecularRim);
-                return new LayerDrawable(new Drawable[]{gpuBlur, tintAndRim});
             } catch (Throwable ignore) {}
         }
         final GradientDrawable fallback = new GradientDrawable();
@@ -783,15 +868,131 @@ public class IosgramWrappedSheet extends BottomSheet {
     private Drawable buildLiquidCapsuleDrawable(View targetView, int radiusDp) {
         final float rPx = dp(radiusDp);
         final IosLiquidPillDrawable specPill = new IosLiquidPillDrawable(false, darkTheme, pal.pillTint, radiusDp);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && simpleGlass != null && targetView != null) {
+        final BlurredBackgroundDrawableViewFactory fac = liveLiquidFactory != null
+            ? liveLiquidFactory
+            : (simpleGlass != null ? simpleGlass.factory : null);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && fac != null && targetView != null) {
             try {
-                final BlurredBackgroundDrawable liquid = simpleGlass.factory.create(targetView)
-                    .setColorProvider(IosGlass.clear(resourcesProvider))
+                final int clearTint = darkTheme ? 0x261C1C1E : 0x36FFFFFF;
+                final BlurredBackgroundProvider clearProvider = new BlurredBackgroundProviderBuilder(resourcesProvider)
+                    .setBackgroundColor((r, isDark) -> clearTint)
+                    .setStrokeColorTop(0, 0)
+                    .setStrokeColorBottom(0, 0)
+                    .setStrokeWidth(0, 0)
+                    .build();
+                final BlurredBackgroundDrawable liquid = fac.create(targetView)
+                    .setColorProvider(clearProvider)
                     .setRadius(rPx);
                 return new LayerDrawable(new Drawable[]{liquid, specPill});
             } catch (Throwable ignore) {}
         }
         return specPill;
+    }
+
+    /** Native iPhone 40dp circular Liquid Glass bar button (strictly 1:1 circle, never oval). */
+    private ImageView makeCircularLiquidButton(Context ctx, boolean isClose, Runnable onClick) {
+        final ImageView iv = new ImageView(ctx);
+        iv.setScaleType(ImageView.ScaleType.CENTER);
+        styleCircularLiquidButton(iv, isClose);
+        attachSpringPress(iv);
+        iv.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            onClick.run();
+        });
+        return iv;
+    }
+
+    private void styleCircularLiquidButton(ImageView iv, boolean isClose) {
+        if (iv == null) return;
+        iv.setBackground(buildLiquidCapsuleDrawable(iv, 20));
+        iv.setImageDrawable(new CircularGlyphDrawable(isClose ? 0 : 1, () -> pal != null ? pal.textPrimary : 0xFFFFFFFF));
+    }
+
+    /** Crisp SF-Symbol-grade vector glyph (✕ close, ↻ replay, ‹ back) centered inside a 40dp Liquid Glass circle. */
+    private static final class CircularGlyphDrawable extends Drawable {
+        private final int mode; // 0 = close ✕, 1 = replay ↻, 2 = back ‹
+        private final Utilities.Callback0Return<Integer> colorSupplier;
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path arrowPath = new Path();
+        private final RectF arcRect = new RectF();
+        private int alpha = 255;
+
+        CircularGlyphDrawable(int mode, Utilities.Callback0Return<Integer> colorSupplier) {
+            this.mode = mode;
+            this.colorSupplier = colorSupplier;
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            int color = 0xFFFFFFFF;
+            try {
+                final Integer c = colorSupplier != null ? colorSupplier.run() : null;
+                if (c != null) color = c;
+            } catch (Throwable ignore) {}
+            stroke.setColor(color);
+            stroke.setAlpha(alpha);
+            final Rect b = getBounds();
+            final float cx = b.exactCenterX();
+            final float cy = b.exactCenterY();
+            if (mode == 0) {
+                stroke.setStrokeWidth(dp(2.0f));
+                final float d = dp(5.8f);
+                canvas.drawLine(cx - d, cy - d, cx + d, cy + d, stroke);
+                canvas.drawLine(cx + d, cy - d, cx - d, cy + d, stroke);
+            } else if (mode == 1) {
+                stroke.setStrokeWidth(dp(1.9f));
+                final float r = dp(7.0f);
+                arcRect.set(cx - r, cy - r, cx + r, cy + r);
+                // Clockwise replay arc (starts near top-right, sweeps 295 degrees)
+                canvas.drawArc(arcRect, -55f, 295f, false, stroke);
+                // Crisp chevron head at the end of the arc (-120 deg -> pointing clockwise/right-up)
+                final double endRad = Math.toRadians(-55.0);
+                final float ex = cx + (float) Math.cos(endRad) * r;
+                final float ey = cy + (float) Math.sin(endRad) * r;
+                final float ah = dp(3.6f);
+                arrowPath.reset();
+                arrowPath.moveTo(ex - ah * 1.05f, ey - ah * 0.20f);
+                arrowPath.lineTo(ex + dp(0.5f), ey + dp(0.6f));
+                arrowPath.lineTo(ex + ah * 0.25f, ey - ah * 1.05f);
+                canvas.drawPath(arrowPath, stroke);
+            } else {
+                stroke.setStrokeWidth(dp(2.1f));
+                final float w = dp(4.8f);
+                final float h = dp(7.8f);
+                canvas.drawLine(cx + w * 0.45f, cy - h, cx - w * 0.65f, cy, stroke);
+                canvas.drawLine(cx - w * 0.65f, cy, cx + w * 0.45f, cy + h, stroke);
+            }
+        }
+
+        @Override
+        public int getIntrinsicWidth() {
+            return dp(40);
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return dp(40);
+        }
+
+        @Override
+        public void setAlpha(int a) {
+            this.alpha = a;
+            invalidateSelf();
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            stroke.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     private LinearLayout makeFrostedCard(Context ctx) {
@@ -818,16 +1019,8 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void styleChromeControls() {
         stepBadgeView.setTextColor(pal.textSecondary);
-        themeBtn.setText(darkTheme ? "☀" : "☾");
-        styleLiquidCapsule(themeBtn);
-        styleLiquidCapsule(summaryToggleBtn);
-        final ViewGroup topBar = (ViewGroup) themeBtn.getParent();
-        for (int i = 0; i < topBar.getChildCount(); i++) {
-            final View ch = topBar.getChildAt(i);
-            if ("chrome_pill".equals(ch.getTag()) && ch instanceof TextView) {
-                styleLiquidCapsule((TextView) ch);
-            }
-        }
+        styleCircularLiquidButton(topCloseBtn, true);
+        styleCircularLiquidButton(topReplayBtn, false);
         syncBanner.setBackground(buildFrostedGlassDrawable(syncBanner, 14));
         if (syncSpinnerDrawable != null) {
             syncSpinnerDrawable.setColor(pal.accentPine);
@@ -857,6 +1050,9 @@ public class IosgramWrappedSheet extends BottomSheet {
     private TextView makeNavButton(Context ctx, boolean primary, Runnable onClick) {
         final TextView tv = label(ctx, 15f, IosFonts.semibold(), primary ? pal.primaryCtaText : pal.textPrimary);
         tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setPadding(dp(12), 0, dp(12), 0);
         attachSpringPress(tv);
         tv.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1041,6 +1237,14 @@ public class IosgramWrappedSheet extends BottomSheet {
             stepCardHost.setTranslationY(dp(8));
             stepCardHost.animate().alpha(1f).translationY(0f).setDuration(200L).start();
         }
+        if (glassEngine != null) {
+            glassEngine.invalidate();
+            stepCardHost.post(() -> {
+                if (!dismissed && glassEngine != null) {
+                    glassEngine.invalidate();
+                }
+            });
+        }
     }
 
     private void addCard(LinearLayout host, View card) {
@@ -1096,6 +1300,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         // Clean 2x2 Frosted Metrics Grid (floating directly on winter scene!)
         final LinearLayout grid1 = new LinearLayout(ctx);
         grid1.setOrientation(LinearLayout.HORIZONTAL);
+        grid1.setBaselineAligned(false);
         grid1.addView(makeMetricGlassTile(ctx, fmt(stats.sentMessages), t("сообщений отправлено", "messages sent")),
             LayoutHelper.createLinear(0, -2, 1f, 0, 0, 6, 0));
         grid1.addView(makeMetricGlassTile(ctx, fmt(stats.wordsWritten), t("слов написано", "words written")),
@@ -1104,6 +1309,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         final LinearLayout grid2 = new LinearLayout(ctx);
         grid2.setOrientation(LinearLayout.HORIZONTAL);
+        grid2.setBaselineAligned(false);
         grid2.addView(makeMetricGlassTile(ctx, fmt(stats.activeDays), t("активных дней", "active days")),
             LayoutHelper.createLinear(0, -2, 1f, 0, 0, 6, 0));
         grid2.addView(makeMetricGlassTile(ctx, fmt(stats.totalDialogs), t("чатов и групп", "chats & groups")),
@@ -1887,6 +2093,8 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         final LinearLayout secRow = new LinearLayout(ctx);
         secRow.setOrientation(LinearLayout.HORIZONTAL);
+        secRow.setBaselineAligned(false);
+        secRow.setGravity(Gravity.CENTER_VERTICAL);
         secRow.addView(makeActionButton(ctx, t("Сохранить PNG", "Save PNG"), false,
             () -> exportHolidayPostcard(false)), LayoutHelper.createLinear(0, 44, 1f, 0, 0, 5, 0));
         secRow.addView(makeActionButton(ctx, t("Скопировать текст", "Copy Text"), false,
@@ -2068,15 +2276,26 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         final LinearLayout bar = new LinearLayout(ctx);
         bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBaselineAligned(false);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        final TextView back = makeLiquidCapsule(ctx, t("К карточкам", "Cards"), () -> setSummaryMode(false));
-        bar.addView(back, LayoutHelper.createLinear(-2, 32));
+        final ImageView back = new ImageView(ctx);
+        back.setScaleType(ImageView.ScaleType.CENTER);
+        back.setBackground(buildLiquidCapsuleDrawable(back, 20));
+        back.setImageDrawable(new CircularGlyphDrawable(2, () -> pal != null ? pal.textPrimary : 0xFFFFFFFF));
+        attachSpringPress(back);
+        back.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            setSummaryMode(false);
+        });
+        bar.addView(back, LayoutHelper.createLinear(40, 40));
         final TextView title = label(ctx, 17f, IosFonts.bold(), pal.textPrimary);
         title.setText(t("Сводка за год", "Year Summary"));
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER);
-        bar.addView(title, LayoutHelper.createLinear(0, -2, 1f));
-        final TextView close = makeLiquidCapsule(ctx, "✕", this::dismiss);
-        bar.addView(close, LayoutHelper.createLinear(-2, 32));
+        bar.addView(title, LayoutHelper.createLinear(0, -2, 1f, 8, 0, 8, 0));
+        final ImageView close = makeCircularLiquidButton(ctx, true, this::dismiss);
+        bar.addView(close, LayoutHelper.createLinear(40, 40));
         list.addView(bar, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
 
         addYearSelectorStrip(ctx, list);
@@ -2479,10 +2698,13 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     private TextView makeActionButton(Context ctx, String text, boolean primary, Runnable onClick) {
-        final TextView tv = label(ctx, 15f, IosFonts.semibold(), primary ? pal.primaryCtaText : pal.textPrimary);
+        final TextView tv = label(ctx, primary ? 15f : 13.8f, IosFonts.semibold(), primary ? pal.primaryCtaText : pal.textPrimary);
         tv.setText(text);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(14), 0, dp(14), 0);
+        tv.setSingleLine(true);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setPadding(dp(primary ? 14 : 10), 0, dp(primary ? 14 : 10), 0);
         if (primary) {
             final GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(23));

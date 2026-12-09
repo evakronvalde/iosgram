@@ -212,8 +212,27 @@ public final class Phase19VerificationTest {
 
         final String gradleProps = new String(Files.readAllBytes(new File(androidRoot,
             "gradle.properties").toPath()), StandardCharsets.UTF_8);
-        check(gradleProps.contains("APP_VERSION_CODE=7408"),
-            "Patched gradle.properties must have APP_VERSION_CODE=7408");
+        check(gradleProps.contains("APP_VERSION_CODE=7409"),
+            "Patched gradle.properties must have APP_VERSION_CODE=7409");
+
+        // 4. Phase 20 invariants: live context-menu backdrop blur, circular buttons, pill width, headers & thermal
+        check(sheetSrc.contains("this.glassEngine.setRoot(rootView)")
+            && sheetSrc.contains("liveFrostedFactory")
+            && sheetSrc.contains("secRow.setBaselineAligned(false)"),
+            "IosgramWrappedSheet must wire glassEngine.setRoot(rootView), liveFrostedFactory, and secRow.setBaselineAligned(false)");
+
+        final String stvSrc = new String(Files.readAllBytes(new File(androidRoot,
+            "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleTextView.java").toPath()),
+            StandardCharsets.UTF_8);
+        check(stvSrc.contains("who == replacedDrawable")
+            && stvSrc.contains("replacedDrawable.getIntrinsicWidth() + drawablePadding"),
+            "SimpleTextView must verify replacedDrawable and include prepended replacedDrawable width in getExactWidthIncludeDrawables");
+
+        final String hdrSrc = new String(Files.readAllBytes(new File(androidRoot,
+            "TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java").toPath()),
+            StandardCharsets.UTF_8);
+        check(hdrSrc.contains("textView.setAllCaps(true)") && hdrSrc.contains("outerUpper"),
+            "HeaderCell must keep outer iOS section headers uppercase regardless of Lapslock");
     }
 
     public static void main(String[] args) throws Exception {

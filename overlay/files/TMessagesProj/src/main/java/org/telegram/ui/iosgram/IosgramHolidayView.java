@@ -170,8 +170,14 @@ public class IosgramHolidayView extends View {
     private static int computeActiveEffect() {
         try {
             final PowerManager pm = (PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
-            if (pm != null && pm.isPowerSaveMode()) {
-                return EFFECT_NONE;
+            if (pm != null) {
+                if (pm.isPowerSaveMode()) {
+                    return EFFECT_NONE;
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+                        && pm.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE) {
+                    return EFFECT_NONE;
+                }
             }
         } catch (Throwable ignore) {
         }
@@ -313,6 +319,34 @@ public class IosgramHolidayView extends View {
         return w * 0.63f;
     }
 
+    private final Runnable frameInvalidateTask = new Runnable() {
+        @Override
+        public void run() {
+            frameTickScheduled = false;
+            if (isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                    && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused) {
+                invalidate();
+            }
+        }
+    };
+    private boolean frameTickScheduled;
+    private final float[] cobwebSx = new float[6];
+    private final float[] cobwebSy = new float[6];
+    private static final float[] COBWEB_RINGS = {0.26f, 0.50f, 0.74f, 0.94f};
+
+    private void scheduleNextHolidayFrame() {
+        if (frameTickScheduled) return;
+        frameTickScheduled = true;
+        postDelayed(frameInvalidateTask, 56L);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        frameTickScheduled = false;
+        removeCallbacks(frameInvalidateTask);
+        super.onDetachedFromWindow();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         final int effect = resolveActiveEffect();
@@ -331,18 +365,17 @@ public class IosgramHolidayView extends View {
         }
 
         final long now = SystemClock.uptimeMillis();
-        final float dt = lastFrameMs == 0 ? 0.016f : Math.min(0.055f, (now - lastFrameMs) / 1000f);
+        final float dt = lastFrameMs == 0 ? 0.056f : Math.min(0.090f, (now - lastFrameMs) / 1000f);
         lastFrameMs = now;
         final boolean dark = Theme.isCurrentThemeDark();
         final float tSec = now * 0.001f;
 
         if (headerOnly) {
             drawHeaderComposition(canvas, w, h, effect, now, tSec, dt, dark);
-            postInvalidateOnAnimation();
         } else {
             drawChatBackgroundComposition(canvas, w, h, effect, now, tSec, dt, dark);
-            postInvalidateOnAnimation();
         }
+        scheduleNextHolidayFrame();
     }
 
     // =========================================================================
@@ -459,16 +492,15 @@ public class IosgramHolidayView extends View {
         paint.setColor(dark ? 0x6EE5E5EA : 0x5A3C3C43);
 
         final int spokes = 6;
-        final float[] sx = new float[spokes];
-        final float[] sy = new float[spokes];
+        final float[] sx = cobwebSx;
+        final float[] sy = cobwebSy;
         for (int i = 0; i < spokes; i++) {
             final double ang = (Math.PI * 0.5) * i / (spokes - 1);
             sx[i] = (float) Math.cos(ang) * dirX;
             sy[i] = (float) Math.sin(ang);
             canvas.drawLine(ox, oy, ox + sx[i] * radius, oy + sy[i] * radius, paint);
         }
-        final float[] rings = {0.26f, 0.50f, 0.74f, 0.94f};
-        for (float frac : rings) {
+        for (float frac : COBWEB_RINGS) {
             final float r = radius * frac;
             for (int i = 0; i < spokes - 1; i++) {
                 final float x0 = ox + sx[i] * r;
