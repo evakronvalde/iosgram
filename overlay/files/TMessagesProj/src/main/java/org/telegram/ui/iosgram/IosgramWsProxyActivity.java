@@ -52,6 +52,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     private static final int ID_WARP_IMPORT = 11;
     private static final int ID_WARP_RETUNE = 22;
     private static final int ID_WARP_MTU = 25;
+    private static final int ID_WARP_ENDPOINT_PICKER = 26;
     private static final int ID_WORKER = 5;
     private static final int ID_WORKER_CHECK = 21;
     private static final int ID_WORKER_BYEDPI = 23;
@@ -198,17 +199,23 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         arrayList.add(UItem.asShadow(IosgramConfig.t("Домены — свои домены на Cloudflare, проксирующие kws*.web.telegram.org (через запятую). Worker — адрес своего Cloudflare Worker (например, name.user.workers.dev). Встроенный ByeDPI десинхронизирует TLS/HTTP к workers.dev (используется тот же пресет, что и для музыки); при сбое DNS (no such host) прокси автоматически пробует чистые Cloudflare Anycast IP. Chunk Relay требует dashboard-worker.js с CHUNK_RELAY (Regstar2); для Flowseal выберите WebSocket (/apiws).", "Domains — your own Cloudflare domains proxying kws*.web.telegram.org (comma-separated). Worker — your Cloudflare Worker address (e.g. name.user.workers.dev). Built-in ByeDPI desynchronizes TLS/HTTP to workers.dev using your active DPI preset; on DNS failure (no such host) clean Cloudflare Anycast IPs are tried automatically. Chunk Relay requires Regstar2 dashboard-worker.js with CHUNK_RELAY; for Flowseal choose WebSocket (/apiws).")));
         arrayList.add(UItem.asHeader("WARP"));
         if (IosgramWsProxy.hasWarpProfile()) {
-            String epValue = IosgramWsProxy.currentWarpEndpoint();
+            String curEp = IosgramWsProxy.currentWarpEndpoint();
+            boolean isManualEp = IosgramWsProxy.isWarpEndpointManual();
+            String modeTag = isManualEp ? IosgramConfig.t("Вручную", "Manual") : IosgramConfig.t("Авто", "Auto");
+            String epBadge = curEp;
             if (IosgramWsProxy.isWarpDownlinkStalled()) {
-                epValue = "⚠ " + epValue;
+                epBadge = "⚠ " + curEp;
             } else if (IosgramWsProxy.prefs().contains("warp_verified")) {
                 boolean ver = IosgramWsProxy.prefs().getBoolean("warp_verified", false);
-                epValue = (ver ? "✓ " : "⚠ ") + epValue;
+                epBadge = (ver ? "✓ " : "⚠ ") + curEp;
             }
+            arrayList.add(UItem.asButton(ID_WARP_ENDPOINT_PICKER, R.drawable.ios_item_list_icons_link,
+                IosgramConfig.t("Выбор эндпоинта WARP", "WARP Endpoint"),
+                modeTag + "  " + epBadge));
             String retuneTitle = (this.busy && this.retuningWarp && this.warpStage != null)
                 ? this.warpStage
-                : IosgramConfig.t("Проверить и подобрать endpoint", "Check & Tune Endpoint");
-            arrayList.add(UItem.asButton(ID_WARP_RETUNE, R.drawable.ios_item_list_icons_speed, retuneTitle, epValue));
+                : IosgramConfig.t("Проверить и автоподобрать", "Check & Auto-Tune");
+            arrayList.add(UItem.asButton(ID_WARP_RETUNE, R.drawable.ios_item_list_icons_speed, retuneTitle));
             arrayList.add(UItem.asButton(ID_WARP_MTU, R.drawable.ios_item_list_icons_shuffle,
                 IosgramConfig.t("WARP MTU", "WARP MTU"),
                 formatWarpMtu(IosgramWsProxy.warpMtu())));
@@ -655,6 +662,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                     }
                 }
                 break;
+            case ID_WARP_ENDPOINT_PICKER:
+                if (!this.busy && getParentActivity() != null) {
+                    showWarpEndpointPicker();
+                }
+                break;
             case ID_WARP_MTU:
                 if (!this.busy && getParentActivity() != null) {
                     showWarpMtuPicker();
@@ -798,6 +810,102 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             return IosgramConfig.t("1120 (строгий)", "1120 (strict)");
         }
         return String.valueOf(mtu);
+    }
+
+    private void showWarpEndpointPicker() {
+        final Activity act = getParentActivity();
+        if (act == null || this.busy) {
+            return;
+        }
+        final java.util.List<String> builtIn = IosgramWsProxy.builtInWarpEndpoints();
+        final String curEp = IosgramWsProxy.currentWarpEndpoint();
+        final boolean manualMode = IosgramWsProxy.isWarpEndpointManual();
+        final CharSequence[] items = new CharSequence[builtIn.size() + 2];
+        items[0] = IosgramConfig.t(
+            "Автоматический подбор (из " + builtIn.size() + " встроенных)" + (!manualMode ? "  ✓" : ""),
+            "Auto selection (from " + builtIn.size() + " built-in)" + (!manualMode ? "  ✓" : ""));
+        items[1] = IosgramConfig.t("Свой адрес (IP:порт / [IPv6]:порт)…", "Custom address (IP:port / [IPv6]:port)…");
+        for (int i = 0; i < builtIn.size(); i++) {
+            final String ep = builtIn.get(i);
+            final String tag = IosgramWsProxy.warpEndpointTag(ep);
+            final boolean isSelected = ep.equalsIgnoreCase(curEp);
+            items[i + 2] = ep + (tag.isEmpty() ? "" : "  [" + tag + "]") + (isSelected ? "  ✓" : "");
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(act);
+        b.setTitle(IosgramConfig.t("Эндпоинт WARP (" + builtIn.size() + " адресов)", "WARP Endpoint (" + builtIn.size() + " built-in)"));
+        b.setItems(items, (dlg, which) -> {
+            if (this.busy) return;
+            if (which == 0) {
+                this.busy = true;
+                this.retuningWarp = true;
+                this.warpStage = IosgramConfig.t("Автоподбор endpoint…", "Auto-selecting endpoint…");
+                refresh();
+                IosgramWsProxy.selectAutoWarpEndpoint(st -> {
+                    this.warpStage = st;
+                    refresh();
+                }, (ok, msg) -> {
+                    this.busy = false;
+                    this.retuningWarp = false;
+                    this.warpStage = null;
+                    if (ok) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                            msg != null ? msg : IosgramConfig.t("Автоподбор завершён", "Auto selection complete")).show();
+                        restartIfRunning();
+                    } else if (msg != null) {
+                        BulletinFactory.of(this).createErrorBulletin(msg).show();
+                    }
+                    refresh();
+                });
+            } else if (which == 1) {
+                askText(
+                    IosgramConfig.t("Свой эндпоинт WARP", "Custom WARP Endpoint"),
+                    IosgramConfig.t("Укажите адрес Cloudflare WARP в формате IPv4:порт (например, 188.114.98.1:7559) или [IPv6]:порт.",
+                        "Enter a Cloudflare WARP endpoint as IPv4:port (e.g. 188.114.98.1:7559) or [IPv6]:port."),
+                    curEp,
+                    "188.114.98.1:7559",
+                    false,
+                    val -> applyChosenManualWarpEndpoint(val == null ? "" : val.trim())
+                );
+            } else {
+                final int idx = which - 2;
+                if (idx >= 0 && idx < builtIn.size()) {
+                    applyChosenManualWarpEndpoint(builtIn.get(idx));
+                }
+            }
+        });
+        b.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null);
+        showDialog(b.create());
+    }
+
+    private void applyChosenManualWarpEndpoint(String ep) {
+        if (ep == null || ep.isEmpty() || this.busy) {
+            return;
+        }
+        if (!IosgramWsProxy.isValidWarpEndpoint(ep)) {
+            BulletinFactory.of(this).createErrorBulletin(
+                IosgramConfig.t("Неверный формат (ожидается IP:порт или [IPv6]:порт)", "Invalid format (expected IP:port or [IPv6]:port)")).show();
+            return;
+        }
+        this.busy = true;
+        this.retuningWarp = true;
+        this.warpStage = IosgramConfig.t("Применение " + ep + "…", "Applying " + ep + "…");
+        refresh();
+        IosgramWsProxy.selectManualWarpEndpoint(ep, st -> {
+            this.warpStage = st;
+            refresh();
+        }, (ok, msg) -> {
+            this.busy = false;
+            this.retuningWarp = false;
+            this.warpStage = null;
+            if (ok) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                    msg != null ? msg : ep).show();
+                restartIfRunning();
+            } else if (msg != null) {
+                BulletinFactory.of(this).createErrorBulletin(msg).show();
+            }
+            refresh();
+        });
     }
 
     private void showWarpMtuPicker() {

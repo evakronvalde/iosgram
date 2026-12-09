@@ -1407,12 +1407,11 @@ public class IosgramStatsSheet extends BottomSheet {
 
     private void addHeader(String str) {
         TextView textView = new TextView(getContext());
-        IosFonts.textViewSetTypeface(textView, IosFonts.regular());
+        IosFonts.textViewSetTypeface(textView, IosFonts.semibold());
         IosFonts.textViewSetTextSize(textView, 1, 13.0f);
         textView.setTextColor(secondaryColor());
-        final boolean lower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
-        textView.setAllCaps(!lower);
-        textView.setText(lower ? org.telegram.ui.ios.IosStrings.lowerUiText(str) : str);
+        textView.setAllCaps(true);
+        textView.setText(str != null ? str.toUpperCase(Locale.getDefault()) : "");
         this.content.addView(textView, LayoutHelper.createLinear(-1, -2, 32.0f, 22.0f, 32.0f, 7.0f));
     }
 

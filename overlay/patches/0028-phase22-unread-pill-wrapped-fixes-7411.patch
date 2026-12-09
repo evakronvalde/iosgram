@@ -1,0 +1,138 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+index 2b411f83..26f16f1c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+@@ -1349,7 +1349,7 @@ public class MessagesController extends BaseController implements NotificationCe
+         return isAllChatsUnreadOnly();
+     }
+ 
+-    /** a dialog is unread for the "Show Unread" lists when its cell shows an unread badge, a mention or the unread mark */
++    /** a dialog is unread for the "Show Unread" lists when its cell shows an unread badge, a mention, a reaction, poll vote, or the unread mark */
+     public boolean isDialogUnreadForList(TLRPC.Dialog d) {
+         if (d == null) {
+             return false;
+@@ -1359,19 +1359,19 @@ public class MessagesController extends BaseController implements NotificationCe
+         }
+         if (d instanceof TLRPC.TL_dialogCommunity) {
+             final UnreadCounts counts = getCommunityUnreadCount(-d.id);
+-            return counts.unreadCount > 0 || counts.mentionCount > 0;
++            return counts.unreadCount > 0 || counts.mentionCount > 0 || counts.reactionMentionCount > 0 || counts.pollVotesMentionCount > 0;
+         }
+         final TLRPC.Chat chat = d.id < 0 ? getChat(-d.id) : null;
+         if (chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(currentAccount, chat))) {
+             // like DialogCell: the forum's badge comes from its topics; until they load only the dialog's counter tells
+             // (the lists are resorted once topics load, see DialogsActivity topicsDidLoaded)
+             if (topicsController.getTopics(chat.id) == null) {
+-                return d.unread_count > 0 || d.unread_mentions_count > 0 && !chat.monoforum;
++                return d.unread_count > 0 || (d.unread_mentions_count > 0 || d.unread_reactions_count > 0 || d.unread_poll_votes_count > 0) && !chat.monoforum;
+             }
+             final int[] counts = topicsController.getForumUnreadCount(chat.id);
+-            return counts[0] > 0 || counts[1] > 0 && !chat.monoforum;
++            return counts[0] > 0 || (counts[1] > 0 || counts[2] > 0 || counts[4] > 0) && !chat.monoforum;
+         }
+-        return d.unread_count > 0 || d.unread_mentions_count > 0 && !ChatObject.isMonoForum(chat);
++        return d.unread_count > 0 || (d.unread_mentions_count > 0 || d.unread_reactions_count > 0 || d.unread_poll_votes_count > 0) && !ChatObject.isMonoForum(chat);
+     }
+ 
+     /**
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAvatarContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAvatarContainer.java
+index e6ba7f5a..eaa87a9e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAvatarContainer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAvatarContainer.java
+@@ -1634,7 +1634,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
+         avatarDrawable.setInfo(currentAccount, chat);
+         if (avatarImageView != null) {
+             avatarImageView.setForUserOrChat(chat, avatarDrawable);
+-            avatarImageView.setRoundRadius(ChatObject.isForum(chat) ? dp(ChatObject.hasStories(chat) ? 11 : 16) : dp(21));
++            avatarImageView.setRoundRadius(iosHeader ? dp(20) : (ChatObject.isForum(chat) ? dp(ChatObject.hasStories(chat) ? 11 : 16) : dp(21)));
+         }
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java
+index a61c6c39..e41c5ff8 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java
+@@ -1276,6 +1276,7 @@ public class FilterTabsView extends FrameLayout {
+ 
+     // "Show All Chats" banner under the tabs, in the same glass pill, while a tab shows only unread chats
+     public static final int TABS_HEIGHT_DP = 36;
++    public static final int UNREAD_ONLY_BANNER_TOP_GAP_DP = 4;
+     public static final int UNREAD_ONLY_BANNER_HEIGHT_DP = 48;
+ 
+     private UnreadOnlyBanner unreadOnlyBanner;
+@@ -1348,7 +1349,7 @@ public class FilterTabsView extends FrameLayout {
+         unreadOnlyBannerVisible = visible;
+         if (visible && unreadOnlyBanner == null) {
+             unreadOnlyBanner = new UnreadOnlyBanner(getContext());
+-            addView(unreadOnlyBanner, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, UNREAD_ONLY_BANNER_HEIGHT_DP, Gravity.TOP, 0, TABS_HEIGHT_DP, 0, 0));
++            addView(unreadOnlyBanner, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, UNREAD_ONLY_BANNER_HEIGHT_DP, Gravity.TOP, 0, TABS_HEIGHT_DP + UNREAD_ONLY_BANNER_TOP_GAP_DP, 0, 0));
+         }
+         if (unreadOnlyBannerAnimator != null) {
+             unreadOnlyBannerAnimator.cancel();
+@@ -1397,7 +1398,7 @@ public class FilterTabsView extends FrameLayout {
+ 
+     /** the animated extra height of the pill taken by the banner, px */
+     public float getUnreadOnlyBannerHeight() {
+-        return dp(UNREAD_ONLY_BANNER_HEIGHT_DP) * unreadOnlyBannerProgress;
++        return dp(UNREAD_ONLY_BANNER_HEIGHT_DP + UNREAD_ONLY_BANNER_TOP_GAP_DP) * unreadOnlyBannerProgress;
+     }
+ 
+     public void setDelegate(FilterTabsViewDelegate filterTabsViewDelegate) {
+@@ -1519,6 +1520,10 @@ public class FilterTabsView extends FrameLayout {
+                     r = Math.min(getWidth(), (int) (lx + maxR) + listViewPaddingH);
+                 }
+             }
++            if (unreadOnlyBannerProgress > 0f) {
++                l = Math.round(AndroidUtilities.lerp(l, 0f, unreadOnlyBannerProgress));
++                r = Math.round(AndroidUtilities.lerp(r, getWidth(), unreadOnlyBannerProgress));
++            }
+             blurredBackgroundDrawable.setBounds(l, 0, r, getHeight());
+             blurredBackgroundDrawable.draw(canvas);
+         }
+@@ -2107,7 +2112,8 @@ public class FilterTabsView extends FrameLayout {
+ 
+             final float add = additionalTabWidth / 2f;
+ 
+-            final int y = height / 2 - dp(TAB_SELECTOR_HEIGHT / 2f);
++            final int tabsBandHeight = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom();
++            final int y = (tabsBandHeight > 0 ? tabsBandHeight : height) / 2 - dp(TAB_SELECTOR_HEIGHT / 2f);
+             selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(TAB_SELECTOR_HEIGHT));
+             if (IOS) {
+                 iosSelectorBounds.set(selectorDrawable.getBounds());
+@@ -2158,10 +2164,11 @@ public class FilterTabsView extends FrameLayout {
+     @Override
+     protected void dispatchDraw(@NonNull Canvas canvas) {
+         canvas.save();
+-        if (IOS && iosCapsuleInset > 0) {
++        final float effInset = Math.max(0f, iosCapsuleInset) * (1f - unreadOnlyBannerProgress);
++        if (IOS && effInset > 0.5f) {
+             final float r = dp(org.telegram.ui.ios.chatlist.IosChatListMetrics.TABS_CAPSULE_HEIGHT / 2f);
+             clipPath.rewind();
+-            clipPath.addRoundRect(dp(IOS_GLASS_PAD) + iosCapsuleInset, dp(IOS_GLASS_PAD), getWidth() - dp(IOS_GLASS_PAD) - iosCapsuleInset, getHeight() - dp(IOS_GLASS_PAD), r, r, Path.Direction.CW);
++            clipPath.addRoundRect(dp(IOS_GLASS_PAD) + effInset, dp(IOS_GLASS_PAD), getWidth() - dp(IOS_GLASS_PAD) - effInset, getHeight() - dp(IOS_GLASS_PAD), r, r, Path.Direction.CW);
+             iosClipDirty = true;
+         } else if (IOS && iosClipDirty) {
+             iosClipDirty = false;
+@@ -2173,7 +2180,8 @@ public class FilterTabsView extends FrameLayout {
+             final int wasAlpha = Theme.dividerPaint.getAlpha();
+             Theme.dividerPaint.setAlpha((int) (wasAlpha * unreadOnlyBannerProgress));
+             final float y = unreadOnlyBanner.getTop();
+-            canvas.drawLine(dp(9), y, getMeasuredWidth() - dp(9), y, Theme.dividerPaint);
++            final float lineInset = dp(9) + effInset;
++            canvas.drawLine(lineInset, y, getMeasuredWidth() - lineInset, y, Theme.dividerPaint);
+             Theme.dividerPaint.setAlpha(wasAlpha);
+         }
+         canvas.restore();
+diff --git a/gradle.properties b/gradle.properties
+index c3e3591d..c4d2f0b6 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7410
++APP_VERSION_CODE=7411
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

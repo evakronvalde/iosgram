@@ -68,15 +68,32 @@ public final class IosgramWsProxyWatchdog {
     }
 
     private static void resetState() {
+        resetStallTimersOnly();
+        lastNetworkKey = networkKey();
+    }
+
+    private static void resetStallTimersOnly() {
         connectingSince = 0;
         lastUp = lastDown = -1;
         upGrowingSince = 0;
-        lastNetworkKey = networkKey();
     }
 
     private static int networkKey() {
         try {
-            return (ApplicationLoader.isConnectedToWiFi() ? 1 : 0) | (ApplicationLoader.isNetworkOnline() ? 2 : 0);
+            int base = (ApplicationLoader.isConnectedToWiFi() ? 1 : 0) | (ApplicationLoader.isNetworkOnline() ? 2 : 0);
+            if (android.os.Build.VERSION.SDK_INT >= 23 && ApplicationLoader.applicationContext != null) {
+                android.net.ConnectivityManager cm = (android.net.ConnectivityManager) ApplicationLoader.applicationContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+                if (cm != null) {
+                    android.net.Network active = cm.getActiveNetwork();
+                    if (active != null) {
+                        long handle = active.getNetworkHandle();
+                        int handleHash = (int) (handle ^ (handle >>> 32));
+                        if (handleHash == 0) handleHash = 1;
+                        return (handleHash << 2) | base;
+                    }
+                }
+            }
+            return base;
         } catch (Throwable e) {
             return 0;
         }
@@ -87,7 +104,8 @@ public final class IosgramWsProxyWatchdog {
     private static void tick() {
         if (!scheduled) return;
         // 33e (restored in 33h5): no proxy checks while the screen is off or the app is in the background — they woke
-        // the CPU every tick for nothing; the counters restart from scratch on return so the pause is not read as a stall
+        // the CPU every tick for nothing; stall timers restart on return, while lastNetworkKey is preserved so Wi-Fi/LTE
+        // transitions that occurred during screen-off immediately rebind WARP's UDP socket on wake.
         final boolean paused = !ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused;
         if (paused) {
             pausedTick = true;
@@ -95,7 +113,7 @@ public final class IosgramWsProxyWatchdog {
         }
         if (pausedTick) {
             pausedTick = false;
-            resetState();
+            resetStallTimersOnly();
         }
         try {
             check();
@@ -135,14 +153,17 @@ public final class IosgramWsProxyWatchdog {
         final long now = SystemClock.elapsedRealtime();
         final boolean online = ApplicationLoader.isNetworkOnline();
         final String curMode = IosgramWsProxy.mode();
-        final boolean warp = (IosgramWsProxy.MODE_WARP.equals(curMode) || IosgramWsProxy.MODE_WARP_FIRST.equals(curMode))
-            && IosgramWsProxy.hasWarpProfile();
+        final boolean warp = IosgramWsProxy.hasWarpProfile()
+            && (IosgramWsProxy.MODE_WARP.equals(curMode)
+                || IosgramWsProxy.MODE_WARP_FIRST.equals(curMode)
+                || IosgramWsProxy.isWarpCurrentlyActiveBackend());
 
-        // C. network switch under WARP
+        // C. network switch under WARP (including Auto/CF-First when currently routed over awg_warp)
         final int key = networkKey();
         if (key != lastNetworkKey) {
+            final boolean hadPrev = lastNetworkKey != Integer.MIN_VALUE;
             lastNetworkKey = key;
-            if (warp && online) {
+            if (hadPrev && warp && online) {
                 restart(IosgramConfig.t("сменилась сеть", "network changed"), true);
                 return;
             }

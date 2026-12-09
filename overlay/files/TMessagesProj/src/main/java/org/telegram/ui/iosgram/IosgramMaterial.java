@@ -186,7 +186,9 @@ public final class IosgramMaterial {
         final int[] tmp = new int[2];
         final android.view.ViewTreeObserver[] boundObserver = {null};
         final android.view.ViewTreeObserver.OnPreDrawListener preDraw = () -> {
-            if (host.isAttachedToWindow() && host.getVisibility() == View.VISIBLE && host.getWindowVisibility() == View.VISIBLE) {
+            if (!isSolid() && host.isAttachedToWindow() && host.isShown()
+                    && host.getWindowVisibility() == View.VISIBLE
+                    && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
                 host.getLocationOnScreen(tmp);
                 if (tmp[0] != last[0] || tmp[1] != last[1]) {
                     last[0] = tmp[0];

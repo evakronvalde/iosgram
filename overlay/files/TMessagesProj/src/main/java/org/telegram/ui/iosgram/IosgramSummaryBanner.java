@@ -58,7 +58,12 @@ public final class IosgramSummaryBanner {
 
     private static void markDismissed(int account, String key) {
         IosgramConfig.prefs().edit().putBoolean(PREF_DISMISS_PREFIX + account + "_" + key, true).apply();
+        cachedDueAtMs = 0L;
     }
+
+    private static volatile long cachedDueAtMs;
+    private static volatile int cachedDueAccount = -1;
+    private static volatile DueBanner cachedDueVal;
 
     private static final class DueBanner {
         final int kind;
@@ -78,6 +83,19 @@ public final class IosgramSummaryBanner {
 
     private static DueBanner computeDue(int account) {
         if (!isEnabled()) return null;
+        final long nowElapsed = android.os.SystemClock.elapsedRealtime();
+        if (cachedDueAccount == account && cachedDueAtMs > 0L && nowElapsed - cachedDueAtMs < 60_000L) {
+            return cachedDueVal;
+        }
+        final DueBanner computed = computeDueUncached(account);
+        cachedDueAccount = account;
+        cachedDueVal = computed;
+        cachedDueAtMs = nowElapsed;
+        return computed;
+    }
+
+    private static DueBanner computeDueUncached(int account) {
+        if (!isEnabled()) return null;
         final Calendar now = Calendar.getInstance();
         final int hour = now.get(Calendar.HOUR_OF_DAY);
         final int year = now.get(Calendar.YEAR);
@@ -96,8 +114,8 @@ public final class IosgramSummaryBanner {
                     KIND_YEAR,
                     yKey,
                     String.valueOf(targetYear),
-                    IosgramConfig.t("Итоги · " + targetYear, "Year · " + targetYear),
-                    IosgramConfig.t("Год в сообщениях", "A year in messages")
+                    IosgramConfig.t("Итоги " + targetYear + " года готовы", targetYear + " Year in Review is ready"),
+                    IosgramConfig.t("Посмотрите карточки и статистику за год", "Tap to view your yearly cards and stats")
                 );
             }
         }
@@ -121,8 +139,8 @@ public final class IosgramSummaryBanner {
                     KIND_MONTH,
                     dKey,
                     mk,
-                    IosgramConfig.t("Месяц · " + mName, "Month · " + mName),
-                    IosgramConfig.t("Посмотреть цифры", "View stats")
+                    IosgramConfig.t("Сводка месяца готова", "Monthly summary is ready"),
+                    IosgramConfig.t("Итоги активности за " + mName, "Your activity recap for " + mName)
                 );
             }
         }
@@ -134,16 +152,12 @@ public final class IosgramSummaryBanner {
             final String wk = IosgramWrappedStore.mondayOfKey(dayFmt.format(prevW.getTime()));
             final String dKey = "week_" + wk;
             if (!isDismissed(account, dKey)) {
-                final Calendar weekEnd = (Calendar) prevW.clone();
-                weekEnd.add(Calendar.DAY_OF_MONTH, 6);
-                final SimpleDateFormat weekFmt = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM" : "MMM d", ruLoc);
-                final String weekLabel = weekFmt.format(prevW.getTime()) + "–" + weekFmt.format(weekEnd.getTime());
                 return new DueBanner(
                     KIND_WEEK,
                     dKey,
                     wk,
-                    IosgramConfig.t("Неделя · " + weekLabel, "Week · " + weekLabel),
-                    IosgramConfig.t("Посмотреть цифры", "View stats")
+                    IosgramConfig.t("Сводка недели готова", "Weekly summary is ready"),
+                    IosgramConfig.t("Посмотрите итоги за прошлую неделю", "Tap to open last week's recap")
                 );
             }
         }
@@ -154,13 +168,13 @@ public final class IosgramSummaryBanner {
         final String dk = dayFmt.format(yest.getTime());
         final String dKey = "day_" + dk;
         if (!isDismissed(account, dKey)) {
-            final String label = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM" : "MMM d", ruLoc).format(yest.getTime());
+            final String label = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMMM" : "MMM d", ruLoc).format(yest.getTime());
             return new DueBanner(
                 KIND_DAY,
                 dKey,
                 dk,
-                IosgramConfig.t("Вчера · " + label, "Yesterday · " + label),
-                IosgramConfig.t("Посмотреть цифры", "View stats")
+                IosgramConfig.t("Сводка дня готова", "Daily summary is ready"),
+                IosgramConfig.t("Ваша активность за вчера (" + label + ")", "Your activity for yesterday (" + label + ")")
             );
         }
         return null;
