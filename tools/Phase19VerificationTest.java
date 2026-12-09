@@ -212,8 +212,8 @@ public final class Phase19VerificationTest {
 
         final String gradleProps = new String(Files.readAllBytes(new File(androidRoot,
             "gradle.properties").toPath()), StandardCharsets.UTF_8);
-        check(gradleProps.contains("APP_VERSION_CODE=7410"),
-            "Patched gradle.properties must have APP_VERSION_CODE=7410");
+        check(gradleProps.contains("APP_VERSION_CODE=7411"),
+            "Patched gradle.properties must have APP_VERSION_CODE=7411");
 
         // 4. Phase 20 invariants: live context-menu backdrop blur, circular buttons, pill width, headers & thermal
         check(sheetSrc.contains("this.glassEngine.setRoot(rootView)")

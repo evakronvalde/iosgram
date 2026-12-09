@@ -2081,3 +2081,4 @@ TMessagesProj_App/src/main/baseline-prof.txt
 TMessagesProj_App/src/main/baselineProf/baseline-prof.txt
 buildSrc/src/main/kotlin/org/telegram/ios/IosFontTransform.kt
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSummaryBanner.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedArtLoader.java
