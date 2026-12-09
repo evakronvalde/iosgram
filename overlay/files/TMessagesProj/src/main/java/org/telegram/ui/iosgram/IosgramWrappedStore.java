@@ -70,8 +70,8 @@ import java.util.regex.Pattern;
 public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
-    // v5: adds daily_artist_mentions and artist_genre_cache non-destructively (preserving all v3/v4 data).
-    private static final int DB_VERSION = 5;
+    // v6: purges stale limit=1 artist_genre_cache entries and enforces exact artistName verification.
+    private static final int DB_VERSION = 6;
     private final AtomicBoolean genreLookupInFlight = new AtomicBoolean(false);
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
@@ -1287,29 +1287,45 @@ public final class IosgramWrappedStore {
     }
 
     private static String fetchItunesGenre(String artist) {
+        if (TextUtils.isEmpty(artist)) return "";
         try {
             final String enc = java.net.URLEncoder.encode(artist, "UTF-8");
-            final String country = IosgramConfig.isRussian() ? "ru" : "us";
-            final String jsonStr = IosgramHttp.getString(
-                "https://itunes.apple.com/search?entity=musicArtist&limit=1&country=" + country + "&term=" + enc,
-                3500, 65536);
-            if (!TextUtils.isEmpty(jsonStr)) {
-                final org.json.JSONObject root = new org.json.JSONObject(jsonStr);
-                final org.json.JSONArray arr = root.optJSONArray("results");
-                if (arr != null && arr.length() > 0) {
-                    final String g = arr.getJSONObject(0).optString("primaryGenreName", "").trim();
-                    if (!g.isEmpty()) return g;
+            final boolean cyr = IosgramWrappedArtLoader.hasCyrillicChars(artist);
+            final String[] countries = cyr ? new String[]{"ru", "us"} : new String[]{"us", "ru"};
+            for (String country : countries) {
+                final String jsonStr = IosgramHttp.getString(
+                    "https://itunes.apple.com/search?entity=musicArtist&limit=8&country=" + country + "&term=" + enc,
+                    3500, 65536);
+                if (!TextUtils.isEmpty(jsonStr)) {
+                    final org.json.JSONObject root = new org.json.JSONObject(jsonStr);
+                    final org.json.JSONArray arr = root.optJSONArray("results");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            final org.json.JSONObject it = arr.optJSONObject(i);
+                            if (it == null) continue;
+                            final String cand = it.optString("artistName", "");
+                            if (!IosgramWrappedArtLoader.isExactArtistMatch(artist, cand)) continue;
+                            final String g = it.optString("primaryGenreName", "").trim();
+                            if (!g.isEmpty()) return g;
+                        }
+                    }
                 }
-            }
-            final String songJson = IosgramHttp.getString(
-                "https://itunes.apple.com/search?entity=song&limit=1&country=" + country + "&term=" + enc,
-                3500, 65536);
-            if (!TextUtils.isEmpty(songJson)) {
-                final org.json.JSONObject root = new org.json.JSONObject(songJson);
-                final org.json.JSONArray arr = root.optJSONArray("results");
-                if (arr != null && arr.length() > 0) {
-                    final String g = arr.getJSONObject(0).optString("primaryGenreName", "").trim();
-                    if (!g.isEmpty()) return g;
+                final String songJson = IosgramHttp.getString(
+                    "https://itunes.apple.com/search?entity=song&limit=8&country=" + country + "&term=" + enc,
+                    3500, 65536);
+                if (!TextUtils.isEmpty(songJson)) {
+                    final org.json.JSONObject root = new org.json.JSONObject(songJson);
+                    final org.json.JSONArray arr = root.optJSONArray("results");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            final org.json.JSONObject it = arr.optJSONObject(i);
+                            if (it == null) continue;
+                            final String cand = it.optString("artistName", "");
+                            if (!IosgramWrappedArtLoader.isExactArtistMatch(artist, cand)) continue;
+                            final String g = it.optString("primaryGenreName", "").trim();
+                            if (!g.isEmpty()) return g;
+                        }
+                    }
                 }
             }
         } catch (Throwable ignore) {
@@ -4072,6 +4088,9 @@ public final class IosgramWrappedStore {
                 // and allow older backfill verification for dialogs that stopped before min_mid == 1, preserving saved stats.
                 try { db.execSQL("DELETE FROM peer_balance"); } catch (Throwable ignore) {}
                 try { db.execSQL("UPDATE dialog_watermarks SET backfill_done = 0 WHERE is_own_channel = 0 AND min_mid > 1"); } catch (Throwable ignore) {}
+            }
+            if (oldVersion < 6) {
+                try { db.execSQL("DELETE FROM artist_genre_cache"); } catch (Throwable ignore) {}
             }
             onCreate(db);
         }

@@ -116,7 +116,15 @@ public final class IosgramWrappedMusic {
         reg("Skillet", G_ALT_METAL, true, "skillet", "скиллет");
         reg("Bullet For My Valentine", G_ALT_METAL, true, "bullet for my valentine", "bfmv");
         reg("Avenged Sevenfold", G_ALT_METAL, true, "avenged sevenfold", "a7x");
-        reg(" Pierce The Veil", G_ALT_METAL, true, "pierce the veil");
+        reg("Pierce The Veil", G_ALT_METAL, true, "pierce the veil");
+        reg("Flymore", G_ALT_METAL, true, "flymore", "флаймор");
+        reg("Психея", G_ALT_METAL, true, "психея", "психеи", "психею");
+        reg("[AMATORY]", G_ALT_METAL, true, "[amatory]", "amatory", "аматори");
+        reg("Jane Air", G_ALT_METAL, true, "jane air", "джейн эйр");
+        reg("Stigmata", G_ALT_METAL, true, "stigmata", "стигмата");
+        reg("Слот", G_ALT_METAL, false, "слот");
+        reg("7раса", G_ROCK, true, "7раса", "7 раса");
+        reg("Оригами", G_ROCK, false, "оригами");
 
         // Grunge / Classic & Alt Rock
         reg("Nirvana", G_ROCK, true, "nirvana", "нирвана", "курт кобейн", "kurt cobain");
@@ -702,6 +710,13 @@ public final class IosgramWrappedMusic {
             else w = "упоминаний";
             return mentionCount + " " + w;
         }
+
+        public String shortCountLabel(boolean ru) {
+            if (!ru) {
+                return mentionCount == 1 ? "1 ment." : (mentionCount + " ment.");
+            }
+            return mentionCount + " упом.";
+        }
     }
 
     public static final class GenreRank {
@@ -1243,5 +1258,58 @@ public final class IosgramWrappedMusic {
     private static <T> List<T> trim(List<T> list, int limit) {
         if (list.size() <= limit) return list;
         return new ArrayList<>(list.subList(0, limit));
+    }
+
+    public static String normalizeArtistMatchKey(String s) {
+        if (s == null) return "";
+        String t = s.trim().toLowerCase(Locale.ROOT).replace('ё', 'е');
+        final StringBuilder sb = new StringBuilder(t.length());
+        boolean prevSpace = false;
+        for (int i = 0; i < t.length(); i++) {
+            final char c = t.charAt(i);
+            if (Character.isLetterOrDigit(c) || c == '$' || c == '+') {
+                sb.append(c);
+                prevSpace = false;
+            } else if (Character.isWhitespace(c) || c == '-' || c == '_' || c == '.' || c == '&' || c == '/') {
+                if (!prevSpace && sb.length() > 0) {
+                    sb.append(' ');
+                    prevSpace = true;
+                }
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    public static boolean isExactArtistMatch(String wantArtist, String candidateArtist) {
+        final String want = normalizeArtistMatchKey(wantArtist);
+        final String cand = normalizeArtistMatchKey(candidateArtist);
+        if (want.isEmpty() || cand.isEmpty()) return false;
+        if (want.equals(cand)) return true;
+        return ("the " + want).equals(cand) || want.equals("the " + cand);
+    }
+
+    public static int scoreDeezerArtistCandidate(String wantArtist, String candidateName, int nbFan) {
+        final String want = normalizeArtistMatchKey(wantArtist);
+        final String cand = normalizeArtistMatchKey(candidateName);
+        if (want.isEmpty() || cand.isEmpty()) return -1;
+        final int fanBonus = Math.min(900_000, Math.max(0, nbFan));
+        if (cand.equals(want)) {
+            return 1_000_000 + fanBonus;
+        }
+        if (("the " + want).equals(cand) || want.equals("the " + cand)) {
+            return 750_000 + Math.min(500_000, Math.max(0, nbFan));
+        }
+        return -1;
+    }
+
+    public static boolean hasCyrillicChars(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            final Character.UnicodeBlock b = Character.UnicodeBlock.of(s.charAt(i));
+            if (b == Character.UnicodeBlock.CYRILLIC || b == Character.UnicodeBlock.CYRILLIC_SUPPLEMENTARY) {
+                return true;
+            }
+        }
+        return false;
     }
 }

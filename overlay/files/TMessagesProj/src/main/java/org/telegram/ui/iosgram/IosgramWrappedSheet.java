@@ -1570,9 +1570,10 @@ public class IosgramWrappedSheet extends BottomSheet {
         addSmallLabel(ctx, mCard, t("Динамика года", "Year Arc"), pal.accentPine);
         addHeroTitle(ctx, mCard, t("Как менялся темп от января к декабрю", "How Your Pace Shifted Month by Month"));
 
-        mCard.addView(makeMonthlyBars(ctx, stats.byMonth, !isReserved(IosgramWrappedEngine.FactKey.PEAK_MONTH), stats.peakMonth),
+        final boolean maskPeakMonth = isReserved(IosgramWrappedEngine.FactKey.PEAK_MONTH);
+        mCard.addView(makeMonthlyBars(ctx, stats.byMonth, !maskPeakMonth, maskPeakMonth, stats.peakMonth),
             LayoutHelper.createLinear(-1, -2, 0, 8, 0, 6));
-        if (isReserved(IosgramWrappedEngine.FactKey.PEAK_MONTH)) {
+        if (maskPeakMonth) {
             addSecretVaultRow(ctx, mCard, t("Самый громкий месяц — вопрос в викторине", "Peak month — saved for Quiz"));
         } else if (stats.byMonth[stats.peakMonth] > 0) {
             addHairlineDivider(ctx, mCard);
@@ -1594,8 +1595,8 @@ public class IosgramWrappedSheet extends BottomSheet {
                 if (i > 0) addHairlineDivider(ctx, tlCard);
                 final IosgramWrappedTopics.SeasonSlice sl = evo.timeline.get(i);
                 final String val = sl.primaryTopic.icon + " " + sl.primaryTopic.title(ru)
-                    + (sl.secondaryTopic != null ? (",  " + sl.secondaryTopic.title(ru)) : "");
-                addSimpleKeyValue(ctx, tlCard, sl.label(ru), val);
+                    + (sl.secondaryTopic != null ? ("  ·  " + sl.secondaryTopic.icon + " " + sl.secondaryTopic.title(ru)) : "");
+                addStackedKeyValue(ctx, tlCard, sl.label(ru), val);
             }
             addCard(host, tlCard);
         }
@@ -1612,25 +1613,25 @@ public class IosgramWrappedSheet extends BottomSheet {
                 for (int i = 1; i < evo.risingTopics.size(); i++) {
                     if (rows++ > 0) addHairlineDivider(ctx, shiftCard);
                     final IosgramWrappedTopics.TopicSummary rt = evo.risingTopics.get(i);
-                    addSimpleKeyValue(ctx, shiftCard, t("Выросло к осени", "Grew in H2"),
+                    addStackedKeyValue(ctx, shiftCard, t("Выросло к осени", "Grew in H2"),
                         rt.def.icon + " " + rt.def.title(ru) + " (+" + rt.h2GrowthPercent() + "%)");
                 }
             } else {
                 for (IosgramWrappedTopics.TopicSummary rt : evo.risingTopics) {
                     if (rows++ > 0) addHairlineDivider(ctx, shiftCard);
-                    addSimpleKeyValue(ctx, shiftCard, t("Выросло к концу года", "Surged in H2"),
+                    addStackedKeyValue(ctx, shiftCard, t("Выросло к концу года", "Surged in H2"),
                         rt.def.icon + " " + rt.def.title(ru) + " (+" + rt.h2GrowthPercent() + "%)");
                 }
             }
         }
         for (IosgramWrappedTopics.TopicSummary et : evo.emergedTopics) {
             if (rows++ > 0) addHairlineDivider(ctx, shiftCard);
-            addSimpleKeyValue(ctx, shiftCard, t("Новое во II полугодии", "New in H2"),
+            addStackedKeyValue(ctx, shiftCard, t("Новое во II полугодии", "New in H2"),
                 et.def.icon + " " + et.def.title(ru) + " (" + fmt(et.h2Count) + ")");
         }
         for (IosgramWrappedTopics.TopicSummary ft : evo.fadingTopics) {
             if (rows++ > 0) addHairlineDivider(ctx, shiftCard);
-            addSimpleKeyValue(ctx, shiftCard, t("Стало тише", "Quieted down"),
+            addStackedKeyValue(ctx, shiftCard, t("Стало тише", "Quieted down"),
                 ft.def.icon + " " + ft.def.title(ru) + " (" + ft.h2GrowthPercent() + "%)");
         }
         if (rows > 0) {
@@ -1709,7 +1710,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                 if (seenArtists.add(norm)) {
                     final String sub = (quizAsksMentionCount && artistCards.isEmpty())
                         ? t("В викторине", "In Quiz")
-                        : ma.countLabel(ru);
+                        : ma.shortCountLabel(ru);
                     artistCards.add(new String[]{ma.artist, sub});
                 }
                 if (artistCards.size() >= 8) break;
@@ -1751,7 +1752,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                     an.setSingleLine(true);
                     an.setEllipsize(TextUtils.TruncateAt.END);
                     an.setGravity(Gravity.CENTER);
-                    an.setMaxWidth(dp(78));
+                    an.setMaxWidth(dp(82));
                     col.addView(an, LayoutHelper.createLinear(-2, -2, 0, 6, 0, 0));
 
                     final TextView asub = label(ctx, 11f, IosFonts.medium(), i == 0 ? pal.accentGold : pal.textMuted);
@@ -1759,10 +1760,10 @@ public class IosgramWrappedSheet extends BottomSheet {
                     asub.setSingleLine(true);
                     asub.setEllipsize(TextUtils.TruncateAt.END);
                     asub.setGravity(Gravity.CENTER);
-                    asub.setMaxWidth(dp(78));
+                    asub.setMaxWidth(dp(82));
                     col.addView(asub, LayoutHelper.createLinear(-2, -2, 0, 1, 0, 0));
 
-                    aRow.addView(col, LayoutHelper.createLinear(84, -2, 0, 0, 6, 0));
+                    aRow.addView(col, LayoutHelper.createLinear(86, -2, 0, 0, 6, 0));
                 }
                 ahs.addView(aRow);
                 heroArtCard.addView(ahs, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
@@ -2939,6 +2940,25 @@ public class IosgramWrappedSheet extends BottomSheet {
         parent.addView(r, LayoutHelper.createLinear(-1, -2, 0, 6, 0, 4));
     }
 
+    private void addStackedKeyValue(Context ctx, LinearLayout parent, String k, String v) {
+        final LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, dp(5), 0, dp(5));
+
+        final TextView kt = label(ctx, 12.2f, IosFonts.medium(), pal.textMuted);
+        kt.setText(Emoji.replaceEmoji(k, kt.getPaint().getFontMetricsInt(), false));
+        col.addView(kt, LayoutHelper.createLinear(-1, -2));
+
+        final TextView vt = label(ctx, 14.2f, IosFonts.semibold(), pal.textPrimary);
+        vt.setText(Emoji.replaceEmoji(v, vt.getPaint().getFontMetricsInt(), false));
+        vt.setMaxLines(2);
+        vt.setEllipsize(TextUtils.TruncateAt.END);
+        vt.setLineSpacing(dp(2f), 1f);
+        col.addView(vt, LayoutHelper.createLinear(-1, -2, 0, 3, 0, 0));
+
+        parent.addView(col, LayoutHelper.createLinear(-1, -2));
+    }
+
     private void addSimpleKeyValue(Context ctx, LinearLayout parent, String k, String v) {
         final LinearLayout r = new LinearLayout(ctx);
         r.setOrientation(LinearLayout.HORIZONTAL);
@@ -3065,7 +3085,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         return row;
     }
 
-    private View makeMonthlyBars(Context ctx, int[] months12, boolean highlightPeak, int peakMonth) {
+    private View makeMonthlyBars(Context ctx, int[] months12, boolean highlightPeak, boolean maskPeakForQuiz, int peakMonth) {
         final LinearLayout wrap = new LinearLayout(ctx);
         wrap.setOrientation(LinearLayout.HORIZONTAL);
         wrap.setGravity(Gravity.BOTTOM);
@@ -3075,22 +3095,51 @@ public class IosgramWrappedSheet extends BottomSheet {
         final String[] shortEn = {"J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"};
         final boolean ru = IosgramConfig.isRussian();
 
+        // When PEAK_MONTH is an active Quiz question, equalize the top 3 active contender bars so the tallest
+        // bar does not visually spoil the answer right above the "saved for Quiz" lock banner.
+        final boolean[] isTopContender = new boolean[12];
+        int capValue = max;
+        if (maskPeakForQuiz) {
+            final int[] sorted = months12.clone();
+            java.util.Arrays.sort(sorted);
+            final int thirdVal = sorted[9]; // 3rd largest of 12
+            if (thirdVal > 0) {
+                capValue = thirdVal;
+                for (int m = 0; m < 12; m++) {
+                    if (months12[m] >= thirdVal) {
+                        isTopContender[m] = true;
+                    }
+                }
+            } else if (peakMonth >= 0 && peakMonth < 12 && months12[peakMonth] > 0) {
+                isTopContender[peakMonth] = true;
+            }
+        }
+
+        final int scaleMax = Math.max(1, maskPeakForQuiz ? Math.round(capValue * 1.15f) : max);
         for (int m = 0; m < 12; m++) {
             final LinearLayout col = new LinearLayout(ctx);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            final int barH = Math.max(dp(5), Math.round((float) months12[m] / max * dp(68)));
+            final int effectiveVal = (maskPeakForQuiz && isTopContender[m]) ? capValue : months12[m];
+            final int barH = Math.max(dp(5), Math.round(Math.min(1f, (float) effectiveVal / scaleMax) * dp(68)));
+            if (maskPeakForQuiz && isTopContender[m]) {
+                final TextView qMark = label(ctx, 9.5f, IosFonts.bold(), pal.accentGold);
+                qMark.setText("?");
+                col.addView(qMark, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 2));
+            }
             final View b = new View(ctx);
             final GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(4.5f));
-            bg.setColor(highlightPeak && m == peakMonth ? pal.accentGold : pal.accentPine);
+            bg.setColor(highlightPeak && m == peakMonth
+                ? pal.accentGold
+                : (maskPeakForQuiz && isTopContender[m] ? Theme.multAlpha(pal.accentGold, 0.55f) : pal.accentPine));
             b.setBackground(bg);
             col.addView(b, new LinearLayout.LayoutParams(dp(13), barH));
 
             final TextView lbl = label(ctx, 11f, IosFonts.medium(), pal.textSecondary);
             lbl.setText(ru ? shortRu[m] : shortEn[m]);
             col.addView(lbl, LayoutHelper.createLinear(-2, -2, 0, 4, 0, 0));
-            wrap.addView(col, new LinearLayout.LayoutParams(0, dp(90), 1f));
+            wrap.addView(col, new LinearLayout.LayoutParams(0, dp(96), 1f));
         }
         return wrap;
     }

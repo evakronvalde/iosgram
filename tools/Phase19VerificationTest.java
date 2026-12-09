@@ -254,8 +254,48 @@ public final class Phase19VerificationTest {
             && sheetSrc.contains("7 / 8  Факты")
             && sheetSrc.contains("IosgramWrappedArtLoader.makeArtistAvatar")
             && sheetSrc.contains("IosgramWrappedArtLoader.makeTrackCover")
-            && sheetSrc.contains("makeEmojiMedallion"),
-            "IosgramWrappedSheet must wire Step 7 Fun Facts, Artist Avatars, Track Covers, and Emoji Medallions");
+            && sheetSrc.contains("makeEmojiMedallion")
+            && sheetSrc.contains("addStackedKeyValue")
+            && sheetSrc.contains("shortCountLabel"),
+            "IosgramWrappedSheet must wire Step 7 Fun Facts, Artist Avatars, Track Covers, Stacked Season Rows, and Short Count Labels");
+
+        final String filterTabsSrc = new String(Files.readAllBytes(
+            new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java").toPath()), StandardCharsets.UTF_8);
+        check(filterTabsSrc.contains("tabsBandHeight = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom()")
+            && filterTabsSrc.contains("AndroidUtilities.lerp(l, 0f, unreadOnlyBannerProgress)"),
+            "FilterTabsView must lock selectorDrawable vertically to tabsBandHeight and morph capsule inset when UnreadOnlyBanner opens");
+
+        final String msgCtrlSrc = new String(Files.readAllBytes(
+            new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java").toPath()), StandardCharsets.UTF_8);
+        check(msgCtrlSrc.contains("d.unread_reactions_count > 0 || d.unread_poll_votes_count > 0"),
+            "MessagesController.isDialogUnreadForList must include unread reactions and poll votes");
+
+        final String artSrc = new String(Files.readAllBytes(
+            new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedArtLoader.java").toPath()), StandardCharsets.UTF_8);
+        check(artSrc.contains("\"artist_v2:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
+            "IosgramWrappedArtLoader must bump cache prefix to artist_v2: and score exact artist candidates");
+    }
+
+    private static void testPhase22ArtistExactMatchingAndLabels() {
+        check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn", 3_600_000) > 1_500_000,
+            "Exact high-fan 'Korn' must score > 1,500,000");
+        check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn & Pond", 300) == -1,
+            "Non-exact 'Korn & Pond' must be rejected (-1)");
+        check(!IosgramWrappedMusic.isExactArtistMatch("Korn", "Pond Naravit & Kornchid"),
+            "iTunes fallback must reject unrelated Thai pop artist 'Pond Naravit & Kornchid' for 'Korn'");
+        check(IosgramWrappedMusic.isExactArtistMatch("Korn", "Korn"),
+            "iTunes fallback must accept exact 'Korn'");
+        check(IosgramWrappedMusic.isExactArtistMatch("Prodigy", "The Prodigy"),
+            "Exact match must allow 'The ' article equivalence");
+        check(!IosgramWrappedMusic.hasCyrillicChars("Korn") && IosgramWrappedMusic.hasCyrillicChars("Кишлак"),
+            "Cyrillic detection must distinguish Latin vs Russian artist names");
+        check("Альт-метал и ню-метал".equals(IosgramWrappedMusic.inferGenreForArtist("flymore", "", null, true)),
+            "Flymore must resolve offline to Альт-метал и ню-метал");
+        check("Альт-метал и ню-метал".equals(IosgramWrappedMusic.inferGenreForArtist("психея", "", null, true)),
+            "Психея must resolve offline to Альт-метал и ню-метал");
+        final IosgramWrappedMusic.MentionedArtist ma = new IosgramWrappedMusic.MentionedArtist("Deftones", 5, "Альт-метал и ню-метал");
+        check("5 упом.".equals(ma.shortCountLabel(true)) && "5 ment.".equals(ma.shortCountLabel(false)),
+            "Short mention label must never exceed compact avatar column width");
     }
 
     private static void testPhase21WordsTrickyQuizAndFunFacts() {
@@ -352,8 +392,9 @@ public final class Phase19VerificationTest {
         testSplitMusicCategoriesAndMentionsOnlyRecap();
         testSpecificPersonalPredictions();
         testPhase21WordsTrickyQuizAndFunFacts();
+        testPhase22ArtistExactMatchingAndLabels();
         testSourceInvariants(repoRoot, androidRoot);
 
-        System.out.println("=== ALL PHASE 19–21 JVM VERIFICATION TESTS PASSED ===");
+        System.out.println("=== ALL PHASE 19–22 JVM VERIFICATION TESTS PASSED ===");
     }
 }

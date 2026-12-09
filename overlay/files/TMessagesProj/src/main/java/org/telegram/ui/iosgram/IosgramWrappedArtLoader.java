@@ -124,7 +124,7 @@ public final class IosgramWrappedArtLoader {
             accentRingColor != 0 ? 2f : 0f));
 
         if (!cleanArtist.isEmpty()) {
-            final String key = "artist:" + cleanArtist.toLowerCase(Locale.ROOT);
+            final String key = "artist_v2:" + cleanArtist.toLowerCase(Locale.ROOT);
             bindOrFetch(iv, key, true, account, cleanArtist, "", Math.max(160, AndroidUtilities.dp(sizeDp * 2f)));
         }
         return wrap;
@@ -272,30 +272,51 @@ public final class IosgramWrappedArtLoader {
         return null;
     }
 
+    public static String normalizeArtistMatchKey(String s) {
+        return IosgramWrappedMusic.normalizeArtistMatchKey(s);
+    }
+
+    public static boolean isExactArtistMatch(String wantArtist, String candidateArtist) {
+        return IosgramWrappedMusic.isExactArtistMatch(wantArtist, candidateArtist);
+    }
+
+    public static int scoreDeezerArtistCandidate(String wantArtist, String candidateName, int nbFan) {
+        return IosgramWrappedMusic.scoreDeezerArtistCandidate(wantArtist, candidateName, nbFan);
+    }
+
+    public static boolean hasCyrillicChars(String s) {
+        return IosgramWrappedMusic.hasCyrillicChars(s);
+    }
+
     private static String lookupRemoteArtistAvatarUrl(String artist) {
         if (TextUtils.isEmpty(artist)) return null;
-        // 1. Deezer Artist API returns genuine portrait photos of bands & solo artists
+        // 1. Deezer Artist API: pick highest-scoring exact band/artist match (weighted by nb_fan)
         try {
             final String q = URLEncoder.encode(artist, "UTF-8");
-            final String json = fetchJson("https://api.deezer.com/search/artist?limit=3&q=" + q);
+            final String json = fetchJson("https://api.deezer.com/search/artist?limit=10&q=" + q);
             if (!TextUtils.isEmpty(json)) {
                 final JSONObject root = new JSONObject(json);
                 final JSONArray data = root.optJSONArray("data");
                 if (data != null && data.length() > 0) {
-                    JSONObject picked = data.optJSONObject(0);
-                    final String wantNorm = artist.trim().toLowerCase(Locale.ROOT);
+                    JSONObject bestCand = null;
+                    int bestScore = -1;
                     for (int i = 0; i < data.length(); i++) {
                         final JSONObject cand = data.optJSONObject(i);
                         if (cand == null) continue;
-                        final String nm = cand.optString("name", "").trim().toLowerCase(Locale.ROOT);
-                        if (nm.equals(wantNorm) || nm.contains(wantNorm) || wantNorm.contains(nm)) {
-                            picked = cand;
-                            break;
+                        final String nm = cand.optString("name", "");
+                        final int fans = cand.optInt("nb_fan", 0);
+                        String pic = cand.optString("picture_medium", "");
+                        if (TextUtils.isEmpty(pic)) pic = cand.optString("picture_big", "");
+                        if (TextUtils.isEmpty(pic) || pic.contains("/artist//")) continue;
+                        final int sc = scoreDeezerArtistCandidate(artist, nm, fans);
+                        if (sc > bestScore) {
+                            bestScore = sc;
+                            bestCand = cand;
                         }
                     }
-                    if (picked != null) {
-                        String pic = picked.optString("picture_medium", "");
-                        if (TextUtils.isEmpty(pic)) pic = picked.optString("picture_big", "");
+                    if (bestCand != null) {
+                        String pic = bestCand.optString("picture_medium", "");
+                        if (TextUtils.isEmpty(pic)) pic = bestCand.optString("picture_big", "");
                         if (!TextUtils.isEmpty(pic) && !pic.contains("/artist//")) {
                             return pic;
                         }
@@ -304,8 +325,8 @@ public final class IosgramWrappedArtLoader {
             }
         } catch (Throwable ignore) {
         }
-        // 2. Fallback: iTunes Song Search artwork for that artist
-        return lookupItunesArtworkUrl(artist);
+        // 2. Fallback: iTunes Album/Song Search with STRICT exact artistName verification
+        return lookupItunesArtistArtworkUrl(artist);
     }
 
     private static String lookupRemoteTrackCoverUrl(String artist, String title) {
@@ -314,23 +335,31 @@ public final class IosgramWrappedArtLoader {
             : (!TextUtils.isEmpty(title) ? title : artist);
         if (TextUtils.isEmpty(term)) return null;
 
-        final String itunes = lookupItunesArtworkUrl(term);
+        final String itunes = lookupItunesTrackArtworkUrl(artist, title);
         if (!TextUtils.isEmpty(itunes)) {
             return itunes;
         }
         // Fallback: Deezer Track Search album cover
         try {
             final String q = URLEncoder.encode(term, "UTF-8");
-            final String json = fetchJson("https://api.deezer.com/search/track?limit=2&q=" + q);
+            final String json = fetchJson("https://api.deezer.com/search/track?limit=5&q=" + q);
             if (!TextUtils.isEmpty(json)) {
                 final JSONObject root = new JSONObject(json);
                 final JSONArray data = root.optJSONArray("data");
                 if (data != null && data.length() > 0) {
-                    final JSONObject tr = data.optJSONObject(0);
-                    final JSONObject alb = tr != null ? tr.optJSONObject("album") : null;
-                    if (alb != null) {
-                        final String cov = alb.optString("cover_medium", "");
-                        if (!TextUtils.isEmpty(cov)) return cov;
+                    for (int i = 0; i < data.length(); i++) {
+                        final JSONObject tr = data.optJSONObject(i);
+                        if (tr == null) continue;
+                        if (!TextUtils.isEmpty(artist)) {
+                            final JSONObject ar = tr.optJSONObject("artist");
+                            final String arName = ar != null ? ar.optString("name", "") : "";
+                            if (!isExactArtistMatch(artist, arName)) continue;
+                        }
+                        final JSONObject alb = tr.optJSONObject("album");
+                        if (alb != null) {
+                            final String cov = alb.optString("cover_medium", "");
+                            if (!TextUtils.isEmpty(cov)) return cov;
+                        }
                     }
                 }
             }
@@ -339,24 +368,62 @@ public final class IosgramWrappedArtLoader {
         return null;
     }
 
-    private static String lookupItunesArtworkUrl(String term) {
+    private static String lookupItunesArtistArtworkUrl(String artist) {
+        if (TextUtils.isEmpty(artist)) return null;
+        final boolean cyr = hasCyrillicChars(artist);
+        final String[] countries = cyr ? new String[]{"ru", "us"} : new String[]{"us", "ru"};
+        try {
+            final String q = URLEncoder.encode(artist, "UTF-8");
+            for (String country : countries) {
+                final String albumJson = fetchJson("https://itunes.apple.com/search?entity=album&limit=10&country=" + country + "&term=" + q);
+                final String hitAlbum = pickVerifiedItunesArtwork(albumJson, artist);
+                if (!TextUtils.isEmpty(hitAlbum)) return hitAlbum;
+
+                final String songJson = fetchJson("https://itunes.apple.com/search?entity=song&limit=10&country=" + country + "&term=" + q);
+                final String hitSong = pickVerifiedItunesArtwork(songJson, artist);
+                if (!TextUtils.isEmpty(hitSong)) return hitSong;
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String pickVerifiedItunesArtwork(String json, String requiredArtist) {
+        if (TextUtils.isEmpty(json)) return null;
+        try {
+            final JSONObject root = new JSONObject(json);
+            final JSONArray arr = root.optJSONArray("results");
+            if (arr == null) return null;
+            for (int i = 0; i < arr.length(); i++) {
+                final JSONObject it = arr.optJSONObject(i);
+                if (it == null) continue;
+                final String candArtist = it.optString("artistName", "");
+                if (!TextUtils.isEmpty(requiredArtist) && !isExactArtistMatch(requiredArtist, candArtist)) {
+                    continue;
+                }
+                final String art = it.optString("artworkUrl100", "");
+                if (!TextUtils.isEmpty(art)) {
+                    return art.replace("100x100bb", "300x300bb");
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String lookupItunesTrackArtworkUrl(String artist, String title) {
+        final String term = (!TextUtils.isEmpty(artist) && !TextUtils.isEmpty(title))
+            ? (artist + " " + title)
+            : (!TextUtils.isEmpty(title) ? title : artist);
+        if (TextUtils.isEmpty(term)) return null;
+        final boolean cyr = hasCyrillicChars(term);
+        final String[] countries = cyr ? new String[]{"ru", "us"} : new String[]{"us", "ru"};
         try {
             final String q = URLEncoder.encode(term, "UTF-8");
-            final String country = IosgramConfig.isRussian() ? "ru" : "us";
-            final String json = fetchJson("https://itunes.apple.com/search?entity=song&limit=3&country=" + country + "&term=" + q);
-            if (!TextUtils.isEmpty(json)) {
-                final JSONObject root = new JSONObject(json);
-                final JSONArray arr = root.optJSONArray("results");
-                if (arr != null && arr.length() > 0) {
-                    for (int i = 0; i < arr.length(); i++) {
-                        final JSONObject it = arr.optJSONObject(i);
-                        if (it == null) continue;
-                        final String art = it.optString("artworkUrl100", "");
-                        if (!TextUtils.isEmpty(art)) {
-                            return art.replace("100x100bb", "300x300bb");
-                        }
-                    }
-                }
+            for (String country : countries) {
+                final String json = fetchJson("https://itunes.apple.com/search?entity=song&limit=8&country=" + country + "&term=" + q);
+                final String hit = pickVerifiedItunesArtwork(json, artist);
+                if (!TextUtils.isEmpty(hit)) return hit;
             }
         } catch (Throwable ignore) {
         }
