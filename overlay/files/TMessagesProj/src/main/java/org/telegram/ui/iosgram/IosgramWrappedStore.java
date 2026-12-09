@@ -1746,14 +1746,23 @@ public final class IosgramWrappedStore {
                 FileLog.e(e);
             }
 
-            // 8. Top words
+            // 8. Top words (over-fetch from SQLite so legacy stop/filler words in already-synced DBs
+            //    are filtered out cleanly without starving personal vocabulary)
+            final HashSet<String> userExcluded = new HashSet<>();
+            try {
+                userExcluded.addAll(IosgramStatsWords.excluded());
+            } catch (Throwable ignore) {
+            }
+            final int sqlWordFetch = Math.max(600, wordLimit * 12);
             try (Cursor c = d.rawQuery(
                 "SELECT word, SUM(cnt) AS s FROM daily_words WHERE day_key >= ? AND day_key <= ? "
                     + "GROUP BY word ORDER BY s DESC LIMIT ?",
-                new String[]{startKey, endKey, String.valueOf(wordLimit)})) {
-                while (c.moveToNext()) {
+                new String[]{startKey, endKey, String.valueOf(sqlWordFetch)})) {
+                while (c.moveToNext() && st.topWords.size() < wordLimit) {
                     final String w = c.getString(0);
-                    if (TextUtils.isEmpty(w) || IosgramStatsWords.isStopWord(w)) continue;
+                    if (TextUtils.isEmpty(w) || w.length() < 3) continue;
+                    final String norm = IosgramStatsWords.normalize(w);
+                    if (IosgramStatsWords.isStopWord(norm) || userExcluded.contains(norm)) continue;
                     st.topWords.add(new AbstractMap.SimpleEntry<>(w, c.getInt(1)));
                 }
             } catch (Throwable e) {

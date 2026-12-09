@@ -212,8 +212,8 @@ public final class Phase19VerificationTest {
 
         final String gradleProps = new String(Files.readAllBytes(new File(androidRoot,
             "gradle.properties").toPath()), StandardCharsets.UTF_8);
-        check(gradleProps.contains("APP_VERSION_CODE=7409"),
-            "Patched gradle.properties must have APP_VERSION_CODE=7409");
+        check(gradleProps.contains("APP_VERSION_CODE=7410"),
+            "Patched gradle.properties must have APP_VERSION_CODE=7410");
 
         // 4. Phase 20 invariants: live context-menu backdrop blur, circular buttons, pill width, headers & thermal
         check(sheetSrc.contains("this.glassEngine.setRoot(rootView)")
@@ -233,6 +233,115 @@ public final class Phase19VerificationTest {
             StandardCharsets.UTF_8);
         check(hdrSrc.contains("textView.setAllCaps(true)") && hdrSrc.contains("outerUpper"),
             "HeaderCell must keep outer iOS section headers uppercase regardless of Lapslock");
+
+        // 5. Phase 21 invariants: Photo/Crop/Filter/Paint dynamic accent parity + Fun Facts + ArtLoader
+        for (String rel : new String[]{
+            "TMessagesProj/src/main/java/org/telegram/ui/Components/PickerBottomLayoutViewer.java",
+            "TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropRotationWheel.java",
+            "TMessagesProj/src/main/java/org/telegram/ui/Components/PhotoFilterView.java",
+            "TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LPhotoPaintView.java",
+            "TMessagesProj/src/main/java/org/telegram/ui/Stories/DarkThemeResourceProvider.java",
+            "TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/CropEditor.java",
+            "TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/CropInlineEditor.java",
+            "TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/PreviewButtons.java"
+        }) {
+            final String src = new String(Files.readAllBytes(new File(androidRoot, rel).toPath()), StandardCharsets.UTF_8);
+            check(src.contains("IosgramAccent.current()"), rel + " must inherit IosgramAccent.current()");
+            check(!src.contains("0xFF0088FF") && !src.contains("0xff51bdf3") && !src.contains("0xff199cff"),
+                rel + " must not contain hardcoded blue 0xFF0088FF / 0xff51bdf3 / 0xff199cff");
+        }
+        check(sheetSrc.contains("buildStep6FunFacts")
+            && sheetSrc.contains("7 / 8  Факты")
+            && sheetSrc.contains("IosgramWrappedArtLoader.makeArtistAvatar")
+            && sheetSrc.contains("IosgramWrappedArtLoader.makeTrackCover")
+            && sheetSrc.contains("makeEmojiMedallion"),
+            "IosgramWrappedSheet must wire Step 7 Fun Facts, Artist Avatars, Track Covers, and Emoji Medallions");
+    }
+
+    private static void testPhase21WordsTrickyQuizAndFunFacts() {
+        // 1. Stop-words / conversational fillers rejected; genuine personal words ("котя", "кайф") preserved
+        for (String filler : new String[]{"нет", "хорошо", "почему", "ладно", "понятно", "сегодня", "завтра", "хочу", "думаю"}) {
+            check(IosgramWrappedEngine.isFillerWord(filler), "Filler word must be filtered out: " + filler);
+        }
+        for (String personal : new String[]{"котя", "кайф", "солнышко", "концерт", "сериал", "кофе"}) {
+            check(!IosgramWrappedEngine.isFillerWord(personal), "Personal word must be preserved: " + personal);
+        }
+
+        // 2. Legacy SQLite snapshot with fillers at top -> Quiz must surface "котя" and never ask #1 person giveaway
+        final IosgramWrappedEngine.SnapshotInput in = new IosgramWrappedEngine.SnapshotInput();
+        in.year = 2026;
+        in.ru = true;
+        in.sentMessages = 9200;
+        in.wordsWritten = 168_000; // Exact 0,30 of War and Peace (560,000)!
+        in.charsWritten = 960_000;
+        in.questionsCount = 740;
+        in.exclamationsCount = 520;
+        in.laughsCount = 610;
+        in.nightMessages = 2900;
+        in.voiceCount = 90;
+        in.roundCount = 35;
+        in.voiceSeconds = 4200;
+        in.stickersCount = 410;
+        in.photosCount = 620;
+        in.activeDays = 312;
+        in.longestStreak = 78;
+        in.busiestDayCount = 215;
+        in.peakHour = 1;
+        in.peakMonth = 10;
+        in.peakWeekday = 5;
+        in.byHour[1] = 1150;
+        in.byMonth[10] = 1240;
+        in.byMonth[11] = 1190;
+        in.byMonth[9] = 1080;
+        in.byWeekday[5] = 1650;
+        in.longestMsgChars = 1920;
+        in.longestMsgChat = "Алина";
+        in.firstMsgChat = "Алина";
+
+        in.topPeople.add(new IosgramWrappedEngine.NamedCount("Алина", 3100));
+        in.topPeople.add(new IosgramWrappedEngine.NamedCount("Максим", 1450));
+        in.topPeople.add(new IosgramWrappedEngine.NamedCount("Даша", 680));
+        in.topPeople.add(new IosgramWrappedEngine.NamedCount("Илья", 410));
+
+        in.topGroups.add(new IosgramWrappedEngine.NamedCount("Главный чат", 950));
+        in.topGroups.add(new IosgramWrappedEngine.NamedCount("Ночной сквад", 610));
+        in.topGroups.add(new IosgramWrappedEngine.NamedCount("Универ", 320));
+
+        // Simulate legacy DB rows where "хорошо", "почему", "нет" had higher raw counts than "котя"
+        in.topWords.add(new IosgramWrappedEngine.NamedCount("хорошо", 640));
+        in.topWords.add(new IosgramWrappedEngine.NamedCount("почему", 510));
+        in.topWords.add(new IosgramWrappedEngine.NamedCount("нет", 490));
+        in.topWords.add(new IosgramWrappedEngine.NamedCount("котя", 285));
+        in.topWords.add(new IosgramWrappedEngine.NamedCount("концерт", 190));
+        in.topWords.add(new IosgramWrappedEngine.NamedCount("кофе", 165));
+        in.topWords.add(new IosgramWrappedEngine.NamedCount("сериал", 140));
+
+        final List<IosgramWrappedEngine.QuizItem> qs = IosgramWrappedEngine.generateQuizQuestions(in, 77L);
+        check(qs.size() >= 10, "Must generate >= 10 tricky questions, got " + qs.size());
+
+        boolean sawWordQ = false;
+        for (IosgramWrappedEngine.QuizItem q : qs) {
+            check(q.factKey != IosgramWrappedEngine.FactKey.TOP_PERSON_1
+                && q.factKey != IosgramWrappedEngine.FactKey.TOP_GROUP_1,
+                "Quiz must never ask obvious #1 top chat/group giveaway: " + q.factKey);
+            if (q.factKey == IosgramWrappedEngine.FactKey.TOP_WORD_1) {
+                sawWordQ = true;
+                check("котя".equals(q.canonicalAnswer),
+                    "Filtered personal word #1 must be 'котя', got: " + q.canonicalAnswer);
+                for (String opt : q.options) {
+                    check(!IosgramWrappedEngine.isFillerWord(opt),
+                        "Quiz word options must never include stop/filler words, found: " + opt);
+                }
+            }
+        }
+        check(sawWordQ, "Quiz must include filtered personal vocabulary question");
+
+        // 3. Visual Fun Facts verification ("0,30 «Войны и мира»" + visual cards + curiosity deck)
+        final IosgramWrappedEngine.FunFactsBundle ff = IosgramWrappedEngine.buildFunFacts(in);
+        check(ff.visualCards.size() >= 5, "Expected 5 visual comparison cards, got " + ff.visualCards.size());
+        check("0,30 «Войны и мира»".equals(ff.visualCards.get(0).heroValue),
+            "168,000 words must render as '0,30 «Войны и мира»', got: " + ff.visualCards.get(0).heroValue);
+        check(ff.extraDeck.size() >= 5, "Expected >= 5 extra curiosities in deck, got " + ff.extraDeck.size());
     }
 
     public static void main(String[] args) throws Exception {
@@ -242,8 +351,9 @@ public final class Phase19VerificationTest {
         testArtistMentionAndGenreExtraction();
         testSplitMusicCategoriesAndMentionsOnlyRecap();
         testSpecificPersonalPredictions();
+        testPhase21WordsTrickyQuizAndFunFacts();
         testSourceInvariants(repoRoot, androidRoot);
 
-        System.out.println("=== ALL PHASE 19 JVM VERIFICATION TESTS PASSED ===");
+        System.out.println("=== ALL PHASE 19–21 JVM VERIFICATION TESTS PASSED ===");
     }
 }

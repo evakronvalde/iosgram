@@ -1,0 +1,585 @@
+package org.telegram.ui.iosgram;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.util.LruCache;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessageObject;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.ios.IosFonts;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.lang.ref.WeakReference;
+import java.net.HttpURLConnection;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Proxy- and ByeDPI-aware artist portrait &amp; album cover resolver for iOSgram Wrapped.
+ * <ul>
+ *   <li>Artist avatars: queries Deezer Artist Search ({@code picture_medium}) for real artist/band
+ *       portraits, falling back to iTunes Search artwork and local {@link IosgramCoverCache}.</li>
+ *   <li>Track covers: checks local {@link IosgramMusicLibrary} embedded ID3 covers first, then
+ *       queries iTunes Song Search ({@code 300x300bb}) and Deezer Track Search.</li>
+ *   <li>Caches decoded bitmaps in an in-memory {@link LruCache} and compressed JPEGs under
+ *       {@code filesDir/iosgram_wrapped_art/}, deduplicating concurrent requests.</li>
+ *   <li>Renders a crisp, deterministic vinyl/monogram gradient badge while loading or offline.</li>
+ * </ul>
+ */
+public final class IosgramWrappedArtLoader {
+
+    private IosgramWrappedArtLoader() {
+    }
+
+    private static final String UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
+
+    private static final LruCache<String, Bitmap> MEM_CACHE = new LruCache<String, Bitmap>(96) {
+        @Override
+        protected int sizeOf(String key, Bitmap value) {
+            return 1;
+        }
+    };
+
+    private static final Set<String> NEGATIVE_CACHE = new HashSet<>();
+    private static final ConcurrentHashMap<String, List<WeakReference<ImageView>>> IN_FLIGHT = new ConcurrentHashMap<>();
+
+    private static final ExecutorService POOL = Executors.newFixedThreadPool(3, r -> {
+        final Thread t = new Thread(r, "iosgram-wrapped-art");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static final int[][] GRADIENT_PAIRS = {
+        {0xFF3A5A98, 0xFF1A2948},
+        {0xFF6B3FA0, 0xFF281948},
+        {0xFF2C7A68, 0xFF143832},
+        {0xFFA44A58, 0xFF3D1A24},
+        {0xFF8C6232, 0xFF332312},
+        {0xFF2E6B8E, 0xFF132C3D},
+        {0xFF5A4E96, 0xFF211C3D},
+        {0xFF3E7852, 0xFF183222}
+    };
+
+    public static View makeArtistAvatar(Context ctx, int account, String artist, int sizeDp, int accentRingColor) {
+        final String cleanArtist = cleanQueryToken(artist);
+        final FrameLayout wrap = new FrameLayout(ctx);
+
+        final ImageView iv = new ImageView(ctx);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        iv.setClipToOutline(true);
+        final MusicFallbackDrawable fallback = new MusicFallbackDrawable(cleanArtist, true);
+        iv.setBackground(fallback);
+
+        final int pad = accentRingColor != 0 ? AndroidUtilities.dp(2f) : 0;
+        if (accentRingColor != 0) {
+            wrap.setBackground(new RingDrawable(accentRingColor));
+        }
+        wrap.addView(iv, LayoutHelper.createFrame(
+            LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT,
+            android.view.Gravity.CENTER,
+            accentRingColor != 0 ? 2f : 0f,
+            accentRingColor != 0 ? 2f : 0f,
+            accentRingColor != 0 ? 2f : 0f,
+            accentRingColor != 0 ? 2f : 0f));
+
+        if (!cleanArtist.isEmpty()) {
+            final String key = "artist:" + cleanArtist.toLowerCase(Locale.ROOT);
+            bindOrFetch(iv, key, true, account, cleanArtist, "", Math.max(160, AndroidUtilities.dp(sizeDp * 2f)));
+        }
+        return wrap;
+    }
+
+    public static View makeTrackCover(Context ctx, int account, String artist, String title, int sizeDp, float cornerDp) {
+        final String cleanArtist = cleanQueryToken(artist);
+        final String cleanTitle = cleanQueryToken(title);
+        final ImageView iv = new ImageView(ctx);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(cornerDp));
+            }
+        });
+        iv.setClipToOutline(true);
+        final String seedLabel = !cleanTitle.isEmpty() ? cleanTitle : cleanArtist;
+        iv.setBackground(new MusicFallbackDrawable(seedLabel, false));
+
+        if (!cleanArtist.isEmpty() || !cleanTitle.isEmpty()) {
+            final String key = "track:" + (cleanArtist + "|" + cleanTitle).toLowerCase(Locale.ROOT);
+            bindOrFetch(iv, key, false, account, cleanArtist, cleanTitle, Math.max(140, AndroidUtilities.dp(sizeDp * 2f)));
+        }
+        return iv;
+    }
+
+    private static void bindOrFetch(ImageView iv, String key, boolean isArtist, int account,
+                                    String artist, String title, int targetPx) {
+        iv.setTag(key);
+        final Bitmap cached;
+        synchronized (MEM_CACHE) {
+            cached = MEM_CACHE.get(key);
+        }
+        if (cached != null && !cached.isRecycled()) {
+            iv.setImageBitmap(cached);
+            return;
+        }
+        synchronized (NEGATIVE_CACHE) {
+            if (NEGATIVE_CACHE.contains(key)) {
+                return;
+            }
+        }
+
+        final List<WeakReference<ImageView>> waiters = new ArrayList<>();
+        waiters.add(new WeakReference<>(iv));
+        final List<WeakReference<ImageView>> existing = IN_FLIGHT.putIfAbsent(key, waiters);
+        if (existing != null) {
+            synchronized (existing) {
+                existing.add(new WeakReference<>(iv));
+            }
+            return;
+        }
+
+        POOL.execute(() -> {
+            Bitmap result = null;
+            try {
+                final File disk = diskFileForKey(key);
+                if (disk != null && disk.exists() && disk.length() > 128) {
+                    result = decodeScaledFile(disk.getAbsolutePath(), targetPx);
+                }
+                if (result == null) {
+                    result = resolveLocalLibraryCover(account, artist, title, targetPx);
+                }
+                if (result == null) {
+                    final String remoteUrl = isArtist
+                        ? lookupRemoteArtistAvatarUrl(artist)
+                        : lookupRemoteTrackCoverUrl(artist, title);
+                    if (!TextUtils.isEmpty(remoteUrl)) {
+                        final byte[] bytes = downloadImageBytes(remoteUrl);
+                        if (bytes != null && bytes.length > 128) {
+                            result = decodeScaledBytes(bytes, targetPx);
+                            if (result != null && disk != null) {
+                                saveToDisk(disk, result);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+
+            if (result != null) {
+                synchronized (MEM_CACHE) {
+                    MEM_CACHE.put(key, result);
+                }
+            } else {
+                synchronized (NEGATIVE_CACHE) {
+                    if (NEGATIVE_CACHE.size() > 512) NEGATIVE_CACHE.clear();
+                    NEGATIVE_CACHE.add(key);
+                }
+            }
+
+            final Bitmap finalBmp = result;
+            final List<WeakReference<ImageView>> list = IN_FLIGHT.remove(key);
+            if (list != null && finalBmp != null) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    synchronized (list) {
+                        for (WeakReference<ImageView> ref : list) {
+                            final ImageView target = ref.get();
+                            if (target != null && key.equals(target.getTag())) {
+                                target.setAlpha(0.25f);
+                                target.setImageBitmap(finalBmp);
+                                target.animate().alpha(1f).setDuration(160L).start();
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private static Bitmap resolveLocalLibraryCover(int account, String artist, String title, int targetPx) {
+        if (TextUtils.isEmpty(artist)) return null;
+        try {
+            final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
+            if (lib == null) return null;
+            IosgramMusicLibrary.Track best = null;
+            if (!TextUtils.isEmpty(title)) {
+                final ArrayList<IosgramMusicLibrary.Track> songs = lib.songsOf(artist);
+                final String wantTitle = title.toLowerCase(Locale.ROOT);
+                for (IosgramMusicLibrary.Track t : songs) {
+                    if (t.title != null && t.title.trim().toLowerCase(Locale.ROOT).contains(wantTitle)) {
+                        best = t;
+                        break;
+                    }
+                }
+            } else {
+                best = lib.firstSongOf(artist);
+            }
+            if (best != null) {
+                final MessageObject mo = best.mo();
+                if (mo != null) {
+                    final String coverPath = IosgramCoverCache.get(mo, null);
+                    if (!TextUtils.isEmpty(coverPath) && !"none".equals(coverPath)) {
+                        final File f = new File(coverPath);
+                        if (f.exists() && f.length() > 128) {
+                            return decodeScaledFile(f.getAbsolutePath(), targetPx);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String lookupRemoteArtistAvatarUrl(String artist) {
+        if (TextUtils.isEmpty(artist)) return null;
+        // 1. Deezer Artist API returns genuine portrait photos of bands & solo artists
+        try {
+            final String q = URLEncoder.encode(artist, "UTF-8");
+            final String json = fetchJson("https://api.deezer.com/search/artist?limit=3&q=" + q);
+            if (!TextUtils.isEmpty(json)) {
+                final JSONObject root = new JSONObject(json);
+                final JSONArray data = root.optJSONArray("data");
+                if (data != null && data.length() > 0) {
+                    JSONObject picked = data.optJSONObject(0);
+                    final String wantNorm = artist.trim().toLowerCase(Locale.ROOT);
+                    for (int i = 0; i < data.length(); i++) {
+                        final JSONObject cand = data.optJSONObject(i);
+                        if (cand == null) continue;
+                        final String nm = cand.optString("name", "").trim().toLowerCase(Locale.ROOT);
+                        if (nm.equals(wantNorm) || nm.contains(wantNorm) || wantNorm.contains(nm)) {
+                            picked = cand;
+                            break;
+                        }
+                    }
+                    if (picked != null) {
+                        String pic = picked.optString("picture_medium", "");
+                        if (TextUtils.isEmpty(pic)) pic = picked.optString("picture_big", "");
+                        if (!TextUtils.isEmpty(pic) && !pic.contains("/artist//")) {
+                            return pic;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        // 2. Fallback: iTunes Song Search artwork for that artist
+        return lookupItunesArtworkUrl(artist);
+    }
+
+    private static String lookupRemoteTrackCoverUrl(String artist, String title) {
+        final String term = (!TextUtils.isEmpty(artist) && !TextUtils.isEmpty(title))
+            ? (artist + " " + title)
+            : (!TextUtils.isEmpty(title) ? title : artist);
+        if (TextUtils.isEmpty(term)) return null;
+
+        final String itunes = lookupItunesArtworkUrl(term);
+        if (!TextUtils.isEmpty(itunes)) {
+            return itunes;
+        }
+        // Fallback: Deezer Track Search album cover
+        try {
+            final String q = URLEncoder.encode(term, "UTF-8");
+            final String json = fetchJson("https://api.deezer.com/search/track?limit=2&q=" + q);
+            if (!TextUtils.isEmpty(json)) {
+                final JSONObject root = new JSONObject(json);
+                final JSONArray data = root.optJSONArray("data");
+                if (data != null && data.length() > 0) {
+                    final JSONObject tr = data.optJSONObject(0);
+                    final JSONObject alb = tr != null ? tr.optJSONObject("album") : null;
+                    if (alb != null) {
+                        final String cov = alb.optString("cover_medium", "");
+                        if (!TextUtils.isEmpty(cov)) return cov;
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String lookupItunesArtworkUrl(String term) {
+        try {
+            final String q = URLEncoder.encode(term, "UTF-8");
+            final String country = IosgramConfig.isRussian() ? "ru" : "us";
+            final String json = fetchJson("https://itunes.apple.com/search?entity=song&limit=3&country=" + country + "&term=" + q);
+            if (!TextUtils.isEmpty(json)) {
+                final JSONObject root = new JSONObject(json);
+                final JSONArray arr = root.optJSONArray("results");
+                if (arr != null && arr.length() > 0) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        final JSONObject it = arr.optJSONObject(i);
+                        if (it == null) continue;
+                        final String art = it.optString("artworkUrl100", "");
+                        if (!TextUtils.isEmpty(art)) {
+                            return art.replace("100x100bb", "300x300bb");
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String fetchJson(String url) {
+        HttpURLConnection conn = null;
+        try {
+            conn = IosgramHttp.open(url, 4200, 5200);
+            conn.setRequestMethod("GET");
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", UA);
+            conn.setRequestProperty("Accept", "application/json");
+            final int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            try (InputStream is = conn.getInputStream();
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                final byte[] buf = new byte[4096];
+                int n, total = 0;
+                while ((n = is.read(buf)) > 0 && total < 262_144) {
+                    bos.write(buf, 0, n);
+                    total += n;
+                }
+                return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } catch (Throwable ignore) {
+            return null;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignore) {
+                }
+            }
+        }
+    }
+
+    private static byte[] downloadImageBytes(String url) {
+        HttpURLConnection conn = null;
+        try {
+            final String norm = url.startsWith("//") ? ("https:" + url) : url;
+            conn = IosgramHttp.open(norm, 4500, 6000);
+            conn.setRequestMethod("GET");
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", UA);
+            final int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            try (InputStream is = conn.getInputStream();
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                final byte[] buf = new byte[8192];
+                int n, total = 0;
+                while ((n = is.read(buf)) > 0 && total < 2_200_000) {
+                    bos.write(buf, 0, n);
+                    total += n;
+                }
+                return bos.toByteArray();
+            }
+        } catch (Throwable ignore) {
+            return null;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignore) {
+                }
+            }
+        }
+    }
+
+    private static Bitmap decodeScaledBytes(byte[] bytes, int targetPx) {
+        final BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
+        int sample = 1;
+        final int maxDim = Math.max(opts.outWidth, opts.outHeight);
+        while (maxDim / sample > targetPx * 2) sample *= 2;
+        opts.inJustDecodeBounds = false;
+        opts.inSampleSize = sample;
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+    }
+
+    private static Bitmap decodeScaledFile(String path, int targetPx) {
+        final BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, opts);
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
+        int sample = 1;
+        final int maxDim = Math.max(opts.outWidth, opts.outHeight);
+        while (maxDim / sample > targetPx * 2) sample *= 2;
+        opts.inJustDecodeBounds = false;
+        opts.inSampleSize = sample;
+        return BitmapFactory.decodeFile(path, opts);
+    }
+
+    private static File diskFileForKey(String key) {
+        try {
+            final File dir = new File(ApplicationLoader.getFilesDirFixed(), "iosgram_wrapped_art");
+            if (!dir.exists() && !dir.mkdirs()) return null;
+            final MessageDigest md = MessageDigest.getInstance("SHA-1");
+            final byte[] dig = md.digest(key.getBytes(StandardCharsets.UTF_8));
+            final StringBuilder hex = new StringBuilder(40);
+            for (byte b : dig) {
+                hex.append(String.format(Locale.US, "%02x", b & 0xFF));
+            }
+            return new File(dir, hex.toString() + ".jpg");
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    private static void saveToDisk(File f, Bitmap bmp) {
+        try (FileOutputStream fos = new FileOutputStream(f)) {
+            bmp.compress(Bitmap.CompressFormat.JPEG, 86, fos);
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static String cleanQueryToken(String s) {
+        if (s == null) return "";
+        String out = s.trim();
+        if ("Неизвестный исполнитель".equalsIgnoreCase(out) || "Unknown Artist".equalsIgnoreCase(out)) {
+            return "";
+        }
+        // Strip file extensions if raw audio filename leaked into title
+        out = out.replaceAll("(?i)\\.(mp3|flac|m4a|ogg|wav|opus)$", "").trim();
+        return out;
+    }
+
+    // ---- Stylized Vinyl / Monogram Fallback Drawables -----------------------------------------
+
+    private static final class RingDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+
+        RingDrawable(int color) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.5f, AndroidUtilities.dp(1.6f)));
+            paint.setColor(color);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            final Rect b = getBounds();
+            final float inset = paint.getStrokeWidth() * 0.6f;
+            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
+            canvas.drawOval(rect, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { paint.setColorFilter(colorFilter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    private static final class MusicFallbackDrawable extends Drawable {
+        private final String initials;
+        private final boolean circular;
+        private final int c1;
+        private final int c2;
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+        MusicFallbackDrawable(String label, boolean circular) {
+            this.circular = circular;
+            final int hash = label != null ? Math.abs(label.toLowerCase(Locale.ROOT).hashCode()) : 0;
+            final int[] pair = GRADIENT_PAIRS[hash % GRADIENT_PAIRS.length];
+            this.c1 = pair[0];
+            this.c2 = pair[1];
+            this.initials = computeInitials(label);
+
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setColor(0x26FFFFFF);
+            ringPaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1f)));
+
+            textPaint.setColor(0xF2FFFFFF);
+            textPaint.setTypeface(IosFonts.bold());
+            textPaint.setTextAlign(Paint.Align.CENTER);
+        }
+
+        private static String computeInitials(String s) {
+            if (TextUtils.isEmpty(s)) return "♪";
+            final String[] parts = s.trim().split("\\s+");
+            final StringBuilder sb = new StringBuilder(2);
+            for (String p : parts) {
+                for (int i = 0; i < p.length(); i++) {
+                    final char ch = p.charAt(i);
+                    if (Character.isLetterOrDigit(ch)) {
+                        sb.append(Character.toUpperCase(ch));
+                        break;
+                    }
+                }
+                if (sb.length() >= 2) break;
+            }
+            return sb.length() > 0 ? sb.toString() : "♪";
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            final Rect b = getBounds();
+            final float w = b.width();
+            final float h = b.height();
+            if (w <= 0 || h <= 0) return;
+
+            bgPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, c1, c2, Shader.TileMode.CLAMP));
+            canvas.drawRect(b, bgPaint);
+
+            final float cx = b.exactCenterX();
+            final float cy = b.exactCenterY();
+            final float r = Math.min(w, h) * 0.36f;
+            canvas.drawCircle(cx, cy, r, ringPaint);
+            if (!circular) {
+                canvas.drawCircle(cx, cy, r * 0.62f, ringPaint);
+            }
+
+            textPaint.setTextSize(Math.min(w, h) * 0.35f);
+            final float ty = cy - (textPaint.descent() + textPaint.ascent()) * 0.5f;
+            canvas.drawText(initials, cx, ty, textPaint);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter colorFilter) {}
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+    }
+}
