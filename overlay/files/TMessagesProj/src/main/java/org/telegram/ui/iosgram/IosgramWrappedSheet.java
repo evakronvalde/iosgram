@@ -517,7 +517,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             Utilities.globalQueue.postRunnable(() -> {
                 final IosgramWrappedStore.PeriodStats check = store.loadYear(year);
                 if (check.sentMessages == 0 || store.getPendingDialogsCount(year) > 0) {
-                    store.startYearSync(year, true);
+                    store.startSync(year, true);
                 }
             });
         }
@@ -635,7 +635,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             if (store.isSyncing()) {
                 Toast.makeText(context, t("Синхронизация уже выполняется в фоне", "Background sync is already running"), Toast.LENGTH_SHORT).show();
             } else {
-                store.startYearSync(yr, true);
+                store.startSync(yr, true);
                 Toast.makeText(context, t("Обновляем итоги в фоне…", "Refreshing Wrapped in background…"), Toast.LENGTH_SHORT).show();
             }
         });
@@ -969,7 +969,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             card.addView(emptyBox, LayoutHelper.createLinear(-1, -2, 0, 10, 0, 10));
             if (!store.isSyncing()) {
                 card.addView(makeActionButton(ctx, t("Собрать итоги за год", "Build Year Recap"), true, () -> {
-                    store.startYearSync(targetYear > 0 ? targetYear : IosgramWrappedStore.currentYear(), true);
+                    store.startSync(targetYear > 0 ? targetYear : IosgramWrappedStore.currentYear(), true);
                 }), LayoutHelper.createLinear(-1, 46, 0, 4, 0, 4));
             }
             return;
