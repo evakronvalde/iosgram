@@ -1099,11 +1099,15 @@ public final class IosgramWrappedStore {
             }
         }
 
-        // Also include live in-memory SavedMusicList from MessagesController if profile_music_cache isn't populated yet
+        // Also include live in-memory SavedMusicList from MediaController if profile_music_cache isn't populated yet
         if (targetYear == currentYear()) {
             try {
                 final long selfId = UserConfig.getInstance(account).getClientUserId();
-                final MessagesController.SavedMusicList sml = MessagesController.getInstance(account).getSavedMusicList(selfId);
+                final org.telegram.messenger.MediaController mc = org.telegram.messenger.MediaController.getInstance();
+                final MessagesController.SavedMusicList sml = (mc != null
+                    && mc.currentSavedMusicList != null
+                    && mc.currentSavedMusicList.currentAccount == account
+                    && mc.currentSavedMusicList.dialogId == selfId) ? mc.currentSavedMusicList : null;
                 if (sml != null && sml.list != null && !sml.list.isEmpty()) {
                     boolean alreadyHasProfile = false;
                     for (IosgramWrappedMusic.RawMusicEvent ev : events) {
