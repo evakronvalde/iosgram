@@ -1007,7 +1007,7 @@ public final class IosgramProfileV2Effects {
 
         public void bindGifts(StarsController.GiftsList giftsList) {
             ArrayList<TL_stars.SavedStarGift> picked = new ArrayList<>();
-            int maxLimit = MessagesController.getInstance(currentAccount).stargiftsPinnedToTopLimit;
+            int maxLimit = MessagesController.getInstance(currentAccount).config.stargiftsPinnedToTopLimit.get();
             if (maxLimit <= 0) {
                 maxLimit = 6;
             }

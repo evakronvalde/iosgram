@@ -2104,7 +2104,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             MessagesController.ChannelRecommendations rec =
                     getMessagesController().getChannelRecommendations(getDialogId());
             text = LocaleController.formatPluralString(
-                    currentChat != null && currentChat.bot ? "Bots" : "Channels",
+                    currentUser != null && currentUser.bot ? "Bots" : "Channels",
                     rec == null ? 0 : rec.chats.size() + rec.more);
         } else if (id == SharedMediaLayout.TAB_SAVED_MESSAGES) {
             int count = getMessagesController().getSavedMessagesController().getMessagesCount(getDialogId());
@@ -2256,14 +2256,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         PhotoViewer.getInstance().setParentActivity(this);
         TLRPC.User user = currentUser;
         if (user != null && user.photo != null && user.photo.photo_big != null) {
-            PhotoViewer.getInstance().openPhoto(user.photo.photo_big.location,
+            PhotoViewer.getInstance().openPhoto(user.photo.photo_big,
                     ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_BIG),
                     new PhotoViewer.EmptyPhotoViewerProvider());
             return;
         }
         TLRPC.Chat chat = currentChat;
         if (chat != null && chat.photo != null && chat.photo.photo_big != null) {
-            PhotoViewer.getInstance().openPhoto(chat.photo.photo_big.location,
+            PhotoViewer.getInstance().openPhoto(chat.photo.photo_big,
                     ImageLocation.getForUserOrChat(chat, ImageLocation.TYPE_BIG),
                     new PhotoViewer.EmptyPhotoViewerProvider());
         }
@@ -2897,7 +2897,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (suction > 0.02f && suction < 0.99f && !forum) {
                 IosgramProfileV2Effects.drawSuctionNeck(
                         canvas, suctionPath, suctionPaint,
-                        islandRect.centerX(), islandRect.bottom(), islandRect.width() * 0.5f,
+                        islandRect.centerX(), islandRect.bottom(), (islandRect.right - islandRect.left) * 0.5f,
                         cx, cy, radius, suction,
                         isDark ? 0xFF000000 : 0xFFF2F2F7);
             }

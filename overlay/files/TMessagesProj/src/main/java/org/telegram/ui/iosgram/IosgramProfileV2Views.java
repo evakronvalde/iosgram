@@ -120,7 +120,9 @@ public final class IosgramProfileV2Views {
         }
 
         // Directional top-left specular Liquid Glass rim
-        IosGlassForeground.drawRim(canvas, bounds, radiusPx, isDark || overColorAmount > 0.45f);
+        float[] rimRadii = new float[]{radiusPx, radiusPx, radiusPx, radiusPx};
+        IosGlassForeground.drawRim(canvas, bounds.left, bounds.top, bounds.right, bounds.bottom, rimRadii,
+                false, 0.8f, fill, isDark || overColorAmount > 0.45f, 1.0f);
     }
 
     // =========================================================================================
@@ -933,7 +935,7 @@ public final class IosgramProfileV2Views {
             setPadding(AndroidUtilities.dp(16.0f), AndroidUtilities.dp(10.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(10.0f));
 
             textColumn = new LinearLayout(context);
-            textColumn.setOrientation(VERTICAL);
+            textColumn.setOrientation(LinearLayout.VERTICAL);
             addView(textColumn, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
 
             captionView = new TextView(context);
@@ -1065,7 +1067,7 @@ public final class IosgramProfileV2Views {
             addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL, 38, 0, 96, 0));
 
             LinearLayout rightBox = new LinearLayout(context);
-            rightBox.setOrientation(HORIZONTAL);
+            rightBox.setOrientation(LinearLayout.HORIZONTAL);
             rightBox.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
             addView(rightBox, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.END | Gravity.CENTER_VERTICAL));
 
