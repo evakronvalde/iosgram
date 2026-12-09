@@ -245,7 +245,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (user == null) {
             return false;
         }
-        final boolean self = participant.user_id == UserConfig.getClientUserId();
+        final boolean self = participant.user_id == getUserConfig().getClientUserId();
         final boolean isChannel = ChatObject.isChannel(chat);
         final TLRPC.ChannelParticipant channelParticipant = isChannel
             ? (((TLRPC.TL_chatChannelParticipant) participant).channelParticipant) : null;
@@ -332,8 +332,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     /** ProfileActivity.kickUser: optimistic removal, a bulletin, and an animated list refresh. */
     private void removeMember(TLRPC.ChatParticipant participant, TLRPC.User user) {
         getMessagesController().deleteParticipantFromChat(this.chatId, user);
-        if (chat != null && user != null && BulletinFactory.canShowBulletin(this)) {
-            BulletinFactory.createRemoveFromChatBulletin(this, user, chat.title).show();
+        if (this.currentChat != null && user != null && BulletinFactory.canShowBulletin(this)) {
+            BulletinFactory.createRemoveFromChatBulletin(this, user, this.currentChat.title).show();
         }
         if (this.chatInfo != null && this.chatInfo.participants != null && this.chatInfo.participants.participants != null) {
             this.chatInfo.participants.participants.remove(participant);
