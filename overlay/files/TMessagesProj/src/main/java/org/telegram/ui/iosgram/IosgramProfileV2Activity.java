@@ -2817,7 +2817,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             float restY = avatarCenterY() + shift;
             float restRadius = AndroidUtilities.dpf2(AVATAR_RADIUS_DP);
             IosgramProfileV2Effects.suctionMetrics(suction, restX, restY, restRadius,
-                    islandRect.centerX(), islandRect.bottom(), suctionOut);
+                    islandRect.centerX(), islandRect.bottom, suctionOut);
             float avatarX = suctionOut[0];
             float avatarY = suctionOut[1];
             float avatarScale = suctionOut[2];
@@ -2897,7 +2897,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (suction > 0.02f && suction < 0.99f && !forum) {
                 IosgramProfileV2Effects.drawSuctionNeck(
                         canvas, suctionPath, suctionPaint,
-                        islandRect.centerX(), islandRect.bottom(), (islandRect.right - islandRect.left) * 0.5f,
+                        islandRect.centerX(), islandRect.bottom, (islandRect.right - islandRect.left) * 0.5f,
                         cx, cy, radius, suction,
                         isDark ? 0xFF000000 : 0xFFF2F2F7);
             }
