@@ -1917,7 +1917,7 @@ public final class IosgramWrappedStore {
         if (lastAutoCheckRamMs > 0L && nowRam - lastAutoCheckRamMs < 30L * 60_000L) return;
         lastAutoCheckRamMs = nowRam;
         try {
-            final android.os.PowerManager pm = (android.os.PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
+            final android.os.PowerManager pm = (android.os.PowerManager) ApplicationLoader.applicationContext.getSystemService(android.content.Context.POWER_SERVICE);
             if (pm != null) {
                 if (pm.isPowerSaveMode()) return;
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
