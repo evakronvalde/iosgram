@@ -343,17 +343,18 @@ public final class Phase18VerificationTest {
         check(!session.isFinished() && session.getTotalSolvedCount() == 0 && !session.areSecretFactsUnlocked(),
             "Quiz rebuild must cleanly reset state & re-lock secret vault for replay");
 
-        // Forecast dual-layer test
+        // Forecast dual-layer test (Phase 19 non-robotic specific personal predictions)
         final IosgramWrappedEngine.ForecastBundle fb = IosgramWrappedEngine.buildForecast(in);
         check(fb.nextYear == 2027, "Forecast targets next year 2027");
         check(fb.grounded.size() >= 3, "At least 3 grounded analytical forecasts");
         for (IosgramWrappedEngine.GroundedForecast gf : fb.grounded) {
-            check(gf.rationale.contains("Основано на данных:"),
+            check(gf.rationale != null && !gf.rationale.trim().isEmpty(),
                 "Grounded forecast must carry explicit data rationale: " + gf.title);
         }
-        check(fb.playful.size() >= 3, "Playful New Year fortunes present");
+        check(fb.playful.size() >= 3, "Personal New Year micro-predictions present");
         for (IosgramWrappedEngine.PlayfulFortune pf : fb.playful) {
-            check(pf.badge.contains("Шуточное"), "Playful fortune must be explicitly badged as playful/humorous");
+            check(pf.badge != null && pf.badge.contains("2027"),
+                "Playful fortune must carry next-year badge");
         }
 
         System.out.println("  [OK] Feature #2 10–15Q quiz, anti-spoiler vault, 2-attempt flow, replay & forecasts passed (" + qCount + " questions)");

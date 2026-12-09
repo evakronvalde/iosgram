@@ -367,13 +367,13 @@ public final class IosgramWrappedEngine {
             final int pct = getSolvedPercent();
             final int firstPct = questions.isEmpty() ? 0 : Math.round(getFirstTryCorrectCount() * 100f / questions.size());
             if (firstPct >= 90) {
-                return ru ? "🏆 Хранитель каждого мгновения" : "🏆 Keeper of Every Moment";
+                return ru ? "Почти стопроцентное попадание с первой попытки" : "Nearly flawless on the first try";
             } else if (pct >= 80) {
-                return ru ? "✨ Блестящая память на свой год" : "✨ Sharp Memory of Your Year";
+                return ru ? "Ты отлично помнишь детали своего года" : "You remember your year remarkably well";
             } else if (pct >= 55) {
-                return ru ? "🎄 Отличное чутьё и тёплые воспоминания" : "🎄 Great Intuition & Warm Recall";
+                return ru ? "Хорошая память на главные моменты" : "Solid memory for the key moments";
             } else {
-                return ru ? "🎁 Год оказался полон неожиданных открытий" : "🎁 A Year Full of Surprising Twists";
+                return ru ? "Многие цифры этого года оказались сюрпризом" : "Plenty of this year's numbers were a surprise";
             }
         }
     }
@@ -870,7 +870,14 @@ public final class IosgramWrappedEngine {
         return new QuizItem(key, badge, prompt, opts.toArray(new String[0]), corrIdx, ans, explanation, sourceLabel);
     }
 
-    // ---- Dual-Layer Forecast Builder (Analytical vs Playful) ----------------------------------
+    // ---- Data-Grounded Personal Predictions Builder -------------------------------------------
+
+    private static String firstTokenName(String fullName) {
+        if (fullName == null) return "";
+        final String clean = fullName.trim();
+        final int sp = clean.indexOf(' ');
+        return sp > 1 ? clean.substring(0, sp) : clean;
+    }
 
     public static ForecastBundle buildForecast(SnapshotInput st) {
         final boolean ru = st == null || st.ru;
@@ -879,149 +886,188 @@ public final class IosgramWrappedEngine {
 
         final List<GroundedForecast> grounded = new ArrayList<>();
         if (st != null && st.sentMessages > 0) {
-            // 1. Communication momentum (H2 vs H1)
-            final boolean bothHalves = st.h1Messages >= 10 && st.h2Messages >= 10;
-            if (bothHalves) {
-                final int diffPct = Math.round(((st.h2Messages - st.h1Messages) * 100f) / st.h1Messages);
-                if (diffPct >= 15) {
+            // 1. Music, bands & genre trajectory (if she has music or mentioned bands!)
+            if (st.music != null && st.music.hasAnyMusic()) {
+                String primaryBand = "";
+                String secondaryBand = "";
+                if (!st.music.topArtists.isEmpty()) {
+                    primaryBand = st.music.topArtists.get(0).artist;
+                    if (st.music.topArtists.size() >= 2) {
+                        secondaryBand = st.music.topArtists.get(1).artist;
+                    }
+                }
+                if (!st.music.mentionedArtists.isEmpty()) {
+                    final String m0 = st.music.mentionedArtists.get(0).artist;
+                    if (primaryBand.isEmpty()) {
+                        primaryBand = m0;
+                    } else if (secondaryBand.isEmpty() && !m0.equalsIgnoreCase(primaryBand)) {
+                        secondaryBand = m0;
+                    }
+                }
+                final String topGenre = !st.music.topGenres.isEmpty() ? st.music.topGenres.get(0).genre : "";
+                if (!primaryBand.isEmpty()) {
+                    final String pairText = !secondaryBand.isEmpty()
+                        ? (primaryBand + (ru ? " и " : " and ") + secondaryBand)
+                        : primaryBand;
+                    final String genreTailRu = !topGenre.isEmpty()
+                        ? (" рядом с привычным жанром «" + topGenre.toLowerCase(Locale.ROOT) + "»")
+                        : "";
+                    final String genreTailEn = !topGenre.isEmpty()
+                        ? (" alongside " + topGenre.toLowerCase(Locale.ROOT))
+                        : "";
+                    final boolean sharesInChats = st.music.chatAudioSentCount >= 3;
+                    final String predRu = sharesInChats
+                        ? (pairText + " точно переедут с тобой в " + nextYear + " год, а в личные чаты ты продолжишь скидывать треки вместо длинных объяснений настроения.")
+                        : (pairText + " останутся основой твоего звука в " + nextYear + " году, но" + genreTailRu + " в профиле появится пара неожиданных находок.");
+                    final String predEn = sharesInChats
+                        ? (pairText + " will stay in heavy rotation in " + nextYear + ", and you'll keep dropping tracks in chats instead of explaining your mood.")
+                        : (pairText + " will anchor your " + nextYear + " rotation, with a few unexpected finds" + genreTailEn + " landing on your profile.");
+                    final StringBuilder why = new StringBuilder();
+                    if (!topGenre.isEmpty()) {
+                        why.append(topGenre);
+                    }
+                    if (!st.music.mentionedArtists.isEmpty()) {
+                        if (why.length() > 0) why.append("  —  ");
+                        final IosgramWrappedMusic.MentionedArtist ma = st.music.mentionedArtists.get(0);
+                        why.append(ma.artist).append(": ").append(ma.countLabel(ru));
+                    } else if (st.music.profileTracksCount + st.music.likedTracksCount > 0) {
+                        if (why.length() > 0) why.append("  —  ");
+                        final int favTotal = st.music.profileTracksCount + st.music.likedTracksCount;
+                        why.append(ru ? (favTotal + " треков в профиле и Любимых") : (favTotal + " profile & liked tracks"));
+                    }
                     grounded.add(new GroundedForecast(
-                        "📈",
-                        ru ? "Ускорение темпа общения" : "Rising Communication Momentum",
-                        ru ? ("В начале " + nextYear + " года твоя вовлечённость в диалоги останется на высоком подъёме.")
-                            : ("Entering " + nextYear + ", your messaging momentum is set to stay strong."),
-                        ru ? ("Основано на данных: во II полугодии ты отправил(а) на " + diffPct + "% больше сообщений ("
-                            + fmt(st.h2Messages, true) + " против " + fmt(st.h1Messages, true) + " в I полугодии).")
-                            : ("Data rationale: H2 volume grew by +" + diffPct + "% (" + fmt(st.h2Messages, false) + " vs " + fmt(st.h1Messages, false) + " in H1).")
-                    ));
-                } else if (diffPct <= -15) {
-                    grounded.add(new GroundedForecast(
-                        "🧘",
-                        ru ? "Более избирательный и вдумчивый ритм" : "More Selective & Focused Pace",
-                        ru ? ("В " + nextYear + " году акцент сместится с количества реплик на более точечные и содержательные диалоги.")
-                            : ("In " + nextYear + ", your communication leans toward fewer, higher-focus conversations."),
-                        ru ? ("Основано на данных: ко второй половине года поток сообщений стал спокойнее (" + diffPct
-                            + "% к первому полугодию) при сохранении " + fmt(st.activeDays, true) + " активных дней.")
-                            : ("Data rationale: H2 volume settled by " + diffPct + "% vs H1 across " + fmt(st.activeDays, false) + " active days.")
-                    ));
-                } else {
-                    grounded.add(new GroundedForecast(
-                        "⚖️",
-                        ru ? "Устойчивый ритм без выгорания" : "Steady Sustainable Cadence",
-                        ru ? ("Твой темп общения в " + nextYear + " году сохранит ровный баланс между первым и вторым полугодием.")
-                            : ("Your " + nextYear + " messaging pace is projected to remain remarkably steady."),
-                        ru ? ("Основано на данных: I и II полугодия прошли почти на одном уровне ("
-                            + fmt(st.h1Messages, true) + " и " + fmt(st.h2Messages, true) + " сообщений).")
-                            : ("Data rationale: H1 (" + fmt(st.h1Messages, false) + ") and H2 (" + fmt(st.h2Messages, false) + ") stayed closely balanced.")
+                        "🎵",
+                        ru ? "Твой саундтрек на " + nextYear : "Your " + nextYear + " Soundtrack",
+                        ru ? predRu : predEn,
+                        why.toString()
                     ));
                 }
+            }
+
+            // 2. Specific late-night / peak-hour rhythm & streak
+            final int nightPct = Math.round(st.nightMessages * 100f / Math.max(1, st.sentMessages));
+            final String peakClock = String.format(Locale.US, "%02d:00", ((st.peakHour % 24) + 24) % 24);
+            final int nextStreakGoal = Math.max(14, st.longestStreak + Math.max(5, st.longestStreak / 5));
+            final boolean isNightOwl = nightPct >= 16 || st.peakHour >= 23 || st.peakHour <= 4;
+            if (isNightOwl) {
+                grounded.add(new GroundedForecast(
+                    "🌙",
+                    ru ? ("Ночной прайм около " + peakClock) : ("Late-Night Prime Around " + peakClock),
+                    ru ? ("Самые откровенные диалоги в " + nextYear + " году снова начнутся ближе к " + peakClock
+                        + ", а твоя рекордная серия общения имеет все шансы дорасти до " + formatDays(nextStreakGoal, true) + " подряд.")
+                        : ("Your longest conversations in " + nextYear + " will keep sparking around " + peakClock
+                        + ", pushing your daily streak toward " + formatDays(nextStreakGoal, false) + "."),
+                    ru ? (nightPct + "% всех сообщений ушли после полуночи, текущий рекорд серии — " + formatDays(st.longestStreak, true))
+                        : (nightPct + "% of messages sent after midnight, current streak record: " + formatDays(st.longestStreak, false))
+                ));
             } else {
-                final int avgPerActive = st.activeDays > 0 ? Math.max(1, Math.round((float) st.sentMessages / st.activeDays)) : st.sentMessages;
+                final String wd = weekdayName(st.peakWeekday, ru).toLowerCase(Locale.ROOT);
                 grounded.add(new GroundedForecast(
-                    "⚡",
-                    ru ? "Твоя естественная дневная норма" : "Your Natural Daily Cadence",
-                    ru ? ("В активные дни " + nextYear + " года твой комфортный темп составит около " + fmt(avgPerActive, true) + " " + pluralMsg(avgPerActive, true) + " в день.")
-                        : ("On active days in " + nextYear + ", expect a comfortable pace around " + fmt(avgPerActive, false) + " messages/day."),
-                    ru ? ("Основано на данных: " + fmt(st.sentMessages, true) + " сообщений за " + fmt(Math.max(1, st.activeDays), true) + " активных дн.")
-                        : ("Data rationale: " + fmt(st.sentMessages, false) + " messages across " + fmt(Math.max(1, st.activeDays), false) + " active days.")
+                    "🕰️",
+                    ru ? ("Пик связи в " + peakClock) : ("Peak Window at " + peakClock),
+                    ru ? ("В " + nextYear + " году самым живым временем в чатах останется час около " + peakClock
+                        + " (особенно в " + wd + "), а непрерывная серия легко возьмёт планку в " + formatDays(nextStreakGoal, true) + ".")
+                        : ("Around " + peakClock + " will remain your liveliest hour in " + nextYear
+                        + ", with your streak set to pass " + formatDays(nextStreakGoal, false) + "."),
+                    ru ? ("Активных дней за год: " + fmt(st.activeDays, true) + ", лучшая серия — " + formatDays(st.longestStreak, true))
+                        : (fmt(st.activeDays, false) + " active days this year, longest streak: " + formatDays(st.longestStreak, false))
                 ));
             }
 
-            // 2. Semantic interest trajectory
-            if (st.interests != null && st.interests.hasMeaningfulTopics()) {
-                if (!st.interests.risingTopics.isEmpty()) {
-                    final IosgramWrappedTopics.TopicSummary rt = st.interests.risingTopics.get(0);
-                    grounded.add(new GroundedForecast(
-                        rt.def.icon,
-                        ru ? ("Главная растущая тема: " + rt.def.titleRu) : ("Rising Focus: " + rt.def.titleEn),
-                        ru ? ("Тема «" + rt.def.titleRu + "» имеет все шансы стать твоим главным фокусом в первые месяцы " + nextYear + " года.")
-                            : ("\"" + rt.def.titleEn + "\" is positioned to lead your discussions in early " + nextYear + "."),
-                        ru ? ("Основано на данных: интерес к теме вырос на +" + rt.h2GrowthPercent() + "% во II полугодии ("
-                            + fmt(rt.h2Count, true) + " упом. против " + fmt(rt.h1Count, true) + ").")
-                            : ("Data rationale: mentions grew +" + rt.h2GrowthPercent() + "% in H2 (" + fmt(rt.h2Count, false) + " vs " + fmt(rt.h1Count, false) + ").")
-                    ));
+            // 3. Inner circle & H1/H2 dynamics
+            final int avgPerActive = st.activeDays > 0 ? Math.max(1, Math.round((float) st.sentMessages / st.activeDays)) : st.sentMessages;
+            if (!st.topPeople.isEmpty() && !st.topPeople.get(0).name.isEmpty()) {
+                final NamedCount p1 = st.topPeople.get(0);
+                final String name1 = firstTokenName(p1.name);
+                final boolean grewH2 = st.h1Messages >= 10 && st.h2Messages > st.h1Messages * 1.12f;
+                final boolean calmerH2 = st.h1Messages >= 10 && st.h2Messages < st.h1Messages * 0.85f;
+                final String predRu;
+                if (grewH2) {
+                    predRu = "Переписка с " + name1 + " останется главной линией и в " + nextYear
+                        + " году: ко второй половине года твой общий темп вырос, держась около "
+                        + fmt(avgPerActive, true) + " " + pluralMsg(avgPerActive, true) + " в активный день.";
+                } else if (calmerH2) {
+                    predRu = "В " + nextYear + " году случайных чатов станет ещё меньше, зато диалог с " + name1
+                        + " сохранит плотность — к осени и зиме твой круг общения заметно сфокусировался.";
                 } else {
-                    final IosgramWrappedTopics.TopicSummary topT = st.interests.topTopics.get(0);
-                    grounded.add(new GroundedForecast(
-                        topT.def.icon,
-                        ru ? ("Стержневая тема: " + topT.def.titleRu) : ("Core Theme: " + topT.def.titleEn),
-                        ru ? ("«" + topT.def.titleRu + "» останется одной из главных опор твоих обсуждений в " + nextYear + " году.")
-                            : ("\"" + topT.def.titleEn + "\" will likely remain a central pillar of your chats in " + nextYear + "."),
-                        ru ? ("Основано на данных: " + topT.sharePercent + "% всех тематических упоминаний года ("
-                            + topT.activeMonths + " активных мес.).")
-                            : ("Data rationale: " + topT.sharePercent + "% share across " + topT.activeMonths + " active months.")
-                    ));
+                    predRu = name1 + " с большой вероятностью снова окажется на первой строчке твоих личных чатов в " + nextYear
+                        + " году при твоём привычном темпе около " + fmt(avgPerActive, true) + " " + pluralMsg(avgPerActive, true) + " в день.";
                 }
+                final String predEn = "Your thread with " + name1 + " is set to stay your #1 anchor in " + nextYear
+                    + ", holding steady around " + fmt(avgPerActive, false) + " messages per active day.";
+                grounded.add(new GroundedForecast(
+                    "💬",
+                    ru ? "Главный диалог года" : "Core Conversation",
+                    ru ? predRu : predEn,
+                    p1.name + ": " + fmt(p1.count, ru) + " " + pluralMsg(p1.count, ru)
+                ));
             }
 
-            // 3. Chronotype & format habit
-            final String periodWindow = dominantDayPartLabel(st, ru);
-            final List<NamedCount> mediaRank = buildMediaRanking(st, ru);
-            final String fmtNote = !mediaRank.isEmpty()
-                ? (mediaRank.get(0).name + " (" + fmt(mediaRank.get(0).count, ru) + ")")
-                : (ru ? "ёмкие текстовые реплики" : "concise text replies");
-            grounded.add(new GroundedForecast(
-                "🕰️",
-                ru ? "Прайм-тайм и любимый формат" : "Prime Window & Format",
-                ru ? ("Твоё самое продуктивное окно связи в " + nextYear + " — " + periodWindow + ", а главным медиаформатом останется: " + fmtNote + ".")
-                    : ("Your prime communication window in " + nextYear + " stays " + periodWindow + ", led by " + fmtNote + "."),
-                ru ? ("Основано на данных: распределение сообщений по времени суток и частота отправленных форматов за " + baseYear + " год.")
-                    : ("Data rationale: time-of-day distribution and attachment mix across " + baseYear + ".")
-            ));
-
-            // 4. Music or Close Circle anchor
-            if (st.music != null && st.music.hasAnyMusic() && !st.music.topArtists.isEmpty()) {
-                final IosgramWrappedMusic.ArtistRank ar = st.music.topArtists.get(0);
+            // 4. Voice/video-notes OR rising topic with real user words
+            final int voiceMin = Math.round(st.voiceSeconds / 60f);
+            final int totalVoiceAndRound = st.voiceCount + st.roundCount;
+            if (voiceMin >= 15 && totalVoiceAndRound >= 20) {
                 grounded.add(new GroundedForecast(
-                    "🎵",
-                    ru ? "Музыкальный ориентир" : "Musical Anchor",
-                    ru ? (ar.artist + " и близкие по настроению треки зададут тон твоему плейлисту в начале " + nextYear + " года.")
-                        : (ar.artist + " and similar moods are set to anchor your early " + nextYear + " soundtrack."),
-                    ru ? ("Основано на данных: лидер твоего музыкального среза (" + IosgramWrappedMusic.sourceBadge(ar.primarySource, true) + ").")
-                        : ("Data rationale: #1 artist in your music summary (" + IosgramWrappedMusic.sourceBadge(ar.primarySource, false) + ").")
+                    "🎙️",
+                    ru ? "Голосовые вместо простыней текста" : "Voice Notes Over Long Texts",
+                    ru ? ("В " + nextYear + " году фраза «запишу буквально на минуту» снова превратится в мини-подкаст — за этот год у тебя уже набежало "
+                        + fmt(voiceMin, true) + " мин живого голоса и кружков.")
+                        : ("In " + nextYear + ", \"quick 30-second voice note\" will still turn into a mini-podcast — building on "
+                        + fmt(voiceMin, false) + " minutes recorded this year."),
+                    ru ? (fmt(st.voiceCount, true) + " голосовых и " + fmt(st.roundCount, true) + " видеокружков за " + baseYear + " год")
+                        : (fmt(st.voiceCount, false) + " voice notes and " + fmt(st.roundCount, false) + " video notes in " + baseYear)
                 ));
-            } else if (!st.topCompat.isEmpty()) {
-                final NamedCount ally = st.topCompat.get(0);
+            } else if (st.interests != null && st.interests.hasMeaningfulTopics()) {
+                final IosgramWrappedTopics.TopicSummary ts = !st.interests.risingTopics.isEmpty()
+                    ? st.interests.risingTopics.get(0)
+                    : st.interests.topTopics.get(0);
+                final boolean isRising = !st.interests.risingTopics.isEmpty();
                 grounded.add(new GroundedForecast(
-                    "🤝",
-                    ru ? "Тёплое ядро общения" : "Trusted Inner Circle",
-                    ru ? ("Диалог с " + ally.name + " с высокой вероятностью останется одним из самых устойчивых и в " + nextYear + " году.")
-                        : ("Your connection with " + ally.name + " is strongly positioned to stay a steady anchor in " + nextYear + "."),
-                    ru ? ("Основано на данных: индекс взаимности и совпадения ритма — " + ally.count + "%.")
-                        : ("Data rationale: " + ally.count + "% reciprocity and rhythm consistency score.")
+                    ts.def.icon,
+                    ru ? ("Тема на подъёме: " + ts.def.titleRu) : ("Focus Ahead: " + ts.def.titleEn),
+                    isRising
+                        ? (ru ? ("Обсуждения вокруг темы «" + ts.def.titleRu + "» заметно разогнались ко второй половине года (+"
+                            + ts.h2GrowthPercent() + "%) и зададут тон первым месяцам " + nextYear + "-го.")
+                            : ("\"" + ts.def.titleEn + "\" surged +" + ts.h2GrowthPercent() + "% in the second half of the year and will carry into early " + nextYear + "."))
+                        : (ru ? ("«" + ts.def.titleRu + "» проходила через твои чаты " + ts.activeMonths
+                            + " мес. из 12 и точно останется среди главных тем в " + nextYear + " году.")
+                            : ("\"" + ts.def.titleEn + "\" spanned " + ts.activeMonths + " months of your year and will stay central in " + nextYear + ".")),
+                    ru ? ("Доля в темах года: " + ts.sharePercent + "%") : ("Topic share: " + ts.sharePercent + "%")
                 ));
             }
         }
 
-        // Playful New Year fortunes — explicitly marked as playful/humorous!
-        final String badge = ru ? "🎄 Шуточное новогоднее предсказание" : "🎄 Playful New Year Prediction";
-        final String favEm = (st != null && !st.topEmoji.isEmpty()) ? st.topEmoji.get(0).name : "✨";
-        final int targetStreak = (st != null ? Math.max(7, st.longestStreak + 5) : 14);
-        final List<PlayfulFortune> playful = Arrays.asList(
-            new PlayfulFortune(
+        // Personalised micro-predictions for the new year (referencing actual peak month, word, sticker/length record)
+        final String badge = ru ? ("На " + nextYear + " год") : ("For " + nextYear);
+        final String favEm = (st != null && !st.topEmoji.isEmpty()) ? st.topEmoji.get(0).name : "";
+        final String peakMonthStr = (st != null) ? monthName(st.peakMonth, ru) : (ru ? "Декабрь" : "December");
+        final String favWord = (st != null && !st.topWords.isEmpty()) ? st.topWords.get(0).name : "";
+        final int maxChars = (st != null && st.longestMsgChars > 100) ? st.longestMsgChars : 450;
+
+        final List<PlayfulFortune> playful = new ArrayList<>();
+        playful.add(new PlayfulFortune(
+            badge,
+            ru ? ("Месяц, который переплюнет " + peakMonthStr.toLowerCase(Locale.ROOT)) : ("Topping " + peakMonthStr),
+            ru ? ("В этом году твоим самым громким месяцем стал " + peakMonthStr.toLowerCase(Locale.ROOT)
+                + ", но в " + nextYear + "-м самый насыщенный месяц случится раньше — и по очень хорошему поводу" + (favEm.isEmpty() ? "." : (" " + favEm)))
+                : (peakMonthStr + " was your busiest month this year, and " + nextYear + " is lined up to beat that record for a great reason.")
+        ));
+        if (!favWord.isEmpty()) {
+            playful.add(new PlayfulFortune(
                 badge,
-                ru ? "Ночной инсайт под мандарины" : "Midnight Tangerine Spark",
-                ru ? ("В один из зимних вечеров " + nextYear + " короткое сообщение «слушай, есть идея…» случайно запустит твоё самое крутое приключение года " + favEm)
-                    : ("One winter evening in " + nextYear + ", a casual \"hear me out…\" text will spark your best adventure of the year " + favEm)
-            ),
-            new PlayfulFortune(
-                badge,
-                ru ? "Охота за новой рекордной серией" : "The Great Streak Quest",
-                ru ? ("Новогодний квест на " + nextYear + ": побить серию в " + formatDays(targetStreak, true) + " подряд и ни разу не ответить одним сухим «ок»!")
-                    : ("New Year quest for " + nextYear + ": beat a " + formatDays(targetStreak, false) + " streak without sending a single dry \"ok\"!")
-            ),
-            new PlayfulFortune(
-                badge,
-                ru ? "Голосовое длиною в подкаст" : "Podcast-Length Voice Note",
-                ru ? ("Весной " + nextYear + " тебе запишут голосовое со словами «тут буквально на десять секунд» — и это будет самый смешной мини-подкаст сезона.")
-                    : ("In spring " + nextYear + ", someone will start a voice note with \"quick 10-second update\" — and deliver the funniest mini-podcast of the year.")
-            ),
-            new PlayfulFortune(
-                badge,
-                ru ? "Идеальный трек в нужную минуту" : "Right Track, Right Second",
-                ru ? ("В " + nextYear + " году случайный трек в наушниках совпадёт с погодой за окном настолько идеально, что захочется пройти лишнюю остановку пешком.")
-                    : ("In " + nextYear + ", a random track in your headphones will match the weather so perfectly you'll walk an extra block just to finish it.")
-            )
-        );
+                ru ? ("Слово года «" + favWord + "» уступит место новому") : ("A New Catchphrase Beyond \"" + favWord + "\""),
+                ru ? ("Слово «" + favWord + "» звучало у тебя чаще остальных в " + baseYear
+                    + "-м, а весной " + nextYear + " года в компании приживётся новая локальная фраза, с которой все будут смеяться.")
+                    : ("\"" + favWord + "\" topped your vocabulary in " + baseYear + ", making room for a new inside joke this spring.")
+            ));
+        }
+        playful.add(new PlayfulFortune(
+            badge,
+            ru ? "Рекорд длинного сообщения" : "Long-Message Record",
+            ru ? ("Твой рекорд этого года — " + fmt(maxChars, true)
+                + " символов в одном сообщении. В " + nextYear + "-м такой лонгрид понадобится только чтобы рассказать про лучшую поездку или концерт года.")
+                : ("Your longest single message hit " + fmt(maxChars, false) + " characters — in " + nextYear + ", you'll save that length for recapping the best trip or concert of the year.")
+        ));
 
         return new ForecastBundle(nextYear, grounded, playful);
     }

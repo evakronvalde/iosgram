@@ -70,8 +70,9 @@ import java.util.regex.Pattern;
 public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
-    // v4: adds daily_topics, daily_music, and profile_music_cache tables non-destructively (preserving all v3 data).
-    private static final int DB_VERSION = 4;
+    // v5: adds daily_artist_mentions and artist_genre_cache non-destructively (preserving all v3/v4 data).
+    private static final int DB_VERSION = 5;
+    private final AtomicBoolean genreLookupInFlight = new AtomicBoolean(false);
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
     private static final int MAX_WORDS_PER_DAY_COMMIT = 120;
@@ -682,6 +683,7 @@ public final class IosgramWrappedStore {
                 d.delete("daily_words", "year = ?", arg);
                 d.delete("daily_topics", "year = ?", arg);
                 d.delete("daily_music", "year = ?", arg);
+                d.delete("daily_artist_mentions", "year = ?", arg);
                 d.delete("profile_music_cache", "year = ?", arg);
                 d.delete("daily_own_channels", "year = ?", arg);
                 d.delete("daily_fav_channels", "year = ?", arg);
@@ -1007,9 +1009,12 @@ public final class IosgramWrappedStore {
     private IosgramWrappedMusic.MusicYearSummary loadMusicSummary(String startKey, String endKey, int targetYear) {
         final List<IosgramWrappedMusic.RawMusicEvent> events = new ArrayList<>();
         final HashMap<Long, Integer> datedPlayerPlaysByDoc = new HashMap<>();
+        final HashMap<String, Integer> mentionCounts = new HashMap<>();
+        final HashMap<String, Integer> periodWords = new HashMap<>();
+        final HashMap<String, String> apiGenreCache = new HashMap<>();
         boolean hasUndatedCumulativePlays = false;
 
-        // 1 & 3: Dated daily_music rows (in-app player plays & chat audio sent in period)
+        // 1 & 3: Dated daily_music rows, daily_artist_mentions, daily_words fallback, and artist_genre_cache
         synchronized (dbLock) {
             if (dbFile.exists()) {
                 final SQLiteDatabase d = db();
@@ -1051,7 +1056,74 @@ public final class IosgramWrappedStore {
                             docId, title, artist, genre, dur, IosgramWrappedMusic.SOURCE_PROFILE_MUSIC, 1, mo));
                     }
                 } catch (Throwable ignore) {}
+
+                // 2b: Explicit band/artist mentions captured from message text
+                try (Cursor c = d.rawQuery(
+                    "SELECT display_name, SUM(cnt) s FROM daily_artist_mentions "
+                        + "WHERE day_key >= ? AND day_key <= ? GROUP BY artist_key ORDER BY s DESC LIMIT 40",
+                    new String[]{startKey, endKey})) {
+                    while (c.moveToNext()) {
+                        final String disp = c.getString(0);
+                        final int s = c.getInt(1);
+                        if (!TextUtils.isEmpty(disp) && s > 0) {
+                            final Integer prev = mentionCounts.get(disp);
+                            mentionCounts.put(disp, (prev == null ? 0 : prev) + s);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+
+                // 2c: Retroactive word scan from daily_words so already-synced chats immediately surface band mentions
+                try (Cursor c = d.rawQuery(
+                    "SELECT word, SUM(cnt) s FROM daily_words "
+                        + "WHERE day_key >= ? AND day_key <= ? GROUP BY word HAVING s >= 1 LIMIT 800",
+                    new String[]{startKey, endKey})) {
+                    while (c.moveToNext()) {
+                        final String w = c.getString(0);
+                        final int s = c.getInt(1);
+                        if (!TextUtils.isEmpty(w) && s > 0) {
+                            periodWords.put(w, s);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+
+                // 2d: Cached external API genre lookups
+                try (Cursor c = d.rawQuery("SELECT artist_key, genre FROM artist_genre_cache", null)) {
+                    while (c.moveToNext()) {
+                        final String ak = c.getString(0);
+                        final String g = c.getString(1);
+                        if (!TextUtils.isEmpty(ak) && !TextUtils.isEmpty(g) && !"_".equals(g)) {
+                            apiGenreCache.put(ak, g);
+                        }
+                    }
+                } catch (Throwable ignore) {}
             }
+        }
+
+        // Also include live in-memory SavedMusicList from MessagesController if profile_music_cache isn't populated yet
+        if (targetYear == currentYear()) {
+            try {
+                final long selfId = UserConfig.getInstance(account).getClientUserId();
+                final MessagesController.SavedMusicList sml = MessagesController.getInstance(account).getSavedMusicList(selfId);
+                if (sml != null && sml.list != null && !sml.list.isEmpty()) {
+                    boolean alreadyHasProfile = false;
+                    for (IosgramWrappedMusic.RawMusicEvent ev : events) {
+                        if (ev.sourceType == IosgramWrappedMusic.SOURCE_PROFILE_MUSIC) {
+                            alreadyHasProfile = true;
+                            break;
+                        }
+                    }
+                    if (!alreadyHasProfile) {
+                        for (MessageObject mo : sml.list) {
+                            if (mo == null) continue;
+                            final TLRPC.Document doc = mo.getDocument();
+                            if (doc == null) continue;
+                            events.add(new IosgramWrappedMusic.RawMusicEvent(
+                                doc.id, mo.getMusicTitle(), mo.getMusicAuthor(), "",
+                                (int) Math.round(mo.getDuration()), IosgramWrappedMusic.SOURCE_PROFILE_MUSIC, 1, -1));
+                        }
+                    }
+                }
+            } catch (Throwable ignore) {}
         }
 
         // 4: In-app iOSgram Music Library cumulative playCounts (subtracting any already-dated plays)
@@ -1099,7 +1171,144 @@ public final class IosgramWrappedStore {
             }
         } catch (Throwable ignore) {}
 
-        return IosgramWrappedMusic.buildSummary(events, hasUndatedCumulativePlays);
+        // Build map of user's own music library artists for mention matching + async iTunes API genre backfill
+        final HashMap<String, String> userKnownArtists = collectUserKnownArtists(events);
+        IosgramWrappedMusic.mergeArtistMentionsFromWordTable(periodWords, userKnownArtists, mentionCounts);
+
+        final boolean ru = IosgramConfig.isRussian();
+        final IosgramWrappedMusic.MusicYearSummary summary = IosgramWrappedMusic.buildSummary(
+            events, hasUndatedCumulativePlays, mentionCounts, apiGenreCache, ru);
+
+        // Non-blocking background Apple Music / iTunes genre lookup for any top artist without a known genre
+        maybeResolveGenresViaApiAsync(summary);
+        return summary;
+    }
+
+    private HashMap<String, String> collectUserKnownArtists(List<IosgramWrappedMusic.RawMusicEvent> events) {
+        final HashMap<String, String> map = new HashMap<>();
+        if (events != null) {
+            for (IosgramWrappedMusic.RawMusicEvent ev : events) {
+                if (ev == null || ev.artist.isEmpty() || IosgramWrappedMusic.isUnknownArtist(ev.artist)) continue;
+                final String k = IosgramWrappedMusic.normalizeArtistKey(ev.artist);
+                if (k.length() >= 4 && !map.containsKey(k)) {
+                    map.put(k, ev.artist);
+                }
+            }
+        }
+        try {
+            final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
+            if (lib != null) {
+                for (IosgramMusicLibrary.Track tr : lib.songs()) {
+                    if (tr == null || TextUtils.isEmpty(tr.artist) || IosgramWrappedMusic.isUnknownArtist(tr.artist)) continue;
+                    final String k = IosgramWrappedMusic.normalizeArtistKey(tr.artist);
+                    if (k.length() >= 4 && !map.containsKey(k)) {
+                        map.put(k, tr.artist.trim());
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+        return map;
+    }
+
+    private void maybeResolveGenresViaApiAsync(IosgramWrappedMusic.MusicYearSummary summary) {
+        if (summary == null) return;
+        final List<String> candidates = new ArrayList<>();
+        for (IosgramWrappedMusic.ArtistRank ar : summary.topArtists) {
+            if (candidates.size() >= 8) break;
+            if (!TextUtils.isEmpty(ar.artist) && !IosgramWrappedMusic.isUnknownArtist(ar.artist)) {
+                candidates.add(ar.artist);
+            }
+        }
+        for (IosgramWrappedMusic.MentionedArtist ma : summary.mentionedArtists) {
+            if (candidates.size() >= 10) break;
+            if (!TextUtils.isEmpty(ma.artist) && TextUtils.isEmpty(ma.genre)) {
+                candidates.add(ma.artist);
+            }
+        }
+        if (candidates.isEmpty() || !genreLookupInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                final long nowSec = System.currentTimeMillis() / 1000L;
+                int resolvedAny = 0;
+                for (String artist : candidates) {
+                    final String normKey = IosgramWrappedMusic.normalizeArtistKey(artist);
+                    if (normKey.isEmpty()) continue;
+                    if (!IosgramWrappedMusic.inferGenreForArtist(artist, "", null, true).isEmpty()) {
+                        continue; // already covered by built-in catalog
+                    }
+                    boolean skipCached = false;
+                    synchronized (dbLock) {
+                        if (dbFile.exists()) {
+                            try (Cursor c = db().rawQuery(
+                                "SELECT genre, updated_at FROM artist_genre_cache WHERE artist_key = ?",
+                                new String[]{normKey})) {
+                                if (c.moveToFirst()) {
+                                    final String cachedG = c.getString(0);
+                                    final long ts = c.getLong(1);
+                                    if (!"_".equals(cachedG) || (nowSec - ts) < 7L * 86400L) {
+                                        skipCached = true;
+                                    }
+                                }
+                            } catch (Throwable ignore) {}
+                        }
+                    }
+                    if (skipCached) continue;
+
+                    String foundGenre = fetchItunesGenre(artist);
+                    if (TextUtils.isEmpty(foundGenre)) {
+                        foundGenre = "_";
+                    } else {
+                        resolvedAny++;
+                    }
+                    synchronized (dbLock) {
+                        try {
+                            db().execSQL(
+                                "INSERT OR REPLACE INTO artist_genre_cache(artist_key, genre, updated_at) VALUES(?, ?, ?)",
+                                new Object[]{normKey, foundGenre, nowSec});
+                        } catch (Throwable ignore) {}
+                    }
+                }
+                if (resolvedAny > 0) {
+                    dataRevision.incrementAndGet();
+                }
+            } catch (Throwable ignore) {
+            } finally {
+                genreLookupInFlight.set(false);
+            }
+        });
+    }
+
+    private static String fetchItunesGenre(String artist) {
+        try {
+            final String enc = java.net.URLEncoder.encode(artist, "UTF-8");
+            final String country = IosgramConfig.isRussian() ? "ru" : "us";
+            final String jsonStr = IosgramHttp.getString(
+                "https://itunes.apple.com/search?entity=musicArtist&limit=1&country=" + country + "&term=" + enc,
+                3500, 65536);
+            if (!TextUtils.isEmpty(jsonStr)) {
+                final org.json.JSONObject root = new org.json.JSONObject(jsonStr);
+                final org.json.JSONArray arr = root.optJSONArray("results");
+                if (arr != null && arr.length() > 0) {
+                    final String g = arr.getJSONObject(0).optString("primaryGenreName", "").trim();
+                    if (!g.isEmpty()) return g;
+                }
+            }
+            final String songJson = IosgramHttp.getString(
+                "https://itunes.apple.com/search?entity=song&limit=1&country=" + country + "&term=" + enc,
+                3500, 65536);
+            if (!TextUtils.isEmpty(songJson)) {
+                final org.json.JSONObject root = new org.json.JSONObject(songJson);
+                final org.json.JSONArray arr = root.optJSONArray("results");
+                if (arr != null && arr.length() > 0) {
+                    final String g = arr.getJSONObject(0).optString("primaryGenreName", "").trim();
+                    if (!g.isEmpty()) return g;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return "";
     }
 
     private static int parseMonth0to11(String dayKey) {
@@ -2983,6 +3192,7 @@ public final class IosgramWrappedStore {
         final HashMap<String, HashMap<String, Integer>> topics = new HashMap<>();
         final HashMap<String, HashMap<String, java.util.LinkedHashSet<String>>> topicSamples = new HashMap<>();
         final HashMap<String, DayMusicDelta> musicRows = new HashMap<>();
+        final HashMap<String, HashMap<String, Integer>> artistMentions = new HashMap<>();
         final HashMap<String, DayOwnChDelta> ownChannels = new HashMap<>();
         final HashMap<String, DayFavChDelta> favChannels = new HashMap<>();
 
@@ -2993,6 +3203,9 @@ public final class IosgramWrappedStore {
             HashMap<String, java.util.LinkedHashSet<String>> sm = topicSamples.get(dk);
             if (sm == null) topicSamples.put(dk, sm = new HashMap<>());
             IosgramWrappedTopics.accumulateTextTopics(txt, tm, sm);
+            HashMap<String, Integer> am = artistMentions.get(dk);
+            if (am == null) artistMentions.put(dk, am = new HashMap<>());
+            IosgramWrappedMusic.extractArtistMentionsFromText(txt, null, am);
         }
 
         void recordMusicDocument(String dk, int year, TLRPC.Document doc) {
@@ -3456,6 +3669,25 @@ public final class IosgramWrappedStore {
                         new Object[]{md.cnt, md.dayKey, md.sourceType, md.trackKey});
                 }
 
+                // 8d. daily_artist_mentions (bands/artists mentioned in user's own text messages)
+                for (Map.Entry<String, HashMap<String, Integer>> amEntry : acc.artistMentions.entrySet()) {
+                    final String dk = amEntry.getKey();
+                    for (Map.Entry<String, Integer> ae : amEntry.getValue().entrySet()) {
+                        final String disp = ae.getKey();
+                        final String aKey = IosgramWrappedMusic.normalizeArtistKey(disp);
+                        final int cnt = ae.getValue();
+                        if (!aKey.isEmpty() && cnt > 0) {
+                            d.execSQL(
+                                "INSERT OR IGNORE INTO daily_artist_mentions(day_key,year,artist_key,display_name,cnt) VALUES(?,?,?,?,0)",
+                                new Object[]{dk, year, aKey, disp});
+                            d.execSQL(
+                                "UPDATE daily_artist_mentions SET cnt=cnt+?, display_name=CASE WHEN display_name='' THEN ? ELSE display_name END "
+                                    + "WHERE day_key=? AND artist_key=?",
+                                new Object[]{cnt, disp, dk, aKey});
+                        }
+                    }
+                }
+
                 // 9. dialog_watermarks
                 final long nowSec = System.currentTimeMillis() / 1000L;
                 d.execSQL(
@@ -3775,6 +4007,17 @@ public final class IosgramWrappedStore {
                     + "title TEXT DEFAULT '', artist TEXT DEFAULT '', genre TEXT DEFAULT '', "
                     + "duration_sec INTEGER DEFAULT 0, date_sec INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0, "
                     + "PRIMARY KEY(year, idx))");
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS daily_artist_mentions("
+                    + "day_key TEXT NOT NULL, year INTEGER NOT NULL, artist_key TEXT NOT NULL, "
+                    + "display_name TEXT DEFAULT '', cnt INTEGER DEFAULT 0, "
+                    + "PRIMARY KEY(day_key, artist_key))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_dam_year ON daily_artist_mentions(year)");
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS artist_genre_cache("
+                    + "artist_key TEXT PRIMARY KEY, genre TEXT DEFAULT '', updated_at INTEGER DEFAULT 0)");
 
             db.execSQL("CREATE TABLE IF NOT EXISTS sync_meta(k TEXT PRIMARY KEY, v TEXT)");
         }
