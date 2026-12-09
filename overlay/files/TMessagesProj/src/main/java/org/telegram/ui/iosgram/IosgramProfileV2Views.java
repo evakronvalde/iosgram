@@ -1,1340 +1,1401 @@
 package org.telegram.ui.iosgram;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Outline;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.TextPaint;
+import android.text.Layout;
+import android.text.Spannable;
 import android.text.TextUtils;
-import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
-import java.util.ArrayList;
-import java.util.List;
+
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.ImageLocation;
+import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
-import org.telegram.ui.Components.ButtonBounce;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.Text;
-import org.telegram.ui.Components.blur3.drawable.GlassRim;
-import org.telegram.ui.ios.IosColorTokens;
+import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosGlassForeground;
+import org.telegram.ui.ios.IosShapes;
 
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Native Liquid Glass UI views for Telegram-iOS 13.3 Profile V2:
+ * GlassNavButton, MusicIslandCapsuleView, BalanceCapsuleView, ActionButtonsRowView,
+ * RoundedSectionCard, InfoFieldRowView, ActionCellRowView, PersonalChannelSectionView,
+ * and VerificationFooterView.
+ */
 public final class IosgramProfileV2Views {
+
+    public interface DividerInsetProvider {
+        int getDividerLeftInsetPx();
+    }
+
     private IosgramProfileV2Views() {
     }
 
-    public static class GlassNavButton extends View {
-        public static final int ICON_BACK = 1;
-        public static final int ICON_MORE = 2;
-        public static final int ICON_QR = 3;
-        public static final int ICON_SEARCH = 4;
-        public static final int ICON_STORY = 5;
-        private final Paint borderPaint;
-        private final ButtonBounce bounce;
-        private final Path chevronPath;
-        private Drawable customDrawable;
-        private final Paint fillPaint;
-        private final Paint glyphPaint;
-        private final int iconKind;
-        private String labelText;
-        private float overColorAmount;
-        private final RectF rect;
-        private final TextPaint textPaint;
-
-        public GlassNavButton(Context context, int i, String str) {
-            super(context);
-            Paint paint = new Paint(1);
-            IosFonts.onNewPaint(paint);
-            this.fillPaint = paint;
-            Paint paint2 = new Paint(1);
-            IosFonts.onNewPaint(paint2);
-            this.borderPaint = paint2;
-            Paint paint3 = new Paint(1);
-            IosFonts.onNewPaint(paint3);
-            this.glyphPaint = paint3;
-            TextPaint textPaint = new TextPaint(1);
-            IosFonts.onNewPaint(textPaint);
-            this.textPaint = textPaint;
-            this.rect = new RectF();
-            this.chevronPath = new Path();
-            this.bounce = new ButtonBounce(this);
-            this.iconKind = i;
-            this.labelText = str;
-            IosFonts.paintSetTypeface(textPaint, IosFonts.semibold());
-            IosFonts.paintSetTextSize(textPaint, AndroidUtilities.dpf2(16.0f));
-            paint2.setStyle(Paint.Style.STROKE);
-            paint2.setStrokeWidth(AndroidUtilities.dpf2(0.8f));
-            paint3.setStyle(Paint.Style.STROKE);
-            paint3.setStrokeCap(Paint.Cap.ROUND);
-            paint3.setStrokeJoin(Paint.Join.ROUND);
-            if (i == 3) {
-                Drawable drawable = ContextCompat.getDrawable(context, R.drawable.ios_settings_qricon);
-                this.customDrawable = drawable;
-                if (drawable != null) {
-                    this.customDrawable = drawable.mutate();
-                }
-            } else if (i == 5) {
-                Drawable drawable5 = ContextCompat.getDrawable(context, R.drawable.ios_chat_list_addstoryicon);
-                this.customDrawable = drawable5 != null ? drawable5.mutate() : null;
-            } else if (i == 4) {
-                Drawable drawable2 = ContextCompat.getDrawable(context, R.drawable.ios_peer_info_buttonsearch);
-                this.customDrawable = drawable2;
-                if (drawable2 != null) {
-                    this.customDrawable = drawable2.mutate();
-                }
+    static void applyPressScale(View view, float minScale) {
+        view.setOnTouchListener((v, ev) -> {
+            int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(minScale).scaleY(minScale).setDuration(110L)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(220L)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
             }
-            setClickable(true);
+            return false;
+        });
+    }
+
+    /**
+     * Shared iOS 26 / Telegram iOS 13.3 Liquid Glass capsule & circle renderer:
+     * frosted / tinted body + directional top-left specular rim (IosGlassForeground) + optional colored glint.
+     */
+    static void drawLiquidGlassShape(
+        Canvas canvas,
+        RectF bounds,
+        float radiusPx,
+        boolean isDark,
+        float overColorAmount,
+        int colorFill,
+        int glintColor,
+        Paint fillPaint
+    ) {
+        int plainFill = isDark ? 0xD6262629 : 0xEBFFFFFF;
+        int tintedFill = colorFill != 0 ? colorFill : 0x7818181C;
+        int fill = ColorUtils.blendARGB(plainFill, tintedFill, clamp01(overColorAmount));
+        fillPaint.setStyle(Paint.Style.FILL);
+        fillPaint.setColor(fill);
+        canvas.drawRoundRect(bounds, radiusPx, radiusPx, fillPaint);
+
+        // Subtle inner top sheen
+        int sheenAlpha = Math.round(lerp(isDark ? 18.0f : 95.0f, 36.0f, clamp01(overColorAmount)));
+        fillPaint.setColor(Color.argb(sheenAlpha, 255, 255, 255));
+        canvas.drawRoundRect(bounds.left, bounds.top, bounds.right, bounds.top + bounds.height() * 0.48f, radiusPx, radiusPx, fillPaint);
+
+        // Optional colored glint cast by nearby 3D Liquid Glass gift drop
+        if (Color.alpha(glintColor) > 4) {
+            fillPaint.setStyle(Paint.Style.STROKE);
+            fillPaint.setStrokeWidth(AndroidUtilities.dpf2(1.4f));
+            fillPaint.setColor(glintColor);
+            float inset = AndroidUtilities.dpf2(0.8f);
+            canvas.drawRoundRect(
+                bounds.left + inset, bounds.top + inset,
+                bounds.right - inset, bounds.bottom - inset,
+                Math.max(0.0f, radiusPx - inset), Math.max(0.0f, radiusPx - inset),
+                fillPaint
+            );
+            fillPaint.setStyle(Paint.Style.FILL);
         }
 
-        public void setLabelText(String str) {
-            if (TextUtils.equals(this.labelText, str)) {
-                return;
-            }
-            this.labelText = str;
-            requestLayout();
+        // Directional top-left specular Liquid Glass rim
+        IosGlassForeground.drawRim(canvas, bounds, radiusPx, isDark || overColorAmount > 0.45f);
+    }
+
+    // =========================================================================================
+    // 1. TOP LIQUID GLASS NAVIGATION BUTTON (Back / QR / Post Story / Edit / Done)
+    // =========================================================================================
+
+    public static final class GlassNavButton extends FrameLayout {
+        private final ImageView iconView;
+        private final TextView textView;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private boolean isDark;
+        private float overColorAmount;
+        private boolean overLightPhoto;
+        private int tintFillColor;
+        private boolean accentPrimary;
+
+        public GlassNavButton(Context context) {
+            super(context);
+            setWillNotDraw(false);
+            setClipToPadding(false);
+
+            iconView = new ImageView(context);
+            iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            addView(iconView, LayoutHelper.createFrame(22, 22, Gravity.CENTER));
+
+            textView = new TextView(context);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.0f);
+            textView.setTypeface(IosFonts.semibold());
+            textView.setSingleLine(true);
+            textView.setGravity(Gravity.CENTER);
+            textView.setVisibility(GONE);
+            addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 14, 0, 14, 0));
+
+            applyPressScale(this, 0.91f);
+        }
+
+        public void setIcon(int resId) {
+            textView.setVisibility(GONE);
+            iconView.setVisibility(VISIBLE);
+            iconView.setImageResource(resId);
+            setMinimumWidth(AndroidUtilities.dp(40.0f));
+            updateForegroundColors();
+        }
+
+        public void setLabel(CharSequence text) {
+            setLabel(text, false);
+        }
+
+        public void setLabel(CharSequence text, boolean primaryAccent) {
+            this.accentPrimary = primaryAccent;
+            iconView.setVisibility(GONE);
+            textView.setVisibility(VISIBLE);
+            textView.setText(text);
+            updateForegroundColors();
+        }
+
+        public void setGlassAppearance(boolean isDark, boolean overColoredHeader, int buttonFillColor) {
+            setGlassAppearance(isDark, overColoredHeader ? 1.0f : 0.0f, false, buttonFillColor);
+        }
+
+        public void setGlassAppearance(boolean isDark, float overColorAmount, boolean overLightPhoto, int buttonFillColor) {
+            this.isDark = isDark;
+            this.overColorAmount = clamp01(overColorAmount);
+            this.overLightPhoto = overLightPhoto;
+            this.tintFillColor = buttonFillColor;
+            updateForegroundColors();
             invalidate();
         }
 
-        public void setOverColorAmount(float f) {
-            float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01(f);
-            if (Math.abs(this.overColorAmount - fUtilitiesClamp01) > 0.01f) {
-                this.overColorAmount = fUtilitiesClamp01;
-                invalidate();
-            }
+        private void updateForegroundColors() {
+            int plainFg = accentPrimary ? IosColors.systemBlue(isDark) : IosColors.label(isDark);
+            int overColorFg = overLightPhoto ? 0xFF1C1C1E : Color.WHITE;
+            int fg = ColorUtils.blendARGB(plainFg, overColorFg, overColorAmount);
+            textView.setTextColor(fg);
+            iconView.setColorFilter(new PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN));
         }
 
-        @Override // android.view.View
-        protected void onMeasure(int i, int i2) {
-            int iDp;
-            // 33f #1: ProfileNavigationButton.swift — 44 pt glass capsules
-            int iDp2 = AndroidUtilities.dp(44.0f);
-            if (!TextUtils.isEmpty(this.labelText)) {
-                iDp = Math.max(AndroidUtilities.dp(44.0f), ((int) Math.ceil(this.textPaint.measureText(this.labelText))) + AndroidUtilities.dp(30.0f));
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int h = AndroidUtilities.dp(40.0f);
+            if (textView.getVisibility() == VISIBLE) {
+                super.onMeasure(
+                    MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+                );
+                int w = Math.max(AndroidUtilities.dp(62.0f), getMeasuredWidth());
+                setMeasuredDimension(w, h);
             } else {
-                iDp = AndroidUtilities.dp(44.0f);
+                int s = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY);
+                super.onMeasure(s, s);
             }
-            setMeasuredDimension(iDp, iDp2);
         }
 
-        @Override // android.view.View
-        public boolean onTouchEvent(MotionEvent motionEvent) {
-            if (!isEnabled() || getAlpha() < 0.05f) {
-                return false;
-            }
-            int actionMasked = motionEvent.getActionMasked();
-            if (actionMasked == 0) {
-                this.bounce.setPressed(true);
-            } else if (actionMasked == 1 || actionMasked == 3) {
-                this.bounce.setPressed(false);
-            }
-            return super.onTouchEvent(motionEvent);
-        }
-
-        @Override // android.view.View
+        @Override
         protected void onDraw(Canvas canvas) {
-            int width = getWidth();
-            int height = getHeight();
-            if (width <= 0 || height <= 0) {
-                return;
-            }
-            boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
-            int i = zIsCurrentThemeDark ? -870573026 : -335544321;
-            int i2 = zIsCurrentThemeDark ? 872415231 : 436207616;
-            int i3 = zIsCurrentThemeDark ? -1 : -16777216;
-            int iBlendARGB = ColorUtils.blendARGB(i, 939524096, this.overColorAmount);
-            int iBlendARGB2 = ColorUtils.blendARGB(i2, 1040187391, this.overColorAmount);
-            int iBlendARGB3 = ColorUtils.blendARGB(i3, -1, this.overColorAmount);
-            float scale = this.bounce.getScale(0.08f);
-            canvas.save();
-            float f = width;
-            float f2 = f * 0.5f;
-            float f3 = height;
-            float f4 = f3 * 0.5f;
-            canvas.scale(scale, scale, f2, f4);
-            float fDpf2 = AndroidUtilities.dpf2(0.6f);
-            this.rect.set(fDpf2, fDpf2, f - fDpf2, f3 - fDpf2);
-            float f5 = (f3 - (fDpf2 * 2.0f)) * 0.5f;
-            this.fillPaint.setColor(iBlendARGB);
-            canvas.drawRoundRect(this.rect, f5, f5, this.fillPaint);
-            this.borderPaint.setColor(iBlendARGB2);
-            canvas.drawRoundRect(this.rect, f5, f5, this.borderPaint);
-            if (!TextUtils.isEmpty(this.labelText)) {
-                this.textPaint.setColor(iBlendARGB3);
-                canvas.drawText(this.labelText, (f - this.textPaint.measureText(this.labelText)) * 0.5f, f4 - ((this.textPaint.descent() + this.textPaint.ascent()) * 0.5f), this.textPaint);
-            } else {
-                int i4 = this.iconKind;
-                if (i4 == 1) {
-                    this.glyphPaint.setStyle(Paint.Style.STROKE);
-                    this.glyphPaint.setStrokeWidth(AndroidUtilities.dpf2(2.3f));
-                    this.glyphPaint.setColor(iBlendARGB3);
-                    float fDpf3 = f2 - AndroidUtilities.dpf2(1.0f);
-                    this.chevronPath.reset();
-                    this.chevronPath.moveTo(AndroidUtilities.dpf2(3.5f) + fDpf3, f4 - AndroidUtilities.dpf2(7.5f));
-                    this.chevronPath.lineTo(fDpf3 - AndroidUtilities.dpf2(4.5f), f4);
-                    this.chevronPath.lineTo(fDpf3 + AndroidUtilities.dpf2(3.5f), f4 + AndroidUtilities.dpf2(7.5f));
-                    canvas.drawPath(this.chevronPath, this.glyphPaint);
-                } else if (i4 == 2) {
-                    this.glyphPaint.setStyle(Paint.Style.FILL);
-                    this.glyphPaint.setColor(iBlendARGB3);
-                    float fDpf4 = AndroidUtilities.dpf2(2.1f);
-                    float fDpf5 = AndroidUtilities.dpf2(6.2f);
-                    canvas.drawCircle(f2 - fDpf5, f4, fDpf4, this.glyphPaint);
-                    canvas.drawCircle(f2, f4, fDpf4, this.glyphPaint);
-                    canvas.drawCircle(f2 + fDpf5, f4, fDpf4, this.glyphPaint);
-                } else {
-                    Drawable drawable = this.customDrawable;
-                    if (drawable != null) {
-                        drawable.setColorFilter(new PorterDuffColorFilter(iBlendARGB3, PorterDuff.Mode.SRC_IN));
-                        int iDp = AndroidUtilities.dp(24.0f);
-                        int i5 = (width - iDp) / 2;
-                        int i6 = (height - iDp) / 2;
-                        this.customDrawable.setBounds(i5, i6, i5 + iDp, iDp + i6);
-                        this.customDrawable.draw(canvas);
-                    }
-                }
-            }
-            canvas.restore();
+            float inset = AndroidUtilities.dpf2(0.5f);
+            rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+            float r = rect.height() * 0.5f;
+            int effectiveFill = overLightPhoto
+                ? 0x78FFFFFF
+                : tintFillColor;
+            drawLiquidGlassShape(canvas, rect, r, isDark, overColorAmount, effectiveFill, 0, paint);
         }
     }
 
-    public static class MusicIslandCapsuleView extends View {
-        private Text artistText;
-        private final Paint borderPaint;
-        private final IosgramMusicGlyph musicGlyph;
-        private final ButtonBounce bounce;
-        private final Path clipPath;
-        private long currentDocumentId;
+    // =========================================================================================
+    // 2. PROFILE MUSIC ISLAND CAPSULE (ProfileMusicIslandView.swift)
+    // =========================================================================================
+
+    public static final class MusicIslandCapsuleView extends View {
+        public interface Listener {
+            void onTapTogglePlay();
+            void onLongPressOpenPlaylist();
+            void onScrubTo(float fraction);
+        }
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clipPath = new Path();
+        private final RectF pillRect = new RectF();
+        private final RectF barRect = new RectF();
+
+        private Listener listener;
+        private IosgramProfileV2MusicEngine engine;
+        private String fullLabel = "";
+        private String ellipsizedLabel = "";
+        private int lastEllipsizedAvailPx = -1;
+
+        private boolean isDark;
+        private float overColorAmount;
+        private int headerFillColor;
+
+        // Touch / scrub / long-press state (matching ProfileMusicIslandView.swift)
+        private final int touchSlop;
         private float downX;
         private float downY;
-        private final Paint fillPaint;
-        private int lastTickStep;
-        private final Runnable longPressRunnable;
-        private boolean longPressTriggered;
-        private Runnable onLongPressPlaylist;
-        private OnSeekListener onSeekListener;
-        private float overColorAmount;
-        private final Paint progressPaint;
-        private final RectF rect;
-        private float scrubFraction;
-        private float scrubStartProgress;
         private boolean scrubbing;
-        private Text titleText;
-        private final int touchSlop;
-        private final Paint eqPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF eqRect = new RectF();
-        private final float[] eqHeightsDp = {10.5f, 6.5f, 3.8f};
-        private final float[] eqVel = {0f, 0f, 0f};
-        private long lastEqFrameMs;
-        private int observedAccount = -1;
-        private final org.telegram.messenger.NotificationCenter.NotificationCenterDelegate playbackObserver = (id, account, args) -> postInvalidateOnAnimation();
-
-        public interface OnSeekListener {
-            void onSeek(float f);
-        }
-
-                public void lambda_new_0() {
-            if (this.scrubbing || !this.bounce.isPressed()) {
-                return;
+        private boolean justScrubbed;
+        private boolean longPressed;
+        private int lastScrubTickBucket = -1;
+        private final Runnable longPressRunnable = () -> {
+            if (!scrubbing) {
+                longPressed = true;
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                if (listener != null) {
+                    listener.onLongPressOpenPlaylist();
+                }
             }
-            this.longPressTriggered = true;
-            this.bounce.setPressed(false);
-            try {
-                performHapticFeedback(0);
-            } catch (Throwable unused) {
-            }
-            Runnable runnable = this.onLongPressPlaylist;
-            if (runnable != null) {
-                runnable.run();
-            }
-        }
+        };
 
         public MusicIslandCapsuleView(Context context) {
             super(context);
-            Paint paint = new Paint(1);
-            IosFonts.onNewPaint(paint);
-            this.fillPaint = paint;
-            Paint paint2 = new Paint(1);
-            IosFonts.onNewPaint(paint2);
-            this.borderPaint = paint2;
-            Paint paint3 = new Paint(1);
-            IosFonts.onNewPaint(paint3);
-            this.progressPaint = paint3;
-            this.musicGlyph = new IosgramMusicGlyph(IosgramMusicGlyph.DOUBLE_NOTE, 16, 0xFFFFFFFF).setStrokeUnits(1.8f);
-            this.rect = new RectF();
-            this.clipPath = new Path();
-            this.bounce = new ButtonBounce(this);
-            this.scrubFraction = -1.0f;
-            this.lastTickStep = -1;
-            this.longPressRunnable = new Runnable() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Views$MusicIslandCapsuleView$$ExternalSyntheticLambda0
-                @Override // java.lang.Runnable
-                public final void run() {
-                    MusicIslandCapsuleView.this.lambda_new_0();
+            this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            textPaint.setTypeface(IosFonts.medium());
+            textPaint.setTextSize(AndroidUtilities.dpf2(12.5f));
+            barPaint.setStyle(Paint.Style.FILL);
+        }
+
+        public void setListener(Listener listener) {
+            this.listener = listener;
+        }
+
+        public void setMusicEngine(IosgramProfileV2MusicEngine engine) {
+            this.engine = engine;
+        }
+
+        public void setTrackState(String label, boolean playing, float progress) {
+            String safe = label != null ? label : "";
+            if (!TextUtils.equals(this.fullLabel, safe)) {
+                this.fullLabel = safe;
+                this.lastEllipsizedAvailPx = -1;
+                requestLayout();
+            }
+            invalidate();
+        }
+
+        public void setAppearance(boolean isDark, boolean overColoredHeader, int fillColor) {
+            setAppearance(isDark, overColoredHeader ? 1.0f : 0.0f, fillColor);
+        }
+
+        public void setAppearance(boolean isDark, float overColorAmount, int fillColor) {
+            this.isDark = isDark;
+            this.overColorAmount = clamp01(overColorAmount);
+            this.headerFillColor = fillColor;
+            invalidate();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int maxAllowed = Math.min(MeasureSpec.getSize(widthMeasureSpec) - AndroidUtilities.dp(40.0f), AndroidUtilities.dp(276.0f));
+            maxAllowed = Math.max(AndroidUtilities.dp(96.0f), maxAllowed);
+            float textW = textPaint.measureText(fullLabel);
+            // 9dp left pad + 13dp bars + 6dp gap + textW + 10dp right pad
+            int desiredW = Math.round(AndroidUtilities.dp(38.0f) + textW);
+            int finalW = Math.min(maxAllowed, Math.max(AndroidUtilities.dp(92.0f), desiredW));
+            int finalH = AndroidUtilities.dp(24.0f);
+            setMeasuredDimension(finalW, finalH);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            float inset = AndroidUtilities.dpf2(0.5f);
+            pillRect.set(inset, inset, w - inset, h - inset);
+            float r = pillRect.height() * 0.5f;
+
+            // 1. Liquid Glass pill base (header tint at 0.55 over colored backdrops)
+            int fillTint = headerFillColor != 0 ? ColorUtils.setAlphaComponent(headerFillColor, 142) : 0x721C1C1E;
+            drawLiquidGlassShape(canvas, pillRect, r, isDark, overColorAmount, fillTint, 0, paint);
+
+            // 2. Smooth linear playhead progress fill clipped inside the capsule
+            float prog = engine != null ? engine.getProgress() : 0.0f;
+            if (prog > 0.002f) {
+                int save = canvas.save();
+                clipPath.reset();
+                clipPath.addRoundRect(pillRect, r, r, Path.Direction.CW);
+                canvas.clipPath(clipPath);
+                int progCol = overColorAmount > 0.45f
+                    ? 0x36FFFFFF
+                    : ColorUtils.setAlphaComponent(IosColors.systemBlue(isDark), isDark ? 68 : 44);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(progCol);
+                canvas.drawRect(pillRect.left, pillRect.top, pillRect.left + pillRect.width() * prog, pillRect.bottom, paint);
+                canvas.restoreToCount(save);
+            }
+
+            // 3. Spring-driven 3-bar equalizer ([12, 8, 4]dp stepped bars at rest, live audio heights when playing)
+            int fg = ColorUtils.blendARGB(
+                isDark ? Color.WHITE : 0xFF1C1C1E,
+                Color.WHITE,
+                overColorAmount
+            );
+            int barCol = ColorUtils.blendARGB(
+                IosColors.systemBlue(isDark),
+                Color.WHITE,
+                overColorAmount
+            );
+            barPaint.setColor(barCol);
+
+            float barLeft = AndroidUtilities.dpf2(9.5f);
+            float barW = AndroidUtilities.dpf2(2.5f);
+            float barGap = AndroidUtilities.dpf2(2.0f);
+            float cy = h * 0.5f;
+
+            for (int i = 0; i < 3; i++) {
+                float hDp = engine != null ? engine.getBarHeightDp(i) : (12.0f - i * 4.0f);
+                float barH = Math.max(AndroidUtilities.dpf2(2.8f), AndroidUtilities.dpf2(hDp));
+                float bx = barLeft + i * (barW + barGap);
+                barRect.set(bx, cy - barH * 0.5f, bx + barW, cy + barH * 0.5f);
+                canvas.drawRoundRect(barRect, barW * 0.5f, barW * 0.5f, barPaint);
+            }
+
+            // 4. Performer • Title label
+            float textStartX = barLeft + 3.0f * barW + 2.0f * barGap + AndroidUtilities.dpf2(6.0f);
+            int availPx = Math.max(0, Math.round(w - textStartX - AndroidUtilities.dpf2(10.0f)));
+            if (availPx != lastEllipsizedAvailPx) {
+                lastEllipsizedAvailPx = availPx;
+                ellipsizedLabel = TextUtils.ellipsize(fullLabel, new android.text.TextPaint(textPaint), availPx, TextUtils.TruncateAt.END).toString();
+            }
+            textPaint.setColor(ColorUtils.setAlphaComponent(fg, 236));
+            Paint.FontMetrics fm = textPaint.getFontMetrics();
+            float baseline = cy - (fm.ascent + fm.descent) * 0.5f;
+            canvas.drawText(ellipsizedLabel, textStartX, baseline, textPaint);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            float x = event.getX();
+            float y = event.getY();
+
+            if (action == MotionEvent.ACTION_DOWN) {
+                downX = x;
+                downY = y;
+                scrubbing = false;
+                justScrubbed = false;
+                longPressed = false;
+                lastScrubTickBucket = -1;
+                animate().scaleX(0.95f).scaleY(0.95f).setDuration(110L)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                postDelayed(longPressRunnable, 400L);
+                return true;
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                float dx = x - downX;
+                float dy = y - downY;
+                if (!scrubbing && !longPressed && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                    removeCallbacks(longPressRunnable);
+                    scrubbing = true;
+                    justScrubbed = true;
+                    if (getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                } else if (!scrubbing && Math.hypot(dx, dy) > touchSlop * 1.3f) {
+                    removeCallbacks(longPressRunnable);
+                }
+                if (scrubbing && getWidth() > 0) {
+                    float frac = clamp01(x / (float) getWidth());
+                    int bucket = Math.round(frac * 20.0f);
+                    if (bucket != lastScrubTickBucket) {
+                        lastScrubTickBucket = bucket;
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    if (listener != null) {
+                        listener.onScrubTo(frac);
+                    }
+                }
+                return true;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                removeCallbacks(longPressRunnable);
+                animate().scaleX(1.0f).scaleY(1.0f).setDuration(220L)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                if (action == MotionEvent.ACTION_UP && !scrubbing && !justScrubbed && !longPressed) {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (listener != null) {
+                        listener.onTapTogglePlay();
+                    }
+                }
+                scrubbing = false;
+                return true;
+            }
+            return super.onTouchEvent(event);
+        }
+    }
+
+    // =========================================================================================
+    // 3. STARS / TON BALANCE CAPSULE (My Profile floating bottom-right pill)
+    // =========================================================================================
+
+    public static final class BalanceCapsuleView extends LinearLayout {
+        private final TextView titleView;
+        private final TextView subtitleView;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private boolean isDark;
+
+        public BalanceCapsuleView(Context context) {
+            super(context);
+            setWillNotDraw(false);
+            setOrientation(VERTICAL);
+            setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            setPadding(AndroidUtilities.dp(14.0f), AndroidUtilities.dp(7.0f), AndroidUtilities.dp(14.0f), AndroidUtilities.dp(7.0f));
+
+            titleView = new TextView(context);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.0f);
+            titleView.setTypeface(IosFonts.semibold());
+            titleView.setSingleLine(true);
+            addView(titleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.END));
+
+            subtitleView = new TextView(context);
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.0f);
+            subtitleView.setTypeface(IosFonts.regular());
+            subtitleView.setSingleLine(true);
+            addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.END));
+
+            applyPressScale(this, 0.94f);
+        }
+
+        public void setBalanceText(CharSequence starsLine, CharSequence captionLine, boolean isDark) {
+            this.isDark = isDark;
+            titleView.setText(starsLine);
+            titleView.setTextColor(IosColors.label(isDark));
+            if (TextUtils.isEmpty(captionLine)) {
+                subtitleView.setVisibility(GONE);
+            } else {
+                subtitleView.setVisibility(VISIBLE);
+                subtitleView.setText(captionLine);
+                subtitleView.setTextColor(IosColors.secondaryLabel(isDark));
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float inset = AndroidUtilities.dpf2(0.5f);
+            rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+            drawLiquidGlassShape(canvas, rect, rect.height() * 0.5f, isDark, 0.0f, 0, 0, paint);
+        }
+    }
+
+    // =========================================================================================
+    // 4. 54DP LIQUID GLASS ACTION BUTTONS ROW (ProfileActionButtonsView.swift)
+    // =========================================================================================
+
+    public static final class ActionSpec {
+        public final String id;
+        public final int iconRes;
+        public final String label;
+        public final Runnable onClick;
+        public final Runnable onLongClick;
+
+        public ActionSpec(String id, int iconRes, String label, Runnable onClick, Runnable onLongClick) {
+            this.id = id;
+            this.iconRes = iconRes;
+            this.label = label;
+            this.onClick = onClick;
+            this.onLongClick = onLongClick;
+        }
+    }
+
+    public static final class ActionCircleColumnView extends LinearLayout {
+        private final FrameLayout circleView;
+        private final ImageView iconView;
+        private final TextView labelView;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF circleRect = new RectF();
+        private final int[] locScratch = new int[2];
+        private final int[] hostLocScratch = new int[2];
+
+        private String actionId;
+        private boolean isDark;
+        private float overColorAmount;
+        private int fillColor;
+        private Boolean lastMutedState;
+        private IosgramProfileV2Effects.GiftOrbitsController giftOrbits;
+        private View rootCoordinateHost;
+
+        public ActionCircleColumnView(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER_HORIZONTAL);
+            setClipChildren(false);
+            setClipToPadding(false);
+
+            circleView = new FrameLayout(context) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    float inset = AndroidUtilities.dpf2(0.5f);
+                    circleRect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+                    int glint = 0;
+                    if (giftOrbits != null && giftOrbits.hasActiveOrbits() && rootCoordinateHost != null) {
+                        getLocationInWindow(locScratch);
+                        rootCoordinateHost.getLocationInWindow(hostLocScratch);
+                        float cx = (locScratch[0] - hostLocScratch[0]) + getWidth() * 0.5f;
+                        float cy = (locScratch[1] - hostLocScratch[1]) + getHeight() * 0.5f;
+                        glint = giftOrbits.sampleButtonGlintColor(cx, cy);
+                    }
+                    drawLiquidGlassShape(
+                        canvas, circleRect, circleRect.width() * 0.5f,
+                        isDark, overColorAmount, fillColor, glint, paint
+                    );
                 }
             };
-            this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-            paint2.setStyle(Paint.Style.STROKE);
-            paint2.setStrokeWidth(AndroidUtilities.dpf2(0.7f));
-            setClickable(true);
+            circleView.setWillNotDraw(false);
+
+            iconView = new ImageView(context);
+            iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            circleView.addView(iconView, LayoutHelper.createFrame(25, 25, Gravity.CENTER));
+            addView(circleView, LayoutHelper.createLinear(54, 54, Gravity.CENTER_HORIZONTAL));
+
+            labelView = new TextView(context);
+            labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.0f);
+            labelView.setTypeface(IosFonts.medium());
+            labelView.setSingleLine(true);
+            labelView.setEllipsize(TextUtils.TruncateAt.END);
+            labelView.setGravity(Gravity.CENTER);
+            addView(labelView, LayoutHelper.createLinear(70, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 0));
+
+            applyPressScale(this, 0.90f);
         }
 
-        public void setOnSeekListener(OnSeekListener onSeekListener) {
-            this.onSeekListener = onSeekListener;
+        public String getActionId() {
+            return actionId;
         }
 
-        public void setOnLongPressPlaylist(Runnable runnable) {
-            this.onLongPressPlaylist = runnable;
+        public View getCircleAnchorView() {
+            return circleView;
         }
 
-        public void setOverColorAmount(float f) {
-            float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01(f);
-            if (Math.abs(this.overColorAmount - fUtilitiesClamp01) > 0.01f) {
-                this.overColorAmount = fUtilitiesClamp01;
+        public void setGiftGlintSource(IosgramProfileV2Effects.GiftOrbitsController orbits, View rootHost) {
+            this.giftOrbits = orbits;
+            this.rootCoordinateHost = rootHost;
+        }
+
+        public void bind(ActionSpec spec) {
+            boolean sameAction = TextUtils.equals(this.actionId, spec.id);
+            this.actionId = spec.id;
+
+            // Animated bell transition when mute <-> unmute toggles (commit 70e1cc0a5)
+            boolean isMuteAction = "mute".equals(spec.id);
+            boolean nowMuted = spec.iconRes == R.drawable.ios_peer_info_buttonunmute;
+            if (isMuteAction && sameAction && lastMutedState != null && lastMutedState != nowMuted) {
+                animateBellTransition(spec.iconRes, nowMuted);
+            } else {
+                iconView.setImageResource(spec.iconRes);
+            }
+            if (isMuteAction) {
+                lastMutedState = nowMuted;
+            } else {
+                lastMutedState = null;
+            }
+
+            labelView.setText(spec.label != null ? spec.label.toLowerCase(LocaleController.getInstance().getCurrentLocale()) : "");
+            setOnClickListener(spec.onClick != null ? v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                spec.onClick.run();
+            } : null);
+            setOnLongClickListener(spec.onLongClick != null ? v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                spec.onLongClick.run();
+                return true;
+            } : null);
+            updateColors();
+        }
+
+        private void animateBellTransition(int nextIconRes, boolean nowMuted) {
+            iconView.animate().cancel();
+            iconView.setPivotX(iconView.getWidth() * 0.5f);
+            iconView.setPivotY(iconView.getHeight() * 0.18f);
+            float swing = nowMuted ? -16.0f : 18.0f;
+            iconView.animate()
+                .rotation(swing)
+                .scaleX(0.84f)
+                .scaleY(0.84f)
+                .setDuration(105L)
+                .withEndAction(() -> {
+                    iconView.setImageResource(nextIconRes);
+                    updateColors();
+                    iconView.animate()
+                        .rotation(0.0f)
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .setDuration(240L)
+                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK)
+                        .start();
+                })
+                .start();
+        }
+
+        public void updateAppearance(boolean isDark, boolean overColor, int fillColor) {
+            updateAppearance(isDark, overColor ? 1.0f : 0.0f, fillColor);
+        }
+
+        public void updateAppearance(boolean isDark, float overColorAmount, int fillColor) {
+            this.isDark = isDark;
+            this.overColorAmount = clamp01(overColorAmount);
+            this.fillColor = fillColor;
+            updateColors();
+            circleView.invalidate();
+        }
+
+        private void updateColors() {
+            int plainFg = IosColors.systemBlue(isDark);
+            int fg = ColorUtils.blendARGB(plainFg, Color.WHITE, overColorAmount);
+            iconView.setColorFilter(new PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN));
+            labelView.setTextColor(fg);
+        }
+    }
+
+    public static final class ActionButtonsRowView extends ViewGroupContainer {
+        private final ArrayList<ActionCircleColumnView> columns = new ArrayList<>();
+        private boolean isDark;
+        private float overColorAmount;
+        private int fillColor;
+        private String highlightedActionId;
+        private IosgramProfileV2Effects.GiftOrbitsController giftOrbits;
+        private View rootCoordinateHost;
+
+        public ActionButtonsRowView(Context context) {
+            super(context);
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+
+        public void setGiftGlintSource(IosgramProfileV2Effects.GiftOrbitsController orbits, View rootHost) {
+            this.giftOrbits = orbits;
+            this.rootCoordinateHost = rootHost;
+            for (int i = 0; i < columns.size(); i++) {
+                columns.get(i).setGiftGlintSource(orbits, rootHost);
+            }
+        }
+
+        public void setActions(List<ActionSpec> specs) {
+            int n = specs != null ? Math.min(5, specs.size()) : 0;
+            while (columns.size() > n) {
+                ActionCircleColumnView removed = columns.remove(columns.size() - 1);
+                removeView(removed);
+            }
+            while (columns.size() < n) {
+                ActionCircleColumnView col = new ActionCircleColumnView(getContext());
+                col.setGiftGlintSource(giftOrbits, rootCoordinateHost);
+                columns.add(col);
+                addView(col);
+            }
+            for (int i = 0; i < n; i++) {
+                ActionCircleColumnView col = columns.get(i);
+                col.bind(specs.get(i));
+                col.updateAppearance(isDark, overColorAmount, fillColor);
+            }
+            requestLayout();
+        }
+
+        public void updateAppearance(boolean isDark, boolean overColor, int fillColor) {
+            updateAppearance(isDark, overColor ? 1.0f : 0.0f, fillColor);
+        }
+
+        public void updateAppearance(boolean isDark, float overColorAmount, int fillColor) {
+            this.isDark = isDark;
+            this.overColorAmount = clamp01(overColorAmount);
+            this.fillColor = fillColor;
+            for (int i = 0; i < columns.size(); i++) {
+                columns.get(i).updateAppearance(isDark, this.overColorAmount, fillColor);
+            }
+        }
+
+        public void invalidateGlints() {
+            for (int i = 0; i < columns.size(); i++) {
+                columns.get(i).getCircleAnchorView().invalidate();
+            }
+        }
+
+        /**
+         * Port of ProfileActionButtonsView.setHighlighted:
+         * dims sibling buttons to 0.30 alpha while an action button's context menu is open.
+         */
+        public void setHighlightedAction(String actionId) {
+            this.highlightedActionId = actionId;
+            for (int i = 0; i < columns.size(); i++) {
+                ActionCircleColumnView col = columns.get(i);
+                float targetAlpha = (actionId == null || TextUtils.equals(actionId, col.getActionId())) ? 1.0f : 0.30f;
+                col.animate().alpha(targetAlpha).setDuration(180L).start();
+            }
+        }
+
+        public View findButtonView(String id) {
+            for (int i = 0; i < columns.size(); i++) {
+                if (TextUtils.equals(columns.get(i).getActionId(), id)) {
+                    return columns.get(i);
+                }
+            }
+            return this;
+        }
+
+        /**
+         * Exact ProfileHeaderLayout.swift spacing:
+         * 54pt circle diameter, center-to-center pitch = 54 + (42 for <=3, 30 for 4, 21 for 5).
+         */
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int availW = MeasureSpec.getSize(widthMeasureSpec);
+            int count = columns.size();
+            if (count == 0) {
+                setMeasuredDimension(availW, 0);
+                return;
+            }
+            int colW = AndroidUtilities.dp(72.0f);
+            int maxH = AndroidUtilities.dp(76.0f);
+            for (int i = 0; i < count; i++) {
+                ActionCircleColumnView col = columns.get(i);
+                col.measure(
+                    MeasureSpec.makeMeasureSpec(colW, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(92.0f), MeasureSpec.AT_MOST)
+                );
+                maxH = Math.max(maxH, col.getMeasuredHeight());
+            }
+            setMeasuredDimension(availW, maxH);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int w = r - l;
+            int count = columns.size();
+            if (count == 0) {
+                return;
+            }
+            float gapDp = count <= 3 ? 42.0f : (count == 4 ? 30.0f : 21.0f);
+            float circleDp = 54.0f;
+            float pitchPx = AndroidUtilities.dpf2(circleDp + gapDp);
+            float maxPitch = (w - AndroidUtilities.dpf2(72.0f)) / Math.max(1, count - 1);
+            if (count > 1) {
+                pitchPx = Math.min(pitchPx, maxPitch);
+            }
+            float totalSpan = pitchPx * (count - 1);
+            float firstCenterX = w * 0.5f - totalSpan * 0.5f;
+
+            for (int i = 0; i < count; i++) {
+                ActionCircleColumnView col = columns.get(i);
+                int cw = col.getMeasuredWidth();
+                int ch = col.getMeasuredHeight();
+                int cx = Math.round(firstCenterX + i * pitchPx);
+                col.layout(cx - cw / 2, 0, cx - cw / 2 + cw, ch);
+            }
+        }
+    }
+
+    private static abstract class ViewGroupContainer extends android.view.ViewGroup {
+        ViewGroupContainer(Context context) {
+            super(context);
+        }
+    }
+
+    // =========================================================================================
+    // 5. CONTINUOUS 26DP ROUNDED SECTION CARD (Fixes JADX return; divider bug + Club Dim)
+    // =========================================================================================
+
+    public static final class RoundedSectionCard extends LinearLayout {
+        private final Path clipPath = new Path();
+        private final RectF cardRect = new RectF();
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint clubDimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean isDark;
+        private float clubDimAmount;
+
+        public RoundedSectionCard(Context context, boolean isDark) {
+            super(context);
+            setOrientation(VERTICAL);
+            setWillNotDraw(false);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(Math.max(1.0f, AndroidUtilities.dpf2(0.5f)));
+            updateTheme(isDark);
+        }
+
+        public void updateTheme(boolean isDark) {
+            this.isDark = isDark;
+            bgPaint.setColor(IosColors.secondarySystemGroupedBackground(isDark));
+            strokePaint.setColor(isDark ? 0x22FFFFFF : 0x10000000);
+            dividerPaint.setColor(IosColors.separator(isDark));
+            invalidate();
+        }
+
+        public void setClubDimAmount(float clubAmount) {
+            float d = clamp01(clubAmount);
+            if (Math.abs(this.clubDimAmount - d) > 0.004f) {
+                this.clubDimAmount = d;
                 invalidate();
             }
         }
 
-        public boolean bindDocument(TLRPC.Document document) {
-            String string;
-            String str;
-            int i = 0;
-            Text text = null;
-            if (document == null) {
-                this.currentDocumentId = 0L;
-                this.titleText = null;
-                this.artistText = null;
-                return false;
-            }
-            this.currentDocumentId = document.id;
-            string = null;
-            str = null;
-            while (document.attributes != null) {
-                if (i >= document.attributes.size()) {
-                    string = null;
-                    str = null;
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            cardRect.set(0.0f, 0.0f, w, h);
+            float r = AndroidUtilities.dp(IosShapes.CARD_CORNER_RADIUS_DP);
+            clipPath.reset();
+            clipPath.addRoundRect(cardRect, r, r, Path.Direction.CW);
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            float r = AndroidUtilities.dp(IosShapes.CARD_CORNER_RADIUS_DP);
+            canvas.drawRoundRect(cardRect, r, r, bgPaint);
+
+            int save = canvas.save();
+            canvas.clipPath(clipPath);
+            super.dispatchDraw(canvas);
+
+            // Draw crisp 0.5dp hairline dividers between ALL visible rows (fixes JADX early-return bug!)
+            float divH = Math.max(1.0f, AndroidUtilities.dpf2(0.5f));
+            int childCount = getChildCount();
+            for (int i = 0; i < childCount; i++) {
+                View row = getChildAt(i);
+                if (row.getVisibility() != VISIBLE) {
+                    continue;
+                }
+                boolean hasVisibleBelow = false;
+                for (int j = i + 1; j < childCount; j++) {
+                    if (getChildAt(j).getVisibility() == VISIBLE) {
+                        hasVisibleBelow = true;
+                        break;
+                    }
+                }
+                if (!hasVisibleBelow) {
                     break;
                 }
-                TLRPC.DocumentAttribute documentAttribute = (TLRPC.DocumentAttribute) document.attributes.get(i);
-                if (documentAttribute instanceof TLRPC.TL_documentAttributeAudio) {
-                    string = documentAttribute.title;
-                    str = documentAttribute.performer;
-                    break;
+                int leftInset = AndroidUtilities.dp(16.0f);
+                if (row instanceof DividerInsetProvider) {
+                    leftInset = ((DividerInsetProvider) row).getDividerLeftInsetPx();
                 }
-                i++;
+                float y = row.getBottom();
+                canvas.drawRect(leftInset, y - divH, getWidth(), y, dividerPaint);
             }
-            if (IosgramMusicTitles.isMeaninglessTitle(string)) {
-                string = IosgramMusicTitles.extractTitle(document, null); // 33h8: an empty tag only — digits are a real title
+
+            if (clubDimAmount > 0.01f && !isDark) {
+                clubDimPaint.setColor(Color.argb(Math.round(clubDimAmount * 28.0f), 0, 0, 0));
+                canvas.drawRect(cardRect, clubDimPaint);
             }
-            this.titleText = new Text(string, 12.0f, IosFonts.semibold());
-            if (!TextUtils.isEmpty(str)) {
-                // iOS 13.5 ProfileMusicIslandView.swift: " - " + content.artist @ 65% alpha
-                text = new Text(" - " + str, 12.0f, IosFonts.regular());
+            canvas.restoreToCount(save);
+
+            float halfStroke = strokePaint.getStrokeWidth() * 0.5f;
+            canvas.drawRoundRect(
+                halfStroke, halfStroke,
+                getWidth() - halfStroke, getHeight() - halfStroke,
+                r, r, strokePaint
+            );
+        }
+    }
+
+    // =========================================================================================
+    // 6. STACKED INFO FIELD ROW (mobile / username / bio / birthday / note)
+    // =========================================================================================
+
+    public static final class InfoFieldRowView extends FrameLayout implements DividerInsetProvider {
+        private final LinearLayout textColumn;
+        private final TextView captionView;
+        private final LinkSpanDrawable.LinksTextView valueView;
+        private final TextView extraLineView;
+        private final ImageView endActionIcon;
+
+        public InfoFieldRowView(Context context, boolean isDark) {
+            super(context);
+            setMinimumHeight(AndroidUtilities.dp(58.0f));
+            setPadding(AndroidUtilities.dp(16.0f), AndroidUtilities.dp(10.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(10.0f));
+
+            textColumn = new LinearLayout(context);
+            textColumn.setOrientation(VERTICAL);
+            addView(textColumn, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
+
+            captionView = new TextView(context);
+            captionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.0f);
+            captionView.setTypeface(IosFonts.regular());
+            captionView.setSingleLine(true);
+            textColumn.addView(captionView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            valueView = new LinkSpanDrawable.LinksTextView(context) {
+                @Override
+                public boolean onTouchEvent(MotionEvent event) {
+                    CharSequence t = getText();
+                    if (t instanceof Spannable && getLayout() != null) {
+                        int act = event.getActionMasked();
+                        if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_UP) {
+                            int x = (int) event.getX() - getTotalPaddingLeft() + getScrollX();
+                            int y = (int) event.getY() - getTotalPaddingTop() + getScrollY();
+                            Layout layout = getLayout();
+                            int line = layout.getLineForVertical(y);
+                            int off = layout.getOffsetForHorizontal(line, x);
+                            ClickableSpan[] spans = ((Spannable) t).getSpans(off, off, ClickableSpan.class);
+                            if (spans != null && spans.length > 0) {
+                                return super.onTouchEvent(event);
+                            }
+                        }
+                    }
+                    return false;
+                }
+            };
+            valueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17.0f);
+            valueView.setTypeface(IosFonts.regular());
+            valueView.setLineSpacing(AndroidUtilities.dpf2(2.0f), 1.0f);
+            textColumn.addView(valueView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+
+            extraLineView = new TextView(context);
+            extraLineView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.0f);
+            extraLineView.setTypeface(IosFonts.regular());
+            extraLineView.setVisibility(GONE);
+            textColumn.addView(extraLineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 3, 0, 0));
+
+            endActionIcon = new ImageView(context);
+            endActionIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            endActionIcon.setVisibility(GONE);
+            addView(endActionIcon, LayoutHelper.createFrame(34, 34, Gravity.END | Gravity.CENTER_VERTICAL));
+
+            updateTheme(isDark, false);
+        }
+
+        public void bind(CharSequence caption, CharSequence value, boolean accentValue, boolean isDark) {
+            bind(caption, value, null, accentValue, isDark, 0, null);
+        }
+
+        public void bind(
+            CharSequence caption,
+            CharSequence value,
+            CharSequence extraLine,
+            boolean accentValue,
+            boolean isDark,
+            int endIconRes,
+            Runnable onEndIconClick
+        ) {
+            captionView.setText(caption != null ? caption.toString().toLowerCase(LocaleController.getInstance().getCurrentLocale()) : "");
+            valueView.setText(value);
+            if (TextUtils.isEmpty(extraLine)) {
+                extraLineView.setVisibility(GONE);
+            } else {
+                extraLineView.setVisibility(VISIBLE);
+                extraLineView.setText(extraLine);
             }
-            this.artistText = text;
-            requestLayout();
+            if (endIconRes != 0 && onEndIconClick != null) {
+                endActionIcon.setVisibility(VISIBLE);
+                endActionIcon.setImageResource(endIconRes);
+                endActionIcon.setColorFilter(new PorterDuffColorFilter(IosColors.systemBlue(isDark), PorterDuff.Mode.SRC_IN));
+                endActionIcon.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    onEndIconClick.run();
+                });
+                ((FrameLayout.LayoutParams) textColumn.getLayoutParams()).rightMargin = AndroidUtilities.dp(38.0f);
+            } else {
+                endActionIcon.setVisibility(GONE);
+                endActionIcon.setOnClickListener(null);
+                ((FrameLayout.LayoutParams) textColumn.getLayoutParams()).rightMargin = 0;
+            }
+            updateTheme(isDark, accentValue);
+        }
+
+        public LinkSpanDrawable.LinksTextView getValueView() {
+            return valueView;
+        }
+
+        public void updateTheme(boolean isDark, boolean accentValue) {
+            captionView.setTextColor(IosColors.secondaryLabel(isDark));
+            valueView.setTextColor(accentValue ? IosColors.systemBlue(isDark) : IosColors.label(isDark));
+            valueView.setLinkTextColor(IosColors.systemBlue(isDark));
+            extraLineView.setTextColor(IosColors.secondaryLabel(isDark));
+        }
+
+        @Override
+        public int getDividerLeftInsetPx() {
+            return AndroidUtilities.dp(16.0f);
+        }
+    }
+
+    // =========================================================================================
+    // 7. ICON + LABEL + VALUE + CHEVRON ACTION CELL ROW
+    // =========================================================================================
+
+    public static final class ActionCellRowView extends FrameLayout implements DividerInsetProvider {
+        private final ImageView iconView;
+        private final TextView titleView;
+        private final TextView valueView;
+        private final ImageView chevronView;
+        private int iconResId;
+
+        public ActionCellRowView(Context context, boolean isDark) {
+            super(context);
+            setMinimumHeight(AndroidUtilities.dp(50.0f));
+            setPadding(AndroidUtilities.dp(16.0f), 0, AndroidUtilities.dp(14.0f), 0);
+
+            iconView = new ImageView(context);
+            iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            addView(iconView, LayoutHelper.createFrame(24, 24, Gravity.START | Gravity.CENTER_VERTICAL));
+
+            titleView = new TextView(context);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17.0f);
+            titleView.setTypeface(IosFonts.regular());
+            titleView.setSingleLine(true);
+            titleView.setEllipsize(TextUtils.TruncateAt.END);
+            addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL, 38, 0, 96, 0));
+
+            LinearLayout rightBox = new LinearLayout(context);
+            rightBox.setOrientation(HORIZONTAL);
+            rightBox.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            addView(rightBox, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.END | Gravity.CENTER_VERTICAL));
+
+            valueView = new TextView(context);
+            valueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17.0f);
+            valueView.setTypeface(IosFonts.regular());
+            valueView.setSingleLine(true);
+            rightBox.addView(valueView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+
+            chevronView = new ImageView(context);
+            chevronView.setImageResource(R.drawable.msg_arrowright);
+            chevronView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            rightBox.addView(chevronView, LayoutHelper.createLinear(14, 14));
+        }
+
+        public void bind(
+            int iconRes,
+            CharSequence title,
+            CharSequence rightValue,
+            boolean accentTitle,
+            boolean destructive,
+            boolean showChevron,
+            boolean isDark
+        ) {
+            this.iconResId = iconRes;
+            if (iconRes != 0) {
+                iconView.setVisibility(VISIBLE);
+                iconView.setImageResource(iconRes);
+                ((FrameLayout.LayoutParams) titleView.getLayoutParams()).leftMargin = AndroidUtilities.dp(38.0f);
+            } else {
+                iconView.setVisibility(GONE);
+                ((FrameLayout.LayoutParams) titleView.getLayoutParams()).leftMargin = 0;
+            }
+            titleView.setText(title);
+            if (TextUtils.isEmpty(rightValue)) {
+                valueView.setVisibility(GONE);
+            } else {
+                valueView.setVisibility(VISIBLE);
+                valueView.setText(rightValue);
+            }
+            chevronView.setVisibility(showChevron ? VISIBLE : GONE);
+
+            int mainColor = destructive
+                ? IosColors.systemRed(isDark)
+                : (accentTitle ? IosColors.systemBlue(isDark) : IosColors.label(isDark));
+            titleView.setTextColor(mainColor);
+            int iconColor = destructive || accentTitle ? mainColor : IosColors.systemBlue(isDark);
+            iconView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            valueView.setTextColor(IosColors.secondaryLabel(isDark));
+            chevronView.setColorFilter(new PorterDuffColorFilter(IosColors.tertiaryLabel(isDark), PorterDuff.Mode.SRC_IN));
+        }
+
+        @Override
+        public int getDividerLeftInsetPx() {
+            return AndroidUtilities.dp(iconResId != 0 ? 54.0f : 16.0f);
+        }
+    }
+
+    // =========================================================================================
+    // 8. PERSONAL CHANNEL PREVIEW SECTION (White header on colored backdrop + Media Thumb)
+    // =========================================================================================
+
+    public static final class PersonalChannelSectionView extends LinearLayout {
+        private final TextView sectionHeaderView;
+        private final RoundedSectionCard cardView;
+        private final BackupImageView avatarView;
+        private final AvatarDrawable avatarDrawable = new AvatarDrawable();
+        private final TextView channelTitleView;
+        private final TextView subscribersPillView;
+        private final TextView dateView;
+        private final TextView previewTextView;
+        private final ImageReceiver mediaThumbReceiver;
+        private final FrameLayout cardInner;
+        private boolean hasMediaThumb;
+
+        public PersonalChannelSectionView(Context context, boolean isDark) {
+            super(context);
+            setOrientation(VERTICAL);
+
+            sectionHeaderView = new TextView(context);
+            sectionHeaderView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.0f);
+            sectionHeaderView.setTypeface(IosFonts.semibold());
+            sectionHeaderView.setAllCaps(true);
+            sectionHeaderView.setText(LocaleController.getString(R.string.ProfileChannel));
+            addView(sectionHeaderView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 6));
+
+            cardView = new RoundedSectionCard(context, isDark);
+            addView(cardView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            cardInner = new FrameLayout(context) {
+                @Override
+                protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    if (hasMediaThumb) {
+                        int sz = AndroidUtilities.dp(38.0f);
+                        mediaThumbReceiver.setImageCoords(
+                            getWidth() - AndroidUtilities.dp(14.0f) - sz,
+                            getHeight() - AndroidUtilities.dp(11.0f) - sz,
+                            sz, sz
+                        );
+                        mediaThumbReceiver.draw(canvas);
+                    }
+                }
+
+                @Override
+                protected void onAttachedToWindow() {
+                    super.onAttachedToWindow();
+                    mediaThumbReceiver.onAttachedToWindow();
+                }
+
+                @Override
+                protected void onDetachedFromWindow() {
+                    super.onDetachedFromWindow();
+                    mediaThumbReceiver.onDetachedFromWindow();
+                }
+            };
+            cardInner.setMinimumHeight(AndroidUtilities.dp(68.0f));
+            cardInner.setPadding(AndroidUtilities.dp(14.0f), AndroidUtilities.dp(11.0f), AndroidUtilities.dp(14.0f), AndroidUtilities.dp(11.0f));
+            cardView.addView(cardInner, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            mediaThumbReceiver = new ImageReceiver(cardInner);
+            mediaThumbReceiver.setRoundRadius(AndroidUtilities.dp(7.0f));
+
+            avatarView = new BackupImageView(context);
+            avatarView.setRoundRadius(AndroidUtilities.dp(22.0f));
+            cardInner.addView(avatarView, LayoutHelper.createFrame(44, 44, Gravity.START | Gravity.CENTER_VERTICAL));
+
+            LinearLayout topRow = new LinearLayout(context);
+            topRow.setOrientation(HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+            cardInner.addView(topRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.TOP, 56, 1, 56, 0));
+
+            channelTitleView = new TextView(context);
+            channelTitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.0f);
+            channelTitleView.setTypeface(IosFonts.semibold());
+            channelTitleView.setSingleLine(true);
+            channelTitleView.setEllipsize(TextUtils.TruncateAt.END);
+            topRow.addView(channelTitleView, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f));
+
+            subscribersPillView = new TextView(context);
+            subscribersPillView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            subscribersPillView.setTypeface(IosFonts.semibold());
+            subscribersPillView.setSingleLine(true);
+            subscribersPillView.setPadding(AndroidUtilities.dp(6.0f), AndroidUtilities.dp(1.5f), AndroidUtilities.dp(6.0f), AndroidUtilities.dp(1.5f));
+            topRow.addView(subscribersPillView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 6, 0, 0, 0));
+
+            dateView = new TextView(context);
+            dateView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.0f);
+            dateView.setTypeface(IosFonts.regular());
+            dateView.setSingleLine(true);
+            cardInner.addView(dateView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.END | Gravity.TOP, 0, 2, 0, 0));
+
+            previewTextView = new TextView(context);
+            previewTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+            previewTextView.setTypeface(IosFonts.regular());
+            previewTextView.setMaxLines(2);
+            previewTextView.setEllipsize(TextUtils.TruncateAt.END);
+            cardInner.addView(previewTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.TOP, 56, 24, 0, 0));
+        }
+
+        public void bind(
+            int currentAccount,
+            TLRPC.Chat channel,
+            MessageObject previewMsg,
+            boolean isDark,
+            Runnable onClick
+        ) {
+            bind(currentAccount, channel, previewMsg, isDark, false, onClick);
+        }
+
+        public void bind(
+            int currentAccount,
+            TLRPC.Chat channel,
+            MessageObject previewMsg,
+            boolean isDark,
+            boolean overColoredBackdrop,
+            Runnable onClick
+        ) {
+            if (channel == null) {
+                setVisibility(GONE);
+                return;
+            }
+            setVisibility(VISIBLE);
+            cardView.updateTheme(isDark);
+            // Commit 6fddf35c3 / CLAUDE.md: Personal Channel header is white when sitting over a colored header!
+            sectionHeaderView.setTextColor(overColoredBackdrop ? 0xD8FFFFFF : IosColors.secondaryLabel(isDark));
+
+            avatarDrawable.setInfo(currentAccount, channel);
+            avatarView.setForUserOrChat(channel, avatarDrawable);
+            channelTitleView.setText(channel.title);
+            channelTitleView.setTextColor(IosColors.label(isDark));
+
+            if (channel.participants_count > 0) {
+                subscribersPillView.setVisibility(VISIBLE);
+                subscribersPillView.setText(LocaleController.formatShortNumber(channel.participants_count, null));
+                int pillBg = ColorUtils.setAlphaComponent(IosColors.systemGray(isDark), isDark ? 56 : 36);
+                subscribersPillView.setBackground(org.telegram.ui.ActionBar.Theme.createRoundRectDrawable(AndroidUtilities.dp(8.0f), pillBg));
+                subscribersPillView.setTextColor(IosColors.secondaryLabel(isDark));
+            } else {
+                subscribersPillView.setVisibility(GONE);
+            }
+
+            hasMediaThumb = false;
+            if (previewMsg != null) {
+                CharSequence txt = !TextUtils.isEmpty(previewMsg.messageText)
+                    ? previewMsg.messageText
+                    : previewMsg.caption;
+                if (TextUtils.isEmpty(txt)) {
+                    txt = LocaleController.getString(R.string.AttachPhoto);
+                }
+                previewTextView.setText(txt);
+                if (previewMsg.messageOwner != null && previewMsg.messageOwner.date > 0) {
+                    dateView.setVisibility(VISIBLE);
+                    dateView.setText(LocaleController.stringForMessageListDate(previewMsg.messageOwner.date));
+                } else {
+                    dateView.setVisibility(GONE);
+                }
+                if (previewMsg.photoThumbs != null && !previewMsg.photoThumbs.isEmpty()) {
+                    TLRPC.PhotoSize ps = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(previewMsg.photoThumbs, 90);
+                    if (ps != null) {
+                        hasMediaThumb = true;
+                        mediaThumbReceiver.setImage(
+                            ImageLocation.getForObject(ps, previewMsg.photoThumbsObject),
+                            "44_44", null, null, previewMsg, 0
+                        );
+                    }
+                }
+            } else {
+                previewTextView.setText(LocaleController.getString(R.string.ChannelSubscribers));
+                dateView.setVisibility(GONE);
+            }
+            ((FrameLayout.LayoutParams) previewTextView.getLayoutParams()).rightMargin = hasMediaThumb ? AndroidUtilities.dp(46.0f) : 0;
+            dateView.setTextColor(IosColors.secondaryLabel(isDark));
+            previewTextView.setTextColor(IosColors.secondaryLabel(isDark));
+            cardView.setOnClickListener(onClick != null ? v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                onClick.run();
+            } : null);
+            cardInner.invalidate();
+        }
+
+        public RoundedSectionCard getCardView() {
+            return cardView;
+        }
+    }
+
+    // =========================================================================================
+    // 9. THIRD-PARTY BOT VERIFICATION FOOTER (ProfileVerificationFooterView)
+    // =========================================================================================
+
+    public static final class VerificationFooterView extends FrameLayout {
+        private final TextView textView;
+        private AnimatedEmojiDrawable verifierDrawable;
+        private long boundIconId;
+        private final int currentAccount;
+
+        public VerificationFooterView(Context context, int currentAccount) {
+            super(context);
+            this.currentAccount = currentAccount;
+            setWillNotDraw(false);
+            setPadding(AndroidUtilities.dp(36.0f), AndroidUtilities.dp(2.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(4.0f));
+
+            textView = new TextView(context);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.0f);
+            textView.setTypeface(IosFonts.regular());
+            textView.setLineSpacing(AndroidUtilities.dpf2(2.0f), 1.0f);
+            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+
+        public void bind(long iconDocId, CharSequence description, boolean isDark) {
+            textView.setText(description);
+            int color = IosColors.secondaryLabel(isDark);
+            textView.setTextColor(color);
+            if (iconDocId != boundIconId) {
+                detachIcon();
+                boundIconId = iconDocId;
+                if (iconDocId != 0L && isAttachedToWindow()) {
+                    attachIcon(iconDocId, color);
+                }
+            } else if (verifierDrawable != null) {
+                verifierDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            }
             invalidate();
-            return true;
+        }
+
+        private void attachIcon(long docId, int color) {
+            verifierDrawable = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, docId);
+            verifierDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            verifierDrawable.addView(this);
+        }
+
+        private void detachIcon() {
+            if (verifierDrawable != null) {
+                verifierDrawable.removeView(this);
+                verifierDrawable = null;
+            }
         }
 
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (this.observedAccount < 0) {
-                this.observedAccount = org.telegram.messenger.UserConfig.selectedAccount;
-                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getInstance(this.observedAccount);
-                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
-                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
-                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
-                nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged);
+            if (boundIconId != 0L && verifierDrawable == null) {
+                attachIcon(boundIconId, textView.getCurrentTextColor());
             }
-            postInvalidateOnAnimation();
         }
 
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
-            removeCallbacks(this.longPressRunnable);
-            if (this.observedAccount >= 0) {
-                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getInstance(this.observedAccount);
-                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
-                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
-                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
-                nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged);
-                this.observedAccount = -1;
-            }
-            stopEqTick();
+            detachIcon();
         }
 
-        private boolean eqTickerPosted;
-        private final Runnable eqTickRunnable = () -> {
-            this.eqTickerPosted = false;
-            if (!isAttachedToWindow() || getWindowVisibility() != View.VISIBLE || getVisibility() != View.VISIBLE) {
-                this.lastEqFrameMs = 0L;
-                return;
-            }
-            if (isPlayingThisTrack() && org.telegram.messenger.ApplicationLoader.isScreenOn && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                stepEqBars(true);
-                invalidate();
-                scheduleEqTick();
-            } else {
-                this.lastEqFrameMs = 0L;
-                invalidate();
-            }
-        };
-
-        private void scheduleEqTick() {
-            if (!this.eqTickerPosted && isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
-                this.eqTickerPosted = true;
-                postDelayed(this.eqTickRunnable, 16L);
-            }
-        }
-
-        private void stopEqTick() {
-            if (this.eqTickerPosted) {
-                removeCallbacks(this.eqTickRunnable);
-                this.eqTickerPosted = false;
-            }
-            this.lastEqFrameMs = 0L;
-        }
-
-        private void stepEqBars(boolean activePlaying) {
-            if (!activePlaying) {
-                this.eqHeightsDp[0] = 10.5f;
-                this.eqHeightsDp[1] = 6.5f;
-                this.eqHeightsDp[2] = 3.8f;
-                this.eqVel[0] = this.eqVel[1] = this.eqVel[2] = 0f;
-                this.lastEqFrameMs = 0L;
-                return;
-            }
-            final long now = android.os.SystemClock.uptimeMillis();
-            this.lastEqFrameMs = now;
-            final double t = (now % 600000L) / 1000.0;
-            final double[] freqA = {6.8, 9.1, 7.7};
-            final double[] freqB = {3.9, 5.2, 11.3};
-            final double[] phase = {0.2, 2.05, 4.15};
-            for (int i = 0; i < 3; i++) {
-                final double s1 = Math.sin(t * freqA[i] + phase[i]);
-                final double s2 = Math.cos(t * freqB[i] - phase[i] * 0.7);
-                final float norm = IosgramProfileV2Effects.UtilitiesClamp01((float) (0.52 + 0.34 * s1 + 0.22 * s2));
-                this.eqHeightsDp[i] = 2.6f + 9.6f * norm;
-            }
-        }
-
-        public boolean isPlayingThisTrack() {
-            final MediaController mc = MediaController.getInstance();
-            final MessageObject playingMessageObject = mc.getPlayingMessageObject();
-            if (this.currentDocumentId == 0 || playingMessageObject == null || playingMessageObject.getDocument() == null || mc.isMessagePaused()) {
-                return false;
-            }
-            if (mc.isDownloadingCurrentMessage() && playingMessageObject.audioProgress <= 0.0005f && playingMessageObject.audioProgressSec <= 0) {
-                return false;
-            }
-            if (playingMessageObject.getDocument().id == this.currentDocumentId) {
-                return true;
-            }
-            if (this.titleText != null) {
-                final CharSequence pt = org.telegram.ui.Components.ProfileMusicView.getTitle(playingMessageObject.getDocument());
-                final CharSequence ct = this.titleText.getText();
-                if (!TextUtils.isEmpty(pt) && !TextUtils.isEmpty(ct) && pt.toString().trim().equalsIgnoreCase(ct.toString().trim())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        public float currentPlaybackProgress() {
-            MessageObject playingMessageObject;
-            if (this.scrubbing) {
-                float f = this.scrubFraction;
-                if (f >= GlassRim.LIGHT_TOP) {
-                    return f;
-                }
-            }
-            return (this.currentDocumentId == 0 || (playingMessageObject = MediaController.getInstance().getPlayingMessageObject()) == null || playingMessageObject.getDocument() == null || playingMessageObject.getDocument().id != this.currentDocumentId) ? GlassRim.LIGHT_TOP : IosgramProfileV2Effects.UtilitiesClamp01(playingMessageObject.audioProgress);
-        }
-
-        @Override // android.view.View
-        protected void onMeasure(int i, int i2) {
-            int iMax = Math.max(AndroidUtilities.dp(120.0f), View.MeasureSpec.getSize(i));
-            float fDpf2 = AndroidUtilities.dpf2(29.0f) + AndroidUtilities.dpf2(14.0f);
-            Text text = this.titleText;
-            float currentWidth = GlassRim.LIGHT_TOP;
-            float currentWidth2 = fDpf2 + (text != null ? text.getCurrentWidth() : 0.0f);
-            Text text2 = this.artistText;
-            if (text2 != null) {
-                currentWidth = text2.getCurrentWidth();
-            }
-            setMeasuredDimension(Math.min(iMax, (int) Math.ceil(currentWidth2 + currentWidth)), AndroidUtilities.dp(24.0f));
-        }
-
-        @Override // android.view.View
-        public boolean onTouchEvent(MotionEvent motionEvent) {
-            MessageObject playingMessageObject;
-            if (this.titleText == null) {
-                return false;
-            }
-            int actionMasked = motionEvent.getActionMasked();
-            if (actionMasked == 0) {
-                this.downX = motionEvent.getX();
-                this.downY = motionEvent.getY();
-                this.scrubbing = false;
-                this.scrubFraction = -1.0f;
-                this.lastTickStep = -1;
-                this.longPressTriggered = false;
-                this.bounce.setPressed(true);
-                removeCallbacks(this.longPressRunnable);
-                if (this.onLongPressPlaylist != null) {
-                    postDelayed(this.longPressRunnable, 400L);
-                }
-                return true;
-            }
-            if (actionMasked == 2) {
-                float x = motionEvent.getX() - this.downX;
-                float y = motionEvent.getY() - this.downY;
-                if (!this.scrubbing && !this.longPressTriggered && Math.abs(x) > this.touchSlop && Math.abs(x) > Math.abs(y) * 1.2f && (playingMessageObject = MediaController.getInstance().getPlayingMessageObject()) != null && playingMessageObject.getDocument() != null && playingMessageObject.getDocument().id == this.currentDocumentId && this.onSeekListener != null) {
-                    this.scrubbing = true;
-                    this.scrubStartProgress = IosgramProfileV2Effects.UtilitiesClamp01(playingMessageObject.audioProgress);
-                    removeCallbacks(this.longPressRunnable);
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    }
-                }
-                if (this.scrubbing) {
-                    float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01(this.scrubStartProgress + (x / Math.max(AndroidUtilities.dp(80.0f), getWidth())));
-                    this.scrubFraction = fUtilitiesClamp01;
-                    int i = (int) (fUtilitiesClamp01 * 20.0f);
-                    if (i != this.lastTickStep) {
-                        this.lastTickStep = i;
-                        try {
-                            performHapticFeedback(4);
-                        } catch (Throwable unused) {
-                        }
-                    }
-                    OnSeekListener onSeekListener = this.onSeekListener;
-                    if (onSeekListener != null) {
-                        onSeekListener.onSeek(this.scrubFraction);
-                    }
-                    invalidate();
-                    return true;
-                }
-            } else {
-                if (actionMasked == 1) {
-                    removeCallbacks(this.longPressRunnable);
-                    this.bounce.setPressed(false);
-                    if (this.scrubbing) {
-                        OnSeekListener onSeekListener2 = this.onSeekListener;
-                        if (onSeekListener2 != null) {
-                            float f = this.scrubFraction;
-                            if (f >= GlassRim.LIGHT_TOP) {
-                                onSeekListener2.onSeek(f);
-                            }
-                        }
-                        this.scrubbing = false;
-                        this.scrubFraction = -1.0f;
-                        invalidate();
-                        return true;
-                    }
-                    if (!this.longPressTriggered) {
-                        performClick();
-                    }
-                    this.longPressTriggered = false;
-                    return true;
-                }
-                if (actionMasked == 3) {
-                    removeCallbacks(this.longPressRunnable);
-                    this.bounce.setPressed(false);
-                    this.scrubbing = false;
-                    this.scrubFraction = -1.0f;
-                    this.longPressTriggered = false;
-                    invalidate();
-                    return true;
-                }
-            }
-            return super.onTouchEvent(motionEvent);
-        }
-
-        @Override // android.view.View
-        protected void onDraw(Canvas canvas) {
-            Canvas canvas2 = canvas;
-            if (this.titleText != null) {
-                int width = getWidth();
-                int height = getHeight();
-                if (width <= 0 || height <= 0) {
-                    return;
-                }
-                boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
-                int i = zIsCurrentThemeDark ? -870573026 : -419430401;
-                int i2 = zIsCurrentThemeDark ? -1 : -16777216;
-                int iBlendARGB = ColorUtils.blendARGB(i, 805306368, this.overColorAmount);
-                int iBlendARGB2 = ColorUtils.blendARGB(i2, -1, this.overColorAmount);
-                int iBlendARGB3 = ColorUtils.blendARGB(zIsCurrentThemeDark ? 654311423 : 335544320, 872415231, this.overColorAmount);
-                float scale = this.bounce.getScale(0.06f);
-                canvas2.save();
-                float f2 = width;
-                float f3 = 0.5f;
-                float f4 = height;
-                float f5 = f4 * 0.5f;
-                canvas2.scale(scale, scale, f2 * 0.5f, f5);
-                this.rect.set(GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, f2, f4);
-                this.clipPath.reset();
-                this.clipPath.addRoundRect(this.rect, f5, f5, Path.Direction.CW);
-                canvas2.save();
-                canvas2.clipPath(this.clipPath);
-                this.fillPaint.setColor(iBlendARGB);
-                canvas2.drawRect(this.rect, this.fillPaint);
-                float fCurrentPlaybackProgress = currentPlaybackProgress();
-                if (fCurrentPlaybackProgress > 0.002f) {
-                    this.progressPaint.setColor(ColorUtils.setAlphaComponent(iBlendARGB2, this.overColorAmount > 0.5f ? 46 : 28));
-                    canvas.drawRect(GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, f2 * fCurrentPlaybackProgress, f4, this.progressPaint);
-                    canvas2 = canvas;
-                }
-                canvas2.restore();
-                this.borderPaint.setColor(iBlendARGB3);
-                canvas2.drawRoundRect(this.rect, f5, f5, this.borderPaint);
-                boolean isPlaying = isPlayingThisTrack();
-                stepEqBars(isPlaying);
-                boolean barsActive = isPlaying;
-                int noteSize = AndroidUtilities.dp(16.0f);
-                int noteLeft = AndroidUtilities.dp(9.0f);
-                int noteTop = (height - noteSize) / 2;
-                if (barsActive) {
-                    this.eqPaint.setColor(iBlendARGB2);
-                    float barW = AndroidUtilities.dpf2(2.4f);
-                    float barGap = AndroidUtilities.dpf2(1.9f);
-                    float startX = noteLeft + AndroidUtilities.dpf2(2.2f);
-                    float baseY = f5 + AndroidUtilities.dpf2(5.6f);
-                    for (int b = 0; b < 3; b++) {
-                        float bh = AndroidUtilities.dpf2(this.eqHeightsDp[b]);
-                        float bx = startX + b * (barW + barGap);
-                        this.eqRect.set(bx, baseY - bh, bx + barW, baseY);
-                        canvas2.drawRoundRect(this.eqRect, AndroidUtilities.dpf2(1.2f), AndroidUtilities.dpf2(1.2f), this.eqPaint);
-                    }
-                } else {
-                    this.musicGlyph.setColor(iBlendARGB2);
-                    this.musicGlyph.setBounds(noteLeft, noteTop, noteLeft + noteSize, noteTop + noteSize);
-                    this.musicGlyph.draw(canvas2);
-                }
-                float textStart = AndroidUtilities.dpf2(29.0f);
-                float maxTextWidth = Math.max(GlassRim.LIGHT_TOP, f2 - textStart - AndroidUtilities.dpf2(14.0f));
-                float titleMaxWidth = this.artistText != null ? Math.min(this.titleText.getCurrentWidth(), 0.62f * maxTextWidth) : maxTextWidth;
-                this.titleText.ellipsize(titleMaxWidth).draw(canvas2, textStart, f5, iBlendARGB2, 1.0f);
-                if (this.artistText != null) {
-                    float titleWidth = Math.min(this.titleText.getCurrentWidth(), titleMaxWidth);
-                    float remainingWidth = maxTextWidth - titleWidth;
-                    if (remainingWidth > AndroidUtilities.dpf2(14.0f)) {
-                        this.artistText.ellipsize(remainingWidth).draw(canvas2, textStart + titleWidth, f5, ColorUtils.setAlphaComponent(iBlendARGB2, 166), 1.0f);
-                    }
-                }
-                canvas.restore();
-                if (barsActive && isAttachedToWindow() && getWindowVisibility() == View.VISIBLE
-                        && org.telegram.messenger.ApplicationLoader.isScreenOn
-                        && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                    // Phase 9 #3: reliable 60fps handler ticker immune to clipped parent / animator_duration_scale
-                    scheduleEqTick();
-                } else {
-                    stopEqTick();
-                }
-            }
-        }
-    }
-
-    public static class BalanceCapsuleView extends View {
-        private Text balanceText;
-        private final Paint borderPaint;
-        private final ButtonBounce bounce;
-        private final Paint fillPaint;
-        private float overColorAmount;
-        private final RectF rect;
-        private Drawable starDrawable;
-
-        public BalanceCapsuleView(Context context) {
-            super(context);
-            Paint paint = new Paint(1);
-            IosFonts.onNewPaint(paint);
-            this.fillPaint = paint;
-            Paint paint2 = new Paint(1);
-            IosFonts.onNewPaint(paint2);
-            this.borderPaint = paint2;
-            this.rect = new RectF();
-            this.bounce = new ButtonBounce(this);
-            Drawable drawable = ContextCompat.getDrawable(context, R.drawable.star_small_inner);
-            this.starDrawable = drawable;
-            if (drawable != null) {
-                this.starDrawable = drawable.mutate();
-            }
-            paint2.setStyle(Paint.Style.STROKE);
-            paint2.setStrokeWidth(AndroidUtilities.dpf2(0.7f));
-            setClickable(true);
-        }
-
-        public void setBalanceLabel(String str) {
-            if (TextUtils.isEmpty(str)) {
-                this.balanceText = null;
-            } else {
-                this.balanceText = new Text(str, 12.0f, IosFonts.semibold());
-            }
-            requestLayout();
-            invalidate();
-        }
-
-        public boolean hasBalance() {
-            return this.balanceText != null;
-        }
-
-        public void setOverColorAmount(float f) {
-            float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01(f);
-            if (Math.abs(this.overColorAmount - fUtilitiesClamp01) > 0.01f) {
-                this.overColorAmount = fUtilitiesClamp01;
-                invalidate();
-            }
-        }
-
-        @Override // android.view.View
-        protected void onMeasure(int i, int i2) {
-            if (this.balanceText == null) {
-                setMeasuredDimension(0, AndroidUtilities.dp(24.0f));
-            } else {
-                setMeasuredDimension((int) Math.ceil(AndroidUtilities.dpf2(37.0f) + this.balanceText.getCurrentWidth()), AndroidUtilities.dp(24.0f));
-            }
-        }
-
-        @Override // android.view.View
-        public boolean onTouchEvent(MotionEvent motionEvent) {
-            int actionMasked = motionEvent.getActionMasked();
-            if (actionMasked == 0) {
-                this.bounce.setPressed(true);
-            } else if (actionMasked == 1 || actionMasked == 3) {
-                this.bounce.setPressed(false);
-            }
-            return super.onTouchEvent(motionEvent);
-        }
-
-        @Override // android.view.View
-        protected void onDraw(Canvas canvas) {
-            if (this.balanceText != null) {
-                int width = getWidth();
-                int height = getHeight();
-                if (width <= 0 || height <= 0) {
-                    return;
-                }
-                boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
-                int iBlendARGB = ColorUtils.blendARGB(zIsCurrentThemeDark ? -870573026 : -419430401, 805306368, this.overColorAmount);
-                int iBlendARGB2 = ColorUtils.blendARGB(zIsCurrentThemeDark ? -1 : -16777216, -1, this.overColorAmount);
-                int iBlendARGB3 = ColorUtils.blendARGB(zIsCurrentThemeDark ? 654311423 : 335544320, 872415231, this.overColorAmount);
-                float scale = this.bounce.getScale(0.06f);
-                canvas.save();
-                float f = width;
-                float f2 = height;
-                float f3 = f2 * 0.5f;
-                canvas.scale(scale, scale, f * 0.5f, f3);
-                this.rect.set(GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, f, f2);
-                this.fillPaint.setColor(iBlendARGB);
-                canvas.drawRoundRect(this.rect, f3, f3, this.fillPaint);
-                this.borderPaint.setColor(iBlendARGB3);
-                canvas.drawRoundRect(this.rect, f3, f3, this.borderPaint);
-                if (this.starDrawable != null) {
-                    int iDp = AndroidUtilities.dp(14.0f);
-                    int iDp2 = AndroidUtilities.dp(9.0f);
-                    int i = (height - iDp) / 2;
-                    this.starDrawable.setBounds(iDp2, i, iDp2 + iDp, iDp + i);
-                    this.starDrawable.draw(canvas);
-                }
-                this.balanceText.draw(canvas, AndroidUtilities.dpf2(27.0f), f3, iBlendARGB2, 1.0f);
-                canvas.restore();
-            }
-        }
-    }
-
-    public static final class ActionSpec {
-        public final int iconRes;
-        public final int id;
-        public final String label;
-        public final Runnable onClick;
-        public final View.OnLongClickListener onLongClick;
-
-        public ActionSpec(int i, int i2, String str, Runnable runnable, View.OnLongClickListener onLongClickListener) {
-            this.id = i;
-            this.iconRes = i2;
-            this.label = str;
-            this.onClick = runnable;
-            this.onLongClick = onLongClickListener;
-        }
-    }
-
-    public static class ActionCircleColumnView extends View {
-        private final Paint borderPaint;
-        private final ButtonBounce bounce;
-        private Drawable iconDrawable;
-        private final TextPaint labelPaint;
-        private float overColorAmount;
-        private ActionSpec spec;
-        private final Paint tilePaint;
-        private final RectF tileRect;
-
-        public ActionCircleColumnView(Context context) {
-            super(context);
-            Paint paint = new Paint(1);
-            IosFonts.onNewPaint(paint);
-            this.tilePaint = paint;
-            Paint paint2 = new Paint(1);
-            IosFonts.onNewPaint(paint2);
-            this.borderPaint = paint2;
-            TextPaint textPaint = new TextPaint(1);
-            IosFonts.onNewPaint(textPaint);
-            this.labelPaint = textPaint;
-            this.tileRect = new RectF();
-            this.bounce = new ButtonBounce(this);
-            paint2.setStyle(Paint.Style.STROKE);
-            paint2.setStrokeWidth(Math.max(1.0f, AndroidUtilities.dpf2(0.65f)));
-            IosFonts.paintSetTypeface(textPaint, IosFonts.medium());
-            IosFonts.paintSetTextSize(textPaint, AndroidUtilities.dpf2(11.0f));
-            setClickable(true);
-        }
-
-        public void bind(final ActionSpec actionSpec) {
-            this.spec = actionSpec;
-            Drawable drawable = ContextCompat.getDrawable(getContext(), actionSpec.iconRes);
-            this.iconDrawable = drawable;
-            if (drawable != null) {
-                this.iconDrawable = drawable.mutate();
-            }
-            setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Views$ActionCircleColumnView$$ExternalSyntheticLambda0
-                @Override // android.view.View.OnClickListener
-                public final void onClick(View view) {
-                    actionSpec.onClick.run();
-                }
-            });
-            if (actionSpec.onLongClick != null) {
-                setLongClickable(true);
-                setOnLongClickListener(actionSpec.onLongClick);
-            } else {
-                setLongClickable(false);
-                setOnLongClickListener(null);
-            }
-            invalidate();
-        }
-
-        public void setOverColorAmount(float f) {
-            float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01(f);
-            if (Math.abs(this.overColorAmount - fUtilitiesClamp01) > 0.01f) {
-                this.overColorAmount = fUtilitiesClamp01;
-                invalidate();
-            }
-        }
-
-        @Override // android.view.View
-        protected void onMeasure(int i, int i2) {
-            int iDp;
-            if (View.MeasureSpec.getMode(i) == 1073741824) {
-                iDp = View.MeasureSpec.getSize(i);
-            } else {
-                iDp = AndroidUtilities.dp(76.0f);
-            }
-            // 33f #1: ProfileActionsComponent.swift — a 54 pt circle with the label under it (column 74 pt)
-            setMeasuredDimension(iDp, AndroidUtilities.dp(74.0f));
-        }
-
-        @Override // android.view.View
-        public boolean onTouchEvent(MotionEvent motionEvent) {
-            int actionMasked = motionEvent.getActionMasked();
-            if (actionMasked == 0) {
-                this.bounce.setPressed(true);
-            } else if (actionMasked == 1 || actionMasked == 3) {
-                this.bounce.setPressed(false);
-            }
-            return super.onTouchEvent(motionEvent);
-        }
-
-        @Override // android.view.View
-        protected void onDraw(Canvas canvas) {
-            if (this.spec != null) {
-                int width = getWidth();
-                int height = getHeight();
-                if (width <= 0 || height <= 0) {
-                    return;
-                }
-                boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
-                int i = zIsCurrentThemeDark ? -14935010 : -1;
-                int iAccent = IosColors.accent();
-                int iAccent2 = IosColors.accent();
-                int i2 = zIsCurrentThemeDark ? 385875967 : 201326592;
-                int iBlendARGB = ColorUtils.blendARGB(i, 771751936, this.overColorAmount);
-                int iBlendARGB2 = ColorUtils.blendARGB(i2, 822083583, this.overColorAmount);
-                int iBlendARGB3 = ColorUtils.blendARGB(iAccent, -1, this.overColorAmount);
-                int iBlendARGB4 = ColorUtils.blendARGB(iAccent2, -1, this.overColorAmount);
-                float scale = this.bounce.getScale(0.06f);
-                float f = width;
-                float f2 = f * 0.5f;
-                final float d = AndroidUtilities.dpf2(54.0f);
-                final float r = d * 0.5f;
-                final float cy = r + AndroidUtilities.dpf2(1.0f);
-                canvas.save();
-                canvas.scale(scale, scale, f2, cy);
-                this.tileRect.set(f2 - r, cy - r, f2 + r, cy + r);
-                this.tilePaint.setColor(iBlendARGB);
-                canvas.drawOval(this.tileRect, this.tilePaint);
-                this.borderPaint.setColor(iBlendARGB2);
-                final float inset = this.borderPaint.getStrokeWidth() * 0.5f;
-                this.tileRect.inset(inset, inset);
-                canvas.drawOval(this.tileRect, this.borderPaint);
-                Drawable drawable = this.iconDrawable;
-                if (drawable != null) {
-                    drawable.setColorFilter(new PorterDuffColorFilter(iBlendARGB3, PorterDuff.Mode.SRC_IN));
-                    int iDp = AndroidUtilities.dp(26.0f);
-                    int ix = Math.round(f2 - (iDp * 0.5f));
-                    int iy = Math.round(cy - (iDp * 0.5f));
-                    this.iconDrawable.setBounds(ix, iy, ix + iDp, iy + iDp);
-                    this.iconDrawable.draw(canvas);
-                }
-                canvas.restore();
-                canvas.save();
-                this.labelPaint.setColor(iBlendARGB4);
-                CharSequence charSequenceEllipsize = TextUtils.ellipsize(this.spec.label, this.labelPaint, Math.max(AndroidUtilities.dp(24.0f), width - AndroidUtilities.dp(4.0f)), TextUtils.TruncateAt.END);
-                canvas.drawText(charSequenceEllipsize, 0, charSequenceEllipsize.length(), f2 - (this.labelPaint.measureText(charSequenceEllipsize, 0, charSequenceEllipsize.length()) * 0.5f), cy + r + AndroidUtilities.dpf2(15.0f), this.labelPaint);
-                canvas.restore();
-            }
-        }
-    }
-
-    public static class ActionButtonsRowView extends LinearLayout {
-        private final ArrayList<ActionCircleColumnView> columns;
-        private float overColorAmount;
-
-        public ActionButtonsRowView(Context context) {
-            super(context);
-            this.columns = new ArrayList<>(5);
-            setOrientation(0);
-            setGravity(16);
-            setPadding(AndroidUtilities.dp(16.0f), 0, AndroidUtilities.dp(16.0f), 0);
-            setClipChildren(false);
-            setClipToPadding(false);
-        }
-
-        public void setActions(List<ActionSpec> list) {
-            removeAllViews();
-            this.columns.clear();
-            int iMin = Math.min(5, list.size());
-            for (int i = 0; i < iMin; i++) {
-                ActionCircleColumnView actionCircleColumnView = new ActionCircleColumnView(getContext());
-                actionCircleColumnView.bind(list.get(i));
-                actionCircleColumnView.setOverColorAmount(this.overColorAmount);
-                LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(74.0f), 1.0f);
-                if (i > 0) {
-                    layoutParams.leftMargin = AndroidUtilities.dp(8.0f);
-                }
-                addView(actionCircleColumnView, layoutParams);
-                this.columns.add(actionCircleColumnView);
-            }
-        }
-
-        public void setOverColorAmount(float f) {
-            this.overColorAmount = IosgramProfileV2Effects.UtilitiesClamp01(f);
-            for (int i = 0; i < this.columns.size(); i++) {
-                this.columns.get(i).setOverColorAmount(this.overColorAmount);
-            }
-        }
-    }
-
-    public static class RoundedSectionCard extends LinearLayout {
-        private final Paint cardPaint;
-        private final RectF cardRect;
-        private final Paint dividerPaint;
-
-        public RoundedSectionCard(Context context) {
-            super(context);
-            Paint paint = new Paint(1);
-            IosFonts.onNewPaint(paint);
-            this.cardPaint = paint;
-            Paint paint2 = new Paint(1);
-            IosFonts.onNewPaint(paint2);
-            this.dividerPaint = paint2;
-            this.cardRect = new RectF();
-            setOrientation(1);
-            setWillNotDraw(false);
-            setClipToOutline(true);
-            setOutlineProvider(new ViewOutlineProvider() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Views.RoundedSectionCard.1
-                @Override // android.view.ViewOutlineProvider
-                public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(26.0f));
-                }
-            });
-            paint2.setStrokeWidth(Math.max(1.0f, AndroidUtilities.dpf2(0.55f)));
-        }
-
-        @Override // android.widget.LinearLayout, android.view.View
-        protected void onDraw(Canvas canvas) {
-            this.cardPaint.setColor(Theme.isCurrentThemeDark() ? -14935010 : -1);
-            this.cardRect.set(GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, getWidth(), getHeight());
-            canvas.drawRoundRect(this.cardRect, AndroidUtilities.dpf2(26.0f), AndroidUtilities.dpf2(26.0f), this.cardPaint);
-        }
-
-        @Override // android.view.ViewGroup, android.view.View
+        @Override
         protected void dispatchDraw(Canvas canvas) {
-            Canvas canvas2;
             super.dispatchDraw(canvas);
-            this.dividerPaint.setColor(Theme.isCurrentThemeDark() ? 704643071 : 369098752);
-            int childCount = getChildCount();
-            int i = 0;
-            while (i < childCount - 1) {
-                View childAt = getChildAt(i);
-                if (childAt.getVisibility() == 0) {
-                    for (int i2 = i + 1; i2 < childCount; i2++) {
-                        if (getChildAt(i2).getVisibility() == 0) {
-                            float fDpf2 = AndroidUtilities.dpf2(16.0f);
-                            if ((childAt instanceof ActionCellRowView) && ((ActionCellRowView) childAt).hasLeadingIcon()) {
-                                fDpf2 = AndroidUtilities.dpf2(54.0f);
-                            }
-                            float bottom = childAt.getBottom();
-                            canvas2 = canvas;
-                            canvas2.drawLine(fDpf2, bottom, getWidth(), bottom, this.dividerPaint);
-                        }
-                    }
-                    return;
-                }
-                canvas2 = canvas;
-                i++;
-                canvas = canvas2;
+            if (verifierDrawable != null) {
+                int sz = AndroidUtilities.dp(16.0f);
+                int left = AndroidUtilities.dp(16.0f);
+                int top = AndroidUtilities.dp(3.0f);
+                verifierDrawable.setBounds(left, top, left + sz, top + sz);
+                verifierDrawable.draw(canvas);
             }
         }
     }
 
-    public static class SectionHeaderLabelView extends FrameLayout {
-        private final TextView leftView;
-        private final TextView rightView;
-
-        public SectionHeaderLabelView(Context context, String str, String str2) {
-            super(context);
-            int i = Theme.isCurrentThemeDark() ? -1712591883 : -1724105661;
-            TextView textView = new TextView(context);
-            this.leftView = textView;
-            IosFonts.textViewSetTypeface(textView, IosFonts.regular());
-            IosFonts.textViewSetTextSize(textView, 1, 13.0f);
-            textView.setTextColor(i);
-            textView.setText(str.toUpperCase());
-            addView(textView, LayoutHelper.createFrame(-2, -2.0f, 8388691, 16.0f, 4.0f, 16.0f, 6.0f));
-            TextView textView2 = new TextView(context);
-            this.rightView = textView2;
-            IosFonts.textViewSetTypeface(textView2, IosFonts.regular());
-            IosFonts.textViewSetTextSize(textView2, 1, 13.0f);
-            textView2.setTextColor(i);
-            if (!TextUtils.isEmpty(str2)) {
-                textView2.setText(str2);
-            } else {
-                textView2.setVisibility(8);
-            }
-            addView(textView2, LayoutHelper.createFrame(-2, -2.0f, 8388693, 16.0f, 4.0f, 16.0f, 6.0f));
-        }
-
-        public void setRightSubtitle(String str) {
-            boolean zIsEmpty = TextUtils.isEmpty(str);
-            TextView textView = this.rightView;
-            if (zIsEmpty) {
-                textView.setVisibility(8);
-            } else {
-                textView.setText(str);
-                this.rightView.setVisibility(0);
-            }
-        }
+    private static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
     }
 
-    public static class InfoFieldRowView extends FrameLayout {
-        private boolean collapsible;
-        private boolean expanded;
-        private CharSequence fullValue;
-        private final TextView labelView;
-        private ImageView trailingIconView;
-        private final TextView valueView;
-
-        public InfoFieldRowView(Context context, String str, CharSequence charSequence, boolean z, boolean z2, int i, final Runnable runnable) {
-            super(context);
-            this.fullValue = charSequence;
-            this.collapsible = z2;
-            boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
-            setBackground(Theme.getSelectorDrawable(false));
-            setMinimumHeight(AndroidUtilities.dp(64.0f));
-            LinearLayout linearLayout = new LinearLayout(context);
-            linearLayout.setOrientation(1);
-            addView(linearLayout, LayoutHelper.createFrame(-1, -2.0f, 16, 16.0f, 10.0f, i != 0 ? 54 : 16, 10.0f));
-            TextView textView = new TextView(context);
-            this.labelView = textView;
-            IosFonts.textViewSetTypeface(textView, IosFonts.regular());
-            IosFonts.textViewSetTextSize(textView, 1, 15.0f);
-            textView.setTextColor(zIsCurrentThemeDark ? -1712591883 : -1724105661);
-            textView.setText(str);
-            int iAccent = -1;
-            linearLayout.addView(textView, LayoutHelper.createLinear(-1, -2));
-            TextView textView2 = new TextView(context);
-            this.valueView = textView2;
-            IosFonts.textViewSetTypeface(textView2, IosFonts.regular());
-            IosFonts.textViewSetTextSize(textView2, 1, 17.0f);
-            textView2.setLineSpacing(AndroidUtilities.dpf2(2.0f), 1.0f);
-            if (z) {
-                iAccent = IosColors.accent();
-            } else if (!zIsCurrentThemeDark) {
-                iAccent = -16777216;
-            }
-            textView2.setTextColor(iAccent);
-            textView2.setLinkTextColor(IosColors.accent());
-            if (charSequence instanceof Spanned) {
-                textView2.setMovementMethod(LinkMovementMethod.getInstance());
-            }
-            linearLayout.addView(textView2, LayoutHelper.createLinear(-1, -2, GlassRim.LIGHT_TOP, 2.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
-            if (i != 0) {
-                ImageView imageView = new ImageView(context);
-                this.trailingIconView = imageView;
-                imageView.setScaleType(ImageView.ScaleType.CENTER);
-                this.trailingIconView.setImageResource(i);
-                this.trailingIconView.setColorFilter(new PorterDuffColorFilter(IosColors.accent(), PorterDuff.Mode.SRC_IN));
-                this.trailingIconView.setBackground(Theme.createSelectorDrawable(ColorUtils.setAlphaComponent(IosColors.accent(), 28), 1, AndroidUtilities.dp(18.0f)));
-                if (runnable != null) {
-                    this.trailingIconView.setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Views$InfoFieldRowView$$ExternalSyntheticLambda0
-                        @Override // android.view.View.OnClickListener
-                        public final void onClick(View view) {
-                            runnable.run();
-                        }
-                    });
-                }
-                addView(this.trailingIconView, LayoutHelper.createFrame(38, 38.0f, 8388629, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, 10.0f, GlassRim.LIGHT_TOP));
-            }
-            applyCollapseState();
-        }
-
-                public void applyCollapseState() {
-            CharSequence charSequence;
-            if (!this.collapsible || this.expanded || (charSequence = this.fullValue) == null || charSequence.length() <= 135) {
-                this.valueView.setMaxLines(Integer.MAX_VALUE);
-                this.valueView.setText(this.fullValue);
-                return;
-            }
-            int length = 0;
-            int i = 0;
-            while (true) {
-                if (length >= this.fullValue.length()) {
-                    length = -1;
-                    break;
-                } else if (this.fullValue.charAt(length) == '\n' && (i = i + 1) == 3) {
-                    break;
-                } else {
-                    length++;
-                }
-            }
-            if (length <= 0) {
-                length = this.fullValue.length();
-            }
-            int iMin = Math.min(length, IosColorTokens.chat_message_incoming_bubble_withWallpaper_stroke);
-            while (iMin > 60 && !Character.isWhitespace(this.fullValue.charAt(iMin - 1))) {
-                iMin--;
-            }
-            String strT = IosgramConfig.t(" ещё", " more");
-            SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder(this.fullValue.subSequence(0, iMin).toString().trim());
-            spannableStringBuilder.append((CharSequence) "…");
-            int length2 = spannableStringBuilder.length();
-            spannableStringBuilder.append((CharSequence) strT);
-            spannableStringBuilder.setSpan(new ClickableSpan() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Views.InfoFieldRowView.1
-                @Override // android.text.style.ClickableSpan
-                public void onClick(View view) {
-                    InfoFieldRowView.this.expanded = true;
-                    InfoFieldRowView.this.applyCollapseState();
-                    InfoFieldRowView.this.requestLayout();
-                }
-
-                @Override // android.text.style.ClickableSpan, android.text.style.CharacterStyle
-                public void updateDrawState(TextPaint textPaint) {
-                    textPaint.setColor(IosColors.accent());
-                    textPaint.setUnderlineText(false);
-                }
-            }, length2, spannableStringBuilder.length(), 33);
-            this.valueView.setMovementMethod(LinkMovementMethod.getInstance());
-            this.valueView.setText(spannableStringBuilder);
-        }
-    }
-
-    public static class ActionCellRowView extends FrameLayout {
-        private final boolean hasIcon;
-
-        public ActionCellRowView(Context context, int i, String str, String str2, boolean z, boolean z2, boolean z3, final Runnable runnable) {
-            super(context);
-            int iAccent;
-            this.hasIcon = i != 0;
-            boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
-            setBackground(Theme.getSelectorDrawable(false));
-            setMinimumHeight(AndroidUtilities.dp(56.0f));
-            setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Views$ActionCellRowView$$ExternalSyntheticLambda0
-                @Override // android.view.View.OnClickListener
-                public final void onClick(View view) {
-                    runnable.run();
-                }
-            });
-            if (z2) {
-                iAccent = -50384;
-            } else if (z) {
-                iAccent = IosColors.accent();
-            } else {
-                iAccent = zIsCurrentThemeDark ? -1 : -16777216;
-            }
-            if (i != 0) {
-                ImageView imageView = new ImageView(context);
-                imageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                imageView.setImageResource(i);
-                imageView.setColorFilter(new PorterDuffColorFilter(z2 ? -50384 : IosColors.accent(), PorterDuff.Mode.SRC_IN));
-                addView(imageView, LayoutHelper.createFrame(24, 24.0f, 8388627, 16.0f, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
-            }
-            TextView textView = new TextView(context);
-            IosFonts.textViewSetTypeface(textView, IosFonts.regular());
-            IosFonts.textViewSetTextSize(textView, 1, 17.0f);
-            textView.setTextColor(iAccent);
-            textView.setSingleLine(true);
-            textView.setEllipsize(TextUtils.TruncateAt.END);
-            textView.setText(str);
-            addView(textView, LayoutHelper.createFrame(-1, -2.0f, 8388627, i != 0 ? 54.0f : 16.0f, GlassRim.LIGHT_TOP, !TextUtils.isEmpty(str2) ? 96 : z3 ? 36 : 16, GlassRim.LIGHT_TOP));
-            if (!TextUtils.isEmpty(str2) || z3) {
-                LinearLayout linearLayout = new LinearLayout(context);
-                linearLayout.setOrientation(0);
-                linearLayout.setGravity(16);
-                if (!TextUtils.isEmpty(str2)) {
-                    TextView textView2 = new TextView(context);
-                    IosFonts.textViewSetTypeface(textView2, IosFonts.regular());
-                    IosFonts.textViewSetTextSize(textView2, 1, 16.0f);
-                    textView2.setTextColor(zIsCurrentThemeDark ? -1712591883 : -1724105661);
-                    textView2.setText(str2);
-                    linearLayout.addView(textView2, LayoutHelper.createLinear(-2, -2, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, z3 ? 6.0f : GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP));
-                }
-                if (z3) {
-                    ImageView imageView2 = new ImageView(context);
-                    imageView2.setImageResource(R.drawable.msg_arrowright);
-                    imageView2.setColorFilter(new PorterDuffColorFilter(zIsCurrentThemeDark ? 1508633589 : 1295793219, PorterDuff.Mode.SRC_IN));
-                    linearLayout.addView(imageView2, LayoutHelper.createLinear(16, 16));
-                }
-                addView(linearLayout, LayoutHelper.createFrame(-2, -2.0f, 8388629, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, 14.0f, GlassRim.LIGHT_TOP));
-            }
-        }
-
-        public boolean hasLeadingIcon() {
-            return this.hasIcon;
-        }
-    }
-
-    public static class PersonalChannelSectionView extends LinearLayout {
-        private final AvatarDrawable avatarDrawable;
-        private final BackupImageView avatarView;
-        private final TextView dateView;
-        private final SectionHeaderLabelView headerView;
-        private final TextView previewView;
-        private final TextView titleView;
-
-        public PersonalChannelSectionView(Context context, int i, TLRPC.Chat chat, MessageObject messageObject, final Runnable runnable) {
-            super(context);
-            AvatarDrawable avatarDrawable = new AvatarDrawable();
-            this.avatarDrawable = avatarDrawable;
-            setOrientation(1);
-            boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
-            SectionHeaderLabelView sectionHeaderLabelView = new SectionHeaderLabelView(context, IosgramConfig.t("Канал", "Channel"), chat.participants_count > 0 ? LocaleController.formatPluralString("Subscribers", chat.participants_count, new Object[0]) : null);
-            this.headerView = sectionHeaderLabelView;
-            addView(sectionHeaderLabelView, LayoutHelper.createLinear(-1, -2));
-            RoundedSectionCard roundedSectionCard = new RoundedSectionCard(context);
-            FrameLayout frameLayout = new FrameLayout(context);
-            frameLayout.setBackground(Theme.getSelectorDrawable(false));
-            frameLayout.setMinimumHeight(AndroidUtilities.dp(72.0f));
-            frameLayout.setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Views$PersonalChannelSectionView$$ExternalSyntheticLambda0
-                @Override // android.view.View.OnClickListener
-                public final void onClick(View view) {
-                    runnable.run();
-                }
-            });
-            BackupImageView backupImageView = new BackupImageView(context);
-            this.avatarView = backupImageView;
-            backupImageView.setRoundRadius(AndroidUtilities.dp(24.0f));
-            avatarDrawable.setInfo(i, chat);
-            backupImageView.setForUserOrChat(chat, avatarDrawable);
-            frameLayout.addView(backupImageView, LayoutHelper.createFrame(48, 48.0f, 8388627, 14.0f, 12.0f, GlassRim.LIGHT_TOP, 12.0f));
-            FrameLayout frameLayout2 = new FrameLayout(context);
-            TextView textView = new TextView(context);
-            this.titleView = textView;
-            IosFonts.textViewSetTypeface(textView, IosFonts.semibold());
-            IosFonts.textViewSetTextSize(textView, 1, 16.0f);
-            textView.setTextColor(zIsCurrentThemeDark ? -1 : -16777216);
-            textView.setSingleLine(true);
-            textView.setEllipsize(TextUtils.TruncateAt.END);
-            textView.setText(chat.title);
-            frameLayout2.addView(textView, LayoutHelper.createFrame(-1, -2.0f, 8388627, GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, 64.0f, GlassRim.LIGHT_TOP));
-            TextView textView2 = new TextView(context);
-            this.dateView = textView2;
-            IosFonts.textViewSetTypeface(textView2, IosFonts.regular());
-            IosFonts.textViewSetTextSize(textView2, 1, 13.0f);
-            textView2.setTextColor(zIsCurrentThemeDark ? -1712591883 : -1724105661);
-            frameLayout2.addView(textView2, LayoutHelper.createFrame(-2, -2, 8388629));
-            frameLayout.addView(frameLayout2, LayoutHelper.createFrame(-1, -2.0f, 48, 74.0f, 13.0f, 16.0f, GlassRim.LIGHT_TOP));
-            TextView textView3 = new TextView(context);
-            this.previewView = textView3;
-            IosFonts.textViewSetTypeface(textView3, IosFonts.regular());
-            IosFonts.textViewSetTextSize(textView3, 1, 14.5f);
-            textView3.setTextColor(zIsCurrentThemeDark ? -1276384267 : -1287898045);
-            textView3.setMaxLines(2);
-            textView3.setEllipsize(TextUtils.TruncateAt.END);
-            frameLayout.addView(textView3, LayoutHelper.createFrame(-1, -2.0f, 48, 74.0f, 35.0f, 16.0f, 12.0f));
-            roundedSectionCard.addView(frameLayout, LayoutHelper.createLinear(-1, -2));
-            addView(roundedSectionCard, LayoutHelper.createLinear(-1, -2));
-            bindPreview(chat, messageObject);
-        }
-
-        public void bindPreview(TLRPC.Chat chat, MessageObject messageObject) {
-            String strT;
-            if (chat.participants_count > 0) {
-                this.headerView.setRightSubtitle(LocaleController.formatPluralString("Subscribers", chat.participants_count, new Object[0]));
-            }
-            this.titleView.setText(chat.title);
-            if (messageObject != null) {
-                CharSequence charSequenceT = messageObject.messageText;
-                if (TextUtils.isEmpty(charSequenceT) && messageObject.caption != null) {
-                    charSequenceT = messageObject.caption;
-                }
-                if (TextUtils.isEmpty(charSequenceT)) {
-                    charSequenceT = IosgramConfig.t("Публикация в канале", "Channel post");
-                }
-                this.previewView.setText(charSequenceT);
-                if (messageObject.messageOwner != null && messageObject.messageOwner.date > 0) {
-                    this.dateView.setText(LocaleController.stringForMessageListDate(messageObject.messageOwner.date));
-                    this.dateView.setVisibility(0);
-                    return;
-                } else {
-                    this.dateView.setVisibility(8);
-                    return;
-                }
-            }
-            String publicUsername = ChatObject.getPublicUsername(chat);
-            TextView textView = this.previewView;
-            if (TextUtils.isEmpty(publicUsername)) {
-                strT = IosgramConfig.t("Открыть канал", "Open channel");
-            } else {
-                strT = "@" + publicUsername;
-            }
-            textView.setText(strT);
-            this.dateView.setVisibility(8);
-        }
+    private static float clamp01(float v) {
+        return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
     }
 }

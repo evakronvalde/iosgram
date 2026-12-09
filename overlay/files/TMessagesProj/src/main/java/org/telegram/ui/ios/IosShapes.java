@@ -34,6 +34,9 @@ public final class IosShapes {
     /** iOS-like corner smoothing (Figma: 60 % ≈ iOS). */
     public static final float SMOOTHING = 0.6f;
 
+    /** Telegram-iOS 13.3 Profile V2 rounded section card corner radius (26pt). */
+    public static final float CARD_CORNER_RADIUS_DP = 26.0f;
+
     /** Continuous ("squircle") rounded rectangle, one radius for all corners. */
     public static Path continuousRoundRect(Path path, RectF r, float radius) {
         return continuousRoundRect(path, r.left, r.top, r.right, r.bottom, radius, radius, radius, radius);

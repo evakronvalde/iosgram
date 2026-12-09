@@ -84,4 +84,65 @@ public final class IosColors {
     public static int onAccent() {
         return onAccent(accent());
     }
+
+    // ---------------------------------------------------------------------------------
+    // UIKit semantic colours (used by the Profile V2 port). Telegram-iOS PresentationTheme
+    // resolves these to the same values in its day/night builders.
+    // ---------------------------------------------------------------------------------
+
+    /** UIColor.label */
+    public static int label(boolean isDark) {
+        return isDark ? 0xFFFFFFFF : 0xFF000000;
+    }
+
+    /** UIColor.secondaryLabel (60% alpha over label) */
+    public static int secondaryLabel(boolean isDark) {
+        return isDark ? 0x99EBEBF5 : 0x993C3C43;
+    }
+
+    /** UIColor.tertiaryLabel (30% alpha over label) */
+    public static int tertiaryLabel(boolean isDark) {
+        return isDark ? 0x4DEBEBF5 : 0x4D3C3C43;
+    }
+
+    /** UIColor.separator */
+    public static int separator(boolean isDark) {
+        return isDark ? 0x99545458 : 0x493C3C43;
+    }
+
+    /** UIColor.systemGroupedBackground */
+    public static int systemGroupedBackground(boolean isDark) {
+        return isDark ? 0xFF000000 : 0xFFF2F2F7;
+    }
+
+    /** UIColor.secondarySystemGroupedBackground */
+    public static int secondarySystemGroupedBackground(boolean isDark) {
+        return isDark ? 0xFF1C1C1E : 0xFFFFFFFF;
+    }
+
+    /** UIColor.systemBlue */
+    public static int systemBlue(boolean isDark) {
+        return isDark ? 0xFF0A84FF : 0xFF007AFF;
+    }
+
+    /** UIColor.systemRed */
+    public static int systemRed(boolean isDark) {
+        return isDark ? 0xFFFF453A : 0xFFFF3B30;
+    }
+
+    /** UIColor.systemGray */
+    public static int systemGray(boolean isDark) {
+        return isDark ? 0xFF8E8E93 : 0xFF8E8E93;
+    }
+
+    /** UIColor.systemGreen */
+    public static int systemGreen(boolean isDark) {
+        return isDark ? 0xFF30D158 : 0xFF34C759;
+    }
+
+    /** UIColor.systemOrange */
+    public static int systemOrange(boolean isDark) {
+        return isDark ? 0xFFFF9F0A : 0xFFFF9500;
+    }
+
 }

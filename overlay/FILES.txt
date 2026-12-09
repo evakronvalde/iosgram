@@ -202,6 +202,8 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramPerfMonitor.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramPhoneCountry.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2Activity.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2Effects.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2MusicEngine.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2PhotoView.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2Views.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramQuickLook.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramQuickLookContent.java
@@ -2021,6 +2023,7 @@ TMessagesProj/src/main/res/raw/ios_input_anim_smiletokey.json
 TMessagesProj/src/main/res/raw/ios_input_anim_smiletosticker.json
 TMessagesProj/src/main/res/raw/ios_input_anim_stickertokey.json
 TMessagesProj/src/main/res/raw/ios_input_anim_stickertosmile.json
+TMessagesProj/src/main/res/raw/ios_profile_gift_drop.agsl
 TMessagesProj/src/main/res/raw/ios_profile_club.agsl
 TMessagesProj/src/main/res/raw/ios_reveal_archive.json
 TMessagesProj/src/main/res/raw/ios_reveal_delete.json

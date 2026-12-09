@@ -212,8 +212,8 @@ public final class Phase19VerificationTest {
 
         final String gradleProps = new String(Files.readAllBytes(new File(androidRoot,
             "gradle.properties").toPath()), StandardCharsets.UTF_8);
-        check(gradleProps.contains("APP_VERSION_CODE=7411"),
-            "Patched gradle.properties must have APP_VERSION_CODE=7411");
+        check(gradleProps.contains("APP_VERSION_CODE=7412"),
+            "Patched gradle.properties must have APP_VERSION_CODE=7412");
 
         // 4. Phase 20 invariants: live context-menu backdrop blur, circular buttons, pill width, headers & thermal
         check(sheetSrc.contains("this.glassEngine.setRoot(rootView)")
@@ -274,6 +274,71 @@ public final class Phase19VerificationTest {
             new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedArtLoader.java").toPath()), StandardCharsets.UTF_8);
         check(artSrc.contains("\"artist_v2:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
             "IosgramWrappedArtLoader must bump cache prefix to artist_v2: and score exact artist candidates");
+
+        // 6. Phase 23 invariants: Telegram iOS 13.3 Profile V2 port (APP_VERSION_CODE=7412)
+        final String iosgramPkg = "overlay/files/TMessagesProj/src/main/java/org/telegram/ui/iosgram/";
+        final String profileActivitySrc = new String(Files.readAllBytes(
+            new File(repoRoot, iosgramPkg + "IosgramProfileV2Activity.java").toPath()), StandardCharsets.UTF_8);
+        check(profileActivitySrc.contains("EXTRA_FORCE_PROFILE_V1 = \"force_profile_v1\""),
+            "IosgramProfileV2Activity must keep the force_profile_v1 escape hatch");
+        check(profileActivitySrc.contains("AVATAR_DIAMETER_DP = 120") && profileActivitySrc.contains("AVATAR_RADIUS_DP = 60"),
+            "Profile V2 must use the iOS 13.3 120dp avatar (60dp radius)");
+        check(profileActivitySrc.contains("new IosgramProfileV2PhotoView") && profileActivitySrc.contains("setMorphState("),
+            "Profile V2 must host IosgramProfileV2PhotoView and drive its morph geometry");
+        check(profileActivitySrc.contains("new IosgramProfileV2MusicEngine") && profileActivitySrc.contains("setMusicClubState("),
+            "Profile V2 must drive the audio-reactive music engine and club light");
+        check(profileActivitySrc.contains("openProfileMusicPlaylist()") && profileActivitySrc.contains("playTrackAt("),
+            "Long-press on the music island must open the Saved Music playlist sheet without autoplay");
+        check(profileActivitySrc.contains("showStarRatingSheet()") && profileActivitySrc.contains("LimitPreviewView"),
+            "Profile V2 must expose the tappable star-rating pill sheet");
+        check(profileActivitySrc.contains("beginHorizontalSpinDrag(") && profileActivitySrc.contains("snapHeader()"),
+            "Profile V2 must wire horizontal ring-spin and ProfileScrollSnap");
+        check(profileActivitySrc.contains("GALLERY_OPEN_PULL_DP") && profileActivitySrc.contains("openSingleAvatarPhoto()"),
+            "Profile V2 must implement ProfilePull rubber-band with the 32dp gallery stretch");
+
+        final String photoViewSrc = new String(Files.readAllBytes(
+            new File(repoRoot, iosgramPkg + "IosgramProfileV2PhotoView.java").toPath()), StandardCharsets.UTF_8);
+        check(photoViewSrc.contains("REFLECTION_HEIGHT_DP = 120.0f") && photoViewSrc.contains("ProfileGalleryView"),
+            "IosgramProfileV2PhotoView must port the 120dp reflection tail over ProfileGalleryView");
+        check(photoViewSrc.contains("unitEllipticalMask") && photoViewSrc.contains("LruCache"),
+            "IosgramProfileV2PhotoView must include the elliptical tail fade and cached color sampling");
+
+        final String effectsSrc = new String(Files.readAllBytes(
+            new File(repoRoot, iosgramPkg + "IosgramProfileV2Effects.java").toPath()), StandardCharsets.UTF_8);
+        check(effectsSrc.contains("suctionMetrics(") && effectsSrc.contains("drawSuctionNeck(") && effectsSrc.contains("stepAndDrawPass("),
+            "IosgramProfileV2Effects must expose suction metrics, the C1 neck and the 3D gift orbit passes");
+        check(effectsSrc.contains("resolvePeerPalette(") && effectsSrc.contains("buildPhotoSampledPalette("),
+            "IosgramProfileV2Effects must resolve peer palettes and photo-sampled palettes");
+
+        final String viewsSrc = new String(Files.readAllBytes(
+            new File(repoRoot, iosgramPkg + "IosgramProfileV2Views.java").toPath()), StandardCharsets.UTF_8);
+        check(viewsSrc.contains("setHighlightedAction(") && viewsSrc.contains("drawLiquidGlassShape("),
+            "IosgramProfileV2Views must keep sibling dimming and the Liquid Glass renderer");
+        check(viewsSrc.contains("CARD_CORNER_RADIUS_DP") && viewsSrc.contains("VerificationFooterView"),
+            "IosgramProfileV2Views must use 26dp cards and include the verification footer");
+
+        final String musicSrc = new String(Files.readAllBytes(
+            new File(repoRoot, iosgramPkg + "IosgramProfileV2MusicEngine.java").toPath()), StandardCharsets.UTF_8);
+        check(musicSrc.contains("getBarHeightDp(") && musicSrc.contains("formatTrackLabel(") && musicSrc.contains("seekToFraction("),
+            "IosgramProfileV2MusicEngine must expose equalizer bars, track labels and scrubbing");
+
+        final String shaderSrc = new String(Files.readAllBytes(
+            new File(repoRoot, "overlay/files/TMessagesProj/src/main/res/raw/ios_profile_gift_drop.agsl").toPath()), StandardCharsets.UTF_8);
+        check(shaderSrc.contains("uniform") && shaderSrc.contains("half4 main"),
+            "ios_profile_gift_drop.agsl must be an AGSL fragment shader with a half4 main");
+
+        final String filesManifest = new String(Files.readAllBytes(
+            new File(repoRoot, "overlay/FILES.txt").toPath()), StandardCharsets.UTF_8);
+        check(filesManifest.contains("IosgramProfileV2MusicEngine.java")
+            && filesManifest.contains("IosgramProfileV2PhotoView.java")
+            && filesManifest.contains("ios_profile_gift_drop.agsl"),
+            "overlay/FILES.txt must register the new Profile V2 engine, photo view and AGSL shader");
+
+        final File patch29 = new File(repoRoot, "overlay/patches/0029-phase23-profile-v2-ios133-7412.patch");
+        check(patch29.isFile(), "overlay/patches/0029-phase23-profile-v2-ios133-7412.patch must exist");
+        final String patch29Src = new String(Files.readAllBytes(patch29.toPath()), StandardCharsets.UTF_8);
+        check(patch29Src.contains("IosgramProfileV2Activity") && patch29Src.contains("APP_VERSION_CODE=7412"),
+            "0029 patch must wire IosgramProfileV2Activity into SharedMediaLayout and bump the version code");
     }
 
     private static void testPhase22ArtistExactMatchingAndLabels() {
@@ -395,6 +460,6 @@ public final class Phase19VerificationTest {
         testPhase22ArtistExactMatchingAndLabels();
         testSourceInvariants(repoRoot, androidRoot);
 
-        System.out.println("=== ALL PHASE 19–22 JVM VERIFICATION TESTS PASSED ===");
+        System.out.println("=== ALL PHASE 19–23 JVM VERIFICATION TESTS PASSED ===");
     }
 }

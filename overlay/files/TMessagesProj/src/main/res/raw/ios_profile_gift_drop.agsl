@@ -1,0 +1,140 @@
+// Port of Telegram-iOS 13.3 ProfileGiftDrop.metal (profileGiftDropFragment).
+// Renders a 3D Liquid Glass collectible gift drop in two passes:
+//   uPass == 0: outer neon halo + breathing liquid sphere + swirling FBM tinted smoke (under gift model)
+//   uPass == 1: top-left specular rim, inner groove, crescent glint, oval highlight & bottom-right bounce (over gift model)
+
+uniform float2 uSize;
+uniform float3 uTint;       // collectible backdrop color (linear-ish 0..1 RGB)
+uniform float uPhase;       // animated phase (seconds + per-drop seed)
+uniform float uGlow;        // 0..1.5+ glow intensity (boosted during hold & night club)
+uniform float2 uPull;       // finger drag stretch vector
+uniform float2 uSquash;     // neighbor collision squash direction
+uniform float uSquashAmt;   // 0..0.35 squash magnitude
+uniform float uAlpha;       // overall drop opacity
+uniform float uPass;        // 0.0 = back body/smoke/halo, 1.0 = front glass speculars
+
+float hash21(float2 p) {
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + float2(1.0, 0.0));
+    float c = hash21(i + float2(0.0, 1.0));
+    float d = hash21(i + float2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm3(float2 p) {
+    float v = 0.0;
+    float amp = 0.55;
+    for (int i = 0; i < 3; i++) {
+        v += amp * vnoise(p);
+        p = p * 2.05 + float2(1.7, 9.2);
+        amp *= 0.5;
+    }
+    return v;
+}
+
+half4 main(float2 fragCoord) {
+    float minSide = max(min(uSize.x, uSize.y), 1.0);
+    // Drop radius is 0.275 of the tile so halo & pull stretch up to ~1.8x radius never clip.
+    float2 p = (fragCoord - 0.5 * uSize) / (0.275 * minSide);
+
+    float pullLen = length(uPull);
+    if (pullLen > 0.001) {
+        float2 dir = uPull / pullLen;
+        float2 perp = float2(-dir.y, dir.x);
+        float stretch = 1.0 + min(pullLen, 0.45);
+        p = dir * (dot(p, dir) / stretch) + perp * (dot(p, perp) * sqrt(stretch));
+    }
+    if (uSquashAmt > 0.001) {
+        float2 sd = uSquash;
+        float2 sp = float2(-sd.y, sd.x);
+        float compress = max(0.58, 1.0 - uSquashAmt);
+        p = sd * (dot(p, sd) / compress) + sp * (dot(p, sp) * sqrt(compress));
+    }
+
+    float r = length(p);
+    if (r > 1.95) {
+        return half4(0.0);
+    }
+    float angle = atan(p.y, p.x);
+    float wobble = 1.0
+        + 0.046 * sin(angle * 2.0 + uPhase * 0.9)
+        + 0.030 * sin(angle * 3.0 - uPhase * 1.3 + 1.0)
+        + 0.008 * sin(angle * 4.0 + uPhase * 1.7 + 2.0);
+    float drop = r / max(wobble, 0.25);
+    float edge = drop - 1.0;
+
+    float aa = max(2.2 / (0.275 * minSide), 0.012);
+    float inside = 1.0 - smoothstep(-aa, aa, edge);
+
+    if (uPass < 0.5) {
+        // Pass 0: outer neon halo + tinted smoky glass body
+        float halo = exp(-max(edge, 0.0) * 6.2) * (1.0 - inside * 0.62) * (0.15 + 0.32 * uGlow);
+
+        float swirl = uPhase * 0.35;
+        float cs = cos(swirl);
+        float sn = sin(swirl);
+        float2 sp = float2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+        float n = fbm3(sp * 1.85 + float2(uPhase * 0.22, -uPhase * 0.16));
+        float rimBias = mix(0.46, 1.0, smoothstep(0.14, 0.96, drop));
+        float smoke = smoothstep(0.20, 0.84, n) * rimBias * inside;
+
+        // Subtle base glass tint even in clear pockets so light backgrounds still show a liquid orb
+        float baseBody = inside * (0.16 + 0.10 * smoothstep(0.35, 1.0, drop));
+        float3 smokeRgb = mix(uTint, float3(1.0), 0.18) * (smoke * (0.58 + 0.18 * uGlow) + baseBody);
+        float smokeA = smoke * (0.54 + 0.14 * uGlow) + baseBody;
+
+        float3 haloRgb = mix(uTint, float3(1.0), 0.24) * halo;
+        float outA = clamp((smokeA + halo) * uAlpha, 0.0, 1.0);
+        float3 outRgb = clamp((smokeRgb + haloRgb) * uAlpha, 0.0, 1.0);
+        return half4(half3(outRgb), half(outA));
+    } else {
+        // Pass 1: specular glass dome over the gift model & sparkles
+        if (inside <= 0.001) {
+            return half4(0.0);
+        }
+        float2 nrm = p / max(r, 0.001);
+        float2 lightDir = float2(-0.65, -0.76);
+        float ndotl = dot(nrm, lightDir);
+        float topLeft = clamp(ndotl, 0.0, 1.0);
+        float bottomRight = clamp(-ndotl, 0.0, 1.0);
+
+        float rimBand = (edge + 0.026) / 0.032;
+        float rim = exp(-rimBand * rimBand) * inside;
+        float rimLight = mix(0.28, 1.0, topLeft * topLeft);
+        float3 rimColor = mix(mix(uTint, float3(1.0), 0.48), float3(1.0), topLeft);
+
+        float grooveBand = (edge + 0.086) / 0.040;
+        float groove = exp(-grooveBand * grooveBand) * mix(0.18, 0.52, bottomRight) * inside;
+
+        float glintBand = (edge + 0.054) / 0.026;
+        float glint = exp(-glintBand * glintBand) * (topLeft * topLeft * topLeft) * inside;
+
+        // Primary oval specular highlight in upper-left quadrant
+        float2 dSpec = p - float2(-0.34, -0.38);
+        float2 rotSpec = float2(0.766 * dSpec.x - 0.643 * dSpec.y, 0.643 * dSpec.x + 0.766 * dSpec.y);
+        float oval = (rotSpec.x * rotSpec.x) / (0.31 * 0.31) + (rotSpec.y * rotSpec.y) / (0.145 * 0.145);
+        float spec = exp(-oval * 1.35) * 0.50 * inside;
+
+        // Secondary warm bounce highlight in lower-right quadrant
+        float bounceBand = (edge + 0.14) / 0.14;
+        float bounce = exp(-bounceBand * bounceBand) * (bottomRight * bottomRight) * 0.42 * inside;
+        float3 bounceColor = mix(uTint, float3(1.0), 0.34);
+
+        float fresnel = pow(clamp(drop, 0.0, 1.0), 3.0) * 0.09 * inside;
+
+        float3 addLight = rimColor * (rim * rimLight * 0.88)
+            + float3(1.0) * (glint * 0.78 + spec + fresnel)
+            + bounceColor * bounce;
+        float addA = clamp(rim * rimLight * 0.82 + glint * 0.70 + spec + bounce * 0.78 + fresnel + groove * 0.22, 0.0, 1.0);
+        // Darken slightly along the inner refraction groove before adding speculars
+        float3 finalRgb = clamp(addLight * (1.0 - groove * 0.20), 0.0, 1.0) * uAlpha;
+        return half4(half3(finalRgb), half(addA * uAlpha));
+    }
+}

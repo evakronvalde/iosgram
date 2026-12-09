@@ -1,0 +1,97 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+@@ -889,6 +889,26 @@
+                         }
+                     });
+                 }
++            } else if (fragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
++                // 33f: iOS 13.3 Profile V2 host — same saved-messages / topic / chat-info wiring as the classic profile
++                final org.telegram.ui.iosgram.IosgramProfileV2Activity profileV2 = (org.telegram.ui.iosgram.IosgramProfileV2Activity) fragment;
++                dialogId = profileV2.getDialogId();
++                topicId = profileV2.getTopicId();
++                final TLRPC.ChatFull profileV2ChatInfo = profileV2.getChatInfo();
++                if (profileV2ChatInfo != null) {
++                    setChatInfo(profileV2ChatInfo);
++                }
++                if (dialogId != fragment.getUserConfig().getClientUserId()) {
++                    fragment.getMessagesController().getSavedMessagesController().hasSavedMessages(dialogId, hasMessages -> {
++                        this.hasSavedMessages = hasMessages;
++                        this.checkedHasSavedMessages = true;
++                        if (hasMessages) {
++                            for (int a = 0, N = delegates.size(); a < N; a++) {
++                                delegates.get(a).mediaCountUpdated();
++                            }
++                        }
++                    });
++                }
+             } else if (fragment instanceof ProfileActivity) {
+                 ProfileActivity profileActivity = (ProfileActivity) fragment;
+                 if (profileActivity.saved) {
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/ProfileGiftsContainer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/ProfileGiftsContainer.java
+@@ -614,7 +614,9 @@
+             }
+             if (reordering) {
+                 final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+-                if (lastFragment instanceof ProfileActivity) {
++                if (lastFragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
++                    ((org.telegram.ui.iosgram.IosgramProfileV2Activity) lastFragment).scrollToSharedMedia();
++                } else if (lastFragment instanceof ProfileActivity) {
+                     ((ProfileActivity) lastFragment).scrollToSharedMedia(false);
+                     AndroidUtilities.runOnUIThread(() -> {
+                         ((ProfileActivity) lastFragment).scrollToSharedMedia(true);
+@@ -1106,7 +1108,9 @@
+             public void onTabAnimationUpdate(boolean manual) {
+                 super.onTabAnimationUpdate(manual);
+                 updateButton();
+-                if (fragment instanceof ProfileActivity) {
++                if (fragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
++                    ((org.telegram.ui.iosgram.IosgramProfileV2Activity) fragment).updateSelectedMediaTabText();
++                } else if (fragment instanceof ProfileActivity) {
+                     ((ProfileActivity) fragment).updateSelectedMediaTabText();
+                     View v = fragment.getFragmentView();
+                     if (v != null) {
+@@ -1120,7 +1124,9 @@
+             protected void onTabScrollEnd(int position) {
+                 super.onTabScrollEnd(position);
+                 updateButton();
+-                if (fragment instanceof ProfileActivity) {
++                if (fragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
++                    ((org.telegram.ui.iosgram.IosgramProfileV2Activity) fragment).updateSelectedMediaTabText();
++                } else if (fragment instanceof ProfileActivity) {
+                     ((ProfileActivity) fragment).updateSelectedMediaTabText();
+                 }
+             }
+@@ -1597,7 +1603,9 @@
+         tabsView.setReordering(reordering);
+         if (reordering) {
+             final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+-            if (lastFragment instanceof ProfileActivity) {
++            if (lastFragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
++                ((org.telegram.ui.iosgram.IosgramProfileV2Activity) lastFragment).scrollToSharedMedia();
++            } else if (lastFragment instanceof ProfileActivity) {
+                 ((ProfileActivity) lastFragment).scrollToSharedMedia(false);
+                 AndroidUtilities.runOnUIThread(() -> {
+                     ((ProfileActivity) lastFragment).scrollToSharedMedia(true);
+@@ -2226,7 +2234,9 @@
+             collections.createCollection(name, collection -> {
+                 fillTabs(true);
+                 tabsView.scrollToTab(collection.collection_id, 1 + collections.indexOf(collection.collection_id));
+-                if (fragment instanceof ProfileActivity) {
++                if (fragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
++                    ((org.telegram.ui.iosgram.IosgramProfileV2Activity) fragment).scrollToSharedMedia();
++                } else if (fragment instanceof ProfileActivity) {
+                     ((ProfileActivity) fragment).scrollToSharedMedia(true);
+                 }
+                 updateTabsShown(true);
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7411
++APP_VERSION_CODE=7412
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

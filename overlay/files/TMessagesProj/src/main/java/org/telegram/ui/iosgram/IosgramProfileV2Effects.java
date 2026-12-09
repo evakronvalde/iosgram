@@ -5,1337 +5,1890 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RadialGradient;
-import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.RuntimeShader;
 import android.graphics.Shader;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.SystemClock;
-import android.view.DisplayCutout;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.WindowInsets;
-import androidx.annotation.NonNull;
+import android.view.ViewConfiguration;
+
 import androidx.core.graphics.ColorUtils;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.Random;
-import static org.telegram.messenger.AndroidUtilities.dp;
-import static org.telegram.messenger.AndroidUtilities.dpf2;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
-import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.R;
+import org.telegram.messenger.SvgHelper;
+import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
-import org.telegram.ui.Components.blur3.drawable.GlassRim;
 import org.telegram.ui.Stars.StarsController;
-import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosColors;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Port of Telegram-iOS 13.3 ProfileBackdrop.swift, ProfileHeaderPatternView.swift,
+ * ProfileSuctionShape.swift, ProfileClubLight.metal, ProfileGiftOrbits.swift,
+ * ProfileOrbit.swift, ProfileGiftDrop.metal, ProfileGiftSparkles.swift,
+ * and ProfileGiftDropPlacement.swift.
+ */
 public final class IosgramProfileV2Effects {
-    private static final float CANONICAL_AVATAR_RADIUS = 50.0f;
-    private static final float CANONICAL_AVATAR_START_Y = 123.0f;
-    private static final float NECK_JOIN_START = 0.299f;
-    private static final float CANONICAL_ISLAND_BOTTOM = 37.0f;
-    private static final float CANONICAL_AVATAR_END_Y = 23.0f;
-    private static final float[][] SUCTION_NECK_TABLE = {new float[]{NECK_JOIN_START, CANONICAL_ISLAND_BOTTOM, 5.6f, CANONICAL_ISLAND_BOTTOM, 8.5f, 44.3f, GlassRim.LIGHT_TOP, 46.6f}, new float[]{0.3125f, CANONICAL_ISLAND_BOTTOM, 11.4f, CANONICAL_ISLAND_BOTTOM, 17.6f, 41.3f, 15.1f, 48.6f}, new float[]{0.325f, CANONICAL_ISLAND_BOTTOM, 17.4f, CANONICAL_ISLAND_BOTTOM, 22.8f, 39.2f, 20.9f, 49.5f}, new float[]{0.35f, CANONICAL_ISLAND_BOTTOM, CANONICAL_AVATAR_END_Y, CANONICAL_ISLAND_BOTTOM, 28.4f, 39.4f, 27.6f, 50.4f}, new float[]{0.375f, CANONICAL_ISLAND_BOTTOM, 28.4f, CANONICAL_ISLAND_BOTTOM, 31.6f, 40.9f, 31.8f, 50.8f}, new float[]{0.4f, CANONICAL_ISLAND_BOTTOM, 33.1f, CANONICAL_ISLAND_BOTTOM, 33.5f, 41.2f, 34.4f, 50.9f}, new float[]{0.425f, CANONICAL_ISLAND_BOTTOM, CANONICAL_ISLAND_BOTTOM, CANONICAL_ISLAND_BOTTOM, 34.5f, 41.6f, 36.1f, 50.6f}, new float[]{0.45f, CANONICAL_ISLAND_BOTTOM, 41.0f, CANONICAL_ISLAND_BOTTOM, 34.8f, 42.1f, CANONICAL_ISLAND_BOTTOM, 50.1f}, new float[]{0.475f, CANONICAL_ISLAND_BOTTOM, 43.0f, CANONICAL_ISLAND_BOTTOM, 35.4f, 42.6f, 37.2f, 49.1f}, new float[]{0.5f, CANONICAL_ISLAND_BOTTOM, 44.7f, CANONICAL_ISLAND_BOTTOM, 34.9f, 42.2f, CANONICAL_ISLAND_BOTTOM, 48.1f}, new float[]{0.55f, CANONICAL_ISLAND_BOTTOM, 46.2f, CANONICAL_ISLAND_BOTTOM, 33.6f, 41.4f, 35.2f, 45.4f}, new float[]{0.6f, CANONICAL_ISLAND_BOTTOM, 45.7f, CANONICAL_ISLAND_BOTTOM, 33.4f, 42.1f, 32.1f, 42.3f}, new float[]{0.65f, CANONICAL_ISLAND_BOTTOM, 46.2f, CANONICAL_ISLAND_BOTTOM, 30.8f, 41.6f, 28.5f, 39.0f}, new float[]{0.7f, CANONICAL_ISLAND_BOTTOM, 44.7f, CANONICAL_ISLAND_BOTTOM, 28.0f, 41.2f, 24.5f, 35.4f}, new float[]{0.75f, CANONICAL_ISLAND_BOTTOM, 42.1f, CANONICAL_ISLAND_BOTTOM, 26.8f, 40.2f, 20.6f, 31.6f}, new float[]{0.8f, CANONICAL_ISLAND_BOTTOM, 40.9f, CANONICAL_ISLAND_BOTTOM, 25.0f, 38.5f, 16.5f, 27.7f}, new float[]{0.9f, CANONICAL_ISLAND_BOTTOM, 38.4f, CANONICAL_ISLAND_BOTTOM, 20.4f, 37.6f, 8.5f, 19.8f}, new float[]{1.0f, CANONICAL_ISLAND_BOTTOM, 37.2f, CANONICAL_ISLAND_BOTTOM, 16.0f, CANONICAL_ISLAND_BOTTOM, GlassRim.LIGHT_TOP, 11.9f}};
-    public interface OnOrbitGiftClickListener {
-        void onGiftClick(TL_stars.SavedStarGift savedStarGift);
-    }
 
-    public static float UtilitiesClamp01(float f) {
-        if (f < GlassRim.LIGHT_TOP) {
-            return GlassRim.LIGHT_TOP;
-        }
-        if (f > 1.0f) {
-            return 1.0f;
-        }
-        return f;
-    }
+    private static RuntimeShader sClubShader;
+    private static boolean sClubShaderFailed;
 
-    public static float headerColorCollapsePresence(float f) {
-        if (f <= 0.4f) {
-            return 1.0f;
-        }
-        if (f >= 0.9f) {
-            return GlassRim.LIGHT_TOP;
-        }
-        float f2 = (f - 0.4f) / 0.5f;
-        return 1.0f - ((f2 * f2) * (3.0f - (f2 * 2.0f)));
-    }
-
-    public static float lerp(float f, float f2, float f3) {
-        return f + ((f2 - f) * f3);
-    }
+    private static RuntimeShader sGiftDropShader;
+    private static boolean sGiftDropShaderFailed;
 
     private IosgramProfileV2Effects() {
     }
 
-    public static void resolveIslandRect(View view, int i, RectF rectF) {
-        WindowInsets rootWindowInsets;
-        DisplayCutout displayCutoutM;
-        Rect rect;
-        if (Build.VERSION.SDK_INT >= 28 && (rootWindowInsets = view.getRootWindowInsets()) != null && (displayCutoutM = rootWindowInsets.getDisplayCutout()) != null && !displayCutoutM.getBoundingRects().isEmpty()) {
-            float f = i;
-            float f2 = f * 0.5f;
-            Iterator it = displayCutoutM.getBoundingRects().iterator();
-            while (true) {
-                if (!it.hasNext()) {
-                    rect = null;
-                    break;
+    // =========================================================================================
+    // 1. PROFILE BACKDROP PALETTE & 5-RING SEEDED PATTERN
+    // =========================================================================================
+
+    public static final class ProfileBackdropPalette {
+        public final boolean hasColorBackdrop;
+        public final boolean isPhotoSampled;
+        public final int topColor;
+        public final int midColor;
+        public final int bottomColor;
+        public final int patternColor;
+        public final int textColor;
+        public final int buttonFillColor;
+        public final long backgroundEmojiId;
+
+        public ProfileBackdropPalette(
+            boolean hasColorBackdrop,
+            int topColor,
+            int midColor,
+            int bottomColor,
+            int patternColor,
+            int textColor,
+            int buttonFillColor,
+            long backgroundEmojiId
+        ) {
+            this(hasColorBackdrop, false, topColor, midColor, bottomColor, patternColor, textColor, buttonFillColor, backgroundEmojiId);
+        }
+
+        public ProfileBackdropPalette(
+            boolean hasColorBackdrop,
+            boolean isPhotoSampled,
+            int topColor,
+            int midColor,
+            int bottomColor,
+            int patternColor,
+            int textColor,
+            int buttonFillColor,
+            long backgroundEmojiId
+        ) {
+            this.hasColorBackdrop = hasColorBackdrop;
+            this.isPhotoSampled = isPhotoSampled;
+            this.topColor = topColor;
+            this.midColor = midColor;
+            this.bottomColor = bottomColor;
+            this.patternColor = patternColor;
+            this.textColor = textColor;
+            this.buttonFillColor = buttonFillColor;
+            this.backgroundEmojiId = backgroundEmojiId;
+        }
+    }
+
+    public static ProfileBackdropPalette resolvePeerPalette(
+        int currentAccount,
+        TLRPC.User user,
+        TLRPC.Chat chat,
+        StarsController.GiftsList giftsList,
+        boolean isDarkTheme
+    ) {
+        // 1. Collectible emoji status (TL_emojiStatusCollectible) carries its own backdrop + pattern
+        TLRPC.EmojiStatus status = user != null ? user.emoji_status : (chat != null ? chat.emoji_status : null);
+        if (status instanceof TLRPC.TL_emojiStatusCollectible) {
+            TLRPC.TL_emojiStatusCollectible col = (TLRPC.TL_emojiStatusCollectible) status;
+            if (col.center_color != 0 || col.edge_color != 0) {
+                int center = 0xFF000000 | col.center_color;
+                int edge = 0xFF000000 | (col.edge_color != 0 ? col.edge_color : col.center_color);
+                return buildProfileGradientPalette(
+                    center, edge,
+                    col.pattern_color != 0 ? (0x78000000 | (col.pattern_color & 0x00FFFFFF)) : ColorUtils.setAlphaComponent(Color.WHITE, 64),
+                    col.text_color != 0 ? (0xFF000000 | col.text_color) : Color.WHITE,
+                    col.pattern_document_id,
+                    false
+                );
+            }
+        }
+
+        // 2. Explicit PeerColor profile palette (UserObject / ChatObject)
+        int colorId = -1;
+        long bgEmojiId = 0L;
+        if (user != null) {
+            colorId = UserObject.getProfileColorId(user);
+            bgEmojiId = UserObject.getProfileEmojiId(user);
+        } else if (chat != null) {
+            colorId = org.telegram.messenger.ChatObject.getProfileColorId(chat);
+            bgEmojiId = org.telegram.messenger.ChatObject.getProfileEmojiId(chat);
+        }
+        if (colorId >= 0) {
+            MessagesController.PeerColors peerColors = MessagesController.getInstance(currentAccount).profilePeerColors;
+            MessagesController.PeerColor pc = peerColors != null ? peerColors.getColor(colorId) : null;
+            if (pc != null) {
+                int c1 = pc.getColor1(isDarkTheme);
+                int c2 = pc.getColor2(isDarkTheme);
+                return buildProfileGradientPalette(
+                    c1, c2,
+                    ColorUtils.setAlphaComponent(Color.WHITE, 68),
+                    Color.WHITE,
+                    bgEmojiId,
+                    false
+                );
+            }
+        }
+
+        // 3. First worn / pinned unique collectible gift backdrop
+        if (giftsList != null && giftsList.gifts != null) {
+            for (int i = 0, sz = giftsList.gifts.size(); i < sz; i++) {
+                TL_stars.SavedStarGift saved = giftsList.gifts.get(i);
+                if (saved == null || !(saved.gift instanceof TL_stars.TL_starGiftUnique)) {
+                    continue;
                 }
-                rect = (Rect) it.next();
-                if (rect.top <= AndroidUtilities.dp(24.0f) && Math.abs(rect.exactCenterX() - f2) < 0.2f * f) {
-                    break;
+                if (!saved.pinned_to_top && i > 0) {
+                    continue;
+                }
+                TL_stars.TL_starGiftUnique unique = (TL_stars.TL_starGiftUnique) saved.gift;
+                if (unique.attributes == null) {
+                    continue;
+                }
+                TL_stars.starGiftAttributeBackdrop backdrop = null;
+                TL_stars.starGiftAttributePattern pattern = null;
+                for (int a = 0; a < unique.attributes.size(); a++) {
+                    TL_stars.StarGiftAttribute attr = unique.attributes.get(a);
+                    if (attr instanceof TL_stars.starGiftAttributeBackdrop) {
+                        backdrop = (TL_stars.starGiftAttributeBackdrop) attr;
+                    } else if (attr instanceof TL_stars.starGiftAttributePattern) {
+                        pattern = (TL_stars.starGiftAttributePattern) attr;
+                    }
+                }
+                if (backdrop != null) {
+                    int center = 0xFF000000 | backdrop.center_color;
+                    int edge = 0xFF000000 | backdrop.edge_color;
+                    int patCol = ColorUtils.setAlphaComponent(0xFF000000 | backdrop.pattern_color, 92);
+                    int txtCol = backdrop.text_color != 0 ? (0xFF000000 | backdrop.text_color) : Color.WHITE;
+                    long patDocId = (pattern != null && pattern.document != null) ? pattern.document.id : bgEmojiId;
+                    return buildProfileGradientPalette(center, edge, patCol, txtCol, patDocId, false);
                 }
             }
-            if (rect != null && rect.width() > 0 && rect.height() > 0) {
-                float fMax = Math.max(rect.width(), AndroidUtilities.dp(92.0f));
-                float fExactCenterX = rect.exactCenterX();
-                float f3 = fMax * 0.5f;
-                rectF.set(fExactCenterX - f3, Math.max(GlassRim.LIGHT_TOP, rect.top), fExactCenterX + f3, rect.bottom);
-                return;
-            }
         }
-        float f4 = i * 0.5f;
-        float fDp = AndroidUtilities.dp(122.0f) * 0.5f;
-        rectF.set(f4 - fDp, -AndroidUtilities.dp(26.0f), f4 + fDp, AndroidUtilities.dp(4.0f));
+
+        // 4. Neutral system grouped background (ProfileBackdrop.swift non-colored profile)
+        int pageBg = IosColors.systemGroupedBackground(isDarkTheme);
+        int text = IosColors.label(isDarkTheme);
+        int btnFill = isDarkTheme ? 0xCC2C2C2E : 0xD9FFFFFF;
+        return new ProfileBackdropPalette(false, false, pageBg, pageBg, pageBg, 0, text, btnFill, bgEmojiId);
     }
 
-    public static float suctionAvatarScale(float f) {
-        float fUtilitiesClamp01 = UtilitiesClamp01(f);
-        if (fUtilitiesClamp01 <= GlassRim.LIGHT_TOP) {
-            return 1.0f;
-        }
-        return fUtilitiesClamp01 >= 1.0f ? GlassRim.LIGHT_TOP : (float) Math.pow(1.0d - ((double) fUtilitiesClamp01), 0.85d);
+    /**
+     * Port of ProfileBackdrop.swift ProfileGradient:
+     * top = center * 0.915, mid = mix(top, edge, 0.75), bottom = edge.
+     */
+    public static ProfileBackdropPalette buildProfileGradientPalette(
+        int centerColor,
+        int edgeColor,
+        int patternColor,
+        int textColor,
+        long bgEmojiId,
+        boolean isPhotoSampled
+    ) {
+        int top = scaleRgb(centerColor, 0.915f);
+        int mid = ColorUtils.blendARGB(top, edgeColor, 0.75f);
+        int bottom = 0xFF000000 | (edgeColor & 0x00FFFFFF);
+        int btnFill = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(edgeColor, Color.BLACK, 0.24f), 148);
+        return new ProfileBackdropPalette(true, isPhotoSampled, top, mid, bottom, patternColor, textColor, btnFill, bgEmojiId);
     }
 
-    public static float suctionDarkenAlpha(float f) {
-        float fUtilitiesClamp01 = UtilitiesClamp01((f - 0.26f) / 0.62f);
-        return fUtilitiesClamp01 * fUtilitiesClamp01 * (3.0f - (fUtilitiesClamp01 * 2.0f));
+    public static ProfileBackdropPalette buildPhotoSampledPalette(int centerColor, int edgeColor, long bgEmojiId) {
+        return buildProfileGradientPalette(
+            centerColor,
+            edgeColor,
+            ColorUtils.setAlphaComponent(Color.WHITE, 56),
+            Color.WHITE,
+            bgEmojiId,
+            true
+        );
     }
 
-    public static void drawSuctionNeck(Canvas canvas, Path path, Paint paint, RectF rectF, float f, float f2, float f3, float f4) {
-        float[][] fArr;
-        float fUtilitiesClamp01 = UtilitiesClamp01(f4);
-        if (fUtilitiesClamp01 < NECK_JOIN_START || rectF.bottom <= GlassRim.LIGHT_TOP) {
-            return;
-        }
-        int i = 1;
-        int length = SUCTION_NECK_TABLE.length - 1;
-        while (true) {
-            fArr = SUCTION_NECK_TABLE;
-            if (i >= fArr.length) {
-                break;
-            }
-            if (fArr[i][0] >= fUtilitiesClamp01) {
-                length = i;
-                break;
-            }
-            i++;
-        }
-        float[] fArr2 = fArr[Math.max(0, length - 1)];
-        float[] fArr3 = fArr[length];
-        float f5 = fArr3[0];
-        float f6 = fArr2[0];
-        float f7 = f5 - f6;
-        float fUtilitiesClamp02 = f7 > 1.0E-5f ? UtilitiesClamp01((fUtilitiesClamp01 - f6) / f7) : 0.0f;
-        float fLerp = lerp(fArr2[2], fArr3[2], fUtilitiesClamp02);
-        float fLerp2 = lerp(fArr2[3], fArr3[3], fUtilitiesClamp02);
-        float fLerp3 = lerp(fArr2[4], fArr3[4], fUtilitiesClamp02);
-        float fLerp4 = lerp(fArr2[5], fArr3[5], fUtilitiesClamp02);
-        float fLerp5 = lerp(fArr2[6], fArr3[6], fUtilitiesClamp02);
-        float fLerp6 = lerp(fArr2[7], fArr3[7], fUtilitiesClamp02);
-        float f8 = f3 / CANONICAL_AVATAR_RADIUS;
-        float fMax = Math.max(AndroidUtilities.dpf2(4.0f), f2 - rectF.bottom) / Math.max(8.0f, lerp(CANONICAL_AVATAR_START_Y, CANONICAL_AVATAR_END_Y, fUtilitiesClamp01) - CANONICAL_ISLAND_BOTTOM);
-        float f9 = rectF.bottom;
-        float f10 = fLerp * f8;
-        float fMin = Math.min(Math.max(GlassRim.LIGHT_TOP, (rectF.width() * 0.5f) - (rectF.height() * 0.5f)), 0.45f * f10);
-        float f11 = ((fLerp2 - CANONICAL_ISLAND_BOTTOM) * fMax) + f9;
-        float f12 = fLerp3 * f8;
-        float f13 = ((fLerp4 - CANONICAL_ISLAND_BOTTOM) * fMax) + f9;
-        float f14 = fLerp5 * f8;
-        float f15 = ((fLerp6 - CANONICAL_ISLAND_BOTTOM) * fMax) + f9;
-        path.reset();
-        float f16 = f - fMin;
-        path.moveTo(f16, f9 - AndroidUtilities.dpf2(1.0f));
-        path.lineTo(f + fMin, f9 - AndroidUtilities.dpf2(1.0f));
-        path.cubicTo(f + f10, f11, f + f12, f13, f + f14, f15);
-        path.lineTo(f - f14, f15);
-        path.cubicTo(f - f12, f13, f - f10, f11, f16, f9 - AndroidUtilities.dpf2(1.0f));
-        path.close();
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(-16777216);
-        paint.setAlpha((int) (UtilitiesClamp01((fUtilitiesClamp01 - NECK_JOIN_START) / 0.08f) * 255.0f));
-        canvas.drawPath(path, paint);
+    private static int scaleRgb(int c, float factor) {
+        int r = Math.min(255, Math.max(0, Math.round(Color.red(c) * factor)));
+        int g = Math.min(255, Math.max(0, Math.round(Color.green(c) * factor)));
+        int b = Math.min(255, Math.max(0, Math.round(Color.blue(c) * factor)));
+        return Color.rgb(r, g, b);
     }
 
-    public static float erfcApprox(float f) {
-        float fAbs = Math.abs(f);
-        float f2 = 1.0f / ((0.3275911f * fAbs) + 1.0f);
-        float fExp = ((((((((1.0614054f * f2) - 1.4531521f) * f2) + 1.4214138f) * f2) - 0.28449672f) * f2) + 0.2548296f) * f2 * ((float) Math.exp((-fAbs) * fAbs));
-        return f >= GlassRim.LIGHT_TOP ? fExp : 2.0f - fExp;
-    }
-
-    public static boolean sampleAvatarBackdrop(Bitmap bitmap, int[] iArr) {
-        boolean z;
-        Bitmap bitmap2;
-        Bitmap bitmapCopy;
-        boolean z2 = false;
-        z2 = false;
-        if (bitmap == null || bitmap.isRecycled() || bitmap.getWidth() < 4 || bitmap.getHeight() < 4) {
+    public static boolean sampleAvatarBackdrop(Bitmap bitmap, int[] outTwoColors) {
+        if (bitmap == null || bitmap.isRecycled() || outTwoColors == null || outTwoColors.length < 2) {
             return false;
         }
-        Bitmap bitmapCreateScaledBitmap = null;
-        try {
-            if (Build.VERSION.SDK_INT < 26 || bitmap.getConfig() != Bitmap.Config.HARDWARE) {
-                bitmapCopy = bitmap;
-                bitmap2 = null;
-            } else {
-                bitmapCopy = bitmap.copy(Bitmap.Config.ARGB_8888, false);
-                if (bitmapCopy == null) {
-                    if (bitmapCopy != null && bitmapCopy != bitmap && !bitmapCopy.isRecycled()) {
-                        bitmapCopy.recycle();
-                    }
-                    return false;
+        int w = bitmap.getWidth();
+        int h = bitmap.getHeight();
+        if (w < 4 || h < 4) {
+            return false;
+        }
+        long tr = 0, tg = 0, tb = 0, tw = 0;
+        long br = 0, bg = 0, bb = 0, bw = 0;
+        int stepX = Math.max(1, w / 16);
+        int stepY = Math.max(1, h / 16);
+        float[] hsl = new float[3];
+        for (int y = 0; y < h; y += stepY) {
+            boolean lower = y >= h / 2;
+            for (int x = 0; x < w; x += stepX) {
+                int px = bitmap.getPixel(x, y);
+                if (Color.alpha(px) < 160) {
+                    continue;
                 }
-                bitmap2 = bitmapCopy;
-            }
-            try {
-                int iMin = Math.min(24, Math.max(4, bitmapCopy.getWidth()));
-                int iMin2 = Math.min(24, Math.max(4, bitmapCopy.getHeight()));
-                Bitmap bitmap3 = ((bitmapCopy.getWidth() == iMin && bitmapCopy.getHeight() == iMin2 && bitmapCopy.getConfig() == Bitmap.Config.ARGB_8888) || (bitmapCreateScaledBitmap = Bitmap.createScaledBitmap(bitmapCopy, iMin, iMin2, true)) == null || bitmapCreateScaledBitmap == bitmapCopy) ? bitmapCopy : bitmapCreateScaledBitmap;
-                int width = bitmap3.getWidth();
-                int height = bitmap3.getHeight();
-                int i = width * height;
-                int[] iArr2 = new int[i];
-                bitmap3.getPixels(iArr2, 0, width, 0, 0, width, height);
-                int i2 = 0;
-                long j = 0;
-                long jRed = 0;
-                long jGreen = 0;
-                long jBlue = 0;
-                while (i2 < i) {
-                    int i3 = iArr2[i2];
-                    z = z2;
-                    try {
-                        if (Color.alpha(i3) >= 128) {
-                            jRed += (long) Color.red(i3);
-                            jGreen += (long) Color.green(i3);
-                            jBlue += (long) Color.blue(i3);
-                            j++;
-                        }
-                        i2++;
-                        z2 = z;
-                    } catch (Throwable unused) {
-                        if (bitmapCreateScaledBitmap != null && bitmapCreateScaledBitmap != bitmap && bitmapCreateScaledBitmap != bitmap2 && !bitmapCreateScaledBitmap.isRecycled()) {
-                            bitmapCreateScaledBitmap.recycle();
-                        }
-                        if (bitmap2 != null && bitmap2 != bitmap && !bitmap2.isRecycled()) {
-                            bitmap2.recycle();
-                        }
-                        return z;
-                    }
-                }
-                z = z2;
-                if (j == 0) {
-                    if (bitmapCreateScaledBitmap != null && bitmapCreateScaledBitmap != bitmap && bitmapCreateScaledBitmap != bitmap2 && !bitmapCreateScaledBitmap.isRecycled()) {
-                        bitmapCreateScaledBitmap.recycle();
-                    }
-                    if (bitmap2 != null && bitmap2 != bitmap && !bitmap2.isRecycled()) {
-                        bitmap2.recycle();
-                    }
-                    return z;
-                }
-                float[] fArr = new float[3];
-                Color.colorToHSV(Color.rgb((int) (jRed / j), (int) (jGreen / j), (int) (jBlue / j)), fArr);
-                float f = fArr[1];
-                if (f < 0.08f) {
-                    fArr[0] = 215.0f;
-                    fArr[1] = 0.24f;
+                ColorUtils.colorToHSL(px, hsl);
+                int weight = 1 + Math.round(hsl[1] * 4.0f);
+                if (lower) {
+                    br += (long) Color.red(px) * weight;
+                    bg += (long) Color.green(px) * weight;
+                    bb += (long) Color.blue(px) * weight;
+                    bw += weight;
                 } else {
-                    fArr[1] = Math.min(0.72f, Math.max(0.38f, f * 1.15f));
+                    tr += (long) Color.red(px) * weight;
+                    tg += (long) Color.green(px) * weight;
+                    tb += (long) Color.blue(px) * weight;
+                    tw += weight;
                 }
-                float f2 = fArr[0];
-                float fMax = Math.max(0.28f, fArr[1] * 0.85f);
-                float fMin = Math.min(0.78f, Math.max(0.46f, fArr[2] * 1.08f));
-                float[] fArr2 = new float[3];
-                fArr2[0] = f2;
-                fArr2[1] = fMax;
-                fArr2[2] = fMin;
-                float f3 = (fArr[0] + 12.0f) % 360.0f;
-                float fMin2 = Math.min(0.82f, fArr[1] * 1.05f);
-                float fMin3 = Math.min(0.58f, Math.max(0.3f, fArr[2] * 0.82f));
-                float[] fArr3 = new float[3];
-                fArr3[0] = f3;
-                fArr3[1] = fMin2;
-                fArr3[2] = fMin3;
-                iArr[0] = Color.HSVToColor(fArr2);
-                iArr[1] = Color.HSVToColor(fArr3);
-                if (bitmapCreateScaledBitmap != null && bitmapCreateScaledBitmap != bitmap && bitmapCreateScaledBitmap != bitmap2 && !bitmapCreateScaledBitmap.isRecycled()) {
-                    bitmapCreateScaledBitmap.recycle();
-                }
-                if (bitmap2 != null && bitmap2 != bitmap && !bitmap2.isRecycled()) {
-                    bitmap2.recycle();
-                }
-                return true;
-            } catch (Throwable unused2) {
-                z = z2;
             }
-        } catch (Throwable unused3) {
-            z = false;
-            bitmap2 = null;
         }
-        if (bitmap2 != null && bitmap2 != bitmap && !bitmap2.isRecycled()) {
-            bitmap2.recycle();
+        if (tw == 0 && bw == 0) {
+            return false;
         }
-        return false;
+        int c1 = tw > 0 ? Color.rgb((int) (tr / tw), (int) (tg / tw), (int) (tb / tw)) : 0xFF3A5A8C;
+        int c2 = bw > 0 ? Color.rgb((int) (br / bw), (int) (bg / bw), (int) (bb / bw)) : c1;
+        outTwoColors[0] = tuneBackdropColor(c1, 0.34f);
+        outTwoColors[1] = tuneBackdropColor(c2, 0.28f);
+        return true;
     }
 
-    public static class HeaderBackdropView extends View {
-        private static final float[][] HALO_POINTS = {new float[]{-92.0f, -44.0f, 22.0f, 0.28f}, new float[]{92.0f, -44.0f, 22.0f, 0.28f}, new float[]{-124.0f, 4.0f, 20.0f, 0.22f}, new float[]{124.0f, 4.0f, 20.0f, 0.22f}, new float[]{-84.0f, 48.0f, 21.0f, 0.25f}, new float[]{84.0f, 48.0f, 21.0f, 0.25f}, new float[]{-44.0f, -72.0f, 18.0f, 0.2f}, new float[]{44.0f, -72.0f, 18.0f, 0.2f}, new float[]{-148.0f, -38.0f, 16.0f, 0.15f}, new float[]{148.0f, -38.0f, 16.0f, 0.15f}, new float[]{-140.0f, 52.0f, 16.0f, 0.14f}, new float[]{140.0f, 52.0f, 16.0f, 0.14f}};
+    private static int tuneBackdropColor(int color, float targetL) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color, hsl);
+        hsl[1] = Math.min(0.66f, Math.max(0.22f, hsl[1] * 1.15f));
+        hsl[2] = Math.min(0.46f, Math.max(0.24f, hsl[2] * 0.55f + targetL * 0.45f));
+        return ColorUtils.HSLToColor(hsl);
+    }
+
+    // =========================================================================================
+    // 2. HEADER BACKDROP VIEW (ProfileGradient + 5-Ring Seeded Pattern + Club Light)
+    // =========================================================================================
+
+    public static final class HeaderBackdropView extends View {
+        // Port of ProfileHeaderPatternView.swift: 5 concentric rings * 6 icons = 30 icons
+        private static final int PATTERN_RINGS = 5;
+        private static final int ICONS_PER_RING = 6;
+        private static final int TOTAL_ICONS = PATTERN_RINGS * ICONS_PER_RING;
+        private static final float[] DETERMINISTIC_SCALES = new float[TOTAL_ICONS];
+
+        static {
+            // Seeded deterministic scales in [0.70 .. 1.00] matching LokiRng(123, 0, 0)
+            long state = 0x123456789ABCDEFL;
+            for (int i = 0; i < TOTAL_ICONS; i++) {
+                state ^= (state << 13);
+                state ^= (state >>> 7);
+                state ^= (state << 17);
+                float u = ((state >>> 40) & 0xFFFFL) / 65535.0f;
+                DETERMINISTIC_SCALES[i] = 0.70f + 0.30f * u;
+            }
+        }
+
+        private final int currentAccount;
+        private ProfileBackdropPalette palette;
+        private ProfileBackdropPalette fromPalette;
+        private long paletteAnimStartMs;
+        private static final long PALETTE_CROSSFADE_MS = 240L;
+
+        private int pageBackgroundColor;
+        private float headerBottomPx;
         private float avatarCenterX;
         private float avatarCenterY;
-        private float cachedAvatarCx;
-        private float cachedAvatarCy;
-        private int cachedCenter;
-        private int cachedEdge;
-        private LinearGradient cachedFadeMask;
-        private float cachedFirstCardTop;
-        private int cachedH;
-        private int cachedPageBg;
-        private RadialGradient cachedRadial;
-        private int cachedW;
-        private int centerColor;
-        private float clubBeatPulse;
-        private float clubBassLevel;
-        private final Paint clubPaint;
-        private final Paint clubDimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[] clubDropPos = new float[32];  // 8 * (x, y, radiusPx, glow)
-        private final float[] clubDropTint = new float[32]; // 8 * (r, g, b, 0)
-        private int clubDropCount;
-        private Object clubRuntimeShader; // android.graphics.RuntimeShader on API 33+
-        private boolean clubShaderTried;
-        private float collapseProgress;
-        private final int currentAccount;
-        private int edgeColor;
-        private float expandProgress;
-        private float firstCardTopY;
-        private final Paint gradientPaint;
-        private boolean hasActiveColor;
-        private long lastClubFrameMs;
-        private long lastClubInvalidateMs;
-        private float musicClubFactor;
-        private boolean musicClubTarget;
-        private int pageBgColor;
-        private AnimatedEmojiDrawable patternDrawable;
-        private long patternEmojiId;
-        private int lastPatternTint;
-        private android.graphics.PorterDuffColorFilter cachedPatternFilter;
+        private float avatarRadiusPx;
+        private float suctionFraction;
+        private float expandFraction;
 
-        public HeaderBackdropView(Context context, int i) {
+        // Driven smoothly at 60fps by IosgramProfileV2MusicEngine
+        private float clubProgress;
+        private float beatBass;
+        private float beatPulse;
+
+        private AnimatedEmojiDrawable patternEmojiDrawable;
+        private long boundEmojiId;
+        private GiftOrbitsController giftOrbits;
+
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fallbackPatternPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix glowMatrix = new Matrix();
+        private final RadialGradient unitGlowGradient = new RadialGradient(
+            0.0f, 0.0f, 1.0f,
+            new int[]{0x58FFFFFF, 0x24FFFFFF, 0x00FFFFFF},
+            new float[]{0.0f, 0.55f, 1.0f},
+            Shader.TileMode.CLAMP
+        );
+        private LinearGradient cachedShader;
+        private int cachedShaderW;
+        private float cachedShaderFadeBottom;
+        private int cachedTop;
+        private int cachedMid;
+        private int cachedBot;
+        private int cachedPage;
+
+        public HeaderBackdropView(Context context, int currentAccount) {
             super(context);
-            this.pageBgColor = -855305;
-            Paint paint = new Paint(1);
-            IosFonts.onNewPaint(paint);
-            this.gradientPaint = paint;
-            Paint paint2 = new Paint(1);
-            IosFonts.onNewPaint(paint2);
-            this.clubPaint = paint2;
-            this.cachedFirstCardTop = -1.0f;
-            this.cachedAvatarCx = -1.0f;
-            this.cachedAvatarCy = -1.0f;
-            this.currentAccount = i;
+            this.currentAccount = currentAccount;
+            glowPaint.setShader(unitGlowGradient);
         }
 
-        public boolean hasHeaderColor() {
-            return this.hasActiveColor && IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) > 0.02f;
+        public void setGiftOrbits(GiftOrbitsController orbits) {
+            this.giftOrbits = orbits;
         }
 
-        public float currentColorPresence() {
-            return this.hasActiveColor ? IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) : GlassRim.LIGHT_TOP;
+        public void setPalette(ProfileBackdropPalette newPalette, int pageBackgroundColor) {
+            setPaletteAnimated(newPalette, pageBackgroundColor, this.palette != null);
         }
 
-        public int getCenterColor() {
-            return this.centerColor;
-        }
-
-        public int getEdgeColor() {
-            return this.edgeColor;
-        }
-
-        public void setBackdropColors(boolean z, int i, int i2, int i3) {
-            if (this.hasActiveColor == z && this.centerColor == i && this.edgeColor == i2 && this.pageBgColor == i3) {
-                return;
+        public void setPaletteAnimated(ProfileBackdropPalette newPalette, int pageBackgroundColor, boolean animate) {
+            if (animate && this.palette != null && newPalette != null
+                && (this.palette.topColor != newPalette.topColor || this.palette.bottomColor != newPalette.bottomColor)) {
+                this.fromPalette = this.palette;
+                this.paletteAnimStartMs = SystemClock.uptimeMillis();
+            } else {
+                this.fromPalette = null;
+                this.paletteAnimStartMs = 0L;
             }
-            this.hasActiveColor = z;
-            this.centerColor = i | (-16777216);
-            this.edgeColor = i2 | (-16777216);
-            this.pageBgColor = i3 | (-16777216);
-            this.cachedRadial = null;
-            this.cachedFadeMask = null;
-            invalidate();
-        }
+            this.palette = newPalette;
+            this.pageBackgroundColor = pageBackgroundColor;
+            this.cachedShader = null;
 
-        public void setPatternEmojiId(long j) {
-            if (this.patternEmojiId == j) {
-                return;
-            }
-            AnimatedEmojiDrawable animatedEmojiDrawable = this.patternDrawable;
-            if (animatedEmojiDrawable != null) {
-                animatedEmojiDrawable.removeView(this);
-                this.patternDrawable = null;
-            }
-            this.patternEmojiId = j;
-            if (j != 0) {
-                AnimatedEmojiDrawable animatedEmojiDrawableMake = AnimatedEmojiDrawable.make(this.currentAccount, 3, j);
-                this.patternDrawable = animatedEmojiDrawableMake;
-                animatedEmojiDrawableMake.addView(this);
+            long emojiId = newPalette != null ? newPalette.backgroundEmojiId : 0L;
+            if (emojiId != boundEmojiId) {
+                detachPatternDrawable();
+                boundEmojiId = emojiId;
+                if (emojiId != 0L && isAttachedToWindow()) {
+                    attachPatternDrawable(emojiId);
+                }
             }
             invalidate();
         }
 
-        public void updateGeometry(float f, float f2, float f3, float f4, float f5) {
-            boolean z = Math.abs(this.firstCardTopY - f3) > 0.5f || Math.abs(this.avatarCenterX - f) > 0.5f || Math.abs(this.avatarCenterY - f2) > 0.5f;
-            this.avatarCenterX = f;
-            this.avatarCenterY = f2;
-            this.firstCardTopY = f3;
-            this.collapseProgress = f4;
-            this.expandProgress = f5;
-            if (z) {
-                this.cachedRadial = null;
-                this.cachedFadeMask = null;
+        public void setHeaderGeometry(float headerBottomPx, float avatarCenterX, float avatarCenterY, float avatarRadiusPx) {
+            setHeaderGeometry(headerBottomPx, avatarCenterX, avatarCenterY, avatarRadiusPx, 0.0f, 0.0f);
+        }
+
+        public void setHeaderGeometry(
+            float headerBottomPx,
+            float avatarCenterX,
+            float avatarCenterY,
+            float avatarRadiusPx,
+            float suctionFraction,
+            float expandFraction
+        ) {
+            if (Math.abs(this.headerBottomPx - headerBottomPx) > 0.5f) {
+                this.cachedShader = null;
             }
+            this.headerBottomPx = headerBottomPx;
+            this.avatarCenterX = avatarCenterX;
+            this.avatarCenterY = avatarCenterY;
+            this.avatarRadiusPx = avatarRadiusPx;
+            this.suctionFraction = clamp01(suctionFraction);
+            this.expandFraction = clamp01(expandFraction);
             invalidate();
         }
 
-        private boolean ambientOrbits;
-        private final android.graphics.Path starPath = new android.graphics.Path();
-        private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        public void setAmbientOrbits(boolean enabled) {
-            if (this.ambientOrbits != enabled) {
-                this.ambientOrbits = enabled;
+        public void setClubActive(boolean active) {
+            if (!active && clubProgress > 0.0f) {
+                clubProgress = 0.0f;
+                beatBass = 0.0f;
+                beatPulse = 0.0f;
                 invalidate();
             }
         }
 
-        public void setMusicClubActive(boolean z) {
-            if (this.musicClubTarget != z) {
-                this.musicClubTarget = z;
-                this.lastClubFrameMs = SystemClock.uptimeMillis();
-                this.lastClubInvalidateMs = 0L;
+        public void setMusicClubState(float night, float bass, float beat) {
+            float n = clamp01(night);
+            if (Math.abs(this.clubProgress - n) > 0.002f
+                || Math.abs(this.beatBass - bass) > 0.004f
+                || Math.abs(this.beatPulse - beat) > 0.004f) {
+                this.clubProgress = n;
+                this.beatBass = clamp01(bass);
+                this.beatPulse = clamp01(beat);
                 invalidate();
             }
         }
 
-        private void scheduleClubFrame(long now) {
-            if ((!musicClubTarget && musicClubFactor <= 0.005f)
-                    || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f
-                    || !isAttachedToWindow() || getVisibility() != View.VISIBLE || getWindowVisibility() != View.VISIBLE
-                    || !org.telegram.messenger.ApplicationLoader.isScreenOn
-                    || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+        private void attachPatternDrawable(long docId) {
+            if (docId == 0L) {
                 return;
             }
-            // ~20 fps smooth ambient club pulse instead of unbounded 120 Hz GPU shader rebuilds
-            postInvalidateDelayed(50L);
+            patternEmojiDrawable = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, docId);
+            patternEmojiDrawable.addView(this);
         }
 
-        public float getClubFactor() {
-            return this.musicClubFactor;
-        }
-
-        public float getClubBass() {
-            return this.clubBassLevel;
-        }
-
-        public float getClubBeat() {
-            return this.clubBeatPulse;
-        }
-
-        public void setClubGiftDrops(int count, float[] pos, float[] tint) {
-            final int clamped = Math.max(0, Math.min(8, count));
-            this.clubDropCount = clamped;
-            if (clamped > 0 && pos != null && tint != null) {
-                System.arraycopy(pos, 0, this.clubDropPos, 0, Math.min(clamped * 4, pos.length));
-                System.arraycopy(tint, 0, this.clubDropTint, 0, Math.min(clamped * 4, tint.length));
+        private void detachPatternDrawable() {
+            if (patternEmojiDrawable != null) {
+                patternEmojiDrawable.removeView(this);
+                patternEmojiDrawable = null;
             }
         }
 
-        private void drawProfileClubLight(Canvas canvas, int w, float middleY, float presence) {
-            final float club = UtilitiesClamp01(this.musicClubFactor * presence * (1f - this.expandProgress));
-            if (club <= 0.005f) {
-                return;
-            }
-            final float cx = avatarCenterX > 0 ? avatarCenterX : w * 0.5f;
-            final float cy = avatarCenterY > 0 ? avatarCenterY : dpf2(130f);
-            final float avR = dpf2(CANONICAL_AVATAR_RADIUS);
-            final int fallbackColor = hasActiveColor ? centerColor : org.telegram.ui.ios.IosColors.accent();
-            final float fbR = Color.red(fallbackColor) / 255f;
-            final float fbG = Color.green(fallbackColor) / 255f;
-            final float fbB = Color.blue(fallbackColor) / 255f;
-
-            // API 33+: exact AGSL port of Telegram-iOS ProfileClubLight.metal (profileClubFragment)
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                if (!this.clubShaderTried) {
-                    this.clubShaderTried = true;
-                    try (java.io.InputStream is = getResources().openRawResource(org.telegram.messenger.R.raw.ios_profile_club)) {
-                        final java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                        final byte[] buf = new byte[1024];
-                        int n;
-                        while ((n = is.read(buf)) > 0) {
-                            bos.write(buf, 0, n);
-                        }
-                        final String src = bos.toString("UTF-8");
-                        this.clubRuntimeShader = new android.graphics.RuntimeShader(src);
-                    } catch (Throwable ignore) {
-                        this.clubRuntimeShader = null;
-                    }
-                }
-                if (this.clubRuntimeShader instanceof android.graphics.RuntimeShader) {
-                    try {
-                        final android.graphics.RuntimeShader sh = (android.graphics.RuntimeShader) this.clubRuntimeShader;
-                        sh.setFloatUniform("uSize", (float) w, middleY);
-                        sh.setFloatUniform("uCenter", cx, cy);
-                        sh.setFloatUniform("uAvatarR", avR);
-                        sh.setFloatUniform("uClub", club);
-                        sh.setFloatUniform("uBass", this.clubBassLevel);
-                        sh.setFloatUniform("uBeat", this.clubBeatPulse);
-                        sh.setFloatUniform("uFallback", fbR, fbG, fbB);
-                        sh.setIntUniform("uCount", this.clubDropCount);
-                        sh.setFloatUniform("uDropPos", this.clubDropPos);
-                        sh.setFloatUniform("uDropTint", this.clubDropTint);
-                        clubPaint.setShader(sh);
-                        clubPaint.setAlpha(255);
-                        canvas.drawRect(0f, 0f, w, middleY, clubPaint);
-                        clubPaint.setShader(null);
-                        return;
-                    } catch (Throwable ignore) {
-                        this.clubRuntimeShader = null;
-                    }
-                }
-            }
-
-            // API < 33 fallback: exact same math as ProfileClubLight.metal using Gaussian-approximated RadialGradients
-            final float dim = UtilitiesClamp01(club * (0.50f - 0.14f * this.clubBassLevel));
-            clubDimPaint.setColor(Color.argb(Math.round(dim * 255f), 0, 0, 0));
-            canvas.drawRect(0f, 0f, w, middleY, clubDimPaint);
-
-            float sumR = 0f, sumG = 0f, sumB = 0f;
-            for (int i = 0; i < this.clubDropCount; i++) {
-                final int k = i * 4;
-                final float dx = this.clubDropPos[k];
-                final float dy = this.clubDropPos[k + 1];
-                final float dr = Math.max(dpf2(12f), this.clubDropPos[k + 2]);
-                final float glow = UtilitiesClamp01(this.clubDropPos[k + 3]);
-                final float tr = this.clubDropTint[k];
-                final float tg = this.clubDropTint[k + 1];
-                final float tb = this.clubDropTint[k + 2];
-                sumR += tr;
-                sumG += tg;
-                sumB += tb;
-                final float reach = dr * 2.6f;
-                final float peak = UtilitiesClamp01((0.10f + 0.32f * glow) * club);
-                final int rgb = Color.rgb(Math.round(tr * 255f), Math.round(tg * 255f), Math.round(tb * 255f));
-                clubPaint.setShader(new RadialGradient(
-                    dx, dy, reach * 1.9f,
-                    new int[]{
-                        ColorUtils.setAlphaComponent(rgb, Math.round(peak * 255f)),
-                        ColorUtils.setAlphaComponent(rgb, Math.round(peak * 0.37f * 255f)),
-                        Color.TRANSPARENT
-                    },
-                    new float[]{0f, 0.52f, 1f},
-                    Shader.TileMode.CLAMP
-                ));
-                canvas.drawCircle(dx, dy, reach * 1.9f, clubPaint);
-            }
-
-            final int flashRgb = this.clubDropCount > 0
-                ? Color.rgb(
-                    Math.round((sumR / this.clubDropCount) * 255f),
-                    Math.round((sumG / this.clubDropCount) * 255f),
-                    Math.round((sumB / this.clubDropCount) * 255f))
-                : fallbackColor;
-            final float flashPeak = UtilitiesClamp01(0.22f * this.clubBeatPulse * club);
-            if (flashPeak > 0.004f) {
-                final float flashR = avR * 3.2f;
-                clubPaint.setShader(new RadialGradient(
-                    cx, cy, flashR,
-                    ColorUtils.setAlphaComponent(flashRgb, Math.round(flashPeak * 255f)),
-                    Color.TRANSPARENT,
-                    Shader.TileMode.CLAMP
-                ));
-                canvas.drawCircle(cx, cy, flashR, clubPaint);
-            }
-            clubPaint.setShader(null);
-        }
-
-        public float getAvatarBeatScale() {
-            if (this.musicClubFactor <= 0.005f || !LiteMode.isEnabled(4112)
-                    || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f) {
-                return 1.0f;
-            }
-            return (this.musicClubFactor * 0.045f * this.clubBeatPulse) + 1.0f;
-        }
-
-        @Override // android.view.View
+        @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            AnimatedEmojiDrawable animatedEmojiDrawable = this.patternDrawable;
-            if (animatedEmojiDrawable != null) {
-                animatedEmojiDrawable.addView(this);
+            if (boundEmojiId != 0L && patternEmojiDrawable == null) {
+                attachPatternDrawable(boundEmojiId);
             }
         }
 
-        @Override // android.view.View
+        @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
-            AnimatedEmojiDrawable animatedEmojiDrawable = this.patternDrawable;
-            if (animatedEmojiDrawable != null) {
-                animatedEmojiDrawable.removeView(this);
-            }
+            detachPatternDrawable();
         }
 
-                                                                                        /*  JADX ERROR: Types fix failed
-            jadx.core.utils.exceptions.JadxRuntimeException: Type update failed for variable: r15v2 ??, new type: long
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:109)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:59)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.tryPossibleTypes(FixTypesVisitor.java:186)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.deduceType(FixTypesVisitor.java:245)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.tryDeduceTypes(FixTypesVisitor.java:224)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.visit(FixTypesVisitor.java:94)
-            Caused by: java.lang.NullPointerException: Cannot invoke "jadx.core.dex.instructions.args.InsnArg.getType()" because "arg" is null
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.verifyType(TypeUpdate.java:210)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.queueTypeUpdate(TypeUpdate.java:171)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.sameFirstArgListener(TypeUpdate.java:454)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.requestUpdate(TypeUpdate.java:310)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.runUpdate(TypeUpdate.java:124)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:91)
-            	... 5 more
-            */
         @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            final int w = getWidth();
-            final int h = getHeight();
-            if (w <= 0 || h <= 0) return;
-
-            // Step Night Club envelope (0.9s fade-in, 0.6s fade-out)
-            final long now = SystemClock.uptimeMillis();
-            if (lastClubFrameMs == 0L) lastClubFrameMs = now;
-            final float dt = Math.min(0.08f, Math.max(0f, (now - lastClubFrameMs) / 1000f));
-            lastClubFrameMs = now;
-            if (musicClubTarget && musicClubFactor < 1f) {
-                musicClubFactor = Math.min(1f, musicClubFactor + dt / 0.90f);
-            } else if (!musicClubTarget && musicClubFactor > 0f) {
-                musicClubFactor = Math.max(0f, musicClubFactor - dt / 0.60f);
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
             }
-            if (musicClubFactor > 0.005f) {
-                final double tSec = now / 1000.0;
-                final float wave1 = (float) Math.max(0.0, Math.sin(tSec * 6.8));
-                final float wave2 = (float) Math.max(0.0, Math.sin(tSec * 3.4 + 1.1));
-                final float slowBass = 0.5f + 0.5f * (float) Math.sin(tSec * 2.55 + 0.4);
-                clubBeatPulse = UtilitiesClamp01(0.65f * wave1 * wave1 + 0.35f * wave2);
-                clubBassLevel = UtilitiesClamp01(0.55f * slowBass + 0.45f * wave2 * wave2);
-            } else {
-                clubBeatPulse = 0f;
-                clubBassLevel = 0f;
-            }
-
-            final boolean discoActive = musicClubFactor > 0.005f;
-            if (!hasActiveColor && !discoActive && !ambientOrbits) {
-                scheduleClubFrame(now);
+            if (palette == null || !palette.hasColorBackdrop) {
+                canvas.drawColor(pageBackgroundColor);
                 return;
             }
 
-            final float presence = headerColorCollapsePresence(collapseProgress);
-            if (presence <= 0.005f) {
-                return;
+            int topCol = palette.topColor;
+            int midCol = palette.midColor;
+            int botCol = palette.bottomColor;
+            boolean animatingPalette = false;
+            if (fromPalette != null && paletteAnimStartMs > 0L) {
+                float t = (SystemClock.uptimeMillis() - paletteAnimStartMs) / (float) PALETTE_CROSSFADE_MS;
+                if (t >= 1.0f) {
+                    fromPalette = null;
+                    paletteAnimStartMs = 0L;
+                } else {
+                    float s = smoothstep(0.0f, 1.0f, t);
+                    topCol = ColorUtils.blendARGB(fromPalette.topColor, palette.topColor, s);
+                    midCol = ColorUtils.blendARGB(fromPalette.midColor, palette.midColor, s);
+                    botCol = ColorUtils.blendARGB(fromPalette.bottomColor, palette.bottomColor, s);
+                    animatingPalette = true;
+                }
             }
 
-            final float sigma = dpf2(24f);
-            final float middleY = Math.max(dpf2(120f), firstCardTopY + dpf2(24f));
-            final float fadeBottomY = Math.min(h, middleY + 3.0f * sigma);
+            // ProfileHeaderColorFade: Gaussian-like tail (sigma = 24dp, middleY = firstCardMinY + 24dp)
+            float sigma = AndroidUtilities.dp(24.0f);
+            float middleY = Math.max(AndroidUtilities.dp(220.0f), headerBottomPx + sigma);
+            float fadeTop = Math.max(AndroidUtilities.dp(140.0f), middleY - 2.6f * sigma);
+            float fadeBot = Math.min((float) h, middleY + 2.8f * sigma);
+            float midStopY = Math.min(fadeTop * 0.85f, AndroidUtilities.dp(260.0f));
 
-            if (hasActiveColor) {
-                if (cachedRadial == null || cachedW != w || cachedH != h
-                    || cachedCenter != centerColor || cachedEdge != edgeColor || cachedPageBg != pageBgColor
-                    || Math.abs(cachedFirstCardTop - firstCardTopY) > 1f
-                    || Math.abs(cachedAvatarCx - avatarCenterX) > 1f
-                    || Math.abs(cachedAvatarCy - avatarCenterY) > 1f) {
-                    cachedW = w;
-                    cachedH = h;
-                    cachedCenter = centerColor;
-                    cachedEdge = edgeColor;
-                    cachedPageBg = pageBgColor;
-                    cachedFirstCardTop = firstCardTopY;
-                    cachedAvatarCx = avatarCenterX;
-                    cachedAvatarCy = avatarCenterY;
-
-                    final float rad = Math.max(w * 0.72f, dpf2(220f));
-                    cachedRadial = new RadialGradient(
-                        avatarCenterX > 0 ? avatarCenterX : w * 0.5f,
-                    avatarCenterY > 0 ? avatarCenterY : dpf2(136f),
-                    rad,
-                    centerColor,
-                    edgeColor,
+            if (cachedShader == null
+                || cachedShaderW != w
+                || Math.abs(cachedShaderFadeBottom - fadeBot) > 1.0f
+                || cachedTop != topCol
+                || cachedMid != midCol
+                || cachedBot != botCol
+                || cachedPage != pageBackgroundColor) {
+                cachedShaderW = w;
+                cachedShaderFadeBottom = fadeBot;
+                cachedTop = topCol;
+                cachedMid = midCol;
+                cachedBot = botCol;
+                cachedPage = pageBackgroundColor;
+                float denom = Math.max(fadeBot, 1.0f);
+                float s1 = clamp01(midStopY / denom);
+                float s2 = clamp01(fadeTop / denom);
+                float s3 = clamp01(middleY / denom);
+                cachedShader = new LinearGradient(
+                    0.0f, 0.0f, 0.0f, denom,
+                    new int[]{
+                        topCol,
+                        midCol,
+                        botCol,
+                        ColorUtils.blendARGB(botCol, pageBackgroundColor, 0.50f),
+                        pageBackgroundColor
+                    },
+                    new float[]{0.0f, s1, Math.max(s1 + 0.02f, s2), Math.max(s2 + 0.02f, s3), 1.0f},
                     Shader.TileMode.CLAMP
                 );
+            }
+            bgPaint.setShader(cachedShader);
+            canvas.drawRect(0.0f, 0.0f, w, h, bgPaint);
 
-                // 17-stop Gaussian erfc vertical fade from edgeColor -> pageBgColor
-                final int stops = 17;
-                final int[] fadeColors = new int[stops];
-                final float[] fadePos = new float[stops];
-                final float fadeStart = Math.max(0f, middleY - 3.0f * sigma);
-                final float span = Math.max(dpf2(24f), fadeBottomY - fadeStart);
-                final float invSqrt2Sigma = 1.0f / (1.41421356f * sigma);
-                for (int i = 0; i < stops; i++) {
-                    final float frac = i / (float) (stops - 1);
-                    final float y = fadeStart + frac * span;
-                    final float weight = 0.5f * erfcApprox((y - middleY) * invSqrt2Sigma);
-                    // Blend smoothly into pageBgColor
-                    fadeColors[i] = ColorUtils.blendARGB(edgeColor, pageBgColor, 1f - UtilitiesClamp01(weight));
-                    fadePos[i] = UtilitiesClamp01(y / Math.max(1f, fadeBottomY));
-                }
-                fadePos[0] = 0f;
-                fadePos[stops - 1] = 1f;
-                cachedFadeMask = new LinearGradient(0f, 0f, 0f, fadeBottomY, fadeColors, fadePos, Shader.TileMode.CLAMP);
+            // Soft 300dp center glow behind the avatar (ProfileHeaderPatternView.swift)
+            float visFade = (1.0f - smoothstep(0.35f, 0.92f, expandFraction));
+            if (visFade > 0.01f && avatarRadiusPx > 0.0f) {
+                float glowR = AndroidUtilities.dp(240.0f);
+                glowMatrix.reset();
+                glowMatrix.setScale(glowR, glowR);
+                glowMatrix.postTranslate(avatarCenterX, avatarCenterY);
+                unitGlowGradient.setLocalMatrix(glowMatrix);
+                glowPaint.setAlpha(Math.round(110.0f * visFade * (1.0f - suctionFraction * 0.65f)));
+                canvas.drawRect(0.0f, 0.0f, w, Math.min(h, fadeBot), glowPaint);
             }
 
-                // 1. Base edge->page Gaussian erfc vertical backdrop
-                gradientPaint.setShader(cachedFadeMask);
-                gradientPaint.setAlpha((int) (255f * presence));
-                canvas.drawRect(0f, 0f, w, fadeBottomY, gradientPaint);
+            // 5-Ring x 6-Icon Seeded Pattern Halo (ProfileHeaderPatternView.swift)
+            drawFiveRingPatternHalo(canvas, w, Math.min(h, fadeBot), visFade);
 
-                // 2. Center glow around avatar fading well before middleY
-                final float glowAlpha = presence * (1f - 0.55f * expandProgress);
-                if (glowAlpha > 0.01f) {
-                    gradientPaint.setShader(cachedRadial);
-                    gradientPaint.setAlpha((int) (210f * glowAlpha));
-                    canvas.drawRect(0f, 0f, w, Math.min(fadeBottomY, middleY - sigma * 0.4f), gradientPaint);
-                }
+            // Night-club backdrop dim + gift drop floor light pools + avatar beat flash
+            if (clubProgress > 0.004f) {
+                drawProfileClubLight(
+                    canvas, w, Math.min(h, Math.round(fadeBot)),
+                    avatarCenterX, avatarCenterY,
+                    clubProgress, beatBass, beatPulse,
+                    giftOrbits
+                );
             }
 
-            // 3. Authentic Telegram-iOS Disco Mode (ProfileClubLight.metal port: dim + per-gift Gaussian pools + behind-avatar beat flash)
-            if (discoActive && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT)) {
-                drawProfileClubLight(canvas, w, middleY, presence);
+            if (animatingPalette) {
+                postInvalidateOnAnimation();
             }
-
-            // 4. Radial background emoji pattern halo OR ambient star orbits when user has no NFT gifts/pattern
-            if (collapseProgress < 0.85f && expandProgress < 0.7f) {
-                final float patternMaster = presence * (1f - collapseProgress / 0.85f) * (1f - expandProgress / 0.7f);
-                final float cx = avatarCenterX > 0 ? avatarCenterX : w * 0.5f;
-                final float cy = avatarCenterY > 0 ? avatarCenterY : dpf2(136f);
-                if (patternDrawable != null) {
-                    final int tint = ColorUtils.blendARGB(edgeColor, Color.BLACK, 0.28f);
-                    if (cachedPatternFilter == null || lastPatternTint != tint) {
-                        lastPatternTint = tint;
-                        cachedPatternFilter = new android.graphics.PorterDuffColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN);
-                    }
-                    patternDrawable.setColorFilter(cachedPatternFilter);
-                    for (float[] pt : HALO_POINTS) {
-                        final float px = cx + dpf2(pt[0]);
-                        final float py = cy + dpf2(pt[1]);
-                        if (py > middleY - dpf2(12f) || py < dpf2(16f)) continue;
-                        final int half = dp(pt[2] * 0.5f);
-                        patternDrawable.setAlpha((int) (255f * pt[3] * patternMaster));
-                        patternDrawable.setBounds((int) (px - half), (int) (py - half), (int) (px + half), (int) (py + half));
-                        patternDrawable.draw(canvas);
-                    }
-                } else if (ambientOrbits && (hasActiveColor || discoActive)) {
-                    final int baseStar = hasActiveColor ? Color.WHITE : org.telegram.ui.ios.IosColors.accent();
-                    final double tStar = now / 1000.0;
-                    starPaint.setStyle(Paint.Style.FILL);
-                    for (int si = 0; si < HALO_POINTS.length; si += 2) {
-                        final float[] pt = HALO_POINTS[si];
-                        final float phase = (float) (tStar * (discoActive ? 2.4 : 0.7) + si * 0.9);
-                        final float driftY = discoActive ? dpf2(3.5f) * (float) Math.sin(phase) : 0f;
-                        final float px = cx + dpf2(pt[0]);
-                        final float py = cy + dpf2(pt[1]) + driftY;
-                        if (py > middleY - dpf2(14f) || py < dpf2(16f)) continue;
-                        final float r = dpf2(pt[2] * (discoActive ? 0.34f + 0.08f * clubBeatPulse : 0.26f));
-                        final float pulse = discoActive ? (0.55f + 0.45f * (float) Math.sin(phase)) : 0.72f;
-                        starPaint.setColor(ColorUtils.setAlphaComponent(baseStar, (int) (140f * pt[3] * patternMaster * pulse)));
-                        starPath.rewind();
-                        starPath.moveTo(px, py - r);
-                        starPath.quadTo(px, py, px + r, py);
-                        starPath.quadTo(px, py, px, py + r);
-                        starPath.quadTo(px, py, px - r, py);
-                        starPath.quadTo(px, py, px, py - r);
-                        starPath.close();
-                        canvas.drawPath(starPath, starPaint);
-                    }
-                }
-            }
-
-            scheduleClubFrame(now);
         }
 
-        private static int boostNeon(int i, float f) {
-            float[] fArr = new float[3];
-            Color.colorToHSV(i, fArr);
-            fArr[0] = ((fArr[0] + f) + 360.0f) % 360.0f;
-            fArr[1] = Math.min(1.0f, Math.max(0.65f, fArr[1] * 1.25f));
-            fArr[2] = 1.0f;
-            return Color.HSVToColor(fArr);
+        private void drawFiveRingPatternHalo(Canvas canvas, int w, float maxBottomY, float visFade) {
+            if (visFade <= 0.01f || (patternEmojiDrawable == null && palette.patternColor == 0)) {
+                return;
+            }
+            float baseAvatarR = Math.max(AndroidUtilities.dp(60.0f), avatarRadiusPx);
+            float firstRingGap = AndroidUtilities.dp(22.0f);
+            float ringDistance = AndroidUtilities.dp(28.0f);
+            float baseIconPx = AndroidUtilities.dp(26.0f);
+            float maxReach = AndroidUtilities.dp(215.0f);
+
+            // Ring closing motion as avatar collapses into the top island (closing(fraction, t))
+            float closeAmt = smoothstep(0.0f, 0.95f, suctionFraction);
+            int patCol = palette.patternColor != 0 ? palette.patternColor : 0x44FFFFFF;
+            PorterDuffColorFilter tintFilter = new PorterDuffColorFilter(
+                0xFF000000 | (patCol & 0x00FFFFFF),
+                PorterDuff.Mode.SRC_IN
+            );
+            if (patternEmojiDrawable != null) {
+                patternEmojiDrawable.setColorFilter(tintFilter);
+            } else {
+                fallbackPatternPaint.setColor(0xFF000000 | (patCol & 0x00FFFFFF));
+            }
+
+            int idx = 0;
+            for (int ring = 0; ring < PATTERN_RINGS; ring++) {
+                float ringClose = clamp01(closeAmt * (1.0f + 0.14f * (PATTERN_RINGS - 1 - ring)));
+                float ringRadius = (baseAvatarR + firstRingGap + ring * ringDistance) * (1.0f - 0.62f * ringClose);
+                float angleOffset = (ring % 2 == 1) ? (float) (Math.PI / ICONS_PER_RING) : 0.0f;
+
+                for (int slot = 0; slot < ICONS_PER_RING; slot++, idx++) {
+                    double angle = -Math.PI * 0.5 + slot * (2.0 * Math.PI / ICONS_PER_RING) + angleOffset;
+                    float cx = avatarCenterX + (float) Math.cos(angle) * ringRadius;
+                    float cy = avatarCenterY + (float) Math.sin(angle) * ringRadius;
+                    if (cy < -baseIconPx || cy > maxBottomY || cx < -baseIconPx || cx > w + baseIconPx) {
+                        continue;
+                    }
+
+                    float radialT = clamp01((ringRadius - baseAvatarR) / maxReach);
+                    float radialAlpha = (1.0f - radialT * 0.78f) * (1.0f - ringClose * 0.88f) * visFade;
+                    if (radialAlpha <= 0.02f) {
+                        continue;
+                    }
+
+                    float scale = DETERMINISTIC_SCALES[idx] * (1.0f - 0.35f * ringClose);
+                    int half = Math.max(3, Math.round(baseIconPx * scale * 0.5f));
+                    int alphaInt = Math.min(255, Math.max(0, Math.round(120.0f * radialAlpha)));
+
+                    if (patternEmojiDrawable != null) {
+                        patternEmojiDrawable.setAlpha(alphaInt);
+                        patternEmojiDrawable.setBounds(
+                            Math.round(cx) - half,
+                            Math.round(cy) - half,
+                            Math.round(cx) + half,
+                            Math.round(cy) + half
+                        );
+                        patternEmojiDrawable.draw(canvas);
+                    } else {
+                        // Subtle 4-point star sparkle when collectible backdrop has no custom emoji document
+                        fallbackPatternPaint.setAlpha(Math.round(alphaInt * 0.55f));
+                        drawFourPointStar(canvas, cx, cy, half * 0.52f, fallbackPatternPaint);
+                    }
+                }
+            }
+        }
+
+        private static void drawFourPointStar(Canvas canvas, float cx, float cy, float r, Paint p) {
+            canvas.drawCircle(cx, cy, r * 0.42f, p);
+            float prevW = p.getStrokeWidth();
+            p.setStrokeWidth(Math.max(1.5f, r * 0.24f));
+            canvas.drawLine(cx - r, cy, cx + r, cy, p);
+            canvas.drawLine(cx, cy - r, cx, cy + r, p);
+            p.setStrokeWidth(prevW);
+        }
+    }
+
+    // =========================================================================================
+    // 3. DYNAMIC ISLAND / CUTOUT METABALL SUCTION (ProfileCollapse.swift + ProfileSuctionShape)
+    // =========================================================================================
+
+    public static void suctionMetrics(
+        float suctionProgress,
+        float restCenterX,
+        float restCenterY,
+        float restRadius,
+        float islandCenterX,
+        float islandBottomY,
+        float[] out4
+    ) {
+        float t = clamp01(suctionProgress);
+        float yEase = t * t * (3.0f - 2.0f * t);
+        float targetY = islandBottomY - restRadius * 0.14f;
+        float cx = lerp(restCenterX, islandCenterX, yEase * yEase);
+        float cy = lerp(restCenterY, targetY, yEase);
+        float scale = lerp(1.0f, 0.22f, (float) Math.pow(t, 0.85));
+        float blur = smoothstep(0.18f, 0.92f, t) * 12.0f;
+        out4[0] = cx;
+        out4[1] = cy;
+        out4[2] = scale;
+        out4[3] = blur;
+    }
+
+    /**
+     * Port of ProfileSuctionShape.swift (ProfileSuctionNeck.table):
+     * draws a tangent-continuous liquid neck connecting the top Dynamic Island / cutout
+     * to the shrinking circular avatar, with zero pinch or sharp corners.
+     */
+    public static void drawSuctionNeck(
+        Canvas canvas,
+        Path reusablePath,
+        Paint paint,
+        float islandCenterX,
+        float islandBottomY,
+        float islandHalfWidth,
+        float avatarCenterX,
+        float avatarCenterY,
+        float avatarRadius,
+        float suctionProgress,
+        int neckColor
+    ) {
+        float s = clamp01(suctionProgress);
+        if (s <= 0.08f || s >= 0.985f || avatarRadius <= 1.0f) {
+            return;
+        }
+        float topY = Math.max(0.0f, islandBottomY - AndroidUtilities.dp(4.0f));
+        float attachAngle = lerp(0.62f, 0.96f, smoothstep(0.10f, 0.85f, s));
+        float footDx = avatarRadius * (float) Math.sin(attachAngle);
+        float footY = avatarCenterY - avatarRadius * (float) Math.cos(attachAngle);
+        if (footY <= topY - avatarRadius * 0.5f) {
+            return;
+        }
+
+        float envelope = smoothstep(0.08f, 0.30f, s) * (1.0f - smoothstep(0.86f, 0.985f, s));
+        if (envelope <= 0.01f) {
+            return;
+        }
+
+        float topHalfSpan = Math.min(islandHalfWidth * 0.92f, lerp(avatarRadius * 0.42f, islandHalfWidth * 0.78f, s));
+        float waistFrac = lerp(0.46f, 0.38f, s);
+        float waistHalf = Math.min(topHalfSpan, footDx) * lerp(0.42f, 0.76f, smoothstep(0.12f, 0.72f, s));
+        float waistY = lerp(topY, footY, waistFrac);
+        float midX = lerp(islandCenterX, avatarCenterX, waistFrac);
+
+        // Tangent handle along circle perimeter at attachAngle so the neck meets the circle C1-smoothly
+        float tanX = (float) Math.cos(attachAngle);
+        float tanY = (float) Math.sin(attachAngle);
+        float handleLen = Math.max(AndroidUtilities.dp(4.0f), Math.abs(footY - waistY) * 0.44f);
+
+        reusablePath.reset();
+        reusablePath.moveTo(islandCenterX - topHalfSpan, 0.0f);
+        reusablePath.lineTo(islandCenterX - topHalfSpan, topY);
+        reusablePath.cubicTo(
+            islandCenterX - topHalfSpan * 0.85f, lerp(topY, waistY, 0.55f),
+            midX - waistHalf, lerp(topY, waistY, 0.82f),
+            midX - waistHalf, waistY
+        );
+        reusablePath.cubicTo(
+            midX - waistHalf, lerp(waistY, footY, 0.45f),
+            (avatarCenterX - footDx) + tanX * handleLen * 0.35f, footY - tanY * handleLen,
+            avatarCenterX - footDx, footY
+        );
+        reusablePath.lineTo(avatarCenterX + footDx, footY);
+        reusablePath.cubicTo(
+            (avatarCenterX + footDx) - tanX * handleLen * 0.35f, footY - tanY * handleLen,
+            midX + waistHalf, lerp(waistY, footY, 0.45f),
+            midX + waistHalf, waistY
+        );
+        reusablePath.cubicTo(
+            midX + waistHalf, lerp(topY, waistY, 0.82f),
+            islandCenterX + topHalfSpan * 0.85f, lerp(topY, waistY, 0.55f),
+            islandCenterX + topHalfSpan, topY
+        );
+        reusablePath.lineTo(islandCenterX + topHalfSpan, 0.0f);
+        reusablePath.close();
+
+        int prevColor = paint.getColor();
+        Paint.Style prevStyle = paint.getStyle();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(ColorUtils.setAlphaComponent(neckColor, Math.round(255.0f * envelope)));
+        canvas.drawPath(reusablePath, paint);
+        paint.setColor(prevColor);
+        paint.setStyle(prevStyle);
+    }
+
+    // =========================================================================================
+    // 4. NIGHT CLUB LIGHT SHADER + API < 33 FALLBACK (ProfileClubLight.metal)
+    // =========================================================================================
+
+    public static void drawProfileClubLight(
+        Canvas canvas,
+        int width,
+        int height,
+        float avatarX,
+        float avatarY,
+        float clubAmount,
+        float bass,
+        float beat,
+        GiftOrbitsController orbits
+    ) {
+        if (clubAmount <= 0.004f || width <= 0 || height <= 0) {
+            return;
+        }
+        int poolCount = orbits != null ? Math.min(6, orbits.getActiveSatelliteCount()) : 0;
+
+        if (Build.VERSION.SDK_INT >= 33 && !sClubShaderFailed) {
+            try {
+                if (sClubShader == null) {
+                    String agsl = AndroidUtilities.readRes(R.raw.ios_profile_club);
+                    sClubShader = new RuntimeShader(agsl);
+                }
+                float[] pos = new float[12];
+                float[] rad = new float[6];
+                float[] col = new float[18];
+                if (orbits != null) {
+                    orbits.exportClubPools(pos, rad, col, 6);
+                }
+                sClubShader.setFloatUniform("uSize", (float) width, (float) height);
+                sClubShader.setFloatUniform("uAvatar", avatarX, avatarY);
+                sClubShader.setFloatUniform("uClub", clubAmount);
+                sClubShader.setFloatUniform("uBass", bass);
+                sClubShader.setFloatUniform("uBeat", beat);
+                sClubShader.setIntUniform("uCount", poolCount);
+                sClubShader.setFloatUniform("uPoolPos", pos);
+                sClubShader.setFloatUniform("uPoolRadius", rad);
+                sClubShader.setFloatUniform("uPoolColor", col);
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setShader(sClubShader);
+                canvas.drawRect(0.0f, 0.0f, width, height, p);
+                return;
+            } catch (Throwable ignore) {
+                sClubShaderFailed = true;
+            }
+        }
+
+        // Smooth Canvas fallback for API < 33
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float dim = clubAmount * (0.50f - 0.14f * bass);
+        p.setColor(Color.argb(Math.round(clamp01(dim) * 255.0f), 0, 0, 0));
+        canvas.drawRect(0.0f, 0.0f, width, height, p);
+
+        if (orbits != null && poolCount > 0) {
+            float[] pos = new float[12];
+            float[] rad = new float[6];
+            float[] col = new float[18];
+            orbits.exportClubPools(pos, rad, col, 6);
+            for (int i = 0; i < poolCount; i++) {
+                float r = rad[i];
+                if (r <= 1.0f) {
+                    continue;
+                }
+                float px = pos[i * 2];
+                float py = pos[i * 2 + 1];
+                int tint = Color.rgb(
+                    Math.round(clamp01(col[i * 3]) * 255.0f),
+                    Math.round(clamp01(col[i * 3 + 1]) * 255.0f),
+                    Math.round(clamp01(col[i * 3 + 2]) * 255.0f)
+                );
+                int centerA = Math.round(clamp01(clubAmount * (0.28f + 0.18f * beat)) * 255.0f);
+                p.setShader(new RadialGradient(
+                    px, py, r,
+                    new int[]{ColorUtils.setAlphaComponent(tint, centerA), ColorUtils.setAlphaComponent(tint, 0)},
+                    null,
+                    Shader.TileMode.CLAMP
+                ));
+                canvas.drawCircle(px, py, r, p);
+            }
+        }
+
+        if (beat > 0.02f) {
+            float flashR = AndroidUtilities.dp(170.0f);
+            int flashA = Math.round(clamp01(clubAmount * beat * 0.20f) * 255.0f);
+            p.setShader(new RadialGradient(
+                avatarX, avatarY, flashR,
+                new int[]{Color.argb(flashA, 255, 255, 255), 0x00FFFFFF},
+                null,
+                Shader.TileMode.CLAMP
+            ));
+            canvas.drawCircle(avatarX, avatarY, flashR, p);
         }
     }
 
-    public static final class OrbitGiftSlot {
-        public float depthZ;
-        public float drawAlpha;
-        public float drawScale;
-        public float drawX;
-        public float drawY;
-        public float drawRotation;
-        public float offsetX;
-        public float offsetY;
-        public float baseScale = 1.0f;
-        public float animationPhase;
-        public float drawGlow;
-        public float ringSizeDp = 28.0f;
-        public int backdropTint = 0xFF7CB8FF;
-        public boolean hasPosition;
-        public final ImageReceiver imageReceiver;
-        public final TL_stars.SavedStarGift savedGift;
-        public final int slotIndex;
-        public final int totalSlots;
-
-        OrbitGiftSlot(View view, TL_stars.SavedStarGift savedStarGift, int i, int i2) {
-            this.savedGift = savedStarGift;
-            this.slotIndex = i;
-            this.totalSlots = Math.max(1, i2);
-            this.animationPhase = i * 1.5f;
-            this.backdropTint = extractBackdropTint(savedStarGift, i);
-            ImageReceiver imageReceiver = new ImageReceiver(view);
-            this.imageReceiver = imageReceiver;
-            imageReceiver.setAllowStartLottieAnimation(true);
-            imageReceiver.setAutoRepeat(1);
-        }
-
-        private static int extractBackdropTint(TL_stars.SavedStarGift saved, int idx) {
-            if (saved != null && saved.gift instanceof TL_stars.TL_starGiftUnique && saved.gift.attributes != null) {
-                for (TL_stars.StarGiftAttribute attr : saved.gift.attributes) {
-                    if (attr instanceof TL_stars.starGiftAttributeBackdrop) {
-                        final TL_stars.starGiftAttributeBackdrop bd = (TL_stars.starGiftAttributeBackdrop) attr;
-                        final int c = bd.center_color != 0 ? bd.center_color : bd.edge_color;
-                        if (c != 0) {
-                            return c | 0xFF000000;
-                        }
-                    }
-                }
-            }
-            final int[] palette = {0xFF64D2FF, 0xFFFF9F0A, 0xFFBF5AF2, 0xFF30D158, 0xFFFF375F, 0xFF5E5CE6};
-            return palette[Math.abs(idx) % palette.length];
-        }
-    }
+    // =========================================================================================
+    // 5. 3D LIQUID GLASS COLLECTIBLE GIFT ORBITS (ProfileGiftOrbits + ProfileGiftDrop.metal)
+    // =========================================================================================
 
     public static final class GiftOrbitsController {
-        private OnOrbitGiftClickListener clickListener;
+
+        public interface OnGiftTapListener {
+            void onGiftTapped(TL_stars.SavedStarGift gift);
+        }
+
+        private static final int MAX_ORBIT_GIFTS = 12;
+        private static final float[] RING_RADIUS_DP = new float[]{102.0f, 144.0f, 182.0f};
+        private static final float[] RING_TILT_DEG = new float[]{30.0f, 26.0f, 22.0f};
+        private static final float[] RING_ROLL_DEG = new float[]{14.0f, -10.0f, 6.0f};
+        private static final float[] RING_SPEED_RAD = new float[]{0.34f, -0.25f, 0.19f};
+        private static final int SPARKLES_PER_DROP = 8;
+
+        private static final class Satellite {
+            TL_stars.SavedStarGift savedGift;
+            ImageReceiver modelReceiver;
+            ImageReceiver patternReceiver;
+            int ringIndex;
+            float baseAngle;
+            float phaseSeed;
+            int tintColor;
+            int edgeColor;
+
+            // Projected 3D state
+            float screenX;
+            float screenY;
+            float depthZ; // [-1..1], < 0 behind avatar, >= 0 in front of avatar
+            float drawRadiusPx;
+            float alpha;
+
+            // Interactive & spring state
+            float introScale;
+            float introVel;
+            float popScale = 1.0f;
+            float popVel;
+            float holdGrow;
+            float dragOffsetX;
+            float dragOffsetY;
+            float dragVelX;
+            float dragVelY;
+            float pullVecX;
+            float pullVecY;
+            float squashAmt;
+            float squashDirX = 1.0f;
+            float squashDirY = 0.0f;
+            float stirEnergy;
+
+            // Snow-globe sparkles (3D spherical coords inside the drop)
+            final float[] spTheta = new float[SPARKLES_PER_DROP];
+            final float[] spPhi = new float[SPARKLES_PER_DROP];
+            final float[] spRad = new float[SPARKLES_PER_DROP];
+            final float[] spVelTheta = new float[SPARKLES_PER_DROP];
+            final float[] spScale = new float[SPARKLES_PER_DROP];
+        }
+
         private final View hostView;
-        private long openStartMs;
-        private final ArrayList<OrbitGiftSlot> slots = new ArrayList<>(6);
-        private final long positionSeed = System.currentTimeMillis();
-        private int positionsWidth = -1;
-        private int positionsHeight = -1;
-        private int positionsCount = -1;
-        private float positionsAvatarRadius = Float.NaN;
-        private float positionsMinY = Float.NaN;
-        private OrbitGiftSlot pressedSlot;
+        private final int currentAccount;
+        private final ArrayList<Satellite> satellites = new ArrayList<>();
+        private final ArrayList<Satellite> sortedScratch = new ArrayList<>();
+        private final Comparator<Satellite> depthComparator = (a, b) -> Float.compare(a.depthZ, b.depthZ);
+
+        private OnGiftTapListener tapListener;
+        private IosgramProfileV2MusicEngine musicEngine;
+        private boolean attached;
+        private long lastStepMs;
+        private long introStartMs;
+
+        // Global orbital spin & header state
+        private float globalSpinAngle;
+        private float globalSpinVelocity;
+        private float lastHapticSpinBucket;
+        private float scrollPixels;
+        private float expandFraction;
+        private float suctionFraction;
+
+        // Touch tracking (tap / hold+drag tether / horizontal ring spin)
+        private final int touchSlop;
+        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
+        private Satellite touchedSatellite;
+        private boolean draggingSatellite;
+        private boolean spinningRings;
         private float downX;
         private float downY;
-        // Exact Telegram-iOS ProfileOrbit.swift 3-ring geometry
-        private static final float[] RING_RADIUS_PT = {96.0f, 138.0f, 176.0f};
-        private static final float[] RING_TILT_DEG = {30.0f, 26.0f, 22.0f};
-        private static final float[] RING_ROLL_DEG = {14.0f, -10.0f, 6.0f};
-        private static final float[] RING_SIZE_PT = {30.0f, 26.0f, 22.0f};
-        private static final float[] RING_SPEED_RAD = {0.24f, -0.17f, 0.12f};
-        private static final int[] RING_ORDER = {1, 0, 2};
+        private float lastMoveX;
+        private long lastMoveMs;
+        private float lastCenterX;
+        private float lastCenterY;
 
-        private final Paint sparklePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[] clubPosBuf = new float[32];
-        private final float[] clubTintBuf = new float[32];
-        private float clubFactor;
-        private float clubBass;
-        private float clubBeat;
-        private float animationSeconds;
-        private boolean reduceMotion;
+        // Reusable rendering paints (zero per-frame allocations)
+        private final Paint shaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fallbackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimLightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sparkleFallbackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF arcRect = new RectF();
+        private final Path wobblePath = new Path();
 
-        public void setClubPulse(float club, float bass, float beat) {
-            this.clubFactor = UtilitiesClamp01(club);
-            this.clubBass = UtilitiesClamp01(bass);
-            this.clubBeat = UtilitiesClamp01(beat);
+        public GiftOrbitsController(View hostView, int currentAccount) {
+            this.hostView = hostView;
+            this.currentAccount = currentAccount;
+            this.touchSlop = ViewConfiguration.get(hostView.getContext()).getScaledTouchSlop();
+            this.rimLightPaint.setStyle(Paint.Style.STROKE);
         }
 
-        public void fillClubDrops(HeaderBackdropView backdrop) {
-            if (backdrop == null) return;
-            int out = 0;
-            final int n = this.slots.size();
-            for (int i = 0; i < n && out < 8; i++) {
-                final OrbitGiftSlot s = this.slots.get(i);
-                if (!s.hasPosition || s.drawAlpha <= 0.05f) continue;
-                final int k = out * 4;
-                clubPosBuf[k] = s.drawX;
-                clubPosBuf[k + 1] = s.drawY;
-                clubPosBuf[k + 2] = Math.max(AndroidUtilities.dpf2(14f), AndroidUtilities.dpf2(s.ringSizeDp) * s.drawScale * 0.65f);
-                clubPosBuf[k + 3] = s.drawGlow * s.drawAlpha;
-                clubTintBuf[k] = Color.red(s.backdropTint) / 255f;
-                clubTintBuf[k + 1] = Color.green(s.backdropTint) / 255f;
-                clubTintBuf[k + 2] = Color.blue(s.backdropTint) / 255f;
-                clubTintBuf[k + 3] = 0f;
-                out++;
-            }
-            backdrop.setClubGiftDrops(out, clubPosBuf, clubTintBuf);
+        public void setOnGiftTapListener(OnGiftTapListener listener) {
+            this.tapListener = listener;
         }
 
-        private static final class OrbitPosition {
-            final float x;
-            final float y;
-            final float scale;
-
-            OrbitPosition(float x, float y, float scale) {
-                this.x = x;
-                this.y = y;
-                this.scale = scale;
-            }
+        public void setMusicEngine(IosgramProfileV2MusicEngine engine) {
+            this.musicEngine = engine;
         }
 
-        public GiftOrbitsController(View view) {
-            this.hostView = view;
-            this.sparklePaint.setStyle(Paint.Style.FILL);
-            this.sparklePaint.setColor(Color.WHITE);
+        public void setHeaderTransitionState(float scrollPixels, float expandFraction, float suctionFraction) {
+            this.scrollPixels = Math.max(0.0f, scrollPixels);
+            this.expandFraction = clamp01(expandFraction);
+            this.suctionFraction = clamp01(suctionFraction);
         }
 
-        public void setOnGiftClickListener(OnOrbitGiftClickListener onOrbitGiftClickListener) {
-            this.clickListener = onOrbitGiftClickListener;
+        public int getActiveSatelliteCount() {
+            return satellites.size();
         }
 
-        private static TLRPC.Document orbitDocument(TL_stars.StarGift gift) {
-            if (!(gift instanceof TL_stars.TL_starGiftUnique) || gift.attributes == null) {
-                return null;
-            }
-            for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
-                if (attribute instanceof TL_stars.starGiftAttributeModel) {
-                    return ((TL_stars.starGiftAttributeModel) attribute).document;
-                }
-            }
-            return null;
-        }
-
-        public boolean hasGifts() {
-            return !this.slots.isEmpty();
+        public boolean hasActiveOrbits() {
+            return !satellites.isEmpty();
         }
 
         public void onAttached() {
-            for (int i = 0; i < this.slots.size(); i++) {
-                this.slots.get(i).imageReceiver.onAttachedToWindow();
+            if (!attached) {
+                attached = true;
+                for (int i = 0; i < satellites.size(); i++) {
+                    Satellite s = satellites.get(i);
+                    s.modelReceiver.onAttachedToWindow();
+                    if (s.patternReceiver != null) {
+                        s.patternReceiver.onAttachedToWindow();
+                    }
+                }
             }
         }
 
         public void onDetached() {
-            for (int i = 0; i < this.slots.size(); i++) {
-                this.slots.get(i).imageReceiver.onDetachedFromWindow();
+            if (attached) {
+                attached = false;
+                for (int i = 0; i < satellites.size(); i++) {
+                    Satellite s = satellites.get(i);
+                    s.modelReceiver.onDetachedFromWindow();
+                    if (s.patternReceiver != null) {
+                        s.patternReceiver.onDetachedFromWindow();
+                    }
+                }
             }
         }
 
-        public void bindGifts(StarsController.GiftsList giftsList, long wornGiftId) {
-            final ArrayList<TL_stars.SavedStarGift> orbitGifts = new ArrayList<>(6);
+        public void bindGifts(StarsController.GiftsList giftsList) {
+            ArrayList<TL_stars.SavedStarGift> picked = new ArrayList<>();
+            int maxLimit = MessagesController.getInstance(currentAccount).stargiftsPinnedToTopLimit;
+            if (maxLimit <= 0) {
+                maxLimit = 6;
+            }
+            maxLimit = Math.min(MAX_ORBIT_GIFTS, Math.max(6, maxLimit));
+
             if (giftsList != null && giftsList.gifts != null) {
-                for (int i = 0; i < giftsList.gifts.size() && orbitGifts.size() < 6; i++) {
-                    final TL_stars.SavedStarGift savedGift = giftsList.gifts.get(i);
-                    if (savedGift == null || savedGift.unsaved || !savedGift.pinned_to_top || !(savedGift.gift instanceof TL_stars.TL_starGiftUnique)) {
-                        continue;
-                    }
-                    final TL_stars.TL_starGiftUnique uniqueGift = (TL_stars.TL_starGiftUnique) savedGift.gift;
-                    if (uniqueGift.id != wornGiftId && orbitDocument(uniqueGift) != null) {
-                        orbitGifts.add(savedGift);
+                // First pass: pinned unique collectible gifts (matching ProfileGiftOrbits.swift)
+                for (int i = 0; i < giftsList.gifts.size() && picked.size() < maxLimit; i++) {
+                    TL_stars.SavedStarGift g = giftsList.gifts.get(i);
+                    if (g != null && g.pinned_to_top && g.gift instanceof TL_stars.TL_starGiftUnique) {
+                        picked.add(g);
                     }
                 }
-            }
-            if (orbitGifts.size() == this.slots.size()) {
-                boolean same = true;
-                for (int i = 0; i < orbitGifts.size(); i++) {
-                    final TL_stars.SavedStarGift gift = orbitGifts.get(i);
-                    if (gift.saved_id != this.slots.get(i).savedGift.saved_id || gift.msg_id != this.slots.get(i).savedGift.msg_id) {
-                        same = false;
-                        break;
-                    }
-                }
-                if (same) {
-                    return;
-                }
-            }
-            onDetached();
-            this.slots.clear();
-            this.positionsCount = -1;
-            for (int i = 0; i < orbitGifts.size(); i++) {
-                final TL_stars.SavedStarGift savedGift = orbitGifts.get(i);
-                final TLRPC.Document document = orbitDocument(savedGift.gift);
-                final OrbitGiftSlot orbitGiftSlot = new OrbitGiftSlot(this.hostView, savedGift, i, orbitGifts.size());
-                orbitGiftSlot.imageReceiver.setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
-                final org.telegram.messenger.SvgHelper.SvgDrawable svgThumb = document != null ? org.telegram.messenger.DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundGray, 0.3f) : null;
-                final TLRPC.PhotoSize thumbSize = document != null ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.dp(64)) : null;
-                orbitGiftSlot.imageReceiver.setImage(
-                    ImageLocation.getForDocument(document), "96_96_nolimit_pcache",
-                    thumbSize != null ? ImageLocation.getForDocument(thumbSize, document) : null, "96_96",
-                    svgThumb, 0L, (String) null, savedGift, 0
-                );
-                if (this.hostView.isAttachedToWindow()) {
-                    orbitGiftSlot.imageReceiver.onAttachedToWindow();
-                }
-                this.slots.add(orbitGiftSlot);
-            }
-            if (this.openStartMs == 0) {
-                this.openStartMs = SystemClock.uptimeMillis();
-            }
-            this.hostView.invalidate();
-        }
-
-        /** iOS loads the pinned collectibles around the avatar, then gently floats each one in place. */
-        private static final int INNER_GIFT_COUNT = 4;
-        private static final int MAX_PLAYING_GIFTS = 6;
-
-        private void updatePositions(float cx, float cy, float avatarRadius, float minY, int width, int height) {
-            final int count = this.slots.size();
-            if (count == 0 || width <= 0 || height <= 0) {
-                return;
-            }
-            if (this.positionsWidth == width && this.positionsHeight == height && this.positionsCount == count
-                    && Math.abs(this.positionsAvatarRadius - avatarRadius) < AndroidUtilities.dpf2(0.5f)
-                    && Math.abs(this.positionsMinY - minY) < AndroidUtilities.dpf2(0.5f)) {
-                return;
-            }
-            this.positionsWidth = width;
-            this.positionsHeight = height;
-            this.positionsCount = count;
-            this.positionsAvatarRadius = avatarRadius;
-            this.positionsMinY = minY;
-
-            final float edge = AndroidUtilities.dpf2(5.0f);
-            final float itemSize = AndroidUtilities.dpf2(32.0f);
-            final float topEdge = Math.max(edge, Math.max(AndroidUtilities.statusBarHeight + AndroidUtilities.dpf2(4.0f), minY - avatarRadius * 2.2f));
-            final float bottomEdge = Math.min(height - edge, cy + avatarRadius + AndroidUtilities.dpf2(170.0f));
-            final float titleWidth = Math.min(width - edge * 2.0f, AndroidUtilities.dpf2(240.0f));
-            final RectF titleRect = new RectF(
-                cx - titleWidth * 0.5f,
-                cy + avatarRadius + AndroidUtilities.dpf2(6.0f),
-                cx + titleWidth * 0.5f,
-                cy + avatarRadius + AndroidUtilities.dpf2(106.0f)
-            );
-            final Random random = new Random(this.positionSeed ^ (((long) width) << 32) ^ height ^ ((long) count * 0x9E3779B97F4A7C15L));
-            final ArrayList<OrbitPosition> positions = new ArrayList<>(count);
-            final int innerCount = Math.min(INNER_GIFT_COUNT, count);
-            final int maxAttempts = count * 200;
-            final float maxPossibleDistance = (float) Math.hypot(width, height) * 0.5f;
-            final float minimumDistance = AndroidUtilities.dpf2(42.0f);
-            int leftPositions = 0;
-            int rightPositions = 0;
-            int attempts = 0;
-
-            while (positions.size() < count && attempts < maxAttempts) {
-                attempts++;
-                final boolean inner = positions.size() < innerCount;
-                final boolean left = inner ? rightPositions > leftPositions : rightPositions >= leftPositions;
-                final float minFactor = inner ? 1.4f : 2.5f;
-                final float maxFactor = inner ? 2.2f : 3.6f;
-                final float distance = (minFactor + (maxFactor - minFactor) * random.nextFloat()) * avatarRadius;
-                final float angle = (left ? (float) Math.PI * 0.5f : (float) -Math.PI * 0.5f) + (float) Math.PI * random.nextFloat();
-                final float x = cx + distance * (float) Math.cos(angle);
-                final float y = cy + distance * (float) Math.sin(angle);
-                final float scale = inner ? 1.15f - 0.35f * random.nextFloat()
-                    : 1.15f - Math.min(distance / Math.max(1.0f, maxPossibleDistance), 1.0f) * 0.45f;
-                final float half = itemSize * scale * 0.5f;
-                final RectF candidate = new RectF(x - half, y - half, x + half, y + half);
-                if (candidate.left < edge || candidate.right > width - edge || candidate.top < topEdge || candidate.bottom > bottomEdge) {
-                    continue;
-                }
-                if (RectF.intersects(candidate, titleRect)) {
-                    continue;
-                }
-                final float topButtonsBottom = AndroidUtilities.statusBarHeight + AndroidUtilities.dpf2(64.0f);
-                if (candidate.top < topButtonsBottom && (candidate.left < AndroidUtilities.dpf2(72.0f) || candidate.right > width - AndroidUtilities.dpf2(72.0f))) {
-                    continue;
-                }
-                if (Math.hypot(x - cx, y - cy) < avatarRadius + half + AndroidUtilities.dpf2(4.0f)) {
-                    continue;
-                }
-                boolean overlaps = false;
-                final float effectiveMinDistance = positions.size() > 5 ? Math.max(minimumDistance * 0.7f, AndroidUtilities.dpf2(10.0f)) : minimumDistance;
-                for (OrbitPosition position : positions) {
-                    if (Math.hypot(position.x - x, position.y - y) < effectiveMinDistance) {
-                        overlaps = true;
-                        break;
-                    }
-                }
-                if (overlaps) {
-                    continue;
-                }
-                positions.add(new OrbitPosition(x - cx, y - cy, scale));
-                if (x < cx) {
-                    leftPositions++;
-                } else {
-                    rightPositions++;
-                }
-            }
-
-            for (int i = 0; i < this.slots.size(); i++) {
-                final OrbitGiftSlot slot = this.slots.get(i);
-                slot.hasPosition = i < positions.size();
-                if (slot.hasPosition) {
-                    final OrbitPosition position = positions.get(i);
-                    slot.offsetX = position.x;
-                    slot.offsetY = position.y;
-                    slot.baseScale = position.scale;
-                }
-            }
-        }
-
-        public void stepAndProject(float cx, float cy, float avatarRadius, float minY, float collapse, float expand) {
-            final int count = this.slots.size();
-            if (count == 0) {
-                return;
-            }
-            final long now = SystemClock.uptimeMillis();
-            if (this.openStartMs == 0) {
-                this.openStartMs = now;
-            }
-            final int width = this.hostView.getWidth();
-            final int height = this.hostView.getHeight();
-            if (width <= 0 || height <= 0) {
-                return;
-            }
-            final boolean reduceMotion = org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW
-                || !org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_ANIMATED_EMOJI_CHAT);
-            final float open = UtilitiesClamp01((now - this.openStartMs) / 420.0f);
-            final float openEase = 1.0f - ((float) Math.pow(1.0d - open, 3.0d));
-            final float collapseK = UtilitiesClamp01(collapse / 0.7f);
-            final float shrink = 1.0f - (collapseK * collapseK);
-            final float expandGrow = 1.0f + (0.35f * expand);
-            final float visibility = (1.0f - collapseK) * openEase * (1.0f - UtilitiesClamp01(1.4f * expand));
-            final float seconds = (now - this.openStartMs) / 1000.0f;
-            this.animationSeconds = seconds;
-            this.reduceMotion = reduceMotion;
-
-            // Count gifts per ring using ProfileOrbit.swift assignment: ring = [1, 0, 2][i % 3]
-            final int[] ringTotals = new int[3];
-            final int[] ringCursors = new int[3];
-            for (int i = 0; i < count; i++) {
-                ringTotals[RING_ORDER[i % 3]]++;
-            }
-            // ProfileOrbit.swift crowdScale: 1.0 (<=3), max(0.5, 0.92 - 0.06*(n-4))
-            final float crowdScale = count <= 3 ? 1.0f : Math.max(0.5f, 0.92f - 0.06f * (count - 4));
-            final float maxHalfW = Math.max(avatarRadius * 1.45f, width * 0.46f);
-            final float widthScale = Math.min(1.0f, maxHalfW / AndroidUtilities.dpf2(RING_RADIUS_PT[2]));
-            final float edge = AndroidUtilities.dpf2(8.0f);
-            final float liveGlow = Math.min(1.0f, 0.25f * clubFactor * clubBass + 0.55f * clubFactor * clubBeat);
-            final float speedBoost = 1.0f + 0.45f * clubFactor;
-
-            int playing = 0;
-            for (int i = 0; i < count; i++) {
-                final OrbitGiftSlot slot = this.slots.get(i);
-                final int ring = RING_ORDER[i % 3];
-                final int inRingIdx = ringCursors[ring]++;
-                final int inRingTotal = Math.max(1, ringTotals[ring]);
-
-                // Distribute evenly around each tilted ring with a nice asymmetrical seed phase
-                final float baseAngle = (float) ((2.0 * Math.PI * inRingIdx) / inRingTotal)
-                    + (ring == 0 ? 0.35f : (ring == 1 ? -0.52f : 1.05f));
-                final float angle = reduceMotion ? baseAngle : (baseAngle + seconds * RING_SPEED_RAD[ring] * speedBoost);
-
-                final float baseRadiusPx = AndroidUtilities.dpf2(RING_RADIUS_PT[ring]) * widthScale;
-                // profileGiftLiveBeat ripple propagating outward from avatar center
-                final float delay = baseRadiusPx / Math.max(1f, AndroidUtilities.dpf2(650f));
-                final float lag = Math.max(0f, (seconds % 1.25f) - delay);
-                final float ripple = clubFactor > 0.01f
-                    ? (float) (Math.exp(-lag / 0.32f) * Math.sin(lag * 13.0f)) * clubFactor * (0.35f + 0.65f * clubBeat)
-                    : 0f;
-                final float radiusFactor = (1.0f + 0.12f * ripple + 0.02f * clubFactor * clubBass) * openEase * shrink * expandGrow;
-                final float rPx = baseRadiusPx * radiusFactor;
-
-                final double tiltRad = Math.toRadians(RING_TILT_DEG[ring]);
-                final double rollRad = Math.toRadians(RING_ROLL_DEG[ring]);
-                final float cosA = (float) Math.cos(angle);
-                final float sinA = (float) Math.sin(angle);
-                final float sinT = (float) Math.sin(tiltRad);
-                final float cosT = (float) Math.cos(tiltRad);
-
-                final float x0 = cosA * rPx;
-                final float y0 = sinA * rPx * sinT;
-                final float z0 = sinA * rPx * cosT; // >= 0 near half (frontContainer, in front of avatar), < 0 far half (back)
-
-                final float cosR = (float) Math.cos(rollRad);
-                final float sinR = (float) Math.sin(rollRad);
-                final float rx = x0 * cosR - y0 * sinR;
-                final float ry = x0 * sinR + y0 * cosR;
-
-                // Subtle vertical compression so lower front orbit frames bottom of avatar cleanly without colliding with name
-                final float zNorm = rPx > 1f ? (z0 / Math.max(1f, rPx * cosT)) : 0f; // -1 (far) .. +1 (near)
-                final float perspScale = 0.84f + 0.24f * (0.5f + 0.5f * zNorm);
-                final float collapseScale = ((0.45f * shrink) + 0.55f) * expandGrow;
-
-                slot.hasPosition = true;
-                slot.ringSizeDp = RING_SIZE_PT[ring];
-                slot.offsetX = rx;
-                slot.offsetY = ry;
-                slot.drawX = Math.max(edge, Math.min(width - edge, cx + rx));
-                slot.drawY = Math.max(Math.max(edge, AndroidUtilities.statusBarHeight + AndroidUtilities.dpf2(4f)), Math.min(height - edge, cy + ry));
-                slot.depthZ = z0;
-                slot.drawScale = crowdScale * perspScale * collapseScale * (1.0f + 0.08f * liveGlow);
-                // Gently dim far-back gifts slightly for natural 3D depth separation
-                final float depthAlpha = zNorm < 0f ? (0.76f + 0.24f * (1.0f + zNorm)) : 1.0f;
-                slot.drawAlpha = visibility * depthAlpha;
-                slot.drawGlow = liveGlow;
-                slot.drawRotation = reduceMotion ? 0.0f : (float) Math.sin(seconds * 2.1 + slot.animationPhase) * (3.0f + 2.5f * clubFactor);
-                final org.telegram.ui.Components.RLottieDrawable lottie = slot.imageReceiver.getLottieAnimation();
-                final boolean play = !reduceMotion && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS
-                        && this.hostView.isAttachedToWindow() && this.hostView.getVisibility() == View.VISIBLE
-                        && this.hostView.getWindowVisibility() == View.VISIBLE
-                        && org.telegram.messenger.ApplicationLoader.isScreenOn
-                        && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused;
-                slot.imageReceiver.setAllowStartLottieAnimation(play);
-                if (lottie != null) {
-                    if (play) {
-                        playing++;
-                        lottie.setAutoRepeat(1);
-                        if (!lottie.isRunning()) {
-                            lottie.start();
-                        }
-                    } else {
-                        if (lottie.isRunning()) {
-                            lottie.stop();
+                // Second pass: worn / top unique gifts if none explicitly pinned yet
+                if (picked.isEmpty()) {
+                    for (int i = 0; i < giftsList.gifts.size() && picked.size() < Math.min(6, maxLimit); i++) {
+                        TL_stars.SavedStarGift g = giftsList.gifts.get(i);
+                        if (g != null && g.gift instanceof TL_stars.TL_starGiftUnique) {
+                            picked.add(g);
                         }
                     }
-                } else if (play) {
-                    playing++;
                 }
             }
-            if (visibility > 0.01f && (!reduceMotion || open < 1.0f) && this.hostView.isAttachedToWindow()
-                    && this.hostView.getVisibility() == View.VISIBLE && this.hostView.getWindowVisibility() == View.VISIBLE
-                    && org.telegram.messenger.ApplicationLoader.isScreenOn
-                    && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
-                if (open < 0.999f || clubFactor > 0.01f) {
-                    this.hostView.postInvalidateOnAnimation();
-                } else {
-                    // Smooth ~30 fps idle 3D elliptical orbit rotation
-                    this.hostView.postInvalidateDelayed(33L);
-                }
-            }
-        }
 
-        public void drawHemisphere(Canvas canvas, boolean front) {
-            if (this.slots.isEmpty()) {
+            if (sameGiftSelection(picked)) {
                 return;
             }
-            for (int i = 0; i < this.slots.size(); i++) {
-                final OrbitGiftSlot slot = this.slots.get(i);
-                if (!slot.hasPosition || slot.drawAlpha <= 0.02f) {
-                    continue;
-                }
-                // Near half (z >= 0) draws in front of avatar; far half (z < 0) behind avatar (ProfileOrbit.swift)
-                final boolean isNear = slot.depthZ >= 0.0f;
-                if (isNear != front) {
-                    continue;
-                }
-                final float size = slot.drawScale * AndroidUtilities.dpf2(slot.ringSizeDp);
-                final float half = size * 0.5f;
-                canvas.save();
-                if (slot.drawGlow > 0.02f) {
-                    final float haloR = size * (0.95f + 0.25f * slot.drawGlow);
-                    glowPaint.setShader(new RadialGradient(
-                        slot.drawX, slot.drawY, haloR,
-                        ColorUtils.setAlphaComponent(slot.backdropTint, Math.round(92f * slot.drawGlow * slot.drawAlpha)),
-                        Color.TRANSPARENT,
-                        Shader.TileMode.CLAMP
-                    ));
-                    canvas.drawCircle(slot.drawX, slot.drawY, haloR, glowPaint);
-                    glowPaint.setShader(null);
-                }
-                if (slot.drawRotation != 0.0f) {
-                    canvas.rotate(slot.drawRotation, slot.drawX, slot.drawY);
-                }
-                if (!this.reduceMotion) {
-                    for (int spark = 0; spark < 3; spark++) {
-                        final float phase = this.animationSeconds * (float) (Math.PI * 2.0d / 2.8d) + slot.animationPhase + spark * 2.094f;
-                        final float distance = size * (0.64f + 0.10f * (float) Math.sin(phase * 0.7f));
-                        final float sx = slot.drawX + distance * (float) Math.cos(phase);
-                        final float sy = slot.drawY + distance * (float) Math.sin(phase);
-                        sparklePaint.setAlpha((int) ((28 + 82 * (0.5f + 0.5f * (float) Math.sin(phase))) * slot.drawAlpha));
-                        canvas.drawCircle(sx, sy, AndroidUtilities.dpf2(0.75f), sparklePaint);
+
+            clearSatellites();
+            if (picked.isEmpty()) {
+                hostView.invalidate();
+                return;
+            }
+
+            introStartMs = SystemClock.uptimeMillis();
+            lastStepMs = 0L;
+
+            // Distribute across the 3 tilted 3D rings (2-2-2 for 6, balanced up to 12)
+            int total = picked.size();
+            int[] ringCounts = new int[3];
+            for (int i = 0; i < total; i++) {
+                ringCounts[ringForIndex(i, total)]++;
+            }
+            int[] ringSeen = new int[3];
+
+            for (int i = 0; i < total; i++) {
+                TL_stars.SavedStarGift saved = picked.get(i);
+                int ring = ringForIndex(i, total);
+                int slotInRing = ringSeen[ring]++;
+                int slotsInThisRing = Math.max(1, ringCounts[ring]);
+
+                Satellite sat = new Satellite();
+                sat.savedGift = saved;
+                sat.ringIndex = ring;
+                sat.phaseSeed = i * 1.73f + 0.61f;
+                sat.baseAngle = (float) ((2.0 * Math.PI * slotInRing) / slotsInThisRing) + ring * 0.85f;
+                sat.introScale = 0.0f;
+
+                initSnowGlobeSparkles(sat, i);
+
+                TLRPC.Document modelDoc = saved.gift != null ? saved.gift.sticker : null;
+                TLRPC.Document patternDoc = null;
+                int centerCol = 0xFF5E9BFF;
+                int edgeCol = 0xFF3468D6;
+
+                if (saved.gift instanceof TL_stars.TL_starGiftUnique) {
+                    TL_stars.TL_starGiftUnique unique = (TL_stars.TL_starGiftUnique) saved.gift;
+                    if (unique.attributes != null) {
+                        for (int a = 0; a < unique.attributes.size(); a++) {
+                            TL_stars.StarGiftAttribute attr = unique.attributes.get(a);
+                            if (attr instanceof TL_stars.starGiftAttributeModel) {
+                                TLRPC.Document d = ((TL_stars.starGiftAttributeModel) attr).document;
+                                if (d != null) {
+                                    modelDoc = d;
+                                }
+                            } else if (attr instanceof TL_stars.starGiftAttributeBackdrop) {
+                                TL_stars.starGiftAttributeBackdrop bd = (TL_stars.starGiftAttributeBackdrop) attr;
+                                centerCol = 0xFF000000 | bd.center_color;
+                                edgeCol = 0xFF000000 | bd.edge_color;
+                            } else if (attr instanceof TL_stars.starGiftAttributePattern) {
+                                patternDoc = ((TL_stars.starGiftAttributePattern) attr).document;
+                            }
+                        }
                     }
                 }
-                slot.imageReceiver.setAlpha(slot.drawAlpha);
-                slot.imageReceiver.setImageCoords(slot.drawX - half, slot.drawY - half, size, size);
-                slot.imageReceiver.draw(canvas);
-                canvas.restore();
+                sat.tintColor = centerCol;
+                sat.edgeColor = edgeCol;
+
+                sat.modelReceiver = new ImageReceiver(hostView);
+                sat.modelReceiver.setAllowStartLottieAnimation(true);
+                sat.modelReceiver.setAutoRepeat(1);
+                if (modelDoc != null) {
+                    SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(modelDoc, Theme.key_windowBackgroundGray, 0.25f);
+                    TLRPC.PhotoSize thumb = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(modelDoc.thumbs, 90);
+                    sat.modelReceiver.setImage(
+                        ImageLocation.getForDocument(modelDoc), "72_72",
+                        ImageLocation.getForDocument(thumb, modelDoc), "72_72",
+                        svgThumb, 0L, null, saved, 0
+                    );
+                }
+                if (patternDoc != null) {
+                    sat.patternReceiver = new ImageReceiver(hostView);
+                    TLRPC.PhotoSize pThumb = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(patternDoc.thumbs, 64);
+                    sat.patternReceiver.setImage(
+                        ImageLocation.getForDocument(patternDoc), "28_28_pcache",
+                        ImageLocation.getForDocument(pThumb, patternDoc), "28_28",
+                        null, 0L, null, saved, 0
+                    );
+                }
+
+                if (attached) {
+                    sat.modelReceiver.onAttachedToWindow();
+                    if (sat.patternReceiver != null) {
+                        sat.patternReceiver.onAttachedToWindow();
+                    }
+                }
+                satellites.add(sat);
+            }
+            hostView.invalidate();
+        }
+
+        private static int ringForIndex(int i, int total) {
+            if (total <= 2) {
+                return 0;
+            }
+            if (total <= 4) {
+                return i < 2 ? 0 : 1;
+            }
+            return i % 3;
+        }
+
+        private static void initSnowGlobeSparkles(Satellite sat, int seedBase) {
+            long s = 0x9E3779B97F4A7C15L * (seedBase + 5L);
+            for (int k = 0; k < SPARKLES_PER_DROP; k++) {
+                s ^= (s << 13);
+                s ^= (s >>> 7);
+                s ^= (s << 17);
+                float u1 = ((s >>> 16) & 0xFFFFL) / 65535.0f;
+                float u2 = ((s >>> 32) & 0xFFFFL) / 65535.0f;
+                float u3 = ((s >>> 48) & 0xFFFFL) / 65535.0f;
+                sat.spTheta[k] = (float) (u1 * Math.PI * 2.0);
+                sat.spPhi[k] = (u2 - 0.5f) * 2.1f;
+                sat.spRad[k] = 0.42f + 0.40f * u3;
+                sat.spVelTheta[k] = (k % 2 == 0 ? 1.0f : -1.0f) * (0.45f + 0.35f * u1);
+                sat.spScale[k] = 0.72f + 0.42f * u2;
             }
         }
 
-        public boolean onTouchEvent(MotionEvent motionEvent, float f, float f2, float f3, float f4, float f5) {
-            final int action = motionEvent.getActionMasked();
-            if (this.slots.isEmpty() || f4 > 0.65f || f5 > 0.4f) {
-                this.pressedSlot = null;
+        private boolean sameGiftSelection(List<TL_stars.SavedStarGift> next) {
+            if (next.size() != satellites.size()) {
                 return false;
             }
-            final float x = motionEvent.getX();
-            final float y = motionEvent.getY();
-            if (action == MotionEvent.ACTION_DOWN) {
-                this.pressedSlot = findHitSlot(x, y);
-                this.downX = x;
-                this.downY = y;
-                return this.pressedSlot != null;
-            }
-            if (action == MotionEvent.ACTION_MOVE) {
-                if (this.pressedSlot == null) {
+            for (int i = 0; i < next.size(); i++) {
+                TL_stars.SavedStarGift a = next.get(i);
+                TL_stars.SavedStarGift b = satellites.get(i).savedGift;
+                long idA = (a != null && a.gift != null) ? a.gift.id : -1L;
+                long idB = (b != null && b.gift != null) ? b.gift.id : -2L;
+                if (idA != idB) {
                     return false;
                 }
-                if (Math.hypot(x - this.downX, y - this.downY) > AndroidUtilities.touchSlop) {
-                    this.pressedSlot = null;
-                    return false;
-                }
-                return true;
             }
-            if (action == MotionEvent.ACTION_UP) {
-                final OrbitGiftSlot pressed = this.pressedSlot;
-                this.pressedSlot = null;
-                final OrbitGiftSlot released = findHitSlot(x, y);
-                if (pressed != null && pressed == released && this.clickListener != null) {
-                    this.clickListener.onGiftClick(pressed.savedGift);
-                    return true;
-                }
-                return pressed != null;
-            }
-            if (action == MotionEvent.ACTION_CANCEL) {
-                final boolean handled = this.pressedSlot != null;
-                this.pressedSlot = null;
-                return handled;
-            }
-            return this.pressedSlot != null;
+            return true;
         }
 
-        public OrbitGiftSlot findHitSlot(float f, float f2) {
-            float fDpf2 = AndroidUtilities.dpf2(24.0f);
-            OrbitGiftSlot orbitGiftSlot = null;
-            float f3 = -99.0f;
-            for (int i = 0; i < this.slots.size(); i++) {
-                OrbitGiftSlot orbitGiftSlot2 = this.slots.get(i);
-                if (orbitGiftSlot2.hasPosition && orbitGiftSlot2.drawAlpha > 0.15f) {
-                    float f4 = f - orbitGiftSlot2.drawX;
-                    float f5 = f2 - orbitGiftSlot2.drawY;
-                    if ((f4 * f4) + (f5 * f5) <= fDpf2 * fDpf2 && orbitGiftSlot2.depthZ >= f3) {
-                        f3 = orbitGiftSlot2.depthZ;
-                        orbitGiftSlot = orbitGiftSlot2;
+        private void clearSatellites() {
+            for (int i = 0; i < satellites.size(); i++) {
+                Satellite s = satellites.get(i);
+                if (attached) {
+                    s.modelReceiver.onDetachedFromWindow();
+                    if (s.patternReceiver != null) {
+                        s.patternReceiver.onDetachedFromWindow();
                     }
                 }
             }
-            return orbitGiftSlot;
+            satellites.clear();
+            sortedScratch.clear();
         }
+
+        public void exportClubPools(float[] outPos, float[] outRadius, float[] outColor, int maxPools) {
+            int n = Math.min(maxPools, satellites.size());
+            for (int i = 0; i < n; i++) {
+                Satellite s = satellites.get(i);
+                outPos[i * 2] = s.screenX;
+                outPos[i * 2 + 1] = s.screenY + AndroidUtilities.dp(10.0f);
+                outRadius[i] = s.drawRadiusPx * 2.65f * s.alpha;
+                outColor[i * 3] = Color.red(s.tintColor) / 255.0f;
+                outColor[i * 3 + 1] = Color.green(s.tintColor) / 255.0f;
+                outColor[i * 3 + 2] = Color.blue(s.tintColor) / 255.0f;
+            }
+        }
+
+        /**
+         * Steps 3D orbital mechanics, scroll spiral suction, photo expand scatter,
+         * finger drag tether, ring spin momentum, and music beat shockwaves.
+         */
+        public void stepAndDrawPass(
+            Canvas canvas,
+            float avatarCenterX,
+            float avatarCenterY,
+            float avatarRadiusPx,
+            float masterAlpha,
+            boolean frontPass
+        ) {
+            if (satellites.isEmpty() || masterAlpha <= 0.004f) {
+                return;
+            }
+            if (!frontPass) {
+                stepSimulation(avatarCenterX, avatarCenterY, avatarRadiusPx, masterAlpha);
+            }
+
+            sortedScratch.clear();
+            for (int i = 0; i < satellites.size(); i++) {
+                Satellite s = satellites.get(i);
+                if (s.alpha <= 0.005f || s.drawRadiusPx <= 1.0f) {
+                    continue;
+                }
+                boolean isFront = (s == touchedSatellite && draggingSatellite) || s.depthZ >= 0.0f;
+                if (isFront == frontPass) {
+                    sortedScratch.add(s);
+                }
+            }
+            if (sortedScratch.isEmpty()) {
+                return;
+            }
+            Collections.sort(sortedScratch, depthComparator);
+
+            float nowSec = (SystemClock.uptimeMillis() & 0x3FFFFFFFL) * 0.001f;
+            float night = musicEngine != null ? musicEngine.getNight() : 0.0f;
+            for (int i = 0; i < sortedScratch.size(); i++) {
+                drawLiquidGlassDrop(canvas, sortedScratch.get(i), nowSec, night);
+            }
+
+            // Keep animating smoothly while visible & not sucked/scattered away
+            if (frontPass && masterAlpha > 0.01f && expandFraction < 0.96f && suctionFraction < 0.95f) {
+                hostView.postInvalidateOnAnimation();
+            }
+        }
+
+        private void stepSimulation(float cx, float cy, float avatarRadiusPx, float masterAlpha) {
+            this.lastCenterX = cx;
+            this.lastCenterY = cy;
+
+            long nowMs = SystemClock.uptimeMillis();
+            float dt = lastStepMs == 0L ? (1.0f / 60.0f) : ((nowMs - lastStepMs) * 0.001f);
+            lastStepMs = nowMs;
+            dt = Math.max(1.0f / 240.0f, Math.min(0.05f, dt));
+            float nowSec = (nowMs & 0x3FFFFFFFL) * 0.001f;
+
+            // Cruise boost during music Groove + user swipe spin inertia
+            float groove = musicEngine != null ? musicEngine.getGroove() : 0.0f;
+            float speedMul = 1.0f + 0.52f * groove;
+            if (!spinningRings && Math.abs(globalSpinVelocity) > 0.001f) {
+                globalSpinAngle += globalSpinVelocity * dt;
+                globalSpinVelocity *= (float) Math.exp(-dt * 2.65f);
+                if (Math.abs(globalSpinVelocity) > 2.2f) {
+                    float bucket = (float) Math.floor(globalSpinAngle / 0.65f);
+                    if (bucket != lastHapticSpinBucket) {
+                        lastHapticSpinBucket = bucket;
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                }
+            }
+
+            // Scroll spiral suction (ProfileGiftDropPlacement.swift: vanish = 0.72 * 135pt, turn = 1.3 * e)
+            float vanishPx = AndroidUtilities.dp(97.2f);
+            float sucked = clamp01(scrollPixels / Math.max(1.0f, vanishPx));
+            float suckedEase = sucked * sucked;
+            float spiralTurn = 1.30f * suckedEase;
+
+            // Photo expand radial scatter (ProfileGiftDropPlacement.swift: profileGiftScatterReach = 300pt)
+            float scatter = IosgramProfileV2PhotoView.photoGrowth(expandFraction);
+            float scatterReachPx = AndroidUtilities.dp(300.0f);
+
+            // Crowd scale when > 6 pinned gifts
+            int count = satellites.size();
+            float crowdScale = count <= 6 ? 1.0f : Math.max(0.76f, 1.0f - (count - 6) * 0.04f);
+            float baseDropRadiusPx = AndroidUtilities.dp(24.0f) * crowdScale;
+
+            float elapsedIntroSec = (nowMs - introStartMs) * 0.001f;
+
+            for (int i = 0; i < count; i++) {
+                Satellite s = satellites.get(i);
+
+                // 1. Staggered intro spring (0 -> 1)
+                float introTarget = elapsedIntroSec >= i * 0.055f ? 1.0f : 0.0f;
+                float introForce = -260.0f * (s.introScale - introTarget) - 21.0f * s.introVel;
+                s.introVel += introForce * dt;
+                s.introScale += s.introVel * dt;
+
+                // 2. Tap pop spring (-> 1)
+                float popForce = -340.0f * (s.popScale - 1.0f) - 22.0f * s.popVel;
+                s.popVel += popForce * dt;
+                s.popScale += s.popVel * dt;
+
+                // 3. Hold grow & spring-back drag offset
+                boolean held = (s == touchedSatellite && draggingSatellite);
+                float growTarget = held ? 1.0f : 0.0f;
+                s.holdGrow += (growTarget - s.holdGrow) * Math.min(1.0f, dt * 14.0f);
+                if (!held) {
+                    float kx = -240.0f * s.dragOffsetX - 19.0f * s.dragVelX;
+                    float ky = -240.0f * s.dragOffsetY - 19.0f * s.dragVelY;
+                    s.dragVelX += kx * dt;
+                    s.dragVelY += ky * dt;
+                    s.dragOffsetX += s.dragVelX * dt;
+                    s.dragOffsetY += s.dragVelY * dt;
+                    s.pullVecX *= (float) Math.exp(-dt * 12.0f);
+                    s.pullVecY *= (float) Math.exp(-dt * 12.0f);
+                }
+                s.squashAmt *= (float) Math.exp(-dt * 10.0f);
+
+                // 4. 3D tilted orbital ring projection
+                int ring = s.ringIndex;
+                float orbitR = AndroidUtilities.dp(RING_RADIUS_DP[ring]);
+                float theta = s.baseAngle + nowSec * RING_SPEED_RAD[ring] * speedMul + globalSpinAngle + spiralTurn;
+                float tilt = (float) Math.toRadians(RING_TILT_DEG[ring]);
+                float roll = (float) Math.toRadians(RING_ROLL_DEG[ring]);
+
+                float xOrb = orbitR * (float) Math.cos(theta);
+                float yFlat = orbitR * (float) Math.sin(theta);
+                float yTilted = yFlat * (float) Math.sin(tilt);
+                float zDepth = (float) (Math.sin(theta) * Math.cos(tilt)); // [-1..1]
+
+                // Apply ring roll rotation around Z
+                float cosR = (float) Math.cos(roll);
+                float sinR = (float) Math.sin(roll);
+                float rx = xOrb * cosR - yTilted * sinR;
+                float ry = xOrb * sinR + yTilted * cosR;
+
+                // Apply scroll suction inward toward avatar center & behind avatar
+                float suctionPull = 1.0f - 0.88f * suckedEase;
+                rx *= suctionPull;
+                ry *= suctionPull;
+                if (sucked > 0.15f) {
+                    zDepth = lerp(zDepth, -0.85f, smoothstep(0.15f, 0.65f, sucked));
+                }
+
+                // Apply photo expand radial scatter outward off screen edges
+                if (scatter > 0.001f) {
+                    float dist = Math.max(1.0f, (float) Math.hypot(rx, ry));
+                    rx += (rx / dist) * scatterReachPx * scatter;
+                    ry += (ry / dist) * scatterReachPx * scatter;
+                }
+
+                // Music outward beat wave at distance from avatar
+                float beatWave = 0.0f;
+                if (musicEngine != null && groove > 0.01f) {
+                    float distDp = (float) Math.hypot(rx, ry) / Math.max(1.0f, AndroidUtilities.density);
+                    beatWave = Math.max(0.0f, musicEngine.ripple(distDp / 650.0f)) * groove;
+                }
+
+                // Perspective scale [0.80 .. 1.14] * intro * pop * hold * suction * beat
+                float perspScale = 0.96f + 0.17f * zDepth;
+                float suctionScale = lerp(1.0f, 0.28f, suckedEase);
+                float scatterAlpha = 1.0f - smoothstep(0.55f, 0.98f, scatter);
+                float suctionAlpha = 1.0f - smoothstep(0.55f, 0.98f, sucked);
+
+                s.screenX = cx + rx + s.dragOffsetX;
+                s.screenY = cy + ry + s.dragOffsetY;
+                s.depthZ = zDepth;
+                s.drawRadiusPx = baseDropRadiusPx
+                    * perspScale
+                    * Math.max(0.0f, s.introScale)
+                    * s.popScale
+                    * (1.0f + 0.22f * s.holdGrow + 0.11f * beatWave)
+                    * suctionScale;
+                s.alpha = clamp01(masterAlpha * scatterAlpha * suctionAlpha * clamp01(s.introScale * 1.25f));
+
+                // Stir snow-globe sparkles on drag or music beat
+                s.stirEnergy = Math.max(s.stirEnergy * (float) Math.exp(-dt * 3.5f),
+                    held ? 1.0f : beatWave * 0.85f);
+                for (int k = 0; k < SPARKLES_PER_DROP; k++) {
+                    s.spTheta[k] += s.spVelTheta[k] * (1.0f + 3.4f * s.stirEnergy) * dt;
+                }
+            }
+
+            // Soft neighbor collision squash when a dragged drop sweeps past another drop
+            for (int i = 0; i < count; i++) {
+                Satellite a = satellites.get(i);
+                for (int j = i + 1; j < count; j++) {
+                    Satellite b = satellites.get(j);
+                    float dx = b.screenX - a.screenX;
+                    float dy = b.screenY - a.screenY;
+                    float dist = (float) Math.hypot(dx, dy);
+                    float minDist = (a.drawRadiusPx + b.drawRadiusPx) * 1.05f;
+                    if (dist > 1.0f && dist < minDist) {
+                        float overlap = clamp01((minDist - dist) / minDist) * 0.26f;
+                        float nx = dx / dist;
+                        float ny = dy / dist;
+                        if (overlap > a.squashAmt) {
+                            a.squashAmt = overlap;
+                            a.squashDirX = nx;
+                            a.squashDirY = ny;
+                        }
+                        if (overlap > b.squashAmt) {
+                            b.squashAmt = overlap;
+                            b.squashDirX = -nx;
+                            b.squashDirY = -ny;
+                        }
+                    }
+                }
+            }
+        }
+
+        private void drawLiquidGlassDrop(Canvas canvas, Satellite s, float nowSec, float night) {
+            float r = s.drawRadiusPx;
+            float cx = s.screenX;
+            float cy = s.screenY;
+            float alpha = s.alpha;
+            float phase = nowSec * 1.65f + s.phaseSeed;
+            float baseGlow = 0.28f + 0.42f * s.holdGrow;
+            // ProfileMusicClub.swift profileClubNeonGlow: glow * (1 + 1.3 * night) + 0.25 * night
+            float glow = baseGlow * (1.0f + 1.30f * night) + 0.25f * night;
+
+            boolean shaderOk = false;
+            if (Build.VERSION.SDK_INT >= 33 && !sGiftDropShaderFailed) {
+                shaderOk = drawGlassPassAgsl(canvas, s, cx, cy, r, phase, glow, alpha, false);
+            }
+            if (!shaderOk) {
+                drawGlassBackFallback(canvas, s, cx, cy, r, phase, glow, alpha);
+            }
+
+            // Back-hemisphere snow-globe sparkles (behind the 3D gift model)
+            drawSnowGlobeSparkles(canvas, s, cx, cy, r, alpha, false);
+
+            // Collectible 3D gift model sticker inside the liquid glass sphere
+            float stickerSize = r * 1.32f;
+            int save = canvas.save();
+            float tiltDeg = clamp(-18.0f, 18.0f, s.pullVecX * 26.0f);
+            if (Math.abs(tiltDeg) > 0.2f) {
+                canvas.rotate(tiltDeg, cx, cy);
+            }
+            s.modelReceiver.setAlpha(alpha);
+            s.modelReceiver.setImageCoords(
+                cx - stickerSize * 0.5f,
+                cy - stickerSize * 0.5f,
+                stickerSize,
+                stickerSize
+            );
+            s.modelReceiver.draw(canvas);
+            canvas.restoreToCount(save);
+
+            // Front-hemisphere snow-globe sparkles (in front of the 3D gift model)
+            drawSnowGlobeSparkles(canvas, s, cx, cy, r, alpha, true);
+
+            // Front specular glass dome (rim + inner groove + crescent glint + oval highlight + warm bounce)
+            boolean frontShaderOk = false;
+            if (Build.VERSION.SDK_INT >= 33 && !sGiftDropShaderFailed) {
+                frontShaderOk = drawGlassPassAgsl(canvas, s, cx, cy, r, phase, glow, alpha, true);
+            }
+            if (!frontShaderOk) {
+                drawGlassFrontFallback(canvas, s, cx, cy, r, phase, alpha);
+            }
+        }
+
+        private boolean drawGlassPassAgsl(
+            Canvas canvas,
+            Satellite s,
+            float cx,
+            float cy,
+            float radius,
+            float phase,
+            float glow,
+            float alpha,
+            boolean frontSpecularPass
+        ) {
+            if (Build.VERSION.SDK_INT < 33) {
+                return false;
+            }
+            try {
+                if (sGiftDropShader == null) {
+                    String src = AndroidUtilities.readRes(R.raw.ios_profile_gift_drop);
+                    sGiftDropShader = new RuntimeShader(src);
+                }
+                // Tile side = radius / 0.275 so halo & pull stretch never clip
+                float tileSide = radius / 0.275f;
+                float half = tileSide * 0.5f;
+                sGiftDropShader.setFloatUniform("uSize", tileSide, tileSide);
+                sGiftDropShader.setFloatUniform(
+                    "uTint",
+                    Color.red(s.tintColor) / 255.0f,
+                    Color.green(s.tintColor) / 255.0f,
+                    Color.blue(s.tintColor) / 255.0f
+                );
+                sGiftDropShader.setFloatUniform("uPhase", phase);
+                sGiftDropShader.setFloatUniform("uGlow", glow);
+                sGiftDropShader.setFloatUniform("uPull", s.pullVecX, s.pullVecY);
+                sGiftDropShader.setFloatUniform("uSquash", s.squashDirX, s.squashDirY);
+                sGiftDropShader.setFloatUniform("uSquashAmt", s.squashAmt);
+                sGiftDropShader.setFloatUniform("uAlpha", alpha);
+                sGiftDropShader.setFloatUniform("uPass", frontSpecularPass ? 1.0f : 0.0f);
+
+                shaderPaint.setShader(sGiftDropShader);
+                int save = canvas.save();
+                canvas.translate(cx - half, cy - half);
+                canvas.drawRect(0.0f, 0.0f, tileSide, tileSide, shaderPaint);
+                canvas.restoreToCount(save);
+                return true;
+            } catch (Throwable ignore) {
+                sGiftDropShaderFailed = true;
+                return false;
+            }
+        }
+
+        private void drawGlassBackFallback(
+            Canvas canvas,
+            Satellite s,
+            float cx,
+            float cy,
+            float radius,
+            float phase,
+            float glow,
+            float alpha
+        ) {
+            // Outer neon halo + tinted smoky glass body for API < 33
+            int haloA = Math.round(clamp01((0.18f + 0.24f * glow) * alpha) * 255.0f);
+            int coreA = Math.round(clamp01(0.32f * alpha) * 255.0f);
+            int rimTintA = Math.round(clamp01(0.58f * alpha) * 255.0f);
+            int brightTint = ColorUtils.blendARGB(s.tintColor, Color.WHITE, 0.22f);
+
+            fallbackPaint.setStyle(Paint.Style.FILL);
+            fallbackPaint.setShader(new RadialGradient(
+                cx, cy, radius * 1.55f,
+                new int[]{
+                    ColorUtils.setAlphaComponent(brightTint, coreA),
+                    ColorUtils.setAlphaComponent(s.tintColor, rimTintA),
+                    ColorUtils.setAlphaComponent(brightTint, haloA),
+                    ColorUtils.setAlphaComponent(s.tintColor, 0)
+                },
+                new float[]{0.0f, 0.62f, 0.76f, 1.0f},
+                Shader.TileMode.CLAMP
+            ));
+            canvas.drawCircle(cx, cy, radius * 1.55f, fallbackPaint);
+            fallbackPaint.setShader(null);
+        }
+
+        private void drawGlassFrontFallback(
+            Canvas canvas,
+            Satellite s,
+            float cx,
+            float cy,
+            float radius,
+            float phase,
+            float alpha
+        ) {
+            buildWobbleDropPath(wobblePath, cx, cy, radius, phase);
+
+            // Specular rim stroke lit from top-left
+            int topRim = ColorUtils.setAlphaComponent(Color.WHITE, Math.round(215.0f * alpha));
+            int botRim = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(s.tintColor, Color.WHITE, 0.45f), Math.round(125.0f * alpha));
+            fallbackPaint.setStyle(Paint.Style.STROKE);
+            fallbackPaint.setStrokeWidth(Math.max(1.4f, radius * 0.065f));
+            fallbackPaint.setShader(new LinearGradient(
+                cx - radius, cy - radius, cx + radius, cy + radius,
+                topRim, botRim, Shader.TileMode.CLAMP
+            ));
+            canvas.drawPath(wobblePath, fallbackPaint);
+
+            // Rotated oval specular highlight in upper-left quadrant
+            fallbackPaint.setStyle(Paint.Style.FILL);
+            fallbackPaint.setShader(null);
+            fallbackPaint.setColor(ColorUtils.setAlphaComponent(Color.WHITE, Math.round(135.0f * alpha)));
+            int save = canvas.save();
+            canvas.translate(cx - radius * 0.34f, cy - radius * 0.36f);
+            canvas.rotate(-36.0f);
+            arcRect.set(-radius * 0.28f, -radius * 0.13f, radius * 0.28f, radius * 0.13f);
+            canvas.drawOval(arcRect, fallbackPaint);
+            canvas.restoreToCount(save);
+        }
+
+        private static void buildWobbleDropPath(Path out, float cx, float cy, float radius, float phase) {
+            out.reset();
+            final int segs = 28;
+            for (int i = 0; i <= segs; i++) {
+                float a = (float) ((i % segs) * (Math.PI * 2.0 / segs));
+                float w = 1.0f
+                    + 0.042f * (float) Math.sin(a * 2.0f + phase * 0.9f)
+                    + 0.026f * (float) Math.sin(a * 3.0f - phase * 1.3f + 1.0f);
+                float px = cx + (float) Math.cos(a) * radius * w;
+                float py = cy + (float) Math.sin(a) * radius * w;
+                if (i == 0) {
+                    out.moveTo(px, py);
+                } else {
+                    out.lineTo(px, py);
+                }
+            }
+            out.close();
+        }
+
+        private void drawSnowGlobeSparkles(
+            Canvas canvas,
+            Satellite s,
+            float cx,
+            float cy,
+            float radius,
+            float alpha,
+            boolean frontHemisphere
+        ) {
+            PorterDuffColorFilter tint = new PorterDuffColorFilter(
+                ColorUtils.blendARGB(s.tintColor, Color.WHITE, 0.65f),
+                PorterDuff.Mode.SRC_IN
+            );
+            for (int k = 0; k < SPARKLES_PER_DROP; k++) {
+                float theta = s.spTheta[k];
+                float phi = s.spPhi[k];
+                float cosPhi = (float) Math.cos(phi);
+                float sz = (float) Math.sin(theta) * cosPhi;
+                if ((sz >= 0.0f) != frontHemisphere) {
+                    continue;
+                }
+                float sx = (float) Math.cos(theta) * cosPhi * s.spRad[k];
+                float sy = (float) Math.sin(phi) * s.spRad[k];
+                float px = cx + sx * radius * 0.86f;
+                float py = cy + sy * radius * 0.86f;
+                float spAlpha = alpha * (frontHemisphere ? 0.62f : 0.36f) * (0.75f + 0.25f * s.stirEnergy);
+                float spSize = Math.max(AndroidUtilities.dp(4.0f), radius * 0.26f * s.spScale[k]);
+
+                if (s.patternReceiver != null && s.patternReceiver.hasBitmapImage()) {
+                    s.patternReceiver.setColorFilter(tint);
+                    s.patternReceiver.setAlpha(spAlpha);
+                    s.patternReceiver.setImageCoords(px - spSize * 0.5f, py - spSize * 0.5f, spSize, spSize);
+                    s.patternReceiver.draw(canvas);
+                } else {
+                    sparkleFallbackPaint.setColor(ColorUtils.setAlphaComponent(
+                        ColorUtils.blendARGB(s.tintColor, Color.WHITE, 0.72f),
+                        Math.round(255.0f * spAlpha)
+                    ));
+                    canvas.drawCircle(px, py, spSize * 0.26f, sparkleFallbackPaint);
+                }
+            }
+        }
+
+        /**
+         * Port of ProfileGiftDrop.metal profileGiftLightFragment (avatar rim arcs):
+         * nearby orbiting gift drops cast colored specular rim light onto the 120dp avatar edge.
+         */
+        public void drawAvatarRimLight(Canvas canvas, float avatarX, float avatarY, float avatarRadius, float masterAlpha) {
+            if (satellites.isEmpty() || masterAlpha <= 0.02f || avatarRadius <= 4.0f) {
+                return;
+            }
+            float strokeW = Math.max(AndroidUtilities.dp(2.0f), avatarRadius * 0.042f);
+            rimLightPaint.setStrokeWidth(strokeW);
+            rimLightPaint.setStrokeCap(Paint.Cap.ROUND);
+            arcRect.set(
+                avatarX - avatarRadius + strokeW * 0.5f,
+                avatarY - avatarRadius + strokeW * 0.5f,
+                avatarX + avatarRadius - strokeW * 0.5f,
+                avatarY + avatarRadius - strokeW * 0.5f
+            );
+
+            float reach = AndroidUtilities.dp(175.0f);
+            for (int i = 0; i < satellites.size(); i++) {
+                Satellite s = satellites.get(i);
+                if (s.alpha <= 0.04f) {
+                    continue;
+                }
+                float dx = s.screenX - avatarX;
+                float dy = s.screenY - avatarY;
+                float dist = (float) Math.hypot(dx, dy);
+                float proximity = clamp01(1.0f - (dist - avatarRadius) / reach);
+                if (proximity <= 0.04f) {
+                    continue;
+                }
+                float deg = (float) Math.toDegrees(Math.atan2(dy, dx));
+                float sweep = 34.0f + 22.0f * proximity;
+                int lightCol = ColorUtils.blendARGB(s.tintColor, Color.WHITE, 0.42f);
+                int a = Math.round(clamp01(proximity * proximity * 0.62f * s.alpha * masterAlpha) * 255.0f);
+                rimLightPaint.setColor(ColorUtils.setAlphaComponent(lightCol, a));
+                canvas.drawArc(arcRect, deg - sweep * 0.5f, sweep, false, rimLightPaint);
+            }
+        }
+
+        /**
+         * Samples nearest orbiting gift drop glint color for the 54dp Liquid Glass action buttons.
+         */
+        public int sampleButtonGlintColor(float buttonScreenCenterX, float buttonScreenCenterY) {
+            if (satellites.isEmpty()) {
+                return 0;
+            }
+            float reach = AndroidUtilities.dp(145.0f);
+            float bestWeight = 0.0f;
+            int bestColor = 0;
+            for (int i = 0; i < satellites.size(); i++) {
+                Satellite s = satellites.get(i);
+                if (s.alpha <= 0.05f) {
+                    continue;
+                }
+                float dist = (float) Math.hypot(s.screenX - buttonScreenCenterX, s.screenY - buttonScreenCenterY);
+                float w = clamp01(1.0f - dist / reach) * s.alpha;
+                if (w > bestWeight) {
+                    bestWeight = w;
+                    bestColor = s.tintColor;
+                }
+            }
+            if (bestWeight <= 0.04f) {
+                return 0;
+            }
+            int tint = ColorUtils.blendARGB(bestColor, Color.WHITE, 0.35f);
+            return ColorUtils.setAlphaComponent(tint, Math.round(bestWeight * 115.0f));
+        }
+
+        /**
+         * Handles tap, hold+drag liquid tether, and horizontal swipe ring-spin in the header!
+         */
+        public boolean onTouchEvent(MotionEvent ev, float spinZoneTopY, float spinZoneBottomY) {
+            if (satellites.isEmpty() || expandFraction > 0.35f || suctionFraction > 0.70f) {
+                return false;
+            }
+            int action = ev.getActionMasked();
+            float x = ev.getX();
+            float y = ev.getY();
+
+            if (action == MotionEvent.ACTION_DOWN) {
+                Satellite hit = findHitSatellite(x, y);
+                boolean inSpinBand = y >= spinZoneTopY && y <= spinZoneBottomY;
+                if (hit == null && !inSpinBand) {
+                    return false;
+                }
+                activePointerId = ev.getPointerId(0);
+                touchedSatellite = hit;
+                draggingSatellite = false;
+                spinningRings = false;
+                downX = lastMoveX = x;
+                downY = y;
+                lastMoveMs = SystemClock.uptimeMillis();
+                if (hit != null) {
+                    // Subtle immediate press response on the touched liquid drop
+                    hit.popVel = -2.4f;
+                    hostView.invalidate();
+                    return true;
+                }
+                // For empty header space in spin band, do not steal vertical scroll yet — wait for horizontal move in parent
+                return false;
+            }
+
+            if (activePointerId == MotionEvent.INVALID_POINTER_ID) {
+                return false;
+            }
+
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dxTotal = x - downX;
+                float dyTotal = y - downY;
+                long now = SystemClock.uptimeMillis();
+                float dtSec = Math.max(0.004f, (now - lastMoveMs) * 0.001f);
+                float stepDx = x - lastMoveX;
+                lastMoveX = x;
+                lastMoveMs = now;
+
+                if (touchedSatellite != null) {
+                    if (!draggingSatellite && Math.hypot(dxTotal, dyTotal) > touchSlop * 0.75f) {
+                        draggingSatellite = true;
+                        hostView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        if (hostView.getParent() != null) {
+                            hostView.getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                    }
+                    if (draggingSatellite) {
+                        // ProfileOrbit.swift profileOrbitTether: asymptotic reach up to 95dp
+                        float maxReach = AndroidUtilities.dp(95.0f);
+                        float dist = (float) Math.hypot(dxTotal, dyTotal);
+                        float tethered = maxReach * dist / (dist + maxReach * 0.85f);
+                        float scale = dist > 0.001f ? (tethered / dist) : 0.0f;
+                        touchedSatellite.dragOffsetX = dxTotal * scale;
+                        touchedSatellite.dragOffsetY = dyTotal * scale;
+                        touchedSatellite.dragVelX = 0.0f;
+                        touchedSatellite.dragVelY = 0.0f;
+                        touchedSatellite.pullVecX = clamp(-0.45f, 0.45f, dxTotal / Math.max(1.0f, maxReach));
+                        touchedSatellite.pullVecY = clamp(-0.45f, 0.45f, dyTotal / Math.max(1.0f, maxReach));
+                        hostView.invalidate();
+                    }
+                    return true;
+                } else if (spinningRings) {
+                    float radPerPx = 1.0f / Math.max(AndroidUtilities.dp(130.0f), 1.0f);
+                    globalSpinAngle += stepDx * radPerPx;
+                    globalSpinVelocity = clamp(-10.0f, 10.0f, (stepDx * radPerPx) / dtSec);
+                    hostView.invalidate();
+                    return true;
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                boolean handled = false;
+                if (touchedSatellite != null) {
+                    if (!draggingSatellite && action == MotionEvent.ACTION_UP) {
+                        touchedSatellite.popVel = 6.2f;
+                        hostView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        if (tapListener != null) {
+                            tapListener.onGiftTapped(touchedSatellite.savedGift);
+                        }
+                    } else if (draggingSatellite) {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    handled = true;
+                } else if (spinningRings) {
+                    handled = true;
+                }
+                touchedSatellite = null;
+                draggingSatellite = false;
+                spinningRings = false;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
+                hostView.invalidate();
+                return handled;
+            }
+            return false;
+        }
+
+        /**
+         * Allows parent scroll container to hand off horizontal swipes across the header spin area
+         * to spin the 3D orbital rings without interfering with vertical scrolling!
+         */
+        public boolean beginHorizontalSpinDrag(float startX, float startY) {
+            if (satellites.isEmpty() || expandFraction > 0.35f || suctionFraction > 0.70f) {
+                return false;
+            }
+            activePointerId = 0;
+            touchedSatellite = null;
+            draggingSatellite = false;
+            spinningRings = true;
+            downX = lastMoveX = startX;
+            downY = startY;
+            lastMoveMs = SystemClock.uptimeMillis();
+            globalSpinVelocity = 0.0f;
+            return true;
+        }
+
+        public boolean handleTap(float x, float y) {
+            Satellite hit = findHitSatellite(x, y);
+            if (hit == null) {
+                return false;
+            }
+            hit.popVel = 6.2f;
+            hostView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            hostView.invalidate();
+            if (tapListener != null) {
+                tapListener.onGiftTapped(hit.savedGift);
+            }
+            return true;
+        }
+
+        public boolean hasSatelliteNear(float x, float y) {
+            return findHitSatellite(x, y) != null;
+        }
+
+        private Satellite findHitSatellite(float x, float y) {
+            Satellite best = null;
+            float bestZ = -999.0f;
+            for (int i = 0; i < satellites.size(); i++) {
+                Satellite s = satellites.get(i);
+                if (s.alpha < 0.20f || s.drawRadiusPx < 4.0f) {
+                    continue;
+                }
+                float hitR = Math.max(AndroidUtilities.dp(26.0f), s.drawRadiusPx * 1.25f);
+                float dx = x - s.screenX;
+                float dy = y - s.screenY;
+                if (dx * dx + dy * dy <= hitR * hitR && s.depthZ >= bestZ) {
+                    best = s;
+                    bestZ = s.depthZ;
+                }
+            }
+            return best;
+        }
+    }
+
+    // =========================================================================================
+    // MATH HELPERS
+    // =========================================================================================
+
+    private static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
+    private static float clamp(float lo, float hi, float v) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    private static float clamp01(float v) {
+        return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    }
+
+    private static float smoothstep(float e0, float e1, float x) {
+        if (e1 <= e0) {
+            return x >= e1 ? 1.0f : 0.0f;
+        }
+        float t = clamp01((x - e0) / (e1 - e0));
+        return t * t * (3.0f - 2.0f * t);
     }
 }

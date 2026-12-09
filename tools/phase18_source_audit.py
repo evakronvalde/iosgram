@@ -77,7 +77,32 @@ def main() -> int:
     for fn in ("IosgramWrappedEngine.java", "IosgramWrappedMusic.java", "IosgramWrappedTopics.java"):
         require_contains(files_manifest, f"TMessagesProj/src/main/java/org/telegram/ui/iosgram/{fn}", "overlay/FILES.txt registration")
 
-    print("✓ Phase 18 source & security contract checks passed (Bug #1 + Feature #2)")
+    # --- Phase 23: iOS 13.3 Profile V2 (APP_VERSION_CODE=7412) ---
+    for fn in (
+        "IosgramProfileV2Activity.java",
+        "IosgramProfileV2Effects.java",
+        "IosgramProfileV2MusicEngine.java",
+        "IosgramProfileV2PhotoView.java",
+    ):
+        txt = read_text(f"TMessagesProj/src/main/java/org/telegram/ui/iosgram/{fn}")
+        assert len(txt) > 1000, f"{fn} unexpectedly short"
+
+    for rel in (
+        "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2Activity.java",
+        "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2Effects.java",
+        "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2MusicEngine.java",
+        "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramProfileV2PhotoView.java",
+        "TMessagesProj/src/main/res/raw/ios_profile_gift_drop.agsl",
+    ):
+        require_contains(files_manifest, rel, "overlay/FILES.txt registration")
+
+    require_contains(read_text("TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java"),
+        "fragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity", "SharedMediaLayout Profile V2 host wiring")
+    require_contains(read_text("TMessagesProj/src/main/java/org/telegram/ui/Gifts/ProfileGiftsContainer.java"),
+        "IosgramProfileV2Activity", "ProfileGiftsContainer Profile V2 host wiring")
+    require_contains(read_text("gradle.properties"), "APP_VERSION_CODE=7412", "APP_VERSION_CODE=7412 bump")
+
+    print("✓ Phase 18 source & security contract checks passed (Bug #1 + Feature #2 + Phase 23)")
     return 0
 
 
