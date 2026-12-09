@@ -111,6 +111,8 @@ import org.telegram.utils.glass.source.GlassSourceRenderNode;
 public class IosgramProfileV2Activity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, SharedMediaLayout.Delegate, SharedMediaLayout.ProfileSharedMediaHost, MainTabsActivity.TabFragmentDelegate {
     private static final Pattern ENTITY_PATTERN = Pattern.compile("(@[A-Za-z0-9_]{3,32}|#[\\p{L}0-9_]{2,64}|https?://[^\\s<>\"']+)");
     public static final String EXTRA_FORCE_PROFILE_V1 = "force_profile_v1";
+    /** The wallet capsule shows TON from 0.1 TON up (nanograms). */
+    private static final long TON_CAPSULE_MIN_NANOGRAMS = 100_000_000L;
     private IosgramProfileV2Views.ActionButtonsRowView actionButtonsRow;
     private final AvatarDrawable avatarDrawable;
     private ImageReceiver avatarReceiver;
@@ -821,9 +823,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         }
     }
 
+        /** The wallet capsule: TON opens the frp wallet page, Stars opens the stars sheet (ProfileWallet parity). */
         public void lambda_createView_3(View view) {
-        presentFragment(new StarsIntroActivity());
-    }
+            StarsIntroActivity starsIntroActivity = new StarsIntroActivity();
+            if (this.balanceCapsuleView != null && this.balanceCapsuleView.isWalletTarget()) {
+                starsIntroActivity.withTon();
+            }
+            presentFragment(starsIntroActivity);
+        }
 
         public void lambda_createView_4(View view) {
         if (this.expandProgress > 0.5f) {
@@ -983,8 +990,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
             }
         }
+        MessagesController.PeerColor peerColor = null;
         if (!z) {
-            MessagesController.PeerColor peerColor = null;
             if (this.currentUser != null) {
                 final TLRPC.EmojiStatus emojiStatus = getMessagesController().isSuspiciousPeer(this.currentUser.id) ? null : this.currentUser.emoji_status;
                 MessagesController.PeerColor emojiStatusFromCollectible = MessagesController.PeerColor.fromCollectible(emojiStatus);
@@ -1026,9 +1033,24 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         // collectible gift backdrop; no colour sampled from the avatar bitmap, otherwise the plain system background.
         this.backdropView.setBackdropColors(z, bgColor2, bgColor1, i);
         this.backdropView.setPatternEmojiId(onlyProfileEmojiId);
-        IosgramProfileV2Effects.HeaderBackdropView headerBackdropView = this.backdropView;
-        IosgramProfileV2Views.MusicIslandCapsuleView musicIslandCapsuleView = this.musicIslandView;
-        headerBackdropView.setMusicClubActive(isDiscoForced() || (musicIslandCapsuleView != null && musicIslandCapsuleView.isPlayingThisTrack()));
+        // ProfileHeaderPatternView.Pattern: a collectible's pattern draws in its own pattern colour (no glow),
+        // a profile colour's background emoji draws through today's black overlay and keeps the white glow.
+        final TLRPC.EmojiStatus statusForPattern = this.currentUser != null
+            ? this.currentUser.emoji_status
+            : (this.currentChat != null ? this.currentChat.emoji_status : null);
+        final boolean collectiblePattern = statusForPattern instanceof TLRPC.TL_emojiStatusCollectible;
+        int collectibleColor = 0;
+        if (collectiblePattern && peerColor != null) {
+            collectibleColor = peerColor.getBgColor2(zIsCurrentThemeDark);
+        }
+        this.backdropView.setPatternSource(collectiblePattern, collectibleColor, actionButtonsVisible());
+        this.backdropView.setMusicClubActive(isDiscoForced() || (this.musicIslandView != null && this.musicIslandView.isPlayingThisTrack()));
+    }
+
+    /** ProfileHeaderPatternView.Inputs.hasButtons: the taller collectible fade only when actions are shown. */
+    private boolean actionButtonsVisible() {
+        return this.actionButtonsRow != null && this.actionButtonsRow.getVisibility() == View.VISIBLE
+            && this.actionButtonsRow.getChildCount() > 0;
     }
 
     private void bindCapsules() {
@@ -1047,10 +1069,23 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         boolean z = false;
         if (this.myProfile) {
             try {
+                // ProfileWallet: the capsule leads with TON once the balance reaches 0.1 TON (1e8 nanograms),
+                // and falls back to Stars; a tap opens the wallet card.
+                StarsController tonController = StarsController.getTonInstance(this.currentAccount);
+                TL_stars.StarsAmount ton = (tonController == null || !tonController.balanceAvailable())
+                    ? null : tonController.getBalance();
                 StarsController starsController = StarsController.getInstance(this.currentAccount);
-                TL_stars.StarsAmount balance = (starsController == null || !starsController.balanceAvailable()) ? null : starsController.getBalance();
-                if (balance != null && balance.amount > 0) {
-                    this.balanceCapsuleView.setBalanceLabel(LocaleController.formatNumber(balance.amount, ' '));
+                TL_stars.StarsAmount stars = (starsController == null || !starsController.balanceAvailable())
+                    ? null : starsController.getBalance();
+                if (ton != null && ton.amount >= TON_CAPSULE_MIN_NANOGRAMS) {
+                    this.balanceCapsuleView.setBalanceLabel(
+                        StarsIntroActivity.formatStarsAmount(ton, 0.85f, ' ') + " TON");
+                    this.balanceCapsuleView.setWalletTarget(true);
+                    z = true;
+                } else if (stars != null && stars.amount > 0) {
+                    this.balanceCapsuleView.setBalanceLabel(
+                        StarsIntroActivity.formatStarsAmount(stars, 0.85f, ' '));
+                    this.balanceCapsuleView.setWalletTarget(false);
                     z = true;
                 } else {
                     this.balanceCapsuleView.setBalanceLabel(null);
@@ -3231,6 +3266,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         private final RectF avatarDrawRect;
         private float downTouchX;
         private float downTouchY;
+        /** Where the photo-expand drag began, for ProfileCollapse's distance rule. */
+        private float expandTouchStartY = -1.0f;
         private boolean draggingScroll;
         private boolean flinging;
         private final RectF islandRect;
@@ -3837,6 +3874,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 float y = motionEvent.getY();
                 this.lastTouchY = y;
                 this.downTouchY = y;
+                this.expandTouchStartY = y;
                 this.draggingScroll = false;
                 if (isTouchInsideAvatar(this.downTouchX, y) && (IosgramProfileV2Activity.this.giftOrbits == null || IosgramProfileV2Activity.this.giftOrbits.findHitSlot(this.downTouchX, this.downTouchY) == null)) {
                     z = true;
@@ -3917,8 +3955,21 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     return true;
                 }
                 if (IosgramProfileV2Activity.this.expandProgress > GlassRim.LIGHT_TOP && IosgramProfileV2Activity.this.expandProgress < 1.0f) {
+                    // ProfileCollapse settles on distance and velocity, not on a bare fraction of progress.
+                    float pull = 0.0f, velocity = 0.0f;
+                    if (this.velocityTracker != null) {
+                        this.velocityTracker.computeCurrentVelocity(1000, this.maxFlingVel);
+                        velocity = -this.velocityTracker.getYVelocity();
+                        pull = (this.expandTouchStartY >= 0.0f) ? (this.expandTouchStartY - y) : 0.0f;
+                    }
                     IosgramProfileV2Activity iosgramProfileV2Activity = IosgramProfileV2Activity.this;
-                    iosgramProfileV2Activity.animateExpandTo(iosgramProfileV2Activity.expandProgress < 0.36f ? 0.0f : 1.0f);
+                    if (IosgramProfileV2Effects.shouldExpandPhoto(pull, velocity)) {
+                        iosgramProfileV2Activity.animateExpandTo(1.0f);
+                    } else if (IosgramProfileV2Effects.shouldCollapsePhoto(pull, velocity) || iosgramProfileV2Activity.expandProgress < 0.36f) {
+                        iosgramProfileV2Activity.animateExpandTo(GlassRim.LIGHT_TOP);
+                    } else {
+                        iosgramProfileV2Activity.animateExpandTo(iosgramProfileV2Activity.expandProgress < 0.5f ? 0.0f : 1.0f);
+                    }
                 } else if (this.draggingScroll && (velocityTracker = this.velocityTracker) != null) {
                     velocityTracker.computeCurrentVelocity(1000, this.maxFlingVel);
                     float f = -this.velocityTracker.getYVelocity();
@@ -3928,6 +3979,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
                 this.draggingScroll = false;
                 this.tapCandidateOnAvatar = false;
+                this.expandTouchStartY = -1.0f;
                 recycleVelocity();
                 return true;
             }

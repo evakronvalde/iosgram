@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
@@ -774,6 +775,21 @@ public final class IosgramProfileV2Views {
             return this.balanceText != null;
         }
 
+        /** True when the capsule is showing the TON balance, so the tap opens the wallet instead of Stars. */
+        private boolean walletTarget;
+
+        public void setWalletTarget(boolean wallet) {
+            if (this.walletTarget == wallet) {
+                return;
+            }
+            this.walletTarget = wallet;
+            invalidate();
+        }
+
+        public boolean isWalletTarget() {
+            return this.walletTarget;
+        }
+
         public void setOverColorAmount(float f) {
             float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01(f);
             if (Math.abs(this.overColorAmount - fUtilitiesClamp01) > 0.01f) {
@@ -982,8 +998,11 @@ public final class IosgramProfileV2Views {
                 canvas.restore();
                 canvas.save();
                 this.labelPaint.setColor(iBlendARGB4);
-                CharSequence charSequenceEllipsize = TextUtils.ellipsize(this.spec.label, this.labelPaint, Math.max(AndroidUtilities.dp(24.0f), width - AndroidUtilities.dp(4.0f)), TextUtils.TruncateAt.END);
-                canvas.drawText(charSequenceEllipsize, 0, charSequenceEllipsize.length(), f2 - (this.labelPaint.measureText(charSequenceEllipsize, 0, charSequenceEllipsize.length()) * 0.5f), cy + r + AndroidUtilities.dpf2(15.0f), this.labelPaint);
+                // ProfileActionsComponent draws the title lowercased, 6 pt under the circle.
+                final CharSequence lowercased = this.spec.label == null ? "" : this.spec.label.toString().toLowerCase(Locale.ROOT);
+                CharSequence charSequenceEllipsize = TextUtils.ellipsize(lowercased, this.labelPaint, Math.max(AndroidUtilities.dp(24.0f), width - AndroidUtilities.dp(4.0f)), TextUtils.TruncateAt.END);
+                final float labelBaseline = cy + r + AndroidUtilities.dpf2(6.0f) - this.labelPaint.ascent();
+                canvas.drawText(charSequenceEllipsize, 0, charSequenceEllipsize.length(), f2 - (this.labelPaint.measureText(charSequenceEllipsize, 0, charSequenceEllipsize.length()) * 0.5f), labelBaseline, this.labelPaint);
                 canvas.restore();
             }
         }
@@ -1003,17 +1022,37 @@ public final class IosgramProfileV2Views {
             setClipToPadding(false);
         }
 
+        /**
+         * ProfileActionsComponent.swift: columns are a fixed 74 pt wide, and the gap between them is 42 / 30 / 21 pt
+         * for 3 / 4 / 5 actions (wider rows sit tighter), the row centred rather than stretched.
+         */
+        private static int actionGapDP(int count) {
+            if (count <= 2) {
+                return 48;
+            }
+            if (count == 3) {
+                return 42;
+            }
+            if (count == 4) {
+                return 30;
+            }
+            return 21;
+        }
+
         public void setActions(List<ActionSpec> list) {
             removeAllViews();
             this.columns.clear();
-            int iMin = Math.min(5, list.size());
-            for (int i = 0; i < iMin; i++) {
+            final int count = Math.min(5, list.size());
+            final int gap = AndroidUtilities.dp(actionGapDP(count));
+            setGravity(android.view.Gravity.CENTER_HORIZONTAL | android.view.Gravity.BOTTOM);
+            for (int i = 0; i < count; i++) {
                 ActionCircleColumnView actionCircleColumnView = new ActionCircleColumnView(getContext());
                 actionCircleColumnView.bind(list.get(i));
                 actionCircleColumnView.setOverColorAmount(this.overColorAmount);
-                LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(74.0f), 1.0f);
+                LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(
+                    AndroidUtilities.dp(74.0f), AndroidUtilities.dp(74.0f));
                 if (i > 0) {
-                    layoutParams.leftMargin = AndroidUtilities.dp(8.0f);
+                    layoutParams.leftMargin = gap;
                 }
                 addView(actionCircleColumnView, layoutParams);
                 this.columns.add(actionCircleColumnView);

@@ -145,6 +145,12 @@ public class Phase23ProfileV2VerificationTest {
         contains(effects, "SHADE_DP = 36.0f", "the suction island shade is 36dp");
         contains(effects, "Path.FillType.EVEN_ODD", "the avatar is punched out of the neck as an EVEN_ODD hole");
         contains(effects, "addAudioBeatListener", "the club light reads the real PCM beat");
+        contains(effects, "dpf2(320.0f)", "a flick opens the photo past pull + 0.2v = 320dp");
+        contains(effects, "dpf2(120.0f)", "the photo opens at a 120dp pull");
+        contains(effects, "-AndroidUtilities.dpf2(50.0f)", "it collapses at -50dp");
+        contains(effects, "dpf2(32.0f)", "the gallery strip opens at 32dp");
+        contains(effects, "0.8f * t * (1.0f - t)", "profilePhotoGrowth is x + 0.8x(1-x)");
+        contains(effects, "offset + 0.2f * velocity", "profilePageRelease projects offset + 0.2 * velocity");
         check(!effects.contains("Visualizer(") && !effects.contains("AudioEffect"),
             "no system visualizer or audio effect is used");
 
@@ -169,6 +175,10 @@ public class Phase23ProfileV2VerificationTest {
         check(!activity.contains("arguments.getLong(\"topic_id\", 0L) != 0)"),
             "forum topics are no longer forced back to the classic profile");
         contains(activity, "island.setBeatTracking(true)", "the music island subscribes to the beat while resumed");
+        contains(activity, "shouldExpandPhoto(pull, velocity)", "expand settles on iOS distance + velocity");
+        contains(activity, "setPatternSource(", "the pattern source distinguishes collectible from profile colour");
+        contains(activity, "TON_CAPSULE_MIN_NANOGRAMS = 100_000_000L", "the wallet capsule leads with TON from 0.1");
+        contains(activity, "starsIntroActivity.withTon()", "the TON capsule opens the wallet");
 
         final String views = read(overlaySrc.resolve("ui/iosgram/IosgramProfileV2Views.java"));
         contains(views, "{12.0f, 8.0f, 4.0f}", "music island bars rest at [12, 8, 4]dp");
@@ -176,6 +186,12 @@ public class Phase23ProfileV2VerificationTest {
         contains(views, "MediaController.getInstance().addAudioBeatListener(this.beatListener)",
             "the equalizer reads the same zero-permission tap");
         contains(views, "AndroidUtilities.dpf2(54.0f)", "action circles are 54dp");
+        contains(views, "return 42;", "3 actions sit 42dp apart");
+        contains(views, "return 30;", "4 actions sit 30dp apart");
+        contains(views, "return 21;", "5 actions sit 21dp apart");
+        contains(views, "AndroidUtilities.dp(74.0f), AndroidUtilities.dp(74.0f)", "action columns are 74dp wide");
+        contains(views, "toLowerCase(Locale.ROOT)", "action labels are lowercased");
+        contains(views, "dpf2(6.0f) - this.labelPaint.ascent()", "labels sit 6dp under the circle");
 
         // --- 7. Version bump --------------------------------------------------------
         final String gradle = read(android.resolve("gradle.properties"));

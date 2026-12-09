@@ -443,6 +443,45 @@ public final class IosgramProfileV2Effects {
         }
     }
 
+    /**
+     * ProfileCollapse: the photo opens when the pull reaches 120dp, or a faster flick carries
+     * pull + 0.2 * velocity past 320; it closes on the way back at -50dp. Gallery drags are
+     * lighter — 32dp is enough there.
+     */
+    public static boolean shouldExpandPhoto(float pullPx, float velocityPxPerSec) {
+        final float expandEdge = AndroidUtilities.dpf2(120.0f);
+        final float flickTarget = AndroidUtilities.dpf2(320.0f);
+        return pullPx >= expandEdge || pullPx + 0.2f * velocityPxPerSec >= flickTarget;
+    }
+
+    public static boolean shouldCollapsePhoto(float pullPx, float velocityPxPerSec) {
+        return pullPx <= -AndroidUtilities.dpf2(50.0f) || velocityPxPerSec <= -AndroidUtilities.dpf2(900.0f);
+    }
+
+    /** The gallery strip's own, lighter drag threshold. */
+    public static boolean shouldExpandFromGallery(float pullPx) {
+        return pullPx >= AndroidUtilities.dpf2(32.0f);
+    }
+
+    /** profilePhotoGrowth(x) = x + 0.8x(1 - x): the easing the photo grows with, overshooting mid-way. */
+    public static float profilePhotoGrowth(float x) {
+        final float t = UtilitiesClamp01(x);
+        return t + 0.8f * t * (1.0f - t);
+    }
+
+    /**
+     * profilePageRelease / profileScrollSnap: a released page snaps to the nearer magnet — the media tab
+     * grabs within 32dp — and velocity carries it (offset + 0.2 * velocity) past the threshold.
+     */
+    public static float profileScrollSnap(float offset, float velocity, float mediaMagnetY) {
+        final float projected = offset + 0.2f * velocity;
+        final float grab = AndroidUtilities.dpf2(32.0f);
+        if (Math.abs(projected - mediaMagnetY) <= grab) {
+            return mediaMagnetY;
+        }
+        return projected < offset ? 0.0f : mediaMagnetY;
+    }
+
     public static float erfcApprox(float f) {
         float fAbs = Math.abs(f);
         float f2 = 1.0f / ((0.3275911f * fAbs) + 1.0f);
