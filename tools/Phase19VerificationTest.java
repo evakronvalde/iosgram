@@ -212,8 +212,15 @@ public final class Phase19VerificationTest {
 
         final String gradleProps = new String(Files.readAllBytes(new File(androidRoot,
             "gradle.properties").toPath()), StandardCharsets.UTF_8);
-        check(gradleProps.contains("APP_VERSION_CODE=7411"),
-            "Patched gradle.properties must have APP_VERSION_CODE=7411");
+        // The gate is monotonic: each phase bumps the code, so assert the floor rather than a pinned value.
+        int appVersionCode = -1;
+        final java.util.regex.Matcher versionMatcher = java.util.regex.Pattern
+            .compile("APP_VERSION_CODE=(\\d+)").matcher(gradleProps);
+        if (versionMatcher.find()) {
+            appVersionCode = Integer.parseInt(versionMatcher.group(1));
+        }
+        check(appVersionCode >= 7411,
+            "Patched gradle.properties must have APP_VERSION_CODE >= 7411 (found " + appVersionCode + ")");
 
         // 4. Phase 20 invariants: live context-menu backdrop blur, circular buttons, pill width, headers & thermal
         check(sheetSrc.contains("this.glassEngine.setRoot(rootView)")

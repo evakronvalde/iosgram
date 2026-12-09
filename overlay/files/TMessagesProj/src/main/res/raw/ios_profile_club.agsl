@@ -1,6 +1,7 @@
 // Port of Telegram-iOS ProfileClubLight.metal (profileClubFragment) for Android 13+ AGSL RuntimeShader.
-// Renders Disco Mode backdrop dimming, per-gift Gaussian light pools, and behind-avatar beat flash
-// in premultiplied alpha so it composites cleanly over the profile header backdrop.
+// Over the backdrop, under the gifts and the photo: the backdrop dims by club * (0.5 - 0.14 * bass) (the alpha),
+// each drop throws a pool of its colour 2.6 times its radius wide, and on the beat the drops' mixed colour
+// flashes behind the avatar. Premultiplied: the light adds, the alpha darkens what is under it.
 
 uniform float2 uSize;
 uniform float2 uCenter;
@@ -10,30 +11,36 @@ uniform float uBass;
 uniform float uBeat;
 uniform float3 uFallback;
 uniform int uCount;
-// Up to 8 orbiting gift drops: posRadius = (x, y, radiusPx, glow), tint = (r, g, b, 0)
-uniform float4 uDropPos[8];
-uniform float4 uDropTint[8];
+// Up to 12 orbiting gift drops: posRadius = (x, y, radiusPx, glow), tint = (r, g, b, 0)
+uniform float4 uDropPos[12];
+uniform float4 uDropTint[12];
 
 half4 main(float2 fragCoord) {
     float club = clamp(uClub, 0.0, 1.0);
     if (club <= 0.001) {
         return half4(0.0);
     }
-    float dim = club * (0.50 - 0.14 * clamp(uBass, 0.0, 1.0));
+    float beat = clamp(uBeat, 0.0, 1.0);
+    float bass = clamp(uBass, 0.0, 1.0);
+    // Half dark; a third less on the bass.
+    float dim = club * (0.50 - 0.14 * bass);
     float3 light = float3(0.0);
     float3 mixed = float3(0.0);
-    float countF = 0.0;
+    float total = 0.0;
 
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 12; i++) {
         if (i >= uCount) {
             break;
         }
         float4 pr = uDropPos[i];
+        if (pr.z < 0.5) {
+            continue;
+        }
         float3 tint = uDropTint[i].rgb;
         mixed += tint;
-        countF += 1.0;
+        total += 1.0;
 
-        float reach = max(pr.z * 2.6, 1.0);
+        float reach = pr.z * 2.6;
         float reach2 = reach * reach;
         float2 d = fragCoord - pr.xy;
         float far2 = dot(d, d);
@@ -43,13 +50,14 @@ half4 main(float2 fragCoord) {
         }
     }
 
-    float3 flashColor = countF > 0.0 ? (mixed / countF) : uFallback;
+    float3 flashColor = total > 0.0 ? (mixed / total) : uFallback;
     float avR = max(uAvatarR, 1.0);
-    float2 dc = (fragCoord - uCenter) / (avR * 1.45);
-    float dist2 = dot(dc, dc);
-    light += flashColor * exp(-dist2 * 0.20) * (0.22 * clamp(uBeat, 0.0, 1.0));
+    float r = distance(fragCoord, uCenter) / avR;
+    if (beat > 0.001 && r < 8.0) {
+        light += flashColor * exp(-r * r * 0.20) * (0.22 * beat);
+    }
 
-    // Premultiplied output matching ProfileClubLight.metal half4(light * club, dim)
+    // Premultiplied output matching ProfileClubLight.metal half4(half3(light * club), half(dim))
     float3 premul = clamp(light * club, 0.0, 1.0);
     return half4(half3(premul), half(clamp(dim, 0.0, 0.85)));
 }

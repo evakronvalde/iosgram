@@ -248,9 +248,27 @@ public final class IosgramProfileV2Views {
         private final int touchSlop;
         private final Paint eqPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF eqRect = new RectF();
-        private final float[] eqHeightsDp = {10.5f, 6.5f, 3.8f};
+        private final android.graphics.Path eqPath = new android.graphics.Path();
+        /** ProfileMusicIsland: three bars 2dp wide on a 3dp pitch, [12, 8, 4]dp tall when the track is paused. */
+        private final float[] eqHeightsDp = {12.0f, 8.0f, 4.0f};
+        private final float[] eqTargetsDp = {12.0f, 8.0f, 4.0f};
         private final float[] eqVel = {0f, 0f, 0f};
         private long lastEqFrameMs;
+        private float beatBass, beatEnergy, beatFlux;
+        private long beatLastMs;
+        private final MediaController.AudioBeatListener beatListener = new MediaController.AudioBeatListener() {
+            @Override
+            public void onAudioBeatFrame(boolean playing, float bass, float energy, float flux) {
+                post(() -> {
+                    beatBass = bass;
+                    beatEnergy = energy;
+                    beatFlux = flux;
+                    beatLastMs = android.os.SystemClock.uptimeMillis();
+                    stepEqualizer();
+                });
+            }
+        };
+        private boolean beatRegistered;
         private int observedAccount = -1;
         private final org.telegram.messenger.NotificationCenter.NotificationCenterDelegate playbackObserver = (id, account, args) -> postInvalidateOnAnimation();
 
@@ -424,25 +442,62 @@ public final class IosgramProfileV2Views {
 
         private void stepEqBars(boolean activePlaying) {
             if (!activePlaying) {
-                this.eqHeightsDp[0] = 10.5f;
-                this.eqHeightsDp[1] = 6.5f;
-                this.eqHeightsDp[2] = 3.8f;
+                // ProfileMusicIsland paused heights: [12, 8, 4] dp, no motion.
+                this.eqHeightsDp[0] = 12.0f;
+                this.eqHeightsDp[1] = 8.0f;
+                this.eqHeightsDp[2] = 4.0f;
+                this.eqTargetsDp[0] = 12.0f;
+                this.eqTargetsDp[1] = 8.0f;
+                this.eqTargetsDp[2] = 4.0f;
                 this.eqVel[0] = this.eqVel[1] = this.eqVel[2] = 0f;
+                this.beatBass = this.beatEnergy = this.beatFlux = 0f;
                 this.lastEqFrameMs = 0L;
                 return;
             }
             final long now = android.os.SystemClock.uptimeMillis();
+            final float dt = this.lastEqFrameMs == 0L ? 0.016f : Math.min(0.05f, (now - this.lastEqFrameMs) / 1000.0f);
             this.lastEqFrameMs = now;
-            final double t = (now % 600000L) / 1000.0;
-            final double[] freqA = {6.8, 9.1, 7.7};
-            final double[] freqB = {3.9, 5.2, 11.3};
-            final double[] phase = {0.2, 2.05, 4.15};
+
+            // Zero-permission beat: the low-band RMS drives the tall bar, overall RMS the middle one, spectral flux the
+            // short one. No PCM is stored and nothing is read from a system audio session.
+            final boolean fresh = now - this.beatLastMs < 260L;
+            final float bass = fresh ? this.beatBass : 0f;
+            final float energy = fresh ? this.beatEnergy : 0f;
+            final float flux = fresh ? this.beatFlux : 0f;
+            this.eqTargetsDp[0] = 4.0f + 8.0f * bass;
+            this.eqTargetsDp[1] = 3.0f + 5.0f * energy;
+            this.eqTargetsDp[2] = 2.2f + 1.8f * flux;
+            // A beat snaps the bars up and lets them fall back, like the iOS spring on the analyser envelope.
+            final float stiffness = 190.0f, damping = 22.0f;
             for (int i = 0; i < 3; i++) {
-                final double s1 = Math.sin(t * freqA[i] + phase[i]);
-                final double s2 = Math.cos(t * freqB[i] - phase[i] * 0.7);
-                final float norm = IosgramProfileV2Effects.UtilitiesClamp01((float) (0.52 + 0.34 * s1 + 0.22 * s2));
-                this.eqHeightsDp[i] = 2.6f + 9.6f * norm;
+                final float accel = stiffness * (this.eqTargetsDp[i] - this.eqHeightsDp[i]) - damping * this.eqVel[i];
+                this.eqVel[i] += accel * dt;
+                this.eqHeightsDp[i] = Math.max(2.0f, this.eqHeightsDp[i] + this.eqVel[i] * dt);
             }
+            if (Math.abs(this.eqHeightsDp[0] - this.eqTargetsDp[0]) > 0.05f
+                    || Math.abs(this.eqHeightsDp[1] - this.eqTargetsDp[1]) > 0.05f
+                    || Math.abs(this.eqHeightsDp[2] - this.eqTargetsDp[2]) > 0.05f) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        /** Register the raw-FFT beat tap while the island is on screen; it is a listener, never an audio session. */
+        public void setBeatTracking(boolean enabled) {
+            if (this.beatRegistered == enabled) {
+                return;
+            }
+            this.beatRegistered = enabled;
+            if (enabled) {
+                MediaController.getInstance().addAudioBeatListener(this.beatListener);
+            } else {
+                MediaController.getInstance().removeAudioBeatListener(this.beatListener);
+                this.beatBass = this.beatEnergy = this.beatFlux = 0f;
+                this.eqHeightsDp[0] = 12.0f;
+                this.eqHeightsDp[1] = 8.0f;
+                this.eqHeightsDp[2] = 4.0f;
+                this.eqVel[0] = this.eqVel[1] = this.eqVel[2] = 0f;
+            }
+            invalidate();
         }
 
         public boolean isPlayingThisTrack() {
@@ -624,8 +679,8 @@ public final class IosgramProfileV2Views {
                 int noteTop = (height - noteSize) / 2;
                 if (barsActive) {
                     this.eqPaint.setColor(iBlendARGB2);
-                    float barW = AndroidUtilities.dpf2(2.4f);
-                    float barGap = AndroidUtilities.dpf2(1.9f);
+                    float barW = AndroidUtilities.dpf2(2.0f);
+                    float barGap = AndroidUtilities.dpf2(3.0f) - AndroidUtilities.dpf2(2.0f);
                     float startX = noteLeft + AndroidUtilities.dpf2(2.2f);
                     float baseY = f5 + AndroidUtilities.dpf2(5.6f);
                     for (int b = 0; b < 3; b++) {
@@ -634,6 +689,19 @@ public final class IosgramProfileV2Views {
                         this.eqRect.set(bx, baseY - bh, bx + barW, baseY);
                         canvas2.drawRoundRect(this.eqRect, AndroidUtilities.dpf2(1.2f), AndroidUtilities.dpf2(1.2f), this.eqPaint);
                     }
+                } else if (this.currentDocumentId != 0) {
+                    // Paused: the island shows the play triangle, not the note, as ProfileMusicIsland does.
+                    this.eqPaint.setColor(iBlendARGB2);
+                    final float ph = AndroidUtilities.dpf2(11.0f);
+                    final float pw = AndroidUtilities.dpf2(9.0f);
+                    final float px = noteLeft + (noteSize - pw) * 0.5f;
+                    final float py = (height - ph) * 0.5f;
+                    eqPath.rewind();
+                    eqPath.moveTo(px, py);
+                    eqPath.lineTo(px + pw, py + ph * 0.5f);
+                    eqPath.lineTo(px, py + ph);
+                    eqPath.close();
+                    canvas2.drawPath(eqPath, this.eqPaint);
                 } else {
                     this.musicGlyph.setColor(iBlendARGB2);
                     this.musicGlyph.setBounds(noteLeft, noteTop, noteLeft + noteSize, noteTop + noteSize);

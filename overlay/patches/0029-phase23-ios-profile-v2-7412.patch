@@ -1,0 +1,439 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+index 5b48976..d43f037 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -204,6 +204,24 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+             MediaStore.Video.Media.SIZE
+     };
+ 
++    public interface AudioBeatListener {
++        void onAudioBeatFrame(boolean playing, float bass, float energy, float flux);
++    }
++
++    private final java.util.concurrent.CopyOnWriteArrayList<AudioBeatListener> audioBeatListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
++
++    public void addAudioBeatListener(AudioBeatListener listener) {
++        if (listener != null && !audioBeatListeners.contains(listener)) {
++            audioBeatListeners.add(listener);
++        }
++    }
++
++    public void removeAudioBeatListener(AudioBeatListener listener) {
++        if (listener != null) {
++            audioBeatListeners.remove(listener);
++        }
++    }
++
+     public static class AudioEntry {
+         public long id;
+         public String author;
+@@ -4182,6 +4200,18 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+                     public boolean needUpdate() {
+                         return Theme.getCurrentAudiVisualizerDrawable().getParentView() != null;
+                     }
++
++                    @Override
++                    public void onBeatAnalysis(boolean playing, float bass, float energy, float flux) {
++                        for (int i = 0, n = audioBeatListeners.size(); i < n; i++) {
++                            audioBeatListeners.get(i).onAudioBeatFrame(playing, bass, energy, flux);
++                        }
++                    }
++
++                    @Override
++                    public boolean needBeatAnalysis() {
++                        return !audioBeatListeners.isEmpty();
++                    }
+                 });
+                 if (isIosMusicUri) {
+                     org.telegram.ui.iosgram.music.IosgramMusicProviders.cancelPendingCache();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+index 0f7e3f4..2b0ba3e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+@@ -477,7 +477,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+                 profileActivity.getContext(),
+                 dialogCell.getDialogId(),
+                 StoriesListPlaceProvider.of((RecyclerListView) dialogCell.getParent())
+-                    .addBottomClip(profileActivity instanceof ProfileActivity && ((ProfileActivity) profileActivity).myProfile ? dp(68) : 0)
++                    .addBottomClip((profileActivity instanceof ProfileActivity && ((ProfileActivity) profileActivity).myProfile)
++                        || (profileActivity instanceof ProfileSharedMediaHost && ((ProfileSharedMediaHost) profileActivity).isMyProfile()) ? dp(68) : 0)
+             );
+         }
+     }
+@@ -831,6 +832,36 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+         void mediaCountUpdated();
+     }
+ 
++    public interface ProfileSharedMediaHost {
++        long getDialogId();
++        default long getTopicId() {
++            return 0;
++        }
++        default boolean isSavedProfile() {
++            return false;
++        }
++        default boolean isMyProfile() {
++            return false;
++        }
++        default boolean isOpenGiftsUpgradable() {
++            return false;
++        }
++        default TLRPC.ChatFull getChatInfo() {
++            return null;
++        }
++        default UndoView getUndoView() {
++            return null;
++        }
++        default void prepareBlurBitmap() {
++        }
++        default void scrollToSharedMedia(boolean animated) {
++        }
++        default void updateSelectedMediaTabText() {
++        }
++        default void onGiftsOrderChanged() {
++        }
++    }
++
+     public static class SharedMediaPreloader implements NotificationCenter.NotificationCenterDelegate {
+ 
+         private int[] mediaCount = new int[]{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+@@ -902,6 +933,30 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+                         setChatInfo(chatInfo);
+                     }
+ 
++                    if (dialogId != fragment.getUserConfig().getClientUserId()) {
++                        fragment.getMessagesController().getSavedMessagesController().hasSavedMessages(dialogId, hasMessages -> {
++                            this.hasSavedMessages = hasMessages;
++                            this.checkedHasSavedMessages = true;
++                            if (hasSavedMessages) {
++                                for (int a = 0, N = delegates.size(); a < N; a++) {
++                                    delegates.get(a).mediaCountUpdated();
++                                }
++                            }
++                        });
++                    }
++                }
++            } else if (fragment instanceof ProfileSharedMediaHost) {
++                ProfileSharedMediaHost host = (ProfileSharedMediaHost) fragment;
++                if (host.isSavedProfile()) {
++                    dialogId = fragment.getUserConfig().getClientUserId();
++                    topicId = host.getDialogId();
++                } else {
++                    dialogId = host.getDialogId();
++                    topicId = host.getTopicId();
++                    final TLRPC.ChatFull chatInfo = host.getChatInfo();
++                    if (chatInfo != null) {
++                        setChatInfo(chatInfo);
++                    }
+                     if (dialogId != fragment.getUserConfig().getClientUserId()) {
+                         fragment.getMessagesController().getSavedMessagesController().hasSavedMessages(dialogId, hasMessages -> {
+                             this.hasSavedMessages = hasMessages;
+@@ -1704,11 +1759,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+         } else {
+             main_tab = null;
+         }
+-        // 33h-fix3: the gifts page (giftsContainer) exists only under ProfileActivity — the iOS profile
+-        // (IosgramProfileV2Activity) has none, so TAB_GIFTS must never become the initial tab there: the strip kept
+-        // selectedTabId=14 without such a tab and getCurrentListView()/setVisibleHeight() hit a null giftsContainer (NPE
+-        // on opening any profile with gifts and no posts / main tab = gifts)
+-        final boolean iosGiftsOk = parent instanceof ProfileActivity && !org.telegram.ui.iosgram.IosgramConfig.sectionHidden(org.telegram.ui.iosgram.IosgramConfig.SECTION_GIFTS);
++        final boolean iosGiftsOk = (parent instanceof ProfileActivity || parent instanceof ProfileSharedMediaHost)
++            && !org.telegram.ui.iosgram.IosgramConfig.sectionHidden(org.telegram.ui.iosgram.IosgramConfig.SECTION_GIFTS);
+         if (initialTab == TAB_GIFTS && iosGiftsOk || initialTab == TAB_RECOMMENDED_CHANNELS || initialTab == TAB_SAVED_DIALOGS || initialTab == TAB_COMMON_GROUPS) {
+             this.initialTab = initialTab;
+         } else if (user != null && user.bot && user.bot_has_main_app && user.bot_can_edit) {
+@@ -2351,7 +2403,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+                     return startedTrackingX;
+                 }
+             };
+-        } else if (profileActivity instanceof ProfileActivity) {
++        } else if (profileActivity instanceof ProfileActivity || profileActivity instanceof ProfileSharedMediaHost) {
+             saveItem = new TextView(context);
+             saveItem.setText(getString(R.string.Save).toUpperCase());
+             saveItem.setTypeface(AndroidUtilities.bold());
+@@ -2362,7 +2414,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+             saveItem.setPadding(dp(19), 0, dp(19), 0);
+             // the glass header covers the old action bar and takes its touches: the button goes into its row
+             final FrameLayout saveParent = simpleActionBar != null ? simpleActionBar : actionBar;
+-            saveParent.addView(saveItem, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.RIGHT | Gravity.BOTTOM));
++            if (saveParent != null) {
++                saveParent.addView(saveItem, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.RIGHT | Gravity.BOTTOM));
++            }
+             saveItem.setOnClickListener(view -> {
+                 if (saveItem.getAlpha() < 0.1f) return;
+                 if (giftsContainer != null && giftsContainer.isReordering()) {
+@@ -2377,7 +2431,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+             saveItem.setScaleX(0.4f);
+             saveItem.setScaleY(0.4f);
+ 
+-            giftsContainer = new ProfileGiftsContainer(profileActivity, context, profileActivity.getCurrentAccount(), ((ProfileActivity) profileActivity).getDialogId(), resourcesProvider, iBlur3FactoryLiquidGlass) {
++            final long giftsDialogId = profileActivity instanceof ProfileActivity
++                ? ((ProfileActivity) profileActivity).getDialogId()
++                : ((ProfileSharedMediaHost) profileActivity).getDialogId();
++            giftsContainer = new ProfileGiftsContainer(profileActivity, context, profileActivity.getCurrentAccount(), giftsDialogId, resourcesProvider, iBlur3FactoryLiquidGlass) {
+                 @Override
+                 protected int processColor(int color) {
+                     return SharedMediaLayout.this.processColor(color);
+@@ -5275,6 +5332,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+                     UndoView undoView = null;
+                     if (profileActivity instanceof ProfileActivity) {
+                         undoView = ((ProfileActivity) profileActivity).getUndoView();
++                    } else if (profileActivity instanceof ProfileSharedMediaHost) {
++                        undoView = ((ProfileSharedMediaHost) profileActivity).getUndoView();
+                     }
+                     if (undoView != null) {
+                         if (dids.size() == 1) {
+@@ -7832,7 +7891,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+                     if (forward) {
+                         storiesList.load(false, 30);
+                     }
+-                }).addBottomClip(profileActivity instanceof ProfileActivity && ((ProfileActivity) profileActivity).myProfile ? dp(68) : 0));
++                }).addBottomClip((profileActivity instanceof ProfileActivity && ((ProfileActivity) profileActivity).myProfile)
++                    || (profileActivity instanceof ProfileSharedMediaHost && ((ProfileSharedMediaHost) profileActivity).isMyProfile()) ? dp(68) : 0));
+             }
+         }
+         updateForwardItem();
+@@ -10152,6 +10212,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+             final BaseFragment fragment = new ChatActivity(args);
+             if (profileActivity instanceof ProfileActivity) {
+                 ((ProfileActivity) profileActivity).prepareBlurBitmap();
++            } else if (profileActivity instanceof ProfileSharedMediaHost) {
++                ((ProfileSharedMediaHost) profileActivity).prepareBlurBitmap();
+             }
+ 
+             ActionBarPopupWindow.ActionBarPopupWindowLayout previewMenu = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_SHOWN_FROM_BOTTOM);
+@@ -12569,6 +12631,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
+                             undoView = ((ChatActivity) fragment).getUndoView();
+                         } else if (fragment instanceof ProfileActivity) {
+                             undoView = ((ProfileActivity) fragment).getUndoView();
++                        } else if (fragment instanceof ProfileSharedMediaHost) {
++                            undoView = ((ProfileSharedMediaHost) fragment).getUndoView();
+                         } else {
+                             undoView = null;
+                         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
+index 1f7bf68..14cb785 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
+@@ -149,6 +149,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+     public interface AudioVisualizerDelegate {
+         void onVisualizerUpdate(boolean playing, boolean animate, float[] values);
+         boolean needUpdate();
++        default void onBeatAnalysis(boolean playing, float bass, float energy, float flux) {
++        }
++        default boolean needBeatAnalysis() {
++            return false;
++        }
+     }
+ 
+     public ExoPlayer player;
+@@ -1864,33 +1869,45 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+ 
+ 
+         long lastUpdateTime;
++        long lastBeatUpdateTime;
++        float prevBassEnergy;
++        float runningFluxPeak = 0.08f;
+ 
+         @Override
+         public void handleBuffer(ByteBuffer buffer) {
+             if (audioVisualizerDelegate == null) {
+                 return;
+             }
++            final boolean needVis = audioVisualizerDelegate.needUpdate();
++            final boolean needBeat = audioVisualizerDelegate.needBeatAnalysis();
+             if (buffer == AudioProcessor.EMPTY_BUFFER || !mixedPlayWhenReady) {
++                prevBassEnergy = 0f;
+                 audioUpdateHandler.postDelayed(() -> {
+                     audioUpdateHandler.removeCallbacksAndMessages(null);
+-                    audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
++                    if (needVis) {
++                        audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
++                    }
++                    if (needBeat) {
++                        audioVisualizerDelegate.onBeatAnalysis(false, 0f, 0f, 0f);
++                    }
+                 }, 80);
+                 return;
+             }
+ 
+-            if (!audioVisualizerDelegate.needUpdate()) {
++            if (!needVis && !needBeat) {
+                 return;
+             }
+ 
+             int len = buffer.limit();
+             if (len > MAX_BUFFER_SIZE) {
+                 audioUpdateHandler.removeCallbacksAndMessages(null);
+-                audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
++                if (needVis) {
++                    audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
++                }
++                if (needBeat) {
++                    audioVisualizerDelegate.onBeatAnalysis(false, 0f, 0f, 0f);
++                }
+                 return;
+-//                len = MAX_BUFFER_SIZE;
+-//                byte[] bytes = new byte[BUFFER_SIZE];
+-//                buffer.get(bytes);
+-//                byteBuffer.put(bytes, 0, BUFFER_SIZE);
+             } else {
+                 byteBuffer.put(buffer);
+             }
+@@ -1907,10 +1924,19 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+ 
+                 fft.forward(real);
+                 float sum = 0;
++                float bassSum = 0;
++                int bassBins = 0;
++                float[] specReal = fft.getSpectrumReal();
++                float[] specImag = fft.getSpectrumImaginary();
+                 for (int i = 0; i < len; i++) {
+-                    float r = fft.getSpectrumReal()[i];
+-                    float img = fft.getSpectrumImaginary()[i];
+-                    float peak = (float) Math.sqrt(r * r + img * img) / 30f;
++                    float r = specReal[i];
++                    float img = specImag[i];
++                    float mag = (float) Math.sqrt(r * r + img * img);
++                    if (i >= 1 && i <= 14) {
++                        bassSum += (mag / 18f) * (mag / 18f);
++                        bassBins++;
++                    }
++                    float peak = mag / 30f;
+                     if (peak > 1f) {
+                         peak = 1f;
+                     } else if (peak < 0) {
+@@ -1920,6 +1946,25 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+                 }
+                 float amplitude = (float) (Math.sqrt(sum / len));
+ 
++                if (needBeat) {
++                    long nowMs = System.currentTimeMillis();
++                    if (nowMs - lastBeatUpdateTime >= 32) {
++                        lastBeatUpdateTime = nowMs;
++                        float rawBass = bassBins > 0 ? (float) Math.sqrt(bassSum / bassBins) : 0f;
++                        float bassClamped = Math.max(0f, Math.min(1f, rawBass));
++                        float energyClamped = Math.max(0f, Math.min(1f, amplitude * 2.2f));
++                        float rawFlux = Math.max(0f, bassClamped - prevBassEnergy);
++                        prevBassEnergy = bassClamped * 0.72f + prevBassEnergy * 0.28f;
++                        runningFluxPeak = Math.max(0.05f, Math.max(rawFlux, runningFluxPeak * 0.965f));
++                        float normFlux = Math.max(0f, Math.min(1f, rawFlux / runningFluxPeak));
++                        audioUpdateHandler.post(() -> audioVisualizerDelegate.onBeatAnalysis(true, bassClamped, energyClamped, normFlux));
++                    }
++                }
++
++                if (!needVis) {
++                    return;
++                }
++
+                 float[] partsAmplitude = new float[7];
+                 partsAmplitude[6] = amplitude;
+                 if (amplitude < 0.4f) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/ProfileGiftsContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/ProfileGiftsContainer.java
+index 4cd3665..69cd520 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/ProfileGiftsContainer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/ProfileGiftsContainer.java
+@@ -96,6 +96,7 @@ import org.telegram.ui.Components.RLottieDrawable;
+ import org.telegram.ui.Components.RecyclerListView;
+ import org.telegram.ui.Components.ScaleStateListAnimator;
+ import org.telegram.ui.Components.ShareAlert;
++import org.telegram.ui.Components.SharedMediaLayout;
+ import org.telegram.ui.Components.TextHelper;
+ import org.telegram.ui.Components.UItem;
+ import org.telegram.ui.Components.UniversalAdapter;
+@@ -391,6 +392,8 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+                     final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+                     if (lastFragment instanceof ProfileActivity && ((ProfileActivity) lastFragment).giftsView != null) {
+                         ((ProfileActivity) lastFragment).giftsView.update();
++                    } else if (lastFragment instanceof SharedMediaLayout.ProfileSharedMediaHost) {
++                        ((SharedMediaLayout.ProfileSharedMediaHost) lastFragment).onGiftsOrderChanged();
+                     }
+                     return true;
+                 }
+@@ -619,6 +622,11 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+                     AndroidUtilities.runOnUIThread(() -> {
+                         ((ProfileActivity) lastFragment).scrollToSharedMedia(true);
+                     });
++                } else if (lastFragment instanceof SharedMediaLayout.ProfileSharedMediaHost) {
++                    ((SharedMediaLayout.ProfileSharedMediaHost) lastFragment).scrollToSharedMedia(false);
++                    AndroidUtilities.runOnUIThread(() -> {
++                        ((SharedMediaLayout.ProfileSharedMediaHost) lastFragment).scrollToSharedMedia(true);
++                    });
+                 }
+             }
+         }
+@@ -831,6 +839,8 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+                                     parent.tabsView.scrollToTab(collection.collection_id, 1 + parent.collections.indexOf(collection.collection_id));
+                                     if (parent.fragment instanceof ProfileActivity) {
+                                         ((ProfileActivity) parent.fragment).scrollToSharedMedia(true);
++                                    } else if (parent.fragment instanceof SharedMediaLayout.ProfileSharedMediaHost) {
++                                        ((SharedMediaLayout.ProfileSharedMediaHost) parent.fragment).scrollToSharedMedia(true);
+                                     }
+                                     parent.updateTabsShown(true);
+ 
+@@ -1093,7 +1103,8 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+         this.collections = StarsController.getInstance(currentAccount).getProfileGiftCollectionsList(dialogId, true);
+         this.collections.all = list;
+         this.list.shown = true;
+-        if (fragment instanceof ProfileActivity && ((ProfileActivity) fragment).openGiftsUpgradable) {
++        if ((fragment instanceof ProfileActivity && ((ProfileActivity) fragment).openGiftsUpgradable)
++                || (fragment instanceof SharedMediaLayout.ProfileSharedMediaHost && ((SharedMediaLayout.ProfileSharedMediaHost) fragment).isOpenGiftsUpgradable())) {
+             this.list.setFilters(StarsController.GiftsList.INCLUDE_TYPE_UPGRADABLE_FLAG);
+         } else {
+             this.list.resetFilters();
+@@ -1112,6 +1123,12 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+                     if (v != null) {
+                         v.invalidate();
+                     }
++                } else if (fragment instanceof SharedMediaLayout.ProfileSharedMediaHost) {
++                    ((SharedMediaLayout.ProfileSharedMediaHost) fragment).updateSelectedMediaTabText();
++                    View v = fragment.getFragmentView();
++                    if (v != null) {
++                        v.invalidate();
++                    }
+                 }
+                 updateTabsY();
+             }
+@@ -1122,6 +1139,8 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+                 updateButton();
+                 if (fragment instanceof ProfileActivity) {
+                     ((ProfileActivity) fragment).updateSelectedMediaTabText();
++                } else if (fragment instanceof SharedMediaLayout.ProfileSharedMediaHost) {
++                    ((SharedMediaLayout.ProfileSharedMediaHost) fragment).updateSelectedMediaTabText();
+                 }
+             }
+ 
+@@ -1602,6 +1621,11 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+                 AndroidUtilities.runOnUIThread(() -> {
+                     ((ProfileActivity) lastFragment).scrollToSharedMedia(true);
+                 });
++            } else if (lastFragment instanceof SharedMediaLayout.ProfileSharedMediaHost) {
++                ((SharedMediaLayout.ProfileSharedMediaHost) lastFragment).scrollToSharedMedia(false);
++                AndroidUtilities.runOnUIThread(() -> {
++                    ((SharedMediaLayout.ProfileSharedMediaHost) lastFragment).scrollToSharedMedia(true);
++                });
+             }
+         }
+         if (!reordering) {
+@@ -2228,6 +2252,8 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
+                 tabsView.scrollToTab(collection.collection_id, 1 + collections.indexOf(collection.collection_id));
+                 if (fragment instanceof ProfileActivity) {
+                     ((ProfileActivity) fragment).scrollToSharedMedia(true);
++                } else if (fragment instanceof SharedMediaLayout.ProfileSharedMediaHost) {
++                    ((SharedMediaLayout.ProfileSharedMediaHost) fragment).scrollToSharedMedia(true);
+                 }
+                 updateTabsShown(true);
+             });
+diff --git a/gradle.properties b/gradle.properties
+index c4d2f0b..d9529be 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7411
++APP_VERSION_CODE=7412
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

@@ -74,6 +74,8 @@ import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.ChatRightsEditActivity;
+import org.telegram.ui.Components.UndoView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.QRCodeBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
@@ -105,7 +107,7 @@ import org.telegram.ui.ios.IosListIcons;
 import org.telegram.ui.ios.tabbar.IosTabBarMetrics;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
-public class IosgramProfileV2Activity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, SharedMediaLayout.Delegate, MainTabsActivity.TabFragmentDelegate {
+public class IosgramProfileV2Activity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, SharedMediaLayout.Delegate, SharedMediaLayout.ProfileSharedMediaHost, MainTabsActivity.TabFragmentDelegate {
     private static final Pattern ENTITY_PATTERN = Pattern.compile("(@[A-Za-z0-9_]{3,32}|#[\\p{L}0-9_]{2,64}|https?://[^\\s<>\"']+)");
     public static final String EXTRA_FORCE_PROFILE_V1 = "force_profile_v1";
     private IosgramProfileV2Views.ActionButtonsRowView actionButtonsRow;
@@ -143,6 +145,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private boolean sampledAvatarOnce;
     private final int[] sampledColors;
     private MessagesController.SavedMusicList savedMusicList;
+    /** Peer-info member list (groups and channels): selection mode plus the moderation sheet live here. */
+    private View membersList;
+    /** Host-contract state SharedMediaLayout reads back from the page. */
+    private boolean savedProfile;
+    private boolean openGiftsUpgradable;
+    private org.telegram.ui.Components.UndoView undoView;
+    private boolean memberSelectMode;
+    private final ArrayList<Long> selectedMemberIds = new ArrayList<>();
     private float scrollOffsetY;
     private SharedMediaLayout sharedMediaLayout;
     private SharedMediaLayout.SharedMediaPreloader sharedMediaPreloader;
@@ -154,6 +164,60 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
 
 
+    // ---- SharedMediaLayout.ProfileSharedMediaHost: the iOS page is a first-class shared-media host ----
+
+    @Override
+    public long getTopicId() {
+        return this.topicId;
+    }
+
+    @Override
+    public boolean isSavedProfile() {
+        return this.savedProfile;
+    }
+
+    @Override
+    public boolean isMyProfile() {
+        return this.myProfile;
+    }
+
+    @Override
+    public boolean isOpenGiftsUpgradable() {
+        return this.openGiftsUpgradable;
+    }
+
+    /** ProfileActivity parity: a bottom-anchored undo banner the shared-media cells show after an action. */
+    @Override
+    public org.telegram.ui.Components.UndoView getUndoView() {
+        if (this.undoView == null && getParentActivity() != null && this.rootView != null) {
+            this.undoView = new org.telegram.ui.Components.UndoView(getParentActivity(), null, false, this.resourceProvider);
+            this.rootView.addView(this.undoView, LayoutHelper.createFrame(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM | android.view.Gravity.LEFT, 8, 0, 8, 8));
+        }
+        return this.undoView;
+    }
+
+    @Override
+    public void prepareBlurBitmap() {
+        // ProfileActivity parity: the shared-media cells blur the page behind them; the iOS root view is the source.
+        if (this.rootView == null) {
+            return;
+        }
+        this.rootView.invalidate();
+    }
+
+    @Override
+    public void onGiftsOrderChanged() {
+        this.profileGiftsList = StarsController.getInstance(this.currentAccount).getProfileGiftsList(this.dialogId);
+        if (this.giftOrbits != null) {
+            this.giftOrbits.invalidatePositions();
+        }
+        if (this.rootView != null) {
+            this.rootView.invalidate();
+        }
+    }
+
     public RecyclerListView getListView() {
         return null;
     }
@@ -163,23 +227,158 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         return true;
     }
 
-    public boolean onMemberClick(TLRPC.ChatParticipant chatParticipant, boolean z, boolean z2, View view) {
-        return false;
-    }
-
-
-
-
-
-
-    // 33h-fix3: «open_gifts» (gift sheets, t.me/…?gifts, «посмотреть в профиле») — the gifts page exists only in the
-    // classic profile (SharedMediaLayout.giftsContainer needs a ProfileActivity), so those opens stay there
-    public static boolean shouldIntercept(ProfileActivity profileActivity) {
-        Bundle arguments;
-        if (profileActivity == null || !IosConfig.profileV2() || (arguments = profileActivity.getArguments()) == null || arguments.getBoolean(EXTRA_FORCE_PROFILE_V1, false) || arguments.getBoolean("saved", false) || arguments.getBoolean("similar", false) || arguments.getBoolean("open_gifts", false) || arguments.getLong("ban_chat_id", 0L) != 0 || arguments.getInt("report_reaction_message_id", 0) != 0 || arguments.getLong("topic_id", 0L) != 0) {
+    /**
+     * ProfileActivity.onMemberClick parity: a tap opens that member's profile, a long press opens the moderation
+     * sheet (message / tag / admin rights / permissions / remove), and selection mode toggles the member.
+     */
+    public boolean onMemberClick(TLRPC.ChatParticipant participant, boolean isLong, boolean resultOnly, View view) {
+        if (participant == null || getParentActivity() == null) {
             return false;
         }
-        return (arguments.getLong("user_id", 0L) == 0 && arguments.getLong("chat_id", 0L) == 0 && arguments.getLong("dialog_id", 0L) == 0 && !arguments.getBoolean("my_profile", false)) ? false : true;
+        if (this.memberSelectMode && !isLong) {
+            toggleSelectedMember(participant.user_id);
+            return true;
+        }
+        final TLRPC.Chat chat = this.currentChat != null ? this.currentChat : getMessagesController().getChat(this.chatId);
+        if (chat == null) {
+            return false;
+        }
+        final TLRPC.User user = getMessagesController().getUser(participant.user_id);
+        if (user == null) {
+            return false;
+        }
+        final boolean self = participant.user_id == UserConfig.getClientUserId();
+        final boolean isChannel = ChatObject.isChannel(chat);
+        final TLRPC.ChannelParticipant channelParticipant = isChannel
+            ? (((TLRPC.TL_chatChannelParticipant) participant).channelParticipant) : null;
+        final String rank = isChannel ? channelParticipant.rank : participant.rank;
+        final boolean isAdmin = isChannel
+            ? (channelParticipant instanceof TLRPC.TL_channelParticipantCreator || channelParticipant instanceof TLRPC.TL_channelParticipantAdmin)
+            : (participant instanceof TLRPC.TL_chatParticipantAdmin || participant instanceof TLRPC.TL_chatParticipantCreator);
+        final boolean isOwner = isChannel
+            ? channelParticipant instanceof TLRPC.TL_channelParticipantCreator
+            : participant instanceof TLRPC.TL_chatParticipantCreator;
+        boolean canEditAdmin = isChannel ? ChatObject.canAddAdmins(chat) : chat.creator;
+        boolean canRestrict = isChannel ? ChatObject.canBlockUsers(chat) : chat.creator;
+        boolean allowKick = canRestrict;
+        if (isChannel) {
+            if (channelParticipant instanceof TLRPC.TL_channelParticipantCreator
+                    || (channelParticipant instanceof TLRPC.TL_channelParticipantAdmin && !channelParticipant.can_edit)) {
+                canEditAdmin = false;
+                allowKick = false;
+                canRestrict = false;
+            }
+            if (chat.gigagroup) {
+                canRestrict = false;
+            }
+        }
+        final boolean editingAdmin = isChannel
+            ? channelParticipant instanceof TLRPC.TL_channelParticipantAdmin
+            : participant instanceof TLRPC.TL_chatParticipantAdmin;
+        if (self) {
+            canEditAdmin = false;
+            allowKick = false;
+            canRestrict = false;
+        }
+        final boolean result = canEditAdmin || canRestrict || allowKick || !self;
+        if (resultOnly) {
+            return result;
+        }
+        if (!isLong) {
+            if (self) {
+                return false;
+            }
+            Bundle args = new Bundle();
+            args.putLong("user_id", participant.user_id);
+            args.putBoolean("preload_messages", true);
+            presentFragment(new IosgramProfileV2Activity(args));
+            return true;
+        }
+        Drawable bg = null;
+        if (view != null && view.getParent() instanceof RecyclerListView) {
+            bg = ((RecyclerListView) view.getParent()).getClipBackground(view);
+        }
+        final TLRPC.TL_chatAdminRights adminRights = isChannel ? channelParticipant.admin_rights : null;
+        final TLRPC.TL_chatBannedRights bannedRights = isChannel ? channelParticipant.banned_rights : null;
+        ItemOptions.makeOptions(this, view)
+            .setScrimViewBackground(bg)
+            .setLongPressSelectionEnabled(false)
+            .addIf(!self, R.drawable.msg_discussion, LocaleController.getString(R.string.SendMessage), () -> {
+                Bundle a = new Bundle();
+                a.putLong("user_id", participant.user_id);
+                presentFragment(new ChatActivity(a, true));
+            })
+            .addIf(canEditAdmin, R.drawable.msg_admins,
+                editingAdmin ? LocaleController.getString(R.string.EditAdminRights) : LocaleController.getString(R.string.SetAsAdmin), () -> {
+                    presentFragment(new ChatRightsEditActivity(participant.user_id, chat.id, adminRights,
+                        chat.default_banned_rights, bannedRights, rank, 0, true, false, null));
+                })
+            .addIf(canRestrict, R.drawable.msg_permissions, LocaleController.getString(R.string.ChangePermissions), () -> {
+                presentFragment(new ChatRightsEditActivity(participant.user_id, chat.id, adminRights,
+                    chat.default_banned_rights, bannedRights, rank, 1, true, false, null));
+            })
+            .addIf(allowKick, R.drawable.msg_remove, LocaleController.getString(R.string.KickFromGroup), true, () -> {
+                removeMember(participant, user);
+            })
+            .setMinWidth(190)
+            .show();
+        return true;
+    }
+
+    public boolean onMemberClick(TLRPC.ChatParticipant participant, boolean isLong, boolean resultOnly) {
+        return onMemberClick(participant, isLong, resultOnly, null);
+    }
+
+    public boolean onMemberClick(TLRPC.ChatParticipant participant, boolean isLong, View view) {
+        return onMemberClick(participant, isLong, false, view);
+    }
+
+    /** ProfileActivity.kickUser: optimistic removal, a bulletin, and an animated list refresh. */
+    private void removeMember(TLRPC.ChatParticipant participant, TLRPC.User user) {
+        getMessagesController().deleteParticipantFromChat(this.chatId, user);
+        if (chat != null && user != null && BulletinFactory.canShowBulletin(this)) {
+            BulletinFactory.createRemoveFromChatBulletin(this, user, chat.title).show();
+        }
+        if (this.chatInfo != null && this.chatInfo.participants != null && this.chatInfo.participants.participants != null) {
+            this.chatInfo.participants.participants.remove(participant);
+        }
+        if (this.membersList != null) {
+            this.membersList.invalidate();
+        }
+    }
+
+    private void toggleSelectedMember(long userId) {
+        if (userId == 0) {
+            return;
+        }
+        if (!this.selectedMemberIds.contains(userId)) {
+            this.selectedMemberIds.add(userId);
+        } else {
+            this.selectedMemberIds.remove(userId);
+        }
+        if (this.membersList != null) {
+            this.membersList.invalidate();
+        }
+    }
+
+    /**
+     * Phase 23: Profile v2 now owns every shared-media host. SharedMediaLayout talks to the page through
+     * SharedMediaLayout.ProfileSharedMediaHost instead of requiring a ProfileActivity, so «open_gifts»
+     * (gift sheets, t.me/…?gifts, «посмотреть в профиле») and forum topics stay on the iOS layout. Only the
+     * screens the V2 page genuinely has no equivalent for still fall back to the classic profile.
+     */
+    public static boolean shouldIntercept(ProfileActivity profileActivity) {
+        Bundle arguments;
+        if (profileActivity == null || !IosConfig.profileV2() || (arguments = profileActivity.getArguments()) == null
+                || arguments.getBoolean(EXTRA_FORCE_PROFILE_V1, false)
+                || arguments.getBoolean("saved", false)
+                || arguments.getBoolean("similar", false)
+                || arguments.getLong("ban_chat_id", 0L) != 0
+                || arguments.getInt("report_reaction_message_id", 0) != 0) {
+            return false;
+        }
+        return (arguments.getLong("user_id", 0L) == 0 && arguments.getLong("chat_id", 0L) == 0
+                && arguments.getLong("dialog_id", 0L) == 0 && !arguments.getBoolean("my_profile", false)) ? false : true;
     }
 
     public static IosgramProfileV2Activity fromProfileActivity(ProfileActivity profileActivity) {
@@ -651,6 +850,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     public void onPause() {
         IosgramProfileV2Effects.HeaderBackdropView backdrop = this.backdropView;
         if (backdrop != null) backdrop.setMusicClubActive(false);
+        IosgramProfileV2Views.MusicIslandCapsuleView island = this.musicIslandView;
+        if (island != null) island.setBeatTracking(false);
         super.onPause();
     }
 
@@ -660,6 +861,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (sharedMediaLayout != null) {
             sharedMediaLayout.updateAdapters();
         }
+        // ProfileMusicIsland: the bars and the club light follow the decoded track's own PCM, no system audio session.
+        IosgramProfileV2Views.MusicIslandCapsuleView island = this.musicIslandView;
+        if (island != null) island.setBeatTracking(true);
         refreshAll(false);
     }
 
@@ -2673,6 +2877,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 IosgramProfileV2Views.MusicIslandCapsuleView musicIslandCapsuleView2 = this.musicIslandView;
                 headerBackdropView.setMusicClubActive(musicIslandCapsuleView2 != null && musicIslandCapsuleView2.isPlayingThisTrack());
             }
+        }
+    }
+
+    /** SharedMediaLayout.ProfileSharedMediaHost: the animated variant the gifts container calls back into. */
+    @Override
+    public void scrollToSharedMedia(boolean animated) {
+        ProfileV2RootView rootView = this.rootView;
+        if (rootView == null) {
+            return;
+        }
+        if (animated) {
+            rootView.smoothScrollToPinnedMedia();
+        } else {
+            scrollToSharedMedia();
         }
     }
 
