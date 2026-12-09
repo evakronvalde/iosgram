@@ -49,6 +49,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SecretChatHelper;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
@@ -165,11 +166,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
 
     // ---- SharedMediaLayout.ProfileSharedMediaHost: the iOS page is a first-class shared-media host ----
-
-    @Override
-    public long getTopicId() {
-        return this.topicId;
-    }
+    // getTopicId(), getDialogId(), getChatInfo() and scrollToSharedMedia() already exist on the page and
+    // satisfy the contract; only the members it has no equivalent for are implemented here.
 
     @Override
     public boolean isSavedProfile() {
@@ -304,9 +302,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             .setScrimViewBackground(bg)
             .setLongPressSelectionEnabled(false)
             .addIf(!self, R.drawable.msg_discussion, LocaleController.getString(R.string.SendMessage), () -> {
-                Bundle a = new Bundle();
-                a.putLong("user_id", participant.user_id);
-                presentFragment(new ChatActivity(a, true));
+                presentFragment(ChatActivity.of(participant.user_id));
             })
             .addIf(canEditAdmin, R.drawable.msg_admins,
                 editingAdmin ? LocaleController.getString(R.string.EditAdminRights) : LocaleController.getString(R.string.SetAsAdmin), () -> {

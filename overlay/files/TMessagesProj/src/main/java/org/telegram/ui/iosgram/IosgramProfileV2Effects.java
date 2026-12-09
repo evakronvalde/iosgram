@@ -395,8 +395,8 @@ public final class IosgramProfileV2Effects {
          * (ProfileSuctionShape builds its path with .evenOdd and appends the mask circle). The contour is sampled
          * from the same canonical table drawSuctionNeck uses, so the shade and the neck always agree.
          */
-        public static void build(Path path, Canvas canvas, Paint paint, RectF island, float avatarCx,
-                                 float avatarCy, float avatarR, float suction, float gap) {
+        public static void drawIslandShade(Path path, Canvas canvas, Paint paint, RectF island, float avatarCx,
+                                           float avatarCy, float avatarR, float suction, float gap) {
             final Path neck = new Path();
             drawSuctionNeckShape(neck, avatarCx, island, avatarR, gap, suction);
             path.reset();
@@ -1043,15 +1043,17 @@ public final class IosgramProfileV2Effects {
                         fadeColors[i] = ColorUtils.blendARGB(grad[2], pageBgColor, 1f - UtilitiesClamp01(weight));
                         fadePos[i] = UtilitiesClamp01(y / Math.max(1f, fadeBottomY));
                     }
-                    fadePos[0] = 0f;
+                    // Keep the tail strictly increasing: it starts where the gradient stops, not at zero.
+                    fadePos[0] = UtilitiesClamp01(fadeStart / Math.max(1f, fadeBottomY));
                     fadePos[stops - 1] = 1f;
                     // One LinearGradient carries the whole header: the 3 gradient stops, then the erfc tail.
+                    final float gradientEnd = fadePos[0];
                     final int total = stops + 3;
                     final int[] allColors = new int[total];
                     final float[] allPos = new float[total];
                     for (int i = 0; i < 3; i++) {
                         allColors[i] = grad[i];
-                        allPos[i] = gradPos[i] * UtilitiesClamp01(fadeStart / Math.max(1f, fadeBottomY));
+                        allPos[i] = gradPos[i] * gradientEnd;
                     }
                     for (int i = 0; i < stops; i++) {
                         allColors[3 + i] = fadeColors[i];
