@@ -897,11 +897,13 @@ public final class IosgramWrappedEngine {
                     }
                 }
                 if (!st.music.mentionedArtists.isEmpty()) {
-                    final String m0 = st.music.mentionedArtists.get(0).artist;
-                    if (primaryBand.isEmpty()) {
-                        primaryBand = m0;
-                    } else if (secondaryBand.isEmpty() && !m0.equalsIgnoreCase(primaryBand)) {
-                        secondaryBand = m0;
+                    for (IosgramWrappedMusic.MentionedArtist ma : st.music.mentionedArtists) {
+                        if (primaryBand.isEmpty()) {
+                            primaryBand = ma.artist;
+                        } else if (secondaryBand.isEmpty() && !ma.artist.equalsIgnoreCase(primaryBand)) {
+                            secondaryBand = ma.artist;
+                            break;
+                        }
                     }
                 }
                 final String topGenre = !st.music.topGenres.isEmpty() ? st.music.topGenres.get(0).genre : "";

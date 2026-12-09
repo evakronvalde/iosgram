@@ -73,9 +73,9 @@ public final class Phase19VerificationTest {
         // Genre lookup (catalog + external cache)
         final String defGenreRu = IosgramWrappedMusic.inferGenreForArtist("Deftones", "", null, true);
         final String defGenreEn = IosgramWrappedMusic.inferGenreForArtist("Deftones", "", null, false);
-        check(!defGenreRu.isEmpty() && defGenreRu.toLowerCase().contains("метал"),
+        check(!defGenreRu.isEmpty() && defGenreRu.toLowerCase(java.util.Locale.ROOT).contains("метал"),
             "Deftones RU genre should indicate alt/nu-metal, got: " + defGenreRu);
-        check(!defGenreEn.isEmpty() && defGenreEn.toLowerCase().contains("metal"),
+        check(!defGenreEn.isEmpty() && defGenreEn.toLowerCase(java.util.Locale.ROOT).contains("metal"),
             "Deftones EN genre should indicate alt/nu-metal, got: " + defGenreEn);
 
         final Map<String, String> iTunesCache = Collections.singletonMap(
@@ -179,7 +179,7 @@ public final class Phase19VerificationTest {
         final String wsProxySrc = new String(Files.readAllBytes(new File(repoRoot,
             "overlay/files/TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWsProxy.java").toPath()),
             StandardCharsets.UTF_8);
-        final Matcher m = Pattern.compile("\"((?:162\\.159\\.19[235]|188\\.114\\.9[6789])\\.\\d{1,3}:\\d{2,5})\"")
+        final Matcher m = Pattern.compile("\"((?:(?:162\\.159\\.19[235]|188\\.114\\.9[6789])\\.\\d{1,3}|\\[2606:4700:[^\\]]+\\]|engage\\.cloudflareclient\\.com):\\d{2,5})\"")
             .matcher(wsProxySrc);
         final Set<String> endpoints = new LinkedHashSet<>();
         while (m.find()) {
@@ -206,9 +206,9 @@ public final class Phase19VerificationTest {
         final String themeSrc = new String(Files.readAllBytes(new File(androidRoot,
             "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java").toPath()),
             StandardCharsets.UTF_8);
-        check(themeSrc.contains("lastCommonMsgFontSize == fontSize")
-            && themeSrc.contains("iosCowTextPaint(chat_msgTextPaint)"),
-            "Patched Theme.java must have fast-path guard and iosCowTextPaint copy-on-write publication");
+        check(themeSrc.contains("iosgramLastMsgFontSize == wantFontSize")
+            && themeSrc.contains("cloneOrCreateTextPaint(chat_msgTextPaint"),
+            "Patched Theme.java must have fast-path guard and cloneOrCreateTextPaint copy-on-write publication");
 
         final String gradleProps = new String(Files.readAllBytes(new File(androidRoot,
             "gradle.properties").toPath()), StandardCharsets.UTF_8);
