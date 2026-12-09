@@ -71,27 +71,25 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * iOSgram Year in Review (Wrapped) — 12 interactive story cards powered by persistent daily
- * SQLite aggregates ({@link IosgramWrappedStore}), plus a neutral summary view and 1080x1920 PNG poster.
+ * iOSgram Year in Review — a 10-card, data-led story from persistent local aggregates, plus a
+ * compact data view and shareable 1080x1920 poster.
  *
  * <p>Phase 10 highlights:
  * <ul>
- *   <li>Neutral frosted blur card backdrop matching context menus &amp; audio player (no dark-blue fill).</li>
+ *   <li>Opaque, quiet story surface with the user's accent reserved for labels and chart highlights.</li>
  *   <li>Counts ONLY user's own sent messages; full stats ONLY for user's own channels on a separate card;
  *       foreign channels only as lightweight "Favorite channel" inferred from user activity.</li>
  *   <li>Multi-threaded background sync continues after closing the sheet (explicit Pause button included).</li>
  *   <li>Dynamic multi-year support (2025, 2026, 2027, 2028, ... and All time).</li>
- *   <li>Interactive Compatibility card (top-6 avatar selector, 5 factor bars + concrete reasons),
- *       Memory Quiz (5 real-data questions, instant feedback, replay), and Next-Year Forecast (year + 1)
- *       with tap-to-reveal predictions.</li>
- *   <li>Day / Week / Month summaries are NOT pushed by default; exposed optionally via
- *       {@link #showPeriodRecap(Context, int, int)} from Settings.</li>
+ *   <li>A memory quiz appears before answer-bearing story cards; comparisons use measured data only
+ *       (half-year pace, active-day average, and standout day), not compatibility scores or forecasts.</li>
+ *   <li>Day, week, and month views stay factual and are reachable from the compact chat-list recap.</li>
  * </ul>
  */
 public class IosgramWrappedSheet extends BottomSheet {
 
     private static final String KEY_FORCE_SHOW = "iosgram_wrapped_force_show";
-    private static final int CARD_COUNT = 12;
+    private static final int CARD_COUNT = 10;
 
     // ---- Preserved Public API -----------------------------------------------------------------
 
@@ -292,9 +290,6 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private IosgramWrappedStore.PeriodStats stats;
     private List<Integer> availableYears = new ArrayList<>();
-    private int selectedCompatIdx = 0;
-    private int forecastCardIdx = 0;
-    private boolean forecastRevealed = false;
 
     // Quiz session state (persists while swiping cards in the same sheet/year)
     private int quizYear = -1;
@@ -402,13 +397,13 @@ public class IosgramWrappedSheet extends BottomSheet {
                     MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(hSpec), MeasureSpec.EXACTLY));
             }
         };
-        rootView.setBackgroundColor(0xFF121216);
+        rootView.setBackgroundColor(0xFF111113);
         containerView = rootView;
 
         final int topInset = AndroidUtilities.statusBarHeight;
         final int botInset = AndroidUtilities.navigationBarHeight;
 
-        // 1. Animated New Year backdrop (12 palettes)
+        // Seasonal backdrop is only visible around the opaque story panel.
         winterView = new IosgramWrappedWinterView(context);
         winterView.setPaletteIndex(0);
         winterView.setAnimating(true);
@@ -472,10 +467,10 @@ public class IosgramWrappedSheet extends BottomSheet {
         cardHost.addView(cardScroll, LayoutHelper.createFrame(-1, -1));
 
         final FrameLayout.LayoutParams hostLp = new FrameLayout.LayoutParams(-1, -1, Gravity.TOP);
-        hostLp.setMargins(dp(14), topInset + dp(104), dp(14), botInset + dp(70));
+        hostLp.setMargins(dp(14), topInset + dp(94), dp(14), botInset + dp(70));
         cardsContainer.addView(cardHost, hostLp);
 
-        // Bottom navigation bar (<  1 / 12  >)
+        // Bottom navigation bar (<  1 / 10  >)
         final LinearLayout bottomNav = new LinearLayout(context);
         bottomNav.setOrientation(LinearLayout.HORIZONTAL);
         bottomNav.setGravity(Gravity.CENTER);
@@ -508,7 +503,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         headerTitle.setTag("headerTitle");
         topRow.addView(headerTitle, LayoutHelper.createFrame(-2, -2, Gravity.CENTER));
 
-        modeToggleBtn = makeGlassPillBtn(context, t("Сводка", "Summary"), 12.5f, this::toggleMode);
+        modeToggleBtn = makeGlassPillBtn(context, t("Все цифры", "All stats"), 12f, this::toggleMode);
         topRow.addView(modeToggleBtn, LayoutHelper.createFrame(-2, 34, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         topChrome.addView(topRow, LayoutHelper.createLinear(-1, 40));
 
@@ -516,17 +511,17 @@ public class IosgramWrappedSheet extends BottomSheet {
         syncBanner = new LinearLayout(context);
         syncBanner.setOrientation(LinearLayout.HORIZONTAL);
         syncBanner.setGravity(Gravity.CENTER_VERTICAL);
-        syncBanner.setPadding(dp(12), dp(4), dp(8), dp(4));
-        syncBanner.setBackground(makeNeutralChipBg(false, 16));
+        syncBanner.setPadding(dp(2), 0, dp(2), 0);
 
         syncPillText = label(context, 11.5f, IosFonts.medium(), 0xE6FFFFFF);
         syncPillText.setSingleLine(true);
         syncPillText.setEllipsize(TextUtils.TruncateAt.END);
         syncBanner.addView(syncPillText, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 8, 0));
 
-        syncActionBtn = label(context, 11.5f, IosFonts.semibold(), 0xFFFFFFFF);
-        syncActionBtn.setPadding(dp(9), dp(3), dp(9), dp(3));
-        syncActionBtn.setBackground(makeNeutralChipBg(true, 12));
+        syncActionBtn = label(context, 15f, IosFonts.semibold(), 0xFFFFFFFF);
+        syncActionBtn.setGravity(Gravity.CENTER);
+        syncActionBtn.setContentDescription(t("Синхронизировать. Удерживайте для полного пересчёта", "Sync. Long press to recalculate"));
+        syncActionBtn.setPadding(dp(5), 0, dp(5), 0);
         syncActionBtn.setOnClickListener(v -> {
             if (store.isSyncing()) {
                 store.pauseSync();
@@ -541,15 +536,13 @@ public class IosgramWrappedSheet extends BottomSheet {
             confirmAndRecalculateYear();
             return true;
         });
-        syncBanner.addView(syncActionBtn, LayoutHelper.createLinear(-2, -2, 0, 0, 5, 0));
+        syncBanner.addView(syncActionBtn, LayoutHelper.createLinear(32, 24, 0, 0, 4, 0));
 
         recalcActionBtn = label(context, 11.5f, IosFonts.semibold(), 0xFFFFFFFF);
         recalcActionBtn.setText(t("Пересчитать", "Recalculate"));
-        recalcActionBtn.setPadding(dp(9), dp(3), dp(9), dp(3));
-        recalcActionBtn.setBackground(makeNeutralChipBg(false, 12));
+        recalcActionBtn.setVisibility(View.GONE);
         recalcActionBtn.setOnClickListener(v -> confirmAndRecalculateYear());
-        syncBanner.addView(recalcActionBtn, LayoutHelper.createLinear(-2, -2));
-        topChrome.addView(syncBanner, LayoutHelper.createLinear(-1, 28, 0, 6, 0, 0));
+        topChrome.addView(syncBanner, LayoutHelper.createLinear(-1, 24, 0, 4, 0, 0));
 
         rootView.addView(topChrome, LayoutHelper.createFrame(-1, -2, Gravity.TOP));
 
@@ -557,14 +550,14 @@ public class IosgramWrappedSheet extends BottomSheet {
         preparingOverlay = new FrameLayout(context);
         preparingOverlay.setClickable(true);
         preparingOverlay.setFocusable(true);
-        preparingOverlay.setBackgroundColor(0xB80E0E12);
+        preparingOverlay.setBackgroundColor(0xFF101014);
         preparingOverlay.setVisibility(View.GONE);
 
         final LinearLayout prepCard = new LinearLayout(context);
         prepCard.setOrientation(LinearLayout.VERTICAL);
         prepCard.setGravity(Gravity.CENTER_HORIZONTAL);
         prepCard.setPadding(dp(24), dp(28), dp(24), dp(24));
-        prepCard.setBackground(makeNeutralFrostedFallback());
+        prepCard.setBackground(makePreparingSurface());
 
         final android.widget.ProgressBar prepSpinner = new android.widget.ProgressBar(context);
         prepSpinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -625,8 +618,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         preparingOverlay.addView(prepCard, prepLp);
         rootView.addView(preparingOverlay, LayoutHelper.createFrame(-1, -1));
 
-        // 5. Real GPU neutral frosted blur matching context menus & audio player (API 31+)
-        setupFrostedCardBlur();
+        // Keep the story surface intentionally opaque and static: no blurred text showing through.
 
         NotificationCenter.getGlobalInstance().addObserver(emojiLoadedDelegate, NotificationCenter.emojiLoaded);
         store.addListener(syncListener);
@@ -738,9 +730,6 @@ public class IosgramWrappedSheet extends BottomSheet {
     private void selectYear(int newYear) {
         if (targetYear == newYear) return;
         targetYear = newYear;
-        selectedCompatIdx = 0;
-        forecastCardIdx = 0;
-        forecastRevealed = false;
         quizYear = -1;
         reloadFromStore(true);
     }
@@ -751,7 +740,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         winterView.setVisibility(cardMode ? View.VISIBLE : View.GONE);
         winterView.setAnimating(cardMode);
         statsScroll.setVisibility(cardMode ? View.GONE : View.VISIBLE);
-        modeToggleBtn.setText(cardMode ? t("Сводка", "Summary") : t("Карточки", "Cards"));
+        modeToggleBtn.setText(cardMode ? t("Все цифры", "All stats") : t("Истории", "Stories"));
         fixNavigationBar(cardMode ? 0xFF141418 : statsBgColor());
         final View ht = rootView.findViewWithTag("headerTitle");
         if (ht instanceof TextView) {
@@ -772,29 +761,29 @@ public class IosgramWrappedSheet extends BottomSheet {
             if (st.floodWaitSec > 0) {
                 sb.append(t("Пауза Telegram: ", "Telegram wait: ")).append(st.floodWaitSec).append(t(" с", "s"));
             } else {
-                sb.append(t("Сбор ", "Syncing ")).append(st.year).append(": ")
+                sb.append(t("Собираю · ", "Collecting · ")).append(st.year).append(": ")
                     .append(st.dialogsDone).append('/').append(Math.max(st.dialogsDone, st.dialogsTotal));
                 if (st.messagesAdded > 0) {
                     sb.append(", +").append(fmt(st.messagesAdded));
                 }
             }
             syncPillText.setText(sb.toString());
-            syncActionBtn.setText(t("Пауза", "Pause"));
+            syncActionBtn.setText("Ⅱ");
         } else {
             final int y = targetYear > 0 ? targetYear : defaultYear;
             final int pending = store.getPendingDialogsCount(y);
             final long ts = store.getLastSyncTs();
             if (pending > 0) {
                 syncPillText.setText(t("Недокачано чатов: ", "Chats left to finish: ") + pending);
-                syncActionBtn.setText(t("Докачать", "Resume"));
+                syncActionBtn.setText("↻");
             } else if (ts > 0) {
                 final String dt = new SimpleDateFormat(IosgramConfig.isRussian() ? "d MMM, HH:mm" : "MMM d, HH:mm", currentLocale())
                     .format(new Date(ts * 1000L));
                 syncPillText.setText(t("Обновлено ", "Updated ") + dt);
-                syncActionBtn.setText(t("Обновить", "Sync"));
+                syncActionBtn.setText("↻");
             } else {
                 syncPillText.setText(t("Только ваши отправленные сообщения", "Your sent messages only"));
-                syncActionBtn.setText(t("Обновить", "Sync"));
+                syncActionBtn.setText("↻");
             }
         }
         updatePreparingOverlay(st);
@@ -831,7 +820,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         final boolean show = !userSkippedPreparing && (forcePreparingVisible || (syncing && !hasData));
         preparingOverlay.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
-        prepTitleTv.setText(t("Готовим итоги ", "Preparing ") + y + "…");
+        prepTitleTv.setText(t("Собираю историю за ", "Collecting your ") + y + "…");
         if (st != null && st.floodWaitSec > 0) {
             prepSubTv.setText(t("Telegram просит подождать ", "Telegram flood wait: ") + st.floodWaitSec + t(" сек…", "s…"));
         } else if (st != null && !TextUtils.isEmpty(st.currentName)) {
@@ -1003,7 +992,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         final IosgramWrappedStore.PeriodStats st = stats;
         if (st == null) {
             final TextView loading = label(ctx, 16f, IosFonts.medium(), 0xE0FFFFFF);
-            loading.setText(t("Собираем итоги…", "Preparing your Wrapped…"));
+            loading.setText(t("Загружаю твои данные…", "Loading your data…"));
             loading.setGravity(Gravity.CENTER);
             cardContent.addView(loading, LayoutHelper.createLinear(-1, -2, 0, 120, 0, 0));
             return;
@@ -1011,25 +1000,23 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         switch (currentCard) {
             case 0: buildCard0Hero(ctx, st); break;
-            case 1: buildCard1CloseCircle(ctx, st); break;
-            case 2: buildCard2Compatibility(ctx, st); break;
+            case 1: buildCard9MemoryQuiz(ctx, st); break; // quiz comes before every answer-bearing card
+            case 2: buildCard1CloseCircle(ctx, st); break;
             case 3: buildCard3Channels(ctx, st); break;
-            case 4: buildCard4Chronotype(ctx, st); break;
+            case 4: buildCard4DailyRhythm(ctx, st); break;
             case 5: buildCard5StreaksAndMonths(ctx, st); break;
             case 6: buildCard6Media(ctx, st); break;
             case 7: buildCard7StickersAndEmoji(ctx, st); break;
             case 8: buildCard8VocabularyAndHighlights(ctx, st); break;
-            case 9: buildCard9MemoryQuiz(ctx, st); break;
-            case 10: buildCard10Forecast(ctx, st); break;
-            case 11: default: buildCard11Poster(ctx, st); break;
+            case 9: default: buildCard11Poster(ctx, st); break;
         }
     }
 
-    // ---- Card 0: Hero + Archetype + Dynamic Year Strip ----------------------------------------
+    // ---- Card 0: Cover + year picker ----------------------------------------------------------
 
     private void buildCard0Hero(Context ctx, IosgramWrappedStore.PeriodStats st) {
         addYearStrip(ctx, cardContent, true);
-        addKicker(ctx, t("ТВОЙ TELEGRAM", "YOUR TELEGRAM"));
+        addKicker(ctx, t("ПЕРЕПИСКИ · БЕЗ РЕЙТИНГОВ", "MESSAGES · NO SCORECARDS"));
 
         final String yrLabel = targetYear > 0 ? String.valueOf(targetYear) : t("Всё время", "All time");
         final TextView yrBig = label(ctx, targetYear > 0 ? 52f : 36f, IosFonts.bold(), 0xFFFFFFFF);
@@ -1056,51 +1043,44 @@ public class IosgramWrappedSheet extends BottomSheet {
             return;
         }
 
-        // Big archetype card
-        final String[] arch = computeArchetype(st);
-        final LinearLayout archBox = makeGlassBox(ctx, 16);
-        final TextView ak = label(ctx, 11f, IosFonts.semibold(), 0xB8FFFFFF);
-        ak.setText(t("ТВОЙ АРХЕТИП", "YOUR ARCHETYPE"));
-        archBox.addView(ak, LayoutHelper.createLinear(-2, -2));
-        final TextView at = label(ctx, 21f, IosFonts.bold(), 0xFFFFFFFF);
-        at.setText(Emoji.replaceEmoji(arch[0], at.getPaint().getFontMetricsInt(), false));
-        archBox.addView(at, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 3));
-        final TextView ad = label(ctx, 13.5f, IosFonts.regular(), 0xD4FFFFFF);
-        ad.setText(arch[1]);
-        archBox.addView(ad, LayoutHelper.createLinear(-1, -2));
-        cardContent.addView(archBox, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
+        // A plain-language cover: no personality label or invented interpretation.
+        final TextView coverTitle = label(ctx, 26f, IosFonts.bold(), 0xFFFFFFFF);
+        coverTitle.setText(targetYear > 0 ? t("Год в сообщениях", "A year in messages") : t("История переписок", "Message history"));
+        cardContent.addView(coverTitle, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        final TextView coverSub = label(ctx, 13.5f, IosFonts.regular(), 0xC8FFFFFF);
+        coverSub.setText(t("Сначала — маленькая проверка памяти. Ответы не покажем заранее.",
+            "First, a quick memory check. The answers stay hidden until you play."));
+        cardContent.addView(coverSub, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 18));
 
-        // 2x2 KPI tiles
         addGlassKpiPair(ctx,
-            fmt(st.sentMessages), t("отправлено тобой", "sent by you"),
-            fmt(st.wordsWritten), t("слов написано", "words written"));
+            fmt(st.sentMessages), t("сообщений отправлено", "messages sent"),
+            fmt(st.activeDays), t("дней с перепиской", "days with messages"));
         addGlassKpiPair(ctx,
-            fmt(st.activeDays), t("активных дней", "active days"),
+            fmt(st.wordsWritten), t("слов написано", "words written"),
             fmt(st.totalDialogs), t("чатов и групп", "chats & groups"));
 
         final int delta = st.deltaPercentVsPrev();
-        if (targetYear > 0 && delta != Integer.MIN_VALUE) {
-            final TextView dtv = label(ctx, 13f, IosFonts.medium(), 0xD9FFFFFF);
-            dtv.setText((delta >= 0 ? "📈 +" : "📉 ") + delta + "% "
-                + t("по сравнению с ", "compared to ") + (targetYear - 1));
-            dtv.setText(Emoji.replaceEmoji(dtv.getText(), dtv.getPaint().getFontMetricsInt(), false));
-            cardContent.addView(dtv, LayoutHelper.createLinear(-1, -2, 0, 12, 0, 0));
+        if (targetYear > 0 && delta != Integer.MIN_VALUE && targetYear < IosgramWrappedStore.currentYear()) {
+            final TextView dtv = label(ctx, 12.5f, IosFonts.medium(), 0xB8FFFFFF);
+            dtv.setText(t("Сообщений к прошлому году: ", "Messages vs previous year: ")
+                + (delta >= 0 ? "+" : "") + delta + "%");
+            cardContent.addView(dtv, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
         }
 
-        final TextView hint = label(ctx, 12f, IosFonts.regular(), 0x99FFFFFF);
-        hint.setText(t("Свайпай влево, чтобы открыть все 12 карточек, включая совместимость, каналы, квиз и прогноз",
-            "Swipe left to explore all 12 cards including compatibility, channels, quiz & forecast"));
+        final TextView hint = label(ctx, 12f, IosFonts.medium(), 0x99FFFFFF);
+        hint.setText(t("Дальше — квиз. Никаких подсказок в следующих карточках заранее.",
+            "Next: a quiz. The story cards with answers come after it."));
         hint.setGravity(Gravity.CENTER);
-        cardContent.addView(hint, LayoutHelper.createLinear(-1, -2, 0, 18, 0, 0));
+        cardContent.addView(hint, LayoutHelper.createLinear(-1, -2, 0, 20, 0, 0));
     }
 
-    // ---- Card 1: Close Circle (own sent + lightweight balance) --------------------------------
+    // ---- Card 2: Conversation counts ----------------------------------------------------------
 
     private void buildCard1CloseCircle(Context ctx, IosgramWrappedStore.PeriodStats st) {
-        addKicker(ctx, t("БЛИЗКИЙ КРУГ", "CLOSE CIRCLE"));
+        addKicker(ctx, t("ЧАТЫ И ЛЮДИ", "CHATS & PEOPLE"));
         addCardTitle(ctx, t("Кому ты писал чаще всего", "Who you texted most"));
-        addCardSub(ctx, t("Считаются только твои отправленные сообщения",
-            "Counts your sent messages only"));
+        addCardSub(ctx, t("Считаются только твои исходящие сообщения; это не рейтинг близости.",
+            "Outgoing messages only; this is not a closeness ranking."));
 
         if (st.topPeople.isEmpty() && st.topGroups.isEmpty()) {
             addEmptyCardNote(ctx);
@@ -1127,93 +1107,6 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     // ---- Card 2: Interactive Compatibility ----------------------------------------------------
-
-    private void buildCard2Compatibility(Context ctx, IosgramWrappedStore.PeriodStats st) {
-        addKicker(ctx, t("СОВМЕСТИМОСТЬ", "COMPATIBILITY"));
-        addCardTitle(ctx, t("С кем вы на одной волне", "Your best match"));
-        addCardSub(ctx, t("Нажми на собеседника, чтобы сравнить 5 факторов и узнать, почему такой балл",
-            "Tap a person to inspect 5 factors and see why you match"));
-
-        if (st.compatibility.isEmpty()) {
-            addEmptyCardNote(ctx);
-            return;
-        }
-        if (selectedCompatIdx >= st.compatibility.size()) selectedCompatIdx = 0;
-
-        // Interactive avatar chip row
-        final HorizontalScrollView hs = new HorizontalScrollView(ctx);
-        hs.setHorizontalScrollBarEnabled(false);
-        final LinearLayout chipRow = new LinearLayout(ctx);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < st.compatibility.size(); i++) {
-            final int idx = i;
-            final IosgramWrappedStore.CompatInfo ci = st.compatibility.get(i);
-            final boolean sel = (idx == selectedCompatIdx);
-            final LinearLayout chip = new LinearLayout(ctx);
-            chip.setOrientation(LinearLayout.HORIZONTAL);
-            chip.setGravity(Gravity.CENTER_VERTICAL);
-            chip.setPadding(dp(6), dp(5), dp(11), dp(5));
-            chip.setBackground(makeNeutralChipBg(sel, 20));
-            chip.addView(makeAvatar(ctx, ci.peer.dialogId, ci.peer.name, 26), LayoutHelper.createLinear(26, 26, 0, 0, 7, 0));
-            final TextView nm = label(ctx, 12.5f, sel ? IosFonts.semibold() : IosFonts.medium(), 0xFFFFFFFF);
-            nm.setText(firstWord(ci.peer.name) + " " + ci.score + "%");
-            nm.setSingleLine(true);
-            chip.addView(nm, LayoutHelper.createLinear(-2, -2));
-            chip.setOnClickListener(v -> {
-                if (selectedCompatIdx != idx) {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    selectedCompatIdx = idx;
-                    renderCurrentCard();
-                }
-            });
-            chipRow.addView(chip, LayoutHelper.createLinear(-2, -2, 0, 0, 8, 0));
-        }
-        hs.addView(chipRow);
-        cardContent.addView(hs, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 14));
-
-        // Selected person spotlight
-        final IosgramWrappedStore.CompatInfo ci = st.compatibility.get(selectedCompatIdx);
-        final LinearLayout spot = makeGlassBox(ctx, 18);
-        final LinearLayout head = new LinearLayout(ctx);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(makeAvatar(ctx, ci.peer.dialogId, ci.peer.name, 52), LayoutHelper.createLinear(52, 52, 0, 0, 14, 0));
-        final LinearLayout hCol = new LinearLayout(ctx);
-        hCol.setOrientation(LinearLayout.VERTICAL);
-        final TextView pName = label(ctx, 18f, IosFonts.bold(), 0xFFFFFFFF);
-        pName.setText(ci.peer.name);
-        pName.setSingleLine(true);
-        pName.setEllipsize(TextUtils.TruncateAt.END);
-        hCol.addView(pName, LayoutHelper.createLinear(-1, -2));
-        final TextView pVerd = label(ctx, 13.5f, IosFonts.medium(), 0xE0FFFFFF);
-        pVerd.setText(Emoji.replaceEmoji(ci.verdict, pVerd.getPaint().getFontMetricsInt(), false));
-        hCol.addView(pVerd, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
-        head.addView(hCol, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 8, 0));
-        final TextView bigPct = label(ctx, 34f, IosFonts.bold(), 0xFFFFFFFF);
-        bigPct.setText(ci.score + "%");
-        head.addView(bigPct, LayoutHelper.createLinear(-2, -2));
-        spot.addView(head, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
-
-        // 5 factor bars
-        addGlassFactorBar(ctx, spot, t("Взаимность 50/50", "50/50 balance"), ci.reciprocity, 0xFFC084FC);
-        addGlassFactorBar(ctx, spot, t("Ритм часов", "Hour rhythm"), ci.rhythm, 0xFF38BDF8);
-        addGlassFactorBar(ctx, spot, t("Постоянство", "Consistency"), ci.consistency, 0xFF4ADE80);
-        addGlassFactorBar(ctx, spot, t("Глубина тем", "Depth"), ci.depth, 0xFFFBBF24);
-        addGlassFactorBar(ctx, spot, t("Эмоции и живость", "Emotion & vibe"), ci.emotion, 0xFFFB7185);
-        cardContent.addView(spot, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
-
-        // Concrete "Why" reasons
-        final LinearLayout why = makeGlassBox(ctx, 15);
-        final TextView wk = label(ctx, 11.5f, IosFonts.semibold(), 0xC2FFFFFF);
-        wk.setText(t("ПОЧЕМУ ТАКАЯ СОВМЕСТИМОСТЬ", "WHY YOU MATCH"));
-        why.addView(wk, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
-        for (String r : ci.reasons) {
-            final TextView rv = label(ctx, 13.5f, IosFonts.regular(), 0xF0FFFFFF);
-            rv.setText("— " + r);
-            why.addView(rv, LayoutHelper.createLinear(-1, -2, 0, 3, 0, 3));
-        }
-        cardContent.addView(why, LayoutHelper.createLinear(-1, -2));
-    }
 
     // ---- Card 3: Channels (Separate page: own channels + lightweight favorite foreign) --------
 
@@ -1334,21 +1227,19 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
     }
 
-    // ---- Card 4: Chronotype & 24h Rhythm ------------------------------------------------------
+    // ---- Card 4: Daily rhythm ----------------------------------------------------------------
 
-    private void buildCard4Chronotype(Context ctx, IosgramWrappedStore.PeriodStats st) {
-        addKicker(ctx, t("ХРОНОТИП И РИТМ", "CHRONOTYPE & RHYTHM"));
-        final String[] chrono = computeChronotype(st);
-        final TextView title = label(ctx, 25f, IosFonts.bold(), 0xFFFFFFFF);
-        title.setText(Emoji.replaceEmoji(chrono[0], title.getPaint().getFontMetricsInt(), false));
-        cardContent.addView(title, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 2));
-        addCardSub(ctx, chrono[1]);
+    private void buildCard4DailyRhythm(Context ctx, IosgramWrappedStore.PeriodStats st) {
+        addKicker(ctx, t("КОГДА ТЫ ПИШЕШЬ", "WHEN YOU MESSAGE"));
+        addCardTitle(ctx, t("Твой ритм — по часам", "Your rhythm, hour by hour"));
+        addCardSub(ctx, t("Без ярлыков «жаворонок» и «сова» — только распределение сообщений по времени.",
+            "No ‘morning person’ labels—just when your messages were sent."));
 
         final LinearLayout box = makeGlassBox(ctx, 14);
         final TextView pk = label(ctx, 13f, IosFonts.semibold(), 0xE6FFFFFF);
-        pk.setText(t("Пиковый час: ", "Peak hour: ")
-            + String.format(Locale.US, "%02d:00 – %02d:00", st.peakHour, (st.peakHour + 1) % 24)
-            + " (" + fmt(st.byHour[st.peakHour]) + ")");
+        pk.setText(t("Чаще всего — ", "Most messages: ")
+            + String.format(Locale.US, "%02d:00–%02d:00", st.peakHour, (st.peakHour + 1) % 24)
+            + " · " + fmt(st.byHour[st.peakHour]));
         box.addView(pk, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
         final String[] hLabs = new String[24];
         for (int i = 0; i < 24; i++) hLabs[i] = (i % 6 == 0) ? String.valueOf(i) : "";
@@ -1375,52 +1266,60 @@ public class IosgramWrappedSheet extends BottomSheet {
         cardContent.addView(split, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 0));
     }
 
-    // ---- Card 5: Streaks & 12 Months ----------------------------------------------------------
+    // ---- Card 5: Pace, half-year comparison & a standout day ----------------------------------
 
     private void buildCard5StreaksAndMonths(Context ctx, IosgramWrappedStore.PeriodStats st) {
-        addKicker(ctx, t("СЕРИИ И КАЛЕНДАРЬ", "STREAKS & CALENDAR"));
-        addCardTitle(ctx, t("Как прошёл год по месяцам", "Month by month"));
-        addCardSub(ctx, t("Самый насыщенный месяц — ", "Busiest month — ") + monthFullName(st.peakMonth)
-            + " (" + fmt(st.byMonth[st.peakMonth]) + ")");
+        addKicker(ctx, t("ПЕРЕМЕНА ТЕМПА", "HOW THE PACE CHANGED"));
+        addCardTitle(ctx, targetYear > 0
+            ? t("Год в двух половинах", "Your year in two halves")
+            : t("Сезонный ритм сообщений", "When you tend to message"));
+        addCardSub(ctx, targetYear > 0
+            ? t("Сравнение количества отправленных сообщений: январь–июнь и июль–декабрь.",
+                "Outgoing messages in January–June compared with July–December.")
+            : t("За все собранные годы: январь–июнь против июля–декабря.",
+                "Across all collected years: January–June compared with July–December."));
+
+        final LinearLayout halves = makeGlassBox(ctx, 16);
+        addGlassCountBar(ctx, halves, t("Январь — июнь", "January — June"), st.h1Messages,
+            Math.max(1, Math.max(st.h1Messages, st.h2Messages)), 0xFFE9B949);
+        addGlassCountBar(ctx, halves, t("Июль — декабрь", "July — December"), st.h2Messages,
+            Math.max(1, Math.max(st.h1Messages, st.h2Messages)), 0xFF79B7A5);
+        if (st.h1Messages > 0 && st.h2Messages > 0) {
+            final int change = Math.round((st.h2Messages - st.h1Messages) * 100f / st.h1Messages);
+            final TextView delta = label(ctx, 13f, IosFonts.semibold(), 0xFFFFFFFF);
+            delta.setText(t("Во второй половине ", "Second half: ")
+                + (change > 0 ? "+" : "") + change + "%"
+                + t(" к первой", " vs first half"));
+            halves.addView(delta, LayoutHelper.createLinear(-1, -2, 0, 12, 0, 0));
+        }
+        cardContent.addView(halves, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+
+        final int activeAvg = st.activeDays > 0 ? Math.max(1, Math.round(st.sentMessages / (float) st.activeDays)) : 0;
+        if (!TextUtils.isEmpty(st.busiestDayKey) && st.busiestDayCount > 0) {
+            final LinearLayout day = makeGlassBox(ctx, 16);
+            final TextView label = label(ctx, 11.5f, IosFonts.semibold(), 0xBFFFFFFF);
+            label.setText(t("ОДИН ОСОБЕННО НАСЫЩЕННЫЙ ДЕНЬ", "ONE PARTICULARLY BUSY DAY"));
+            day.addView(label, LayoutHelper.createLinear(-1, -2));
+            final TextView date = label(ctx, 24f, IosFonts.bold(), 0xFFFFFFFF);
+            date.setText(formatDayKeyPretty(st.busiestDayKey));
+            day.addView(date, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 2));
+            final String multiplier = activeAvg > 0 ? String.format(Locale.US, " · %.1f×", busiestDayMultiplier(st, activeAvg)) : "";
+            final TextView count = label(ctx, 13.5f, IosFonts.medium(), 0xD9FFFFFF);
+            count.setText(fmt(st.busiestDayCount) + " "
+                + plural(st.busiestDayCount, "сообщение", "сообщения", "сообщений", "message", "messages")
+                + multiplier + t(" обычного активного дня", " an active day's average"));
+            day.addView(count, LayoutHelper.createLinear(-1, -2));
+            cardContent.addView(day, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+        }
 
         addGlassKpiPair(ctx,
             st.longestStreak + " " + plural(st.longestStreak, "день", "дня", "дней", "day", "days"),
-            t("лучшая серия подряд", "longest streak"),
-            st.currentStreak + " " + plural(st.currentStreak, "день", "дня", "дней", "day", "days"),
-            t("текущая серия", "current streak"));
+            t("самая длинная серия", "longest run"),
+            fmt(activeAvg), t("сообщений за активный день в среднем", "messages per active day, avg."));
+    }
 
-        if (!TextUtils.isEmpty(st.busiestDayKey)) {
-            final LinearLayout bd = makeGlassBox(ctx, 13);
-            final TextView bt = label(ctx, 13.5f, IosFonts.semibold(), 0xFFFFFFFF);
-            bt.setText(Emoji.replaceEmoji("🔥 " + t("Рекордный день: ", "Peak day: ")
-                + formatDayKeyPretty(st.busiestDayKey) + " — " + fmt(st.busiestDayCount) + " "
-                + plural(st.busiestDayCount, "сообщение", "сообщения", "сообщений", "message", "messages"),
-                bt.getPaint().getFontMetricsInt(), false));
-            bd.addView(bt, LayoutHelper.createLinear(-1, -2));
-            cardContent.addView(bd, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
-        }
-
-        final String[] mShort = IosgramConfig.isRussian()
-            ? new String[]{"Я", "Ф", "М", "А", "М", "И", "И", "А", "С", "О", "Н", "Д"}
-            : new String[]{"J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"};
-        final LinearLayout mBox = makeGlassBox(ctx, 14);
-        final TextView ml = label(ctx, 12f, IosFonts.semibold(), 0xCCFFFFFF);
-        ml.setText(t("12 МЕСЯЦЕВ", "12 MONTHS"));
-        mBox.addView(ml, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
-        mBox.addView(new GlassBarChart(ctx, st.byMonth, mShort, st.peakMonth, 0xFFFFFFFF),
-            LayoutHelper.createLinear(-1, 136));
-        cardContent.addView(mBox, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
-
-        final String[] wShort = IosgramConfig.isRussian()
-            ? new String[]{"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"}
-            : new String[]{"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
-        final LinearLayout wBox = makeGlassBox(ctx, 14);
-        final TextView wl = label(ctx, 12f, IosFonts.semibold(), 0xCCFFFFFF);
-        wl.setText(t("ДНИ НЕДЕЛИ", "WEEKDAYS"));
-        wBox.addView(wl, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
-        wBox.addView(new GlassBarChart(ctx, st.byWeekday, wShort, st.peakWeekday, 0xFFE2E8F0),
-            LayoutHelper.createLinear(-1, 96));
-        cardContent.addView(wBox, LayoutHelper.createLinear(-1, -2));
+    private static float busiestDayMultiplier(IosgramWrappedStore.PeriodStats st, int activeAvg) {
+        return activeAvg > 0 ? st.busiestDayCount / (float) activeAvg : 0f;
     }
 
     // ---- Card 6: Media & Format ---------------------------------------------------------------
@@ -1606,8 +1505,10 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void buildCard9MemoryQuiz(Context ctx, IosgramWrappedStore.PeriodStats st) {
         final String yrTxt = targetYear > 0 ? String.valueOf(targetYear) : t("свою историю", "your history");
-        addKicker(ctx, t("ИНТЕРАКТИВНЫЙ КВИЗ", "MEMORY QUIZ"));
-        addCardTitle(ctx, t("Помнишь ли ты ", "How well do you know ") + yrTxt + "?");
+        addKicker(ctx, t("ПРОВЕРЬ СВОЮ ПАМЯТЬ", "MEMORY CHECK"));
+        addCardTitle(ctx, t("Что ты помнишь о ", "What do you remember about ") + yrTxt + "?");
+        addCardSub(ctx, t("Вопросы собраны из твоих данных. Правильный ответ откроется после выбора.",
+            "Questions use your own stats. The answer stays hidden until you choose."));
 
         if (quizQuestions.isEmpty()) {
             addCardSub(ctx, t("Собери чуть больше данных, и здесь появятся персональные вопросы по твоей истории!",
@@ -1788,21 +1689,22 @@ public class IosgramWrappedSheet extends BottomSheet {
                 ans + t(" встретился ", " appeared ") + fmt(ansCnt) + timesWord));
         }
 
-        // Q4: Busiest month
-        if (st.byMonth[st.peakMonth] > 0) {
-            final String ans = monthFullName(st.peakMonth);
+        // Q4: Which half carried more of the year's outgoing messages?
+        if (st.h1Messages + st.h2Messages >= 10 && st.h1Messages != st.h2Messages) {
+            final String ans = st.h1Messages > st.h2Messages
+                ? t("Январь — июнь", "January — June")
+                : t("Июль — декабрь", "July — December");
+            final String other = st.h1Messages > st.h2Messages
+                ? t("Июль — декабрь", "July — December")
+                : t("Январь — июнь", "January — June");
             final List<String> opts = new ArrayList<>();
             opts.add(ans);
-            for (int k : new int[]{2, 5, 8, 10, 1}) {
-                final String cand = monthFullName((st.peakMonth + k) % 12);
-                if (!opts.contains(cand)) opts.add(cand);
-                if (opts.size() == 4) break;
-            }
+            opts.add(other);
             Collections.shuffle(opts, rnd);
             quizQuestions.add(new QuizQuestion(
-                t("Какой месяц оказался самым насыщенным?", "Which month was your busiest?"),
+                t("В какой половине года ты отправил(а) больше сообщений?", "Which half of the year had more messages?"),
                 opts.toArray(new String[0]), opts.indexOf(ans),
-                ans + " — " + fmt(st.byMonth[st.peakMonth]) + " " + t("сообщений.", "messages.")));
+                ans + " — " + fmt(Math.max(st.h1Messages, st.h2Messages)) + " " + t("сообщений.", "messages.")));
         }
 
         // Q5: Signature word (or longest streak)
@@ -1841,102 +1743,6 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     // ---- Card 10: Dynamic Next-Year Forecast (2027, 2028, 2029...) ----------------------------
 
-    private void buildCard10Forecast(Context ctx, IosgramWrappedStore.PeriodStats st) {
-        final int nextYear = (targetYear > 0 ? targetYear : IosgramWrappedStore.currentYear()) + 1;
-        addKicker(ctx, t("ПРОГНОЗ", "FORECAST"));
-        addCardTitle(ctx, t("Каким будет твой ", "Your ") + nextYear + t(" год", " outlook"));
-        addCardSub(ctx, t("Построено на динамике твоих привычек в первом и втором полугодиях",
-            "Based on your H1 vs H2 momentum and personal habits"));
-
-        // Calculate H1 vs H2 trend safely
-        final boolean hasBothHalves = st.h1Messages >= 10 && st.h2Messages >= 10;
-        final int trendPct = hasBothHalves
-            ? Math.max(-55, Math.min(120, Math.round(((st.h2Messages - st.h1Messages) * 100f) / st.h1Messages)))
-            : 12;
-        final int projected = Math.max(st.sentMessages > 0 ? 10 : 0,
-            Math.round(st.sentMessages * (1f + Math.max(-0.25f, Math.min(0.45f, trendPct / 220f)))));
-
-        addGlassKpiPair(ctx,
-            "≈ " + fmt(projected), t("сообщений в " + nextYear, "msgs in " + nextYear),
-            (trendPct >= 0 ? "+" : "") + trendPct + "%",
-            hasBothHalves ? t("тренд II полугодия", "H2 vs H1 trend") : t("ожидаемый рост", "projected growth"));
-
-        final LinearLayout list = makeGlassBox(ctx, 15);
-        final String ally = !st.compatibility.isEmpty()
-            ? (st.compatibility.get(0).peer.name + " (" + st.compatibility.get(0).score + "%)")
-            : (!st.topPeople.isEmpty() ? st.topPeople.get(0).name : "—");
-        addForecastRow(ctx, list, "🤝", t("Главный союзник", "Key ally"), ally);
-        addForecastRow(ctx, list, "⚡", t("Часы суперсилы", "Power hours"),
-            String.format(Locale.US, "%02d:00 – %02d:00", st.peakHour, (st.peakHour + 2) % 24));
-        final String formatTrend;
-        if (st.voiceCount + st.roundCount >= st.photosCount / 2 + 5) {
-            formatTrend = t("Ещё больше живых голосовых и кружков", "Even more live voice & video notes");
-        } else if (st.stickersCount >= st.photosCount) {
-            formatTrend = t("Новые любимые стикерпаки вместо длинных фраз", "Fresh sticker packs replacing long replies");
-        } else {
-            formatTrend = t("Яркие фото-моменты и ёмкие тексты", "Crisp photo moments and expressive texts");
-        }
-        addForecastRow(ctx, list, "🎯", t("Формат года", "Format trend"), formatTrend);
-        if (!st.ownChannels.isEmpty()) {
-            addForecastRow(ctx, list, "📢", t("Потенциал канала", "Channel outlook"),
-                st.ownChannels.get(0).title + " — " + t("рост охватов при регулярных постах", "steady reach growth"));
-        }
-        cardContent.addView(list, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 14));
-
-        // Interactive tap-to-reveal prediction / challenge card
-        final String[] fortunes = buildFortunes(st, nextYear);
-        final LinearLayout fortuneBox = makeGlassBox(ctx, 18);
-        fortuneBox.setBackground(makeNeutralChipBg(forecastRevealed, 22));
-        final TextView fk = label(ctx, 11.5f, IosFonts.semibold(), 0xD4FFFFFF);
-        fk.setGravity(Gravity.CENTER);
-        fk.setText(Emoji.replaceEmoji(forecastRevealed
-            ? ("🔮 " + t("ПРЕДСКАЗАНИЕ #", "PREDICTION #") + (forecastCardIdx + 1) + " / " + fortunes.length)
-            : ("🔮 " + t("КАРТА НА ", "CARD FOR ") + nextYear),
-            fk.getPaint().getFontMetricsInt(), false));
-        fortuneBox.addView(fk, LayoutHelper.createLinear(-1, -2));
-
-        final TextView ft = label(ctx, forecastRevealed ? 15.5f : 16f, IosFonts.semibold(), 0xFFFFFFFF);
-        ft.setGravity(Gravity.CENTER);
-        ft.setText(Emoji.replaceEmoji(forecastRevealed
-            ? fortunes[forecastCardIdx % fortunes.length]
-            : t("Нажми, чтобы открыть персональное предсказание ✨", "Tap to reveal a personal prediction ✨"),
-            ft.getPaint().getFontMetricsInt(), false));
-        fortuneBox.addView(ft, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 6));
-
-        final TextView fh = label(ctx, 12f, IosFonts.regular(), 0xB8FFFFFF);
-        fh.setGravity(Gravity.CENTER);
-        fh.setText(forecastRevealed
-            ? t("Нажми ещё раз для нового предсказания", "Tap again for another card")
-            : t("Интерактивная карточка", "Interactive card"));
-        fortuneBox.addView(fh, LayoutHelper.createLinear(-1, -2));
-
-        fortuneBox.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            if (!forecastRevealed) {
-                forecastRevealed = true;
-            } else {
-                forecastCardIdx = (forecastCardIdx + 1) % fortunes.length;
-            }
-            renderCurrentCard();
-        });
-        cardContent.addView(fortuneBox, LayoutHelper.createLinear(-1, -2));
-    }
-
-    private static String[] buildFortunes(IosgramWrappedStore.PeriodStats st, int nextYear) {
-        final String topName = !st.topPeople.isEmpty() ? st.topPeople.get(0).name : t("близким человеком", "a close friend");
-        final String topEm = !st.topEmoji.isEmpty() ? st.topEmoji.get(0).getKey() : "✨";
-        return new String[]{
-            t("В " + nextYear + " один неожиданный ночной диалог принесёт идею, которую ты запомнишь надолго.",
-                "In " + nextYear + ", one unexpected late-night chat will spark an idea you'll remember for years."),
-            t("Мини-челлендж: напиши первым тому, с кем давно не общался, и побей серию в " + (st.longestStreak + 3) + " дн.",
-                "Mini challenge: reach out first to an old friend and beat a " + (st.longestStreak + 3) + "-day streak."),
-            t("Твой главный талисман года — " + topEm + ", а самый тёплый разговор случится с " + topName + ".",
-                "Your lucky charm is " + topEm + ", and your warmest chat is waiting with " + topName + "."),
-            t("Весной " + nextYear + " темп переписок резко ускорится — самое время сохранить лучшие моменты!",
-                "Spring " + nextYear + " brings a burst of lively chats — remember to capture the best moments!")
-        };
-    }
-
     // ---- Card 11: Final Summary Poster + Share PNG / Text -------------------------------------
 
     private void buildCard11Poster(Context ctx, IosgramWrappedStore.PeriodStats st) {
@@ -1945,9 +1751,8 @@ public class IosgramWrappedSheet extends BottomSheet {
         addCardTitle(ctx, "iOSgram " + yrLabel);
 
         final LinearLayout poster = makeGlassBox(ctx, 18);
-        final String[] arch = computeArchetype(st);
         final TextView archTv = label(ctx, 18f, IosFonts.bold(), 0xFFFFFFFF);
-        archTv.setText(Emoji.replaceEmoji(arch[0], archTv.getPaint().getFontMetricsInt(), false));
+        archTv.setText(t("Твой год — в нескольких цифрах", "Your year, in a few numbers"));
         poster.addView(archTv, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
 
         addPosterLine(ctx, poster, t("Отправлено сообщений", "Messages sent"), fmt(st.sentMessages));
@@ -1955,13 +1760,9 @@ public class IosgramWrappedSheet extends BottomSheet {
         addPosterLine(ctx, poster, t("Активных дней", "Active days"), fmt(st.activeDays));
         addPosterLine(ctx, poster, t("Лучшая серия", "Longest streak"),
             st.longestStreak + " " + plural(st.longestStreak, "день", "дня", "дней", "day", "days"));
-        addPosterLine(ctx, poster, t("Пиковый час", "Peak hour"), String.format(Locale.US, "%02d:00", st.peakHour));
+            addPosterLine(ctx, poster, t("Чаще всего писал(а) в", "Most messages sent at"), String.format(Locale.US, "%02d:00", st.peakHour));
         if (!st.topPeople.isEmpty()) {
-            addPosterLine(ctx, poster, t("Главный собеседник", "Top person"), st.topPeople.get(0).name);
-        }
-        if (!st.compatibility.isEmpty()) {
-            final IosgramWrappedStore.CompatInfo ci = st.compatibility.get(0);
-            addPosterLine(ctx, poster, t("Совместимость #1", "Best match"), ci.peer.name + " " + ci.score + "%");
+            addPosterLine(ctx, poster, t("Больше всего сообщений —", "Most messages sent to —"), st.topPeople.get(0).name);
         }
         if (st.ownChannelsPosts > 0) {
             addPosterLine(ctx, poster, t("Свои каналы", "Own channels"),
@@ -2013,17 +1814,6 @@ public class IosgramWrappedSheet extends BottomSheet {
         if (st.voiceSeconds > 0) addSummaryRow(ctx, overview, t("Голосовые и кружки", "Voice & rounds"), formatDuration(st.voiceSeconds));
         statsContent.addView(overview, LayoutHelper.createLinear(-1, -2, 16, 12, 16, 0));
 
-        if (!st.compatibility.isEmpty()) {
-            final TextView h = label(ctx, 12.5f, IosFonts.semibold(), statsSecondaryColor());
-            h.setText(t("СОВМЕСТИМОСТЬ", "COMPATIBILITY"));
-            statsContent.addView(h, LayoutHelper.createLinear(-1, -2, 28, 16, 16, 6));
-            final LinearLayout cc = makeSummaryCard(ctx);
-            for (IosgramWrappedStore.CompatInfo ci : st.compatibility) {
-                addSummaryRow(ctx, cc, ci.peer.name, ci.score + "%");
-            }
-            statsContent.addView(cc, LayoutHelper.createLinear(-1, -2, 16, 0, 16, 0));
-        }
-
         if (!st.ownChannels.isEmpty() || !st.favChannels.isEmpty()) {
             final TextView h = label(ctx, 12.5f, IosFonts.semibold(), statsSecondaryColor());
             h.setText(t("КАНАЛЫ", "CHANNELS"));
@@ -2051,7 +1841,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         final TextView openCards = label(ctx, 15.5f, IosFonts.semibold(),
             ColorUtils.calculateLuminance(IosColors.accent()) > 0.52 ? 0xFF000000 : 0xFFFFFFFF);
-        openCards.setText(t("Открыть 12 интерактивных карточек", "Open 12 Interactive Cards"));
+        openCards.setText(t("К историям", "Back to stories"));
         openCards.setGravity(Gravity.CENTER);
         final GradientDrawable ob = new GradientDrawable();
         ob.setCornerRadius(dp(22));
@@ -2099,7 +1889,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             p.setColor(0xD9FFFFFF);
             p.setTypeface(IosFonts.semibold());
             p.setTextSize(46);
-            c.drawText(computeArchetype(st)[0], 136, 515, p);
+            c.drawText(t("Твой год — в нескольких цифрах", "Your year, in a few numbers"), 136, 515, p);
 
             int y = 650;
             final List<String[]> rows = new ArrayList<>();
@@ -2110,10 +1900,6 @@ public class IosgramWrappedSheet extends BottomSheet {
                 st.longestStreak + " " + plural(st.longestStreak, "день", "дня", "дней", "day", "days")});
             rows.add(new String[]{t("Пиковый час", "Peak hour"), String.format(Locale.US, "%02d:00", st.peakHour)});
             if (!st.topPeople.isEmpty()) rows.add(new String[]{t("Главный собеседник", "Top person"), st.topPeople.get(0).name});
-            if (!st.compatibility.isEmpty()) {
-                final IosgramWrappedStore.CompatInfo ci = st.compatibility.get(0);
-                rows.add(new String[]{t("Совместимость #1", "Best match"), ci.peer.name + " " + ci.score + "%"});
-            }
             if (st.ownChannelsPosts > 0) {
                 rows.add(new String[]{t("Свои каналы", "Own channels"), fmt(st.ownChannelsPosts) + " / " + fmt(st.ownChannelsViews)});
             } else if (!st.favChannels.isEmpty()) {
@@ -2161,7 +1947,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         final String yr = targetYear > 0 ? String.valueOf(targetYear) : t("Всё время", "All time");
         final StringBuilder sb = new StringBuilder();
         sb.append("iOSgram Wrapped ").append(yr).append('\n');
-        sb.append(computeArchetype(st)[0]).append('\n');
+        sb.append(t("Твой год — в нескольких цифрах", "Your year, in a few numbers")).append('\n');
         sb.append(t("Отправлено: ", "Sent: ")).append(fmt(st.sentMessages))
             .append(", ").append(t("слов: ", "words: ")).append(fmt(st.wordsWritten))
             .append(", ").append(t("дней: ", "days: ")).append(fmt(st.activeDays)).append('\n');
@@ -2169,11 +1955,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             .append(plural(st.longestStreak, "день", "дня", "дней", "day", "days"))
             .append(", ").append(t("пик: ", "peak: ")).append(String.format(Locale.US, "%02d:00", st.peakHour)).append('\n');
         if (!st.topPeople.isEmpty()) {
-            sb.append(t("Главный собеседник: ", "Top person: ")).append(st.topPeople.get(0).name).append('\n');
-        }
-        if (!st.compatibility.isEmpty()) {
-            final IosgramWrappedStore.CompatInfo ci = st.compatibility.get(0);
-            sb.append(t("Совместимость #1: ", "Best match: ")).append(ci.peer.name).append(' ').append(ci.score).append("%\n");
+            sb.append(t("Больше всего сообщений — ", "Most messages sent to — ")).append(st.topPeople.get(0).name).append('\n');
         }
         if (st.ownChannelsPosts > 0) {
             sb.append(t("Мои каналы: ", "My channels: ")).append(fmt(st.ownChannelsPosts))
@@ -2222,7 +2004,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     private void addKicker(Context ctx, String text) {
-        final TextView tv = label(ctx, 11.5f, IosFonts.semibold(), 0xC4FFFFFF);
+        final TextView tv = label(ctx, 11.5f, IosFonts.semibold(), IosColors.accent());
         tv.setText(text);
         tv.setLetterSpacing(0.08f);
         cardContent.addView(tv, LayoutHelper.createLinear(-1, -2));
@@ -2477,16 +2259,24 @@ public class IosgramWrappedSheet extends BottomSheet {
         final GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(dp(28));
         // Neutral translucent charcoal veil (NO dark-blue tint)
-        gd.setColor(0x66141418);
-        gd.setStroke(Math.max(1, dp(0.75f)), 0x2EFFFFFF);
+        gd.setColor(0xFF19191D);
+        gd.setStroke(Math.max(1, dp(0.75f)), 0x334A4A4F);
+        return gd;
+    }
+
+    private static GradientDrawable makePreparingSurface() {
+        final GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(24));
+        gd.setColor(0xFF202024);
+        gd.setStroke(Math.max(1, dp(1)), 0xFF44444A);
         return gd;
     }
 
     private static GradientDrawable makeNeutralChipBg(boolean selected, int radiusDp) {
         final GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(dp(radiusDp));
-        gd.setColor(selected ? 0x3DFFFFFF : 0x1AFFFFFF);
-        gd.setStroke(Math.max(1, dp(0.65f)), selected ? 0x80FFFFFF : 0x29FFFFFF);
+        gd.setColor(selected ? 0xFF303036 : 0xFF232327);
+        gd.setStroke(Math.max(1, dp(0.65f)), selected ? 0xFF77777F : 0xFF34343A);
         return gd;
     }
 
@@ -2521,7 +2311,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private static boolean statsDark() { return Theme.isCurrentThemeDark(); }
     private static int statsBgColor() { return statsDark() ? 0xFF1C1C1E : 0xFFF2F2F7; }
-    private static int statsCardColor() { return statsDark() ? 0x1AFFFFFF : 0xB3FFFFFF; }
+    private static int statsCardColor() { return statsDark() ? 0xFF2B2B30 : 0xFFFFFFFF; }
     private static int statsTextColor() { return statsDark() ? 0xFFFFFFFF : 0xFF000000; }
     private static int statsSecondaryColor() { return statsDark() ? 0x99EBEBF5 : 0x993C3C43; }
 
@@ -2626,56 +2416,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
     }
 
-    // ---- Archetypes, chronotype & formatting --------------------------------------------------
-
-    private static String[] computeArchetype(IosgramWrappedStore.PeriodStats st) {
-        final int tot = Math.max(1, st.sentMessages);
-        if (st.nightMessages * 100 / tot >= 24) {
-            return new String[]{t("🦉 Ночной философ", "🦉 Midnight Thinker"),
-                t("Самые честные и глубокие мысли рождаются у тебя после полуночи.",
-                    "Your sharpest thoughts and warmest talks arrive after midnight.")};
-        }
-        if ((st.voiceCount + st.roundCount) * 100 / tot >= 11) {
-            return new String[]{t("🎙️ Подкастер года", "🎙️ Voice Storyteller"),
-                t("Зачем печатать, если можно передать интонацию голосом и кружком?",
-                    "Why type when voice and video notes carry the real emotion?")};
-        }
-        if (st.stickersCount * 100 / tot >= 16) {
-            return new String[]{t("✨ Повелитель стикеров", "✨ Sticker Alchemist"),
-                t("У тебя найдётся идеальный стикер абсолютно для любой ситуации.",
-                    "You have the perfect sticker for every twist of the day.")};
-        }
-        if (st.laughsCount * 100 / tot >= 9) {
-            return new String[]{t("😄 Душа компании", "😄 Spark of Joy"),
-                t("Смех, лёгкость и хорошее настроение в каждом втором диалоге.",
-                    "Bringing warmth, humor, and easy energy everywhere you chat.")};
-        }
-        if (st.ownChannelsPosts >= 40) {
-            return new String[]{t("📢 Главный редактор", "📢 Channel Creator"),
-                t("Твои каналы жили и собирали живой отклик весь год.",
-                    "Your channels stayed active and drew real reactions all year.")};
-        }
-        if (st.longestStreak >= 60) {
-            return new String[]{t("🔥 Мастер постоянства", "🔥 Unbreakable Streak"),
-                t("Надёжный ритм и связь с близкими почти без единого пропуска.",
-                    "Steady rhythm keeping your circle connected day after day.")};
-        }
-        return new String[]{t("⚡ Архитектор диалогов", "⚡ Conversation Catalyst"),
-            t("Гармоничный баланс текстов, эмоций, медиа и близких людей.",
-                "A vibrant balance of words, reactions, media, and close allies.")};
-    }
-
-    private static String[] computeChronotype(IosgramWrappedStore.PeriodStats st) {
-        final int h = st.peakHour;
-        if (h < 5) return new String[]{t("🌙 Полуночник", "🌙 Night Owl"),
-            t("Твоё время — тишина после полуночи.", "You come alive once the world goes quiet.")};
-        if (h < 11) return new String[]{t("🌅 Жаворонок", "🌅 Early Bird"),
-            t("Энергия и главные диалоги начинаются с самого утра.", "Peak focus and warmth hit right in the morning.")};
-        if (h < 17) return new String[]{t("☀️ Дневной ритм", "☀️ Daylight Pacer"),
-            t("Самая высокая активность в разгар дня.", "Most expressive right through the midday hours.")};
-        return new String[]{t("🌆 Вечерний вайб", "🌆 Evening Spark"),
-            t("Главные разговоры разворачиваются ближе к вечеру.", "Your favorite chats unfold as the sun sets.")};
-    }
+    // ---- Formatting ---------------------------------------------------------------------------
 
     private static Locale currentLocale() {
         return IosgramConfig.isRussian() ? new Locale("ru") : Locale.US;
@@ -2683,21 +2424,6 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private static String fmt(long n) {
         return NumberFormat.getIntegerInstance(currentLocale()).format(n);
-    }
-
-    private static String firstWord(String s) {
-        if (TextUtils.isEmpty(s)) return "";
-        final String tr = s.trim();
-        final int sp = tr.indexOf(' ');
-        final String w = sp > 0 ? tr.substring(0, sp) : tr;
-        return w.length() > 14 ? (w.substring(0, 13) + "…") : w;
-    }
-
-    private static String monthFullName(int m0) {
-        final String[] ru = {"Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"};
-        final String[] en = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
-        final int idx = Math.max(0, Math.min(11, m0));
-        return IosgramConfig.isRussian() ? ru[idx] : en[idx];
     }
 
     private static String formatUnixDay(int unixSec) {
