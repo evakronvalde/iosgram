@@ -657,12 +657,13 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     }
 
     @Override
-    public boolean onFragmentBackPressed() {
+    public boolean onBackPressed(boolean invoked) {
+        // iOS Profile V2: the expanded / gallery sheet closes first, then the fragment itself
         if (expandProgress > 0.01f) {
             animateExpandTo(0.0f);
-            return true;
+            return false;
         }
-        return super.onFragmentBackPressed();
+        return super.onBackPressed(invoked);
     }
 
     // =====================================================================
@@ -2203,7 +2204,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
 
                 @Override
-                public void preLayout(long dialogId, long id, Runnable runnable) {
+                public void preLayout(long dialogId, int messageId, Runnable runnable) {
                     runnable.run();
                 }
             });
