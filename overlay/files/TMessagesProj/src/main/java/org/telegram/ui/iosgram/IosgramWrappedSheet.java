@@ -455,7 +455,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                 updateSyncBanner(store.getSyncState());
                 if (!store.isSyncing()) {
                     if (needFullSync) {
-                        store.startYearSync(targetYear > 0 ? targetYear : IosgramWrappedStore.currentYear(), true);
+                        store.startSync(targetYear > 0 ? targetYear : IosgramWrappedStore.currentYear(), true);
                     } else if (IosgramWrappedStore.isAutoDailySyncEnabled()) {
                         store.maybeRunAutoDailySync();
                     }
