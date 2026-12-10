@@ -1086,12 +1086,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 if (ton != null && ton.amount >= TON_CAPSULE_MIN_NANOGRAMS) {
                     this.balanceCapsuleView.setBalanceLabel(
                         StarsIntroActivity.formatStarsAmount(ton, 0.85f, ' ') + " TON");
-                    this.balanceCapsuleView.setWalletTarget(true);
                     z = true;
                 } else if (stars != null && stars.amount > 0) {
                     this.balanceCapsuleView.setBalanceLabel(
                         StarsIntroActivity.formatStarsAmount(stars, 0.85f, ' '));
-                    this.balanceCapsuleView.setWalletTarget(false);
                     z = true;
                 } else {
                     this.balanceCapsuleView.setBalanceLabel(null);

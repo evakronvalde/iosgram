@@ -775,20 +775,6 @@ public final class IosgramProfileV2Views {
             return this.balanceText != null;
         }
 
-        /** True when the capsule is showing the TON balance, so the tap opens the wallet instead of Stars. */
-        private boolean walletTarget;
-
-        public void setWalletTarget(boolean wallet) {
-            if (this.walletTarget == wallet) {
-                return;
-            }
-            this.walletTarget = wallet;
-            invalidate();
-        }
-
-        public boolean isWalletTarget() {
-            return this.walletTarget;
-        }
 
         public void setOverColorAmount(float f) {
             float fUtilitiesClamp01 = IosgramProfileV2Effects.UtilitiesClamp01(f);

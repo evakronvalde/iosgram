@@ -180,7 +180,8 @@ public class Phase23ProfileV2VerificationTest {
         contains(activity, "TON_CAPSULE_MIN_NANOGRAMS = 100_000_000L", "the wallet capsule leads with TON from 0.1");
         contains(activity, "presentFragment(new StarsIntroActivity())",
             "the wallet capsule routes to the stars/TON balance page");
-        contains(activity, "isWalletTarget()", "the page reads back whether the capsule shows TON");
+        contains(activity, "+ \" TON\"", "the capsule suffixes the TON balance");
+        contains(activity, "starGiftAttributePattern", "the collectible pattern id feeds the header pattern");
 
         final String views = read(overlaySrc.resolve("ui/iosgram/IosgramProfileV2Views.java"));
         contains(views, "{12.0f, 8.0f, 4.0f}", "music island bars rest at [12, 8, 4]dp");
