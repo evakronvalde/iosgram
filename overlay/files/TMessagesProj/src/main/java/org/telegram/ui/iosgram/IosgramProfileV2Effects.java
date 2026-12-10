@@ -2009,7 +2009,8 @@ public final class IosgramProfileV2Effects {
                     * (1.0f + 0.16f * slot.held);
                 final float half = size * 0.5f;
                 // Squash dents from strike(): the drop is compressed along the contact axis.
-                final float squashX = slot.squashX + 0.12f * (1.0f - slot.squashX) * Math.abs(Math.cos(slot.animationPhase));
+                final float squashX = slot.squashX
+                    + 0.12f * (1.0f - slot.squashX) * Math.abs((float) Math.cos(slot.animationPhase));
                 final float squashY = 2.0f - slot.squashY - (slot.squashX - 1.0f);
                 canvas.save();
                 if (slot.drawGlow > 0.02f) {
