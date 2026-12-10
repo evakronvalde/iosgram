@@ -378,11 +378,13 @@ public class IosgramLangCustomizerActivity extends BaseFragment {
             titleTv.setTypeface(isExpanded ? IosFonts.semibold() : IosFonts.medium());
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, isExpanded ? 13 : 16);
             final boolean isLower = org.telegram.ui.ios.IosStrings.isLowercaseActive();
-            titleTv.setAllCaps(isExpanded && !isLower);
+            titleTv.setAllCaps(isExpanded);
             titleTv.setTextColor(isExpanded
                 ? (dark ? 0xFF98989F : 0xFF6D6D72)
                 : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-            final CharSequence catTitle = isLower ? org.telegram.ui.ios.IosStrings.lowerUiText(cat.title()) : cat.title();
+            final CharSequence catTitle = isExpanded
+                ? cat.title().toString().toUpperCase(java.util.Locale.getDefault())
+                : (isLower ? org.telegram.ui.ios.IosStrings.lowerUiText(cat.title()) : cat.title());
             titleTv.setText(catTitle + (cat.pinnedExpanded ? "  ★" : ""));
             hdrText.addView(titleTv);
 

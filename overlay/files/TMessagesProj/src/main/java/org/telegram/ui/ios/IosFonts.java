@@ -679,13 +679,37 @@ public final class IosFonts {
 
     /** Paint.setTypeface(x): null ("platform default") means SF Pro Text. */
     public static Typeface paintSetTypeface(Paint paint, Typeface typeface) {
+        if (paint == null) {
+            return typeface;
+        }
         if (typeface == null) {
             typeface = sfRegular();
         }
-        final Typeface r = paint.setTypeface(typeface);
+        // Pre-resolve optical size (TEXT vs DISPLAY >= 20pt) BEFORE touching native Paint.setTypeface,
+        // so we never flip SkFont::fTypeface from DISPLAY -> TEXT -> DISPLAY on live shared paints,
+        // and skip native PaintGlue::setTypeface completely when the Typeface instance is unchanged.
+        final float curPx = paint.getTextSize();
+        if (AUTO_TRACKING && typeface != null && curPx > 0f) {
+            final int[] o = originOf(typeface);
+            if (o != null) {
+                final Design d = Design.values()[o[0]];
+                if (d == Design.TEXT || d == Design.DISPLAY) {
+                    final float density = AndroidUtilities.density > 0 ? AndroidUtilities.density : 1f;
+                    final Design want = (curPx / density) >= DISPLAY_SIZE_THRESHOLD ? Design.DISPLAY : Design.TEXT;
+                    if (want != d && !(want == Design.TEXT && typeface == familyText)) {
+                        final Typeface swapped = get(want, Weight.values()[o[1]], o[2] == 1);
+                        if (swapped != Typeface.DEFAULT) {
+                            typeface = swapped;
+                        }
+                    }
+                }
+            }
+        }
+        final Typeface cur = paint.getTypeface();
+        final Typeface r = (cur == typeface) ? cur : paint.setTypeface(typeface);
         subpixel(paint);
         if (AUTO_TRACKING) {
-            autoTrack(paint, paint.getTextSize(), paint.getTextSize());
+            autoTrack(paint, curPx, curPx);
         }
         return r;
     }
@@ -735,7 +759,9 @@ public final class IosFonts {
             if (target != design && !(target == Design.TEXT && tf == familyText)) {
                 final Typeface swapped = get(target, Weight.values()[o[1]], o[2] == 1);
                 if (swapped != Typeface.DEFAULT) {
-                    paint.setTypeface(swapped);
+                    if (paint.getTypeface() != swapped) {
+                        paint.setTypeface(swapped);
+                    }
                 } else {
                     target = design;
                 }
@@ -755,8 +781,13 @@ public final class IosFonts {
 
     /** Paint.setTextSize(px) / TextPaint.setTextSize(px). */
     public static void paintSetTextSize(Paint paint, float px) {
+        if (paint == null) {
+            return;
+        }
         final float old = paint.getTextSize();
-        paint.setTextSize(px);
+        if (Math.abs(old - px) > 0.0005f) {
+            paint.setTextSize(px);
+        }
         if (AUTO_TRACKING) {
             autoTrack(paint, old, px);
         }
@@ -839,25 +870,51 @@ public final class IosFonts {
         return p;
     }
 
+    private static final Map<Class<?>, Field[]> staticPaintFieldsCache = new HashMap<>();
+
     public static void pinNullTypefaces(Class<?> holder) {
-        if (ApplicationLoader.applicationContext == null) {
+        if (holder == null || ApplicationLoader.applicationContext == null) {
             return;
         }
         final Typeface regular = get(Design.TEXT, Weight.REGULAR, false);
         if (regular == null || regular == Typeface.DEFAULT) {
             return;
         }
-        for (java.lang.reflect.Field f : holder.getDeclaredFields()) {
-            if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || !android.graphics.Paint.class.isAssignableFrom(f.getType())) {
-                continue;
-            }
-            try {
-                f.setAccessible(true);
-                final android.graphics.Paint p = (android.graphics.Paint) f.get(null);
-                if (p != null && (p.getTypeface() == null || p.getTypeface() == Typeface.DEFAULT || p.getTypeface() == familyText && boldText())) {
-                    p.setTypeface(regular);
+        Field[] paintFields;
+        synchronized (staticPaintFieldsCache) {
+            paintFields = staticPaintFieldsCache.get(holder);
+            if (paintFields == null) {
+                final java.util.ArrayList<Field> list = new java.util.ArrayList<>();
+                for (Field f : holder.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                        && android.graphics.Paint.class.isAssignableFrom(f.getType())) {
+                        try {
+                            f.setAccessible(true);
+                            list.add(f);
+                        } catch (Throwable ignore) {
+                        }
+                    }
                 }
-            } catch (Throwable ignore) {
+                paintFields = list.toArray(new Field[0]);
+                staticPaintFieldsCache.put(holder, paintFields);
+            }
+        }
+        synchronized (holder) {
+            final boolean isBold = boldText();
+            for (Field f : paintFields) {
+                try {
+                    final android.graphics.Paint p = (android.graphics.Paint) f.get(null);
+                    if (p == null) {
+                        continue;
+                    }
+                    final Typeface cur = p.getTypeface();
+                    if (cur == null || cur == Typeface.DEFAULT || (cur == familyText && isBold)) {
+                        if (cur != regular) {
+                            p.setTypeface(regular);
+                        }
+                    }
+                } catch (Throwable ignore) {
+                }
             }
         }
     }
@@ -1013,7 +1070,11 @@ public final class IosFonts {
                 def = (Typeface) f.get(null);
             } catch (Throwable ignore) {
             }
-            sb.append(" DEFAULT=sf:").append(def != null && (def == sf || origin.containsKey(def) || def == familyText));
+            final boolean defInOrigin;
+            synchronized (cache) {
+                defInOrigin = def != null && origin.containsKey(def);
+            }
+            sb.append(" DEFAULT=sf:").append(def != null && (def == sf || defInOrigin || def == familyText));
             Typeface nativeDefault = null;
             try {
                 Field f = Typeface.class.getDeclaredField("sDefaultTypeface");
@@ -1021,7 +1082,11 @@ public final class IosFonts {
                 nativeDefault = (Typeface) f.get(null);
             } catch (Throwable ignore) {
             }
-            sb.append(" sDefaultTypeface=sf:").append(nativeDefault != null && (nativeDefault == sf || nativeDefault == familyText || origin.containsKey(nativeDefault)));
+            final boolean natInOrigin;
+            synchronized (cache) {
+                natInOrigin = nativeDefault != null && origin.containsKey(nativeDefault);
+            }
+            sb.append(" sDefaultTypeface=sf:").append(nativeDefault != null && (nativeDefault == sf || nativeDefault == familyText || natInOrigin));
         } catch (Throwable e) {
             sb.append(" error=").append(e);
         }

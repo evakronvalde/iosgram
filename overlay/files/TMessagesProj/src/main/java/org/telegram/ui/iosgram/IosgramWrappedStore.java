@@ -70,9 +70,9 @@ import java.util.regex.Pattern;
 public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
-    // v3 (Phase 15): non-destructively clears stale all-time peer_balance rows (fixes bogus 1% balance)
-    // and marks non-channel dialogs with min_mid > 1 for backfill verification without deleting saved stats.
-    private static final int DB_VERSION = 3;
+    // v6: purges stale limit=1 artist_genre_cache entries and enforces exact artistName verification.
+    private static final int DB_VERSION = 6;
+    private final AtomicBoolean genreLookupInFlight = new AtomicBoolean(false);
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
     private static final int MAX_WORDS_PER_DAY_COMMIT = 120;
@@ -113,7 +113,7 @@ public final class IosgramWrappedStore {
 
     /** Called once from ApplicationLoader.postInitApplication() with deferred background delay. */
     public static void scheduleDeferredAutoSync() {
-        scheduleDeferredAutoSync(12_000L);
+        scheduleDeferredAutoSync(90_000L);
     }
 
     public static void scheduleDeferredAutoSync(long delayMs) {
@@ -127,7 +127,9 @@ public final class IosgramWrappedStore {
                             if (id == NotificationCenter.didUpdateConnectionState && isAutoDailySyncEnabled()) {
                                 final int state = ConnectionsManager.getInstance(acc).getConnectionState();
                                 if (state == ConnectionsManager.ConnectionStateConnected
-                                    && UserConfig.getInstance(acc).isClientActivated()) {
+                                    && UserConfig.getInstance(acc).isClientActivated()
+                                    && ApplicationLoader.isScreenOn
+                                    && !ApplicationLoader.mainInterfacePaused) {
                                     getInstance(acc).maybeRunAutoDailySync();
                                 }
                             }
@@ -143,7 +145,7 @@ public final class IosgramWrappedStore {
                 && UserConfig.getInstance(active).isClientActivated()) {
                 getInstance(active).maybeRunAutoDailySync();
             }
-        }, Math.max(1000L, delayMs));
+        }, Math.max(15_000L, delayMs));
     }
 
     public static File storageDir() {
@@ -420,10 +422,87 @@ public final class IosgramWrappedStore {
         public final List<IosgramWrappedSheet.StickerStat> topStickers = new ArrayList<>();
         public final List<Map.Entry<String, Integer>> topWords = new ArrayList<>();
         public YearHighlight highlight;
+        public IosgramWrappedTopics.InterestEvolution interestEvolution;
+        public IosgramWrappedMusic.MusicYearSummary musicSummary;
 
         public int syncedDialogsDone;
         public int syncedDialogsTotal;
         public long lastSyncTs;
+
+        public IosgramWrappedEngine.SnapshotInput toEngineSnapshot(boolean ru) {
+            final IosgramWrappedEngine.SnapshotInput in = new IosgramWrappedEngine.SnapshotInput();
+            in.year = year > 0 ? year : currentYear();
+            in.ru = ru;
+            in.sentMessages = sentMessages;
+            in.prevYearMessages = prevPeriodMessages;
+            in.charsWritten = charsWritten;
+            in.wordsWritten = wordsWritten;
+            in.questionsCount = questionsCount;
+            in.exclamationsCount = exclamationsCount;
+            in.laughsCount = laughsCount;
+            in.voiceCount = voiceCount;
+            in.roundCount = roundCount;
+            in.voiceSeconds = voiceSeconds;
+            in.stickersCount = stickersCount;
+            in.photosCount = photosCount;
+            in.videosCount = videosCount;
+            in.gifsCount = gifsCount;
+            in.filesCount = filesCount;
+            in.musicCount = musicCount;
+            in.linksCount = linksCount;
+            in.forwardsCount = forwardsCount;
+            in.repliesCount = repliesCount;
+            in.activeDays = activeDays;
+            in.longestStreak = longestStreak;
+            in.currentStreak = currentStreak;
+            in.busiestDayKey = busiestDayKey != null ? busiestDayKey : "";
+            in.busiestDayCount = busiestDayCount;
+            in.peakHour = peakHour;
+            in.peakMonth = peakMonth;
+            in.peakWeekday = peakWeekday;
+            in.nightMessages = nightMessages;
+            in.morningMessages = morningMessages;
+            in.afternoonMessages = afternoonMessages;
+            in.eveningMessages = eveningMessages;
+            in.weekdayMessages = weekdayMessages;
+            in.weekendMessages = weekendMessages;
+            in.h1Messages = h1Messages;
+            in.h2Messages = h2Messages;
+            in.totalDialogs = totalDialogs;
+            System.arraycopy(byHour, 0, in.byHour, 0, 24);
+            System.arraycopy(byMonth, 0, in.byMonth, 0, 12);
+            System.arraycopy(byWeekday, 0, in.byWeekday, 0, 7);
+            for (PeerAgg p : topPeople) {
+                in.topPeople.add(new IosgramWrappedEngine.NamedCount(p.name, p.sentCount));
+            }
+            for (PeerAgg g : topGroups) {
+                in.topGroups.add(new IosgramWrappedEngine.NamedCount(g.name, g.sentCount));
+            }
+            for (CompatInfo c : compatibility) {
+                in.topCompat.add(new IosgramWrappedEngine.NamedCount(c.peer.name, c.score));
+            }
+            for (OwnChannelAgg oc : ownChannels) {
+                in.ownChannels.add(new IosgramWrappedEngine.NamedCount(oc.title, (int) Math.min(Integer.MAX_VALUE, oc.viewsSum)));
+            }
+            for (FavChannelAgg fc : favChannels) {
+                in.favChannels.add(new IosgramWrappedEngine.NamedCount(fc.title, fc.score));
+            }
+            for (Map.Entry<String, Integer> em : topEmoji) {
+                in.topEmoji.add(new IosgramWrappedEngine.NamedCount(em.getKey(), em.getValue()));
+            }
+            for (Map.Entry<String, Integer> w : topWords) {
+                in.topWords.add(new IosgramWrappedEngine.NamedCount(w.getKey(), w.getValue()));
+            }
+            if (highlight != null) {
+                in.firstMsgChat = highlight.firstChat != null ? highlight.firstChat : "";
+                in.firstMsgSnippet = highlight.firstText != null ? highlight.firstText : "";
+                in.longestMsgChat = highlight.longestChat != null ? highlight.longestChat : "";
+                in.longestMsgChars = highlight.longestLen;
+            }
+            in.interests = interestEvolution;
+            in.music = musicSummary;
+            return in;
+        }
 
         public int mediaTotal() {
             return photosCount + videosCount + voiceCount + roundCount
@@ -456,7 +535,57 @@ public final class IosgramWrappedStore {
     private final AtomicBoolean syncRunning = new AtomicBoolean(false);
     private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
     private final AtomicLong floodUntilMs = new AtomicLong(0L);
+    private final AtomicInteger dataRevision = new AtomicInteger(1);
+    private volatile int cachedYearKey = Integer.MIN_VALUE;
+    private volatile int cachedYearRev = -1;
+    private volatile PeriodStats cachedYearStats;
     private volatile SyncState lastState = new SyncState(false, false, currentYear(), 0, 0, 0, "", 0, 0L);
+
+    /** Asynchronously logs a dated in-app player listen for honest monthly music evolution. */
+    public static void recordPlayerListenAsync(final int account, final MessageObject mo, final IosgramMusicLibrary.Track track) {
+        if (mo == null && track == null) return;
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                final IosgramWrappedStore store = getInstance(account);
+                final long docId = track != null && track.docId != 0
+                    ? track.docId
+                    : (mo != null && mo.getDocument() != null ? mo.getDocument().id : 0L);
+                String title = track != null && !TextUtils.isEmpty(track.title) ? track.title : (mo != null ? mo.getMusicTitle() : "");
+                String artist = track != null && !TextUtils.isEmpty(track.artist) ? track.artist : (mo != null ? mo.getMusicAuthor() : "");
+                final int dur = track != null && track.duration > 0 ? (int) Math.round(track.duration) : (mo != null ? (int) Math.round(mo.getDuration()) : 0);
+                final String tKey = IosgramWrappedMusic.canonicalTrackKey(docId, title, artist);
+                if (tKey.isEmpty()) return;
+                final Calendar cal = Calendar.getInstance();
+                final int yr = cal.get(Calendar.YEAR);
+                final String dk = String.format(Locale.US, "%04d-%02d-%02d", yr, cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
+                store.insertSingleMusicRow(dk, yr, IosgramWrappedMusic.SOURCE_PLAYER_LISTEN, tKey, docId, title, artist, "", dur, 1);
+            } catch (Throwable ignore) {}
+        });
+    }
+
+    private void insertSingleMusicRow(String dayKey, int year, int sourceType, String trackKey,
+                                      long docId, String title, String artist, String genre, int durationSec, int cnt) {
+        synchronized (dbLock) {
+            final SQLiteDatabase d = db();
+            d.beginTransactionNonExclusive();
+            try {
+                d.execSQL(
+                    "INSERT OR IGNORE INTO daily_music(day_key,year,source_type,track_key,doc_id,title,artist,genre,duration_sec,cnt) "
+                        + "VALUES(?,?,?,?,?,?,?,?,?,0)",
+                    new Object[]{dayKey, year, sourceType, trackKey, docId,
+                        title != null ? title : "", artist != null ? artist : "", genre != null ? genre : "", durationSec});
+                d.execSQL(
+                    "UPDATE daily_music SET cnt=cnt+? WHERE day_key=? AND source_type=? AND track_key=?",
+                    new Object[]{Math.max(1, cnt), dayKey, sourceType, trackKey});
+                d.setTransactionSuccessful();
+                dataRevision.incrementAndGet();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            } finally {
+                d.endTransaction();
+            }
+        }
+    }
 
     private IosgramWrappedStore(int account) {
         this.account = account;
@@ -554,6 +683,10 @@ public final class IosgramWrappedStore {
                 d.delete("daily_emoji", "year = ?", arg);
                 d.delete("daily_stickers", "year = ?", arg);
                 d.delete("daily_words", "year = ?", arg);
+                d.delete("daily_topics", "year = ?", arg);
+                d.delete("daily_music", "year = ?", arg);
+                d.delete("daily_artist_mentions", "year = ?", arg);
+                d.delete("profile_music_cache", "year = ?", arg);
                 d.delete("daily_own_channels", "year = ?", arg);
                 d.delete("daily_fav_channels", "year = ?", arg);
                 d.delete("year_highlights", "year = ?", arg);
@@ -561,6 +694,7 @@ public final class IosgramWrappedStore {
                 d.delete("sync_meta", "k = ?", new String[]{"local_seed_" + year});
                 d.execSQL("DELETE FROM sticker_meta WHERE doc_id NOT IN (SELECT DISTINCT doc_id FROM daily_stickers)");
                 d.setTransactionSuccessful();
+                dataRevision.incrementAndGet();
             } catch (Throwable e) {
                 FileLog.e(e);
             } finally {
@@ -585,6 +719,8 @@ public final class IosgramWrappedStore {
             new File(base + "-wal").delete();
             //noinspection ResultOfMethodCallIgnored
             new File(base + "-shm").delete();
+            dataRevision.incrementAndGet();
+            cachedYearStats = null;
         }
         lastState = new SyncState(false, false, currentYear(), 0, 0, 0, "", 0, 0L);
     }
@@ -775,9 +911,14 @@ public final class IosgramWrappedStore {
     // ---- Queries: Day / Week / Month / Year / All-time ----------------------------------------
 
     public PeriodStats loadYear(int year) {
+        final int rev = dataRevision.get();
+        final PeriodStats cached = cachedYearStats;
+        if (cached != null && cachedYearKey == year && cachedYearRev == rev) {
+            return cached;
+        }
         final String start = year > 0 ? String.format(Locale.US, "%04d-01-01", year) : "2010-01-01";
         final String end = year > 0 ? String.format(Locale.US, "%04d-12-31", year) : "2099-12-31";
-        final PeriodStats st = queryRange(start, end, year, 10, 12, 18, 24);
+        final PeriodStats st = queryRange(start, end, year, 10, 12, 18, 28);
         st.year = year;
         if (year > 0) {
             st.prevPeriodMessages = sumMessages(
@@ -789,7 +930,417 @@ public final class IosgramWrappedStore {
             st.highlight = loadAllTimeHighlight();
             fillWatermarkCounts(st, currentYear());
         }
+        st.interestEvolution = loadInterestEvolution(start, end);
+        st.musicSummary = loadMusicSummary(start, end, year > 0 ? year : currentYear());
+        cachedYearKey = year;
+        cachedYearRev = rev;
+        cachedYearStats = st;
         return st;
+    }
+
+    private IosgramWrappedTopics.InterestEvolution loadInterestEvolution(String startKey, String endKey) {
+        final HashMap<Integer, Map<String, Integer>> monthlyTopics = new HashMap<>();
+        final HashMap<String, Map<String, Integer>> sampleFreqs = new HashMap<>();
+        boolean hadDirectTopicRows = false;
+
+        synchronized (dbLock) {
+            if (dbFile.exists()) {
+                final SQLiteDatabase d = db();
+                try (Cursor c = d.rawQuery(
+                    "SELECT day_key, topic_id, sample_words, cnt FROM daily_topics "
+                        + "WHERE day_key >= ? AND day_key <= ? AND cnt > 0",
+                    new String[]{startKey, endKey})) {
+                    while (c.moveToNext()) {
+                        hadDirectTopicRows = true;
+                        final String dk = c.getString(0);
+                        final String topicId = c.getString(1);
+                        final String samplesCsv = c.getString(2);
+                        final int cnt = c.getInt(3);
+                        final int mo = parseMonth0to11(dk);
+                        if (mo >= 0 && !TextUtils.isEmpty(topicId) && cnt > 0) {
+                            Map<String, Integer> mm = monthlyTopics.get(mo);
+                            if (mm == null) monthlyTopics.put(mo, mm = new HashMap<>());
+                            final Integer prev = mm.get(topicId);
+                            mm.put(topicId, (prev == null ? 0 : prev) + cnt);
+                            if (!TextUtils.isEmpty(samplesCsv)) {
+                                Map<String, Integer> sf = sampleFreqs.get(topicId);
+                                if (sf == null) sampleFreqs.put(topicId, sf = new HashMap<>());
+                                for (String sw : samplesCsv.split(",")) {
+                                    final String clean = sw.trim();
+                                    if (!clean.isEmpty()) {
+                                        final Integer sp = sf.get(clean);
+                                        sf.put(clean, (sp == null ? 0 : sp) + cnt);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable ignore) {}
+
+                // Seamless fallback / supplement from daily_words for v3 databases upgraded in-place
+                if (!hadDirectTopicRows) {
+                    try (Cursor c = d.rawQuery(
+                        "SELECT substr(day_key, 6, 2) AS mo, word, SUM(cnt) FROM daily_words "
+                            + "WHERE day_key >= ? AND day_key <= ? GROUP BY mo, word",
+                        new String[]{startKey, endKey})) {
+                        while (c.moveToNext()) {
+                            int mo = -1;
+                            try { mo = Integer.parseInt(c.getString(0)) - 1; } catch (Exception ignore) {}
+                            final String word = c.getString(1);
+                            final int cnt = c.getInt(2);
+                            if (mo < 0 || mo >= 12 || cnt <= 0 || TextUtils.isEmpty(word)) continue;
+                            final IosgramWrappedTopics.TopicDef def = IosgramWrappedTopics.classifyWord(word);
+                            if (def != null) {
+                                Map<String, Integer> mm = monthlyTopics.get(mo);
+                                if (mm == null) monthlyTopics.put(mo, mm = new HashMap<>());
+                                final Integer prev = mm.get(def.id);
+                                mm.put(def.id, (prev == null ? 0 : prev) + cnt);
+                                Map<String, Integer> sf = sampleFreqs.get(def.id);
+                                if (sf == null) sampleFreqs.put(def.id, sf = new HashMap<>());
+                                final Integer sp = sf.get(word);
+                                sf.put(word, (sp == null ? 0 : sp) + cnt);
+                            }
+                        }
+                    } catch (Throwable ignore) {}
+                }
+            }
+        }
+        return IosgramWrappedTopics.analyzeYearEvolution(monthlyTopics, sampleFreqs);
+    }
+
+    private IosgramWrappedMusic.MusicYearSummary loadMusicSummary(String startKey, String endKey, int targetYear) {
+        final List<IosgramWrappedMusic.RawMusicEvent> events = new ArrayList<>();
+        final HashMap<Long, Integer> datedPlayerPlaysByDoc = new HashMap<>();
+        final HashMap<String, Integer> mentionCounts = new HashMap<>();
+        final HashMap<String, Integer> periodWords = new HashMap<>();
+        final HashMap<String, String> apiGenreCache = new HashMap<>();
+        boolean hasUndatedCumulativePlays = false;
+
+        // 1 & 3: Dated daily_music rows, daily_artist_mentions, daily_words fallback, and artist_genre_cache
+        synchronized (dbLock) {
+            if (dbFile.exists()) {
+                final SQLiteDatabase d = db();
+                try (Cursor c = d.rawQuery(
+                    "SELECT day_key, source_type, doc_id, title, artist, genre, duration_sec, cnt "
+                        + "FROM daily_music WHERE day_key >= ? AND day_key <= ? AND cnt > 0",
+                    new String[]{startKey, endKey})) {
+                    while (c.moveToNext()) {
+                        final int mo = parseMonth0to11(c.getString(0));
+                        final int src = c.getInt(1);
+                        final long docId = c.getLong(2);
+                        final String title = c.getString(3);
+                        final String artist = c.getString(4);
+                        final String genre = c.getString(5);
+                        final int dur = c.getInt(6);
+                        final int cnt = c.getInt(7);
+                        events.add(new IosgramWrappedMusic.RawMusicEvent(docId, title, artist, genre, dur, src, cnt, mo));
+                        if (src == IosgramWrappedMusic.SOURCE_PLAYER_LISTEN && docId != 0) {
+                            final Integer prev = datedPlayerPlaysByDoc.get(docId);
+                            datedPlayerPlaysByDoc.put(docId, (prev == null ? 0 : prev) + cnt);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+
+                // 2: User's own Telegram profile saved music cache
+                try (Cursor c = d.rawQuery(
+                    "SELECT doc_id, title, artist, genre, duration_sec, date_sec "
+                        + "FROM profile_music_cache WHERE year = ? ORDER BY idx ASC",
+                    new String[]{String.valueOf(targetYear)})) {
+                    while (c.moveToNext()) {
+                        final long docId = c.getLong(0);
+                        final String title = c.getString(1);
+                        final String artist = c.getString(2);
+                        final String genre = c.getString(3);
+                        final int dur = c.getInt(4);
+                        final int dateSec = c.getInt(5);
+                        final int mo = IosgramWrappedMusic.monthForUnixInYear(dateSec, targetYear);
+                        events.add(new IosgramWrappedMusic.RawMusicEvent(
+                            docId, title, artist, genre, dur, IosgramWrappedMusic.SOURCE_PROFILE_MUSIC, 1, mo));
+                    }
+                } catch (Throwable ignore) {}
+
+                // 2b: Explicit band/artist mentions captured from message text
+                try (Cursor c = d.rawQuery(
+                    "SELECT display_name, SUM(cnt) s FROM daily_artist_mentions "
+                        + "WHERE day_key >= ? AND day_key <= ? GROUP BY artist_key ORDER BY s DESC LIMIT 40",
+                    new String[]{startKey, endKey})) {
+                    while (c.moveToNext()) {
+                        final String disp = c.getString(0);
+                        final int s = c.getInt(1);
+                        if (!TextUtils.isEmpty(disp) && s > 0) {
+                            final Integer prev = mentionCounts.get(disp);
+                            mentionCounts.put(disp, (prev == null ? 0 : prev) + s);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+
+                // 2c: Retroactive word scan from daily_words so already-synced chats immediately surface band mentions
+                try (Cursor c = d.rawQuery(
+                    "SELECT word, SUM(cnt) s FROM daily_words "
+                        + "WHERE day_key >= ? AND day_key <= ? GROUP BY word HAVING s >= 1 LIMIT 800",
+                    new String[]{startKey, endKey})) {
+                    while (c.moveToNext()) {
+                        final String w = c.getString(0);
+                        final int s = c.getInt(1);
+                        if (!TextUtils.isEmpty(w) && s > 0) {
+                            periodWords.put(w, s);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+
+                // 2d: Cached external API genre lookups
+                try (Cursor c = d.rawQuery("SELECT artist_key, genre FROM artist_genre_cache", null)) {
+                    while (c.moveToNext()) {
+                        final String ak = c.getString(0);
+                        final String g = c.getString(1);
+                        if (!TextUtils.isEmpty(ak) && !TextUtils.isEmpty(g) && !"_".equals(g)) {
+                            apiGenreCache.put(ak, g);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+            }
+        }
+
+        // Also include live in-memory SavedMusicList from MediaController if profile_music_cache isn't populated yet
+        if (targetYear == currentYear()) {
+            try {
+                final long selfId = UserConfig.getInstance(account).getClientUserId();
+                final org.telegram.messenger.MediaController mc = org.telegram.messenger.MediaController.getInstance();
+                final MessagesController.SavedMusicList sml = (mc != null
+                    && mc.currentSavedMusicList != null
+                    && mc.currentSavedMusicList.currentAccount == account
+                    && mc.currentSavedMusicList.dialogId == selfId) ? mc.currentSavedMusicList : null;
+                if (sml != null && sml.list != null && !sml.list.isEmpty()) {
+                    boolean alreadyHasProfile = false;
+                    for (IosgramWrappedMusic.RawMusicEvent ev : events) {
+                        if (ev.sourceType == IosgramWrappedMusic.SOURCE_PROFILE_MUSIC) {
+                            alreadyHasProfile = true;
+                            break;
+                        }
+                    }
+                    if (!alreadyHasProfile) {
+                        for (MessageObject mo : sml.list) {
+                            if (mo == null) continue;
+                            final TLRPC.Document doc = mo.getDocument();
+                            if (doc == null) continue;
+                            events.add(new IosgramWrappedMusic.RawMusicEvent(
+                                doc.id, mo.getMusicTitle(), mo.getMusicAuthor(), "",
+                                (int) Math.round(mo.getDuration()), IosgramWrappedMusic.SOURCE_PROFILE_MUSIC, 1, -1));
+                        }
+                    }
+                }
+            } catch (Throwable ignore) {}
+        }
+
+        // 4: In-app iOSgram Music Library cumulative playCounts (subtracting any already-dated plays)
+        try {
+            final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
+            if (lib != null) {
+                for (IosgramMusicLibrary.Track tr : lib.songs()) {
+                    if (tr == null) continue;
+                    final int totalPlays = lib.playCount(tr.docId);
+                    final Integer datedPlays = datedPlayerPlaysByDoc.get(tr.docId);
+                    final int undatedPlays = totalPlays - (datedPlays != null ? datedPlays : 0);
+                    if (undatedPlays > 0 && targetYear == currentYear()) {
+                        hasUndatedCumulativePlays = true;
+                        events.add(new IosgramWrappedMusic.RawMusicEvent(
+                            tr.docId, tr.title, tr.artist, "", (int) Math.round(tr.duration),
+                            IosgramWrappedMusic.SOURCE_PLAYER_LISTEN, undatedPlays, -1));
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+
+        // 5: Liked tracks in iOSgram player (carry exact likedAt Unix timestamps!)
+        try {
+            for (IosgramMusicLikes.Entry le : IosgramMusicLikes.all()) {
+                if (le == null || le.account != account) continue;
+                final int mo = IosgramWrappedMusic.monthForUnixInYear(le.likedAt, targetYear);
+                if (mo >= 0 || (le.likedAt <= 0 && targetYear == currentYear())) {
+                    events.add(new IosgramWrappedMusic.RawMusicEvent(
+                        le.documentId, le.title, le.performer, "", le.duration,
+                        IosgramWrappedMusic.SOURCE_LIKED_TRACK, 1, mo));
+                }
+            }
+        } catch (Throwable ignore) {}
+
+        // 6: Local SAF folder entries connected by user
+        try {
+            if (targetYear == currentYear()) {
+                for (IosgramSafMusic.SafEntry se : IosgramSafMusic.entries()) {
+                    if (se == null) continue;
+                    final int mo = IosgramWrappedMusic.monthForUnixInYear(se.dateSec, targetYear);
+                    events.add(new IosgramWrappedMusic.RawMusicEvent(
+                        se.docId, se.title, se.artist, "", se.durationSec,
+                        IosgramWrappedMusic.SOURCE_SAF_LOCAL, 1, mo));
+                }
+            }
+        } catch (Throwable ignore) {}
+
+        // Build map of user's own music library artists for mention matching + async iTunes API genre backfill
+        final HashMap<String, String> userKnownArtists = collectUserKnownArtists(events);
+        IosgramWrappedMusic.mergeArtistMentionsFromWordTable(periodWords, userKnownArtists, mentionCounts);
+
+        final boolean ru = IosgramConfig.isRussian();
+        final IosgramWrappedMusic.MusicYearSummary summary = IosgramWrappedMusic.buildSummary(
+            events, hasUndatedCumulativePlays, mentionCounts, apiGenreCache, ru);
+
+        // Non-blocking background Apple Music / iTunes genre lookup for any top artist without a known genre
+        maybeResolveGenresViaApiAsync(summary);
+        return summary;
+    }
+
+    private HashMap<String, String> collectUserKnownArtists(List<IosgramWrappedMusic.RawMusicEvent> events) {
+        final HashMap<String, String> map = new HashMap<>();
+        if (events != null) {
+            for (IosgramWrappedMusic.RawMusicEvent ev : events) {
+                if (ev == null || ev.artist.isEmpty() || IosgramWrappedMusic.isUnknownArtist(ev.artist)) continue;
+                final String k = IosgramWrappedMusic.normalizeArtistKey(ev.artist);
+                if (k.length() >= 4 && !map.containsKey(k)) {
+                    map.put(k, ev.artist);
+                }
+            }
+        }
+        try {
+            final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
+            if (lib != null) {
+                for (IosgramMusicLibrary.Track tr : lib.songs()) {
+                    if (tr == null || TextUtils.isEmpty(tr.artist) || IosgramWrappedMusic.isUnknownArtist(tr.artist)) continue;
+                    final String k = IosgramWrappedMusic.normalizeArtistKey(tr.artist);
+                    if (k.length() >= 4 && !map.containsKey(k)) {
+                        map.put(k, tr.artist.trim());
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+        return map;
+    }
+
+    private void maybeResolveGenresViaApiAsync(IosgramWrappedMusic.MusicYearSummary summary) {
+        if (summary == null) return;
+        final List<String> candidates = new ArrayList<>();
+        for (IosgramWrappedMusic.ArtistRank ar : summary.topArtists) {
+            if (candidates.size() >= 8) break;
+            if (!TextUtils.isEmpty(ar.artist) && !IosgramWrappedMusic.isUnknownArtist(ar.artist)) {
+                candidates.add(ar.artist);
+            }
+        }
+        for (IosgramWrappedMusic.MentionedArtist ma : summary.mentionedArtists) {
+            if (candidates.size() >= 10) break;
+            if (!TextUtils.isEmpty(ma.artist) && TextUtils.isEmpty(ma.genre)) {
+                candidates.add(ma.artist);
+            }
+        }
+        if (candidates.isEmpty() || !genreLookupInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                final long nowSec = System.currentTimeMillis() / 1000L;
+                int resolvedAny = 0;
+                for (String artist : candidates) {
+                    final String normKey = IosgramWrappedMusic.normalizeArtistKey(artist);
+                    if (normKey.isEmpty()) continue;
+                    if (!IosgramWrappedMusic.inferGenreForArtist(artist, "", null, true).isEmpty()) {
+                        continue; // already covered by built-in catalog
+                    }
+                    boolean skipCached = false;
+                    synchronized (dbLock) {
+                        if (dbFile.exists()) {
+                            try (Cursor c = db().rawQuery(
+                                "SELECT genre, updated_at FROM artist_genre_cache WHERE artist_key = ?",
+                                new String[]{normKey})) {
+                                if (c.moveToFirst()) {
+                                    final String cachedG = c.getString(0);
+                                    final long ts = c.getLong(1);
+                                    if (!"_".equals(cachedG) || (nowSec - ts) < 7L * 86400L) {
+                                        skipCached = true;
+                                    }
+                                }
+                            } catch (Throwable ignore) {}
+                        }
+                    }
+                    if (skipCached) continue;
+
+                    String foundGenre = fetchItunesGenre(artist);
+                    if (TextUtils.isEmpty(foundGenre)) {
+                        foundGenre = "_";
+                    } else {
+                        resolvedAny++;
+                    }
+                    synchronized (dbLock) {
+                        try {
+                            db().execSQL(
+                                "INSERT OR REPLACE INTO artist_genre_cache(artist_key, genre, updated_at) VALUES(?, ?, ?)",
+                                new Object[]{normKey, foundGenre, nowSec});
+                        } catch (Throwable ignore) {}
+                    }
+                }
+                if (resolvedAny > 0) {
+                    dataRevision.incrementAndGet();
+                }
+            } catch (Throwable ignore) {
+            } finally {
+                genreLookupInFlight.set(false);
+            }
+        });
+    }
+
+    private static String fetchItunesGenre(String artist) {
+        if (TextUtils.isEmpty(artist)) return "";
+        try {
+            final String enc = java.net.URLEncoder.encode(artist, "UTF-8");
+            final boolean cyr = IosgramWrappedArtLoader.hasCyrillicChars(artist);
+            final String[] countries = cyr ? new String[]{"ru", "us"} : new String[]{"us", "ru"};
+            for (String country : countries) {
+                final String jsonStr = IosgramHttp.getString(
+                    "https://itunes.apple.com/search?entity=musicArtist&limit=8&country=" + country + "&term=" + enc,
+                    3500, 65536);
+                if (!TextUtils.isEmpty(jsonStr)) {
+                    final org.json.JSONObject root = new org.json.JSONObject(jsonStr);
+                    final org.json.JSONArray arr = root.optJSONArray("results");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            final org.json.JSONObject it = arr.optJSONObject(i);
+                            if (it == null) continue;
+                            final String cand = it.optString("artistName", "");
+                            if (!IosgramWrappedArtLoader.isExactArtistMatch(artist, cand)) continue;
+                            final String g = it.optString("primaryGenreName", "").trim();
+                            if (!g.isEmpty()) return g;
+                        }
+                    }
+                }
+                final String songJson = IosgramHttp.getString(
+                    "https://itunes.apple.com/search?entity=song&limit=8&country=" + country + "&term=" + enc,
+                    3500, 65536);
+                if (!TextUtils.isEmpty(songJson)) {
+                    final org.json.JSONObject root = new org.json.JSONObject(songJson);
+                    final org.json.JSONArray arr = root.optJSONArray("results");
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            final org.json.JSONObject it = arr.optJSONObject(i);
+                            if (it == null) continue;
+                            final String cand = it.optString("artistName", "");
+                            if (!IosgramWrappedArtLoader.isExactArtistMatch(artist, cand)) continue;
+                            final String g = it.optString("primaryGenreName", "").trim();
+                            if (!g.isEmpty()) return g;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return "";
+    }
+
+    private static int parseMonth0to11(String dayKey) {
+        if (dayKey == null || dayKey.length() < 7) return -1;
+        try {
+            final int m = Integer.parseInt(dayKey.substring(5, 7)) - 1;
+            return (m >= 0 && m < 12) ? m : -1;
+        } catch (Exception e) {
+            return -1;
+        }
     }
 
     public PeriodStats loadMonth(int year, int month1to12) {
@@ -1211,14 +1762,23 @@ public final class IosgramWrappedStore {
                 FileLog.e(e);
             }
 
-            // 8. Top words
+            // 8. Top words (over-fetch from SQLite so legacy stop/filler words in already-synced DBs
+            //    are filtered out cleanly without starving personal vocabulary)
+            final HashSet<String> userExcluded = new HashSet<>();
+            try {
+                userExcluded.addAll(IosgramStatsWords.excluded());
+            } catch (Throwable ignore) {
+            }
+            final int sqlWordFetch = Math.max(600, wordLimit * 12);
             try (Cursor c = d.rawQuery(
                 "SELECT word, SUM(cnt) AS s FROM daily_words WHERE day_key >= ? AND day_key <= ? "
                     + "GROUP BY word ORDER BY s DESC LIMIT ?",
-                new String[]{startKey, endKey, String.valueOf(wordLimit)})) {
-                while (c.moveToNext()) {
+                new String[]{startKey, endKey, String.valueOf(sqlWordFetch)})) {
+                while (c.moveToNext() && st.topWords.size() < wordLimit) {
                     final String w = c.getString(0);
-                    if (TextUtils.isEmpty(w) || IosgramStatsWords.isStopWord(w)) continue;
+                    if (TextUtils.isEmpty(w) || w.length() < 3) continue;
+                    final String norm = IosgramStatsWords.normalize(w);
+                    if (IosgramStatsWords.isStopWord(norm) || userExcluded.contains(norm)) continue;
                     st.topWords.add(new AbstractMap.SimpleEntry<>(w, c.getInt(1)));
                 }
             } catch (Throwable e) {
@@ -1372,9 +1932,25 @@ public final class IosgramWrappedStore {
 
     // ---- Automatic daily silent collection ----------------------------------------------------
 
+    private volatile long lastAutoCheckRamMs = 0L;
+
     public void maybeRunAutoDailySync() {
         if (!isAutoDailySyncEnabled()) return;
         if (syncRunning.get()) return;
+        if (!ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused) return;
+        final long nowRam = android.os.SystemClock.elapsedRealtime();
+        if (lastAutoCheckRamMs > 0L && nowRam - lastAutoCheckRamMs < 30L * 60_000L) return;
+        lastAutoCheckRamMs = nowRam;
+        try {
+            final android.os.PowerManager pm = (android.os.PowerManager) ApplicationLoader.applicationContext.getSystemService(android.content.Context.POWER_SERVICE);
+            if (pm != null) {
+                if (pm.isPowerSaveMode()) return;
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+                        && pm.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_LIGHT) {
+                    return;
+                }
+            }
+        } catch (Throwable ignore) {}
         final String lastStr = getMeta("last_daily_sync_ts");
         long lastMs = 0L;
         if (!TextUtils.isEmpty(lastStr)) {
@@ -1447,6 +2023,7 @@ public final class IosgramWrappedStore {
             try {
                 // Fast initial seed from local cache if never seeded
                 seedFromLocalCacheBlocking(year);
+                syncOwnProfileMusic(year);
                 totalAdded += runYearSync(year, fullBackfill, softAuto);
                 if (!cancelRequested.get() && secondaryYear > 2012) {
                     seedFromLocalCacheBlocking(secondaryYear);
@@ -1458,6 +2035,7 @@ public final class IosgramWrappedStore {
                 if (softAuto || completed) {
                     setMeta("last_daily_sync_ts", String.valueOf(nowSec));
                 }
+                dataRevision.incrementAndGet();
             } catch (Throwable e) {
                 FileLog.e(e);
             } finally {
@@ -1467,6 +2045,63 @@ public final class IosgramWrappedStore {
         }, "iosgramWrappedSync-" + account);
         coordinator.setPriority(softAuto ? Thread.MIN_PRIORITY : (Thread.MIN_PRIORITY + 1));
         coordinator.start();
+    }
+
+    private void syncOwnProfileMusic(int year) {
+        if (year <= 0) return;
+        try {
+            final long nowSec = System.currentTimeMillis() / 1000L;
+            final String lastStr = getMeta("profile_music_ts_" + year);
+            if (!TextUtils.isEmpty(lastStr)) {
+                try {
+                    if (nowSec - Long.parseLong(lastStr) < 6L * 3600L) return;
+                } catch (Exception ignore) {}
+            }
+            final TLRPC.TL_getSavedMusic req = new TLRPC.TL_getSavedMusic();
+            req.id = new TLRPC.TL_inputUserSelf();
+            req.offset = 0;
+            req.limit = 30;
+            final Object resp = sendSync(req, 12_000L);
+            if (!(resp instanceof TLRPC.TL_savedMusic)) return;
+            final TLRPC.TL_savedMusic sm = (TLRPC.TL_savedMusic) resp;
+            synchronized (dbLock) {
+                final SQLiteDatabase d = db();
+                d.beginTransactionNonExclusive();
+                try {
+                    d.delete("profile_music_cache", "year = ?", new String[]{String.valueOf(year)});
+                    if (sm.documents != null) {
+                        int idx = 0;
+                        for (TLRPC.Document doc : sm.documents) {
+                            if (doc == null) continue;
+                            String title = "";
+                            String artist = "";
+                            int dur = 0;
+                            if (doc.attributes != null) {
+                                for (TLRPC.DocumentAttribute a : doc.attributes) {
+                                    if (a instanceof TLRPC.TL_documentAttributeAudio) {
+                                        if (!TextUtils.isEmpty(a.title)) title = a.title;
+                                        if (!TextUtils.isEmpty(a.performer)) artist = a.performer;
+                                        dur = (int) Math.round(a.duration);
+                                    } else if (a instanceof TLRPC.TL_documentAttributeFilename && TextUtils.isEmpty(title)) {
+                                        title = a.file_name;
+                                    }
+                                }
+                            }
+                            if (TextUtils.isEmpty(title)) continue;
+                            d.execSQL(
+                                "INSERT OR REPLACE INTO profile_music_cache(year,idx,doc_id,title,artist,genre,duration_sec,date_sec,updated_at) "
+                                    + "VALUES(?,?,?,?,?,'',?,?,?)",
+                                new Object[]{year, idx++, doc.id, title, artist, dur, doc.date, nowSec});
+                        }
+                    }
+                    d.setTransactionSuccessful();
+                    dataRevision.incrementAndGet();
+                } finally {
+                    d.endTransaction();
+                }
+            }
+            setMeta("profile_music_ts_" + year, String.valueOf(nowSec));
+        } catch (Throwable ignore) {}
     }
 
     private static final class DialogTarget {
@@ -1537,7 +2172,7 @@ public final class IosgramWrappedStore {
                             emitProgress(new SyncState(true, softAuto, year, done, total, addedCount.get(), dt.title, fwSec, getLastSyncTs()));
                         }
                         if (softAuto && !cancelRequested.get()) {
-                            sleepInterruptible(120L);
+                            sleepInterruptible(420L);
                         }
                     }
                 } catch (Throwable e) {
@@ -2572,6 +3207,28 @@ public final class IosgramWrappedStore {
         StickerMetaEntry(String alt, byte[] blob) { this.alt = alt; this.blob = blob; }
     }
 
+    private static final class DayMusicDelta {
+        final String dayKey;
+        final int year;
+        final int sourceType;
+        final String trackKey;
+        final long docId;
+        String title;
+        String artist;
+        int durationSec;
+        int cnt;
+        DayMusicDelta(String dk, int y, int src, String tk, long docId, String title, String artist, int dur) {
+            this.dayKey = dk;
+            this.year = y;
+            this.sourceType = src;
+            this.trackKey = tk;
+            this.docId = docId;
+            this.title = title;
+            this.artist = artist;
+            this.durationSec = dur;
+        }
+    }
+
     private static final class DayBucketStore {
         final HashMap<String, DayTotalDelta> totals = new HashMap<>();
         final HashMap<String, DayPeerDelta> peers = new HashMap<>();
@@ -2579,8 +3236,51 @@ public final class IosgramWrappedStore {
         final HashMap<String, HashMap<Long, Integer>> stickers = new HashMap<>();
         final HashMap<Long, StickerMetaEntry> stickerMeta = new HashMap<>();
         final HashMap<String, HashMap<String, Integer>> words = new HashMap<>();
+        final HashMap<String, HashMap<String, Integer>> topics = new HashMap<>();
+        final HashMap<String, HashMap<String, java.util.LinkedHashSet<String>>> topicSamples = new HashMap<>();
+        final HashMap<String, DayMusicDelta> musicRows = new HashMap<>();
+        final HashMap<String, HashMap<String, Integer>> artistMentions = new HashMap<>();
         final HashMap<String, DayOwnChDelta> ownChannels = new HashMap<>();
         final HashMap<String, DayFavChDelta> favChannels = new HashMap<>();
+
+        void recordTextTopics(String dk, String txt) {
+            if (TextUtils.isEmpty(txt)) return;
+            HashMap<String, Integer> tm = topics.get(dk);
+            if (tm == null) topics.put(dk, tm = new HashMap<>());
+            HashMap<String, java.util.LinkedHashSet<String>> sm = topicSamples.get(dk);
+            if (sm == null) topicSamples.put(dk, sm = new HashMap<>());
+            IosgramWrappedTopics.accumulateTextTopics(txt, tm, sm);
+            HashMap<String, Integer> am = artistMentions.get(dk);
+            if (am == null) artistMentions.put(dk, am = new HashMap<>());
+            IosgramWrappedMusic.extractArtistMentionsFromText(txt, null, am);
+        }
+
+        void recordMusicDocument(String dk, int year, TLRPC.Document doc) {
+            if (doc == null) return;
+            String title = "";
+            String artist = "";
+            int dur = 0;
+            if (doc.attributes != null) {
+                for (TLRPC.DocumentAttribute a : doc.attributes) {
+                    if (a instanceof TLRPC.TL_documentAttributeAudio) {
+                        if (!TextUtils.isEmpty(a.title)) title = a.title;
+                        if (!TextUtils.isEmpty(a.performer)) artist = a.performer;
+                        dur = (int) Math.round(a.duration);
+                    } else if (a instanceof TLRPC.TL_documentAttributeFilename && TextUtils.isEmpty(title)) {
+                        title = a.file_name;
+                    }
+                }
+            }
+            final String tKey = IosgramWrappedMusic.canonicalTrackKey(doc.id, title, artist);
+            if (tKey.isEmpty()) return;
+            final String mapKey = dk + "|" + IosgramWrappedMusic.SOURCE_CHAT_AUDIO + "|" + tKey;
+            DayMusicDelta md = musicRows.get(mapKey);
+            if (md == null) {
+                md = new DayMusicDelta(dk, year, IosgramWrappedMusic.SOURCE_CHAT_AUDIO, tKey, doc.id, title, artist, dur);
+                musicRows.put(mapKey, md);
+            }
+            md.cnt++;
+        }
 
         void addFavChannel(String dk, int year, long chId, String title, int fwd, int comment, int react) {
             if (chId <= 0) return;
@@ -2624,6 +3324,7 @@ public final class IosgramWrappedStore {
             if (!TextUtils.isEmpty(txt)) {
                 d.chars += txt.length();
                 d.words += countSimpleWords(txt);
+                recordTextTopics(dk, txt);
             }
             final long curScore = (long) v + (long) reacts * 12L;
             final long bestScore = (long) d.bestViews + (long) d.bestReacts * 12L;
@@ -2724,6 +3425,7 @@ public final class IosgramWrappedStore {
                     p.mediaSticker++;
                 } else if (MessageObject.isMusicMessage(m)) {
                     t.music++;
+                    recordMusicDocument(dk, year, doc);
                 } else if (doc != null) {
                     t.files++;
                 }
@@ -2744,6 +3446,7 @@ public final class IosgramWrappedStore {
             // Own written text (skip forwarded posts so vocabulary, emoji & highlights stay authentic)
             final String txt = m.message;
             if (!TextUtils.isEmpty(txt) && !isFwd) {
+                recordTextTopics(dk, txt);
                 final int len = txt.length();
                 t.chars += len;
                 p.chars += len;
@@ -2971,6 +3674,67 @@ public final class IosgramWrappedStore {
                     }
                 }
 
+                // 8b. daily_topics (semantic interest counts + sample user words)
+                for (Map.Entry<String, HashMap<String, Integer>> dtEntry : acc.topics.entrySet()) {
+                    final String dk = dtEntry.getKey();
+                    final HashMap<String, java.util.LinkedHashSet<String>> daySamples = acc.topicSamples.get(dk);
+                    for (Map.Entry<String, Integer> te : dtEntry.getValue().entrySet()) {
+                        final String topicId = te.getKey();
+                        final int cnt = te.getValue();
+                        String sampleCsv = "";
+                        if (daySamples != null) {
+                            final java.util.LinkedHashSet<String> sset = daySamples.get(topicId);
+                            if (sset != null && !sset.isEmpty()) {
+                                final StringBuilder sb = new StringBuilder();
+                                for (String sw : sset) {
+                                    if (sb.length() > 0) sb.append(',');
+                                    sb.append(sw);
+                                }
+                                sampleCsv = sb.toString();
+                            }
+                        }
+                        d.execSQL(
+                            "INSERT OR IGNORE INTO daily_topics(day_key,year,topic_id,sample_words,cnt) VALUES(?,?,?,'',0)",
+                            new Object[]{dk, year, topicId});
+                        d.execSQL(
+                            "UPDATE daily_topics SET cnt=cnt+?,"
+                                + "sample_words=CASE WHEN sample_words='' THEN ? ELSE sample_words END "
+                                + "WHERE day_key=? AND topic_id=?",
+                            new Object[]{cnt, sampleCsv, dk, topicId});
+                    }
+                }
+
+                // 8c. daily_music (chat audio shares with exact day_key)
+                for (DayMusicDelta md : acc.musicRows.values()) {
+                    d.execSQL(
+                        "INSERT OR IGNORE INTO daily_music(day_key,year,source_type,track_key,doc_id,title,artist,genre,duration_sec,cnt) "
+                            + "VALUES(?,?,?,?,?,?,?,'',?,0)",
+                        new Object[]{md.dayKey, md.year, md.sourceType, md.trackKey, md.docId,
+                            md.title != null ? md.title : "", md.artist != null ? md.artist : "", md.durationSec});
+                    d.execSQL(
+                        "UPDATE daily_music SET cnt=cnt+? WHERE day_key=? AND source_type=? AND track_key=?",
+                        new Object[]{md.cnt, md.dayKey, md.sourceType, md.trackKey});
+                }
+
+                // 8d. daily_artist_mentions (bands/artists mentioned in user's own text messages)
+                for (Map.Entry<String, HashMap<String, Integer>> amEntry : acc.artistMentions.entrySet()) {
+                    final String dk = amEntry.getKey();
+                    for (Map.Entry<String, Integer> ae : amEntry.getValue().entrySet()) {
+                        final String disp = ae.getKey();
+                        final String aKey = IosgramWrappedMusic.normalizeArtistKey(disp);
+                        final int cnt = ae.getValue();
+                        if (!aKey.isEmpty() && cnt > 0) {
+                            d.execSQL(
+                                "INSERT OR IGNORE INTO daily_artist_mentions(day_key,year,artist_key,display_name,cnt) VALUES(?,?,?,?,0)",
+                                new Object[]{dk, year, aKey, disp});
+                            d.execSQL(
+                                "UPDATE daily_artist_mentions SET cnt=cnt+?, display_name=CASE WHEN display_name='' THEN ? ELSE display_name END "
+                                    + "WHERE day_key=? AND artist_key=?",
+                                new Object[]{cnt, disp, dk, aKey});
+                        }
+                    }
+                }
+
                 // 9. dialog_watermarks
                 final long nowSec = System.currentTimeMillis() / 1000L;
                 d.execSQL(
@@ -2986,6 +3750,7 @@ public final class IosgramWrappedStore {
                     new Object[]{maxMid, minMid, minMid, minMid, backfillDone ? 1 : 0, nowSec, year, dialogId});
 
                 d.setTransactionSuccessful();
+                dataRevision.incrementAndGet();
             } catch (Throwable e) {
                 FileLog.e(e);
             } finally {
@@ -3268,6 +4033,39 @@ public final class IosgramWrappedStore {
                     + "max_mid INTEGER DEFAULT 0, min_mid INTEGER DEFAULT 0, backfill_done INTEGER DEFAULT 0, "
                     + "last_sync_ts INTEGER DEFAULT 0, PRIMARY KEY(year, dialog_id))");
 
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS daily_topics("
+                    + "day_key TEXT NOT NULL, year INTEGER NOT NULL, topic_id TEXT NOT NULL, "
+                    + "sample_words TEXT DEFAULT '', cnt INTEGER DEFAULT 0, "
+                    + "PRIMARY KEY(day_key, topic_id))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_dtop_year ON daily_topics(year)");
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS daily_music("
+                    + "day_key TEXT NOT NULL, year INTEGER NOT NULL, source_type INTEGER NOT NULL, "
+                    + "track_key TEXT NOT NULL, doc_id INTEGER DEFAULT 0, title TEXT DEFAULT '', "
+                    + "artist TEXT DEFAULT '', genre TEXT DEFAULT '', duration_sec INTEGER DEFAULT 0, "
+                    + "cnt INTEGER DEFAULT 0, PRIMARY KEY(day_key, source_type, track_key))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_dmus_year ON daily_music(year)");
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS profile_music_cache("
+                    + "year INTEGER NOT NULL, idx INTEGER NOT NULL, doc_id INTEGER DEFAULT 0, "
+                    + "title TEXT DEFAULT '', artist TEXT DEFAULT '', genre TEXT DEFAULT '', "
+                    + "duration_sec INTEGER DEFAULT 0, date_sec INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0, "
+                    + "PRIMARY KEY(year, idx))");
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS daily_artist_mentions("
+                    + "day_key TEXT NOT NULL, year INTEGER NOT NULL, artist_key TEXT NOT NULL, "
+                    + "display_name TEXT DEFAULT '', cnt INTEGER DEFAULT 0, "
+                    + "PRIMARY KEY(day_key, artist_key))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_dam_year ON daily_artist_mentions(year)");
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS artist_genre_cache("
+                    + "artist_key TEXT PRIMARY KEY, genre TEXT DEFAULT '', updated_at INTEGER DEFAULT 0)");
+
             db.execSQL("CREATE TABLE IF NOT EXISTS sync_meta(k TEXT PRIMARY KEY, v TEXT)");
         }
 
@@ -3290,6 +4088,9 @@ public final class IosgramWrappedStore {
                 // and allow older backfill verification for dialogs that stopped before min_mid == 1, preserving saved stats.
                 try { db.execSQL("DELETE FROM peer_balance"); } catch (Throwable ignore) {}
                 try { db.execSQL("UPDATE dialog_watermarks SET backfill_done = 0 WHERE is_own_channel = 0 AND min_mid > 1"); } catch (Throwable ignore) {}
+            }
+            if (oldVersion < 6) {
+                try { db.execSQL("DELETE FROM artist_genre_cache"); } catch (Throwable ignore) {}
             }
             onCreate(db);
         }

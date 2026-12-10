@@ -3,12 +3,16 @@ package org.telegram.ui.iosgram;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import java.util.Objects;
 import java.util.ArrayList;
@@ -37,12 +41,17 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Dictation.SpeechSettingsActivity;
 import org.telegram.ui.FilterCreateActivity;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.NewsActivity;
+import org.telegram.ui.ios.IosCircleButtonDrawable;
 import org.telegram.ui.ios.IosConfig;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosGlass;
+import org.telegram.ui.ios.IosLiquidPillDrawable;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_ACCENT_ICONS = 11;
@@ -210,17 +219,25 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         bar.setAlpha(0f);
         bar.setTranslationY(AndroidUtilities.dp(24));
 
-        // Translucent iOS 26 floating search pill matching chat search (104712)
+        // Native iOS 26 Liquid Glass floating search pill + circular close button
+        final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
         final LinearLayout pill = new LinearLayout(context);
         pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setBaselineAligned(false);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(10), 0);
-        final GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setCornerRadius(AndroidUtilities.dp(22));
-        pillBg.setColor(dark ? 0xEB222226 : 0xF2FFFFFF);
-        pillBg.setStroke(Math.max(1, AndroidUtilities.dp(0.6f)), dark ? 0x2EFFFFFF : 0x1F000000);
+        final IosLiquidPillDrawable pillSpec = new IosLiquidPillDrawable(false, dark,
+            dark ? 0x3828282E : 0x52FFFFFF, 22);
+        Drawable pillBg = pillSpec;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sg != null) {
+            try {
+                final BlurredBackgroundDrawable gpu = sg.factory.create(pill)
+                    .setColorProvider(IosGlass.panel(getResourceProvider()))
+                    .setRadius(AndroidUtilities.dp(22));
+                pillBg = new LayerDrawable(new Drawable[]{gpu, pillSpec});
+            } catch (Throwable ignore) {}
+        }
         pill.setBackground(pillBg);
-        pill.setElevation(AndroidUtilities.dp(6));
 
         final android.widget.ImageView lens = new android.widget.ImageView(context);
         lens.setImageResource(R.drawable.msg_search);
@@ -278,20 +295,25 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         pill.addView(clearTextBtn, LayoutHelper.createLinear(18, 18, 6, 0, 2, 0));
         bar.addView(pill, LayoutHelper.createLinear(0, 44, 1f, 0, 0, 10, 0));
 
-        // Circular × dismiss button matching iOS 26 chat search bar
-        final android.widget.TextView closeBtn = new android.widget.TextView(context);
-        closeBtn.setText("✕");
-        closeBtn.setGravity(Gravity.CENTER);
-        closeBtn.setTextColor(dark ? 0xFFFFFFFF : 0xFF000000);
-        IosFonts.textViewSetTextSize(closeBtn, 1, 16.0f);
-        IosFonts.textViewSetTypeface(closeBtn, IosFonts.medium());
-        final GradientDrawable closeBg = new GradientDrawable();
-        closeBg.setShape(GradientDrawable.OVAL);
-        closeBg.setColor(dark ? 0xEB222226 : 0xF2FFFFFF);
-        closeBg.setStroke(Math.max(1, AndroidUtilities.dp(0.6f)), dark ? 0x2EFFFFFF : 0x1F000000);
+        // Circular 44dp Liquid Glass × dismiss button matching iOS 26 chat search bar
+        final ImageView closeBtn = new ImageView(context);
+        closeBtn.setScaleType(ImageView.ScaleType.CENTER);
+        closeBtn.setContentDescription(IosgramConfig.t("Закрыть поиск", "Close search"));
+        final IosLiquidPillDrawable closeSpec = new IosLiquidPillDrawable(false, dark,
+            dark ? 0x3828282E : 0x52FFFFFF, 22);
+        Drawable closeBg = closeSpec;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sg != null) {
+            try {
+                final BlurredBackgroundDrawable gpuClose = sg.factory.create(closeBtn)
+                    .setColorProvider(IosGlass.panel(getResourceProvider()))
+                    .setRadius(AndroidUtilities.dp(22));
+                closeBg = new LayerDrawable(new Drawable[]{gpuClose, closeSpec});
+            } catch (Throwable ignore) {}
+        }
         closeBtn.setBackground(closeBg);
-        closeBtn.setElevation(AndroidUtilities.dp(6));
+        closeBtn.setImageDrawable(new IosCircleButtonDrawable(IosCircleButtonDrawable.CLOSE, () -> Theme.isCurrentThemeDark() ? 0xFFFFFFFF : 0xFF000000));
         closeBtn.setOnClickListener(v -> hideInlineSearch(true));
+        bar.setBaselineAligned(false);
         bar.addView(closeBtn, LayoutHelper.createLinear(44, 44));
 
         bar.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -416,6 +438,8 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     protected void fillItems(ArrayList<UItem> arrayList, UniversalAdapter universalAdapter) {
         String strT;
         String strT2;
+        arrayList.add(icon(UItem.asCheck(110, IosgramConfig.t("Все настройки в одном месте", "All Settings in One Place")), R.drawable.ios_item_list_icons_settings).setChecked(IosgramConfig.consolidateSettings()));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Собирает все разделы и переключатели iOSgram на этом экране, чтобы стандартные экраны настроек оставались лаконичными.", "Consolidates all iOSgram sections and switches onto this screen so standard Settings pages stay uncluttered.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Интерфейс", "Interface")));
         int iHiddenSectionsCount = IosgramConfig.hiddenSectionsCount();
         arrayList.add(UItem.asButton(50, R.drawable.ios_item_list_icons_eyeslash, withNew(IosgramHiddenSectionsActivity.title().toString(), IosgramHints.HINT_F_HIDE_SECTIONS), iHiddenSectionsCount == 0 ? IosgramConfig.t("Нет", "None") : String.valueOf(iHiddenSectionsCount)));
@@ -494,7 +518,6 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         }
         arrayList.add(icon(UItem.asCheck(45, withNew(IosgramConfig.t("Подтверждать отправку", "Confirm Sending"), IosgramHints.HINT_F_CONFIRM_SEND)), R.drawable.ios_item_list_icons_checkbox).setChecked(IosgramConfig.confirmSendMedia()));
         arrayList.add(icon(UItem.asCheck(46, withNew(IosgramConfig.t("Счётчик символов", "Character Counter"), IosgramHints.HINT_F_CHAR_COUNTER)), R.drawable.ios_item_list_icons_tag).setChecked(IosgramConfig.inputCharCounter()));
-        arrayList.add(icon(UItem.asCheck(63, IosgramConfig.t("Сохранять историю для статистики", "Keep History for Statistics")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramDialogStats.keepHistory()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("«Вычисления в поле ввода» подсказывают результат выражений («145 * 18 =»), единиц измерения («5 миль в км», «98.6 F в C») и часовых поясов («15:30 NY в МСК») прямо над строкой ввода — нажмите на подсказку, чтобы вставить ответ. «Меню только по удержанию» отключает всплывающее меню по одиночному касанию сообщения.", "«Inline Input Calculations» evaluate math («145 * 18 =»), units («5 miles in km», «98.6 F in C») and time zones («15:30 NY in MSK») right above the message field — tap the pill to insert the result. «Context Menu on Hold Only» prevents single-tap bubble menus.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Удалённые и правки", "Deleted and Edited")));
         arrayList.add(icon(UItem.asCheck(55, withNew(IosgramConfig.t("Сохранять удалённые", "Keep Deleted Messages"), IosgramHints.HINT_F_KEEP_DELETED)), R.drawable.ios_item_list_icons_delete).setChecked(IosgramDeleted.enabled()));
@@ -535,11 +558,10 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(43, R.drawable.ios_item_list_icons_add, withNew(IosgramConfig.t("Своя кнопка в чате", "Custom Chat Button"), IosgramHints.HINT_F_HEADER_BTN), IosgramConfig.chatHeaderButtonName(IosgramConfig.chatHeaderButton())));
         arrayList.add(UItem.asShadow(IosgramConfig.t("«Подтверждать звонки» — перед аудио- и видеозвонком спросит «Позвонить?». «Своя кнопка в чате» — круглая кнопка слева от аватара в шапке чата для действия, которым вы пользуетесь чаще всего; в меню чата это действие больше не дублируется.", "«Confirm Calls» asks «Call?» before a voice or video call. «Custom Chat Button» is a round button left of the avatar in the chat header for the action you use most; it is no longer repeated in the chat menu.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Приложение", "App")));
-        arrayList.add(icon(UItem.asCheck(110, IosgramConfig.t("Все настройки iOSgram здесь", "Consolidate iOSgram Settings")), R.drawable.ios_item_list_icons_settings).setChecked(IosgramConfig.consolidateSettings()));
         arrayList.add(UItem.asButton(9, R.drawable.ios_item_list_icons_update, withNew(IosgramConfig.t("Обновление ПО", "Software Update"), IosgramHints.HINT_FEATURES_UPDATES)));
         arrayList.add(UItem.asButton(69, R.drawable.ios_item_list_icons_upload, IosgramConfig.t("Экспорт настроек iOSgram", "Export iOSgram Settings")));
         arrayList.add(UItem.asButton(70, R.drawable.ios_item_list_icons_download, IosgramConfig.t("Импорт настроек iOSgram", "Import iOSgram Settings")));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("«Все настройки iOSgram здесь» переносит не-стоковые пункты из стандартных экранов Telegram (кроме меню отладки) в разделы ниже. Также доступны обновления iOSgram с проверкой SHA-256 и перенос настроек в JSON.", "«Consolidate iOSgram Settings» moves non-stock options out of standard Telegram screens (excluding Debug) into categorized sections below. Also includes SHA-256 verified updates and JSON backup/restore.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Обновления iOSgram с проверкой SHA-256 и резервное копирование всех настроек в JSON.", "SHA-256 verified iOSgram updates and full JSON settings backup/restore.")));
         if (this.cachedAccentCell == null && getContext() != null) {
             this.cachedAccentCell = new IosgramAccentCell(getContext(), this);
         }
@@ -630,7 +652,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asHeader(IosgramConfig.t("Загрузка", "Downloads")));
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
-        arrayList.add(UItem.asHeader(IosgramConfig.t("Сводки", "Summaries")));
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Статистика", "Statistics")));
         final java.util.Calendar wrappedCal = java.util.Calendar.getInstance();
         final int wrappedDefaultYear = (wrappedCal.get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY && wrappedCal.get(java.util.Calendar.DAY_OF_MONTH) <= 15)
             ? (wrappedCal.get(java.util.Calendar.YEAR) - 1)
@@ -643,6 +665,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(ID_WRAPPED_WEEK, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка недели", "Weekly Summary")));
         arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка месяца", "Monthly Summary")));
         arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Итоги года", "Year in Review"), String.valueOf(wrappedDefaultYear)));
+        arrayList.add(icon(UItem.asCheck(63, IosgramConfig.t("Сохранять историю для статистики", "Keep History for Statistics")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramDialogStats.keepHistory()));
         arrayList.add(icon(UItem.asCheck(ID_SUMMARY_BANNER, IosgramConfig.t("Утренний баннер сводок", "Morning Summary Banner")), R.drawable.ios_item_list_icons_view).setChecked(IosgramSummaryBanner.isEnabled()));
         arrayList.add(icon(UItem.asCheck(ID_WRAPPED_AUTO_DAILY, IosgramConfig.t("Ежедневный фоновый сбор", "Automatic Daily Collection")), R.drawable.ios_item_list_icons_clock).setChecked(IosgramWrappedStore.isAutoDailySyncEnabled()));
         final String syncVal;
