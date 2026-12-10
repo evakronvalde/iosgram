@@ -265,7 +265,7 @@ public final class IosgramProfileV2Views {
                     beatEnergy = energy;
                     beatFlux = flux;
                     beatLastMs = android.os.SystemClock.uptimeMillis();
-                    stepEqualizer();
+                    stepEqBars(isPlayingThisTrack());
                 });
             }
         };

@@ -1089,7 +1089,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     z = true;
                 } else if (stars != null && stars.amount > 0) {
                     this.balanceCapsuleView.setBalanceLabel(
-                        StarsIntroActivity.formatStarsAmount(stars, 0.85f, ' '));
+                        String.valueOf(StarsIntroActivity.formatStarsAmount(stars, 0.85f, ' ')));
                     z = true;
                 } else {
                     this.balanceCapsuleView.setBalanceLabel(null);
