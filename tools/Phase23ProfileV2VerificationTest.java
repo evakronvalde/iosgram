@@ -178,7 +178,9 @@ public class Phase23ProfileV2VerificationTest {
         contains(activity, "shouldExpandPhoto(pull, velocity)", "expand settles on iOS distance + velocity");
         contains(activity, "setPatternSource(", "the pattern source distinguishes collectible from profile colour");
         contains(activity, "TON_CAPSULE_MIN_NANOGRAMS = 100_000_000L", "the wallet capsule leads with TON from 0.1");
-        contains(activity, "starsIntroActivity.withTon()", "the TON capsule opens the wallet");
+        contains(activity, "presentFragment(new StarsIntroActivity())",
+            "the wallet capsule routes to the stars/TON balance page");
+        contains(activity, "isWalletTarget()", "the page reads back whether the capsule shows TON");
 
         final String views = read(overlaySrc.resolve("ui/iosgram/IosgramProfileV2Views.java"));
         contains(views, "{12.0f, 8.0f, 4.0f}", "music island bars rest at [12, 8, 4]dp");

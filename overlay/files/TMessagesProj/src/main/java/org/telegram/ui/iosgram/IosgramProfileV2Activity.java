@@ -294,13 +294,18 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             presentFragment(new IosgramProfileV2Activity(args));
             return true;
         }
+        // ItemOptions needs a scrim to anchor the sheet on.
+        final View scrimView = view != null ? view : getFragmentView();
+        if (scrimView == null) {
+            return false;
+        }
         Drawable bg = null;
         if (view != null && view.getParent() instanceof RecyclerListView) {
             bg = ((RecyclerListView) view.getParent()).getClipBackground(view);
         }
         final TLRPC.TL_chatAdminRights adminRights = isChannel ? channelParticipant.admin_rights : null;
         final TLRPC.TL_chatBannedRights bannedRights = isChannel ? channelParticipant.banned_rights : null;
-        ItemOptions.makeOptions(this, view)
+        ItemOptions.makeOptions(this, scrimView)
             .setScrimViewBackground(bg)
             .setLongPressSelectionEnabled(false)
             .addIf(!self, R.drawable.msg_discussion, LocaleController.getString(R.string.SendMessage), () -> {
@@ -823,13 +828,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         }
     }
 
-        /** The wallet capsule: TON opens the frp wallet page, Stars opens the stars sheet (ProfileWallet parity). */
+        /**
+         * ProfileWallet parity: the capsule opens the stars/TON balance page. Upstream ProfileActivity presents the
+         * same StarsIntroActivity for both its starsRow and tonRow (the TON panel is selected inside the page from
+         * StarsController.getTonInstance). The TON switch helper lives on that page's inner balance view rather
+         * than on the fragment, so the capsule simply routes there.
+         */
         public void lambda_createView_3(View view) {
-            StarsIntroActivity starsIntroActivity = new StarsIntroActivity();
-            if (this.balanceCapsuleView != null && this.balanceCapsuleView.isWalletTarget()) {
-                starsIntroActivity.withTon();
-            }
-            presentFragment(starsIntroActivity);
+            presentFragment(new StarsIntroActivity());
         }
 
         public void lambda_createView_4(View view) {
