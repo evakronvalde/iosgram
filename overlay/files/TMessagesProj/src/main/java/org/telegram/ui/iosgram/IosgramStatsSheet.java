@@ -779,7 +779,8 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
         public void lambda_addShare_5() {
-        new IosgramWrappedSheet(getContext(), this.account).show();
+        dismiss();
+        IosgramWrappedAtlasActivity.open(this.account, IosgramWrappedAtlasActivity.defaultYear());
     }
 
     private View shareTile(int i, CharSequence charSequence, final Runnable runnable) {

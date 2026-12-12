@@ -1,0 +1,107 @@
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -1732,6 +1732,10 @@
+                     resumeAudioOnFocusGain = true;
+                 }
+             }
++            if (playingMessageObject != null && playingMessageObject.isMusic()) {
++                org.telegram.ui.iosgram.IosgramWrappedPlayback.onFocusChanged(playingMessageObject, getDuration(),
++                        getProgressMs(playingMessageObject), audioFocus == AUDIO_FOCUSED && !isSilent, currentMusicPlaybackSpeed);
++            }
+             setPlayerVolume();
+         });
+     }
+@@ -1803,7 +1807,10 @@
+                                             return;
+                                         }
+                                     }
++                                    if (currentPlayingMessageObject != playingMessageObject) return;
+                                     lastProgress = progress;
++                                    org.telegram.ui.iosgram.IosgramWrappedPlayback.onProgress(currentPlayingMessageObject,
++                                            duration, progress, audioFocus == AUDIO_FOCUSED && !isSilent, currentMusicPlaybackSpeed);
+                                     if (duration > 1500 && currentPlayingMessageObject.messageOwner != null
+                                             && currentPlayingMessageObject.messageOwner.attachPath != null
+                                             && currentPlayingMessageObject.messageOwner.attachPath.startsWith("iosmusic://")
+@@ -2666,6 +2673,10 @@
+     }
+ 
+     public void cleanupPlayer(boolean notify, boolean stopService, boolean byVoiceEnd, boolean transferPlayerToPhotoViewer) {
++        if (playingMessageObject != null && playingMessageObject.isMusic()) {
++            org.telegram.ui.iosgram.IosgramWrappedPlayback.onStop(playingMessageObject, getDuration(),
++                    getProgressMs(playingMessageObject), audioFocus == AUDIO_FOCUSED && !isSilent, currentMusicPlaybackSpeed);
++        }
+         if (stopService && restoreMusicPlaylistState()) {
+             return;
+         }
+@@ -2827,9 +2838,14 @@
+         if (audioPlayer == null && videoPlayer == null || messageObject == null || playingMessageObject == null || !isSamePlayingMessage(messageObject)) {
+             return false;
+         }
++        long wrappedDurationMs = -1L, wrappedTargetMs = -1L;
+         try {
+             if (audioPlayer != null) {
+                 long duration = audioPlayer.getDuration();
++                if (duration > 0 && duration != C.TIME_UNSET) {
++                    wrappedDurationMs = duration;
++                    wrappedTargetMs = (long) (duration * progress);
++                }
+                 if (duration == C.TIME_UNSET) {
+                     seekToProgressPending = progress;
+                 } else {
+@@ -2843,7 +2859,9 @@
+                     }
+                 }
+             } else if (videoPlayer != null) {
+-                videoPlayer.seekTo((long) (videoPlayer.getDuration() * progress));
++                wrappedDurationMs = videoPlayer.getDuration();
++                wrappedTargetMs = (long) (wrappedDurationMs * progress);
++                videoPlayer.seekTo(wrappedTargetMs);
+                 if (!ignorePlayerUpdate) {
+                     CastSync.seekTo((long) (videoPlayer.getDuration() * progress));
+                 }
+@@ -2852,6 +2870,8 @@
+             FileLog.e(e);
+             return false;
+         }
++        org.telegram.ui.iosgram.IosgramWrappedPlayback.onSeek(messageObject,
++                wrappedDurationMs > 0 ? wrappedDurationMs : (long) (messageObject.getDuration() * 1000L), wrappedTargetMs);
+         NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingDidSeek, playingMessageObject.getId(), progress);
+         return true;
+     }
+@@ -2885,6 +2905,8 @@
+             FileLog.e(e);
+             return false;
+         }
++        org.telegram.ui.iosgram.IosgramWrappedPlayback.onSeek(messageObject,
++                duration > 0 ? duration : (long) (messageObject.getDuration() * 1000L), progressMs);
+         if (duration != 0) {
+             NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingDidSeek, playingMessageObject.getId(), Utilities.clamp01((float) progressMs / duration));
+         }
+@@ -3766,6 +3788,9 @@
+             startRaiseToEarSensors(raiseChat);
+         }
+         startProgressTimer(playingMessageObject);
++        org.telegram.ui.iosgram.IosgramWrappedPlayback.onPlayStart(messageObject,
++                audioPlayer != null ? audioPlayer.getDuration() : (long) (messageObject.getDuration() * 1000L),
++                audioFocus == AUDIO_FOCUSED && !isSilent);
+         NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingDidStart, messageObject, oldMessageObject);
+         org.telegram.ui.iosgram.IosgramMusicLibrary.notePlayed(messageObject); // #72 M3: «Недавно прослушанные»
+ 
+@@ -4661,6 +4686,8 @@
+         if (audioPlayer == null && videoPlayer == null || messageObject == null || playingMessageObject == null || !isSamePlayingMessage(messageObject)) {
+             return false;
+         }
++        org.telegram.ui.iosgram.IosgramWrappedPlayback.onPause(messageObject, getDuration(), getProgressMs(messageObject),
++                audioFocus == AUDIO_FOCUSED && !isSilent, currentMusicPlaybackSpeed);
+         stopProgressTimer();
+         try {
+             if (audioPlayer != null) {
+@@ -4737,6 +4764,8 @@
+             }
+             checkAudioFocus(messageObject);
+             isPaused = false;
++            org.telegram.ui.iosgram.IosgramWrappedPlayback.onResume(messageObject, getDuration(), getProgressMs(messageObject),
++                    audioFocus == AUDIO_FOCUSED && !isSilent);
+             NotificationCenter.getInstance(playingMessageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingPlayStateChanged, playingMessageObject.getId());
+ 
+             try {

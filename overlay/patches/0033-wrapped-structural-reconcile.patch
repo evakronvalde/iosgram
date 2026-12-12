@@ -1,0 +1,69 @@
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+@@ -7424,6 +7424,7 @@
+         }
+         if (!scheduled && !quickReplies && !welcomeMessages && messages != null && !messages.isEmpty()) {
+             org.telegram.ui.iosgram.IosgramDeleted.unmarkLocalDelete(currentAccount, dialogId, messages);
++            org.telegram.ui.iosgram.IosgramWrappedStore.noteMessagesDeletedAsync(currentAccount, dialogId, messages);
+         }
+         ArrayList<Integer> toSend = null;
+         long channelId;
+@@ -17709,6 +17710,7 @@
+                 }
+ 
+                 MessageObject.getDialogId(message);
++                org.telegram.ui.iosgram.IosgramWrappedStore.noteMessageEditedAsync(currentAccount, message);
+                 if (org.telegram.ui.iosgram.IosgramEditHistory.enabled() && message.id > 0 && (message.edit_date != 0 || (message.flags & TLRPC.MESSAGE_FLAG_EDITED) != 0)) {
+                     // #88 F8.2: the version about to be replaced (only if this device has it)
+                     try {
+@@ -19541,7 +19543,16 @@
+                 long key = deletedMessages.keyAt(a);
+                 ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
+                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
++                    java.util.HashMap<Long, ArrayList<Integer>> wrappedMapping = key == 0
++                            ? getMessagesStorage().getDialogMappingForWrappedDeletes(arrayList) : null;
+                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, arrayList, false, true, 0, 0);
++                    if (key != 0) {
++                        org.telegram.ui.iosgram.IosgramWrappedStore.noteMessagesDeletedAsync(currentAccount, key, arrayList);
++                    } else if (wrappedMapping != null) {
++                        for (java.util.Map.Entry<Long, ArrayList<Integer>> entry : wrappedMapping.entrySet()) {
++                            org.telegram.ui.iosgram.IosgramWrappedStore.noteMessagesDeletedAsync(currentAccount, entry.getKey(), entry.getValue());
++                        }
++                    }
+                     getMessagesStorage().updateDialogsWithDeletedMessages(key, -key, arrayList, dialogIds);
+                 });
+             }
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java
+@@ -19481,6 +19481,31 @@
+         void run(boolean param);
+     }
+ 
++    /** Runs on storageQueue before delete; MID alone is not globally unique in private chats. */
++    public HashMap<Long, ArrayList<Integer>> getDialogMappingForWrappedDeletes(ArrayList<Integer> ids) {
++        HashMap<Long, ArrayList<Integer>> out = new HashMap<>();
++        if (ids == null || ids.isEmpty()) return out;
++        SQLiteCursor cursor = null;
++        try {
++            for (int from = 0; from < ids.size(); from += 400) {
++                ArrayList<Integer> chunk = new ArrayList<>(ids.subList(from, Math.min(ids.size(), from + 400)));
++                cursor = database.queryFinalized("SELECT uid, mid FROM messages_v2 WHERE mid IN (" + TextUtils.join(",", chunk) + ")");
++                while (cursor.next()) {
++                    long dialogId = cursor.longValue(0); int mid = cursor.intValue(1);
++                    ArrayList<Integer> list = out.get(dialogId);
++                    if (list == null) out.put(dialogId, list = new ArrayList<>());
++                    list.add(mid);
++                }
++                cursor.dispose(); cursor = null;
++            }
++        } catch (Exception e) {
++            checkSQLException(e);
++        } finally {
++            if (cursor != null) cursor.dispose();
++        }
++        return out;
++    }
++
+     public static class TopicKey {
+         public long dialogId;
+         public long topicId;

@@ -1,0 +1,131 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://iosgram.local/schemas/wrapped-digest-v1.json",
+  "title": "iOSgram Wrapped allowlisted AiDigest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_kind", "prompt_version", "locale", "period", "coverage", "stats", "evidence", "requested_outputs", "creative_variant"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "request_kind": { "enum": ["personal_vibe", "duet_vibe", "channel_vibe"] },
+    "prompt_version": { "const": "wrapped-personal-v2" },
+    "locale": { "enum": ["ru-RU", "en-US"] },
+    "period": {
+      "type": "object", "additionalProperties": false,
+      "required": ["from", "to", "complete_year"],
+      "properties": {
+        "from": { "type": "string", "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "to": { "type": "string", "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "complete_year": { "type": "boolean" }
+      }
+    },
+    "coverage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["eligible_dialogs", "completed_dialogs", "has_gaps", "pair_active_days"],
+      "properties": {
+        "eligible_dialogs": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "completed_dialogs": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "has_gaps": { "type": "boolean" },
+        "pair_active_days": { "type": "integer", "minimum": 0, "maximum": 366 }
+      }
+    },
+    "stats": {
+      "type": "object", "additionalProperties": false,
+      "required": ["own_messages", "active_sent_days", "night_ratio", "average_message_chars"],
+      "properties": {
+        "own_messages": { "type": "integer", "minimum": 0, "maximum": 10000000 },
+        "active_sent_days": { "type": "integer", "minimum": 0, "maximum": 366 },
+        "night_ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "average_message_chars": { "type": "integer", "minimum": 0, "maximum": 100000 }
+      }
+    },
+    "evidence": {
+      "type": "array", "minItems": 1, "maxItems": 56,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "type", "key", "value", "sample_n"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "type": { "const": "ratio" },
+              "key": { "enum": ["night_own_messages", "weekend_own_messages", "reply_share"] },
+              "value": { "type": "number", "minimum": 0, "maximum": 1 },
+              "sample_n": { "type": "integer", "minimum": 1, "maximum": 10000000 }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "type", "label", "visibility", "strength"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "type": { "enum": ["interest", "interest_a", "interest_b"] },
+              "key": { "type": "string", "pattern": "^[a-z0-9_\\-]{1,48}$" },
+              "label": { "$ref": "#/definitions/label" },
+              "visibility": { "enum": ["public_catalog", "local_aggregate"] },
+              "strength": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "type", "title", "visibility", "qualified_plays", "source"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "type": { "const": "track" },
+              "title": { "$ref": "#/definitions/label" },
+              "artist": { "$ref": "#/definitions/label" },
+              "visibility": { "const": "public_catalog" },
+              "qualified_plays": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+              "source": { "type": "string", "pattern": "^[a-z_]{2,24}$" }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "type", "label", "visibility", "strength"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "type": { "const": "media" },
+              "label": { "$ref": "#/definitions/label" },
+              "visibility": { "const": "public_catalog" },
+              "strength": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "type", "text", "a_uses", "b_uses", "a_days", "b_days"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "type": { "enum": ["shared_phrase", "adopted_phrase"] },
+              "text": { "$ref": "#/definitions/text" },
+              "a_uses": { "type": "integer", "minimum": 1, "maximum": 100000 },
+              "b_uses": { "type": "integer", "minimum": 1, "maximum": 100000 },
+              "a_days": { "type": "integer", "minimum": 1, "maximum": 366 },
+              "b_days": { "type": "integer", "minimum": 1, "maximum": 366 }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "type", "side", "month", "text"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "type": { "const": "utterance" },
+              "side": { "enum": ["A", "B"] },
+              "month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+              "text": { "$ref": "#/definitions/text" }
+            }
+          }
+        ]
+      }
+    },
+    "requested_outputs": {
+      "type": "array", "minItems": 1, "maxItems": 6, "uniqueItems": true,
+      "items": { "enum": ["hobby_matches", "aesthetic", "decade", "universe", "roast"] }
+    },
+    "creative_variant": { "type": "integer", "minimum": 0, "maximum": 100 }
+  },
+  "definitions": {
+    "id": { "type": "string", "pattern": "^(S|T|I|P|M|GM|A|B|U)[0-9]{1,2}$" },
+    "label": { "type": "string", "minLength": 2, "maxLength": 120 },
+    "text": { "type": "string", "minLength": 4, "maxLength": 280 }
+  }
+}

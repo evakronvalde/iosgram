@@ -1285,7 +1285,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                 switch (i2) {
                                     case 96:
                                         if (getParentActivity() != null) {
-                                            new IosgramWrappedSheet(getParentActivity(), this.currentAccount).show();
+                                            presentFragment(new IosgramWrappedAtlasActivity(this.currentAccount, IosgramWrappedAtlasActivity.defaultYear(), 0L));
                                         }
                                         break;
                                     case ID_WRAPPED_AUTO_DAILY: {

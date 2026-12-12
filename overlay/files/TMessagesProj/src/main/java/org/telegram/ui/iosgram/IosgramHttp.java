@@ -798,6 +798,46 @@ public final class IosgramHttp {
         @Override public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException { return wrapTunnel(targetHost, port); }
     }
 
+    /** Connects to a prevalidated address; proxy tunnels receive the numeric IP, never a second DNS lookup of the hostname. */
+    static Socket dialPublicPinned(InetAddress address, int port, int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        if (!IosgramPublicUrlPolicy.isPublic(address)) throw new IOException("non_public_target");
+        final String numeric = address.getHostAddress();
+        final ProxySpec external = activeExternalProxy();
+        if (external != null) {
+            return external.isSocks5 ? dialSocks5(external, numeric, port, connectTimeoutMs, readTimeoutMs)
+                : dialHttpConnect(external, numeric, port, connectTimeoutMs, readTimeoutMs);
+        }
+        final SharedPreferences prefs = MessagesController.getGlobalMainSettings();
+        if (prefs != null && prefs.getBoolean("proxy_enabled", false) && IosgramConfig.strictNoDirectHttpUnderMtproto()) {
+            String ip = prefs.getString("proxy_ip", "");
+            int proxyPort = prefs.getInt("proxy_port", 1080);
+            if (!TextUtils.isEmpty(prefs.getString("proxy_secret", "")) || isLocalTgWsProxy(ip, proxyPort)) {
+                throw new IOException("Blocked public HTTPS under Telegram-only proxy strict mode");
+            }
+        }
+        final Socket direct = new Socket(Proxy.NO_PROXY);
+        boolean ok = false;
+        try {
+            direct.connect(new InetSocketAddress(address, port), connectTimeoutMs);
+            direct.setSoTimeout(Math.max(connectTimeoutMs, readTimeoutMs));
+            direct.setTcpNoDelay(true);
+            ok = true;
+            return direct;
+        } finally { if (!ok) try { direct.close(); } catch (Throwable ignore) {} }
+    }
+
+    public static final class JsonResponse {
+        public final int status;
+        public final String body;
+        JsonResponse(int status, String body) { this.status = status; this.body = body; }
+    }
+
+    /** Bounded pinned-DNS JSON POST for the owner's personal Wrapped Worker. Never logs secrets or follows redirects. */
+    public static JsonResponse postJson(String url, String body, String bearerToken, int timeoutMs, int maxResponseBytes) throws IOException {
+        IosgramPublicHttp.Response r = IosgramPublicHttp.postJson(url, body, bearerToken, timeoutMs, maxResponseBytes);
+        return new JsonResponse(r.status, r.utf8());
+    }
+
     public static String getString(String url, int timeoutMs, int maxBytes) throws IOException {
         HttpURLConnection c = null;
         try {

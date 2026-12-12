@@ -412,6 +412,17 @@ public final class IosgramWrappedMusic {
         return Character.toUpperCase(c.charAt(0)) + c.substring(1);
     }
 
+    /** Exact allowlist membership used before an audio title/artist may leave the device as public-catalog metadata. */
+    public static boolean isKnownCatalogArtist(String artist) {
+        if (artist == null || artist.trim().isEmpty()) return false;
+        final String key = normalizeArtistKey(artist);
+        if (ARTIST_ALIAS_MAP.containsKey(key)) return true;
+        for (Map.Entry<String, ArtistCatalogEntry> entry : MULTIWORD_ALIASES) {
+            if (key.equals(entry.getKey())) return true;
+        }
+        return false;
+    }
+
     public static String inferGenreForArtist(String artist, String rawId3Genre, Map<String, String> apiGenreCache, boolean ru) {
         if (artist != null && !artist.trim().isEmpty()) {
             final String normKey = normalizeArtistKey(artist);
@@ -570,17 +581,24 @@ public final class IosgramWrappedMusic {
         public final int sourceType;
         public final int count;
         public final int monthIndex; // 0..11 if dated within target year; -1 if undated snapshot
+        public long listenedSeconds; // measured only; zero for legacy/imported/undated events
 
         public RawMusicEvent(long docId, String title, String artist, String genre,
                              int durationSec, int sourceType, int count, int monthIndex) {
+            this(docId, title, artist, genre, durationSec, sourceType, Math.max(1, count), monthIndex, 0L);
+        }
+
+        public RawMusicEvent(long docId, String title, String artist, String genre,
+                             int durationSec, int sourceType, int count, int monthIndex, long listenedSeconds) {
             this.docId = docId;
             this.title = cleanText(title);
             this.artist = cleanText(artist);
             this.genre = cleanText(genre);
             this.durationSec = Math.max(0, durationSec);
             this.sourceType = sourceType;
-            this.count = Math.max(1, count);
+            this.count = Math.max(0, count);
             this.monthIndex = (monthIndex >= 0 && monthIndex < 12) ? monthIndex : -1;
+            this.listenedSeconds = Math.max(0L, listenedSeconds);
         }
     }
 
@@ -596,9 +614,16 @@ public final class IosgramWrappedMusic {
         public final boolean liked;
         public final boolean inProfile;
         public final int score;
+        public final long listenedSeconds;
 
         public TrackRank(String key, String title, String artist, String genre, int durationSec,
                          int primarySource, int playCount, int chatCount, boolean liked, boolean inProfile, int score) {
+            this(key, title, artist, genre, durationSec, primarySource, playCount, chatCount, liked, inProfile, score, 0L);
+        }
+
+        public TrackRank(String key, String title, String artist, String genre, int durationSec,
+                         int primarySource, int playCount, int chatCount, boolean liked, boolean inProfile, int score,
+                         long listenedSeconds) {
             this.key = key;
             this.title = title;
             this.artist = artist;
@@ -610,6 +635,7 @@ public final class IosgramWrappedMusic {
             this.liked = liked;
             this.inProfile = inProfile;
             this.score = score;
+            this.listenedSeconds = Math.max(0L, listenedSeconds);
         }
 
         public String displayLine() {
@@ -653,13 +679,21 @@ public final class IosgramWrappedMusic {
         }
 
         public String playerNote(boolean ru) {
+            String time = listenedTimeLabel(ru);
             if (!ru) {
-                return playCount == 1 ? "1 play" : (playCount + " plays");
+                return (playCount == 1 ? "1 play" : (playCount + " plays")) + time;
             }
             final int a = Math.abs(playCount) % 100;
             final int b = a % 10;
             final String word = (a > 10 && a < 20) ? "раз" : (b >= 2 && b <= 4 ? "раза" : "раз");
-            return playCount + " " + word + " в плеере";
+            return playCount + " " + word + " в плеере" + time;
+        }
+
+        private String listenedTimeLabel(boolean ru) {
+            if (listenedSeconds < 60) return "";
+            long minutes = listenedSeconds / 60L;
+            if (minutes < 60) return ru ? " • " + minutes + " мин" : " • " + minutes + " min";
+            return " • " + (minutes / 60L) + (ru ? " ч " : " h ") + (minutes % 60L) + (ru ? " мин" : " min");
         }
 
         /** Clean single-phrase subtitle without dot-separator clutter. */
@@ -764,6 +798,7 @@ public final class IosgramWrappedMusic {
         public final int chatAudioSentCount;
         public final int safLocalTracksCount;
         public final int totalEstimatedMinutes;
+        public final long playerListenedSeconds;
         public final boolean playerCountsAreCumulativeSnapshot;
         public final boolean hasDatedMonthlyHistory;
         public final int[] datedEventsByMonth; // length 12
@@ -788,6 +823,20 @@ public final class IosgramWrappedMusic {
                                 List<MentionedArtist> mentionedArtists,
                                 List<GenreRank> topGenres,
                                 List<MusicPeriodShift> tasteShifts) {
+            this(playerPlaysCount, playerUniqueTracks, likedTracksCount, profileTracksCount, chatAudioSentCount,
+                safLocalTracksCount, totalEstimatedMinutes, 0L, playerCountsAreCumulativeSnapshot, hasDatedMonthlyHistory,
+                datedEventsByMonth, topTracks, profileAndLikedTracks, sharedChatTracks, playerTracks, topArtists,
+                mentionedArtists, topGenres, tasteShifts);
+        }
+
+        public MusicYearSummary(int playerPlaysCount, int playerUniqueTracks, int likedTracksCount,
+                                int profileTracksCount, int chatAudioSentCount, int safLocalTracksCount,
+                                int totalEstimatedMinutes, long playerListenedSeconds, boolean playerCountsAreCumulativeSnapshot,
+                                boolean hasDatedMonthlyHistory, int[] datedEventsByMonth,
+                                List<TrackRank> topTracks, List<TrackRank> profileAndLikedTracks,
+                                List<TrackRank> sharedChatTracks, List<TrackRank> playerTracks,
+                                List<ArtistRank> topArtists, List<MentionedArtist> mentionedArtists,
+                                List<GenreRank> topGenres, List<MusicPeriodShift> tasteShifts) {
             this.playerPlaysCount = playerPlaysCount;
             this.playerUniqueTracks = playerUniqueTracks;
             this.likedTracksCount = likedTracksCount;
@@ -795,6 +844,7 @@ public final class IosgramWrappedMusic {
             this.chatAudioSentCount = chatAudioSentCount;
             this.safLocalTracksCount = safLocalTracksCount;
             this.totalEstimatedMinutes = totalEstimatedMinutes;
+            this.playerListenedSeconds = Math.max(0L, playerListenedSeconds);
             this.playerCountsAreCumulativeSnapshot = playerCountsAreCumulativeSnapshot;
             this.hasDatedMonthlyHistory = hasDatedMonthlyHistory;
             this.datedEventsByMonth = datedEventsByMonth;
@@ -844,6 +894,7 @@ public final class IosgramWrappedMusic {
         int durationSec;
         int playCount;
         int chatCount;
+        long listenedSeconds;
         boolean liked;
         boolean inProfile;
         boolean safLocal;
@@ -886,6 +937,7 @@ public final class IosgramWrappedMusic {
         int chatAudioSent = 0;
         final LinkedHashSet<String> safKeys = new LinkedHashSet<>();
         long totalPlayedOrSharedSec = 0L;
+        long playerListenedSec = 0L;
 
         final int[] byMonth = new int[12];
         int datedMonthsMask = 0;
@@ -940,10 +992,12 @@ public final class IosgramWrappedMusic {
                         playerPlays += ev.count;
                         playerTrackKeys.add(tKey);
                         ta.playCount += ev.count;
+                        ta.listenedSeconds += ev.listenedSeconds;
+                        playerListenedSec += ev.listenedSeconds;
                         ta.primarySource = SOURCE_PLAYER_LISTEN;
                         eventWeight = ev.count * 3;
                         genreWeight = Math.min(8, Math.max(1, ev.count));
-                        totalPlayedOrSharedSec += (long) Math.max(120, ev.durationSec) * ev.count;
+                        totalPlayedOrSharedSec += ev.listenedSeconds > 0 ? ev.listenedSeconds : (long) Math.max(120, ev.durationSec) * ev.count;
                         break;
                     case SOURCE_LIKED_TRACK:
                         likedKeys.add(tKey);
@@ -1063,7 +1117,7 @@ public final class IosgramWrappedMusic {
                 + (ta.safLocal ? 1 : 0);
             final TrackRank tr = new TrackRank(
                 ta.key, ta.title, ta.artist, ta.genre, ta.durationSec,
-                ta.primarySource, ta.playCount, ta.chatCount, ta.liked, ta.inProfile, score
+                ta.primarySource, ta.playCount, ta.chatCount, ta.liked, ta.inProfile, score, ta.listenedSeconds
             );
             allTracks.add(tr);
             if (ta.inProfile || ta.liked) {
@@ -1162,6 +1216,7 @@ public final class IosgramWrappedMusic {
             chatAudioSent,
             safKeys.size(),
             estMinutes,
+            playerListenedSec,
             cumulativePlayerSnapshot && playerPlays > 0,
             hasDatedHistory,
             byMonth,

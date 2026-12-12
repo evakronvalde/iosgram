@@ -568,7 +568,7 @@ public final class IosgramMusicLibrary {
         if (this.loaded && j > 0 && !this.tracks.containsKey(Long.valueOf(j)) && !this.removed.contains(Long.valueOf(j)) && addMessage(messageObject.messageOwner, false)) {
             saveCacheAsync();
         }
-        IosgramWrappedStore.recordPlayerListenAsync(this.account, messageObject, track(j));
+        // Dated Wrapped plays are recorded only by IosgramWrappedPlayback after the qualified-listen threshold.
         notifyChanged();
     }
 

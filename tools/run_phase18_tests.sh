@@ -5,6 +5,7 @@ PROJECT_DIR="${IOSGRAM_PROJECT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 ANDROID_DIR="${IOSGRAM_ANDROID_DIR:-${REPO:-$HOME/.cache/repos/android}}"
 
 python3 "$PROJECT_DIR/tools/phase18_source_audit.py"
+python3 "$PROJECT_DIR/tools/test_wrapped_stage2_sqlite.py"
 
 if command -v javac >/dev/null 2>&1; then
   TEST_OUT="$(mktemp -d)"
@@ -31,6 +32,24 @@ if command -v javac >/dev/null 2>&1; then
   java -ea -cp "$PROFILE_V2_OUT" org.telegram.ui.iosgram.ProfileV2ModelVerificationTest
   java -ea -cp "$PROFILE_V2_OUT" org.telegram.ui.iosgram.ProfileV2OrbitVerificationTest
   java -ea -cp "$PROFILE_V2_OUT" org.telegram.ui.iosgram.ProfileV2MusicVerificationTest
+
+  STAGE2_OUT="$(mktemp -d)"
+  trap 'rm -rf "$TEST_OUT" "$PROFILE_V2_OUT" "$STAGE2_OUT"' EXIT
+  javac -encoding UTF-8 -d "$STAGE2_OUT" \
+    "$IOSGRAM_PKG/IosgramWrappedSharedCode.java" \
+    "$IOSGRAM_PKG/IosgramWrappedSanitizer.java" \
+    "$IOSGRAM_PKG/IosgramWrappedDeck.java" \
+    "$IOSGRAM_PKG/IosgramWrappedReelMath.java" \
+    "$IOSGRAM_PKG/IosgramWrappedMusic.java" \
+    "$IOSGRAM_PKG/IosgramWrappedChannelStats.java" \
+    "$IOSGRAM_PKG/IosgramPublicUrlPolicy.java" \
+    "$IOSGRAM_PKG/IosgramWrappedPlaybackSession.java" \
+    "$IOSGRAM_PKG/IosgramWrappedListenLedger.java" \
+    "$IOSGRAM_PKG/IosgramWrappedAiBudget.java" \
+    "$PROJECT_DIR/tools/WrappedStage2VerificationTest.java" \
+    "$PROJECT_DIR/tools/WrappedStage2AcceptanceTest.java"
+  java -ea -cp "$STAGE2_OUT" org.telegram.ui.iosgram.WrappedStage2VerificationTest
+  java -ea -cp "$STAGE2_OUT" org.telegram.ui.iosgram.WrappedStage2AcceptanceTest
 else
   echo "INFO: javac not present in local sandbox; full JVM execution runs in CI workflow."
 fi

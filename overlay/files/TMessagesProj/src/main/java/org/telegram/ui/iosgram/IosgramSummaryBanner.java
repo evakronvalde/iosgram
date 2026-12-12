@@ -204,7 +204,7 @@ public final class IosgramSummaryBanner {
             final Activity act = fragment.getParentActivity();
             if (act == null) return;
             if (due.kind == KIND_YEAR) {
-                new IosgramWrappedSheet(act, account).show();
+                fragment.presentFragment(new IosgramWrappedAtlasActivity(account, IosgramWrappedAtlasActivity.defaultYear(), 0L));
             } else if (due.kind == KIND_MONTH) {
                 IosgramWrappedPeriodSheet.show(act, account, IosgramWrappedPeriodSheet.MODE_MONTH, due.periodKey);
             } else if (due.kind == KIND_WEEK) {

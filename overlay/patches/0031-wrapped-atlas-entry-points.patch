@@ -1,0 +1,42 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -1475,9 +1475,9 @@
+                 break;
+             }
+             case ID_IOSGRAM_WRAPPED: {
+                 if (getParentActivity() != null) {
+-                    new org.telegram.ui.iosgram.IosgramWrappedSheet(getParentActivity(), currentAccount).show();
++                    org.telegram.ui.iosgram.IosgramWrappedAtlasActivity.open(currentAccount, org.telegram.ui.iosgram.IosgramWrappedAtlasActivity.defaultYear());
+                 }
+                 break;
+             }
+             case 48: {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+@@ -15952,9 +15952,9 @@
+                     new SearchResult(9006, org.telegram.ui.iosgram.IosgramMaterialActivity.title().toString(), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_appearance, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramMaterialActivity())),
+                     new SearchResult(9007, org.telegram.ui.iosgram.IosgramConfig.t("Свой язык (быстрый редактор)", "Custom Language (Quick Editor)"), getString(R.string.Language), R.drawable.ios_item_list_icons_language, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramLangCustomizerActivity())),
+                     new SearchResult(9008, org.telegram.ui.iosgram.IosgramConfig.t("Строчные буквы (лапслок)", "Lowercase UI"), getString(R.string.Language), R.drawable.ios_item_list_icons_richtext, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramLangCustomizerActivity())),
+                     new SearchResult(9009, org.telegram.ui.iosgram.IosgramConfig.t("Голос в текст / Распознавание речи", "Speech to Text"), getString(R.string.Language), R.drawable.ios_item_list_icons_microphone, () -> f.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity())),
+-                    new SearchResult(9010, org.telegram.ui.iosgram.IosgramConfig.t("Итоги года (Wrapped)", "Year in Review (Wrapped)"), "iOSgram", R.drawable.ios_item_list_icons_stats, () -> { if (f.getParentActivity() != null) new org.telegram.ui.iosgram.IosgramWrappedSheet(f.getParentActivity(), f.getCurrentAccount()).show(); }),
++                    new SearchResult(9010, org.telegram.ui.iosgram.IosgramConfig.t("Итоги года (Wrapped)", "Year in Review (Wrapped)"), "iOSgram", R.drawable.ios_item_list_icons_stats, () -> { if (f.getParentActivity() != null) f.presentFragment(new org.telegram.ui.iosgram.IosgramWrappedAtlasActivity(f.getCurrentAccount(), org.telegram.ui.iosgram.IosgramWrappedAtlasActivity.defaultYear(), 0L)); }),
+                     new SearchResult(9011, org.telegram.ui.iosgram.IosgramConfig.t("Режим призрака", "Ghost Mode"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_eyeslash, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
+                     new SearchResult(9012, org.telegram.ui.iosgram.IosgramConfig.t("Скрытые чаты", "Hidden Chats"), getString(R.string.PrivacySettings), R.drawable.ios_item_list_icons_privacy, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramHiddenChatsSetupActivity())),
+                     new SearchResult(9013, org.telegram.ui.iosgram.IosgramConfig.t("Все настройки iOSgram в одном месте", "Consolidate iOSgram Settings"), org.telegram.ui.iosgram.IosgramFeaturesActivity.title().toString(), R.drawable.ios_item_list_icons_settings, () -> f.presentFragment(new org.telegram.ui.iosgram.IosgramFeaturesActivity())),
+                     new SearchResult(9014, org.telegram.ui.iosgram.IosgramConfig.t("Лента новостей каналов", "Channel News Feed"), getString(R.string.SettingsFolders), R.drawable.ios_item_list_icons_channel, () -> f.presentFragment(new org.telegram.ui.NewsActivity())),
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java b/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
+@@ -467,8 +467,10 @@
+         }
+     }
+ 
+     public void clearConfig() {
++        // Wrapped owns account-scoped SQLite, Keystore, SAF, visual and Reel state.
++        org.telegram.ui.iosgram.IosgramWrappedStore.getInstance(currentAccount).deleteAll();
+         getPreferences().edit().clear().apply();
+ 
+         sharingMyLocationUntil = 0;
+         lastMyLocationShareTime = 0;

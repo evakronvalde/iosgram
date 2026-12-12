@@ -202,7 +202,7 @@ public final class Phase19VerificationTest {
             "IosgramWrappedSheet must wire BaseFragmentSimpleGlass GPU frosted blur + IosLiquidPillDrawable");
         check(!sheetSrc.contains("•"), "IosgramWrappedSheet must contain zero '•' bullet clutter");
 
-        // 3. Verify Theme.java SkFont::getMetrics crash fix & APP_VERSION_CODE=7408 in applied Android tree
+        // 3. Verify Theme.java SkFont::getMetrics crash fix & current Wrapped Atlas version in applied Android tree
         final String themeSrc = new String(Files.readAllBytes(new File(androidRoot,
             "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java").toPath()),
             StandardCharsets.UTF_8);
@@ -212,8 +212,8 @@ public final class Phase19VerificationTest {
 
         final String gradleProps = new String(Files.readAllBytes(new File(androidRoot,
             "gradle.properties").toPath()), StandardCharsets.UTF_8);
-        check(gradleProps.contains("APP_VERSION_CODE=7411"),
-            "Patched gradle.properties must have APP_VERSION_CODE=7411");
+        check(gradleProps.contains("APP_VERSION_CODE=7413"),
+            "Patched gradle.properties must have APP_VERSION_CODE=7413 (arm64 APK 74139)");
 
         // 4. Phase 20 invariants: live context-menu backdrop blur, circular buttons, pill width, headers & thermal
         check(sheetSrc.contains("this.glassEngine.setRoot(rootView)")

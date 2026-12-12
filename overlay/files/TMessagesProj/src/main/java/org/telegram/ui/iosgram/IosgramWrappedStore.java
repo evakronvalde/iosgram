@@ -4,6 +4,9 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.text.TextUtils;
 
 import org.telegram.SQLite.SQLiteCursor;
@@ -31,6 +34,7 @@ import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -46,6 +50,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.regex.Pattern;
 
 /**
@@ -70,8 +75,8 @@ import java.util.regex.Pattern;
 public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
-    // v6: purges stale limit=1 artist_genre_cache entries and enforces exact artistName verification.
-    private static final int DB_VERSION = 6;
+    // v7: opt-in compact Shared Code finalists, two-sided coverage and sanitized AI/deck/visual manifests.
+    private static final int DB_VERSION = 7;
     private final AtomicBoolean genreLookupInFlight = new AtomicBoolean(false);
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
@@ -88,6 +93,11 @@ public final class IosgramWrappedStore {
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final IosgramWrappedStore[] INSTANCES = new IosgramWrappedStore[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final AtomicIntegerArray ACCOUNT_GENERATIONS = new AtomicIntegerArray(UserConfig.MAX_ACCOUNT_COUNT);
+    private static final Object[] ACCOUNT_LIFECYCLE_LOCKS = new Object[UserConfig.MAX_ACCOUNT_COUNT];
+    static {
+        for (int i = 0; i < ACCOUNT_LIFECYCLE_LOCKS.length; i++) ACCOUNT_LIFECYCLE_LOCKS[i] = new Object();
+    }
     private static final AtomicBoolean AUTO_HOOKED = new AtomicBoolean(false);
 
     // ---- Global settings ----------------------------------------------------------------------
@@ -168,14 +178,26 @@ public final class IosgramWrappedStore {
         return sum;
     }
 
+    public static Object accountLifecycleLock(int account) {
+        if (account < 0 || account >= ACCOUNT_LIFECYCLE_LOCKS.length) throw new IllegalArgumentException("account");
+        return ACCOUNT_LIFECYCLE_LOCKS[account];
+    }
+
+    public static int accountGeneration(int account) {
+        return account >= 0 && account < ACCOUNT_GENERATIONS.length() ? ACCOUNT_GENERATIONS.get(account) : -1;
+    }
+
     public static void deleteAllAccounts() {
         for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
-            final IosgramWrappedStore s;
-            synchronized (IosgramWrappedStore.class) {
-                s = INSTANCES[i];
-            }
-            if (s != null) {
-                s.deleteAll();
+            synchronized (accountLifecycleLock(i)) {
+                final IosgramWrappedStore s;
+                synchronized (IosgramWrappedStore.class) { s = INSTANCES[i]; }
+                if (s != null) s.deleteAllLocked();
+                else {
+                    ACCOUNT_GENERATIONS.incrementAndGet(i);
+                    IosgramWrappedPlayback.clearAccount(i);
+                    IosgramWrappedVisuals.clearAccount(i);
+                }
             }
         }
         final File[] files = storageDir().listFiles();
@@ -267,10 +289,18 @@ public final class IosgramWrappedStore {
         public final int mySharePct;   // 0..100 if hasExactBalance
         public final String verdict;
         public final List<String> reasons;
+        public final IosgramWrappedSharedCode.Result sharedCode;
 
         public CompatInfo(PeerAgg peer, int score, int reciprocity, int rhythm, int consistency,
                           int depth, int emotion, boolean hasExactBalance, int mySharePct,
                           String verdict, List<String> reasons) {
+            this(peer, score, reciprocity, rhythm, consistency, depth, emotion, hasExactBalance, mySharePct,
+                verdict, reasons, null);
+        }
+
+        public CompatInfo(PeerAgg peer, int score, int reciprocity, int rhythm, int consistency,
+                          int depth, int emotion, boolean hasExactBalance, int mySharePct,
+                          String verdict, List<String> reasons, IosgramWrappedSharedCode.Result sharedCode) {
             this.peer = peer;
             this.score = score;
             this.reciprocity = reciprocity;
@@ -282,6 +312,7 @@ public final class IosgramWrappedStore {
             this.mySharePct = mySharePct;
             this.verdict = verdict;
             this.reasons = reasons;
+            this.sharedCode = sharedCode;
         }
     }
 
@@ -300,6 +331,9 @@ public final class IosgramWrappedStore {
         public final int bestPostReactions;
         public final String bestPostText;
         public final int bestPostDate;
+        public final List<IosgramWrappedChannelStats.Post> postFacts = new ArrayList<>();
+        public boolean backfillDone, factsReady, reconcileComplete;
+        public int snapshots24h, snapshots7d, lateSnapshots24h, lateSnapshots7d;
 
         public OwnChannelAgg(long dialogId, String title, int postCount, long viewsSum, long forwardsSum,
                              long reactionsSum, int mediaCnt, long charsSum, long wordsSum,
@@ -539,28 +573,85 @@ public final class IosgramWrappedStore {
     private volatile int cachedYearKey = Integer.MIN_VALUE;
     private volatile int cachedYearRev = -1;
     private volatile PeriodStats cachedYearStats;
+    private final Set<Integer> pendingRebuildYears = Collections.synchronizedSet(new HashSet<Integer>());
+    private final AtomicBoolean rebuildScheduled = new AtomicBoolean(false);
+    private volatile boolean authoritativeFactsRebuild = false;
     private volatile SyncState lastState = new SyncState(false, false, currentYear(), 0, 0, 0, "", 0, 0L);
 
-    /** Asynchronously logs a dated in-app player listen for honest monthly music evolution. */
-    public static void recordPlayerListenAsync(final int account, final MessageObject mo, final IosgramMusicLibrary.Track track) {
-        if (mo == null && track == null) return;
+    /** Persists only tracker-qualified sessions; unqualified play-button taps never reach this method. */
+    public static void recordQualifiedPlaybackAsync(final int account, final MessageObject message, final long docId,
+                                                    final String title, final String artist,
+                                                    final IosgramWrappedPlaybackSession.Event event) {
+        if (event == null || account < 0 || account >= ACCOUNT_GENERATIONS.length() || "WRAPPED_PREVIEW".equals(event.origin)) return;
+        final int generation = ACCOUNT_GENERATIONS.get(account);
         Utilities.globalQueue.postRunnable(() -> {
-            try {
-                final IosgramWrappedStore store = getInstance(account);
-                final long docId = track != null && track.docId != 0
-                    ? track.docId
-                    : (mo != null && mo.getDocument() != null ? mo.getDocument().id : 0L);
-                String title = track != null && !TextUtils.isEmpty(track.title) ? track.title : (mo != null ? mo.getMusicTitle() : "");
-                String artist = track != null && !TextUtils.isEmpty(track.artist) ? track.artist : (mo != null ? mo.getMusicAuthor() : "");
-                final int dur = track != null && track.duration > 0 ? (int) Math.round(track.duration) : (mo != null ? (int) Math.round(mo.getDuration()) : 0);
-                final String tKey = IosgramWrappedMusic.canonicalTrackKey(docId, title, artist);
-                if (tKey.isEmpty()) return;
-                final Calendar cal = Calendar.getInstance();
-                final int yr = cal.get(Calendar.YEAR);
-                final String dk = String.format(Locale.US, "%04d-%02d-%02d", yr, cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
-                store.insertSingleMusicRow(dk, yr, IosgramWrappedMusic.SOURCE_PLAYER_LISTEN, tKey, docId, title, artist, "", dur, 1);
-            } catch (Throwable ignore) {}
+            try { getInstance(account).recordQualifiedPlayback(message, docId, title, artist, event, generation); }
+            catch (Throwable e) { FileLog.e("Wrapped qualified playback: " + e.getClass().getSimpleName()); }
         });
+    }
+
+    private void recordQualifiedPlayback(MessageObject message, long docId, String title, String artist,
+                                         IosgramWrappedPlaybackSession.Event event, int generation) {
+        synchronized (dbLock) {
+            // Checked both before opening SQLite and after taking the lock: wipe invalidates before waiting for this lock.
+            if (generation != ACCOUNT_GENERATIONS.get(account)) return;
+            IosgramWrappedListenLedger.Stored old = null;
+            if (dbFile.exists()) {
+                try (Cursor c = db().rawQuery("SELECT listened_ms,play_recorded,last_listen_day,doc_id,title,artist,duration_sec,qualified_at,updated_at "
+                    + "FROM music_listen_sessions WHERE session_id=?", new String[]{event.sessionId})) {
+                    if (c.moveToFirst()) {
+                        old = new IosgramWrappedListenLedger.Stored();
+                        old.listenedMs = c.getLong(0); old.playRecorded = c.getInt(1) != 0; old.lastListenDay = c.getString(2);
+                        old.docId = c.getLong(3); old.title = c.getString(4); old.artist = c.getString(5);
+                        old.durationSec = c.getInt(6); old.qualifiedAtWallMs = c.getLong(7); old.updatedAtWallMs = c.getLong(8);
+                    }
+                }
+            }
+            if (old == null && !event.newlyQualified) return;
+            Calendar playCal = Calendar.getInstance(); playCal.setTimeInMillis(event.qualifiedAtWallMs);
+            String playDay = formatDayKey(event.qualifiedAtWallMs); int playYear = playCal.get(Calendar.YEAR);
+            Calendar observedCal = Calendar.getInstance(); observedCal.setTimeInMillis(event.observedAtWallMs);
+            String observedDay = formatDayKey(event.observedAtWallMs); int observedYear = observedCal.get(Calendar.YEAR);
+            String resolvedTitle = title != null ? title : "", resolvedArtist = artist != null ? artist : "";
+            if (message != null) {
+                if (TextUtils.isEmpty(resolvedTitle)) resolvedTitle = message.getMusicTitle();
+                if (TextUtils.isEmpty(resolvedArtist)) resolvedArtist = message.getMusicAuthor();
+            }
+            IosgramWrappedListenLedger.Mutation m = IosgramWrappedListenLedger.reduce(account, old, event, docId,
+                resolvedTitle, resolvedArtist, generation == ACCOUNT_GENERATIONS.get(account),
+                playDay, playYear, observedDay, observedYear);
+            if (!m.accepted) return;
+            final SQLiteDatabase d = db();
+            d.beginTransactionNonExclusive();
+            try {
+                IosgramWrappedListenLedger.Stored row = m.row;
+                d.execSQL("INSERT OR IGNORE INTO music_listen_sessions(session_id,track_key,doc_id,title,artist,duration_sec,"
+                    + "playback_origin,qualified_at,updated_at,listened_ms,play_recorded,last_listen_day) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    new Object[]{event.sessionId, event.trackKey, row.docId, row.title, row.artist, row.durationSec,
+                        event.origin, row.qualifiedAtWallMs, row.updatedAtWallMs, row.listenedMs, row.playRecorded ? 1 : 0, row.lastListenDay});
+                d.execSQL("UPDATE music_listen_sessions SET track_key=?,doc_id=?,title=?,artist=?,duration_sec=?,playback_origin=?,"
+                    + "qualified_at=?,updated_at=?,listened_ms=?,play_recorded=?,last_listen_day=? WHERE session_id=?",
+                    new Object[]{event.trackKey, row.docId, row.title, row.artist, row.durationSec, event.origin,
+                        row.qualifiedAtWallMs, row.updatedAtWallMs, row.listenedMs, row.playRecorded ? 1 : 0, row.lastListenDay, event.sessionId});
+                if (m.playIncrement > 0 || m.deltaListenedMs > 0) {
+                    d.execSQL("INSERT OR IGNORE INTO daily_track_listens(day_key,year,track_key,doc_id,plays,listened_ms) VALUES(?,?,?,?,0,0)",
+                        new Object[]{m.listenDay, m.listenYear, event.trackKey, row.docId});
+                    d.execSQL("UPDATE daily_track_listens SET plays=plays+?,listened_ms=listened_ms+?,"
+                        + "doc_id=CASE WHEN doc_id=0 THEN ? ELSE doc_id END WHERE day_key=? AND track_key=?",
+                        new Object[]{m.playIncrement, m.deltaListenedMs, row.docId, m.listenDay, event.trackKey});
+                }
+                if (m.playIncrement > 0) {
+                    // Compatibility for the existing Wrapped v6 reader; Atlas v7 reads daily_track_listens for exact seconds.
+                    insertSingleMusicRowInTx(d, m.listenDay, m.listenYear, IosgramWrappedMusic.SOURCE_PLAYER_LISTEN,
+                        event.trackKey, row.docId, row.title, row.artist, "", row.durationSec, 1);
+                }
+                if ((event.qualifiedAtWallMs / 15_000L & 63L) == 0L) {
+                    d.execSQL("DELETE FROM music_listen_sessions WHERE qualified_at < ?", new Object[]{event.observedAtWallMs - 400L * 86400_000L});
+                }
+                d.setTransactionSuccessful();
+                if (m.playIncrement > 0 || m.deltaListenedMs > 0) dataRevision.incrementAndGet();
+            } finally { d.endTransaction(); }
+        }
     }
 
     private void insertSingleMusicRow(String dayKey, int year, int sourceType, String trackKey,
@@ -569,14 +660,7 @@ public final class IosgramWrappedStore {
             final SQLiteDatabase d = db();
             d.beginTransactionNonExclusive();
             try {
-                d.execSQL(
-                    "INSERT OR IGNORE INTO daily_music(day_key,year,source_type,track_key,doc_id,title,artist,genre,duration_sec,cnt) "
-                        + "VALUES(?,?,?,?,?,?,?,?,?,0)",
-                    new Object[]{dayKey, year, sourceType, trackKey, docId,
-                        title != null ? title : "", artist != null ? artist : "", genre != null ? genre : "", durationSec});
-                d.execSQL(
-                    "UPDATE daily_music SET cnt=cnt+? WHERE day_key=? AND source_type=? AND track_key=?",
-                    new Object[]{Math.max(1, cnt), dayKey, sourceType, trackKey});
+                insertSingleMusicRowInTx(d, dayKey, year, sourceType, trackKey, docId, title, artist, genre, durationSec, cnt);
                 d.setTransactionSuccessful();
                 dataRevision.incrementAndGet();
             } catch (Throwable e) {
@@ -585,6 +669,16 @@ public final class IosgramWrappedStore {
                 d.endTransaction();
             }
         }
+    }
+
+    private static void insertSingleMusicRowInTx(SQLiteDatabase d, String dayKey, int year, int sourceType, String trackKey,
+                                                 long docId, String title, String artist, String genre, int durationSec, int cnt) {
+        d.execSQL("INSERT OR IGNORE INTO daily_music(day_key,year,source_type,track_key,doc_id,title,artist,genre,duration_sec,cnt) "
+                + "VALUES(?,?,?,?,?,?,?,?,?,0)",
+            new Object[]{dayKey, year, sourceType, trackKey, docId, title != null ? title : "", artist != null ? artist : "",
+                genre != null ? genre : "", durationSec});
+        d.execSQL("UPDATE daily_music SET cnt=cnt+? WHERE day_key=? AND source_type=? AND track_key=?",
+            new Object[]{Math.max(1, cnt), dayKey, sourceType, trackKey});
     }
 
     private IosgramWrappedStore(int account) {
@@ -668,6 +762,161 @@ public final class IosgramWrappedStore {
         }
     }
 
+    /** Exact dialog-scoped delete hook from MessagesController/MessagesStorage. */
+    public static void noteMessagesDeletedAsync(final int account, final long dialogId, final Collection<Integer> mids) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || dialogId == 0 || mids == null || mids.isEmpty()) return;
+        final ArrayList<Integer> copy = new ArrayList<>(mids);
+        Utilities.globalQueue.postRunnable(() -> getInstance(account).markDeletedFacts(dialogId, copy));
+    }
+
+    /** Exact edited-message hook; untouched messages never cause work. */
+    public static void noteMessageEditedAsync(final int account, final TLRPC.Message message) {
+        if (message == null || message.id <= 0 || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) return;
+        final long dialogId = MessageObject.getDialogId(message);
+        final int mid = message.id;
+        Utilities.globalQueue.postRunnable(() -> getInstance(account).markEditedFact(dialogId, mid));
+    }
+
+    private void markDeletedFacts(long dialogId, List<Integer> mids) {
+        HashSet<Integer> years = new HashSet<>();
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return;
+            SQLiteDatabase d = db(); d.beginTransactionNonExclusive();
+            try {
+                int minMid = Integer.MAX_VALUE, maxMid = 0;
+                for (Integer boxed : mids) {
+                    if (boxed == null || boxed <= 0) continue;
+                    int mid = boxed; minMid = Math.min(minMid, mid); maxMid = Math.max(maxMid, mid);
+                    String day = null;
+                    try (Cursor c = d.rawQuery("SELECT local_day FROM message_facts WHERE dialog_id=? AND mid=?",
+                        new String[]{String.valueOf(dialogId), String.valueOf(mid)})) {
+                        if (c.moveToFirst()) day = c.getString(0);
+                    }
+                    if (day != null) {
+                        d.execSQL("UPDATE message_facts SET deleted=1 WHERE dialog_id=? AND mid=?", new Object[]{dialogId, mid});
+                        years.add(parseYearPrefix(day));
+                    }
+                    try (Cursor c = d.rawQuery("SELECT day_key FROM channel_post_facts WHERE dialog_id=? AND mid=?",
+                        new String[]{String.valueOf(dialogId), String.valueOf(mid)})) {
+                        if (c.moveToFirst()) {
+                            String channelDay = c.getString(0); years.add(parseYearPrefix(channelDay));
+                            d.execSQL("UPDATE channel_post_facts SET deleted=1,updated_at=? WHERE dialog_id=? AND mid=?",
+                                new Object[]{System.currentTimeMillis() / 1000L, dialogId, mid});
+                        }
+                    }
+                }
+                long now = System.currentTimeMillis() / 1000L;
+                for (Integer year : years) if (year != null && year > 2012 && maxMid >= minMid) {
+                    d.execSQL("INSERT INTO dirty_ranges(dialog_id,year,min_mid,max_mid,reason,created_at,resolved_at) VALUES(?,?,?,?, 'delete',?,0)",
+                        new Object[]{dialogId, year, minMid, maxMid, now});
+                }
+                d.setTransactionSuccessful();
+            } catch (Throwable e) { FileLog.e(e); }
+            finally { d.endTransaction(); }
+        }
+        scheduleDerivedRebuild(years);
+    }
+
+    private void markEditedFact(long dialogId, int mid) {
+        int year = 0;
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return;
+            SQLiteDatabase d = db();
+            try (Cursor c = d.rawQuery("SELECT substr(local_day,1,4) FROM message_facts WHERE dialog_id=? AND mid=? "
+                + "UNION ALL SELECT substr(day_key,1,4) FROM channel_post_facts WHERE dialog_id=? AND mid=? LIMIT 1",
+                new String[]{String.valueOf(dialogId), String.valueOf(mid), String.valueOf(dialogId), String.valueOf(mid)})) {
+                if (c.moveToFirst()) year = c.getInt(0);
+            } catch (Throwable ignore) {}
+            if (year <= 2012) return;
+            d.beginTransactionNonExclusive();
+            try {
+                d.execSQL("INSERT INTO dirty_ranges(dialog_id,year,min_mid,max_mid,reason,created_at,resolved_at) VALUES(?,?,?,?, 'edit',?,0)",
+                    new Object[]{dialogId, year, mid, mid, System.currentTimeMillis() / 1000L});
+                d.setTransactionSuccessful();
+            } catch (Throwable e) { FileLog.e(e); }
+            finally { d.endTransaction(); }
+        }
+        scheduleDerivedRebuild(Collections.singleton(year));
+    }
+
+    private static int parseYearPrefix(String day) {
+        if (day == null || day.length() < 4) return 0;
+        try { return Integer.parseInt(day.substring(0, 4)); } catch (Throwable ignore) { return 0; }
+    }
+
+    private void scheduleDerivedRebuild(Collection<Integer> years) {
+        if (years == null || years.isEmpty()) return;
+        for (Integer year : years) if (year != null && year > 2012) pendingRebuildYears.add(year);
+        if (rebuildScheduled.compareAndSet(false, true)) {
+            Utilities.globalQueue.postRunnable(this::runNextDerivedRebuild, 1500L);
+        }
+    }
+
+    private void runNextDerivedRebuild() {
+        final int year;
+        synchronized (pendingRebuildYears) {
+            if (pendingRebuildYears.isEmpty()) { rebuildScheduled.set(false); return; }
+            year = pendingRebuildYears.iterator().next(); pendingRebuildYears.remove(year);
+        }
+        pauseSync();
+        long deadline = System.currentTimeMillis() + 10_000L;
+        while (syncRunning.get() && System.currentTimeMillis() < deadline) {
+            try { Thread.sleep(80L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        }
+        if (syncRunning.get()) { pendingRebuildYears.add(year); Utilities.globalQueue.postRunnable(this::runNextDerivedRebuild, 3000L); return; }
+        invalidateDerivedYearPreservingTelemetry(year);
+        final AtomicBoolean callbackSeen = new AtomicBoolean(false);
+        SyncListener listener = new SyncListener() {
+            @Override public void onSyncProgress(SyncState state) {}
+            @Override public void onSyncFinished(int finishedYear, int added, boolean completed) {
+                if (finishedYear != year) return;
+                callbackSeen.set(true); removeListener(this);
+                Utilities.globalQueue.postRunnable(() -> finishRebuildCycle(), 500L);
+                if (completed && getPendingDialogsCount(year) == 0) {
+                    synchronized (dbLock) {
+                        try { db().execSQL("UPDATE dirty_ranges SET resolved_at=? WHERE year=? AND resolved_at=0",
+                            new Object[]{System.currentTimeMillis() / 1000L, year}); } catch (Throwable ignore) {}
+                    }
+                }
+            }
+        };
+        addListener(listener);
+        startSyncInternal(year, true, false, 0, true);
+        Utilities.globalQueue.postRunnable(() -> {
+            if (!callbackSeen.get() && !syncRunning.get()) { removeListener(listener); finishRebuildCycle(); }
+        }, 1000L);
+    }
+
+    private void finishRebuildCycle() {
+        synchronized (pendingRebuildYears) {
+            if (pendingRebuildYears.isEmpty()) rebuildScheduled.set(false);
+            else Utilities.globalQueue.postRunnable(this::runNextDerivedRebuild, 500L);
+        }
+    }
+
+    /** Rebuilds derived message/channel caches after structural edits/deletes without erasing qualified music source facts. */
+    private void invalidateDerivedYearPreservingTelemetry(int year) {
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return;
+            SQLiteDatabase d = db(); d.beginTransactionNonExclusive();
+            try {
+                String y = String.valueOf(year); String[] arg = {y};
+                String[] tables = {"daily_totals","daily_peers","peer_balance","daily_emoji","daily_stickers","daily_words",
+                    "daily_topics","daily_artist_mentions","profile_music_cache","daily_own_channels","daily_fav_channels",
+                    "year_highlights","dialog_watermarks","dialog_intervals","pair_results","pair_watermarks","pair_phrase_stats",
+                    "ai_manifests","deck_manifests"};
+                for (String table : tables) d.delete(table, "year=?", arg);
+                d.delete("daily_music", "year=? AND source_type<>?", new String[]{y, String.valueOf(IosgramWrappedMusic.SOURCE_PLAYER_LISTEN)});
+                d.delete("concept_facts", "day_key LIKE ?", new String[]{y + "-%"});
+                d.delete("call_facts", "day_key LIKE ?", new String[]{y + "-%"});
+                d.delete("sync_meta", "k IN (?,?,?)", new String[]{"local_seed_" + year, "fav_react_scan_" + year, "profile_music_ts_" + year});
+                d.execSQL("DELETE FROM sticker_meta WHERE doc_id NOT IN (SELECT DISTINCT doc_id FROM daily_stickers)");
+                d.setTransactionSuccessful(); dataRevision.incrementAndGet(); cachedYearStats = null;
+            } catch (Throwable e) { FileLog.e(e); }
+            finally { d.endTransaction(); }
+        }
+    }
+
     /** Explicitly wipes a single year (only called from user-confirmed delete button). */
     public void deleteYear(int year) {
         pauseSync();
@@ -685,12 +934,26 @@ public final class IosgramWrappedStore {
                 d.delete("daily_words", "year = ?", arg);
                 d.delete("daily_topics", "year = ?", arg);
                 d.delete("daily_music", "year = ?", arg);
+                d.delete("daily_track_listens", "year = ?", arg);
+                int[] playbackBounds = yearUnixBounds(year);
+                d.delete("music_listen_sessions", "qualified_at >= ? AND qualified_at <= ?", new String[]{String.valueOf(playbackBounds[0] * 1000L), String.valueOf((playbackBounds[1] + 1L) * 1000L - 1L)});
+                d.delete("message_facts", "local_day LIKE ?", new String[]{year + "-%"});
+                d.delete("channel_post_facts", "day_key LIKE ?", new String[]{year + "-%"});
+                d.delete("concept_facts", "day_key LIKE ?", new String[]{year + "-%"});
+                d.delete("call_facts", "day_key LIKE ?", new String[]{year + "-%"});
+                d.delete("story_facts", "day_key LIKE ?", new String[]{year + "-%"});
+                d.delete("dialog_intervals", "year = ?", arg);
+                d.delete("dirty_ranges", "year = ?", arg);
                 d.delete("daily_artist_mentions", "year = ?", arg);
                 d.delete("profile_music_cache", "year = ?", arg);
                 d.delete("daily_own_channels", "year = ?", arg);
                 d.delete("daily_fav_channels", "year = ?", arg);
                 d.delete("year_highlights", "year = ?", arg);
                 d.delete("dialog_watermarks", "year = ?", arg);
+                d.delete("pair_results", "year = ?", arg);
+                d.delete("pair_watermarks", "year = ?", arg);
+                d.delete("ai_manifests", "year = ?", arg);
+                d.delete("deck_manifests", "year = ?", arg);
                 d.delete("sync_meta", "k = ?", new String[]{"local_seed_" + year});
                 d.execSQL("DELETE FROM sticker_meta WHERE doc_id NOT IN (SELECT DISTINCT doc_id FROM daily_stickers)");
                 d.setTransactionSuccessful();
@@ -706,7 +969,17 @@ public final class IosgramWrappedStore {
 
     /** Explicitly wipes ALL stored Wrapped / daily statistics for this account. */
     public void deleteAll() {
+        synchronized (accountLifecycleLock(account)) { deleteAllLocked(); }
+    }
+
+    private void deleteAllLocked() {
         pauseSync();
+        ACCOUNT_GENERATIONS.incrementAndGet(account);
+        IosgramWrappedPlayback.clearAccount(account);
+        IosgramWrappedAi.clearAccount(account);
+        IosgramWrappedReelEncoder.cancelAccount(account);
+        IosgramWrappedReelAudio.clearAccount(account);
+        IosgramWrappedVisuals.clearAccount(account);
         synchronized (dbLock) {
             if (dbHelper != null) {
                 try { dbHelper.close(); } catch (Throwable ignore) {}
@@ -722,7 +995,19 @@ public final class IosgramWrappedStore {
             dataRevision.incrementAndGet();
             cachedYearStats = null;
         }
+        IosgramWrappedCanvas.clearAccountPreferences(account);
+        IosgramConfig.prefs().edit().remove("wrapped_atlas_privacy_" + account).apply();
+        deleteStage2Directory(new File(ApplicationLoader.applicationContext.getCacheDir(), "iosgram_wrapped_exports_" + account));
         lastState = new SyncState(false, false, currentYear(), 0, 0, 0, "", 0, 0L);
+    }
+
+    private static void deleteStage2Directory(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) {
+            if (child.isDirectory()) deleteStage2Directory(child); else child.delete();
+        }
+        file.delete();
     }
 
     // ---- Listener & sync status ---------------------------------------------------------------
@@ -784,6 +1069,12 @@ public final class IosgramWrappedStore {
         c.setTimeInMillis(millis);
         return String.format(Locale.US, "%04d-%02d-%02d",
             c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    public static String dayKeyFromUnix(long unixSec, Calendar reusable) {
+        reusable.setTimeInMillis(unixSec * 1000L);
+        return String.format(Locale.US, "%04d-%02d-%02d",
+            reusable.get(Calendar.YEAR), reusable.get(Calendar.MONTH) + 1, reusable.get(Calendar.DAY_OF_MONTH));
     }
 
     public static String dayKeyFromUnix(int unixSec, Calendar reusable) {
@@ -1011,6 +1302,7 @@ public final class IosgramWrappedStore {
     private IosgramWrappedMusic.MusicYearSummary loadMusicSummary(String startKey, String endKey, int targetYear) {
         final List<IosgramWrappedMusic.RawMusicEvent> events = new ArrayList<>();
         final HashMap<Long, Integer> datedPlayerPlaysByDoc = new HashMap<>();
+        final HashMap<String, IosgramWrappedMusic.RawMusicEvent> datedPlayerEvents = new HashMap<>();
         final HashMap<String, Integer> mentionCounts = new HashMap<>();
         final HashMap<String, Integer> periodWords = new HashMap<>();
         final HashMap<String, String> apiGenreCache = new HashMap<>();
@@ -1033,11 +1325,38 @@ public final class IosgramWrappedStore {
                         final String genre = c.getString(5);
                         final int dur = c.getInt(6);
                         final int cnt = c.getInt(7);
-                        events.add(new IosgramWrappedMusic.RawMusicEvent(docId, title, artist, genre, dur, src, cnt, mo));
+                        IosgramWrappedMusic.RawMusicEvent raw = new IosgramWrappedMusic.RawMusicEvent(docId, title, artist, genre, dur, src, cnt, mo);
+                        events.add(raw);
+                        if (src == IosgramWrappedMusic.SOURCE_PLAYER_LISTEN && mo >= 0) {
+                            String playerKey = mo + "|" + IosgramWrappedMusic.canonicalTrackKey(docId, title, artist);
+                            if (!datedPlayerEvents.containsKey(playerKey)) datedPlayerEvents.put(playerKey, raw);
+                        }
                         if (src == IosgramWrappedMusic.SOURCE_PLAYER_LISTEN && docId != 0) {
                             final Integer prev = datedPlayerPlaysByDoc.get(docId);
                             datedPlayerPlaysByDoc.put(docId, (prev == null ? 0 : prev) + cnt);
                         }
+                    }
+                } catch (Throwable ignore) {}
+
+                // 1b: Exact monotonic listened milliseconds, joined by month + canonical key (never estimated play×duration).
+                try (Cursor c = d.rawQuery("SELECT substr(day_key,1,7), track_key, SUM(listened_ms), MAX(doc_id) "
+                    + "FROM daily_track_listens WHERE day_key >= ? AND day_key <= ? AND listened_ms > 0 "
+                    + "GROUP BY substr(day_key,1,7), track_key", new String[]{startKey, endKey})) {
+                    while (c.moveToNext()) {
+                        int mo = parseMonth0to11(c.getString(0) + "-01");
+                        String trackKey = c.getString(1);
+                        long listenedSec = Math.max(0L, c.getLong(2) / 1000L);
+                        long docId = c.getLong(3);
+                        if (mo < 0 || listenedSec <= 0) continue;
+                        IosgramWrappedMusic.RawMusicEvent raw = datedPlayerEvents.get(mo + "|" + trackKey);
+                        if (raw != null) { raw.listenedSeconds += listenedSec; continue; }
+                        String title = "", artist = ""; int duration = 0;
+                        try (Cursor meta = d.rawQuery("SELECT title, artist, duration_sec FROM music_listen_sessions "
+                            + "WHERE track_key = ? ORDER BY qualified_at DESC LIMIT 1", new String[]{trackKey})) {
+                            if (meta.moveToFirst()) { title = meta.getString(0); artist = meta.getString(1); duration = meta.getInt(2); }
+                        }
+                        events.add(new IosgramWrappedMusic.RawMusicEvent(docId, title, artist, "", duration,
+                            IosgramWrappedMusic.SOURCE_PLAYER_LISTEN, 0, mo, listenedSec));
                     }
                 } catch (Throwable ignore) {}
 
@@ -1652,9 +1971,22 @@ public final class IosgramWrappedStore {
                 compatCandidates.add(pa);
                 if (compatCandidates.size() >= 8) break;
             }
-            final boolean isFullYearScope = startKey.endsWith("-01-01") && endKey.endsWith("-12-31");
             for (PeerAgg pa : compatCandidates) {
-                st.compatibility.add(computeCompatibility(pa, st, isFullYearScope));
+                SharedCodeRecord pair = loadSharedCode(balanceYear > 0 ? balanceYear : currentYear(), pa.dialogId);
+                if (pair == null || pair.result == null || !pair.result.available) continue;
+                IosgramWrappedSharedCode.Result sc = pair.result;
+                int total = Math.max(1, sc.myMessages + sc.peerMessages);
+                int myShare = Math.round(sc.myMessages * 100f / total);
+                int balance = Math.max(0, 100 - Math.abs(50 - myShare) * 2);
+                List<String> concrete = new ArrayList<>();
+                for (IosgramWrappedSharedCode.Evidence ev : sc.evidence) {
+                    concrete.add(ev.label + " — " + ev.detail);
+                    if (concrete.size() >= 4) break;
+                }
+                st.compatibility.add(new CompatInfo(pa, sc.score, balance, sc.rhythm,
+                    Math.min(100, Math.round(sc.activeDays * 100f / 60f)), sc.interests,
+                    Math.round((sc.phrases + sc.media) / 2f), true, myShare,
+                    sc.verdict(IosgramConfig.isRussian()), concrete, sc));
             }
             Collections.sort(st.compatibility, (a, b) -> Integer.compare(b.score, a.score));
             if (st.compatibility.size() > 6) {
@@ -1700,8 +2032,36 @@ public final class IosgramWrappedStore {
                     st.ownChannelsForwards += fwds;
                     st.ownChannelsReactions += reacts;
                     st.ownChannelsMedia += media;
-                    st.ownChannels.add(new OwnChannelAgg(did, title, posts, views, fwds, reacts, media,
-                        chars, words, bpId, bpViews, bpReacts, bpText, bpDate));
+                    OwnChannelAgg channelAgg = new OwnChannelAgg(did, title, posts, views, fwds, reacts, media,
+                        chars, words, bpId, bpViews, bpReacts, bpText, bpDate);
+                    if (balanceYear > 0) {
+                        try (Cursor wc = d.rawQuery("SELECT backfill_done,facts_version FROM dialog_watermarks WHERE year=? AND dialog_id=?",
+                            new String[]{String.valueOf(balanceYear), String.valueOf(did)})) {
+                            if (wc.moveToFirst()) { channelAgg.backfillDone = wc.getInt(0) != 0; channelAgg.factsReady = wc.getInt(1) >= 2; }
+                        } catch (Throwable ignore) {}
+                    }
+                    channelAgg.reconcileComplete = "complete".equals(getMeta("ch_reconcile_state_" + balanceYear + "_" + did));
+                    try (Cursor sc = d.rawQuery("SELECT s.bucket,COUNT(*),SUM(CASE WHEN ABS(s.age_sec-CASE WHEN s.bucket='24h' THEN 86400 ELSE 604800 END)>21600 THEN 1 ELSE 0 END) "
+                        + "FROM channel_post_snapshots s JOIN channel_post_facts p ON p.dialog_id=s.dialog_id AND p.mid=s.mid "
+                        + "WHERE s.dialog_id=? AND p.deleted=0 AND p.day_key>=? AND p.day_key<=? GROUP BY s.bucket",
+                        new String[]{String.valueOf(did), startKey, endKey})) {
+                        while (sc.moveToNext()) {
+                            if ("24h".equals(sc.getString(0))) { channelAgg.snapshots24h = sc.getInt(1); channelAgg.lateSnapshots24h = sc.getInt(2); }
+                            else if ("7d".equals(sc.getString(0))) { channelAgg.snapshots7d = sc.getInt(1); channelAgg.lateSnapshots7d = sc.getInt(2); }
+                        }
+                    } catch (Throwable ignore) {}
+                    try (Cursor postsCursor = d.rawQuery("SELECT mid,ts_utc,hour,day_key,kind,text,views,forwards,reactions,comments,chars,words,media,poll,reactions_csv "
+                        + "FROM channel_post_facts WHERE dialog_id=? AND deleted=0 AND day_key>=? AND day_key<=? ORDER BY mid",
+                        new String[]{String.valueOf(did), startKey, endKey})) {
+                        while (postsCursor.moveToNext()) {
+                            channelAgg.postFacts.add(new IosgramWrappedChannelStats.Post(postsCursor.getInt(0), postsCursor.getInt(1),
+                                postsCursor.getInt(2), postsCursor.getString(3), postsCursor.getString(4), postsCursor.getString(5),
+                                postsCursor.getInt(6), postsCursor.getInt(7), postsCursor.getInt(8), postsCursor.getInt(9),
+                                postsCursor.getInt(10), postsCursor.getInt(11), postsCursor.getInt(12) != 0, postsCursor.getInt(13) != 0,
+                                postsCursor.getString(14)));
+                        }
+                    } catch (Throwable ignore) {}
+                    st.ownChannels.add(channelAgg);
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -1810,126 +2170,6 @@ public final class IosgramWrappedStore {
         }
     }
 
-    private static CompatInfo computeCompatibility(PeerAgg p, PeriodStats st, boolean useExactBalance) {
-        final boolean ru = IosgramConfig.isRussian();
-        final int msgs = Math.max(1, p.sentCount);
-
-        // 1. Reciprocity (50/50 balance from lightweight peer_balance search(limit=1))
-        final boolean hasBal = useExactBalance && p.totalInDialog >= p.sentCount && p.totalInDialog >= 6;
-        final int mySharePct;
-        final int reciprocity;
-        if (hasBal) {
-            final float ratio = (float) p.sentCount / Math.max(1, p.totalInDialog);
-            mySharePct = Math.max(1, Math.min(99, Math.round(ratio * 100f)));
-            final float dist = Math.abs(ratio - 0.50f); // 0 = perfect 50/50, 0.5 = one-sided
-            reciprocity = Math.max(18, Math.min(100, Math.round(100f - dist * 165f)));
-        } else {
-            mySharePct = 50;
-            final int maxSent = st.topPeople.isEmpty() ? msgs : Math.max(1, st.topPeople.get(0).sentCount);
-            reciprocity = Math.max(40, Math.min(90, 48 + Math.round(40f * Math.min(1f, (float) Math.log1p(msgs) / (float) Math.log1p(maxSent)))));
-        }
-
-        // 2. Hour-rhythm overlap (24-bit mask vs user's active hours)
-        int userMask = 0;
-        int maxH = 1;
-        for (int h = 0; h < 24; h++) if (st.byHour[h] > maxH) maxH = st.byHour[h];
-        final int thresh = Math.max(1, maxH / 10);
-        for (int h = 0; h < 24; h++) if (st.byHour[h] >= thresh) userMask |= (1 << h);
-        final int inter = Integer.bitCount(userMask & p.hoursMask);
-        final int union = Math.max(1, Integer.bitCount(userMask | p.hoursMask));
-        final int peerHours = Integer.bitCount(p.hoursMask);
-        final float jaccard = (float) inter / union;
-        final float coverage = Math.min(1f, peerHours / 14f);
-        final int rhythm = Math.max(25, Math.min(100, Math.round((jaccard * 0.65f + coverage * 0.35f) * 100f)));
-
-        // 3. Consistency (active days & streak together)
-        final float dayShare = st.activeDays > 0 ? Math.min(1f, (float) p.activeDays / Math.max(1, st.activeDays)) : 0.3f;
-        final float streakNorm = Math.min(1f, p.longestStreak / (float) Math.max(5, Math.min(45, st.activeDays)));
-        final int consistency = Math.max(20, Math.min(100, Math.round((dayShare * 0.62f + streakNorm * 0.38f) * 100f)));
-
-        // 4. Depth (avg message length & curiosity/questions)
-        final float avgLen = (float) p.charsSum / msgs;
-        final float qRate = (float) p.questionsCnt / msgs;
-        final float lenScore = Math.min(1f, avgLen / 42f);
-        final float qScore = Math.min(1f, qRate / 0.16f);
-        final int depth = Math.max(22, Math.min(100, Math.round((lenScore * 0.55f + qScore * 0.45f) * 100f)));
-
-        // 5. Emotion & liveliness (laughs, voice/round, night chats, stickers/media)
-        final float laughRate = Math.min(1f, ((float) p.laughsCnt / msgs) / 0.12f);
-        final float voiceRate = Math.min(1f, ((float) p.voiceRoundCnt / msgs) / 0.10f);
-        final float nightRate = Math.min(1f, ((float) p.nightCnt / msgs) / 0.18f);
-        final float mediaRate = Math.min(1f, ((float) p.mediaStickerCnt / msgs) / 0.25f);
-        final int emotion = Math.max(20, Math.min(100, Math.round((laughRate * 0.34f + voiceRate * 0.24f + nightRate * 0.20f + mediaRate * 0.22f) * 100f)));
-
-        // Slight volume confidence factor so a 2-message chat doesn't beat a 3000-message best friend
-        final float confidence = Math.min(1f, (float) (Math.log1p(msgs) / Math.log1p(Math.max(25, Math.min(250, st.sentMessages / 5 + 15)))));
-        final float raw = reciprocity * 0.26f + rhythm * 0.20f + consistency * 0.26f + depth * 0.13f + emotion * 0.15f;
-        final int score = Math.max(18, Math.min(99, Math.round(raw * (0.72f + 0.28f * confidence))));
-
-        final String verdict;
-        if (score >= 88) verdict = ru ? "идеальный мэтч ✨" : "soulmate signal ✨";
-        else if (score >= 76) verdict = ru ? "на одной волне 💫" : "same wavelength 💫";
-        else if (score >= 63) verdict = ru ? "надёжный союзник 🤝" : "trusted ally 🤝";
-        else if (score >= 48) verdict = ru ? "тёплый контакт ☀️" : "warm connection ☀️";
-        else verdict = ru ? "точечное общение ⚡" : "focused contact ⚡";
-
-        final List<String> reasons = new ArrayList<>();
-        if (hasBal) {
-            final int theirShare = 100 - mySharePct;
-            if (Math.abs(mySharePct - 50) <= 10) {
-                reasons.add(ru
-                    ? ("Почти идеальный баланс: " + mySharePct + "% ты / " + theirShare + "% собеседник")
-                    : ("Near-perfect balance: " + mySharePct + "% you / " + theirShare + "% them"));
-            } else {
-                reasons.add(ru
-                    ? ("Баланс диалога: " + mySharePct + "% твоих сообщений из " + p.totalInDialog)
-                    : ("Dialog balance: " + mySharePct + "% your messages out of " + p.totalInDialog));
-            }
-        }
-        if (p.longestStreak >= 3) {
-            reasons.add(ru
-                ? ("Общались " + p.activeDays + " дн., лучшая серия подряд — " + p.longestStreak + " дн.")
-                : ("Chatted on " + p.activeDays + " days, best streak: " + p.longestStreak + " days"));
-        } else if (p.activeDays >= 2) {
-            reasons.add(ru
-                ? ("Были на связи " + p.activeDays + " активных дней")
-                : ("Connected across " + p.activeDays + " active days"));
-        }
-        if (peerHours >= 8) {
-            reasons.add(ru
-                ? ("Совпадаете по ритму: активность в " + peerHours + " из 24 часов суток")
-                : ("Strong rhythm overlap: active in " + peerHours + " of 24 hours"));
-        }
-        if (p.laughsCnt >= 5) {
-            reasons.add(ru
-                ? ("Много смеха: " + p.laughsCnt + " весёлых сообщений")
-                : ("Lots of laughs: " + p.laughsCnt + " playful messages"));
-        }
-        if (p.voiceRoundCnt >= 3) {
-            reasons.add(ru
-                ? ("Живой формат: " + p.voiceRoundCnt + " голосовых и кружков")
-                : ("Live vibe: " + p.voiceRoundCnt + " voice & video notes"));
-        }
-        if (p.nightCnt >= 8) {
-            reasons.add(ru
-                ? ("Ночные разговоры: " + p.nightCnt + " сообщений после полуночи")
-                : ("Late-night talks: " + p.nightCnt + " messages after midnight"));
-        }
-        if (p.questionsCnt >= 5 && reasons.size() < 4) {
-            reasons.add(ru
-                ? ("Живой интерес: ты задал(а) " + p.questionsCnt + " вопросов")
-                : ("Real curiosity: you asked " + p.questionsCnt + " questions"));
-        }
-        if (reasons.size() > 4) reasons.subList(4, reasons.size()).clear();
-        if (reasons.isEmpty()) {
-            reasons.add(ru
-                ? ("Отправлено " + p.sentCount + " сообщений за выбранный период")
-                : ("Sent " + p.sentCount + " messages in this period"));
-        }
-        return new CompatInfo(p, score, reciprocity, rhythm, consistency, depth, emotion,
-            hasBal, mySharePct, verdict, reasons);
-    }
-
     // ---- Automatic daily silent collection ----------------------------------------------------
 
     private volatile long lastAutoCheckRamMs = 0L;
@@ -1979,7 +2219,7 @@ public final class IosgramWrappedStore {
             while (syncRunning.get() && System.currentTimeMillis() < deadline) {
                 try { Thread.sleep(80L); } catch (InterruptedException ignore) { break; }
             }
-            deleteYear(target);
+            invalidateDerivedYearPreservingTelemetry(target);
             startSyncInternal(target, true, false, 0);
         });
     }
@@ -2012,10 +2252,15 @@ public final class IosgramWrappedStore {
     }
 
     private void startSyncInternal(int year, boolean fullBackfill, boolean softAuto, int secondaryYear) {
+        startSyncInternal(year, fullBackfill, softAuto, secondaryYear, false);
+    }
+
+    private void startSyncInternal(int year, boolean fullBackfill, boolean softAuto, int secondaryYear, boolean authoritativeFacts) {
         if (!UserConfig.getInstance(account).isClientActivated()) return;
         if (!syncRunning.compareAndSet(false, true)) {
             return;
         }
+        authoritativeFactsRebuild = authoritativeFacts;
         cancelRequested.set(false);
         final Thread coordinator = new Thread(() -> {
             int totalAdded = 0;
@@ -2039,6 +2284,7 @@ public final class IosgramWrappedStore {
             } catch (Throwable e) {
                 FileLog.e(e);
             } finally {
+                authoritativeFactsRebuild = false;
                 syncRunning.set(false);
                 emitFinished(year, totalAdded, completed);
             }
@@ -2110,14 +2356,16 @@ public final class IosgramWrappedStore {
         final int topDate;
         final boolean isOwnChannel;
         final boolean isGroup;
+        final boolean isForum;
         final String title;
 
-        DialogTarget(long dialogId, int topMessage, int topDate, boolean isOwnChannel, boolean isGroup, String title) {
+        DialogTarget(long dialogId, int topMessage, int topDate, boolean isOwnChannel, boolean isGroup, boolean isForum, String title) {
             this.dialogId = dialogId;
             this.topMessage = topMessage;
             this.topDate = topDate;
             this.isOwnChannel = isOwnChannel;
             this.isGroup = isGroup;
+            this.isForum = isForum;
             this.title = title;
         }
     }
@@ -2327,6 +2575,7 @@ public final class IosgramWrappedStore {
 
         boolean isOwnCh = false;
         boolean isGroup = false;
+        boolean isForum = false;
         if (DialogObject.isChatDialog(did)) {
             final TLRPC.Chat ch = mc.getChat(-did);
             if (ch == null) return;
@@ -2338,6 +2587,7 @@ public final class IosgramWrappedStore {
                 isOwnCh = true;
             } else {
                 isGroup = true;
+                isForum = ch.forum;
             }
         } else {
             final TLRPC.User u = mc.getUser(did);
@@ -2348,7 +2598,7 @@ public final class IosgramWrappedStore {
         if (prev == null || topMid > prev.topMessage || topDate > prev.topDate) {
             map.put(did, new DialogTarget(did, Math.max(topMid, prev != null ? prev.topMessage : 0),
                 Math.max(topDate, prev != null ? prev.topDate : 0),
-                isOwnCh, isGroup, resolvePeerTitle(did, null)));
+                isOwnCh, isGroup, isForum, resolvePeerTitle(did, null)));
         }
     }
 
@@ -2356,10 +2606,10 @@ public final class IosgramWrappedStore {
         final int maxMid;
         final int minMid;
         final boolean backfillDone;
-        Watermark(int maxMid, int minMid, boolean backfillDone) {
-            this.maxMid = maxMid;
-            this.minMid = minMid;
-            this.backfillDone = backfillDone;
+        final int factsVersion, factsOffsetMid;
+        Watermark(int maxMid, int minMid, boolean backfillDone, int factsVersion, int factsOffsetMid) {
+            this.maxMid = maxMid; this.minMid = minMid; this.backfillDone = backfillDone;
+            this.factsVersion = factsVersion; this.factsOffsetMid = factsOffsetMid;
         }
     }
 
@@ -2367,10 +2617,10 @@ public final class IosgramWrappedStore {
         synchronized (dbLock) {
             if (!dbFile.exists()) return null;
             try (Cursor c = db().rawQuery(
-                "SELECT max_mid, min_mid, backfill_done FROM dialog_watermarks WHERE year = ? AND dialog_id = ?",
+                "SELECT max_mid, min_mid, backfill_done, facts_version, facts_offset_mid FROM dialog_watermarks WHERE year = ? AND dialog_id = ?",
                 new String[]{String.valueOf(year), String.valueOf(dialogId)})) {
                 if (c.moveToFirst()) {
-                    return new Watermark(c.getInt(0), c.getInt(1), c.getInt(2) != 0);
+                    return new Watermark(c.getInt(0), c.getInt(1), c.getInt(2) != 0, c.getInt(3), c.getInt(4));
                 }
             } catch (Throwable ignore) {}
         }
@@ -2382,8 +2632,12 @@ public final class IosgramWrappedStore {
                                  HashMap<Long, Long> linkedGroupToChannel, Calendar cal,
                                  ChunkCallback onChunk) {
         final Watermark wm = getWatermark(year, dt.dialogId);
-        // Zero-RPC skip ONLY when backfill is 100% done and no newer message exists
-        if (wm != null && wm.backfillDone && dt.topMessage > 0 && dt.topMessage <= wm.maxMid) {
+        if (wm != null && wm.factsVersion < 2) {
+            return backfillMissingFacts(dt, wm, year, minDate, maxDate, softAuto ? MAX_PAGES_PER_DIALOG_DAILY : MAX_PAGES_PER_DIALOG_YEAR, cal);
+        }
+        if (wm != null && dt.isOwnChannel) reconcileOwnChannel(dt, year, minDate, maxDate, cal);
+        // Zero-RPC skip ONLY when backfill is 100% done, v7 facts are present, and no newer message exists.
+        if (wm != null && wm.factsVersion >= 2 && wm.backfillDone && dt.topMessage > 0 && dt.topMessage <= wm.maxMid) {
             return 0;
         }
 
@@ -2401,7 +2655,8 @@ public final class IosgramWrappedStore {
         int pagesUsed = 0;
         // Own channels & Saved Messages use getHistory directly (100% of items are user's own,
         // and search(from_id=self) can miss forwarded posts inside Saved Messages).
-        boolean useHistoryFallback = dt.isOwnChannel || isSavedMessages;
+        // Forum search indexes are topic-sharded/inexact on some DCs; getHistory sees every topic and gives a contiguous ID watermark.
+        boolean useHistoryFallback = dt.isOwnChannel || isSavedMessages || dt.isForum;
 
         if (wm == null) {
             // === Initial clean top-down scan: guarantees a strictly contiguous [lastDoneMinMid .. anchorMaxMid] ===
@@ -2419,7 +2674,7 @@ public final class IosgramWrappedStore {
             boolean hadError = false;
             boolean everUsedHistory = useHistoryFallback;
 
-            while (!cancelRequested.get() && pagesUsed < pageBudget) {
+            while (!cancelRequested.get() && pagesUsed < pageBudget && (useHistoryFallback || pagesUsed < 200)) {
                 waitForFlood();
                 if (cancelRequested.get()) break;
 
@@ -2443,6 +2698,10 @@ public final class IosgramWrappedStore {
                 chunkPages++;
                 final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
                 if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                if (!useHistoryFallback && res.inexact) {
+                    // Do not commit sparse/inexact search pages as a contiguous history range.
+                    everUsedHistory = true;
+                }
                 if (!useHistoryFallback && expectedSelfCount < 0) {
                     if (res instanceof TLRPC.TL_messages_messagesSlice || res instanceof TLRPC.TL_messages_channelMessages) {
                         expectedSelfCount = res.count;
@@ -2491,7 +2750,7 @@ public final class IosgramWrappedStore {
                 }
                 offsetId = pageMinId;
 
-                if (chunkPages >= CHECKPOINT_EVERY_PAGES && anchorMaxMid > 0 && lastDoneMinMid != Integer.MAX_VALUE) {
+                if (useHistoryFallback && chunkPages >= CHECKPOINT_EVERY_PAGES && anchorMaxMid > 0 && lastDoneMinMid != Integer.MAX_VALUE) {
                     commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel, anchorMaxMid, lastDoneMinMid, false, hl);
                     if (chunkAdded > 0 && onChunk != null) onChunk.onCommitted(chunkAdded);
                     acc = new DayBucketStore();
@@ -2505,18 +2764,22 @@ public final class IosgramWrappedStore {
             // (including inexact/truncated private-chat search indexes) OR returned fewer hits than its own
             // reported count, walk getHistory with the SAME seenMids set so zero own messages are missed
             // and zero incoming messages are ever saved.
-            final boolean truncatedPrivateSearch = !everUsedHistory && !dt.isGroup && reachedOldEnd && !hadError
-                && !cancelRequested.get() && dt.topDate >= minDate && dt.topMessage > 0
-                && lastDoneMinMid > 1 && lastDoneMinMid != Integer.MAX_VALUE
-                && (ownSearchSeen == 0 || (expectedSelfCount > 0 && ownSearchSeen + 5 < expectedSelfCount) || searchInexact);
-            final boolean underCounted = !everUsedHistory && reachedOldEnd && !hadError && !cancelRequested.get()
-                && !searchInexact && expectedSelfCount > 0 && (ownSearchSeen + 5 < expectedSelfCount)
-                && (!dt.isGroup || expectedSelfCount <= 20_000);
-            final boolean emptyActivePrivate = !everUsedHistory && !dt.isGroup && reachedOldEnd && !hadError
+            final boolean truncatedSearch = !useHistoryFallback && !hadError && !cancelRequested.get()
+                && dt.topDate >= minDate && dt.topMessage > 0
+                && (searchInexact || (!reachedOldEnd && pagesUsed >= 200)
+                    || (reachedOldEnd && lastDoneMinMid > 1 && lastDoneMinMid != Integer.MAX_VALUE
+                        && (ownSearchSeen == 0 || (expectedSelfCount > 0 && ownSearchSeen + 5 < expectedSelfCount))));
+            final boolean underCounted = !useHistoryFallback && reachedOldEnd && !hadError && !cancelRequested.get()
+                && !searchInexact && expectedSelfCount > 0 && (ownSearchSeen + 5 < expectedSelfCount);
+            final boolean emptyActiveDialog = !useHistoryFallback && reachedOldEnd && !hadError
                 && !cancelRequested.get() && ownSearchSeen == 0 && dt.topDate >= minDate && dt.topMessage > 0;
-            if ((underCounted || emptyActivePrivate || truncatedPrivateSearch) && pagesUsed < pageBudget) {
+            int historyMinMid = Integer.MAX_VALUE;
+            boolean mixedHistoryFallback = false;
+            if ((underCounted || emptyActiveDialog || truncatedSearch) && pagesUsed < pageBudget) {
+                mixedHistoryFallback = true;
+                everUsedHistory = true;
                 int hOffset = 0;
-                int hBudget = dt.isGroup ? Math.min(pageBudget - pagesUsed, 250) : (pageBudget - pagesUsed);
+                int hBudget = pageBudget - pagesUsed;
                 int hUsed = 0;
                 boolean hEnded = false;
                 boolean hError = false;
@@ -2561,8 +2824,9 @@ public final class IosgramWrappedStore {
                             totalAdded++;
                         }
                     }
-                    if (pageMinId != Integer.MAX_VALUE && pageMinId < lastDoneMinMid) {
-                        lastDoneMinMid = pageMinId;
+                    if (pageMinId != Integer.MAX_VALUE) {
+                        if (pageMinId < lastDoneMinMid) lastDoneMinMid = pageMinId;
+                        if (pageMinId < historyMinMid) historyMinMid = pageMinId;
                     }
                     if (passedMinDate || (res instanceof TLRPC.TL_messages_messages)
                         || pageMinId == Integer.MAX_VALUE || pageMinId <= 1 || pageMinId == hOffset) {
@@ -2571,7 +2835,8 @@ public final class IosgramWrappedStore {
                     }
                     hOffset = pageMinId;
                     if (chunkPages >= CHECKPOINT_EVERY_PAGES && chunkAdded > 0 && anchorMaxMid > 0 && lastDoneMinMid != Integer.MAX_VALUE) {
-                        commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel, anchorMaxMid, lastDoneMinMid, false, hl);
+                        commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel, anchorMaxMid,
+                            historyMinMid != Integer.MAX_VALUE ? historyMinMid : lastDoneMinMid, false, hl);
                         if (onChunk != null) onChunk.onCommitted(chunkAdded);
                         acc = new DayBucketStore();
                         hl = new YearHighlight();
@@ -2579,7 +2844,8 @@ public final class IosgramWrappedStore {
                         chunkPages = 0;
                     }
                 }
-                if (underCounted && !dt.isGroup && (!hEnded || hError)) {
+                if (!hEnded || hError) {
+                    // Budget exhaustion or RPC failure is never proof of completeness, for groups and forums either.
                     reachedOldEnd = false;
                     hadError = hadError || hError;
                 }
@@ -2589,7 +2855,8 @@ public final class IosgramWrappedStore {
             if (pagesUsed > 0) {
                 final boolean done = reachedOldEnd && !hadError && !cancelRequested.get();
                 final int finalMax = anchorMaxMid > 0 ? anchorMaxMid : (lastDoneMinMid != Integer.MAX_VALUE ? lastDoneMinMid : 0);
-                final int finalMin = lastDoneMinMid != Integer.MAX_VALUE ? lastDoneMinMid : (done ? 1 : finalMax);
+                final int contiguousMin = mixedHistoryFallback && historyMinMid != Integer.MAX_VALUE ? historyMinMid : lastDoneMinMid;
+                final int finalMin = contiguousMin != Integer.MAX_VALUE ? contiguousMin : (done ? 1 : finalMax);
                 if (finalMax > 0 || done) {
                     commitDeltaAndWatermark(acc, year, dt.dialogId, dt.isOwnChannel,
                         Math.max(1, finalMax), Math.max(1, finalMin), done, hl);
@@ -2638,6 +2905,7 @@ public final class IosgramWrappedStore {
                 pagesUsed++;
                 final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
                 if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                if (!phaseAUseHistory && res.inexact) { phaseAUseHistory = true; continue; }
                 if (res.messages == null || res.messages.isEmpty()) {
                     phaseAComplete = true;
                     break;
@@ -2726,6 +2994,7 @@ public final class IosgramWrappedStore {
                 chunkPages++;
                 final TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
                 if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+                if (!phaseBUseHistory && res.inexact) { phaseBUseHistory = true; continue; }
                 if (res.messages == null || res.messages.isEmpty()) {
                     reachedOldEnd = true;
                     break;
@@ -2791,6 +3060,198 @@ public final class IosgramWrappedStore {
         if (isSavedMessages) return true;
         if (m.out) return true;
         return m.from_id != null && m.from_id.user_id == selfId;
+    }
+
+    /** Non-destructive v6→v7 facts backfill; never touches additive private/group aggregates. */
+    private int backfillMissingFacts(DialogTarget dt, Watermark wm, int year, int minDate, int maxDate,
+                                     int pageBudget, Calendar cal) {
+        final MessagesController mc = MessagesController.getInstance(account);
+        final TLRPC.InputPeer peer = mc.getInputPeer(dt.dialogId);
+        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) return 0;
+        final long selfId = UserConfig.getInstance(account).getClientUserId();
+        final boolean saved = dt.dialogId == selfId;
+        int offset = wm.factsOffsetMid, anchorMax = Math.max(wm.maxMid, dt.topMessage);
+        int scanMin = Integer.MAX_VALUE, added = 0, pages = 0, chunkPages = 0;
+        boolean ended = false, error = false;
+        DayBucketStore acc = new DayBucketStore(); acc.factsOnly = true;
+        YearHighlight unusedHighlight = new YearHighlight();
+        while (!cancelRequested.get() && pages < pageBudget) {
+            waitForFlood(); if (cancelRequested.get()) break;
+            Object response = fetchPage(peer, offset, minDate, maxDate, true);
+            if (response instanceof TLRPC.TL_error) {
+                if (handleFlood((TLRPC.TL_error) response)) continue;
+                error = true; break;
+            }
+            if (!(response instanceof TLRPC.messages_Messages)) { error = true; break; }
+            pages++; chunkPages++;
+            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            if (res.messages == null || res.messages.isEmpty()) { ended = true; break; }
+            int pageMin = Integer.MAX_VALUE; boolean passedMinDate = false;
+            for (TLRPC.Message m : res.messages) {
+                if (m.id <= 0) continue;
+                if (m.id < pageMin) pageMin = m.id;
+                if (m.id > anchorMax) anchorMax = m.id;
+                if (m.date > maxDate) continue;
+                if (m.date < minDate) { passedMinDate = true; continue; }
+                if (wm.factsOffsetMid > 0 && pages == 1 && m.id >= wm.factsOffsetMid) continue;
+                if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
+                if (dt.isOwnChannel) { acc.captureChannelPost(m, dt.dialogId, cal); added++; }
+                else if (isOwnOutgoingMessage(m, selfId, saved)) {
+                    acc.addOwnMessage(m, year, dt.dialogId, dt.isGroup, dt.title, null, mc, cal, unusedHighlight); added++;
+                }
+            }
+            if (pageMin != Integer.MAX_VALUE && pageMin < scanMin) scanMin = pageMin;
+            if (passedMinDate || res instanceof TLRPC.TL_messages_messages || pageMin == Integer.MAX_VALUE
+                || pageMin <= 1 || pageMin == offset) { ended = true; break; }
+            offset = pageMin;
+            if (chunkPages >= CHECKPOINT_EVERY_PAGES) {
+                commitFactsMigration(acc, dt, wm, year, anchorMax, scanMin, offset, false);
+                acc = new DayBucketStore(); acc.factsOnly = true; chunkPages = 0;
+            }
+        }
+        final boolean done = ended && !error && !cancelRequested.get();
+        if (pages > 0) commitFactsMigration(acc, dt, wm, year, anchorMax, done ? 1 : scanMin, done ? 0 : offset, done);
+        return added;
+    }
+
+    private void commitFactsMigration(DayBucketStore acc, DialogTarget dt, Watermark original, int year,
+                                      int anchorMax, int scanMin, int nextOffset, boolean done) {
+        synchronized (dbLock) {
+            SQLiteDatabase d = db(); d.beginTransactionNonExclusive();
+            try {
+                insertCompactFactsInTx(d, acc);
+                int minMid = done ? 1 : scanMin != Integer.MAX_VALUE ? scanMin : Math.max(1, original.minMid);
+                long now = System.currentTimeMillis() / 1000L;
+                d.execSQL("UPDATE dialog_watermarks SET max_mid=MAX(max_mid,?),min_mid=?,facts_offset_mid=?,"
+                    + "facts_version=?,backfill_done=MAX(backfill_done,?),last_sync_ts=? WHERE year=? AND dialog_id=?",
+                    new Object[]{Math.max(1, anchorMax), Math.max(1, minMid), Math.max(0, nextOffset), done ? 2 : 1,
+                        done ? 1 : 0, now, year, dt.dialogId});
+                insertDialogIntervalInTx(d, year, dt.dialogId, Math.max(1, minMid), Math.max(1, anchorMax), done ? "complete" : "facts_v7");
+                if (done && dt.isOwnChannel) {
+                    rebuildOwnChannelYearInTx(d, year, dt, null);
+                    d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES(?,?)", new Object[]{"ch_reconcile_" + year + "_" + dt.dialogId, String.valueOf(now)});
+                    d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES(?,?)", new Object[]{"ch_reconcile_state_" + year + "_" + dt.dialogId, "complete"});
+                }
+                d.setTransactionSuccessful(); dataRevision.incrementAndGet();
+            } catch (Throwable e) { FileLog.e(e); }
+            finally { d.endTransaction(); }
+        }
+    }
+
+    /** Rolling 7-day counter reconcile plus genuine +24h/+7d snapshot windows. */
+    private void reconcileOwnChannel(DialogTarget dt, int year, int minDate, int maxDate, Calendar cal) {
+        final long nowSec = System.currentTimeMillis() / 1000L;
+        final String metaKey = "ch_reconcile_" + year + "_" + dt.dialogId;
+        String previous = getMeta(metaKey);
+        long last = 0; try { last = Long.parseLong(previous); } catch (Throwable ignore) {}
+        final ArrayList<Integer> due = new ArrayList<>();
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return;
+            try (Cursor c = db().rawQuery("SELECT p.mid FROM channel_post_facts p WHERE p.dialog_id=? AND p.deleted=0 AND ("
+                + "(p.ts_utc BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM channel_post_snapshots s WHERE s.dialog_id=p.dialog_id AND s.mid=p.mid AND s.bucket='24h')) OR "
+                + "(p.ts_utc BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM channel_post_snapshots s WHERE s.dialog_id=p.dialog_id AND s.mid=p.mid AND s.bucket='7d'))"
+                + ") ORDER BY p.ts_utc LIMIT 200", new String[]{String.valueOf(dt.dialogId),
+                String.valueOf(nowSec - 8L * 86400L), String.valueOf(nowSec - 86_400L),
+                String.valueOf(nowSec - 37L * 86400L), String.valueOf(nowSec - 7L * 86400L)})) {
+                while (c.moveToNext()) due.add(c.getInt(0));
+            } catch (Throwable ignore) {}
+        }
+        if (due.isEmpty() && nowSec - last < 6 * 3600L) return;
+        MessagesController mc = MessagesController.getInstance(account);
+        TLRPC.InputPeer peer = mc.getInputPeer(dt.dialogId);
+        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) return;
+        DayBucketStore acc = new DayBucketStore(); acc.factsOnly = true;
+        ArrayList<Integer> deleted = new ArrayList<>();
+        boolean reconcileComplete = true, tailFinished = false;
+        int offset = 0;
+        // At most 200 newest posts: enough for rolling-tail edits/reactions without unbounded RPC work.
+        for (int page = 0; page < 2 && !cancelRequested.get(); page++) {
+            waitForFlood(); Object response = fetchPage(peer, offset, minDate, maxDate, true);
+            if (!(response instanceof TLRPC.messages_Messages)) { reconcileComplete = false; break; }
+            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            if (res.messages == null || res.messages.isEmpty()) { tailFinished = true; break; }
+            int pageMin = Integer.MAX_VALUE, oldestDate = Integer.MAX_VALUE;
+            for (TLRPC.Message m : res.messages) {
+                if (m.id <= 0) continue;
+                pageMin = Math.min(pageMin, m.id); oldestDate = Math.min(oldestDate, m.date);
+                if (m.date >= Math.max(minDate, (int) (nowSec - 8L * 86400L)) && m.date <= maxDate
+                    && !(m instanceof TLRPC.TL_messageService) && !(m instanceof TLRPC.TL_messageEmpty)) acc.captureChannelPost(m, dt.dialogId, cal);
+            }
+            if (oldestDate < nowSec - 8L * 86400L || res instanceof TLRPC.TL_messages_messages
+                || pageMin == Integer.MAX_VALUE || pageMin <= 1 || pageMin == offset) { tailFinished = true; break; }
+            offset = pageMin;
+        }
+        if (!tailFinished) reconcileComplete = false;
+        if (!due.isEmpty() && !cancelRequested.get()) {
+            TLRPC.InputChannel inputChannel = mc.getInputChannel(peer);
+            if (inputChannel != null) {
+                for (int from = 0; from < due.size(); from += 100) {
+                    waitForFlood(); TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                    req.channel = inputChannel; req.id.addAll(due.subList(from, Math.min(due.size(), from + 100)));
+                    Object response = sendSyncWithRetry(req, 20_000L, 1);
+                    if (!(response instanceof TLRPC.messages_Messages)) { reconcileComplete = false; break; }
+                    TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                    HashSet<Integer> seen = new HashSet<>();
+                    if (res.messages != null) for (TLRPC.Message m : res.messages) {
+                        if (m == null || m.id <= 0) continue; seen.add(m.id);
+                        if (m instanceof TLRPC.TL_messageEmpty) deleted.add(m.id);
+                        else acc.captureChannelPost(m, dt.dialogId, cal);
+                    }
+                    for (Integer id : req.id) if (!seen.contains(id)) deleted.add(id);
+                }
+            } else reconcileComplete = false;
+        }
+        synchronized (dbLock) {
+            SQLiteDatabase d = db(); d.beginTransactionNonExclusive();
+            try {
+                insertCompactFactsInTx(d, acc);
+                for (Integer mid : deleted) {
+                    d.execSQL("UPDATE channel_post_facts SET deleted=1,updated_at=? WHERE dialog_id=? AND mid=?",
+                        new Object[]{nowSec, dt.dialogId, mid});
+                }
+                rebuildOwnChannelYearInTx(d, year, dt, acc.channelPosts.keySet());
+                d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES(?,?)", new Object[]{metaKey, String.valueOf(nowSec)});
+                d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES(?,?)",
+                    new Object[]{"ch_reconcile_state_" + year + "_" + dt.dialogId, reconcileComplete ? "complete" : "partial"});
+                d.setTransactionSuccessful(); dataRevision.incrementAndGet();
+            } catch (Throwable e) { FileLog.e(e); }
+            finally { d.endTransaction(); }
+        }
+    }
+
+    private static void rebuildOwnChannelYearInTx(SQLiteDatabase d, int year, DialogTarget dt, Set<String> onlyKeys) {
+        int[] bounds = yearUnixBounds(year);
+        String from = dayKeyFromUnix(bounds[0], Calendar.getInstance()), to = dayKeyFromUnix(bounds[1], Calendar.getInstance());
+        HashMap<String, DayOwnChDelta> days = new HashMap<>();
+        try (Cursor c = d.rawQuery("SELECT day_key,mid,ts_utc,views,forwards,reactions,chars,words,media,text FROM channel_post_facts "
+            + "WHERE dialog_id=? AND deleted=0 AND day_key BETWEEN ? AND ? ORDER BY day_key,mid",
+            new String[]{String.valueOf(dt.dialogId), from, to})) {
+            while (c.moveToNext()) {
+                String day = c.getString(0), key = day + "|" + dt.dialogId;
+                DayOwnChDelta agg = days.get(key); if (agg == null) days.put(key, agg = new DayOwnChDelta(day, year, dt.dialogId, dt.title));
+                agg.posts++; agg.views += Math.max(0, c.getInt(3)); agg.forwards += Math.max(0, c.getInt(4));
+                agg.reactions += Math.max(0, c.getInt(5)); agg.chars += Math.max(0, c.getInt(6)); agg.words += Math.max(0, c.getInt(7));
+                if (c.getInt(8) != 0) agg.media++;
+                int views = Math.max(0, c.getInt(3)), reactions = Math.max(0, c.getInt(5));
+                long score = views + reactions * 12L, best = agg.bestViews + agg.bestReacts * 12L;
+                if (agg.bestId == 0 || score > best) {
+                    agg.bestId = c.getInt(1); agg.bestDate = c.getInt(2); agg.bestViews = views; agg.bestReacts = reactions; agg.bestText = c.getString(9);
+                }
+            }
+        }
+        // ≤366 derived rows per channel-year; full local replacement avoids any partial-day double count.
+        d.delete("daily_own_channels", "year=? AND dialog_id=?", new String[]{String.valueOf(year), String.valueOf(dt.dialogId)});
+        for (DayOwnChDelta a : days.values()) {
+            d.execSQL("INSERT OR REPLACE INTO daily_own_channels(day_key,year,dialog_id,title,post_count,views_sum,forwards_sum,reactions_sum,"
+                + "media_cnt,chars,words,best_post_id,best_post_views,best_post_reactions,best_post_text,best_post_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                new Object[]{a.dayKey, year, dt.dialogId, dt.title, a.posts, a.views, a.forwards, a.reactions, a.media,
+                    a.chars, a.words, a.bestId, a.bestViews, a.bestReacts, a.bestText != null ? a.bestText : "", a.bestDate});
+        }
+    }
+
+    private static void insertDialogIntervalInTx(SQLiteDatabase d, int year, long dialogId, int minMid, int maxMid, String state) {
+        d.execSQL("INSERT OR REPLACE INTO dialog_intervals(year,dialog_id,min_mid,max_mid,state,resume_after,updated_at) VALUES(?,?,?,?,?,0,?)",
+            new Object[]{year, dialogId, minMid, maxMid, state, System.currentTimeMillis() / 1000L});
     }
 
     private Object fetchPage(TLRPC.InputPeer peer, int offsetId, int minDate, int maxDate, boolean useHistory) {
@@ -3041,6 +3502,597 @@ public final class IosgramWrappedStore {
         return !cancelRequested.get();
     }
 
+    // ---- Stage 2: opt-in transient two-sided DM evidence & cached manifests -------------------
+
+    public static final String KEY_DUET_OPT_IN = "wrapped_duet_two_sided_opt_in_v1";
+    private static final String KEY_DUET_EXCLUDED = "wrapped_duet_excluded_peers_v1";
+    private static final long DUET_CACHE_TTL_MS = 12L * 3600L * 1000L;
+    private static final int DUET_MAX_PAGES = 2000;
+    private static final int DUET_RESERVOIR_PER_SIDE_DAY = 48;
+
+    private final AtomicBoolean duetRunning = new AtomicBoolean(false);
+
+    public static final class SharedCodeRecord {
+        public final int year;
+        public final long dialogId;
+        public final String peerName;
+        public final IosgramWrappedSharedCode.Result result;
+        public final boolean semanticSampled;
+        public final int scannedMessages;
+        public final int sampledMessages;
+        public final long updatedAtMs;
+        SharedCodeRecord(int year, long dialogId, String peerName, IosgramWrappedSharedCode.Result result,
+                         boolean semanticSampled, int scannedMessages, int sampledMessages, long updatedAtMs) {
+            this.year = year; this.dialogId = dialogId; this.peerName = peerName; this.result = result;
+            this.semanticSampled = semanticSampled; this.scannedMessages = scannedMessages;
+            this.sampledMessages = sampledMessages; this.updatedAtMs = updatedAtMs;
+        }
+    }
+
+    public interface SharedCodeCallback {
+        void onSharedCode(SharedCodeRecord record, String error);
+    }
+
+    public boolean isDuetOptedIn() {
+        return IosgramConfig.prefs().getBoolean(KEY_DUET_OPT_IN + "_" + account, false);
+    }
+
+    public void setDuetOptedIn(boolean enabled) {
+        IosgramConfig.prefs().edit().putBoolean(KEY_DUET_OPT_IN + "_" + account, enabled).apply();
+        if (!enabled) {
+            dataRevision.incrementAndGet();
+            cachedYearRev = -1;
+            synchronized (dbLock) {
+                if (dbFile.exists()) {
+                    try { db().delete("pair_results", null, null); } catch (Throwable ignore) {}
+                    try { db().delete("pair_watermarks", null, null); } catch (Throwable ignore) {}
+                }
+            }
+        }
+    }
+
+    public Set<Long> duetExcludedPeers() {
+        Set<Long> out = new HashSet<>();
+        String raw = IosgramConfig.prefs().getString(KEY_DUET_EXCLUDED + "_" + account, "");
+        if (!TextUtils.isEmpty(raw)) {
+            for (String part : raw.split(",")) {
+                try { out.add(Long.parseLong(part.trim())); } catch (Throwable ignore) {}
+            }
+        }
+        return out;
+    }
+
+    public void setDuetPeerExcluded(long dialogId, boolean excluded) {
+        Set<Long> ids = duetExcludedPeers();
+        if (excluded) ids.add(dialogId); else ids.remove(dialogId);
+        StringBuilder b = new StringBuilder();
+        for (Long id : ids) { if (b.length() > 0) b.append(','); b.append(id); }
+        IosgramConfig.prefs().edit().putString(KEY_DUET_EXCLUDED + "_" + account, b.toString()).apply();
+        if (excluded) {
+            synchronized (dbLock) {
+                if (dbFile.exists()) {
+                    try {
+                        String[] arg = {String.valueOf(dialogId)};
+                        db().delete("pair_results", "dialog_id = ?", arg);
+                        db().delete("pair_watermarks", "dialog_id = ?", arg);
+                    } catch (Throwable ignore) {}
+                }
+            }
+        }
+        dataRevision.incrementAndGet();
+    }
+
+    public boolean isDuetRunning() { return duetRunning.get(); }
+    public int dataRevision() { return dataRevision.get(); }
+
+    public SharedCodeRecord loadSharedCode(int year, long dialogId) {
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return null;
+            try (Cursor c = db().rawQuery("SELECT result_json, semantic_sampled, scanned_messages, sampled_messages, updated_at "
+                    + "FROM pair_results WHERE year = ? AND dialog_id = ?",
+                new String[]{String.valueOf(year), String.valueOf(dialogId)})) {
+                if (!c.moveToFirst()) return null;
+                IosgramWrappedSharedCode.Result result = sharedResultFromJson(c.getString(0));
+                if (result == null) return null;
+                return new SharedCodeRecord(year, dialogId, resolvePeerTitle(dialogId, ""), result,
+                    c.getInt(1) != 0, c.getInt(2), c.getInt(3), c.getLong(4));
+            } catch (Throwable e) {
+                FileLog.e(e);
+                return null;
+            }
+        }
+    }
+
+    public SharedCodeRecord loadBestSharedCode(int year) {
+        SharedCodeRecord best = null;
+        List<Long> ids = new ArrayList<>();
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return null;
+            try (Cursor c = db().rawQuery("SELECT dialog_id FROM pair_results WHERE year = ? ORDER BY updated_at DESC LIMIT 12",
+                new String[]{String.valueOf(year)})) {
+                while (c.moveToNext()) ids.add(c.getLong(0));
+            } catch (Throwable ignore) { return null; }
+        }
+        Set<Long> excluded = duetExcludedPeers();
+        for (Long id : ids) {
+            if (excluded.contains(id)) continue;
+            SharedCodeRecord r = loadSharedCode(year, id);
+            if (r == null) continue;
+            if (best == null || (r.result.available && !best.result.available)
+                || (r.result.available == best.result.available && r.result.score > best.result.score)) best = r;
+        }
+        return best;
+    }
+
+    /**
+     * Reads a contiguous getHistory interval for one explicitly opted-in human DM. Both sides exist only in a
+     * bounded deterministic per-day reservoir in RAM; SQLite receives the compact result, never incoming text.
+     */
+    public boolean syncSharedCode(final int year, final long dialogId, final boolean force, final SharedCodeCallback callback) {
+        if (!isDuetOptedIn() || duetExcludedPeers().contains(dialogId) || !DialogObject.isUserDialog(dialogId)
+            || dialogId == UserConfig.getInstance(account).getClientUserId()) return false;
+        final MessagesController mc = MessagesController.getInstance(account);
+        final TLRPC.User user = mc.getUser(dialogId);
+        if ((user != null && user.bot) || mc.isPeerNoForwards(dialogId) || isSyncing()) return false;
+        final SharedCodeRecord cached = loadSharedCode(year, dialogId);
+        if (!force && cached != null && System.currentTimeMillis() - cached.updatedAtMs < DUET_CACHE_TTL_MS) {
+            if (callback != null) AndroidUtilities.runOnUIThread(() -> callback.onSharedCode(cached, null));
+            return true;
+        }
+        if (!duetRunning.compareAndSet(false, true)) return false;
+        cancelRequested.set(false);
+        final Thread thread = new Thread(() -> {
+            SharedCodeRecord resultRecord = null;
+            String error = null;
+            try {
+                resultRecord = collectSharedCodeBlocking(year, dialogId);
+                if (resultRecord == null) error = "history_unavailable";
+            } catch (Throwable e) {
+                FileLog.e(e);
+                error = "history_unavailable";
+            } finally {
+                duetRunning.set(false);
+            }
+            if (callback != null) {
+                final SharedCodeRecord out = resultRecord != null ? resultRecord : cached;
+                final String err = error;
+                AndroidUtilities.runOnUIThread(() -> callback.onSharedCode(out, err));
+            }
+        }, "iosgram-wrapped-duet-" + account);
+        thread.setPriority(Thread.MIN_PRIORITY + 1);
+        thread.start();
+        return true;
+    }
+
+    private SharedCodeRecord collectSharedCodeBlocking(int year, long dialogId) {
+        final int targetYear = year > 0 ? year : currentYear();
+        final int[] bounds = yearUnixBounds(targetYear);
+        final int minDate = year > 0 ? bounds[0] : 1;
+        final int maxDate = year > 0 ? bounds[1] : (int) (System.currentTimeMillis() / 1000L);
+        final MessagesController mc = MessagesController.getInstance(account);
+        final TLRPC.InputPeer peer = mc.getInputPeer(dialogId);
+        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) return null;
+        final long selfId = UserConfig.getInstance(account).getClientUserId();
+        final DuetReservoir reservoir = new DuetReservoir(selfId);
+        int offsetId = 0;
+        int pages = 0;
+        int anchorMax = 0;
+        int coveredMin = Integer.MAX_VALUE;
+        boolean reachedOldEnd = false;
+        boolean failed = false;
+        HashSet<Integer> seen = new HashSet<>();
+        while (!cancelRequested.get() && pages < DUET_MAX_PAGES) {
+            waitForFlood();
+            if (cancelRequested.get()) break;
+            Object response = fetchPage(peer, offsetId, minDate, maxDate, true);
+            if (response instanceof TLRPC.TL_error) {
+                if (handleFlood((TLRPC.TL_error) response)) continue;
+                failed = true;
+                break;
+            }
+            if (!(response instanceof TLRPC.messages_Messages)) { failed = true; break; }
+            pages++;
+            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            if (res.users != null && !res.users.isEmpty()) mc.putUsers(res.users, false);
+            if (res.chats != null && !res.chats.isEmpty()) mc.putChats(res.chats, false);
+            if (res.messages == null || res.messages.isEmpty()) { reachedOldEnd = true; break; }
+            int pageMin = Integer.MAX_VALUE;
+            boolean passedMin = false;
+            for (TLRPC.Message m : res.messages) {
+                if (m == null || m.id <= 0) continue;
+                pageMin = Math.min(pageMin, m.id);
+                anchorMax = Math.max(anchorMax, m.id);
+                if (m.date > maxDate) continue;
+                if (m.date < minDate) { passedMin = true; continue; }
+                if (!seen.add(m.id)) continue;
+                if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService) continue;
+                reservoir.add(m);
+            }
+            if (pageMin != Integer.MAX_VALUE) coveredMin = Math.min(coveredMin, pageMin);
+            if (passedMin || res instanceof TLRPC.TL_messages_messages || pageMin == Integer.MAX_VALUE
+                || pageMin <= 1 || pageMin == offsetId) {
+                reachedOldEnd = true;
+                break;
+            }
+            offsetId = pageMin;
+        }
+        if (pages == 0 || (failed && reservoir.scanned == 0) || cancelRequested.get()) return null;
+        final boolean complete = reachedOldEnd && !failed && !cancelRequested.get();
+        IosgramWrappedSharedCode.Builder builder = new IosgramWrappedSharedCode.Builder()
+            .setRussian(IosgramConfig.isRussian())
+            .setTimeZone(TimeZone.getDefault())
+            .setCompleteHistory(complete && !reservoir.sampled)
+            .setObservedCounts(reservoir.observed[0], reservoir.observed[1]);
+        addKnownArtistAliases(builder);
+        addGlobalPhraseDf(builder, targetYear, dialogId);
+        builder.addAll(reservoir.samples());
+        IosgramWrappedSharedCode.Result result = builder.build();
+        long now = System.currentTimeMillis();
+        String json = sharedResultToJson(result);
+        synchronized (dbLock) {
+            SQLiteDatabase d = db();
+            d.beginTransactionNonExclusive();
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put("year", targetYear);
+                cv.put("dialog_id", dialogId);
+                cv.put("algorithm_version", IosgramWrappedSharedCode.ALGORITHM_VERSION);
+                cv.put("result_json", json);
+                cv.put("semantic_sampled", reservoir.sampled ? 1 : 0);
+                cv.put("scanned_messages", reservoir.scanned);
+                cv.put("sampled_messages", reservoir.sampleCount());
+                cv.put("updated_at", now);
+                d.insertWithOnConflict("pair_results", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                ContentValues wm = new ContentValues();
+                wm.put("year", targetYear);
+                wm.put("dialog_id", dialogId);
+                wm.put("max_mid", anchorMax);
+                wm.put("min_mid", coveredMin == Integer.MAX_VALUE ? anchorMax : coveredMin);
+                wm.put("backfill_done", complete ? 1 : 0);
+                wm.put("last_sync_ts", now / 1000L);
+                d.insertWithOnConflict("pair_watermarks", null, wm, SQLiteDatabase.CONFLICT_REPLACE);
+                d.setTransactionSuccessful();
+            } finally {
+                d.endTransaction();
+            }
+        }
+        dataRevision.incrementAndGet();
+        cachedYearRev = -1;
+        return new SharedCodeRecord(targetYear, dialogId, resolvePeerTitle(dialogId, ""), result,
+            reservoir.sampled, reservoir.scanned, reservoir.sampleCount(), now);
+    }
+
+    private void addKnownArtistAliases(IosgramWrappedSharedCode.Builder builder) {
+        Set<String> added = new HashSet<>();
+        try {
+            ArrayList<IosgramMusicLibrary.Track> songs = IosgramMusicLibrary.get(account).songs();
+            for (IosgramMusicLibrary.Track track : songs) {
+                if (track == null || TextUtils.isEmpty(track.artist) || IosgramWrappedMusic.isUnknownArtist(track.artist)) continue;
+                String artist = IosgramWrappedSanitizer.cleanPublicLabel(track.artist, 80);
+                String key = IosgramWrappedMusic.normalizeArtistKey(track.artist);
+                if (artist != null && key.length() >= 3 && added.add(key)) builder.addAlias(key, artist, artist);
+                if (added.size() >= 120) break;
+            }
+        } catch (Throwable ignore) {}
+    }
+
+    private void addGlobalPhraseDf(IosgramWrappedSharedCode.Builder builder, int year, long excludeDialog) {
+        Map<String, Integer> df = new HashMap<>();
+        int dialogs = 0;
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return;
+            try (Cursor c = db().rawQuery("SELECT dialog_id, result_json FROM pair_results WHERE year = ? AND dialog_id != ?",
+                new String[]{String.valueOf(year), String.valueOf(excludeDialog)})) {
+                while (c.moveToNext()) {
+                    Set<String> inDialog = new HashSet<>();
+                    try {
+                        JSONObject root = new JSONObject(c.getString(1));
+                        JSONArray ev = root.optJSONArray("evidence");
+                        if (ev != null) for (int i = 0; i < ev.length(); i++) {
+                            JSONObject item = ev.optJSONObject(i);
+                            if (item == null) continue;
+                            String kind = item.optString("kind");
+                            if (!kind.contains("phrase")) continue;
+                            String label = item.optString("label").replace("«", "").replace("»", "");
+                            String norm = IosgramWrappedSharedCode.normalizePhrase(label);
+                            if (!norm.isEmpty()) inDialog.add(norm);
+                        }
+                    } catch (Throwable ignore) {}
+                    if (!inDialog.isEmpty()) {
+                        dialogs++;
+                        for (String p : inDialog) { Integer n = df.get(p); df.put(p, n == null ? 1 : n + 1); }
+                    }
+                }
+            } catch (Throwable ignore) {}
+        }
+        if (dialogs >= 3) builder.setGlobalPhraseDf(df, dialogs);
+    }
+
+    private static String sharedResultToJson(IosgramWrappedSharedCode.Result r) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("v", IosgramWrappedSharedCode.ALGORITHM_VERSION);
+            o.put("available", r.available); o.put("score", r.score); o.put("i", r.interests); o.put("p", r.phrases);
+            o.put("m", r.media); o.put("r", r.rhythm); o.put("my", r.myMessages); o.put("peer", r.peerMessages);
+            o.put("days", r.activeDays); o.put("complete", r.completeHistory); o.put("reason", r.reason);
+            o.put("verdict_ru", r.verdictRu); o.put("verdict_en", r.verdictEn);
+            o.put("evidence", evidenceArray(r.evidence));
+            o.put("side_a", evidenceArray(r.sideAInterests));
+            o.put("side_b", evidenceArray(r.sideBInterests));
+            return o.toString();
+        } catch (Throwable e) { return ""; }
+    }
+
+    private static JSONArray evidenceArray(List<IosgramWrappedSharedCode.Evidence> list) {
+        JSONArray a = new JSONArray();
+        if (list != null) for (IosgramWrappedSharedCode.Evidence e : list) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", e.id); o.put("kind", e.kind); o.put("label", e.label); o.put("detail", e.detail); o.put("public", e.publicCatalog); o.put("au", e.aUses); o.put("bu", e.bUses); o.put("ad", e.aDays); o.put("bd", e.bDays);
+                a.put(o);
+            } catch (Throwable ignore) {}
+        }
+        return a;
+    }
+
+    private static IosgramWrappedSharedCode.Result sharedResultFromJson(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            if (o.optInt("v") != IosgramWrappedSharedCode.ALGORITHM_VERSION) return null;
+            return new IosgramWrappedSharedCode.Result(o.optBoolean("available"), o.optInt("score", -1),
+                o.optInt("i", -1), o.optInt("p", -1), o.optInt("m", -1), o.optInt("r", -1),
+                o.optInt("my"), o.optInt("peer"), o.optInt("days"), o.optBoolean("complete"),
+                o.optString("reason"), o.optString("verdict_ru"), o.optString("verdict_en"),
+                evidenceList(o.optJSONArray("evidence")), evidenceList(o.optJSONArray("side_a")),
+                evidenceList(o.optJSONArray("side_b")), Collections.<IosgramWrappedSharedCode.Utterance>emptyList());
+        } catch (Throwable e) { return null; }
+    }
+
+    private static List<IosgramWrappedSharedCode.Evidence> evidenceList(JSONArray a) {
+        List<IosgramWrappedSharedCode.Evidence> out = new ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length() && i < 32; i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null) out.add(new IosgramWrappedSharedCode.Evidence(o.optString("id"), o.optString("kind"),
+                o.optString("label"), o.optString("detail"), o.optBoolean("public", false), o.optInt("au"), o.optInt("bu"), o.optInt("ad"), o.optInt("bd")));
+        }
+        return out;
+    }
+
+    public String getCachedAiManifest(String digestHash) {
+        return getTextByKey("ai_manifests", "digest_hash", digestHash);
+    }
+
+    public void putCachedAiManifest(int year, String digestHash, String requestKind, String model, String json) {
+        ContentValues cv = new ContentValues();
+        cv.put("digest_hash", digestHash); cv.put("year", year); cv.put("request_kind", requestKind);
+        cv.put("model", model); cv.put("json", json); cv.put("created_at", System.currentTimeMillis());
+        putTextByKey("ai_manifests", cv, "digest_hash", 80);
+    }
+
+    public boolean putCachedAiManifestIfCurrent(int year, String digestHash, String requestKind, String model,
+                                                String json, int expectedGeneration) {
+        synchronized (dbLock) {
+            if (expectedGeneration != ACCOUNT_GENERATIONS.get(account)) return false;
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put("digest_hash", digestHash); cv.put("year", year); cv.put("request_kind", requestKind);
+                cv.put("model", model); cv.put("json", json); cv.put("created_at", System.currentTimeMillis());
+                SQLiteDatabase d = db();
+                d.insertWithOnConflict("ai_manifests", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                d.execSQL("DELETE FROM ai_manifests WHERE rowid NOT IN (SELECT rowid FROM ai_manifests ORDER BY rowid DESC LIMIT ?)", new Object[]{80});
+                return expectedGeneration == ACCOUNT_GENERATIONS.get(account);
+            } catch (Throwable e) { FileLog.e(e); return false; }
+        }
+    }
+
+    public String getDeckManifest(String key) { return getTextByKey("deck_manifests", "deck_key", key); }
+    public void putDeckManifest(int year, String key, String json) {
+        ContentValues cv = new ContentValues();
+        cv.put("deck_key", key); cv.put("year", year); cv.put("json", json); cv.put("updated_at", System.currentTimeMillis());
+        putTextByKey("deck_manifests", cv, "deck_key", 40);
+    }
+    public String getVisualAsset(String key) { return getTextByKey("visual_assets", "asset_key", key); }
+    public void putVisualAsset(String key, String json) {
+        ContentValues cv = new ContentValues();
+        cv.put("asset_key", key); cv.put("json", json); cv.put("created_at", System.currentTimeMillis());
+        putTextByKey("visual_assets", cv, "asset_key", 160);
+    }
+
+    /** Returns false when account wipe/logout won the lifecycle race; caller must not publish the bitmap/file. */
+    public boolean putVisualAssetIfCurrent(String key, String json, int expectedGeneration) {
+        synchronized (dbLock) {
+            if (expectedGeneration != ACCOUNT_GENERATIONS.get(account)) return false;
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put("asset_key", key); cv.put("json", json); cv.put("created_at", System.currentTimeMillis());
+                SQLiteDatabase d = db();
+                d.insertWithOnConflict("visual_assets", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                d.execSQL("DELETE FROM visual_assets WHERE rowid NOT IN (SELECT rowid FROM visual_assets ORDER BY rowid DESC LIMIT ?)", new Object[]{160});
+                return expectedGeneration == ACCOUNT_GENERATIONS.get(account);
+            } catch (Throwable e) { FileLog.e(e); return false; }
+        }
+    }
+
+    public void deleteVisualAsset(String key) {
+        if (TextUtils.isEmpty(key)) return;
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return;
+            try { db().delete("visual_assets", "asset_key = ?", new String[]{key}); } catch (Throwable ignore) {}
+        }
+    }
+
+    private String getTextByKey(String table, String column, String key) {
+        if (TextUtils.isEmpty(key)) return null;
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return null;
+            try (Cursor c = db().rawQuery("SELECT json FROM " + table + " WHERE " + column + " = ?", new String[]{key})) {
+                return c.moveToFirst() ? c.getString(0) : null;
+            } catch (Throwable ignore) { return null; }
+        }
+    }
+
+    private void putTextByKey(String table, ContentValues cv, String keyColumn, int maxRows) {
+        synchronized (dbLock) {
+            try {
+                SQLiteDatabase d = db();
+                d.insertWithOnConflict(table, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                d.execSQL("DELETE FROM " + table + " WHERE rowid NOT IN (SELECT rowid FROM " + table
+                    + " ORDER BY rowid DESC LIMIT ?)", new Object[]{maxRows});
+            } catch (Throwable e) { FileLog.e(e); }
+        }
+    }
+
+    private static final class DuetEntry {
+        final long rank;
+        final IosgramWrappedSharedCode.MessageSample sample;
+        DuetEntry(long rank, IosgramWrappedSharedCode.MessageSample sample) { this.rank = rank; this.sample = sample; }
+    }
+
+    private static final class DuetBucket {
+        final java.util.PriorityQueue<DuetEntry> queue = new java.util.PriorityQueue<>(DUET_RESERVOIR_PER_SIDE_DAY,
+            (a, b) -> Long.compare(b.rank, a.rank));
+        void offer(long rank, IosgramWrappedSharedCode.MessageSample sample) {
+            if (queue.size() < DUET_RESERVOIR_PER_SIDE_DAY) queue.add(new DuetEntry(rank, sample));
+            else if (queue.peek() != null && rank < queue.peek().rank) { queue.poll(); queue.add(new DuetEntry(rank, sample)); }
+        }
+    }
+
+    private static final class DuetReservoir {
+        final long selfId;
+        final Map<String, DuetBucket> buckets = new HashMap<>();
+        final Calendar cal = Calendar.getInstance();
+        final int[] observed = new int[2];
+        int scanned;
+        boolean sampled;
+        DuetReservoir(long selfId) { this.selfId = selfId; }
+        void add(TLRPC.Message m) {
+            scanned++;
+            if (m.fwd_from != null || m.noforwards) return;
+            boolean outgoing = isOwnOutgoingMessage(m, selfId, false);
+            String text = textWithoutQuotes(m);
+            if (IosgramWrappedSharedCode.isSensitive(text)) return;
+            int side = outgoing ? 0 : 1;
+            observed[side]++;
+            cal.setTimeInMillis(m.date * 1000L);
+            int day = cal.get(Calendar.YEAR) * 372 + cal.get(Calendar.MONTH) * 31 + cal.get(Calendar.DAY_OF_MONTH);
+            List<String> concepts = new ArrayList<>();
+            List<String> media = new ArrayList<>();
+            extractDuetMedia(m, concepts, media);
+            if (TextUtils.isEmpty(text) && concepts.isEmpty() && media.isEmpty()) return;
+            String key = day + ":" + side;
+            DuetBucket bucket = buckets.get(key);
+            if (bucket == null) buckets.put(key, bucket = new DuetBucket());
+            if (bucket.queue.size() >= DUET_RESERVOIR_PER_SIDE_DAY) sampled = true;
+            int reply = m.reply_to != null ? m.reply_to.reply_to_msg_id : 0;
+            IosgramWrappedSharedCode.MessageSample sample = new IosgramWrappedSharedCode.MessageSample(m.id, m.date,
+                outgoing, text, reply, false, false, concepts, media);
+            bucket.offer(duetRank(m.id, day, side), sample);
+        }
+        int sampleCount() { int n = 0; for (DuetBucket b : buckets.values()) n += b.queue.size(); return n; }
+        List<IosgramWrappedSharedCode.MessageSample> samples() {
+            List<IosgramWrappedSharedCode.MessageSample> out = new ArrayList<>(sampleCount());
+            for (DuetBucket b : buckets.values()) for (DuetEntry e : b.queue) out.add(e.sample);
+            return out;
+        }
+        static long duetRank(int id, int day, int side) {
+            long x = ((long) id << 21) ^ ((long) day << 3) ^ side ^ 0x9E3779B97F4A7C15L;
+            x ^= x >>> 30; x *= 0xBF58476D1CE4E5B9L; x ^= x >>> 27; x *= 0x94D049BB133111EBL; x ^= x >>> 31;
+            return x & Long.MAX_VALUE;
+        }
+    }
+
+    private static String textWithoutQuotes(TLRPC.Message m) {
+        String text = m.message != null ? m.message : "";
+        if (text.isEmpty() || m.entities == null || m.entities.isEmpty()) return text;
+        boolean[] remove = null;
+        for (TLRPC.MessageEntity e : m.entities) {
+            if (!(e instanceof TLRPC.TL_messageEntityBlockquote) || e.offset < 0 || e.length <= 0) continue;
+            int from = Math.min(text.length(), e.offset), to = Math.min(text.length(), e.offset + e.length);
+            if (remove == null) remove = new boolean[text.length()];
+            Arrays.fill(remove, from, to, true);
+        }
+        if (remove == null) return text;
+        StringBuilder b = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) if (!remove[i]) b.append(text.charAt(i));
+        return b.toString().trim();
+    }
+
+    private static void extractDuetMedia(TLRPC.Message m, List<String> concepts, List<String> media) {
+        TLRPC.Document doc = MessageObject.getDocument(m);
+        if (doc != null && MessageObject.isMusicMessage(m)) {
+            String artist = "", title = "";
+            if (doc.attributes != null) for (TLRPC.DocumentAttribute a : doc.attributes) {
+                if (a instanceof TLRPC.TL_documentAttributeAudio) {
+                    artist = a.performer != null ? a.performer : "";
+                    title = a.title != null ? a.title : "";
+                }
+            }
+            String safeArtist = IosgramWrappedSanitizer.cleanPublicLabel(artist, 80);
+            String safeTitle = IosgramWrappedSanitizer.cleanPublicLabel(title, 100);
+            if (safeArtist != null) concepts.add(IosgramWrappedMusic.normalizeArtistKey(safeArtist));
+            if (safeTitle != null) {
+                String stable = doc.id != 0 ? String.valueOf(doc.id) : IosgramWrappedSanitizer.sha256(artist + "|" + title).substring(0, 16);
+                media.add((safeArtist != null && IosgramWrappedMusic.isKnownCatalogArtist(safeArtist) ? "music:" : "music_private:")
+                    + stable + "|" + (safeArtist != null ? safeArtist + " — " : "") + safeTitle);
+            }
+        } else if (doc != null && (MessageObject.isStickerMessage(m) || MessageObject.isAnimatedStickerMessage(m)
+            || hasCustomEmojiAttribute(doc))) {
+            String alt = "";
+            if (doc.attributes != null) for (TLRPC.DocumentAttribute a : doc.attributes) {
+                if (a instanceof TLRPC.TL_documentAttributeSticker || a instanceof TLRPC.TL_documentAttributeCustomEmoji) {
+                    if (!TextUtils.isEmpty(a.alt)) { alt = a.alt; break; }
+                }
+            }
+            String setName = "";
+            if (doc.attributes != null) for (TLRPC.DocumentAttribute a : doc.attributes) {
+                if ((a instanceof TLRPC.TL_documentAttributeSticker || a instanceof TLRPC.TL_documentAttributeCustomEmoji)
+                    && a.stickerset instanceof TLRPC.TL_inputStickerSetShortName) {
+                    setName = ((TLRPC.TL_inputStickerSetShortName) a.stickerset).short_name;
+                    break;
+                }
+            }
+            String label = (alt.isEmpty() ? "✨" : alt) + (TextUtils.isEmpty(setName) ? " sticker" : " • " + setName);
+            media.add("sticker:" + doc.id + "|" + label);
+        }
+        Set<String> domains = new HashSet<>();
+        if (m.entities != null) for (TLRPC.MessageEntity e : m.entities) {
+            if (e instanceof TLRPC.TL_messageEntityCustomEmoji) {
+                media.add("sticker:" + ((TLRPC.TL_messageEntityCustomEmoji) e).document_id + "|✨ custom emoji");
+                continue;
+            }
+            String url = null;
+            if (e instanceof TLRPC.TL_messageEntityTextUrl) url = e.url;
+            else if (e instanceof TLRPC.TL_messageEntityUrl && m.message != null
+                && e.offset >= 0 && e.offset + e.length <= m.message.length()) url = m.message.substring(e.offset, e.offset + e.length);
+            addPublicDomain(url, domains);
+        }
+        TLRPC.MessageMedia mm = MessageObject.getMedia(m);
+        if (mm instanceof TLRPC.TL_messageMediaWebPage && mm.webpage != null) addPublicDomain(mm.webpage.url, domains);
+        for (String host : domains) media.add("domain:" + host + "|" + host);
+    }
+
+    private static boolean hasCustomEmojiAttribute(TLRPC.Document doc) {
+        if (doc != null && doc.attributes != null) for (TLRPC.DocumentAttribute a : doc.attributes) {
+            if (a instanceof TLRPC.TL_documentAttributeCustomEmoji) return true;
+        }
+        return false;
+    }
+
+    private static void addPublicDomain(String raw, Set<String> out) {
+        if (TextUtils.isEmpty(raw) || out.size() >= 4) return;
+        try {
+            String value = raw.trim();
+            if (!value.contains("://")) value = "https://" + value;
+            String host = new java.net.URI(value).getHost();
+            if (host == null) return;
+            host = host.toLowerCase(Locale.ROOT);
+            if (host.startsWith("www.")) host = host.substring(4);
+            if (host.length() < 4 || host.length() > 80 || host.matches("[0-9.]+") || host.contains("localhost")
+                || host.endsWith(".local") || host.endsWith(".internal")) return;
+            out.add(host);
+        } catch (Throwable ignore) {}
+    }
+
     // ---- Classification & peer helpers --------------------------------------------------------
 
     public static boolean isOwnChannel(TLRPC.Chat chat) {
@@ -3229,7 +4281,17 @@ public final class IosgramWrappedStore {
         }
     }
 
+    private static final class MessageFactRow {
+        long dialogId; int mid, ts, tzOffset, direction, kind, chars, words, replyTo, threadId, flags, editDate; boolean protectedContent; long peerId; String dayKey;
+    }
+
+    private static final class ChannelPostRow {
+        long dialogId; int mid, ts, hour, tzOffset, views, forwards, reactions, comments, chars, words, ageSec;
+        String dayKey, text, reactionsCsv; int kind; boolean media, poll, protectedContent;
+    }
+
     private static final class DayBucketStore {
+        boolean factsOnly;
         final HashMap<String, DayTotalDelta> totals = new HashMap<>();
         final HashMap<String, DayPeerDelta> peers = new HashMap<>();
         final HashMap<String, HashMap<String, Integer>> emojis = new HashMap<>();
@@ -3242,6 +4304,8 @@ public final class IosgramWrappedStore {
         final HashMap<String, HashMap<String, Integer>> artistMentions = new HashMap<>();
         final HashMap<String, DayOwnChDelta> ownChannels = new HashMap<>();
         final HashMap<String, DayFavChDelta> favChannels = new HashMap<>();
+        final HashMap<String, MessageFactRow> messageFacts = new HashMap<>();
+        final HashMap<String, ChannelPostRow> channelPosts = new HashMap<>();
 
         void recordTextTopics(String dk, String txt) {
             if (TextUtils.isEmpty(txt)) return;
@@ -3296,7 +4360,29 @@ public final class IosgramWrappedStore {
             f.reaction += react;
         }
 
+        private void captureChannelPost(TLRPC.Message m, long did, Calendar cal) {
+            String dk = dayKeyFromUnix(m.date, cal);
+            String txt = m.message;
+            TLRPC.MessageMedia media = MessageObject.getMedia(m);
+            int v = Math.max(0, m.views), fw = Math.max(0, m.forwards), reacts = 0;
+            if (m.reactions != null && m.reactions.results != null) for (TLRPC.ReactionCount rc : m.reactions.results) if (rc != null && rc.count > 0) reacts += rc.count;
+            ChannelPostRow row = new ChannelPostRow();
+            row.dialogId = did; row.mid = m.id; row.ts = m.date;
+            cal.setTimeInMillis(m.date * 1000L); row.hour = cal.get(Calendar.HOUR_OF_DAY);
+            row.tzOffset = (cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)) / 60_000;
+            row.dayKey = dk; row.views = v; row.forwards = fw; row.reactions = reacts;
+            row.comments = m.replies != null ? Math.max(0, m.replies.replies) : 0;
+            row.chars = txt != null ? txt.length() : 0; row.words = !TextUtils.isEmpty(txt) ? countSimpleWords(txt) : 0;
+            row.media = media != null && !(media instanceof TLRPC.TL_messageMediaEmpty) && !(media instanceof TLRPC.TL_messageMediaWebPage);
+            row.poll = media instanceof TLRPC.TL_messageMediaPoll; row.kind = messageKindCode(m);
+            row.protectedContent = m.noforwards; row.text = m.noforwards ? "" : snippet(txt, 260);
+            row.reactionsCsv = reactionCsv(m); row.ageSec = (int) Math.max(0L, System.currentTimeMillis() / 1000L - m.date);
+            channelPosts.put(did + ":" + m.id, row);
+        }
+
         void addOwnChannelPost(TLRPC.Message m, int year, long did, String title, Calendar cal) {
+            captureChannelPost(m, did, cal);
+            if (factsOnly) return;
             final String dk = dayKeyFromUnix(m.date, cal);
             final String key = dk + "|" + did;
             DayOwnChDelta d = ownChannels.get(key);
@@ -3337,12 +4423,29 @@ public final class IosgramWrappedStore {
             }
         }
 
+
         void addOwnMessage(TLRPC.Message m, int year, long did, boolean isGroup, String title,
                            Long linkedForeignChId, MessagesController mc, Calendar cal, YearHighlight hl) {
             cal.setTimeInMillis(m.date * 1000L);
             final int hour = cal.get(Calendar.HOUR_OF_DAY);
             final String dk = String.format(Locale.US, "%04d-%02d-%02d",
                 cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
+            MessageFactRow fact = new MessageFactRow();
+            fact.dialogId = did; fact.peerId = did; fact.mid = m.id; fact.ts = m.date; fact.dayKey = dk;
+            fact.tzOffset = (cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)) / 60_000;
+            fact.direction = 1; fact.kind = messageKindCode(m);
+            fact.chars = m.message != null ? m.message.length() : 0;
+            fact.words = !TextUtils.isEmpty(m.message) && m.fwd_from == null ? countSimpleWords(m.message) : 0;
+            fact.replyTo = m.reply_to != null ? Math.max(0, m.reply_to.reply_to_msg_id) : 0;
+            fact.threadId = m.reply_to != null && m.reply_to.forum_topic ? Math.max(0, m.reply_to.reply_to_top_id) : 0;
+            fact.flags = (m.fwd_from != null ? 1 : 0)
+                | (!TextUtils.isEmpty(m.message) && IosgramWrappedSharedCode.isSensitive(m.message) ? 2 : 0)
+                | (m.reply_to != null && m.reply_to.quote ? 4 : 0)
+                | (m.peer_id instanceof TLRPC.TL_peerUser && ((TLRPC.TL_peerUser) m.peer_id).user_id == m.from_id.user_id ? 8 : 0)
+                | (MessageObject.getMedia(m) instanceof TLRPC.TL_messageMediaPoll ? 16 : 0);
+            fact.editDate = Math.max(0, m.edit_date); fact.protectedContent = m.noforwards;
+            messageFacts.put(did + ":" + m.id, fact);
+            if (factsOnly) return;
 
             DayTotalDelta t = totals.get(dk);
             if (t == null) totals.put(dk, t = new DayTotalDelta(year));
@@ -3496,6 +4599,7 @@ public final class IosgramWrappedStore {
             final SQLiteDatabase d = db();
             d.beginTransactionNonExclusive();
             try {
+                insertCompactFactsInTx(d, acc);
                 // 1. daily_totals
                 for (Map.Entry<String, DayTotalDelta> e : acc.totals.entrySet()) {
                     final String dk = e.getKey();
@@ -3749,6 +4853,11 @@ public final class IosgramWrappedStore {
                         + "last_sync_ts=? WHERE year=? AND dialog_id=?",
                     new Object[]{maxMid, minMid, minMid, minMid, backfillDone ? 1 : 0, nowSec, year, dialogId});
 
+                insertDialogIntervalInTx(d, year, dialogId, Math.max(1, minMid), Math.max(1, maxMid), backfillDone ? "complete" : "covered");
+                if (backfillDone && isOwnChannel) {
+                    d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES(?,?)", new Object[]{"ch_reconcile_" + year + "_" + dialogId, String.valueOf(nowSec)});
+                    d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES(?,?)", new Object[]{"ch_reconcile_state_" + year + "_" + dialogId, "complete"});
+                }
                 d.setTransactionSuccessful();
                 dataRevision.incrementAndGet();
             } catch (Throwable e) {
@@ -3757,6 +4866,49 @@ public final class IosgramWrappedStore {
                 d.endTransaction();
             }
         }
+    }
+
+    private void insertCompactFactsInTx(SQLiteDatabase d, DayBucketStore acc) {
+        for (MessageFactRow f : acc.messageFacts.values()) {
+            d.execSQL("INSERT OR IGNORE INTO message_facts(dialog_id,mid,ts_utc,tz_offset_min,direction,peer_id,kind,"
+                + "char_count,word_count,reply_to_mid,thread_id,flags,edit_date,is_protected,fact_version,local_day,deleted) "
+                + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,0)",
+                new Object[]{f.dialogId, f.mid, f.ts, f.tzOffset, f.direction, f.peerId, f.kind, f.chars, f.words,
+                    f.replyTo, f.threadId, f.flags, f.editDate, f.protectedContent ? 1 : 0, f.dayKey});
+            d.execSQL("UPDATE message_facts SET ts_utc=?,tz_offset_min=?,direction=?,peer_id=?,kind=?,char_count=?,word_count=?,"
+                + "reply_to_mid=?,thread_id=?,flags=?,edit_date=?,is_protected=?,local_day=?"
+                + (authoritativeFactsRebuild ? ",deleted=0" : "") + " WHERE dialog_id=? AND mid=?",
+                new Object[]{f.ts, f.tzOffset, f.direction, f.peerId, f.kind, f.chars, f.words, f.replyTo, f.threadId,
+                    f.flags, f.editDate, f.protectedContent ? 1 : 0, f.dayKey, f.dialogId, f.mid});
+        }
+        final long now = System.currentTimeMillis();
+        for (ChannelPostRow p : acc.channelPosts.values()) {
+            d.execSQL("INSERT OR IGNORE INTO channel_post_facts(dialog_id,mid,ts_utc,day_key,hour,tz_offset_min,kind,"
+                + "views,forwards,reactions,comments,chars,words,media,poll,text,reactions_csv,is_protected,collector_introduced_at,updated_at) "
+                + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                new Object[]{p.dialogId, p.mid, p.ts, p.dayKey, p.hour, p.tzOffset, p.kind, p.views, p.forwards,
+                    p.reactions, p.comments, p.chars, p.words, p.media ? 1 : 0, p.poll ? 1 : 0, p.text,
+                    p.reactionsCsv, p.protectedContent ? 1 : 0, now, now});
+            d.execSQL("UPDATE channel_post_facts SET ts_utc=?,day_key=?,hour=?,tz_offset_min=?,kind=?,views=?,forwards=?,"
+                + "reactions=?,comments=?,chars=?,words=?,media=?,poll=?,text=?,reactions_csv=?,is_protected=?,updated_at=? "
+                + (authoritativeFactsRebuild ? ",deleted=0 " : "") + "WHERE dialog_id=? AND mid=?", new Object[]{p.ts, p.dayKey, p.hour, p.tzOffset, p.kind, p.views,
+                p.forwards, p.reactions, p.comments, p.chars, p.words, p.media ? 1 : 0, p.poll ? 1 : 0, p.text,
+                p.reactionsCsv, p.protectedContent ? 1 : 0, now, p.dialogId, p.mid});
+            insertSnapshotObservationInTx(d, p, now, "24h", 86_400, 8 * 86_400);
+            insertSnapshotObservationInTx(d, p, now, "7d", 604_800, 37 * 86_400);
+        }
+    }
+
+    private static void insertSnapshotObservationInTx(SQLiteDatabase d, ChannelPostRow p, long nowMs,
+                                                       String bucket, int targetSec, int latestAgeSec) {
+        if (p.ageSec < targetSec || p.ageSec > latestAgeSec) return;
+        d.execSQL("INSERT OR IGNORE INTO channel_post_snapshots(dialog_id,mid,bucket,captured_at,age_sec,views,forwards,reactions,comments) "
+            + "VALUES(?,?,?,?,?,?,?,?,?)", new Object[]{p.dialogId, p.mid, bucket, nowMs / 1000L, p.ageSec,
+            p.views, p.forwards, p.reactions, p.comments});
+        d.execSQL("UPDATE channel_post_snapshots SET captured_at=?,age_sec=?,views=?,forwards=?,reactions=?,comments=? "
+            + "WHERE dialog_id=? AND mid=? AND bucket=? AND ABS(age_sec-?)>ABS(?-?)",
+            new Object[]{nowMs / 1000L, p.ageSec, p.views, p.forwards, p.reactions, p.comments,
+                p.dialogId, p.mid, bucket, targetSec, p.ageSec, targetSec});
     }
 
     private void commitFavChannelsOnly(DayBucketStore acc) {
@@ -3814,6 +4966,37 @@ public final class IosgramWrappedStore {
             sb.append(h24[i]);
         }
         return sb.toString();
+    }
+
+    private static int messageKindCode(TLRPC.Message m) {
+        if (m == null) return 0;
+        TLRPC.MessageMedia media = MessageObject.getMedia(m);
+        if (media instanceof TLRPC.TL_messageMediaPoll) return 9;
+        if (MessageObject.isVoiceMessage(m)) return 3;
+        if (MessageObject.isRoundVideoMessage(m)) return 4;
+        if (MessageObject.isStickerMessage(m) || MessageObject.isAnimatedStickerMessage(m)) return 5;
+        if (MessageObject.isGifMessage(m) || MessageObject.isNewGifMessage(m)) return 6;
+        if (MessageObject.isVideoMessage(m)) return 7;
+        if (MessageObject.isMusicMessage(m)) return 8;
+        if (media instanceof TLRPC.TL_messageMediaPhoto) return 2;
+        if (media instanceof TLRPC.TL_messageMediaDocument) return 10;
+        return 1;
+    }
+
+    private static String reactionCsv(TLRPC.Message m) {
+        if (m == null || m.reactions == null || m.reactions.results == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (TLRPC.ReactionCount rc : m.reactions.results) {
+            if (rc == null || rc.count <= 0 || rc.reaction == null) continue;
+            String key = null;
+            if (rc.reaction instanceof TLRPC.TL_reactionEmoji) key = ((TLRPC.TL_reactionEmoji) rc.reaction).emoticon;
+            else if (rc.reaction instanceof TLRPC.TL_reactionCustomEmoji) key = "custom:" + ((TLRPC.TL_reactionCustomEmoji) rc.reaction).document_id;
+            if (TextUtils.isEmpty(key)) continue;
+            if (out.length() > 0) out.append(',');
+            out.append(key.replace(",", "")).append(':').append(rc.count);
+            if (out.length() > 500) break;
+        }
+        return out.toString();
     }
 
     private static String snippet(String s, int maxLen) {
@@ -4031,7 +5214,7 @@ public final class IosgramWrappedStore {
                 "CREATE TABLE IF NOT EXISTS dialog_watermarks("
                     + "year INTEGER NOT NULL, dialog_id INTEGER NOT NULL, is_own_channel INTEGER DEFAULT 0, "
                     + "max_mid INTEGER DEFAULT 0, min_mid INTEGER DEFAULT 0, backfill_done INTEGER DEFAULT 0, "
-                    + "last_sync_ts INTEGER DEFAULT 0, PRIMARY KEY(year, dialog_id))");
+                    + "last_sync_ts INTEGER DEFAULT 0, facts_version INTEGER DEFAULT 2, facts_offset_mid INTEGER DEFAULT 0, PRIMARY KEY(year, dialog_id))");
 
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS daily_topics("
@@ -4066,6 +5249,100 @@ public final class IosgramWrappedStore {
                 "CREATE TABLE IF NOT EXISTS artist_genre_cache("
                     + "artist_key TEXT PRIMARY KEY, genre TEXT DEFAULT '', updated_at INTEGER DEFAULT 0)");
 
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS pair_watermarks("
+                    + "year INTEGER NOT NULL, dialog_id INTEGER NOT NULL, max_mid INTEGER DEFAULT 0, "
+                    + "min_mid INTEGER DEFAULT 0, backfill_done INTEGER DEFAULT 0, last_sync_ts INTEGER DEFAULT 0, "
+                    + "PRIMARY KEY(year, dialog_id))");
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS pair_results("
+                    + "year INTEGER NOT NULL, dialog_id INTEGER NOT NULL, algorithm_version INTEGER NOT NULL, "
+                    + "result_json TEXT NOT NULL, semantic_sampled INTEGER DEFAULT 0, scanned_messages INTEGER DEFAULT 0, "
+                    + "sampled_messages INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0, PRIMARY KEY(year, dialog_id))");
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS ai_manifests("
+                    + "digest_hash TEXT PRIMARY KEY, year INTEGER DEFAULT 0, request_kind TEXT DEFAULT '', "
+                    + "model TEXT DEFAULT '', json TEXT NOT NULL, created_at INTEGER DEFAULT 0)");
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS deck_manifests("
+                    + "deck_key TEXT PRIMARY KEY, year INTEGER DEFAULT 0, json TEXT NOT NULL, updated_at INTEGER DEFAULT 0)");
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS visual_assets("
+                    + "asset_key TEXT PRIMARY KEY, json TEXT NOT NULL, created_at INTEGER DEFAULT 0)");
+
+            db.execSQL("CREATE TABLE IF NOT EXISTS music_listen_sessions("
+                + "session_id TEXT PRIMARY KEY, track_key TEXT NOT NULL, doc_id INTEGER DEFAULT 0, "
+                + "title TEXT DEFAULT '', artist TEXT DEFAULT '', duration_sec INTEGER DEFAULT 0, "
+                + "playback_origin TEXT NOT NULL, qualified_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, "
+                + "listened_ms INTEGER DEFAULT 0, play_recorded INTEGER DEFAULT 0, last_listen_day TEXT DEFAULT '')");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_mls_qualified ON music_listen_sessions(qualified_at)");
+            db.execSQL("CREATE TABLE IF NOT EXISTS daily_track_listens("
+                + "day_key TEXT NOT NULL, year INTEGER NOT NULL, track_key TEXT NOT NULL, doc_id INTEGER DEFAULT 0, "
+                + "plays INTEGER DEFAULT 0, listened_ms INTEGER DEFAULT 0, PRIMARY KEY(day_key, track_key))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_dtl_year ON daily_track_listens(year)");
+
+            db.execSQL("CREATE TABLE IF NOT EXISTS message_facts("
+                + "dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, ts_utc INTEGER NOT NULL, tz_offset_min INTEGER NOT NULL, "
+                + "direction INTEGER NOT NULL, peer_id INTEGER NOT NULL, kind INTEGER NOT NULL, char_count INTEGER DEFAULT 0, "
+                + "word_count INTEGER DEFAULT 0, reply_to_mid INTEGER DEFAULT 0, thread_id INTEGER DEFAULT 0, flags INTEGER DEFAULT 0, "
+                + "edit_date INTEGER DEFAULT 0, is_protected INTEGER DEFAULT 0, fact_version INTEGER DEFAULT 1, "
+                + "local_day TEXT DEFAULT '', deleted INTEGER DEFAULT 0, PRIMARY KEY(dialog_id,mid))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_mf_day ON message_facts(local_day,dialog_id) WHERE deleted=0");
+            db.execSQL("CREATE TABLE IF NOT EXISTS channel_post_facts("
+                + "dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, ts_utc INTEGER NOT NULL, day_key TEXT NOT NULL, "
+                + "hour INTEGER NOT NULL, tz_offset_min INTEGER NOT NULL, kind INTEGER NOT NULL, views INTEGER DEFAULT 0, "
+                + "forwards INTEGER DEFAULT 0, reactions INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, chars INTEGER DEFAULT 0, "
+                + "words INTEGER DEFAULT 0, media INTEGER DEFAULT 0, poll INTEGER DEFAULT 0, text TEXT DEFAULT '', "
+                + "reactions_csv TEXT DEFAULT '', is_protected INTEGER DEFAULT 0, collector_introduced_at INTEGER NOT NULL, "
+                + "updated_at INTEGER NOT NULL, deleted INTEGER DEFAULT 0, PRIMARY KEY(dialog_id,mid))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_cpf_day ON channel_post_facts(dialog_id,day_key) WHERE deleted=0");
+            db.execSQL("CREATE TABLE IF NOT EXISTS channel_post_snapshots("
+                + "dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, bucket TEXT NOT NULL, captured_at INTEGER NOT NULL, "
+                + "age_sec INTEGER NOT NULL, views INTEGER DEFAULT 0, forwards INTEGER DEFAULT 0, reactions INTEGER DEFAULT 0, "
+                + "comments INTEGER DEFAULT 0, PRIMARY KEY(dialog_id,mid,bucket))");
+            db.execSQL("CREATE TABLE IF NOT EXISTS dialog_intervals("
+                + "year INTEGER NOT NULL, dialog_id INTEGER NOT NULL, min_mid INTEGER NOT NULL, max_mid INTEGER NOT NULL, "
+                + "state TEXT NOT NULL, resume_after INTEGER DEFAULT 0, updated_at INTEGER NOT NULL, "
+                + "PRIMARY KEY(year,dialog_id,min_mid,max_mid))");
+            db.execSQL("CREATE TABLE IF NOT EXISTS dirty_ranges("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER NOT NULL, year INTEGER NOT NULL, min_mid INTEGER NOT NULL, "
+                + "max_mid INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL, resolved_at INTEGER DEFAULT 0)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_dirty_open ON dirty_ranges(year,resolved_at)");
+            db.execSQL("CREATE TABLE IF NOT EXISTS reply_deltas("
+                + "dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, reply_to_mid INTEGER NOT NULL, delta INTEGER NOT NULL, "
+                + "updated_at INTEGER NOT NULL, PRIMARY KEY(dialog_id,mid,reply_to_mid))");
+            db.execSQL("CREATE TABLE IF NOT EXISTS peer_first_seen("
+                + "dialog_id INTEGER PRIMARY KEY, peer_id INTEGER NOT NULL, first_ts INTEGER NOT NULL, first_mid INTEGER NOT NULL, "
+                + "collector_introduced_at INTEGER NOT NULL)");
+            db.execSQL("CREATE TABLE IF NOT EXISTS concept_facts("
+                + "dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, side INTEGER NOT NULL, concept_key TEXT NOT NULL, "
+                + "day_key TEXT NOT NULL, weight REAL NOT NULL, evidence_mid INTEGER DEFAULT 0, flags INTEGER DEFAULT 0, "
+                + "PRIMARY KEY(dialog_id,mid,side,concept_key))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_concept_pair ON concept_facts(dialog_id,side,day_key)");
+            db.execSQL("CREATE TABLE IF NOT EXISTS phrase_candidates("
+                + "dialog_id INTEGER NOT NULL, phrase_key TEXT NOT NULL, side INTEGER NOT NULL, day_count INTEGER DEFAULT 0, "
+                + "first_day TEXT NOT NULL, last_day TEXT NOT NULL, first_mid INTEGER DEFAULT 0, last_mid INTEGER DEFAULT 0, "
+                + "idf_bucket INTEGER DEFAULT 0, flags INTEGER DEFAULT 0, PRIMARY KEY(dialog_id,phrase_key,side))");
+            db.execSQL("CREATE TABLE IF NOT EXISTS pair_phrase_stats("
+                + "year INTEGER NOT NULL, dialog_id INTEGER NOT NULL, phrase_key TEXT NOT NULL, my_days INTEGER DEFAULT 0, "
+                + "peer_days INTEGER DEFAULT 0, adopted INTEGER DEFAULT 0, idf_bucket INTEGER DEFAULT 0, evidence_mids TEXT DEFAULT '', "
+                + "PRIMARY KEY(year,dialog_id,phrase_key))");
+            db.execSQL("CREATE TABLE IF NOT EXISTS call_facts("
+                + "dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, ts_utc INTEGER NOT NULL, day_key TEXT NOT NULL, "
+                + "direction INTEGER NOT NULL, duration_sec INTEGER DEFAULT 0, video INTEGER DEFAULT 0, reason TEXT DEFAULT '', "
+                + "collector_introduced_at INTEGER NOT NULL, PRIMARY KEY(dialog_id,mid))");
+            db.execSQL("CREATE TABLE IF NOT EXISTS story_facts("
+                + "story_id INTEGER NOT NULL, ts_utc INTEGER NOT NULL, day_key TEXT NOT NULL, kind INTEGER NOT NULL, "
+                + "views INTEGER DEFAULT 0, reactions INTEGER DEFAULT 0, forwards INTEGER DEFAULT 0, caption_chars INTEGER DEFAULT 0, "
+                + "music_key TEXT DEFAULT '', privacy TEXT DEFAULT '', is_archived INTEGER DEFAULT 0, is_protected INTEGER DEFAULT 0, "
+                + "collector_introduced_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(story_id))");
+            db.execSQL("CREATE TABLE IF NOT EXISTS activity_events("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, event_type TEXT NOT NULL, channel_id INTEGER NOT NULL, post_id INTEGER DEFAULT 0, "
+                + "observed_at INTEGER NOT NULL, source TEXT NOT NULL, collector_introduced_at INTEGER NOT NULL)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_activity_time ON activity_events(event_type,observed_at)");
+            db.execSQL("CREATE TABLE IF NOT EXISTS wrapped_settings("
+                + "key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)");
+
             db.execSQL("CREATE TABLE IF NOT EXISTS sync_meta(k TEXT PRIMARY KEY, v TEXT)");
         }
 
@@ -4091,6 +5368,12 @@ public final class IosgramWrappedStore {
             }
             if (oldVersion < 6) {
                 try { db.execSQL("DELETE FROM artist_genre_cache"); } catch (Throwable ignore) {}
+            }
+            if (oldVersion < 7) {
+                // Preserve all v6 aggregates; a dedicated facts-only pass backfills missing rows without additive double-counting.
+                try { db.execSQL("ALTER TABLE dialog_watermarks ADD COLUMN facts_version INTEGER DEFAULT 1"); } catch (Throwable ignore) {}
+                try { db.execSQL("ALTER TABLE dialog_watermarks ADD COLUMN facts_offset_mid INTEGER DEFAULT 0"); } catch (Throwable ignore) {}
+                try { db.execSQL("UPDATE dialog_watermarks SET facts_version = 1"); } catch (Throwable ignore) {}
             }
             onCreate(db);
         }
