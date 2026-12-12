@@ -219,6 +219,7 @@ jobs:
 
       - name: Upload build diagnostics logs
         if: always()
+        continue-on-error: true # Artifact quota exhaustion must not block publishing a successfully built APK.
         uses: actions/upload-artifact@v7
         with:
           name: iosgram-33e-build-logs
@@ -227,6 +228,7 @@ jobs:
           retention-days: 7
 
       - name: Upload signed APK
+        continue-on-error: true # Releases are the durable deliverable when Actions artifact storage is full.
         uses: actions/upload-artifact@v7
         with:
           name: iosgram-33e-candidate-arm64
