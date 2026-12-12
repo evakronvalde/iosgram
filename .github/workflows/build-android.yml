@@ -229,12 +229,15 @@ jobs:
           retention-days: 7
 
       - name: Upload signed APK
+        # Best-effort mirror: account-level Actions artifact storage may be full, while GitHub Release assets
+        # below are stored separately and remain the durable, always-published delivery channel for the signed APK.
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: iosgram-33e-candidate-arm64
           path: builds/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 5
 
       - name: Publish signed APK to GitHub Release
         shell: bash
