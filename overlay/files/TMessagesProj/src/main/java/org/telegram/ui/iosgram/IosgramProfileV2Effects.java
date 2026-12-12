@@ -156,7 +156,8 @@ public final class IosgramProfileV2Effects {
 
     public static float patternIconScale(int i) {
         if (i < 0 || i >= PATTERN_ICON_SCALES.length) {
-            return PATTERN_ICON_SCALES[i % PATTERN_ICON_SCALES.length];
+            int index = i % PATTERN_ICON_SCALES.length;
+            return PATTERN_ICON_SCALES[index < 0 ? index + PATTERN_ICON_SCALES.length : index];
         }
         return PATTERN_ICON_SCALES[i];
     }
@@ -608,16 +609,8 @@ public final class IosgramProfileV2Effects {
         private static final float[][] HALO_POINTS = {new float[]{-92.0f, -44.0f, 22.0f, 0.28f}, new float[]{92.0f, -44.0f, 22.0f, 0.28f}, new float[]{-124.0f, 4.0f, 20.0f, 0.22f}, new float[]{124.0f, 4.0f, 20.0f, 0.22f}, new float[]{-84.0f, 48.0f, 21.0f, 0.25f}, new float[]{84.0f, 48.0f, 21.0f, 0.25f}, new float[]{-44.0f, -72.0f, 18.0f, 0.2f}, new float[]{44.0f, -72.0f, 18.0f, 0.2f}, new float[]{-148.0f, -38.0f, 16.0f, 0.15f}, new float[]{148.0f, -38.0f, 16.0f, 0.15f}, new float[]{-140.0f, 52.0f, 16.0f, 0.14f}, new float[]{140.0f, 52.0f, 16.0f, 0.14f}};
         private float avatarCenterX;
         private float avatarCenterY;
-        private float cachedAvatarCx;
-        private float cachedAvatarCy;
-        private int cachedCenter;
-        private int cachedEdge;
         private LinearGradient cachedFadeMask;
-        private float cachedFirstCardTop;
-        private int cachedH;
-        private int cachedPageBg;
         private RadialGradient cachedRadial;
-        private int cachedW;
         private int centerColor;
         private float clubBeatPulse;
         private float clubBassLevel;
@@ -632,7 +625,6 @@ public final class IosgramProfileV2Effects {
         private final int currentAccount;
         private int edgeColor;
         private float expandProgress;
-        private float firstCardTopY;
         private final Paint gradientPaint;
         private boolean hasActiveColor;
         private long lastClubFrameMs;
@@ -654,18 +646,39 @@ public final class IosgramProfileV2Effects {
             Paint paint2 = new Paint(1);
             IosFonts.onNewPaint(paint2);
             this.clubPaint = paint2;
-            this.cachedFirstCardTop = -1.0f;
-            this.cachedAvatarCx = -1.0f;
-            this.cachedAvatarCy = -1.0f;
             this.currentAccount = i;
         }
 
         public boolean hasHeaderColor() {
-            return this.hasActiveColor && IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) > 0.02f;
+            return currentColorPresence() > 0.02f;
+        }
+
+        private float pagePresence = 1f;
+        private boolean pinned;
+        private android.animation.ValueAnimator lookAnimator;
+
+        // 13.3 switches the entire page when the tabs pin, not when the avatar collapses.
+        public void setTabsPinned(boolean value) {
+            if (pinned == value) return;
+            pinned = value;
+            if (lookAnimator != null) lookAnimator.cancel();
+            float target = value ? 0f : 1f;
+            if (!hasActiveColor || !isLaidOut()) {
+                pagePresence = target;
+                return;
+            }
+            lookAnimator = android.animation.ValueAnimator.ofFloat(pagePresence, target);
+            lookAnimator.setDuration(300);
+            lookAnimator.addUpdateListener(a -> {
+                pagePresence = (float) a.getAnimatedValue();
+                invalidate();
+                if (getParent() instanceof View) ((View) getParent()).invalidate();
+            });
+            lookAnimator.start();
         }
 
         public float currentColorPresence() {
-            return this.hasActiveColor ? IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) : GlassRim.LIGHT_TOP;
+            return hasActiveColor ? pagePresence : 0f;
         }
 
         public int getCenterColor() {
@@ -727,17 +740,11 @@ public final class IosgramProfileV2Effects {
             invalidate();
         }
 
-        public void updateGeometry(float f, float f2, float f3, float f4, float f5) {
-            boolean z = Math.abs(this.firstCardTopY - f3) > 0.5f || Math.abs(this.avatarCenterX - f) > 0.5f || Math.abs(this.avatarCenterY - f2) > 0.5f;
+        public void updateGeometry(float f, float f2, float f4, float f5) {
             this.avatarCenterX = f;
             this.avatarCenterY = f2;
-            this.firstCardTopY = f3;
             this.collapseProgress = f4;
             this.expandProgress = f5;
-            if (z) {
-                this.cachedRadial = null;
-                this.cachedFadeMask = null;
-            }
             invalidate();
         }
 
@@ -802,18 +809,19 @@ public final class IosgramProfileV2Effects {
 
         private void scheduleClubFrame(long now) {
             if ((!musicClubTarget && musicClubFactor <= 0.005f)
-                    || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f
+                    || pagePresence <= 0.02f || expandProgress >= 0.7f
                     || !isAttachedToWindow() || getVisibility() != View.VISIBLE || getWindowVisibility() != View.VISIBLE
                     || !org.telegram.messenger.ApplicationLoader.isScreenOn
                     || org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
                 return;
             }
             // ~20 fps smooth ambient club pulse instead of unbounded 120 Hz GPU shader rebuilds
+            if (getParent() instanceof View) ((View) getParent()).postInvalidateDelayed(50L);
             postInvalidateDelayed(50L);
         }
 
         public float getClubFactor() {
-            return this.musicClubFactor;
+            return this.musicClubFactor * pagePresence;
         }
 
         public float getClubBass() {
@@ -943,7 +951,7 @@ public final class IosgramProfileV2Effects {
 
         public float getAvatarBeatScale() {
             if (this.musicClubFactor <= 0.005f || !LiteMode.isEnabled(4112)
-                    || headerColorCollapsePresence(collapseProgress) <= 0.02f || expandProgress >= 0.7f) {
+                    || pagePresence <= 0.02f || expandProgress >= 0.7f) {
                 return 1.0f;
             }
             return (this.musicClubFactor * 0.045f * this.clubBeatPulse) + 1.0f;
@@ -952,6 +960,7 @@ public final class IosgramProfileV2Effects {
         @Override // android.view.View
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            setBeatTracking(musicClubTarget);
             AnimatedEmojiDrawable animatedEmojiDrawable = this.patternDrawable;
             if (animatedEmojiDrawable != null) {
                 animatedEmojiDrawable.addView(this);
@@ -961,6 +970,7 @@ public final class IosgramProfileV2Effects {
         @Override // android.view.View
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            if (lookAnimator != null) lookAnimator.end();
             setBeatTracking(false);
             AnimatedEmojiDrawable animatedEmojiDrawable = this.patternDrawable;
             if (animatedEmojiDrawable != null) {
@@ -968,23 +978,7 @@ public final class IosgramProfileV2Effects {
             }
         }
 
-                                                                                        /*  JADX ERROR: Types fix failed
-            jadx.core.utils.exceptions.JadxRuntimeException: Type update failed for variable: r15v2 ??, new type: long
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:109)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:59)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.tryPossibleTypes(FixTypesVisitor.java:186)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.deduceType(FixTypesVisitor.java:245)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.tryDeduceTypes(FixTypesVisitor.java:224)
-            	at jadx.core.dex.visitors.typeinference.FixTypesVisitor.visit(FixTypesVisitor.java:94)
-            Caused by: java.lang.NullPointerException: Cannot invoke "jadx.core.dex.instructions.args.InsnArg.getType()" because "arg" is null
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.verifyType(TypeUpdate.java:210)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.queueTypeUpdate(TypeUpdate.java:171)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.sameFirstArgListener(TypeUpdate.java:454)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.requestUpdate(TypeUpdate.java:310)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.runUpdate(TypeUpdate.java:124)
-            	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:91)
-            	... 5 more
-            */
+
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             final int w = getWidth();
@@ -1024,94 +1018,31 @@ public final class IosgramProfileV2Effects {
                 return;
             }
 
-            final float presence = headerColorCollapsePresence(collapseProgress);
-            if (presence <= 0.005f) {
-                return;
-            }
-
-            final float sigma = dpf2(24f);
-            final float middleY = Math.max(dpf2(120f), firstCardTopY + dpf2(24f));
-            final float fadeBottomY = Math.min(h, middleY + 3.0f * sigma);
-
+            final float presence = pagePresence;
+            if (presence <= 0.005f) return;
+            final float middleY = h;
             if (hasActiveColor) {
-                if (cachedRadial == null || cachedW != w || cachedH != h
-                    || cachedCenter != centerColor || cachedEdge != edgeColor || cachedPageBg != pageBgColor
-                    || Math.abs(cachedFirstCardTop - firstCardTopY) > 1f
-                    || Math.abs(cachedAvatarCx - avatarCenterX) > 1f
-                    || Math.abs(cachedAvatarCy - avatarCenterY) > 1f) {
-                    cachedW = w;
-                    cachedH = h;
-                    cachedCenter = centerColor;
-                    cachedEdge = edgeColor;
-                    cachedPageBg = pageBgColor;
-                    cachedFirstCardTop = firstCardTopY;
-                    cachedAvatarCx = avatarCenterX;
-                    cachedAvatarCy = avatarCenterY;
-
-                    // profileColor's white radial glow: 300dp, 6 quadratic steps, peak 0.4.
-                    final float glowRad = Math.max(dpf2(PROFILE_GLOW_RADIUS_DP), 1f);
-                    final int glowStops = 7;
-                    final int[] glowColors = new int[glowStops];
-                    final float[] glowPos = new float[glowStops];
-                    for (int i = 0; i < glowStops; i++) {
-                        glowColors[i] = Color.argb(Math.round(255f * profileGlowAlpha(i / (float) (glowStops - 1))), 255, 255, 255);
-                        glowPos[i] = i / (float) (glowStops - 1);
-                    }
-                    cachedRadial = new RadialGradient(
-                        avatarCenterX > 0 ? avatarCenterX : w * 0.5f,
-                        avatarCenterY > 0 ? avatarCenterY : dpf2(136f),
-                        glowRad, glowColors, glowPos, Shader.TileMode.CLAMP
-                    );
-
-                    // ProfileGradient: top = center * 0.915 at 0, mid = mix(top, edge, 0.75) at 306dp, bottom = edge at 437dp.
-                    final int[] grad = profileGradientColors(centerColor, edgeColor);
-                    final float gradBottom = Math.max(dpf2(437f), 1f);
-                    final float[] gradPos = {0f, UtilitiesClamp01(dpf2(306f) / gradBottom), 1f};
-
-                    // Gaussian erfc vertical fade of the gradient's bottom colour into the page background.
-                    final int stops = 21;
-                    final int[] fadeColors = new int[stops];
-                    final float[] fadePos = new float[stops];
-                    final float fadeStart = Math.max(gradBottom, middleY - 3.0f * sigma);
-                    final float span = Math.max(dpf2(24f), fadeBottomY - fadeStart);
-                    final float invSqrt2Sigma = 1.0f / (1.41421356f * sigma);
-                    for (int i = 0; i < stops; i++) {
-                        final float frac = i / (float) (stops - 1);
-                        final float y = fadeStart + frac * span;
-                        final float weight = 0.5f * erfcApprox((y - middleY) * invSqrt2Sigma);
-                        fadeColors[i] = ColorUtils.blendARGB(grad[2], pageBgColor, 1f - UtilitiesClamp01(weight));
-                        fadePos[i] = UtilitiesClamp01(y / Math.max(1f, fadeBottomY));
-                    }
-                    // Keep the tail strictly increasing: it starts where the gradient stops, not at zero.
-                    fadePos[0] = UtilitiesClamp01(fadeStart / Math.max(1f, fadeBottomY));
-                    fadePos[stops - 1] = 1f;
-                    // One LinearGradient carries the whole header: the 3 gradient stops, then the erfc tail.
-                    final float gradientEnd = fadePos[0];
-                    final int total = stops + 3;
-                    final int[] allColors = new int[total];
-                    final float[] allPos = new float[total];
-                    for (int i = 0; i < 3; i++) {
-                        allColors[i] = grad[i];
-                        allPos[i] = gradPos[i] * gradientEnd;
-                    }
-                    for (int i = 0; i < stops; i++) {
-                        allColors[3 + i] = fadeColors[i];
-                        allPos[3 + i] = fadePos[i];
-                    }
-                    cachedFadeMask = new LinearGradient(0f, 0f, 0f, fadeBottomY, allColors, allPos, Shader.TileMode.CLAMP);
-            }
-
-                // 1. ProfileGradient header wash fading into the grouped background through the erfc tail
+                if (cachedFadeMask == null) {
+                    cachedFadeMask = new LinearGradient(0, 0, 0, dpf2(437f),
+                            profileGradientColors(centerColor, edgeColor), profileGradientStops(AndroidUtilities.dp(437)), Shader.TileMode.CLAMP);
+                }
                 gradientPaint.setShader(cachedFadeMask);
-                gradientPaint.setAlpha((int) (255f * presence));
-                canvas.drawRect(0f, 0f, w, fadeBottomY, gradientPaint);
-
-                // 2. profileColor white glow centred on the avatar
-                final float glowAlpha = presence * (1f - 0.55f * expandProgress);
-                if (glowAlpha > 0.01f) {
+                gradientPaint.setAlpha(Math.round(255f * presence));
+                canvas.drawRect(0, 0, w, h, gradientPaint);
+                if (!patternCollectible && collapseProgress < 1f) {
+                    if (cachedRadial == null) {
+                        int[] colors = new int[7];
+                        for (int i = 0; i < colors.length; i++) {
+                            colors[i] = Color.argb(Math.round(255f * profileGlowAlpha(i / 6f)), 255, 255, 255);
+                        }
+                        cachedRadial = new RadialGradient(0, 0, dpf2(PROFILE_GLOW_RADIUS_DP), colors, null, Shader.TileMode.CLAMP);
+                    }
+                    canvas.save();
+                    canvas.translate(avatarCenterX, avatarCenterY);
                     gradientPaint.setShader(cachedRadial);
-                    gradientPaint.setAlpha((int) (255f * glowAlpha));
-                    canvas.drawRect(0f, 0f, w, Math.min(fadeBottomY, middleY - sigma * 0.4f), gradientPaint);
+                    gradientPaint.setAlpha(Math.round(255 * presence * (1 - collapseProgress) * (1 - expandProgress)));
+                    canvas.drawCircle(0, 0, dpf2(PROFILE_GLOW_RADIUS_DP), gradientPaint);
+                    canvas.restore();
                 }
             }
 
@@ -1249,27 +1180,14 @@ public final class IosgramProfileV2Effects {
             return v * v;
         }
 
-        /** The header colour the pattern sits on at y: the gradient, with its white glow and erfc tail applied. */
-        private int headerColorAtY(float y) {
-            if (!hasActiveColor) {
-                return pageBgColor;
-            }
-            final float gradBottom = dpf2(437f);
-            final float[] grad = {0f, UtilitiesClamp01(dpf2(306f) / gradBottom), 1f};
-            final int top = dimColor(centerColor, 0.915f);
-            final int mid = ColorUtils.blendARGB(top, edgeColor, 0.75f);
-            int base;
-            if (y <= grad[1] * gradBottom) {
-                base = ColorUtils.blendARGB(top, mid, UtilitiesClamp01(y / Math.max(1f, grad[1] * gradBottom)));
-            } else {
-                base = ColorUtils.blendARGB(mid, edgeColor, UtilitiesClamp01((y - grad[1] * gradBottom) / Math.max(1f, gradBottom * (1f - grad[1]))));
-            }
-            final float sigma = dpf2(24f);
-            final float middleY = Math.max(dpf2(120f), firstCardTopY + dpf2(24f));
-            final float w = 0.5f * erfcApprox((y - middleY) / (1.41421356f * sigma));
-            return ColorUtils.blendARGB(base, pageBgColor, 1.0f - UtilitiesClamp01(w));
+        int headerColorAtY(float y) {
+            if (!hasActiveColor) return pageBgColor;
+            float midY = dpf2(306f);
+            int top = dimColor(centerColor, 0.915f);
+            int mid = ColorUtils.blendARGB(top, edgeColor, .75f);
+            return y <= midY ? ColorUtils.blendARGB(top, mid, UtilitiesClamp01(y / midY))
+                    : ColorUtils.blendARGB(mid, edgeColor, UtilitiesClamp01((y - midY) / dpf2(131f)));
         }
-
 
         private static int boostNeon(int i, float f) {
             float[] fArr = new float[3];
@@ -1637,16 +1555,29 @@ public final class IosgramProfileV2Effects {
             }
         }
 
-        public void bindGifts(StarsController.GiftsList giftsList, long wornGiftId) {
+        private boolean visible;
+
+        public void setVisible(boolean value) {
+            visible = value;
+            for (OrbitGiftSlot slot : slots) {
+                slot.imageReceiver.setAllowStartAnimation(value);
+                slot.imageReceiver.setAllowStartLottieAnimation(value);
+                if (!value) slot.imageReceiver.stopAnimation();
+            }
+            if (value) hostView.invalidate();
+        }
+
+        public void bindGifts(StarsController.GiftsList giftsList, long wornGiftId, int limit) {
+            java.util.HashSet<Long> seen = new java.util.HashSet<>();
             final ArrayList<TL_stars.SavedStarGift> orbitGifts = new ArrayList<>(MAX_ORBIT_GIFTS);
             if (giftsList != null && giftsList.gifts != null) {
-                for (int i = 0; i < giftsList.gifts.size() && orbitGifts.size() < MAX_ORBIT_GIFTS; i++) {
+                for (int i = 0; i < giftsList.gifts.size() && orbitGifts.size() < Math.min(limit, MAX_ORBIT_GIFTS); i++) {
                     final TL_stars.SavedStarGift savedGift = giftsList.gifts.get(i);
                     if (savedGift == null || savedGift.unsaved || !savedGift.pinned_to_top || !(savedGift.gift instanceof TL_stars.TL_starGiftUnique)) {
                         continue;
                     }
                     final TL_stars.TL_starGiftUnique uniqueGift = (TL_stars.TL_starGiftUnique) savedGift.gift;
-                    if (uniqueGift.id != wornGiftId && orbitDocument(uniqueGift) != null) {
+                    if (uniqueGift.id != wornGiftId && orbitDocument(uniqueGift) != null && seen.add(uniqueGift.id)) {
                         orbitGifts.add(savedGift);
                     }
                 }
@@ -1655,7 +1586,7 @@ public final class IosgramProfileV2Effects {
                 boolean same = true;
                 for (int i = 0; i < orbitGifts.size(); i++) {
                     final TL_stars.SavedStarGift gift = orbitGifts.get(i);
-                    if (gift.saved_id != this.slots.get(i).savedGift.saved_id || gift.msg_id != this.slots.get(i).savedGift.msg_id) {
+                    if (gift.gift.id != slots.get(i).savedGift.gift.id || gift.saved_id != this.slots.get(i).savedGift.saved_id || gift.msg_id != this.slots.get(i).savedGift.msg_id) {
                         same = false;
                         break;
                     }
@@ -1684,9 +1615,8 @@ public final class IosgramProfileV2Effects {
                 }
                 this.slots.add(orbitGiftSlot);
             }
-            if (this.openStartMs == 0) {
-                this.openStartMs = SystemClock.uptimeMillis();
-            }
+            this.openStartMs = SystemClock.uptimeMillis();
+            setVisible(visible);
             this.hostView.invalidate();
         }
 
@@ -1946,7 +1876,7 @@ public final class IosgramProfileV2Effects {
                     Math.max(1.0f, slot.drawScale * AndroidUtilities.dpf2(slot.ringSizeDp) * 0.5f),
                     slot.held, 0.6f * clubFactor * clubBeat);
                 final org.telegram.ui.Components.RLottieDrawable lottie = slot.imageReceiver.getLottieAnimation();
-                final boolean play = !reduceMotion && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS
+                final boolean play = visible && !reduceMotion && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS
                         && this.hostView.isAttachedToWindow() && this.hostView.getVisibility() == View.VISIBLE
                         && this.hostView.getWindowVisibility() == View.VISIBLE
                         && org.telegram.messenger.ApplicationLoader.isScreenOn
@@ -1978,7 +1908,7 @@ public final class IosgramProfileV2Effects {
                     avatarBounceVel = 0f;
                 }
             }
-            if (visibility > 0.01f && (!reduceMotion || open < 1.0f) && this.hostView.isAttachedToWindow()
+            if (visible && visibility > 0.01f && (!reduceMotion || open < 1.0f) && this.hostView.isAttachedToWindow()
                     && this.hostView.getVisibility() == View.VISIBLE && this.hostView.getWindowVisibility() == View.VISIBLE
                     && org.telegram.messenger.ApplicationLoader.isScreenOn
                     && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
