@@ -1,0 +1,64 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
+@@ -77,6 +77,8 @@
+ import androidx.media3.common.VideoSize;
+ import androidx.media3.exoplayer.video.SurfaceNotValidException;
+ 
++import org.telegram.ui.iosgram.IosgramMusicPcmTap;
++
+ import org.telegram.messenger.AndroidUtilities;
+ import org.telegram.messenger.ApplicationLoader;
+ import org.telegram.messenger.DispatchQueue;
+@@ -249,7 +251,7 @@
+ 
+         if (player == null) {
+             DefaultRenderersFactory factory;
+-            if (audioVisualizerDelegate != null) {
++            if (audioVisualizerDelegate != null || IosgramMusicPcmTap.hasSink()) {
+                 factory = new AudioVisualizerRenderersFactory(ApplicationLoader.applicationContext);
+             } else {
+                 factory = new DefaultRenderersFactory(ApplicationLoader.applicationContext);
+@@ -1851,6 +1853,12 @@
+         float[] real = new float[BUFFER_SIZE];
+         ByteBuffer byteBuffer;
+         int position = 0;
++        // Profile V2 (iOS 13.3): decoded PCM tap for real beat/bass/energy analysis.
++        private int tapSampleRate;
++        private int tapChannels;
++        private int tapEncoding = C.ENCODING_PCM_16BIT;
++        private long tapSampleFrames;
++        private double tapStartPositionSeconds;
+ 
+         public VisualizerBufferSink() {
+             byteBuffer = ByteBuffer.allocateDirect(MAX_BUFFER_SIZE);
+@@ -1859,7 +1867,12 @@
+ 
+         @Override
+         public void flush(int sampleRateHz, int channelCount, int encoding) {
+-
++            tapSampleRate = sampleRateHz;
++            tapChannels = channelCount;
++            tapEncoding = encoding;
++            tapSampleFrames = 0L;
++            tapStartPositionSeconds = getCurrentPosition() / 1000.0;
++            IosgramMusicPcmTap.reset(tapStartPositionSeconds);
+         }
+ 
+ 
+@@ -1867,6 +1880,15 @@
+ 
+         @Override
+         public void handleBuffer(ByteBuffer buffer) {
++            if (buffer != null && buffer != AudioProcessor.EMPTY_BUFFER && mixedPlayWhenReady
++                    && tapChannels > 0 && tapSampleRate > 0 && tapEncoding == C.ENCODING_PCM_16BIT) {
++                final int frames = buffer.remaining() / (2 * tapChannels);
++                if (frames > 0) {
++                    IosgramMusicPcmTap.dispatch(buffer, tapChannels, tapSampleRate, tapEncoding,
++                            tapStartPositionSeconds + (double) tapSampleFrames / tapSampleRate);
++                    tapSampleFrames += frames;
++                }
++            }
+             if (audioVisualizerDelegate == null) {
+                 return;
+             }

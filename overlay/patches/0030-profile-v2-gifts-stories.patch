@@ -1,0 +1,50 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+@@ -889,6 +889,20 @@
+                         }
+                     });
+                 }
++            } else if (fragment instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
++                final org.telegram.ui.iosgram.IosgramProfileV2Activity fragmentV2 = (org.telegram.ui.iosgram.IosgramProfileV2Activity) fragment;
++                dialogId = fragmentV2.getDialogId();
++                topicId = fragmentV2.getTopicId();
++                if (fragmentV2.getChatInfo() != null) setChatInfo(fragmentV2.getChatInfo());
++                if (dialogId != fragment.getUserConfig().getClientUserId()) {
++                    fragment.getMessagesController().getSavedMessagesController().hasSavedMessages(dialogId, hasMessages -> {
++                        this.hasSavedMessages = hasMessages;
++                        this.checkedHasSavedMessages = true;
++                        if (hasSavedMessages) {
++                            for (int a = 0, N = delegates.size(); a < N; a++) delegates.get(a).mediaCountUpdated();
++                        }
++                    });
++                }
+             } else if (fragment instanceof ProfileActivity) {
+                 ProfileActivity profileActivity = (ProfileActivity) fragment;
+                 if (profileActivity.saved) {
+@@ -1708,7 +1722,7 @@
+         // (IosgramProfileV2Activity) has none, so TAB_GIFTS must never become the initial tab there: the strip kept
+         // selectedTabId=14 without such a tab and getCurrentListView()/setVisibleHeight() hit a null giftsContainer (NPE
+         // on opening any profile with gifts and no posts / main tab = gifts)
+-        final boolean iosGiftsOk = parent instanceof ProfileActivity && !org.telegram.ui.iosgram.IosgramConfig.sectionHidden(org.telegram.ui.iosgram.IosgramConfig.SECTION_GIFTS);
++        final boolean iosGiftsOk = (parent instanceof ProfileActivity || parent instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) && !org.telegram.ui.iosgram.IosgramConfig.sectionHidden(org.telegram.ui.iosgram.IosgramConfig.SECTION_GIFTS);
+         if (initialTab == TAB_GIFTS && iosGiftsOk || initialTab == TAB_RECOMMENDED_CHANNELS || initialTab == TAB_SAVED_DIALOGS || initialTab == TAB_COMMON_GROUPS) {
+             this.initialTab = initialTab;
+         } else if (user != null && user.bot && user.bot_has_main_app && user.bot_can_edit) {
+@@ -2351,7 +2365,7 @@
+                     return startedTrackingX;
+                 }
+             };
+-        } else if (profileActivity instanceof ProfileActivity) {
++        } else if (profileActivity instanceof ProfileActivity || profileActivity instanceof org.telegram.ui.iosgram.IosgramProfileV2Activity) {
+             saveItem = new TextView(context);
+             saveItem.setText(getString(R.string.Save).toUpperCase());
+             saveItem.setTypeface(AndroidUtilities.bold());
+@@ -2377,7 +2391,7 @@
+             saveItem.setScaleX(0.4f);
+             saveItem.setScaleY(0.4f);
+ 
+-            giftsContainer = new ProfileGiftsContainer(profileActivity, context, profileActivity.getCurrentAccount(), ((ProfileActivity) profileActivity).getDialogId(), resourcesProvider, iBlur3FactoryLiquidGlass) {
++            giftsContainer = new ProfileGiftsContainer(profileActivity, context, profileActivity.getCurrentAccount(), (profileActivity instanceof ProfileActivity ? ((ProfileActivity) profileActivity).getDialogId() : dialog_id), resourcesProvider, iBlur3FactoryLiquidGlass) {
+                 @Override
+                 protected int processColor(int color) {
+                     return SharedMediaLayout.this.processColor(color);

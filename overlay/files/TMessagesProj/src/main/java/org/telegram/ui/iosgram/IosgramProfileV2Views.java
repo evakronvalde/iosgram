@@ -248,7 +248,8 @@ public final class IosgramProfileV2Views {
         private final int touchSlop;
         private final Paint eqPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF eqRect = new RectF();
-        private final float[] eqHeightsDp = {10.5f, 6.5f, 3.8f};
+        private final float[] eqHeightsDp = {12.0f, 8.0f, 4.0f};
+        private IosgramProfileV2MusicAnalysis.MusicPulse livePulse;
         private final float[] eqVel = {0f, 0f, 0f};
         private long lastEqFrameMs;
         private int observedAccount = -1;
@@ -422,27 +423,36 @@ public final class IosgramProfileV2Views {
             this.lastEqFrameMs = 0L;
         }
 
+        /** Decoded-audio pulse for this island's track; null until the live analysis covers the playhead. */
+        public void setLivePulse(IosgramProfileV2MusicAnalysis.MusicPulse pulse) {
+            this.livePulse = pulse;
+        }
+
+        /** ProfileMusicIslandView: k 380, c 30 towards profileMusicBarTargets; settles into the 12/8/4 play glyph. */
         private void stepEqBars(boolean activePlaying) {
-            if (!activePlaying) {
-                this.eqHeightsDp[0] = 10.5f;
-                this.eqHeightsDp[1] = 6.5f;
-                this.eqHeightsDp[2] = 3.8f;
-                this.eqVel[0] = this.eqVel[1] = this.eqVel[2] = 0f;
-                this.lastEqFrameMs = 0L;
-                return;
-            }
             final long now = android.os.SystemClock.uptimeMillis();
+            final double dt = this.lastEqFrameMs == 0L ? 1.0 / 30.0
+                    : Math.min((now - this.lastEqFrameMs) / 1000.0, 1.0 / 30.0);
             this.lastEqFrameMs = now;
-            final double t = (now % 600000L) / 1000.0;
-            final double[] freqA = {6.8, 9.1, 7.7};
-            final double[] freqB = {3.9, 5.2, 11.3};
-            final double[] phase = {0.2, 2.05, 4.15};
+            final IosgramProfileV2MusicAnalysis.MusicPulse pulse = this.livePulse;
+            final double[] targets = activePlaying
+                    ? (pulse != null
+                        ? IosgramProfileV2Model.musicBarTargets(true, pulse.bass, pulse.beat, pulse.energy, pulse.step)
+                        : IosgramProfileV2Model.musicBarTargets(true, 0.5, 0.5, 0.5, 0.5))
+                    : IosgramProfileV2Model.musicBarTargets(false, 0.0, 0.0, 0.0, 0.0);
             for (int i = 0; i < 3; i++) {
-                final double s1 = Math.sin(t * freqA[i] + phase[i]);
-                final double s2 = Math.cos(t * freqB[i] - phase[i] * 0.7);
-                final float norm = IosgramProfileV2Effects.UtilitiesClamp01((float) (0.52 + 0.34 * s1 + 0.22 * s2));
-                this.eqHeightsDp[i] = 2.6f + 9.6f * norm;
+                this.eqVel[i] += (float) ((380.0 * (targets[i] - this.eqHeightsDp[i]) - 30.0 * this.eqVel[i]) * dt);
+                this.eqHeightsDp[i] += this.eqVel[i] * (float) dt;
             }
+        }
+
+        private boolean barsSettled(boolean activePlaying) {
+            if (activePlaying) return false;
+            final float[] rest = {12.0f, 8.0f, 4.0f};
+            for (int i = 0; i < 3; i++) {
+                if (Math.abs(this.eqHeightsDp[i] - rest[i]) > 0.05f || Math.abs(this.eqVel[i]) > 0.05f) return true;
+            }
+            return false;
         }
 
         public boolean isPlayingThisTrack() {
@@ -481,7 +491,7 @@ public final class IosgramProfileV2Views {
         @Override // android.view.View
         protected void onMeasure(int i, int i2) {
             int iMax = Math.max(AndroidUtilities.dp(120.0f), View.MeasureSpec.getSize(i));
-            float fDpf2 = AndroidUtilities.dpf2(29.0f) + AndroidUtilities.dpf2(14.0f);
+            float fDpf2 = AndroidUtilities.dpf2(30.0f) + AndroidUtilities.dpf2(14.0f);
             Text text = this.titleText;
             float currentWidth = GlassRim.LIGHT_TOP;
             float currentWidth2 = fDpf2 + (text != null ? text.getCurrentWidth() : 0.0f);
@@ -618,28 +628,18 @@ public final class IosgramProfileV2Views {
                 canvas2.drawRoundRect(this.rect, f5, f5, this.borderPaint);
                 boolean isPlaying = isPlayingThisTrack();
                 stepEqBars(isPlaying);
-                boolean barsActive = isPlaying;
-                int noteSize = AndroidUtilities.dp(16.0f);
-                int noteLeft = AndroidUtilities.dp(9.0f);
-                int noteTop = (height - noteSize) / 2;
-                if (barsActive) {
-                    this.eqPaint.setColor(iBlendARGB2);
-                    float barW = AndroidUtilities.dpf2(2.4f);
-                    float barGap = AndroidUtilities.dpf2(1.9f);
-                    float startX = noteLeft + AndroidUtilities.dpf2(2.2f);
-                    float baseY = f5 + AndroidUtilities.dpf2(5.6f);
-                    for (int b = 0; b < 3; b++) {
-                        float bh = AndroidUtilities.dpf2(this.eqHeightsDp[b]);
-                        float bx = startX + b * (barW + barGap);
-                        this.eqRect.set(bx, baseY - bh, bx + barW, baseY);
-                        canvas2.drawRoundRect(this.eqRect, AndroidUtilities.dpf2(1.2f), AndroidUtilities.dpf2(1.2f), this.eqPaint);
-                    }
-                } else {
-                    this.musicGlyph.setColor(iBlendARGB2);
-                    this.musicGlyph.setBounds(noteLeft, noteTop, noteLeft + noteSize, noteTop + noteSize);
-                    this.musicGlyph.draw(canvas2);
+                boolean barsActive = isPlaying || barsSettled(false);
+                // ProfileMusicIslandMetrics: inset 14, 2 pt bars at a 3 pt pitch (8 pt wide), vertically centred.
+                this.eqPaint.setColor(iBlendARGB2);
+                final float barW = AndroidUtilities.dpf2(2.0f);
+                final float startX = AndroidUtilities.dpf2(14.0f);
+                for (int b = 0; b < 3; b++) {
+                    float bh = AndroidUtilities.dpf2(Math.max(2.0f, Math.min(12.0f, this.eqHeightsDp[b])));
+                    float bx = startX + b * AndroidUtilities.dpf2(3.0f);
+                    this.eqRect.set(bx, f5 - bh * 0.5f, bx + barW, f5 + bh * 0.5f);
+                    canvas2.drawRect(this.eqRect, this.eqPaint);
                 }
-                float textStart = AndroidUtilities.dpf2(29.0f);
+                float textStart = AndroidUtilities.dpf2(30.0f);
                 float maxTextWidth = Math.max(GlassRim.LIGHT_TOP, f2 - textStart - AndroidUtilities.dpf2(14.0f));
                 float titleMaxWidth = this.artistText != null ? Math.min(this.titleText.getCurrentWidth(), 0.62f * maxTextWidth) : maxTextWidth;
                 this.titleText.ellipsize(titleMaxWidth).draw(canvas2, textStart, f5, iBlendARGB2, 1.0f);
@@ -892,7 +892,7 @@ public final class IosgramProfileV2Views {
                 float f2 = f * 0.5f;
                 final float d = AndroidUtilities.dpf2(54.0f);
                 final float r = d * 0.5f;
-                final float cy = r + AndroidUtilities.dpf2(1.0f);
+                final float cy = r;
                 canvas.save();
                 canvas.scale(scale, scale, f2, cy);
                 this.tileRect.set(f2 - r, cy - r, f2 + r, cy + r);
@@ -915,7 +915,8 @@ public final class IosgramProfileV2Views {
                 canvas.save();
                 this.labelPaint.setColor(iBlendARGB4);
                 CharSequence charSequenceEllipsize = TextUtils.ellipsize(this.spec.label, this.labelPaint, Math.max(AndroidUtilities.dp(24.0f), width - AndroidUtilities.dp(4.0f)), TextUtils.TruncateAt.END);
-                canvas.drawText(charSequenceEllipsize, 0, charSequenceEllipsize.length(), f2 - (this.labelPaint.measureText(charSequenceEllipsize, 0, charSequenceEllipsize.length()) * 0.5f), cy + r + AndroidUtilities.dpf2(15.0f), this.labelPaint);
+                final float labelCenter = AndroidUtilities.dpf2(54.0f + 6.0f + 6.5f);
+                canvas.drawText(charSequenceEllipsize, 0, charSequenceEllipsize.length(), f2 - (this.labelPaint.measureText(charSequenceEllipsize, 0, charSequenceEllipsize.length()) * 0.5f), labelCenter - ((this.labelPaint.descent() + this.labelPaint.ascent()) * 0.5f), this.labelPaint);
                 canvas.restore();
             }
         }
@@ -957,6 +958,39 @@ public final class IosgramProfileV2Views {
             for (int i = 0; i < this.columns.size(); i++) {
                 this.columns.get(i).setOverColorAmount(this.overColorAmount);
             }
+        }
+
+        private IosgramProfileV2Model.Frame[] modelFrames;
+
+        /** ProfileHeaderLayout buttonFrames: exact 54 pt circles, iOS gaps and column widths. */
+        public void applyHeaderLayout(IosgramProfileV2Model.HeaderLayout layout, float density) {
+            pendingHeader = layout;
+            modelFrames = layout.buttonFrames;
+            if (modelFrames == null || modelFrames.length != columns.size()) return;
+            final int columnWidth = Math.round((float) (layout.buttonColumnWidth * density));
+            final int columnHeight = AndroidUtilities.dp(74.0f);
+            for (int i = 0; i < columns.size(); i++) {
+                final ActionCircleColumnView column = columns.get(i);
+                column.measure(MeasureSpec.makeMeasureSpec(columnWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(columnHeight, MeasureSpec.EXACTLY));
+                final int cx = Math.round((float) (modelFrames[i].midX() * density));
+                column.layout(cx - columnWidth / 2, 0, cx + columnWidth / 2, columnHeight);
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            if (modelFrames != null && modelFrames.length == columns.size()) {
+                applyHeaderLayoutFromLayout();
+                return;
+            }
+            super.onLayout(changed, l, t, r, b);
+        }
+
+        private IosgramProfileV2Model.HeaderLayout pendingHeader;
+
+        private void applyHeaderLayoutFromLayout() {
+            if (pendingHeader != null) applyHeaderLayout(pendingHeader, AndroidUtilities.density);
         }
     }
 

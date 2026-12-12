@@ -18,6 +18,19 @@ if command -v javac >/dev/null 2>&1; then
     "$PROJECT_DIR/tools/Phase19VerificationTest.java"
   java -ea -cp "$TEST_OUT" Phase18VerificationTest
   java -ea -cp "$TEST_OUT" Phase19VerificationTest "$PROJECT_DIR" "$ANDROID_DIR"
+
+  PROFILE_V2_OUT="$(mktemp -d)"
+  trap 'rm -rf "$TEST_OUT" "$PROFILE_V2_OUT"' EXIT
+  javac -encoding UTF-8 -d "$PROFILE_V2_OUT" \
+    "$IOSGRAM_PKG/IosgramProfileV2Model.java" \
+    "$IOSGRAM_PKG/IosgramProfileV2Orbit.java" \
+    "$IOSGRAM_PKG/IosgramProfileV2MusicAnalysis.java" \
+    "$PROJECT_DIR/tools/ProfileV2ModelVerificationTest.java" \
+    "$PROJECT_DIR/tools/ProfileV2OrbitVerificationTest.java" \
+    "$PROJECT_DIR/tools/ProfileV2MusicVerificationTest.java"
+  java -ea -cp "$PROFILE_V2_OUT" org.telegram.ui.iosgram.ProfileV2ModelVerificationTest
+  java -ea -cp "$PROFILE_V2_OUT" org.telegram.ui.iosgram.ProfileV2OrbitVerificationTest
+  java -ea -cp "$PROFILE_V2_OUT" org.telegram.ui.iosgram.ProfileV2MusicVerificationTest
 else
   echo "INFO: javac not present in local sandbox; full JVM execution runs in CI workflow."
 fi

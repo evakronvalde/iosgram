@@ -1,0 +1,759 @@
+package org.telegram.ui.iosgram;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.BlendMode;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.RadialGradient;
+import android.graphics.RuntimeShader;
+import android.graphics.Shader;
+import android.os.Build;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DocumentObject;
+import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.ImageLocation;
+import org.telegram.messenger.ImageReceiver;
+import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.R;
+import org.telegram.messenger.SvgHelper;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.RLottieDrawable;
+import org.telegram.ui.Stars.StarsController;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Android adapter for {@link IosgramProfileV2Orbit}: ProfileGiftOrbitsView + ProfileGiftDropView.
+ * All physics runs in dp (iOS points); only drawing converts to pixels. The drop's Metal body and
+ * front are the AGSL port in res/raw/ios_profile_gift_drop.agsl, evaluated at a fixed surface size
+ * per ring and scaled on the canvas exactly like the iOS layer transform.
+ *
+ * NFT gifts keep the exact 13.3 selection; when a peer has no orbiting collectible, up to four
+ * distinct ordinary gifts orbit instead (see IosgramProfileV2Orbit.selectIds).
+ */
+public final class IosgramProfileV2OrbitController {
+    public interface OnGiftClickListener {
+        void onGiftClick(TL_stars.SavedStarGift savedStarGift);
+    }
+
+    /** Per-frame header state, in dp. */
+    public static final class Environment {
+        public double dt;
+        public double centerX, centerY;
+        public double suckCenterX, suckCenterY;
+        public double restAvatarRadius = 60.0;
+        public double stretch, expand, suction, scroll;
+        public boolean expandIsRising = true;
+        public boolean reduceMotion;
+        public boolean editing, searching, selecting;
+        public double shownFade = 1.0;
+        public double minX, minY, maxX = 402.0, maxY = 402.0;
+        public boolean clockRunning = true;
+    }
+
+    private static final int REGULAR_GLASS_TINT = 0xFFE9EFF8;
+
+    private final View hostView;
+    private OnGiftClickListener clickListener;
+    private IosgramProfileV2Orbit.Orbit orbit;
+    private final HashMap<String, Drop> drops = new HashMap<>();
+    private final HashMap<String, TL_stars.SavedStarGift> giftsById = new HashMap<>();
+    private final ArrayList<Drop> ordered = new ArrayList<>(8);
+    private final IosgramProfileV2Orbit.PlacementInputs placementInputs = new IosgramProfileV2Orbit.PlacementInputs();
+    private final IosgramProfileV2Orbit.Gates gates = new IosgramProfileV2Orbit.Gates();
+    private final IosgramProfileV2Orbit.Vec pullScratch = new IosgramProfileV2Orbit.Vec();
+    private IosgramProfileV2Orbit.Pulse pulse = IosgramProfileV2Orbit.Pulse.SILENCE;
+    private float night;
+    private double time;
+    private double flowPhase;
+    private boolean attached;
+    private Environment lastEnvironment;
+
+    private RuntimeShader bodyShader;
+    private RuntimeShader frontShader;
+    private RuntimeShader lightShader;
+    private boolean shadersTried;
+    private Bitmap emptyIconBitmap;
+    private BitmapShader emptyIconShader;
+
+    private final Paint shaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fallbackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path clipPath = new Path();
+    private final float[] starBuffer = new float[128];
+    private final float[] lightBuffer = new float[56];
+    private final float[] clubPosBuf = new float[32];
+    private final float[] clubTintBuf = new float[32];
+
+    // Touch state (dp).
+    private boolean touching;
+    private boolean touchOnGift;
+    private float downX, downY;
+    private long downTimeMs;
+    private VelocityTracker velocityTracker;
+    private boolean wasDragged;
+
+    public IosgramProfileV2OrbitController(View view) {
+        hostView = view;
+    }
+
+    public void setOnGiftClickListener(OnGiftClickListener listener) {
+        clickListener = listener;
+    }
+
+    public boolean hasGifts() {
+        return orbit != null && !orbit.satellites.isEmpty();
+    }
+
+    public void setPulse(IosgramProfileV2Orbit.Pulse value) {
+        pulse = value == null ? IosgramProfileV2Orbit.Pulse.SILENCE : value;
+    }
+
+    public void setNight(float value) {
+        night = Math.max(0.0f, Math.min(1.0f, value));
+    }
+
+    public void onAttached() {
+        attached = true;
+        for (Drop drop : drops.values()) drop.attach();
+    }
+
+    public void onDetached() {
+        attached = false;
+        cancelTouch();
+        for (Drop drop : drops.values()) drop.detach();
+    }
+
+    private static TLRPC.Document modelDocument(TL_stars.StarGift gift) {
+        if (gift instanceof TL_stars.TL_starGiftUnique) {
+            if (gift.attributes != null) {
+                for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
+                    if (attribute instanceof TL_stars.starGiftAttributeModel) {
+                        return ((TL_stars.starGiftAttributeModel) attribute).document;
+                    }
+                }
+            }
+            return null;
+        }
+        return gift instanceof TL_stars.TL_starGift ? ((TL_stars.TL_starGift) gift).sticker : null;
+    }
+
+    private static TLRPC.Document symbolDocument(TL_stars.StarGift gift) {
+        if (!(gift instanceof TL_stars.TL_starGiftUnique) || gift.attributes == null) return null;
+        for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
+            if (attribute instanceof TL_stars.starGiftAttributePattern) {
+                return ((TL_stars.starGiftAttributePattern) attribute).document;
+            }
+        }
+        return null;
+    }
+
+    private static int tintOf(TL_stars.StarGift gift) {
+        if (gift instanceof TL_stars.TL_starGiftUnique && gift.attributes != null) {
+            for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
+                if (attribute instanceof TL_stars.starGiftAttributeBackdrop) {
+                    TL_stars.starGiftAttributeBackdrop backdrop = (TL_stars.starGiftAttributeBackdrop) attribute;
+                    int color = backdrop.center_color != 0 ? backdrop.center_color : backdrop.edge_color;
+                    if (color != 0) return color | 0xFF000000;
+                }
+            }
+        }
+        return REGULAR_GLASS_TINT;
+    }
+
+    private static String idOf(TL_stars.SavedStarGift saved) {
+        if (saved.gift instanceof TL_stars.TL_starGiftUnique) {
+            return "u" + ((TL_stars.TL_starGiftUnique) saved.gift).id;
+        }
+        if (saved.saved_id != 0) return "s" + saved.saved_id;
+        if (saved.msg_id != 0) return "m" + saved.msg_id;
+        return "g" + saved.gift.id + "_" + saved.date;
+    }
+
+    public void bindGifts(StarsController.GiftsList giftsList, long wornGiftId) {
+        ArrayList<IosgramProfileV2Orbit.Candidate> candidates = new ArrayList<>();
+        HashMap<String, TL_stars.SavedStarGift> byId = new HashMap<>();
+        if (giftsList != null && giftsList.gifts != null) {
+            for (int i = 0; i < giftsList.gifts.size(); i++) {
+                TL_stars.SavedStarGift saved = giftsList.gifts.get(i);
+                if (saved == null || saved.gift == null || saved.refunded) continue;
+                TLRPC.Document model = modelDocument(saved.gift);
+                Long uniqueId = saved.gift instanceof TL_stars.TL_starGiftUnique
+                        ? ((TL_stars.TL_starGiftUnique) saved.gift).id : null;
+                Long regularId = saved.gift instanceof TL_stars.TL_starGift ? saved.gift.id : null;
+                String id = idOf(saved);
+                candidates.add(new IosgramProfileV2Orbit.Candidate(id, saved.pinned_to_top,
+                        saved.unsaved, uniqueId, regularId, model != null));
+                if (!byId.containsKey(id)) byId.put(id, saved);
+            }
+        }
+        List<String> ids = IosgramProfileV2Orbit.selectIds(candidates, wornGiftId != 0 ? wornGiftId : null, 6);
+        giftsById.clear();
+        giftsById.putAll(byId);
+        if (orbit == null) {
+            orbit = new IosgramProfileV2Orbit.Orbit(ids);
+            orbit.reduceMotion = isReduceMotion();
+            orbit.setCruise(orbit.reduceMotion ? 0.0 : 0.35);
+            orbit.settleCrowd();
+        } else {
+            orbit.setIds(ids);
+        }
+        for (String id : ids) {
+            if (drops.containsKey(id)) continue;
+            TL_stars.SavedStarGift saved = giftsById.get(id);
+            if (saved != null) drops.put(id, new Drop(id, saved));
+        }
+        hostView.invalidate();
+    }
+
+    private static boolean isReduceMotion() {
+        return !LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT)
+                || android.provider.Settings.Global.getFloat(
+                        org.telegram.messenger.ApplicationLoader.applicationContext.getContentResolver(),
+                        "animator_duration_scale", 1.0f) == 0.0f;
+    }
+
+    /** Advances the formation and resolves every drop's screen placement. Call once per drawn frame. */
+    public void update(Environment env) {
+        lastEnvironment = env;
+        ordered.clear();
+        if (orbit == null || orbit.satellites.isEmpty()) return;
+        double dt = Math.max(0.0, Math.min(env.dt, 1.0 / 30.0));
+        time += dt;
+        flowPhase += dt * 0.9;
+        orbit.centerX = env.centerX;
+        orbit.centerY = env.centerY;
+        orbit.avatarRadius = env.restAvatarRadius;
+        orbit.minX = env.minX;
+        orbit.minY = env.minY;
+        orbit.maxX = env.maxX;
+        orbit.maxY = env.maxY;
+        orbit.reduceMotion = env.reduceMotion;
+        orbit.setCruise(env.reduceMotion ? 0.0 : 0.35);
+
+        List<IosgramProfileV2Orbit.Moment> moments = orbit.step(env.dt, time, pulse);
+        IosgramProfileV2Orbit.gates(env.editing, env.searching, env.selecting, env.expand,
+                env.expandIsRising, env.suction, env.scroll, gates);
+        placementInputs.centerX = env.centerX;
+        placementInputs.centerY = env.centerY;
+        placementInputs.suckCenterX = env.suckCenterX;
+        placementInputs.suckCenterY = env.suckCenterY;
+        placementInputs.stretch = env.stretch;
+        placementInputs.expand = env.expand;
+        placementInputs.expandIsRising = env.expandIsRising;
+        placementInputs.gates = gates;
+        placementInputs.shownFade = env.shownFade;
+        placementInputs.reduceMotion = env.reduceMotion;
+
+        for (int i = 0; i < moments.size(); i++) {
+            IosgramProfileV2Orbit.Moment moment = moments.get(i);
+            Drop drop = drops.get(moment.id);
+            if (drop == null) {
+                TL_stars.SavedStarGift saved = giftsById.get(moment.id);
+                if (saved == null) continue;
+                drop = new Drop(moment.id, saved);
+                drops.put(moment.id, drop);
+                if (attached) drop.attach();
+            }
+            drop.setRing(moment.ringIndex);
+            drop.moment = moment;
+            IosgramProfileV2Orbit.place(moment, drop.flight, placementInputs, dt,
+                    env.clockRunning && !gates.isGone, drop.placement);
+            double grow = Math.max(0.0, Math.min(moment.grow, 1.0));
+            drop.sparkles.step(dt, drop.placement.x, drop.placement.y, drop.placement.radius, grow, 0.0);
+            ordered.add(drop);
+        }
+        if (!drops.isEmpty()) {
+            ArrayList<String> stale = null;
+            for (Map.Entry<String, Drop> entry : drops.entrySet()) {
+                if (orbit.satellite(entry.getKey()) == null) {
+                    if (stale == null) stale = new ArrayList<>();
+                    stale.add(entry.getKey());
+                }
+            }
+            if (stale != null) {
+                for (String id : stale) {
+                    Drop drop = drops.remove(id);
+                    if (drop != null) drop.detach();
+                }
+            }
+        }
+    }
+
+    public boolean isInteractive() {
+        return hasGifts() && gates.isInteractive;
+    }
+
+    public boolean isAnimating() {
+        if (orbit == null || orbit.satellites.isEmpty()) return false;
+        if (pulse.on > 0.001) return true;
+        return orbit.isMoving();
+    }
+
+    /** Hit test in view pixels; used to keep avatar taps from stealing a gift. */
+    public boolean hitTest(float xPx, float yPx) {
+        if (!isInteractive()) return false;
+        float density = AndroidUtilities.density;
+        return orbit.hit(xPx / density, yPx / density) != null;
+    }
+
+    /** True when the controller owns this gesture stream. */
+    public boolean onTouchEvent(MotionEvent event, Environment env) {
+        if (orbit == null || orbit.satellites.isEmpty()) return false;
+        float density = AndroidUtilities.density;
+        float x = event.getX() / density;
+        float y = event.getY() / density;
+        long nowMs = event.getEventTime();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                if (env != null) updateEnvironmentOnly(env);
+                if (!isInteractive()) return false;
+                touching = true;
+                touchOnGift = orbit.hit(x, y) != null;
+                if (!touchOnGift) { touching = false; return false; }
+                downX = x;
+                downY = y;
+                downTimeMs = nowMs;
+                wasDragged = false;
+                obtainVelocityTracker(event);
+                orbit.drag(0.0, 0.0, x, y, nowMs / 1000.0);
+                hostView.getParent().requestDisallowInterceptTouchEvent(true);
+                hostView.invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (!touching) return false;
+                obtainVelocityTracker(event);
+                if (Math.hypot(x - downX, y - downY) > 8.0) wasDragged = true;
+                orbit.drag(x - downX, y - downY, downX, downY, nowMs / 1000.0);
+                hostView.invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                if (!touching) return false;
+                obtainVelocityTracker(event);
+                velocityTracker.computeCurrentVelocity(1000, 8000.0f);
+                double vx = velocityTracker.getXVelocity() / density;
+                double vy = velocityTracker.getYVelocity() / density;
+                IosgramProfileV2Orbit.TouchEvent result = orbit.release(x - downX, y - downY, vx, vy,
+                        nowMs / 1000.0, wasDragged);
+                touching = false;
+                recycleVelocityTracker();
+                if (result != null && result.kind == IosgramProfileV2Orbit.TouchEvent.TAPPED) {
+                    TL_stars.SavedStarGift saved = giftsById.get(result.id);
+                    if (saved != null && clickListener != null) clickListener.onGiftClick(saved);
+                }
+                hostView.invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL: {
+                if (!touching) return false;
+                cancelTouch();
+                return true;
+            }
+            default:
+                return touching;
+        }
+    }
+
+    /** Horizontal drag on the empty part of the orbit band spins the whole formation (iOS spin gesture). */
+    public boolean beginSpin(MotionEvent event, Environment env) {
+        if (orbit == null || touching || !hasGifts()) return false;
+        if (env != null) updateEnvironmentOnly(env);
+        if (!isInteractive()) return false;
+        float density = AndroidUtilities.density;
+        downX = event.getX() / density;
+        downY = event.getY() / density;
+        downTimeMs = event.getEventTime();
+        touching = true;
+        touchOnGift = false;
+        wasDragged = true;
+        obtainVelocityTracker(event);
+        orbit.drag(0.0, 0.0, downX, downY, downTimeMs / 1000.0);
+        return true;
+    }
+
+    public boolean hasTouch() {
+        return touching;
+    }
+
+    public void cancelTouch() {
+        if (orbit != null) orbit.cancelTouch();
+        touching = false;
+        recycleVelocityTracker();
+    }
+
+    private void updateEnvironmentOnly(Environment env) {
+        if (orbit == null) return;
+        orbit.centerX = env.centerX;
+        orbit.centerY = env.centerY;
+        orbit.avatarRadius = env.restAvatarRadius;
+        orbit.minX = env.minX;
+        orbit.minY = env.minY;
+        orbit.maxX = env.maxX;
+        orbit.maxY = env.maxY;
+        IosgramProfileV2Orbit.gates(env.editing, env.searching, env.selecting, env.expand,
+                env.expandIsRising, env.suction, env.scroll, gates);
+    }
+
+    private void obtainVelocityTracker(MotionEvent event) {
+        if (velocityTracker == null) velocityTracker = VelocityTracker.obtain();
+        velocityTracker.addMovement(event);
+    }
+
+    private void recycleVelocityTracker() {
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
+    }
+
+    /** iOS clubLights: x, y, radius * alpha, r, g, b, glow (backdrop view pixels here). */
+    public void fillClubDrops(IosgramProfileV2Effects.HeaderBackdropView backdrop) {
+        if (backdrop == null) return;
+        float density = AndroidUtilities.density;
+        int out = 0;
+        for (int i = 0; i < ordered.size() && out < 8; i++) {
+            Drop drop = ordered.get(i);
+            IosgramProfileV2Orbit.Placement p = drop.placement;
+            if (p.alpha <= 0.01 || p.radius <= 0.5) continue;
+            int k = out * 4;
+            clubPosBuf[k] = (float) (p.x * density);
+            clubPosBuf[k + 1] = (float) (p.y * density);
+            clubPosBuf[k + 2] = (float) (p.radius * p.alpha * density);
+            clubPosBuf[k + 3] = (float) Math.min(drop.moment.glow, 1.4);
+            clubTintBuf[k] = Color.red(drop.tint) / 255.0f;
+            clubTintBuf[k + 1] = Color.green(drop.tint) / 255.0f;
+            clubTintBuf[k + 2] = Color.blue(drop.tint) / 255.0f;
+            clubTintBuf[k + 3] = 0.0f;
+            out++;
+        }
+        backdrop.setClubGiftDrops(out, clubPosBuf, clubTintBuf);
+    }
+
+    public void draw(Canvas canvas, boolean front) {
+        prepareResources();
+        for (int i = 0; i < ordered.size(); i++) {
+            Drop drop = ordered.get(i);
+            if (drop.placement.isFront != front) continue;
+            drawDrop(canvas, drop);
+        }
+    }
+
+    /** Coloured arcs the drops cast on the avatar's glass rim (profileGiftLightFragment). */
+    public void drawAvatarLight(Canvas canvas, double cxDp, double cyDp, double radiusDp, double cornerFraction) {
+        if (radiusDp <= 0.5 || ordered.isEmpty()) return;
+        ensureShaders();
+        if (lightShader == null || Build.VERSION.SDK_INT < 29) return;
+        float density = AndroidUtilities.density;
+        int count = 0;
+        for (int i = 0; i < ordered.size() && count < 8; i++) {
+            Drop drop = ordered.get(i);
+            IosgramProfileV2Orbit.Placement p = drop.placement;
+            if (p.alpha <= 0.01 || p.radius <= 0.5 || !p.isFront) continue;
+            int k = count * 7;
+            lightBuffer[k] = (float) (p.x - cxDp);
+            lightBuffer[k + 1] = (float) (p.y - cyDp);
+            lightBuffer[k + 2] = (float) p.radius;
+            lightBuffer[k + 3] = Color.red(drop.tint) / 255.0f;
+            lightBuffer[k + 4] = Color.green(drop.tint) / 255.0f;
+            lightBuffer[k + 5] = Color.blue(drop.tint) / 255.0f;
+            lightBuffer[k + 6] = (float) (p.alpha * Math.min(drop.moment.glow + 0.35, 1.4));
+            count++;
+        }
+        if (count == 0) return;
+        boolean circle = cornerFraction >= 0.49;
+        try {
+            lightShader.setFloatUniform("uScale", density);
+            lightShader.setFloatUniform("uHalfSize", (float) radiusDp, (float) radiusDp);
+            lightShader.setFloatUniform("uCorner", (float) (radiusDp * 2.0 * cornerFraction));
+            lightShader.setFloatUniform("uIsCircle", circle ? 1.0f : 0.0f);
+            lightShader.setIntUniform("uDropCount", count);
+            lightShader.setFloatUniform("uDrops", lightBuffer);
+            lightPaint.setShader(lightShader);
+            lightPaint.setBlendMode(BlendMode.PLUS);
+            float cx = (float) (cxDp * density), cy = (float) (cyDp * density), r = (float) (radiusDp * density);
+            int save = canvas.save();
+            canvas.translate(cx, cy);
+            clipPath.reset();
+            clipPath.addRoundRect(-r, -r, r, r,
+                    (float) (r * 2.0 * cornerFraction), (float) (r * 2.0 * cornerFraction), Path.Direction.CW);
+            canvas.clipPath(clipPath);
+            canvas.drawRect(-r - density * 4, -r - density * 4, r + density * 4, r + density * 4, lightPaint);
+            canvas.restoreToCount(save);
+            lightPaint.setShader(null);
+            lightPaint.setBlendMode(null);
+        } catch (Throwable ignore) {
+            lightShader = null;
+            lightPaint.setShader(null);
+        }
+    }
+
+    private void drawDrop(Canvas canvas, Drop drop) {
+        IosgramProfileV2Orbit.Placement p = drop.placement;
+        if (p.alpha < 0.01 || p.radius < 0.5 || drop.moment == null) return;
+        ensureShaders();
+        float density = AndroidUtilities.density;
+        IosgramProfileV2Orbit.Moment m = drop.moment;
+        IosgramProfileV2Orbit.Surface surface = drop.surface;
+        double grow = Math.max(0.0, Math.min(m.grow, 1.0));
+        float scale = (float) (p.radius / surface.radius);
+        float sidePx = (float) (surface.side * density);
+        float half = sidePx * 0.5f;
+
+        IosgramProfileV2Orbit.surfacePull(m.pullWidth, m.pullHeight, p.radius, surface.radius, pullScratch);
+        int save = canvas.save();
+        canvas.translate((float) (p.x * density), (float) (p.y * density));
+        canvas.scale(scale, scale);
+
+        boolean shader = bodyShader != null && frontShader != null && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT);
+        if (shader) {
+            updateDropUniforms(drop, surface, grow);
+            shaderPaint.setAlpha(Math.round((float) (p.alpha * 255.0)));
+            shaderPaint.setShader(bodyShader);
+            canvas.drawRect(-half, -half, half, half, shaderPaint);
+            shaderPaint.setShader(null);
+        } else {
+            float radiusPx = (float) (surface.radius * density);
+            fallbackPaint.setShader(new RadialGradient(0, 0, radiusPx,
+                    new int[]{(drop.tint & 0x00FFFFFF) | 0x59000000,
+                            (drop.tint & 0x00FFFFFF) | 0x73000000, 0},
+                    new float[]{0.0f, 0.88f, 1.0f}, Shader.TileMode.CLAMP));
+            fallbackPaint.setAlpha(Math.round((float) (p.alpha * 255.0)));
+            canvas.drawCircle(0, 0, radiusPx * 1.1f, fallbackPaint);
+            fallbackPaint.setShader(null);
+        }
+
+        // The gift's model floats at 0.45 of the pull, sways +/-5 degrees, and plays only while held.
+        float shown = (float) (surface.radius * 0.95 * (1.0 + 0.2 * grow) * density);
+        double angle = Math.toRadians(5.0) * Math.sin(time * 0.5);
+        float shiftX = (float) (surface.radius * 0.07 * Math.sin(time * 0.43) * density);
+        float shiftY = (float) (surface.radius * (0.06 * Math.sin(time * 0.61 + 1.0)
+                + 0.03 * Math.sin(time * 1.1)) * density);
+        float stickerCx = (float) (pullScratch.dx * 0.45 * density) + shiftX;
+        float stickerCy = (float) (pullScratch.dy * 0.45 * density) + shiftY;
+        updateStickerPlayback(drop, m.isPlaying);
+        drop.image.setAlpha((float) p.alpha);
+        canvas.save();
+        canvas.rotate((float) Math.toDegrees(angle), stickerCx, stickerCy);
+        drop.image.setImageCoords(stickerCx - shown * 0.5f, stickerCy - shown * 0.5f, shown, shown);
+        drop.image.draw(canvas);
+        canvas.restore();
+
+        if (shader) {
+            shaderPaint.setAlpha(Math.round((float) (p.alpha * 255.0)));
+            shaderPaint.setShader(frontShader);
+            canvas.drawRect(-half, -half, half, half, shaderPaint);
+            shaderPaint.setShader(null);
+        } else {
+            fallbackPaint.setStyle(Paint.Style.STROKE);
+            fallbackPaint.setStrokeWidth(Math.max(1.0f, density * 1.4f));
+            fallbackPaint.setColor(0x40FFFFFF);
+            fallbackPaint.setAlpha(Math.round((float) (p.alpha * 64.0)));
+            canvas.drawCircle(0, 0, (float) (surface.radius * density) - fallbackPaint.getStrokeWidth(), fallbackPaint);
+            fallbackPaint.setStyle(Paint.Style.FILL);
+        }
+        canvas.restoreToCount(save);
+    }
+
+    private void updateStickerPlayback(Drop drop, boolean playing) {
+        if (playing) {
+            if (!drop.playing) {
+                drop.image.setAllowStartLottieAnimation(true);
+                drop.image.setAutoRepeat(0);
+                RLottieDrawable lottie = drop.image.getLottieAnimation();
+                if (lottie != null) {
+                    lottie.setAutoRepeat(0);
+                    lottie.restart();
+                }
+            }
+            drop.releasedAt = -1.0;
+        } else if (drop.playing) {
+            drop.releasedAt = time;
+        } else if (drop.releasedAt >= 0.0 && time - drop.releasedAt > 4.0) {
+            drop.releasedAt = -1.0;
+            RLottieDrawable lottie = drop.image.getLottieAnimation();
+            if (lottie != null) {
+                lottie.stop();
+                lottie.setCurrentFrame(0);
+            }
+            drop.image.setAllowStartLottieAnimation(false);
+        }
+        drop.playing = playing;
+    }
+
+    private void updateDropUniforms(Drop drop, IosgramProfileV2Orbit.Surface surface, double grow) {
+        IosgramProfileV2Orbit.Moment m = drop.moment;
+        float density = AndroidUtilities.density;
+        float[] packed = drop.sparkles.packed(surface.radius, time, grow, m.beat);
+        int starFloats = Math.min(packed.length, starBuffer.length);
+        System.arraycopy(packed, 0, starBuffer, 0, starFloats);
+        float wobble = (float) (1.05 * (1.0 - 0.45 * grow) * m.liquid);
+        float dim = (float) (0.08 * Math.max(0.0, Math.min(-m.z / 100.0, 1.0)));
+        float fill = (float) (1.0 + Math.max(0.0, Math.min(m.grow, 1.2)));
+        float glow = (float) (Math.min(m.glow, 1.4) * (1.0 + 1.3 * night) + 0.25 * night);
+        float hasIcon = drop.atlasShader != null ? 1.0f : 0.0f;
+        BitmapShader icon = drop.atlasShader != null ? drop.atlasShader : emptyShader();
+        for (int pass = 0; pass < 2; pass++) {
+            RuntimeShader shader = pass == 0 ? bodyShader : frontShader;
+            shader.setFloatUniform("uScale", density);
+            shader.setFloatUniform("uRadius", (float) Math.max(surface.radius, 0.5));
+            shader.setFloatUniform("uMotion", (float) (time % 3600.0), (float) (flowPhase % 3600.0), wobble, dim);
+            shader.setFloatUniform("uPullSquash", (float) pullScratch.dx, (float) pullScratch.dy,
+                    (float) m.squashWidth, (float) m.squashHeight);
+            shader.setFloatUniform("uTint", Color.red(drop.tint) / 255.0f,
+                    Color.green(drop.tint) / 255.0f, Color.blue(drop.tint) / 255.0f, fill);
+            shader.setFloatUniform("uExtra", glow, hasIcon);
+            shader.setIntUniform("uPass", pass);
+            shader.setIntUniform("uStarFloats", starFloats);
+            shader.setFloatUniform("uStars", starBuffer);
+            shader.setInputShader("uIcon", icon);
+        }
+    }
+
+    private BitmapShader emptyShader() {
+        if (emptyIconShader == null) {
+            emptyIconBitmap = Bitmap.createBitmap(118, 64, Bitmap.Config.ALPHA_8);
+            emptyIconShader = new BitmapShader(emptyIconBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        }
+        return emptyIconShader;
+    }
+
+    private void ensureShaders() {
+        if (shadersTried || Build.VERSION.SDK_INT < 33) return;
+        shadersTried = true;
+        try {
+            String dropSource = readRaw(R.raw.ios_profile_gift_drop);
+            bodyShader = new RuntimeShader(dropSource);
+            frontShader = new RuntimeShader(dropSource);
+            lightShader = new RuntimeShader(readRaw(R.raw.ios_profile_gift_light));
+        } catch (Throwable ignore) {
+            bodyShader = null;
+            frontShader = null;
+            lightShader = null;
+        }
+    }
+
+    private String readRaw(int id) throws Exception {
+        try (InputStream input = hostView.getResources().openRawResource(id)) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[2048];
+            int read;
+            while ((read = input.read(buffer)) > 0) bytes.write(buffer, 0, read);
+            return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private final class Drop {
+        final String id;
+        final TL_stars.SavedStarGift gift;
+        final int tint;
+        final ImageReceiver image;
+        final ImageReceiver symbolImage;
+        final IosgramProfileV2Orbit.Sparkles sparkles = new IosgramProfileV2Orbit.Sparkles();
+        final IosgramProfileV2Orbit.Flight[] flight = new IosgramProfileV2Orbit.Flight[1];
+        final IosgramProfileV2Orbit.Placement placement = new IosgramProfileV2Orbit.Placement();
+        IosgramProfileV2Orbit.Moment moment;
+        IosgramProfileV2Orbit.Surface surface;
+        int ringIndex = -1;
+        boolean playing;
+        double releasedAt = -1.0;
+        Bitmap atlasBitmap;
+        BitmapShader atlasShader;
+        boolean attachedToWindow;
+
+        Drop(String id, TL_stars.SavedStarGift gift) {
+            this.id = id;
+            this.gift = gift;
+            this.tint = tintOf(gift.gift);
+            TLRPC.Document model = modelDocument(gift.gift);
+            TLRPC.Document symbol = symbolDocument(gift.gift);
+            image = new ImageReceiver(hostView);
+            image.setAllowStartLottieAnimation(false);
+            image.setAutoRepeat(0);
+            bindDocument(image, model, gift);
+            if (symbol != null) {
+                symbolImage = new ImageReceiver(hostView);
+                symbolImage.setAllowStartLottieAnimation(false);
+                symbolImage.setAutoRepeat(0);
+                bindDocument(symbolImage, symbol, gift);
+            } else {
+                symbolImage = null;
+            }
+            setRing(orbit != null && orbit.satellite(id) != null ? orbit.satellite(id).ringIndex : 0);
+            if (attached) attach();
+        }
+
+        void setRing(int ring) {
+            if (ringIndex == ring && surface != null) return;
+            ringIndex = ring;
+            surface = IosgramProfileV2Orbit.surface(ring);
+        }
+
+        void attach() {
+            if (attachedToWindow) return;
+            attachedToWindow = true;
+            image.onAttachedToWindow();
+            if (symbolImage != null) symbolImage.onAttachedToWindow();
+        }
+
+        void detach() {
+            if (!attachedToWindow) return;
+            attachedToWindow = false;
+            image.onDetachedFromWindow();
+            if (symbolImage != null) symbolImage.onDetachedFromWindow();
+        }
+    }
+
+    private void bindDocument(ImageReceiver receiver, TLRPC.Document document, Object parent) {
+        receiver.setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
+        SvgHelper.SvgDrawable svgThumb = document != null
+                ? DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundGray, 0.3f) : null;
+        TLRPC.PhotoSize thumb = document != null
+                ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.dp(64)) : null;
+        receiver.setImage(ImageLocation.getForDocument(document), "96_96_nolimit_pcache",
+                thumb != null ? ImageLocation.getForDocument(thumb, document) : null, "96_96",
+                svgThumb, 0L, (String) null, parent, 0);
+    }
+
+    /** Builds the 118x64 white symbol mip atlas once the pattern sticker has loaded (ProfileGiftSymbolAtlas). */
+    private void maybeBuildAtlas(Drop drop) {
+        if (drop.atlasShader != null || drop.symbolImage == null || !drop.symbolImage.hasBitmapImage()) return;
+        Bitmap bitmap = Bitmap.createBitmap(118, 64, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        PorterDuffColorFilter white = new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+        drop.symbolImage.setColorFilter(white);
+        drop.symbolImage.setAlpha(1.0f);
+        drop.symbolImage.setImageCoords(0, 0, 64, 64);
+        drop.symbolImage.draw(canvas);
+        drop.symbolImage.setImageCoords(66, 0, 32, 32);
+        drop.symbolImage.draw(canvas);
+        drop.symbolImage.setImageCoords(100, 0, 16, 16);
+        drop.symbolImage.draw(canvas);
+        drop.atlasBitmap = bitmap;
+        drop.atlasShader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        drop.symbolImage.clearImage();
+    }
+
+    /** Called from draw so atlas creation stays on the UI thread. */
+    public void prepareResources() {
+        for (Drop drop : drops.values()) maybeBuildAtlas(drop);
+    }
+}
