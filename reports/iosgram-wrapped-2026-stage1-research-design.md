@@ -1,8 +1,8 @@
 # iOSgram Wrapped 2026 — Stage 1: исследование, аудит и утверждённый дизайн-концепт
 
-**Дата и ревизия:** 12 декабря 2026, Rev. 2 — после ответов владельца по 8 решениям<br>
+**Дата и ревизия:** 12 декабря 2026, Rev. 3 — личный пилот для владельца и пары людей<br>
 **База аудита:** `cc15872fda651b19c9f6c87d2e408db62fcf8911`<br>
-**Предыдущая редакция:** commit `8f4d2ec` (Rev. 1, до LLM/BYOW/visual/Reel решений)<br>
+**Предыдущие редакции:** `8f4d2ec` (Rev. 1), `2873a91` + `86d67b1` (Rev. 2, избыточный массовый BYOW/legal scope)<br>
 **Статус:** исследование и проектирование завершены; производственный код не изменён; Stage 2 ждёт явного разрешения<br>
 **Целевая платформа:** Android / API 33+, нативный Java-клиент iOSgram, визуальный язык iOS 26
 
@@ -10,31 +10,32 @@
 
 ## 0. Краткий вывод
 
-1. **Расхождение с `@ChanToolsBot` снято.** У бота действительно есть сезонный Wrapped, запущенный 5 декабря 2026 года по ссылке `https://t.me/ChanToolsBot?start=itogi-ch`. Но это **«Итоги года 2026 для вашего канала»**: 15 слайдов о публичном канале, его постах и предполагаемом авторе/админе. Это не анализ личных переписок пользователя. Публичные посты автора подтверждают использование LLM в его экосистеме и эксперимент с Gemini 3, но **не раскрывают модель/backend именно Wrapped**.
-2. **Копировать бота буквально нельзя и не нужно.** У iOSgram другое преимущество: авторизованная MTProto-сессия, локальная история всех доступных чатов, музыка/файлы и прямой Telegram/Stories sharing. Утверждён собственный формат: точные метрики локально, смелая развлекательная AI-подача без морализаторства и длинных дисклеймеров на карточках.
-3. **Утверждённый продукт:**
-   - **«Мой 2026»** — адаптивные 10–15 сцен из максимума доступной Telegram-активности;
-   - **«Ваш общий код»** — содержательный Duet с четырьмя шкалами и **«Совместимостью ~67%»**;
-   - **Channel Studio** — 8 сцен для своих каналов;
-   - **AI Vibe Pack** — индивидуальные «эстетика / десятилетие / вселенная / roast» с динамическими изображениями;
-   - **Musical Reel уже в R1** — MP4 с любимым треком и отключением звука; WebM после отдельного codec gate.
-4. **Текущий Wrapped — хороший прототип данных, но не основа для простого рескина.** Уже есть WAL, атомарные checkpoints, resumable sync, 17 таблиц, детерминированный Engine, музыка по источникам и зимняя сцена. Но старый compatibility методологически неверен, append-only история не полностью учитывает edits/deletes, музыка смешивает сигналы разной природы, а экспорт рисует отдельную упрощённую открытку.
-5. **Утверждённая AI-архитектура:** все метрики, доказательства и процент считаются локально. После однократного включения AI настроенный **Cloudflare Worker пользователя** автоматически получает структурированную выжимку + 20–40 автоматически очищенных реплик/фраз, без архива и без повторного consent на каждый запрос. `@cf/zai-org/glm-4.7-flash` работает в Workers Free/ZDR; бюджет — жёстко **0 ₽**, fallback полностью локальный.
-6. **Масштабирование без счёта создателю — BYOW.** Официальный **Deploy to Cloudflare Button** позволяет каждому реальному пользователю развернуть изолированный шаблон в своём аккаунте, автоматически подключить Workers AI и связать Worker с приложением по QR/deep link. Это не мультиаккаунт-обход квот, но требует Cloudflare/Git OAuth и не решает подтверждённый риск throttling со стороны российских ISP.
-7. **Динамические изображения — через отдельный `VisualProvider`.** Pinterest API существует, но общий поиск — restricted beta, а правила запрещают нужные нам overlay/filter и новый распространяемый контент из Pins. Поэтому default — **Openverse напрямую с Android** с открытыми лицензиями, optional — Unsplash через личный Worker; заготовленный набор «эстетик» не используется.
-8. **Приоритет релиза:** сначала полноценное семантическое ядро и законченный продукт, даже ценой переноса на конец декабря/январь. Работа делится на проверяемые checkpoints S2.0–S2.4 под feature flags; полный 2026 доступен до 31 января 2027. Глобальных «ты активнее 97%» без реальной когорты и выдуманной ретроспективной активности не будет.
+> **Практический R1:** нативный красивый Wrapped на 10–15 сцен, содержательный «Ваш общий код» с игровым процентом, несколько неповторимых AI-сцен с найденными под пользователя изображениями и вертикальный MP4 с песней из медиатеки владельца. Всё считается на телефоне; один личный Cloudflare Worker бесплатно помогает со смыслами и копирайтом. Без публичной платформы, сложного onboarding и правовых сюжетов.
+
+1. **`@ChanToolsBot` — ориентир по формату, не по устройству.** Его Wrapped посвящён публичному каналу; iOSgram делает собственную личную историю по MTProto-данным пользователя. Модель, промпты и карточки ChanTools закрыты; эксперимент автора с Gemini 3 не доказывает backend Wrapped.
+2. **Утверждённый состав R1:**
+   - **«Мой 2026»** — максимум полезной доступной Telegram-активности;
+   - **«Ваш общий код»** — конкретные пересечения и **«Совместимость ~67%»** без нотаций;
+   - **Channel Studio** — 8 сцен для собственных каналов;
+   - **AI Vibe Pack** — персональные «эстетика / десятилетие / вселенная / roast»;
+   - **Musical Reel** — MP4 с треком из медиатеки пользователя и mute.
+3. **Local-first:** статистика, общие интересы/фразы, процент и доказательства считаются локально. После однократного подключения AI Worker автоматически получает компактную очищенную выжимку, не архив. Ответ кэшируется; без сети/квоты колода всё равно работает.
+4. **AI за 0 ₽ без лишней инфраструктуры:** один небольшой Cloudflare Worker владельца на Workers Free + `glm-4.7-flash`. Настройка — `wrangler deploy`, случайный API-ключ и два поля в iOSgram: Worker URL + ключ. Массовый BYOW через Deploy Button технически возможен, но для пары людей не нужен и перенесён за рамки R1.
+5. **Динамические изображения:** LLM создаёт уникальный образ и короткие английские запросы; Android ищет реальные кадры через Openverse напрямую. Fallback — собственные Telegram-кадры или процедурный Crystalline Atlas. Заготовленного списка «эстетик» нет.
+6. **Музыка проще:** Wrapped предлагает любимый трек по статистике, а для озвучивания пользователь выбирает полный аудиофайл из своей медиатеки (SAF/Android picker или уже локальный трек iOSgram). Файл микшируется локально в MP4; streaming previews, сетевое скачивание саундтрека и отдельный Story music API для R1 не нужны.
+7. **Приоритет:** сначала семантическое ядро и законченный личный релиз под feature flags; полный 2026 доступен до 31 января 2027 и затем в архиве.
 
 ### 0.1. Как отличать доказанное от проектного
 
-| Статус | Что означает в этом документе | Примеры |
+| Статус | Что означает | Примеры |
 |---|---|---|
-| **Факт — внешний источник** | Проверено по официальной документации/условиям или живому API-ответу 12.12.2026; ссылка дана в разделе 10 | Free quotas/ZDR, Deploy Button, Pinterest restrictions, Openverse headers/schema |
-| **Факт — публичный пост** | Подтверждено содержимое конкретного публичного поста, но не закрытый backend | Анонс ChanTools `/6959`; Gemini 3 experiment `/4489` ≠ модель Wrapped |
-| **Инспекция кода** | Прочитан конкретный класс/схема в iOSgram или наложенном upstream-дереве | V6 SQL/formulas, `Track` fields, `AudioRecoder`, `InputSurface`, Story classes |
-| **Проектное предложение** | Архитектура/формула/UX/бюджет Rev. 2, которую ещё предстоит реализовать и откалибровать | Shared Code weights, evidence schema, pairing UX, SlideSpec/ReelTimeline |
-| **Unknown / Stage 2 gate** | Нельзя честно утверждать до теста или закрытого источника | ChanTools prompts/cards, реальный GLM JSON/Neurons, RU ISP reachability, FLUX dimensions/cost, visual relevance, native Story music attach, hardware A/V sync |
+| **Факт — внешний источник** | Проверено по официальной документации или живому API-ответу 12.12.2026 | Workers Free/ZDR, Openverse headers/schema |
+| **Факт — публичный пост** | Подтверждено содержимое поста, не закрытый backend | Анонс ChanTools `/6959`; `/4489` ≠ модель Wrapped |
+| **Инспекция кода** | Прочитан конкретный класс/схема в iOSgram или upstream | V6 SQL/formulas, `Track`, `AudioRecoder`, `InputSurface`, Story classes |
+| **Проектное предложение** | Дизайн Rev. 3, который предстоит реализовать | Shared Code weights, `AiDigest`, `SlideSpec`, `ReelTimeline` |
+| **Unknown / Stage 2 smoke** | Проверяется при реализации, а не раздувается в отдельный проект | GLM JSON/Neurons, доступность Worker по сети, визуальная релевантность, SAF decode и A/V sync |
 
-Оценки сложности, пороги и бюджеты в Rev. 2 — **цели/предложения**, а не результаты уже работающего кода. Производственные файлы в Stage 1 не изменялись.
+Пороги и бюджеты — цели проектирования, не результаты уже работающего кода. Производственные файлы в Stage 1 не изменялись.
 
 ### 0.2. Обозначения достоверности метрик
 
@@ -337,7 +338,7 @@
 - **Channel Studio** — отдельные 8 сцен для своего канала, где пользователь creator/admin; личная переписка и посты канала не смешиваются.
 - **AI Vibe Pack** — 1–3 динамические сцены внутри лимита 15: «Твоя эстетика», «Твоё десятилетие», «Твоя вселенная», персональный roast; названия, текст, палитра и визуальные запросы генерируются под snapshot, а не выбираются из готовой колоды архетипов.
 - **Memory Quiz** и **Капсула 2027** — после основной истории, не барьер перед шерингом.
-- **Reel** — вертикальный MP4-ролик из тех же сцен с любимым треком пользователя и заметным переключателем звука; WebM — только при прохождении отдельного codec/mux gate.
+- **Reel** — вертикальный MP4 из тех же сцен с треком из медиатеки пользователя и заметным mute; WebM не входит в R1.
 - Произвольный публичный канал по `@username` — **V2**, как утверждено в решении 1A.
 
 ### 4.3. Подготовка и настройки без лишних согласований
@@ -353,7 +354,7 @@
 **Единая настройка вместо повторяющихся диалогов**
 
 1. Один account-level opt-in включает двусторонний анализ обычных DM. **У собеседника ничего не запрашивается и никакой координации с ним нет.** Входящий текст обрабатывается transient в памяти; Secret Chats, protected/noforwards, hidden, вручную исключённые чаты и upfront sensitive-темы не участвуют.
-2. При подключении AI один раз настраиваются Worker URL + device pairing. После этого приложение **автоматически** отправляет подготовленную выжимку и 20–40 очищенных текстовых фрагментов без preview/consent на каждый запрос.
+2. При подключении AI один раз вводятся Worker URL + общий личный API-ключ. После этого приложение **автоматически** отправляет подготовленную выжимку и 20–40 очищенных текстовых фрагментов без preview/consent на каждый запрос.
 3. Тот же AI-контур включает динамические визуальные запросы. Поисковым сервисам передаются только короткие очищенные английские image queries, не цитаты и не архив.
 4. Остаются полезные пользовательские контролы, а не предупреждения: список исключённых чатов, privacy mask для публичного экспорта, выбор трека/точки старта, mute, «Другой вариант» для AI-сцены и «Стереть данные Wrapped».
 5. Музыка работает ID3/local-first. Внешние обложки/жанры управляются одним переключателем сетевых метаданных; офлайн-режим остаётся полноценным.
@@ -375,7 +376,7 @@
 | **Наблюдаемое чтение каналов** | Локальные `channel_open` / видимые post impressions в foreground | **Только с даты появления V7 collector** | После достаточного покрытия — «Куда уходило внимание»; за прошлые месяцы не экстраполируется |
 | **Свои Stories** | В проверенном upstream есть `StoriesController` / `StoriesList.TYPE_ARCHIVE`; `TL_storyItem` содержит `date`, `media`, `caption`, `views`, `music`, `noforwards` | В пределах доступного архива и прав аккаунта; удалённое без архива недоступно | Stories-ветка «Год в кадрах», просмотры/формат/музыка; protected media не экспортируется без проверки |
 | **Реакции, голосования, подарки** | `ReactionCount.chosen_order`/updates где доступны, poll votes, service actions StarGift/UniqueGift | По фактическому покрытию объектов; не обещается полный годовой журнал каждого действия | Отдельные микрорекорды/ветка «Знаки внимания»; денежная стоимость не нужна для весёлой сцены |
-| **Музыка Telegram/iOSgram** | Qualified player sessions, реальные listened seconds, profile/liked/chat audio, SAF/local files, доступные native-provider треки и preview flags | Player seconds — с даты V7; остальные сигналы имеют собственную природу и дату | Саундтрек, общий вкус, любимый трек Reel; не выдаётся за историю Spotify/VK Music |
+| **Музыка Telegram/iOSgram** | Qualified player sessions, реальные listened seconds, profile/liked/chat audio и локальная медиатека | Player seconds — с даты V7; остальные сигналы имеют собственную природу и дату | Общий вкус и предложение любимого саундтрека; для Reel пользователь подставляет полный файл из медиатеки |
 | **Недоступно надёжно** | Исторический screen time всех экранов, все прочитанные посты/Stories за год, чужой online, удалённое до sync, Secret Chats, активность вне Telegram, точная дата регистрации по ID | Нет | Не выдумывать; показать N/A или пропустить сцену |
 
 ### 4.5. Каталог кандидатов основной истории
@@ -572,7 +573,7 @@ Coverage {
 Сохраняется оригинальный образ зимней обсерватории/атласа, но к нему добавляется динамический визуальный слой:
 
 1. **Atmosphere** — градиент/aurora из палитры AI-сцены, редкие частицы, общий источник glass refraction.
-2. **Data sculpture или editorial image** — числовой объект у фактических сцен; у AI Vibe — найденная под пользователя фотография/триптих, собственная Telegram-кадровая мозаика или optional AI-art.
+2. **Data sculpture или editorial image** — числовой объект у фактических сцен; у AI Vibe — найденная под пользователя фотография/триптих, собственная кадровая мозаика или процедурная сцена.
 3. **Liquid Glass chrome** — progress, top controls, mute, нижняя capsule и **одна** спокойная glass plate для текста.
 
 Фотография не заменяет весь дизайн одинаковыми full-bleed карточками: композиция, focal crop, palette и типографика строятся вокруг конкретного изображения. Текст никогда не кладётся на пёстрый участок без читаемой подложки.
@@ -617,7 +618,7 @@ AI-палитра может добавить 2–3 derived accents, но про
 - Story deck: tap/swipe, long-press pause, swipe down dismiss, segmented progress + «7 из 13» для TalkBack.
 - Spring 280–360 мс, count-up ≤600 мс; Reduce Motion отключает parallax/particles/count-up.
 - **Mute button** находится в top bar рядом с Replay/закрытием, имеет состояние `Звук вкл./выкл.`, сохраняется per account и действует на preview и экспорт.
-- Любимый трек играет только при открытом видимом deck и наличии audio focus; incoming call, потеря focus, mute Telegram/устройства, закрытие Sheet и hidden state немедленно ставят preview на паузу.
+- Выбранный из медиатеки трек играет только при открытом видимом deck и наличии audio focus; звонок, потеря focus, mute, закрытие Sheet и hidden state немедленно ставят preview на паузу.
 - Normal: цель 60 fps; power-save/thermal: 30 fps и дешёвый glass; невидимый Sheet останавливает ticker и звук.
 
 ---
@@ -629,9 +630,9 @@ AI-палитра может добавить 2–3 derived accents, но про
 | Слой | Где живёт | Почему |
 |---|---|---|
 | MTProto collector, SQLite v7, metrics, compatibility, sanitizer, SlideSpec, PNG/Reel | **Нативный Android-клиент** | Уже есть сессия, история, музыка, файлы, GPU и Telegram sharing; секреты Telegram не покидают клиент |
-| LLM structured analysis | **Cloudflare Worker пользователя + Workers AI** | 0 ₽ в Free allocation, ZDR standard inference, ключ/AI binding не в APK, провайдер скрыт за контрактом |
-| Image search | **Прямо с Android в Openverse** по умолчанию; optional Unsplash через Worker | Нет общего ключа/egress IP bottleneck у массовых BYOW-пользователей; лицензии и источник доступны |
-| Optional AI-art | **Тот же пользовательский Worker** после отдельного spike | Нет стороннего photo key, ZDR, Apache-2.0 у FLUX.1-schnell; не заменяет поиск без продуктового выбора |
+| LLM structured analysis | **Один личный Cloudflare Worker + Workers AI** | 0 ₽ в Free allocation, ZDR standard inference, API token и AI binding не в APK |
+| Image search | **Прямо с Android в Openverse** | Не нужен API key или proxy; найденные кадры и provenance кэшируются |
+| Soundtrack | **Медиатека / SAF пользователя на Android** | Полный локальный трек микшируется в MP4 без сети и отдельного музыкального сервиса |
 | Полный offline/quota fallback | **Android** | Wrapped, факты и «Ваш общий код» никогда не зависят от доступности ИИ |
 
 ### 6.2. Сквозной конвейер
@@ -673,7 +674,7 @@ MTProto history/updates + Stories archive + player + local Telegram activity
                     ┌─────────────┼──────────────┐
                     ▼             ▼              ▼
                Live deck      Still PNG       ReelTimeline
-               + audio/mute   9:16 / 4:5      GPU frames + audio/mute
+               + audio/mute   9:16 / 4:5      GPU frames + медиатека/mute
                     └─────────────┴──────────────┘
                                   ▼
                   Telegram chat / StoryRecorder / Gallery
@@ -682,7 +683,7 @@ MTProto history/updates + Stories archive + player + local Telegram activity
 **Два полноценных уровня, а не «без Worker нет продукта»:**
 
 - **Zero Setup — работает сразу, 0 аккаунтов и 0 ₽.** Все локальные метрики, exact Shared Code, ~score, Channel Studio, PNG и musical MP4 доступны без Cloudflare/Git. При доступной сети локальный `VisualQueryPlanner` строит короткие английские запросы только из разрешённых public-catalog concepts и ищет в Openverse напрямую; офлайн/недоступный CDN → собственная Telegram media mosaic или процедурный Crystalline Atlas. Такой deck помечается в details как локальный, а не выдаёт детерминированную генерацию за ответ LLM.
-- **Personal AI Worker — творческий и семантический апгрейд.** После однократной привязки добавляет неочевидные соответствия хобби, уникальные AI-названия/копирайт/roast и более точные визуальные концепты. Новый `AiManifest` обогащает тот же snapshot один раз и кэшируется; исчезновение сети не ломает уже собранную колоду.
+- **Personal AI Worker — творческий и семантический апгрейд.** После однократного ввода URL+ключа добавляет неочевидные соответствия хобби, уникальные AI-названия/копирайт/roast и более точные визуальные концепты. Новый `AiManifest` обогащает тот же snapshot один раз и кэшируется; исчезновение сети не ломает уже собранную колоду.
 
 ### 6.3. SQLite v7: события, смысловые ключи и манифесты
 
@@ -710,7 +711,7 @@ PRIMARY KEY (dialog_id, mid)
 - `ai_manifests(snapshot_key, digest_hash, prompt_version, model, json, created_at)` — только очищенный ответ, не сырой request payload;
 - `visual_assets(asset_key, provider, provider_id, title, source_url, landing_url, creator, creator_url, license, license_version, license_url, changes_notice, local_blob_key, palette, width, height, created_at)`;
 - `deck_manifests` — выбранный порядок сцен, AI variants, visual refs, soundtrack choice/mute и renderer version;
-- `wrapped_settings` — account opt-in, per-peer exclusions, Worker pairing ref (сам секрет в Keystore-backed storage), remote metadata, soundtrack/mute, intentions.
+- `wrapped_settings` — account opt-in, per-peer exclusions, Worker URL + Keystore token ref, remote metadata, SAF soundtrack URI/offset/mute, intentions.
 
 Все daily tables остаются rebuildable derived cache. Профилирование 100k/500k/1M сообщений обязательно; compact packed facts и bounded pair timelines включаются при превышении бюджета.
 
@@ -742,7 +743,7 @@ SHA-256(canonicalAiPayload) + promptVersion + responseSchemaVersion + model + lo
 - Snapshot immutable; reopen/PNG/Reel не вызывают модель и не меняют процент.
 - `SlidePlanner` возвращает сцену, eligibility reason и evidence/provenance.
 - «Другой вариант» создаёт новый `creativeVariant`, ограниченный дневным лимитом; пользователь может вернуться к предыдущему сохранённому варианту.
-- Logout/delete account удаляет DB+WAL+SHM, Keystore pairing keys, AI/visual blobs, snapshots и temp reels соответствующего аккаунта.
+- Logout/delete account удаляет DB+WAL+SHM, Keystore token, AI/visual/audio blobs, snapshots и temp reels соответствующего аккаунта.
 
 ### 6.6. `LlmGateway`, выжимка B и автоматический sanitizer
 
@@ -819,218 +820,144 @@ LlmGateway.health()                               -> GatewayHealth
 - Одна schema-repair попытка допустима только при malformed JSON; при 429/quota/timeout повторного шторма нет.
 - Offline/no Worker/quota/invalid output → локальный DeckPlanner и шаблонные формулировки; числовой Wrapped и Shared Code уже доступны.
 
-### 6.7. Cloudflare Worker: 0 ₽ и **BYOW — Bring Your Own Worker**
+### 6.7. Один личный Cloudflare Worker: просто и за 0 ₽
 
-#### Проверенные свойства платформы
+#### Подтверждённые свойства платформы
 
-- Workers AI включён в Workers Free: **10 000 Neurons/сутки** на аккаунт, сброс 00:00 UTC; сверх лимита на Free запросы завершаются ошибкой, а не автоматическим платным overage. Workers Free дополнительно имеет **100 000 Worker requests/сутки**, 50 subrequests/invocation, 128 МБ и 10 ms CPU на HTTP invocation.
-- `@cf/zai-org/glm-4.7-flash` заявлен multilingual, 131 072 context, Zero Data Retention; changelog 28 июля 2026 прямо оставляет его доступным на Workers Free.
-- Официальное правило данных Workers AI для standard stateless inference: вход/выход не сохраняются после обработки/ответа и не используются для обучения; operational metadata (аккаунт, модель, timestamps, sizes, tokens/neurons, latency, source/status) сохраняется, возможны ограниченные legal exceptions.
-- Поэтому Worker **не использует** AI Gateway logging/caching, KV/R2/DO для prompt/response и не пишет body в logs. Кэш AI-ответа живёт на устройстве.
+- Workers AI Free даёт **10 000 Neurons/сутки на аккаунт**, сброс 00:00 UTC; сверх лимита на Free запрос завершается ошибкой, а не автоматическим платным overage. Workers Free дополнительно даёт 100 000 requests/day — для личного JSON API и пары людей этого много.
+- `@cf/zai-org/glm-4.7-flash`: multilingual, 131 072 context, ZDR, доступен на Free. Standard inference не сохраняет вход/выход после ответа и не использует их для обучения; техническая telemetry Cloudflare остаётся.
+- Наш Worker не включает AI Gateway logging/caching, KV/R2 для текстов и не пишет request/response body в logs. AI-ответ кэшируется на телефоне.
 
-#### Реальный бюджет с фрагментами
+#### Настройка для владельца и пары людей
 
-Опубликованный тариф GLM — **$0,0605 / 1M input** и **$0,40 / 1M output tokens**; Workers AI тарифицирует $0,011 за 1 000 Neurons. Это эквивалентно `5 500 Neurons / 1M input` и `36 364 / 1M output`. При верхнем бюджете до 6 000 input + 1 500 **суммарных completion/reasoning+visible output** tokens один большой запрос стоит по формуле ориентировочно `33 + 54,5 ≈ 87,5 Neurons`. Для сравнения, компактный запрос 2 000+800 tokens — около **40 Neurons** (~249 таких вызовов до исчерпания суточного пула при прочем нулевом расходе). Практический лимит двух semantic+creative задач — **≤150 Neurons на новую колоду**. Точное число фиксируется по `usage` на smoke corpus; reasoning output входит в completion cap и не игнорируется в смете.
+В основном репозитории Stage 2 добавляется маленький изолированный каталог `wrapped-worker/` (Wrangler config + Worker + JSON Schema):
 
-Жёсткие правила 0 ₽:
+1. Владелец один раз выполняет `npx wrangler login`, `npx wrangler secret put WRAPPED_API_TOKEN` и `npx wrangler deploy`. Workers AI подключается обычным binding; платный план и собственный домен не нужны.
+2. В настройках Wrapped в iOSgram два поля: **Worker URL** и **API-ключ**. Ключ хранится в Keystore-backed storage и не попадает в Git/APK/logs. Паре доверенных людей можно передать те же параметры; при желании каждый может развернуть тот же каталог у себя.
+3. `GET /health` возвращает `contractVersion`, `templateVersion` и выбранную free-модель. `POST /v1/analyze` принимает только `Authorization: Bearer …` и whitelisted `AiDigest` ≤24 КиБ.
+4. Обновление — обычное `git pull && npx wrangler deploy`; Cloudflare secret сохраняется. Несовместимая версия обнаруживается через `/health` до отправки выжимки.
 
-- Workers Free only, никаких Paid fallback/prepaid AI Gateway credits;
-- собственный circuit breaker: стартово **30 model calls/сутки на аккаунт**, worst-case reservation до запроса + учёт фактического `usage`, мягкий потолок **8 000 Neurons/сутки** с запасом для других задач и более строгий per-device limit на общем личном Worker; платформенный hard stop остаётся 10 000;
-- один in-flight на device, idempotency/digest cache, body ≤24 КиБ, bounded output и timeout;
-- исчерпание квоты означает локальную колоду до сброса, не списание денег.
+Никаких QR-протоколов, отдельных device keys, KV-аккаунтов и публичного template-репозитория для личного R1 не требуется.
 
-#### Как каждый пользователь получает свой Worker
+**Что уже оценено для возможного массового будущего, но не входит в R1:** официальный Deploy to Cloudflare Button может клонировать isolated public template в GitHub/GitLab каждого пользователя и автоматически подключить Workers AI. Это реальный BYOW-путь без счёта создателю, но требует Git + Cloudflare OAuth и явного update flow; квота 10 000 Neurons общая на аккаунт, не на Worker. Для текущих пары людей один личный Worker проще.
 
-**Что реально нужно пользователю:** бесплатные аккаунты GitHub **или** GitLab и Cloudflare, вход/OAuth в браузере, публичный официальный template как источник, уникальное имя Worker и принятие условий платформ. Платный план и собственный домен не требуются: достаточно `workers.dev`. Cloudflare Workers Builds на Free даёт **3 000 build-minutes/месяц**, 1 concurrent build и 20 минут timeout — для маленького Worker это большой запас, но не повод делать частые автоматические пересборки.
+#### Бюджет и fallback
 
-Официальный **Deploy to Cloudflare Button** клонирует Git-репозиторий в аккаунт пользователя, позволяет настроить имя проекта/ресурсов, собирает через Workers Builds и автоматически provision/bind ресурсы из Wrangler config, включая Workers AI и KV. Для Wrangler-шаблона `.dev.vars.example` / `.env.example` выводит запрос требуемого secret на setup-странице — это подтверждённый способ безопасно задать первичный bootstrap-код без ручного CLI.
+- GLM тарифицируется эквивалентно `5 500 Neurons / 1M input` и `36 364 / 1M output tokens`.
+- Компактные `2 000 + 800` tokens ≈ **40 Neurons**; верхний запрос `6 000 + 1 500`, включая reasoning+visible output, ≈ **87,5 Neurons**.
+- Цель — **≤150 Neurons на новую колоду** при двух semantic+creative задачах; далее телефон использует сохранённый `AiManifest`.
+- Собственный guard: мягкий потолок 8 000 Neurons/day и стартово 30 model calls/day, один in-flight, без retry storm. Платформенный hard stop 10 000 окончательно сохраняет **0 ₽**.
+- Timeout, недоступная сеть, 401/429, смена модели или невалидный JSON → уже готовая локальная колода. Доступность Cloudflare на конкретной домашней/мобильной сети проверяется обычным smoke test; это технический fallback, а не отдельный региональный проект.
 
-Практический onboarding и привязка:
+### 6.8. Динамические изображения без заготовленных «эстетик»
 
-1. Android локально создаёт **non-exportable ECDSA P-256 device key** в Android Keystore и случайный 256-bit одноразовый `bootstrap_code` на 15 минут.
-2. Кнопка **«Создать свой бесплатный AI»** открывает Deploy Button изолированного публичного шаблона. На setup-странице пользователь вставляет показанный приложением bootstrap-код в поле Worker secret, выбирает имя и подтверждает deploy.
-3. После сборки открывается страница его `workers.dev`: она показывает QR/deep link только с **Worker URL + короткоживущим enrollment nonce**, не admin token и не долгоживущий device secret. Альтернатива — вставить Worker URL в iOSgram.
-4. `/pair` по TLS принимает bootstrap-код + публичный ключ устройства, сверяет код constant-time, сохраняет в KV только device ID, публичный ключ/fingerprint, expiry/revocation и технические quota counters. Bootstrap помечается consumed. Второй телефон подключается новым одноразовым кодом, выпущенным уже авторизованным устройством или владельцем в dashboard.
-5. Дальнейшие вызовы подписываются device private key над `method + path + timestamp + nonce + SHA-256(body)`. Подпись/секрет не попадает в URL, логи или Git; при потере телефона владелец отзывает fingerprint устройства. Даже если replay/counter race расходует дневной пул, **Workers Free сам прекращает обработку сверх 10 000 Neurons и не начисляет платный overage** — финансовый 0 ₽ не зависит от eventual consistency KV.
-6. `/health` публично возвращает только `contractVersion`, `templateVersion`, `minClientVersion`, configured free-model status; диагностический signed `/selftest` проверяет AI binding на крошечном synthetic prompt без личных данных.
-7. Приложение показывает конкретный статус: `не подключён / нет сети / ISP timeout / неверная подпись / квота до HH:MM UTC / нужна новая версия / готов`. При любом сбое остаётся полноценная локальная колода, без маскировки fallback под «ответ ИИ».
+LLM создаёт уникальные title/copy/palette, **2–3 коротких English query**, `fallbackQueries` и отдельные `moodTerms`. Модель не возвращает URL картинок: реальный кандидат выбирает `VisualProvider` на Android.
 
-**Обновления шаблона:** клон **не обновляется сам** вслед за upstream. R1 использует версионированный контракт и обратную совместимость. Когда клиент видит более новый рекомендуемый `templateVersion`, экран «Обновить AI Worker» ведёт на выпуск tagged template release и sync/update в **том же** подключённом Git repo; push запускает Workers Builds, а Cloudflare secrets и bindings при обычном redeploy сохраняются. Для пользователя, который не хочет работать с Git, предусматривается guided **«Пересоздать и привязать заново»**: локальный кэш колоды сохраняется, потому что персональных текстов в Worker нет. Точный browser-only sync flow для клона Deploy Button — обязательный clean-account spike S2.4, а не предполагаемая кнопка.
+**R1-провайдер — Openverse напрямую с Android:**
 
-**Почему отдельный небольшой публичный template-репозиторий:** документация допускает subdirectory только при полной изоляции и предупреждает о плохой поддержке общих monorepos. Поэтому Worker публикуется отдельно от Android-репозитория (либо через проверенный изолированный каталог), без секретов и лишних исходников.
+- API работает без ключа. Live probe 12.12.2026 вернул `100/min` и `1000/day` для anonymous headers; клиент читает актуальные `X-RateLimit-*` и кэширует выбранный кадр.
+- Поиск англоязычный. Пятисловный `night train window neon rain` с export-safe фильтром дал 0 результатов, а `night train`, `train window` и `neon rain` — кандидатов. Поэтому запросы короткие (2–4 слова), а при пустой выдаче включается fallback query, без цикла длинных фраз.
+- Default license filter: `CC0`, Public Domain Mark и `CC BY`; mature/ND/NC/SA исключены. Для выбранного кадра сохраняются author/source/license/изменения; компактный credit и полные ссылки живут в деталях сцены и там, где нужны в экспорте. Это обычная техническая provenance, без отдельных правовых экранов.
+- Ответ даёт landing/direct URL, creator, license, dimensions, tags и готовую attribution. Так как `filesize/filetype` бывают `null`, после скачивания проверяются настоящие MIME, pixel bounds и decodability.
 
-**Масштаб и границы идеи:**
+Короткий pipeline:
 
-- Каждый реальный пользователь добровольно использует **свой** Cloudflare account и свою штатную Free allocation — это не создание мультиаккаунтов одним оператором для обхода квоты.
-- **Граница изоляции:** 10 000 Neurons выдаются на **аккаунт**, не на каждый Worker. Пользователи изолированы друг от друга и от разработчика, но другие AI-Workers/модели в том же личном аккаунте расходуют общий пул и могут исчерпать его раньше. Wrapped ограничивает собственный расход 8 000 Neurons/day, но не может «зарезервировать» остаток у другого Worker; фактический 429/quota отслеживается и ведёт в локальный fallback. На одном личном Worker нескольких устройств дополнительно действуют per-device counters.
-- Создатель iOSgram не оплачивает чужие LLM-запросы; общий центральный Worker остаётся удобным режимом для владельца/пары людей, но не обязан выдерживать весь мир.
-- Полностью «молча из APK без аккаунта» permanent Worker не создаётся: нужны аккаунт/OAuth и принятие условий. У Cloudflare также есть temporary preview accounts + claim URL, но документация требует trusted platform backend, provisioning token, proof-of-work/rate limits и claim за 60 минут и рекомендует permanent account для production. Никакие provisioning tokens/claim bearer URLs нельзя вшивать в APK. Это возможный **V2 onboarding spike**, не зависимость R1.
+1. Sanitizer проверяет English queries, как и основной `AiDigest`.
+2. Android получает небольшую страницу Openverse, ранжирует кадры по совпадению, разрешению, палитре и pHash duplicates.
+3. Пользователь может нажать **«Другой кадр»**; выбранный asset фиксируется в `DeckManifest` и одинаково попадает в live/PNG/Reel.
+4. Если поиск пуст или сети нет: собственная Telegram media mosaic → процедурный Crystalline Atlas. Пользователь также может выбрать свой локальный кадр.
 
-#### Региональный и правовой unknown, который нельзя спрятать
-
-Cloudflare публикует, что с июня 2025 российские ISP (включая Rostelecom, Megafon, Vimpelcom, MTS, MGTS) применяют throttling/блокирующие механизмы к Cloudflare и компания не может гарантировать восстановление доступа из РФ. BYOW решает цену и квоту, **но не доступность сети**. Поэтому первый Stage 2 spike проверяет deploy + `/health` + inference на реальных RU Wi‑Fi/mobile сетях в Туле; при недоступности включается локальный fallback и провайдер-агностичный `LlmGateway` (например, личный разрешённый RU BYOK), без обещания обхода ограничений.
-
-ZDR также не означает российскую data residency или автоматическое соответствие 152‑ФЗ. Для личного пилота применяется выбранная пользователем схема B с sanitizer; перед публичным массовым RU rollout требуется отдельная правовая проверка обработки обезличенных фрагментов собеседников. Точного подтверждения соответствия на Stage 1 нет.
-
-### 6.8. Динамические изображения: Pinterest, Openverse, Unsplash и AI-art
-
-#### Вердикт по Pinterest — **не основной источник экспортируемых карточек**
-
-Проверенные факты:
-
-- Официальный `GET /v5/search/partner/pins` существует, возвращает Pins по `term`, но это **beta, доступная не всем приложениям**, с OAuth scopes `boards:read`, `pins:read`.
-- Developer Guidelines запрещают scraping без разрешения, хранение полученной информации (кроме узкого исключения analytics), перекрытие/обскурацию Pin, применение фильтров и **создание из Pins нового контента, который может распространяться**; при публикации требуется ссылка и явная атрибуция Pinterest.
-- Наш сценарий — crop/overlay под текст + сохранение + PNG/MP4 share — прямо конфликтует с этими стандартными правилами. Делать скрытый scraper `i.pinimg.com` нельзя ни технически надёжно, ни по условиям.
-
-Pinterest-адаптер возможен только после явного письменного разрешения/партнёрского доступа на такой derivative/export use. В R1 его нет.
-
-#### `VisualProvider` вместо жёсткой привязки к одному сайту
-
-```text
-VisualProvider.search(SanitizedVisualQuery) -> VisualCandidate[]
-VisualProvider.resolve(candidate)          -> LocalVisualAsset + Attribution
-```
-
-| Провайдер | Роль | Подтверждённые условия и ограничения |
-|---|---|---|
-| **Telegram own media / archive** | Первый источник личных кадров, музыки, стикеров и Stories | Не внешняя «выдача», зато максимально персонально; protected/noforwards исключаются из экспорта |
-| **Openverse direct from Android — default search** | Бесплатный массовый BYOW-friendly поиск реальных фото/артов | API открыт без ключа. **Live probe 12.12.2026** вернул `X-RateLimit-Limit-anon_burst: 100/min` и `anon_sustained: 1000/day` (старый maintainer issue называл 20/min, 200/day), поэтому клиент подчиняется текущим response headers и ведёт собственный более строгий бюджет. Каталог >800M openly licensed items, mature исключён по умолчанию, анализатор поиска англоязычный |
-| **Unsplash через личный Worker — optional premium photo** | Более журнальная фотография для личного пилота | Demo **50 requests/hour** подходит small personal project; production public требует review. Обязательны hotlink URLs в live UI, `download_location` при выборе, credit автора/Unsplash + UTM; ключи только в Worker. Для derivative creative export hotlink не требуется. Гайдлайны не рекомендуют заставлять массовых end users заводить developer keys |
-| **Pexels** | Не входит в R1 default | API бесплатен (200/h, 20k/month), но на **12.12.2026** официальная справка сообщает о паузе выдачи новых ключей и повышения лимитов |
-| **Workers AI FLUX.1-schnell — optional AI-art spike** | Уникальный фон/moodboard без photo API key, если search не дал кадр | Cloudflare-hosted + ZDR; модель Apache-2.0; prompt ≤2048 chars, seed, default 4/max 8 steps, base64 JPEG; тариф зависит от 512×512 tiles×steps. Документированных width/height controls нет. Фактические output dimensions, crop 9:16 и Neuron cost проверяются smoke test **до** обещания числа бесплатных изображений; это отдельный режим, не подмена фотопоиска |
-
-**Openverse license policy для shareable Wrapped:**
-
-- приоритет `CC0` / Public Domain Mark; допускается `CC BY` с полной атрибуцией;
-- `ND` исключается (crop/overlay/видео — производная композиция), `NC` и `SA` не входят в default mass-compatible preset;
-- Openverse прямо предупреждает, что не гарантирует точность чужих license metadata: сохраняются source/landing/license URLs, предпочитаются доверенные коллекции, а пользователь может открыть первоисточник;
-- каждая выбранная карточка хранит `AttributionManifest`: title, автор, source/landing, лицензия+версия и **указание изменений** для CC BY (`кадрирование, цвет/компоновка и текст iOSgram`). Компактный читаемый credit остаётся в самом PNG/кадре Reel, полные ссылки и modifications notice — в details/share caption; для MP4 без caption достаточно встроенного credit/end-credit экрана. Это атрибуция автора, не дисклеймер о том, что Wrapped «просто игра»; обязательная Openverse-фраза «made using Openverse API; Openverse does not endorse or certify results» размещается заметно в «Источниках и лицензиях» Wrapped, не перегружая каждую сцену.
-
-**Что показал живой schema probe Openverse:** ответ содержит `id`, `title`, `foreign_landing_url`, прямой `url`, `creator/creator_url`, `license/license_version/license_url`, `provider/source`, `tags`, готовую `attribution`, `mature`, `width/height`, `thumbnail` и `fields_matched`. Но у проверенных Flickr-кадров встречались `filesize: null`, `filetype: null` и сторона около 1024 px. Поэтому JSON используется для pre-filter/attribution, а реальные MIME, размеры, декодируемость и достаточность разрешения проверяются на скачанном файле. Метаданные не заменяют визуальную проверку релевантности.
-
-**Selection pipeline:**
-
-1. LLM даёт 1–3 коротких English queries, `fallbackQueries`, отдельные `moodTerms` и палитру; sanitizer повторно проверяет их перед сетью.
-2. Клиент запрашивает небольшую страницу кандидатов с `license=cc0,pdm,by` и сохраняет текущие rate headers. При `result_count=0` идёт по fallback queries / удаляет mood-модификаторы, не делая бесконечный цикл длинных запросов.
-3. Кандидаты фильтруются по aspect/size hints/category/mature/dead URL/watermark-like title/tags и pHash duplicates. После скачивания дополнительно проверяются реальные MIME, pixel dimensions и минимальное разрешение для 1080p layout; слишком мелкий кадр не растягивается молча.
-4. Выбирается кадр с учётом query/fields_matched rank, mood tags, разрешения и palette distance; пользователь может нажать «Другой кадр».
-5. Загрузка имеет host/network timeout, byte/pixel cap, MIME sniffing, EXIF strip для производного локального blob и защиту от decompression bomb. Произвольный URL от LLM никогда не скачивается.
-6. Если разрешённый search ничего не дал: сначала кэшированный разрешённый asset / собственная Telegram media mosaic, затем процедурный Crystalline Atlas и только при включении optional spike — FLUX-art. `LocalVisualAsset` и credits входят в DeckManifest, поэтому PNG и Reel совпадают с экраном и работают повторно без нового поиска.
+Pinterest не используется: официальный общий/партнёрский поиск ограничен beta, а стандартные условия не подходят для overlay/перераспределяемых карточек; scraping не нужен. Unsplash, Pexels и FLUX оставлены в исследовании, но **не являются зависимостями личного R1**.
 
 ### 6.9. Единый renderer и Telegram-шеринг
 
-**`SlideSpec`** независимо от Android View описывает:
+**`SlideSpec`** независимо от Android View описывает atmosphere/image/focal crop, `StaticLayout` text blocks, data primitives, glass level, evidence/accessibility и компактный credit. Тот же immutable spec используется для:
 
-- фон/atmosphere seed, image asset + focal crop + palette;
-- text blocks/`StaticLayout`, paths, bars, rings, data sculpture, glass level;
-- evidence/accessibility tree, compact attribution и privacy redactions;
-- временную шкалу анимируемых primitives `t ∈ [0,1]`.
+- **Live deck:** текущая и ±1 сцена, prefetch следующей;
+- **PNG:** worker-thread render 1080×1920 и финальный 1080×1350, extra Java heap `<64 МБ`;
+- **Telegram chat:** `ShareAlert` / `SendMessagesHelper`, альбомы до 10;
+- **Story:** `StoryEntry.fromMedia(...)` → `StoryRecorder.openEdit(...)`, дальше штатный редактор;
+- **Gallery/external:** `MediaController.saveFile` / `FileProvider`.
 
-- **Live:** текущая и ±1 сцена, общий atmosphere source, prefetch следующей image/AI-сцены.
-- **Still:** тот же spec на worker thread в 1080×1920 / 1080×1350, peak extra Java heap `<64 МБ`, temp TTL 24 ч.
-- **Telegram chat:** собственный picker / `ShareAlert` + `SendMessagesHelper`, альбомы до 10.
-- **Story:** `StoryEntry.fromMedia(...)`, `StoriesController.checkStoryLimit()`, `StoryRecorder.openEdit(...)`; пользователь видит штатный редактор перед публикацией.
-- **Gallery/external:** `MediaController.saveFile` и `FileProvider` fallback.
-- Текущий `exportHolidayPostcard()` с отдельной плоской компоновкой удаляется после parity gate, а не живёт третьим несовместимым дизайном.
+Текущий отдельный плоский `exportHolidayPostcard()` заменяется после golden parity, чтобы экран и экспорт не расходились.
 
-### 6.10. Reel в R1: любимый трек, mute, MP4 и условный WebM
+### 6.10. Musical Reel: трек из медиатеки пользователя
 
-#### Что подтверждено инспекцией upstream и текущего iOSgram
+#### Что уже подтверждено кодом
 
-- `MediaCodecVideoConvertor` уже содержит photo→video GPU encoding через public `InputSurface`/`OutputSurface`, 30 fps, MP4 (`MP4Builder`) и WebM VP9 path для stickers, обработку Xiaomi timeout и `soundInfos`.
-- Public `AudioRecoder`, `GeneralAudioInput`, `BlankAudioInput` декодируют/ресэмплируют/микшируют PCM и кодируют AAC; `GeneralAudioInput` принимает локальный `sourcePath`, поддерживает offsets/start/end/loop.
-- `IosgramMusicLibrary.Track` знает `docId`, `messageOwner`, `safLocal`, `nativeProvider`, `mediaExists`, `isPreview`, `previewDurationSec`; Telegram file разрешается через `FileLoader`, native provider имеет `getCachedAudioFile`, SAF — локальный URI.
-- Текущий `IosgramWrappedMusic.TrackRank` хранит stable `key` (`doc:<id>` при наличии), title/artist/source, но **не хранит готовый audio path**. Нужен отдельный `FavoriteTrackResolver`, а не попытка угадать файл по названию.
-- Текущий WebM upstream-path — VP9 sticker path; он **не доказывает** mux музыки в WebM. AAC в WebM не является совместимой парой; нужен VP9 + Opus/Vorbis и отдельная проверка Telegram/Stories.
-- Существующий `isPhoto` path подаёт статичную texture и не принимает `SlideSpec + frameTime`. Поэтому это **проверенные строительные блоки и codec workaround patterns**, а не готовый метод `convert(deck)`: для Wrapped нужен отдельный тонкий `WrappedReelEncoder`/frame callback с корректным lifecycle.
+- Public `InputSurface`, `OutputSurface`, `MediaCodecVideoConvertor.Muxer`, `AudioRecoder`, `GeneralAudioInput` и `BlankAudioInput` уже реализуют GPU encoding, MP4 muxing, PCM decode/mix и AAC.
+- `GeneralAudioInput` принимает локальный `sourcePath`, offsets и trim; поэтому выбранный SAF/`content://` трек надёжно копируется во временный локальный файл Wrapped.
+- `IosgramMusicLibrary.Track` знает `safLocal`, `mediaExists`, `docId` и stable key; `IosgramWrappedMusic.TrackRank` знает любимый трек по статистике, но сам по себе не является локальным аудиофайлом.
+- Существующий `isPhoto` path статичен: для анимированных сцен нужен небольшой `WrappedReelEncoder` с frame callback, а не вызов `convert(deck)` «в одну строку».
 
-#### Архитектура `ReelEncoder`
+#### Простой пользовательский поток
 
-1. `ReelTimeline` строится из того же immutable `DeckManifest`: 9:16, 30 fps, стартово **1080×1920 H.264 + AAC**, power-save fallback **720×1280**.
-2. Длительность сцены зависит от фактически измеренного текста: ориентир `clamp(1,8 + chars/35, 2,4; 5,0) сек`; общая длина адаптивно **24–45 сек**, слишком плотные сцены не мелькают нечитаемо.
-3. `SlideFrameRenderer.render(spec, frameTime)` рисует в EGL/GPU texture на encoder input surface. Тяжёлые glass/static layers предварительно кэшируются; в памяти нет тысячи полных ARGB bitmaps.
-4. Основной экспорт — **MP4 H.264/AAC**, одинаково пригодный для чата, галереи, Android share и `StoryRecorder`. WebM VP9+Opus добавляется только после capability matrix и реального playback/Story test; иначе честно скрывается, не выдавая тихий sticker-WebM за полноценный reel с песней.
-5. **Трек по умолчанию:** №1 по dated qualified plays; при их отсутствии — лучший разрешённый music signal с явной возможностью сменить трек. Пользователь выбирает start offset; optional локальный waveform-energy hint предлагает яркий фрагмент, но не объявляет его «припевом» как факт.
-6. `FavoriteTrackResolver` проверяет происхождение и decodability:
-   - Telegram audio — при необходимости скачивается штатным `FileLoader` после действия «Экспорт со звуком»;
-   - SAF `content://` копируется во временный bounded file для `GeneralAudioInput`;
-   - native preview ограничивает длину звучания своим `previewDurationSec` либо предлагается полный/другой трек;
-   - protected/noforwards или недоступный аудиофайл не обходится: UI предлагает скачать разрешённый/выбрать другой трек или экспортировать muted.
-7. Fade-in/out, gain без clipping, единый PTS origin, точный trim под длительность видео. При **mute** preview молчит, а экспорт создаётся без аудиодорожки; mute preference не удаляет выбранный трек на будущее.
-8. Preview soundtrack имеет `WRAPPED_PREVIEW`, соблюдает audio focus и не засчитывается в qualified plays.
-9. Экспорт отменяемый, с прогрессом/остатком, bounded temp storage и cleanup; закрытие Sheet не оставляет висеть Activity/codec/EGL/audio focus.
-10. **Права и Story music разделены:** локальный mux пользовательского файла не создаёт прав на публичную переиздачу чужого трека и не обходит DRM/streaming restrictions. Для публичной Story Stage 2 проверяет поддерживаемый upstream API прикрепления лицензированной Telegram music к `StoryEntry`/Story editor; если такого пути в версии нет, остаётся честный MP4 с выбранным пользователем звуком либо muted, без выдуманной «нативной музыкальной Story». На самой карточке лекций нет — короткий статус звука показывается только на шаге экспорта, когда файл недоступен или нужен выбор назначения.
+1. Wrapped показывает любимый трек №1 по dated qualified plays как предложение саундтрека.
+2. Если этот трек уже сопоставлен с полным локальным файлом медиатеки, он выбирается автоматически. Иначе кнопка **«Выбрать из медиатеки»** открывает Android `ACTION_OPEN_DOCUMENT` (`audio/*`) или локальную вкладку `IosgramMusicLibrary`.
+3. Приложение сохраняет persistable SAF permission/выбор пользователя и перед encode копирует файл в bounded cache. **Саундтрек не скачивается из сети и не отправляется в Worker.** Пользователь может один раз выбрать любую песню и использовать её для всех сцен/годов.
+4. Пользователь при необходимости двигает start offset; по умолчанию берётся начало или ранее сохранённая точка. Длительность Reel адаптивно **24–45 с**, 30 fps, **1080×1920 H.264 + AAC**, automatic 720p fallback при слабом/горячем устройстве.
+5. `ReelTimeline` рассчитывает экранное время каждой сцены по реально измеренному тексту, `SlideFrameRenderer.render(spec, frameTime)` подаёт GPU-кадры в encoder surface. Static glass слои кэшируются; тысяча полных bitmap в память не загружается.
+6. Единый **mute** в top bar действует на preview и export: muted MP4 создаётся без audio track, но выбранная песня запоминается на будущее. Для звукового варианта — trim под длительность, fade-in/out, gain без clipping и общий PTS origin.
+7. Preview соблюдает audio focus и останавливается при закрытии Sheet; его `playbackOrigin=WRAPPED_PREVIEW` исключён из музыкальной статистики, чтобы Wrapped не накручивал сам себе любимый трек.
+8. Готовый MP4 идёт в тот же Telegram chat picker, `StoryRecorder.openEdit` или галерею. Никаких streaming previews и отдельных музыкальных Story API для R1 не требуется.
 
-Цель — не screen recording с потерей качества, а детерминированный offline render тех же сцен. Никакие треки или видео не отправляются в Worker.
+В R1 нужен только надёжный **MP4**. WebM VP9+Opus можно добавить позже, если реально понадобится второй формат.
 
-### 6.11. Приватность и сетевые границы после решения 4B
+### 6.11. Сетевые границы личного R1
 
-| Данные | Локальное хранение | Внешняя сеть | Экспорт |
-|---|---|---|---|
-| Полные сообщения DM | В Telegram; Wrapped хранит facts/aggregates, входящий текст transient | Только штатный Telegram; архив в Worker **не уходит** | Только выбранные evidence/фразы; privacy mask для public preset |
-| AI payload | Собирается transient, request body не сохраняется | До 20–40 sanitized items + aggregates в **настроенный пользователем Worker**, автоматически после однократного включения | AI copy с локальной подстановкой разрешённых evidence |
-| Worker AI inference | Только resulting `AiManifest` на устройстве | Standard stateless Workers AI ZDR/no training; operational metadata и legal exceptions остаются у Cloudflare | Нет скрытого логирования body |
-| Secret/protected/noforwards/hidden/excluded и upfront sensitive-темы | Не попадают в Duet/AI Planner/выбранные evidence; сам Telegram-архив не модифицируется | Не отправляются ни в Worker, ни в image search | Не экспортируются как Wrapped-сцены/шутки |
-| Image search | `LocalVisualAsset` + license/credit | Только sanitized English query в Openverse/Unsplash; изображение скачивается с source CDN | Композиция + требуемая атрибуция |
-| Музыка/видео | Локальные файлы/SAF/cache и reel jobs | Скачивание Telegram media штатно; **никогда в LLM/Worker** | Локальный MP4 с треком или без звука |
-| Pairing credentials | Keystore-backed per account | Подпись запроса; admin API token Cloudflare в APK отсутствует | Не попадает в export/logs |
-| Удаление аккаунта/Wrapped | Полный wipe DB/WAL/SHM/keys/art/manifests/temp | Нет retained Wrapped prompt store у нашего Worker | Старый экспортированный пользователем файл вне appscope не отзывается магически |
+| Данные | Что происходит |
+|---|---|
+| Полная Telegram-история | Остаётся локально; Wrapped хранит facts/aggregates и только нужные evidence refs |
+| AI payload | После однократной настройки автоматически уходит только whitelisted `AiDigest` с 20–40 sanitized items в указанный личный Worker |
+| Secret/protected/excluded и upfront sensitive-темы | Не попадают в Duet/roast/AI-сцены, payload или image queries |
+| Openverse | Получает только короткие sanitized English queries; выбранный кадр и provenance кэшируются локально |
+| Саундтрек | Читается из медиатеки/SAF пользователя и микшируется на телефоне; наружу не отправляется |
+| Worker URL + API token | Хранятся в Keystore-backed storage, передаются только на настроенный Worker, не печатаются в logs |
+| Logout / «Стереть Wrapped» | Удаляет DB+WAL+SHM, token ref, manifests, visual/audio cache и temp reels соответствующего аккаунта |
 
 ### 6.12. Измеримые бюджеты Stage 2 — цели, не результаты замера
 
-| Показатель | Целевой бюджет / gate |
+| Показатель | Цель / gate |
 |---|---|
-| Cached DeckManifest → первая сцена | P95 `<600 мс` на reference API 33 mid-range |
+| Cached deck → первая сцена | P95 `<600 мс` на reference API 33 mid-range |
 | Snapshot из готовых агрегатов до 1M | P95 `<1,5 с` на worker thread |
-| Live normal / power-save | 60 fps p95 `<16,7 мс` / 30 fps `<33,3 мс` |
-| Still PNG 1080×1920 | P95 `<1,5 с`; extra Java heap `<64 МБ` |
-| AI request | ≤24 КиБ, ≤6k input, bounded output, timeout 45 с, max 1 schema repair; нет retry storm |
-| AI free cost | Целевой бюджет ≤150 Neurons/колода при 2 вызовах; circuit breaker 30 calls/day; 0 ₽ Paid fallback |
-| Visual prefetch | Следующая AI-сцена готова до входа P95 `<3 с` на нормальной сети; ≤3 queries/сцена, учёт provider rate headers |
-| Visual cache | Byte-budget RAM 24–32 МБ / bounded disk 128–192 МБ с учётом выбранных deck assets; wipe per account |
-| Reel 1080p / 720p | 30 fps, H.264/AAC; реальный encode time/thermal/battery замеряются; автоматический 720p fallback без OOM |
-| A/V quality | Старт PTS синхронен, drift `<40 мс` на готовом файле, fade без щелчков/clipping, mute имеет 0 audio tracks |
-| БД | 100k/500k/1M benchmark; ориентир `<150–250 МБ` compact facts на 1M или adaptive retention |
-| Worker Free runtime | Уложиться в 10 ms CPU handler (AI wait не путать с JS CPU), 128 МБ, 100k req/day; реальный dashboard telemetry gate |
+| Live normal / power-save | 60 fps `<16,7 мс` / 30 fps `<33,3 мс` |
+| PNG 1080×1920 | P95 `<1,5 с`; extra Java heap `<64 МБ` |
+| AI request | ≤24 КиБ, ≤6k input, bounded completion, timeout 45 с, max 1 schema repair |
+| AI стоимость | Цель ≤150 Neurons/новая колода; soft guard 8k/day + Free hard stop 10k; 0 ₽ |
+| Visual search | ≤3 коротких queries + bounded fallback; следующая AI-сцена prefetch P95 `<3 с` при нормальной сети |
+| Reel | 30 fps H.264/AAC, 1080p → 720p fallback, без OOM/зависших codecs |
+| A/V | Общий PTS, drift `<40 мс`, fade без щелчков/clipping; muted MP4 имеет 0 audio tracks |
+| SQLite v7 | Benchmark 100k/500k/1M; compact facts и bounded pair data без хранения всего входящего текста |
 
 ---
 
-## 7. Этапы, сложность и риски
+## 7. Этапы личного R1 и практические риски
 
-### 7.1. Утверждённый приоритет: полноценный R1 к концу декабря / январю
+### 7.1. Порядок реализации
 
-Решение 8A означает: **семантический «Ваш общий код» — ядро релиза**, а не заплатка после запуска. Решение 7C переносит Reel в R1. Работа разбивается на безопасные checkpoints под feature flags, но сдаётся одним законченным сезонным продуктом; полный 2026 остаётся доступен весь январь 2027.
+Решение 8A сохраняется: **«Ваш общий код» — ядро, а не добавка после запуска**. Работа идёт небольшими checkpoints под feature flags; старый Wrapped остаётся доступен до включения готового контура.
 
-| Checkpoint | Состав | Exit gate | Грубая оценка* |
-|---|---|---|---:|
-| **S2.0 — Data & Shared Code Core** | V6 fixes → non-destructive V7, Saved/service/calls, intervals/reconcile, qualified music, exact concepts/phrases, четыре шкалы + ~score, удаление старого compatibility | Synthetic golden + migration 1M + deterministic pair fixtures | 12–18 дней |
-| **S2.1 — Free AI Edge** | Изолированный Worker template, GLM smoke/bake-off, sanitizer canaries, `LlmGateway`, `AiManifest`, личный deploy + RU network test | 0 ₽ Free telemetry, strict JSON/evidence, RU connectivity явно измерена | 5–8 дней |
-| **S2.2 — Atlas + Studio + AI Visuals** | Единый `SlideSpec`, 10–15 adaptive scenes, Channel Studio, Openverse direct, optional Unsplash, dynamic AI Vibe cards, credits/offline manifests | Golden PNG parity, visual/license fixtures, API 33 GPU screenshots | 10–15 дней |
-| **S2.3 — Musical Reel** | `ReelTimeline`, EGL/H.264/AAC, `FavoriteTrackResolver`, Telegram/SAF/native audio, mute, chat/StoryRecorder | On-device PCM/A/V + Story upload + cancel/thermal matrix | 8–13 дней |
-| **S2.4 — BYOW & Release Hardening** | Deploy Button clean-account test, QR/deep-link pairing, `/health`, update/version flow, logout wipe, Phase suites/ECJ/release APK | Пользователь без секретов разработчика разворачивает Worker и получает AI-колоду | 4–7 дней |
-
-\* Грубое планирование суммарно **39–61 инженерный день** одного инженера с review/тестами, не обещание календарной даты и не учёт ожидания внешних API approvals. Arena может ускорить написание кода, но hardware, сеть РФ, миграция и внешние условия всё равно требуют реальных gates. Старый Wrapped остаётся fallback до готовности соответствующего flag; старый shallow compatibility в новый релиз не возвращается.
-
-**После R1 / V2:** произвольный public-channel Explorer, temporary Cloudflare preview-claim onboarding, Pinterest только при письменном разрешении, более богатый WebM/AI-art при подтверждённой ценности.
-
-### 7.2. Основные риски
-
-| Риск | Эффект | Митигация / gate |
+| Checkpoint | Что входит | Exit gate |
 |---|---|---|
-| RU ISP throttling Cloudflare | Worker недоступен у части пользователей несмотря на 0 ₽ | Первый реальный network spike, короткий timeout, полный local fallback, `LlmGateway` для разрешённого RU BYOK без скрытого платного роутинга |
-| Публичный APK + общий Worker | Посторонние выжигают дневную квоту | Одноразовый bootstrap + per-device ECDSA P-256/revocation/rate cap; BYOW для массового режима; секретов в APK нет, а Free hard cap исключает счёт даже при атаке на квоту |
-| Модель/Free quota изменятся | GLM станет Paid/deprecated или Neurons изменятся | Model allowlist + `/health` + versioned prompt + offline fallback; никакого автоматического платного failover |
-| Sanitizer пропустит личное/чувствительное | Фрагмент собеседника уйдёт наружу | Positive selection + block filters + canary/golden corpus + 24 КиБ cap + ZDR/no logs; правовой gate перед массовым RU rollout |
-| LLM нестабилен или придумывает факты | Меняется портрет, ложные утверждения | Evidence IDs, strict schema, cached manifest, creative поля отделены от метрик, один repair и per-scene fallback |
-| «Процент совместимости» воспримут как приговор | Негативный UX/ссоры | Мягкие подписи, `~`, четыре шкалы и конкретные общие радости, никаких «несовместимы», методика вне карточки |
-| Pinterest/фотосток нарушит условия/лицензии | Блокировка API или неправомерный export | Pinterest исключён; Openverse license allowlist + credits; Unsplash rules adapter; никаких scrapers |
-| Поиск вернёт нерелевантный/плохой кадр | Дешёвый вид AI-сцен | Concrete English visual queries, pHash/size/palette ranking, trusted sources, «Другой кадр», Telegram/procedural fallback |
-| V7 миграция/1M facts | БД/память/потеря старых годов | Non-destructive migration, free-space gate, backup marker, old reader fallback, 1M benchmark |
-| Reel encoder/codec vendor bugs | OOM, зелёные кадры, рассинхрон, зависание | Reuse проверенных upstream patterns, Xiaomi timeout handling, 720p fallback, hardware API 33 matrix, cancel/release в `finally` |
-| Любимый трек — preview/SAF/protected/не скачан | Есть видео, но нет обещанного звука | `FavoriteTrackResolver`, явный статус до encode, скачивание/выбор трека/mute, никакого ложного success toast |
-| Права на трек / Story music API | MP4 готов, но публичная музыка ограничена правами или Story API не поддерживает attach | Не обходить DRM/noforwards; проверить `StoryEntry` music attach кодом/устройством; при отсутствии native attach честно различать muxed MP4 и лицензированную Story music |
-| Wrapped preview накрутит прослушивания | Искажение следующего года | `playbackOrigin=WRAPPED_PREVIEW` исключён из qualified plays и покрыт тестом |
-| Сроки декабря | Риск недоделанного «всего сразу» | Feature flags и checkpoints; приоритет 8A позволяет выпустить законченный продукт в январском окне, не резать смысл ради баннера |
+| **S2.0 — Data & Shared Code** | V6 fixes → non-destructive V7, Saved/service/calls/Stories где доступны, intervals/reconcile, qualified music, exact concepts/phrases, upfront sensitive filter, четыре шкалы + ~score | Golden dataset, migration benchmark, deterministic pair tests |
+| **S2.1 — Personal AI & Visuals** | `wrapped-worker/`, URL+token settings, `AiDigest` + sanitizer canaries, strict `AiManifest`, кэш, AI Vibe prompts + Openverse direct + fallback assets | Реальный Worker на Free, 0 ₽/quota behavior, валидные evidence и визуальные fixtures |
+| **S2.2 — Atlas, Studio & PNG** | Общий `SlideSpec`, адаптивные 10–15 сцен, Channel Studio, iOS 26 glass/motion, per-slide PNG и Telegram/Story sharing | Live↔PNG golden parity, длинные RU/EN strings, API 33 screenshots |
+| **S2.3 — Local Musical Reel & Release** | `ReelTimeline`/EGL/H.264/AAC, Android media picker + SAF copy, favorite-track suggestion, mute, audio focus, cancel/wipe, Phase suites/ECJ/APK | На устройстве проверены SAF decode, drift, mute, chat/StoryRecorder и отсутствие self-play counting |
+
+**Вне личного R1:** массовый BYOW/Deploy Button onboarding, произвольные public channels по `@username`, Pinterest/Unsplash/Pexels/FLUX, WebM и любые публично-правовые rollout workstreams. Ссылки на уже выполненное исследование сохранены в разделе 10, но не блокируют и не усложняют релиз.
+
+### 7.2. Практические риски
+
+| Риск | Простая митигация |
+|---|---|
+| Неполная история или старые forward-only сигналы | Явное coverage, отдельные collector dates, `unavailable` вместо выдуманного процента |
+| LLM придумывает факты/нестабилен | Evidence IDs, strict schema, cached manifest, один repair и локальная колода |
+| Worker недоступен или Free quota закончилась | Короткий timeout, понятный статус в настройках, полный local fallback, никакого Paid failover |
+| Поисковый запрос слишком длинный/кадр плохой | 2–4 слова + fallback queries + size/MIME/pHash filters + «Другой кадр» + Telegram/procedural visual |
+| V7 миграция/1M сообщений | Non-destructive migration, free-space gate, rollback marker и synthetic 1M benchmark |
+| SAF URI нельзя seek-ить или codec ведёт себя иначе | Локальная копия перед `GeneralAudioInput`, capability check, 720p fallback, release в `finally` и device API 33 test |
+| Preview Wrapped портит музыкальный рейтинг | `WRAPPED_PREVIEW` исключён из qualified plays и покрыт тестом |
 
 ---
 
@@ -1038,77 +965,65 @@ VisualProvider.resolve(candidate)          -> LocalVisualAsset + Attribution
 
 ### Данные и «Ваш общий код»
 
-- Golden dataset включает Saved, bots, service calls, gifts, polls, forum thread, own Story archive fixture, edits/deletes, watermark gap, DST, leap year, partial December и forward-only collector date.
+- Golden dataset покрывает Saved, bots, service calls/gifts/polls, forums, доступные own Stories, edits/deletes, gaps, DST/leap year, partial December и collector start dates.
 - Calls/Stories/Saved/channels не раздувают текстовые totals и не становятся «человеком №1».
-- Exact concept fixtures различают `Deftones`, `Байкал/Байкалом`, aliases, forward-only и quoted interest.
-- Phrase fixtures отсекают immediate echo, forwards/quotes и boilerplate; adoption засчитывается только на следующий день или позже.
-- При одинаковом snapshot score побитово/численно стабилен; отсутствие покрытия даёт `unavailable`, а не 40–90 за объём.
-- LLM hobby match не меняет числовой индекс; под процентом всегда есть четыре шкалы и реальные evidence.
-- Playback `WRAPPED_PREVIEW` не изменяет qualified plays/listened seconds.
+- Exact concepts, aliases, forwards/quotes, distinctive phrases и next-day adoption проходят детерминированные fixtures.
+- Количество сообщений не даёт очков; score стабилен на одном snapshot, при недостатке покрытия не показывается.
+- LLM hobby match не меняет число; sensitive fixtures не попадают даже в локальные Duet/roast/AI-сцены.
 
-### AI, Worker и нулевая стоимость
+### Личный AI Worker и 0 ₽
 
-- Clean Cloudflare Free + GitHub/GitLab accounts разворачивают isolated template через Deploy Button; Workers AI/KV bindings созданы, `.env.example` запрашивает bootstrap secret, admin token в APK/репозитории отсутствует; сборка укладывается в Free Builds.
-- QR/deep-link pairing работает; одноразовый bootstrap нельзя использовать повторно, device private key non-exportable в Keystore; чужой/неподписанный/отозванный запрос получает 401/403; per-device и account circuit breakers проверены.
-- Same-repo tagged update сохраняет Worker secrets/bindings и обновляется Workers Builds; `/health`/client compatibility и guided recreate/re-pair flow проверены на чистом аккаунте.
-- Network capture показывает только canonical whitelisted payload ≤24 КиБ на настроенный Worker; ни Secret/protected/excluded, ни canary PII/sensitive/rare-combination strings, ни raw archive в теле/logs. Sensitive fixtures также не появляются в локальных Duet/roast/AI-сценах.
-- Worker не пишет prompt/response в logs/KV/R2/AI Gateway cache; standard inference используется с GLM ZDR.
-- Модель отвечает strict JSON; неизвестные evidence IDs/URLs/новые пользовательские метрики отклоняются. При malformed JSON — максимум один repair; при 429/offline — полноценный локальный deck.
-- Dashboard telemetry фиксирует Neurons/actual CPU на synthetic и личном corpus; Paid/prepaid fallback отсутствует.
-- Реальный RU Wi‑Fi + минимум одна mobile сеть проверены для deploy/health/inference; результат и ограничения записаны, таймаут не блокирует локальный Wrapped.
+- Чистый личный Workers Free deploy выполняется из `wrapped-worker/`; AI binding работает, `WRAPPED_API_TOKEN` отсутствует в Git/APK/logs.
+- iOSgram сохраняет URL+token в Keystore-backed storage; неверный/отсутствующий Bearer получает 401.
+- Network capture показывает только canonical `AiDigest` ≤24 КиБ на настроенный Worker; canary PII/sensitive/rare-combination strings и raw archive отсутствуют в body/logs.
+- Strict JSON Schema и evidence IDs проверены Worker и клиентом; malformed JSON → максимум один repair, quota/offline → локальный deck.
+- Фактические `usage`/Neurons измерены на личном corpus; soft guard и Free hard stop проверены, Paid fallback отсутствует.
 
-### Динамические изображения
+### Динамические сцены
 
-- На одинаковых fixtures два разных пользовательских snapshot дают разные AI titles/queries, а не выбор из заранее зашитого списка эстетик.
-- Ни один image URL не приходит напрямую от LLM; download guards отсекают oversized/non-image/decompression bomb/dead host.
-- Openverse rate headers учитываются; mature/ND/NC/SA исключены default preset. У каждого выбранного asset есть title/landing/source/license+version/creator/changes notice и корректный встроенный credit + полные ссылки в details.
-- Fixture длинного query с `result_count=0` проходит fallback chain и находит короткий кандидат; `filesize/filetype=null` не приводит к скачиванию мусора: реальные MIME/pixel bounds проверяются после ответа, недостаточное для 1080p разрешение отклоняется или честно используется в уменьшенном layout.
-- Unsplash adapter при включении использует hotlink live URL, вызывает `download_location` и формирует UTM attribution.
-- Pinterest scraping/API export path отсутствует без отдельного письменного разрешения.
-- Повторное открытие и Reel используют те же local assets и credits, что PNG/экран; offline не начинает новый search loop.
+- Разные synthetic snapshots дают разные AI titles/concepts/queries, а не выбор из готового списка эстетик.
+- Пустой длинный Openverse query проходит fallback chain; `filesize/filetype=null` проверяются после скачивания реальными MIME/pixel guards.
+- У выбранного asset сохранены source/author/license/changes; live, PNG и Reel используют один локальный asset. Пользователь может выбрать другой найденный или собственный кадр.
 
-### UI, PNG, Reel и звук
+### UI, PNG и музыкальная медиатека
 
-- Все выбранные сцены экспортируются 1080×1920, финал также 1080×1350; golden parity live/still/Reel frozen frame.
-- RU/EN, длинные AI titles, fontScale и TalkBack list mode не имеют clipping/overlap; photo credits читаемы и не перекрывают смысл.
-- Mute в live и export синхронизирован, доступен TalkBack, сохраняется per account; muted MP4 не содержит audio track.
-- Favorite track автоматически выбирается из qualified №1, заменяется пользователем; Telegram download, SAF copy, native preview и unavailable/protected paths проверены отдельно.
-- На reference API 33 hardware проверены H.264/AAC decode, длительность 24–45 с, drift `<40 мс`, отсутствие clipping/щелчков, pause/audio focus, cancel/cleanup и 720p fallback.
-- MP4 открывается в Telegram chat picker и `StoryRecorder.openEdit`, проходит реальную публикацию тестовой Story. Наличие/отсутствие поддерживаемого native Story music attach установлено инспекцией `StoryEntry`/`StoryRecorder` и device test; DRM/noforwards не обходятся, muxed audio не выдаётся за лицензированный каталог Telegram. WebM показывается только после отдельного VP9+Opus compatibility pass.
-- Preview Wrapped не оставляет звук после закрытия Sheet/потери focus и не портит музыкальную статистику.
+- Live и PNG 1080×1920 совпадают по golden scenes; длинные RU/EN тексты, fontScale и TalkBack не обрезаются.
+- Android media picker открывает `audio/*`; persistable SAF access/копия переживают повторный export, а недоступный/повреждённый файл даёт понятный выбор другого трека или mute.
+- Любимый трек предлагается по qualified №1; ручной выбор из медиатеки и start offset сохраняются.
+- На reference API 33 device MP4 H.264/AAC декодируется, drift `<40 мс`, fades чистые, mute даёт 0 audio tracks, 720p fallback и cancel/cleanup работают.
+- MP4 открывается в Telegram chat picker, галерее и `StoryRecorder.openEdit`. Preview не звучит после закрытия/потери focus и не меняет музыкальную статистику.
 
-### Код, хранение и регрессии
+### Код и хранение
 
-- Чистые Metric/SharedCode/Sanitizer/Manifest/SlidePlanner/ReelTimeline функции покрыты JVM tests; crypto/network/codec имеют integration/instrumented tests.
-- V6→V7 non-destructive migration и crash rollback проверены; logout/delete wipe удаляет DB/WAL/SHM/keys/assets/reels только нужного аккаунта.
-- ECJ API 33 compile — 0 ошибок; Phase 18–22 и новые Worker/source invariants зелёные; секреты не попадают в Git/APK/releases.
-- Release APK и отдельный Worker template версионируются совместимым `contractVersion`.
+- Чистые Metric/SharedCode/Sanitizer/Manifest/SlidePlanner/ReelTimeline функции покрыты JVM tests; Worker, SAF и codecs — integration/device tests.
+- V6→V7 non-destructive migration/rollback и per-account logout/delete wipe проверены.
+- ECJ API 33 compile — 0 ошибок; существующие Phase suites и новые source/secret invariants зелёные.
 
 ---
 
-## 9. Утверждённые решения и готовность к Stage 2
+## 9. Решения владельца с учётом последнего уточнения
 
-| # | Выбор владельца | Зафиксированная трактовка в дизайне |
+| # | Решение | Практическая трактовка Rev. 3 |
 |---:|---|---|
-| **1** | **A + максимум Telegram-активности** | Личный Wrapped (DM, группы, Saved, каналы, звонки, Stories, медиа, музыка и доступные действия) + own-channel Studio; arbitrary public channels V2. Историческое и forward-only покрытие разделено |
-| **2** | **B, без тяжёлых оговорок** | Конкретные доказательства + четыре шкалы + **«Совместимость ~67%»**; мягкие неосуждающие подписи, никакого абзаца «это развлечение» на карточке, методика по тапу |
-| **3** | **A** | Один account-level opt-in на двусторонние обычные DM без какого-либо запроса собеседнику; входящий текст transient; Secret/protected/noforwards/hidden/excluded и upfront sensitive-темы исключены |
-| **4** | **B, автоматически** | Whitelisted `AiDigest`: агрегаты + 20–40 sanitized utterances/phrases в ZDR Worker без per-request preview/consent после однократного включения; positive selection, rare-combination и sensitive/PII filters обязательны |
-| **5** | **A + BYOW** | `LlmGateway`, Cloudflare Workers Free + GLM-4.7-Flash, жёсткие 0 ₽; личный Worker сейчас и официальный Deploy to Cloudflare Button для Worker каждого реального пользователя; Zero Setup работает без аккаунтов |
-| **6** | **A + свободный развлекательный тон** | Смелые AI-образы и roast по любым обычным/острым темам без морализаторства; evidence grounding остаётся, upfront sensitive-темы заранее исключены из Duet/AI/roast/поиска |
-| **7** | **C + любимая песня и mute** | Адаптивные 10–15 сцен, per-scene PNG + Telegram/Story и **MP4 Reel уже в R1**; любимый трек по умолчанию, выбор трека/offset и mute; WebM только после codec gate |
-| **8** | **A** | Семантический «Ваш общий код» — обязательное ядро, даже если законченный запуск смещается на конец декабря/январь; checkpoints под flags вместо рискованного монолитного патча |
-| **+** | **Динамические визуальные сцены** | AI создаёт уникальные «эстетику / десятилетие / вселенную», English queries и палитру; реальные картинки из динамического поиска. Pinterest исключён по beta/policy, default — Openverse, optional — Unsplash/Telegram media, AI-art — отдельный spike |
+| **1** | Максимум полезной Telegram-активности | Личный Wrapped + own-channel Studio; историческое и forward-only покрытие разделено, arbitrary public channels позже |
+| **2** | Развлекательный процент без нотаций | Конкретные общие интересы/фразы/медиа/стиль + четыре шкалы + **«Совместимость ~67%»**, методика по тапу |
+| **3** | Двусторонний локальный DM | Один account-level opt-in, никакого запроса собеседнику; входящий текст transient; upfront sensitive/excluded scope отфильтрован |
+| **4** | Автоматическая выжимка | Whitelisted `AiDigest` + 20–40 sanitized utterances/phrases после однократного подключения, без consent на каждый запрос |
+| **5** | **Уточнено: личный Cloudflare Worker** | Один Worker владельца для него и пары людей, `wrangler deploy` + URL/API token, GLM Free, кэш и жёсткие 0 ₽; массовый BYOW исследован, но не нужен в R1 |
+| **6** | Свободный игровой тон | Смелые персональные сцены и roast по evidence, без лекций и тяжёлых дисклеймеров |
+| **7** | **Уточнено: видео + медиатека** | Per-slide PNG + **MP4 Reel**; любимая песня предлагается по статистике, полный трек выбирается из медиатеки пользователя и микшируется локально; единый mute |
+| **8** | Сначала семантический Duet | Shared Code — обязательное ядро S2.0, остальные части идут checkpoints под flags |
+| **+** | Динамические визуальные сцены | Уникальные AI-концепты + Openverse search + собственные/procedural fallback, без canned aesthetics |
 
-**Подтверждённые ранее defaults, если владелец не возражает:** ID3/local-first музыка; общий экран/PNG/Reel renderer; сезон 1 декабря–31 января и круглогодичный архив; старый **алгоритм** compatibility удаляется. Внешняя музыкальная metadata остаётся за одним понятным переключателем, не серией диалогов.
+**Сознательно убрано из R1 после уточнения:** 152‑ФЗ/публичный legal gate, лицензированная музыка Telegram и Story music API, сложная BYOW-инфраструктура с QR/device keys/KV, Unsplash/Pexels/FLUX-зависимости и WebM как обязательный формат.
 
-**Технические gates, которые не требуют новых продуктовых решений:** RU connectivity smoke test, фактические Neurons/CPU, выбор компактного Russian normalizer по benchmark, Openverse quality на реальных AI queries и hardware H.264/AAC matrix.
-
-**Осталось только одно организационное решение:** явное разрешение начать **Stage 2 — реализацию по checkpoint S2.0**. До такого разрешения производственный код и миграции не изменяются.
+**Осталось одно решение:** явное **«Начинай Stage 2»**. До него производственный код и миграции не изменяются.
 
 ---
 
 ## 10. Источники и воспроизводимость
+
+Ссылки на исследованные, но отложенные варианты (массовый BYOW, Pinterest, Unsplash, Pexels, FLUX и др.) сохранены только для воспроизводимости Stage 1; они **не являются требованиями или зависимостями личного R1**.
 
 ### ChanTools / Telegram
 
@@ -1175,4 +1090,4 @@ VisualProvider.resolve(candidate)          -> LocalVisualAsset + Attribution
 - Pexels API key pause на 12.12.2026: <https://help.pexels.com/hc/en-us/articles/900004904026-How-do-I-get-an-API-key>
 - Pexels API limits/caching/attribution: <https://www.pexels.com/api/documentation/>
 
-**Итог Stage 1:** исследование завершено; восемь решений владельца и дополнительное требование динамических AI-изображений внесены в единую Rev. 2. Проверены и разграничены факты, код, предложения и неизвестные; публичные API и их условия не подменяются допущениями. Переход к Stage 2 — только после явного разрешения начать реализацию.
+**Итог Stage 1:** Rev. 3 сфокусирована на личном развлекательном Wrapped для владельца и пары людей: локальные метрики и Shared Code, один бесплатный Cloudflare Worker, динамические Openverse/собственные визуалы и MP4 с песней из медиатеки. Переход к Stage 2 — только после явного разрешения.
