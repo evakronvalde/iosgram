@@ -272,6 +272,14 @@ jobs:
               fi
               upload_files+=("$f" "$sha_f")
             done
+            echo ""
+            echo "#### Signature verification (apksigner)"
+            gates_log="$RUNNER_TEMP/build-logs/04-repack-gates.log"
+            if [ -f "$gates_log" ]; then
+              echo '```text'
+              grep -E '^=== (Primary clean|Bridge lineage) APK certs ===$|^Verified using|^Signer #1 certificate (DN|SHA-256 digest):|^GATES_OK$' "$gates_log" || true
+              echo '```'
+            fi
           } > "$notes_file"
           if gh release view "$tag_name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag_name" "${upload_files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
