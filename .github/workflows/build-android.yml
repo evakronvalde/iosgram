@@ -219,6 +219,8 @@ jobs:
 
       - name: Upload build diagnostics logs
         if: always()
+        # Diagnostics are best-effort: an artifact-storage quota hiccup must never skip the signed APK upload/release.
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: iosgram-33e-build-logs
