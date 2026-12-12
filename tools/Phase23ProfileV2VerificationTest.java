@@ -112,6 +112,7 @@ public class Phase23ProfileV2VerificationTest {
         contains(effects, "blackOverlayColor(int color)", "the black overlay is applied per channel");
         contains(effects, "erfcApprox", "the header fades into the page through the erfc envelope");
         check(effects.indexOf("PATTERN_ICON_SCALES") > 0, "pattern icon scales are the seeded 30-value table");
+        contains(effects, "Math.floorMod(i, PATTERN_ICON_SCALES.length)", "negative pattern indices wrap without producing a negative array index");
         check(effects.contains("0.9594f") && effects.contains("0.8747f"), "icon scale table starts and ends correctly");
 
         // --- 4. Liquid-glass orbits, drops and club light ---------------------------

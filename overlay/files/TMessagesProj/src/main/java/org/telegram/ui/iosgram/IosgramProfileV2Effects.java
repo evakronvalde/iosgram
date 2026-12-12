@@ -156,7 +156,7 @@ public final class IosgramProfileV2Effects {
 
     public static float patternIconScale(int i) {
         if (i < 0 || i >= PATTERN_ICON_SCALES.length) {
-            return PATTERN_ICON_SCALES[i % PATTERN_ICON_SCALES.length];
+            return PATTERN_ICON_SCALES[Math.floorMod(i, PATTERN_ICON_SCALES.length)];
         }
         return PATTERN_ICON_SCALES[i];
     }
