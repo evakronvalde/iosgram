@@ -1,17 +1,34 @@
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
+index f61ce47..a7fd8d2 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
-@@ -77,6 +77,8 @@
+@@ -77,6 +77,8 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
  import androidx.media3.common.VideoSize;
  import androidx.media3.exoplayer.video.SurfaceNotValidException;
- 
+
 +import org.telegram.ui.iosgram.IosgramMusicPcmTap;
 +
  import org.telegram.messenger.AndroidUtilities;
  import org.telegram.messenger.ApplicationLoader;
  import org.telegram.messenger.DispatchQueue;
-@@ -249,7 +251,7 @@
- 
+@@ -170,7 +172,14 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+     private boolean videoPlayerReady;
+     private boolean audioPlayerReady;
+-    private boolean mixedPlayWhenReady;
++    private volatile boolean mixedPlayWhenReady;
++    // Application-thread position snapshot. TeeAudioProcessor callbacks run on the renderer thread,
++    // where any ExoPlayer getter throws IllegalStateException in Media3 (wrong-thread guard).
++    private volatile long pcmPositionMs;
++
++    private void notePcmPosition(long positionMs) {
++        if (positionMs >= 0L) pcmPositionMs = positionMs;
++    }
+
+     private VideoPlayerDelegate delegate;
+     private AudioVisualizerDelegate audioVisualizerDelegate;
+@@ -249,7 +258,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
          if (player == null) {
              DefaultRenderersFactory factory;
 -            if (audioVisualizerDelegate != null) {
@@ -19,7 +36,94 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.
                  factory = new AudioVisualizerRenderersFactory(ApplicationLoader.applicationContext);
              } else {
                  factory = new DefaultRenderersFactory(ApplicationLoader.applicationContext);
-@@ -1851,6 +1853,12 @@
+@@ -318,6 +327,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+         mixedAudio = true;
+         audioPlayerReady = false;
+         videoPlayerReady = false;
++        pcmPositionMs = 0L;
+         ensurePlayerCreated();
+         MediaSource mediaSource1 = null, mediaSource2 = null;
+         for (int a = 0; a < 2; a++) {
+@@ -393,6 +403,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+         videoPlayerReady = false;
+         mixedAudio = false;
++        pcmPositionMs = 0L;
+         currentUri = uri;
+         String scheme = uri != null ? uri.getScheme() : null;
+         isStreaming = scheme != null && !scheme.startsWith("file");
+@@ -414,6 +425,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+         videoPlayerReady = false;
+         mixedAudio = false;
++        pcmPositionMs = 0L;
+         currentUri = null;
+         isStreaming = true;
+         ensurePlayerCreated();
+@@ -716,6 +728,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+         final boolean lastPlaying = player.isPlaying();
+         final long lastPosition = player.getCurrentPosition();
++        notePcmPosition(lastPosition);
+         if (!start) {
+             fallbackPosition = lastPosition;
+             fallbackDuration = player.getDuration();
+@@ -1510,10 +1523,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+     }
+
+     public long getCurrentPosition() {
+-        if (fallbackPosition != C.TIME_UNSET) {
+-            return fallbackPosition;
+-        }
+-        return player != null ? player.getCurrentPosition() : 0;
++        final long position = fallbackPosition != C.TIME_UNSET
++            ? fallbackPosition : (player != null ? player.getCurrentPosition() : 0L);
++        notePcmPosition(position);
++        return position;
+     }
+
+     public boolean isMuted() {
+@@ -1564,6 +1577,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+     public void seekTo(long positionMs, boolean fast) {
+         if (player != null) {
++            notePcmPosition(positionMs);
+             player.setSeekParameters(fast ? SeekParameters.CLOSEST_SYNC : SeekParameters.EXACT);
+             player.seekTo(positionMs);
+         }
+@@ -1571,6 +1585,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+     public void seekTo(long positionMs, boolean fast, Runnable whenDone) {
+         if (player != null) {
++            notePcmPosition(positionMs);
+             if (whenDone != null) {
+                 seekFinishedListeners.add(whenDone);
+             }
+@@ -1581,6 +1596,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+     public void seekToBack(long positionMs, boolean fast, Runnable whenDone) {
+         if (player != null) {
++            notePcmPosition(positionMs);
+             if (whenDone != null) {
+                 seekFinishedListeners.add(whenDone);
+             }
+@@ -1591,6 +1607,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+     public void seekToForward(long positionMs, boolean fast, Runnable whenDone) {
+         if (player != null) {
++            notePcmPosition(positionMs);
+             if (whenDone != null) {
+                 seekFinishedListeners.add(whenDone);
+             }
+@@ -1690,6 +1707,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
+     @Override
+     public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, @Player.DiscontinuityReason int reason) {
++        if (newPosition != null) notePcmPosition(newPosition.positionMs);
+         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+             repeatCount++;
+         }
+@@ -1836,6 +1854,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          float[] real = new float[BUFFER_SIZE];
          ByteBuffer byteBuffer;
          int position = 0;
@@ -29,11 +133,11 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.
 +        private int tapEncoding = C.ENCODING_PCM_16BIT;
 +        private long tapSampleFrames;
 +        private double tapStartPositionSeconds;
- 
+
          public VisualizerBufferSink() {
              byteBuffer = ByteBuffer.allocateDirect(MAX_BUFFER_SIZE);
-@@ -1859,7 +1867,12 @@
- 
+@@ -1844,7 +1868,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
          @Override
          public void flush(int sampleRateHz, int channelCount, int encoding) {
 -
@@ -41,13 +145,13 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.
 +            tapChannels = channelCount;
 +            tapEncoding = encoding;
 +            tapSampleFrames = 0L;
-+            tapStartPositionSeconds = getCurrentPosition() / 1000.0;
++            tapStartPositionSeconds = pcmPositionMs / 1000.0;
 +            IosgramMusicPcmTap.reset(tapStartPositionSeconds);
          }
- 
- 
-@@ -1867,6 +1880,15 @@
- 
+
+
+@@ -1852,6 +1881,15 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+
          @Override
          public void handleBuffer(ByteBuffer buffer) {
 +            if (buffer != null && buffer != AudioProcessor.EMPTY_BUFFER && mixedPlayWhenReady

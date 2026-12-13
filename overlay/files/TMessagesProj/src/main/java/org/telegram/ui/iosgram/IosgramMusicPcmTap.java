@@ -26,7 +26,13 @@ public final class IosgramMusicPcmTap {
 
     public static void reset(double positionSeconds) {
         Sink s = sink;
-        if (s != null) s.onReset(positionSeconds);
+        if (s == null) return;
+        try {
+            s.onReset(positionSeconds);
+        } catch (Throwable ignore) {
+            // Optional profile visuals must never abort ExoPlayer's renderer thread.
+            if (sink == s) sink = null;
+        }
     }
 
     public static void dispatch(ByteBuffer buffer, int channels, int sampleRate, int encoding, double startTimeSeconds) {
@@ -43,6 +49,10 @@ public final class IosgramMusicPcmTap {
             scratch.set(out);
         }
         for (int i = 0; i < count; i++) out[i] = read.getShort();
-        s.onPcm(out, count, channels, sampleRate, startTimeSeconds);
+        try {
+            s.onPcm(out, count, channels, sampleRate, startTimeSeconds);
+        } catch (Throwable ignore) {
+            if (sink == s) sink = null;
+        }
     }
 }
