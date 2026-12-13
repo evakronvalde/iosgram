@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 
 /**
  * Automated JVM regression & invariant test suite for Phase 18:
@@ -196,6 +197,17 @@ public final class Phase18VerificationTest {
         final IosgramWrappedMusic.MusicYearSummary snap = IosgramWrappedMusic.buildSummary(undatedOnly, true);
         check(snap.playerCountsAreCumulativeSnapshot && !snap.hasDatedMonthlyHistory,
             "Undated cumulative counts must never claim dated monthly history");
+        check(snap.playerPlaysCount == 0 && snap.topTracks.isEmpty() && snap.playerTracks.isEmpty(),
+            "legacy undated cumulative input stays outside period rankings");
+        check(snap.lifetimePlayerPlaysCount == 7 && snap.lifetimePlayerTracks.size() == 1 && snap.hasAnyMusic(),
+            "undated cumulative input remains available as a separate lifetime card");
+        final long utcNewYear = 1767225600L;
+        check(IosgramWrappedMusic.monthForUnixInYear(utcNewYear, 2026, TimeZone.getTimeZone("Europe/Moscow")) == 0,
+            "UTC New Year is January 2026 in locked Moscow zone");
+        check(IosgramWrappedMusic.monthForUnixInYear(utcNewYear, 2026, TimeZone.getTimeZone("America/New_York")) == -1,
+            "UTC New Year is not attributed to 2026 in locked New York zone");
+        check(IosgramWrappedMusic.monthForUnixInYear(utcNewYear, 2025, TimeZone.getTimeZone("America/New_York")) == 11,
+            "UTC New Year remains December 2025 in locked New York zone");
 
         System.out.println("  [OK] Feature #2 music source separation & timestamp honesty tests passed");
     }
@@ -357,6 +369,42 @@ public final class Phase18VerificationTest {
                 "Playful fortune must carry next-year badge");
         }
 
+        IosgramWrappedEngine.QuizSession emptyQuiz = new IosgramWrappedEngine.QuizSession(
+            new IosgramWrappedEngine.SnapshotInput(), 7L);
+        check(emptyQuiz.size() == 0 && emptyQuiz.areSecretFactsUnlocked() && emptyQuiz.getCurrentQuestion() == null,
+            "empty facts produce no quiz and reserve no overview facts");
+        IosgramWrappedEngine.SnapshotInput reactionFacts = new IosgramWrappedEngine.SnapshotInput();
+        reactionFacts.year = 2026; reactionFacts.ru = false;
+        IosgramWrappedEngine.NamedCount reactionChannel = new IosgramWrappedEngine.NamedCount("Design Weekly", 9);
+        reactionChannel.reactionOnly = true;
+        reactionFacts.favChannels.add(reactionChannel);
+        List<IosgramWrappedEngine.QuizItem> reactionQuestions = IosgramWrappedEngine.generateQuizQuestions(reactionFacts, 7L);
+        check(reactionQuestions.size() == 1, "reaction-only channel is admitted without sent messages");
+        check(reactionQuestions.get(0).factKey == IosgramWrappedEngine.FactKey.FAV_OR_OWN_CHANNEL
+                && reactionQuestions.get(0).prompt.contains("chosen reactions")
+                && reactionQuestions.get(0).sourceLabel.contains("local Telegram history"),
+            "reaction-only question states its exact signal and provenance");
+        IosgramWrappedEngine.SnapshotInput musicOnlyFacts = new IosgramWrappedEngine.SnapshotInput();
+        musicOnlyFacts.year = 2026; musicOnlyFacts.ru = false;
+        musicOnlyFacts.music = in.music;
+        List<IosgramWrappedEngine.QuizItem> musicOnlyQuestions = IosgramWrappedEngine.generateQuizQuestions(musicOnlyFacts, 7L);
+        check(musicOnlyQuestions.size() == 1 && musicOnlyQuestions.get(0).factKey == IosgramWrappedEngine.FactKey.TOP_MUSIC_ITEM,
+            "measured music-only history can produce its grounded question");
+
+        IosgramWrappedEngine.SnapshotInput sparseFacts = new IosgramWrappedEngine.SnapshotInput();
+        sparseFacts.year = 2026; sparseFacts.ru = true; sparseFacts.longestMsgChars = 40;
+        IosgramWrappedEngine.ForecastBundle sparseForecast = IosgramWrappedEngine.buildForecast(sparseFacts);
+        String sparsePlayfulText = "";
+        for (IosgramWrappedEngine.PlayfulFortune pf : sparseForecast.playful) {
+            sparsePlayfulText += pf.text;
+            check(!pf.text.contains("450"), "sparse facts must never invent a 450-character record");
+            check(!pf.title.contains("Месяц, который"), "zero monthly activity must not invent December peak");
+        }
+        check(sparsePlayfulText.contains("40"), "real 40-character record remains eligible without numeric fallback");
+        sparseFacts.longestMsgChars = 148;
+        String actualRecordText = "";
+        for (IosgramWrappedEngine.PlayfulFortune pf : IosgramWrappedEngine.buildForecast(sparseFacts).playful) actualRecordText += pf.text;
+        check(actualRecordText.contains("148") && !actualRecordText.contains("450"), "forecast uses exact sub-450 real record");
         System.out.println("  [OK] Feature #2 10–15Q quiz, anti-spoiler vault, 2-attempt flow, replay & forecasts passed (" + qCount + " questions)");
     }
 

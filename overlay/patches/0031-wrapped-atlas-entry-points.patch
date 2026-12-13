@@ -35,7 +35,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java 
  
      public void clearConfig() {
 +        // Wrapped owns account-scoped SQLite, Keystore, SAF, visual and Reel state.
-+        org.telegram.ui.iosgram.IosgramWrappedStore.getInstance(currentAccount).deleteAll();
++        org.telegram.ui.iosgram.IosgramWrappedStore.deleteAccount(currentAccount);
          getPreferences().edit().clear().apply();
  
          sharingMyLocationUntil = 0;

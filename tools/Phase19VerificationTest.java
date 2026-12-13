@@ -152,6 +152,7 @@ public final class Phase19VerificationTest {
         st.roundCount = 22;
         st.voiceSeconds = 55 * 38;
         st.peakMonth = 10; // November
+        st.byMonth[10] = 760; // keep peak index consistent with the measured monthly series
         st.longestMsgChars = 1480;
         st.topPeople.add(new IosgramWrappedEngine.NamedCount("Алина Морозова", 980));
         st.topWords.add(new IosgramWrappedEngine.NamedCount("кайф", 92));

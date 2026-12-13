@@ -195,6 +195,7 @@ public final class IosgramWrappedEngine {
     public static final class NamedCount {
         public final String name;
         public final int count;
+        public boolean reactionOnly;
 
         public NamedCount(String name, int count) {
             this.name = name != null ? name.trim() : "";
@@ -552,7 +553,8 @@ public final class IosgramWrappedEngine {
 
     public static List<QuizItem> generateQuizQuestions(SnapshotInput st, long seed) {
         final List<QuizItem> out = new ArrayList<>();
-        if (st == null || (st.sentMessages < 5 && st.ownChannels.isEmpty())) {
+        if (st == null || (st.sentMessages < 5 && st.ownChannels.isEmpty() && st.favChannels.isEmpty()
+            && (st.music == null || !st.music.hasAnyMusic()))) {
             return out;
         }
         final boolean ru = st.ru;
@@ -1048,14 +1050,20 @@ public final class IosgramWrappedEngine {
                 FactKey.FAV_OR_OWN_CHANNEL,
                 ru ? "КАНАЛЫ" : "CHANNELS",
                 useFav
-                    ? (ru ? "Из какого канала ты чаще всего пересылал(а) посты и ставил(а) реакции?"
-                        : "Which channel ranked #1 based on your forwards, comments, and reactions?")
+                    ? (ch.reactionOnly
+                        ? (ru ? "В каком канале ты чаще всего оставлял(а) выбранные реакции?"
+                            : "Which channel received the most of your chosen reactions?")
+                        : (ru ? "Из какого канала ты чаще всего пересылал(а) посты и ставил(а) реакции?"
+                            : "Which channel ranked #1 based on your forwards, comments, and reactions?"))
                     : (ru ? "Какой из твоих собственных каналов собрал наибольший охват за год?"
                         : "Which of your own channels earned the highest reach this year?"),
                 ch.name, decoys, rnd,
                 ch.name + ".",
                 useFav
-                    ? (ru ? "Источник: твои пересылки, комментарии и реакции" : "Source: your forwards, comments & reactions")
+                    ? (ch.reactionOnly
+                        ? (ru ? "Источник: выбранные реакции в локальной истории Telegram"
+                            : "Source: chosen reactions in your local Telegram history")
+                        : (ru ? "Источник: твои пересылки, комментарии и реакции" : "Source: your forwards, comments & reactions"))
                     : (ru ? "Источник: статистика твоих собственных каналов" : "Source: your own channel statistics")
             );
             if (q != null) out.add(q);
@@ -1614,17 +1622,21 @@ public final class IosgramWrappedEngine {
         final String favEm = (st != null && !st.topEmoji.isEmpty()) ? st.topEmoji.get(0).name : "";
         final List<NamedCount> personalWords = st != null ? filterPersonalWords(st.topWords) : Collections.<NamedCount>emptyList();
         final String favWord = !personalWords.isEmpty() ? personalWords.get(0).name : "";
-        final String peakMonthStr = (st != null) ? monthName(st.peakMonth, ru) : (ru ? "Декабрь" : "December");
-        final int maxChars = (st != null && st.longestMsgChars > 100) ? st.longestMsgChars : 450;
+        final boolean hasPeakMonth = st != null && st.peakMonth >= 0 && st.peakMonth < 12
+            && st.byMonth[st.peakMonth] > 0;
+        final String peakMonthStr = hasPeakMonth ? monthName(st.peakMonth, ru) : "";
+        final int maxChars = st != null ? Math.max(0, st.longestMsgChars) : 0;
 
         final List<PlayfulFortune> playful = new ArrayList<>();
-        playful.add(new PlayfulFortune(
-            badge,
-            ru ? ("Месяц, который переплюнет " + peakMonthStr.toLowerCase(Locale.ROOT)) : ("Topping " + peakMonthStr),
-            ru ? ("В этом году твоим самым громким месяцем стал " + peakMonthStr.toLowerCase(Locale.ROOT)
-                + ", но в " + nextYear + "-м самый насыщенный месяц случится раньше — и по очень хорошему поводу" + (favEm.isEmpty() ? "." : (" " + favEm)))
-                : (peakMonthStr + " was your busiest month this year, and " + nextYear + " is lined up to beat that record for a great reason.")
-        ));
+        if (hasPeakMonth) {
+            playful.add(new PlayfulFortune(
+                badge,
+                ru ? ("Месяц, который переплюнет " + peakMonthStr.toLowerCase(Locale.ROOT)) : ("Topping " + peakMonthStr),
+                ru ? ("В этом году твоим самым громким месяцем стал " + peakMonthStr.toLowerCase(Locale.ROOT)
+                    + ", но в " + nextYear + "-м самый насыщенный месяц случится раньше — и по очень хорошему поводу" + (favEm.isEmpty() ? "." : (" " + favEm)))
+                    : (peakMonthStr + " was your busiest month this year, and " + nextYear + " is lined up to beat that record for a great reason.")
+            ));
+        }
         if (!favWord.isEmpty()) {
             playful.add(new PlayfulFortune(
                 badge,
@@ -1634,13 +1646,15 @@ public final class IosgramWrappedEngine {
                     : ("\"" + favWord + "\" topped your vocabulary in " + baseYear + ", making room for a new inside joke this spring.")
             ));
         }
-        playful.add(new PlayfulFortune(
-            badge,
-            ru ? "Рекорд длинного сообщения" : "Long-Message Record",
-            ru ? ("Твой рекорд этого года — " + fmt(maxChars, true)
-                + " символов в одном сообщении. В " + nextYear + "-м такой лонгрид понадобится только чтобы рассказать про лучшую поездку или концерт года.")
-                : ("Your longest single message hit " + fmt(maxChars, false) + " characters — in " + nextYear + ", you'll save that length for recapping the best trip or concert of the year.")
-        ));
+        if (maxChars >= 16) {
+            playful.add(new PlayfulFortune(
+                badge,
+                ru ? "Рекорд длинного сообщения" : "Long-Message Record",
+                ru ? ("Твой рекорд этого года — " + fmt(maxChars, true)
+                    + " символов в одном сообщении. В " + nextYear + "-м такой лонгрид понадобится только чтобы рассказать про лучшую поездку или концерт года.")
+                    : ("Your longest single message hit " + fmt(maxChars, false) + " characters — in " + nextYear + ", you'll save that length for recapping the best trip or concert of the year.")
+            ));
+        }
 
         return new ForecastBundle(nextYear, grounded, playful);
     }

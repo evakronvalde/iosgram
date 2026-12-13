@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 
 /**
  * Multi-source music & band-mention analyzer for iOSgram Year in Review.
@@ -582,6 +583,7 @@ public final class IosgramWrappedMusic {
         public final int count;
         public final int monthIndex; // 0..11 if dated within target year; -1 if undated snapshot
         public long listenedSeconds; // measured only; zero for legacy/imported/undated events
+        public final boolean lifetimeSnapshot; // residual all-time player counter; never enters a period ranking
 
         public RawMusicEvent(long docId, String title, String artist, String genre,
                              int durationSec, int sourceType, int count, int monthIndex) {
@@ -590,6 +592,12 @@ public final class IosgramWrappedMusic {
 
         public RawMusicEvent(long docId, String title, String artist, String genre,
                              int durationSec, int sourceType, int count, int monthIndex, long listenedSeconds) {
+            this(docId, title, artist, genre, durationSec, sourceType, count, monthIndex, listenedSeconds, false);
+        }
+
+        private RawMusicEvent(long docId, String title, String artist, String genre,
+                              int durationSec, int sourceType, int count, int monthIndex, long listenedSeconds,
+                              boolean lifetimeSnapshot) {
             this.docId = docId;
             this.title = cleanText(title);
             this.artist = cleanText(artist);
@@ -599,6 +607,13 @@ public final class IosgramWrappedMusic {
             this.count = Math.max(0, count);
             this.monthIndex = (monthIndex >= 0 && monthIndex < 12) ? monthIndex : -1;
             this.listenedSeconds = Math.max(0L, listenedSeconds);
+            this.lifetimeSnapshot = lifetimeSnapshot;
+        }
+
+        public static RawMusicEvent lifetimePlayerSnapshot(long docId, String title, String artist,
+                                                            int durationSec, int residualPlays) {
+            return new RawMusicEvent(docId, title, artist, "", durationSec, SOURCE_PLAYER_LISTEN,
+                residualPlays, -1, 0L, true);
         }
     }
 
@@ -810,6 +825,9 @@ public final class IosgramWrappedMusic {
         public final List<MentionedArtist> mentionedArtists;
         public final List<GenreRank> topGenres;
         public final List<MusicPeriodShift> tasteShifts;
+        public final int lifetimePlayerPlaysCount;
+        public final int lifetimePlayerUniqueTracks;
+        public final List<TrackRank> lifetimePlayerTracks;
 
         public MusicYearSummary(int playerPlaysCount, int playerUniqueTracks, int likedTracksCount,
                                 int profileTracksCount, int chatAudioSentCount, int safLocalTracksCount,
@@ -837,6 +855,23 @@ public final class IosgramWrappedMusic {
                                 List<TrackRank> sharedChatTracks, List<TrackRank> playerTracks,
                                 List<ArtistRank> topArtists, List<MentionedArtist> mentionedArtists,
                                 List<GenreRank> topGenres, List<MusicPeriodShift> tasteShifts) {
+            this(playerPlaysCount, playerUniqueTracks, likedTracksCount, profileTracksCount, chatAudioSentCount,
+                safLocalTracksCount, totalEstimatedMinutes, playerListenedSeconds, playerCountsAreCumulativeSnapshot,
+                hasDatedMonthlyHistory, datedEventsByMonth, topTracks, profileAndLikedTracks, sharedChatTracks,
+                playerTracks, topArtists, mentionedArtists, topGenres, tasteShifts,
+                0, 0, Collections.<TrackRank>emptyList());
+        }
+
+        private MusicYearSummary(int playerPlaysCount, int playerUniqueTracks, int likedTracksCount,
+                                 int profileTracksCount, int chatAudioSentCount, int safLocalTracksCount,
+                                 int totalEstimatedMinutes, long playerListenedSeconds, boolean playerCountsAreCumulativeSnapshot,
+                                 boolean hasDatedMonthlyHistory, int[] datedEventsByMonth,
+                                 List<TrackRank> topTracks, List<TrackRank> profileAndLikedTracks,
+                                 List<TrackRank> sharedChatTracks, List<TrackRank> playerTracks,
+                                 List<ArtistRank> topArtists, List<MentionedArtist> mentionedArtists,
+                                 List<GenreRank> topGenres, List<MusicPeriodShift> tasteShifts,
+                                 int lifetimePlayerPlaysCount, int lifetimePlayerUniqueTracks,
+                                 List<TrackRank> lifetimePlayerTracks) {
             this.playerPlaysCount = playerPlaysCount;
             this.playerUniqueTracks = playerUniqueTracks;
             this.likedTracksCount = likedTracksCount;
@@ -856,10 +891,14 @@ public final class IosgramWrappedMusic {
             this.mentionedArtists = mentionedArtists != null ? mentionedArtists : Collections.<MentionedArtist>emptyList();
             this.topGenres = topGenres;
             this.tasteShifts = tasteShifts;
+            this.lifetimePlayerPlaysCount = Math.max(0, lifetimePlayerPlaysCount);
+            this.lifetimePlayerUniqueTracks = Math.max(0, lifetimePlayerUniqueTracks);
+            this.lifetimePlayerTracks = lifetimePlayerTracks != null ? lifetimePlayerTracks : Collections.<TrackRank>emptyList();
         }
 
         public boolean hasAnyMusic() {
-            return !topTracks.isEmpty()
+            return !lifetimePlayerTracks.isEmpty()
+                || !topTracks.isEmpty()
                 || !mentionedArtists.isEmpty()
                 || playerPlaysCount > 0
                 || likedTracksCount > 0
@@ -881,6 +920,10 @@ public final class IosgramWrappedMusic {
             }
             if (playerPlaysCount > 0) {
                 out.add(ru ? ("Плеер: " + playerPlaysCount) : ("Player: " + playerPlaysCount));
+            }
+            if (lifetimePlayerPlaysCount > 0) {
+                out.add(ru ? ("Плеер, бездатный lifetime snapshot: " + lifetimePlayerPlaysCount)
+                    : ("Player, undated lifetime snapshot: " + lifetimePlayerPlaysCount));
             }
             return out;
         }
@@ -938,6 +981,9 @@ public final class IosgramWrappedMusic {
         final LinkedHashSet<String> safKeys = new LinkedHashSet<>();
         long totalPlayedOrSharedSec = 0L;
         long playerListenedSec = 0L;
+        int lifetimePlayerPlays = 0;
+        final LinkedHashSet<String> lifetimeTrackKeys = new LinkedHashSet<>();
+        final LinkedHashMap<String, TrackAcc> lifetimeTrackMap = new LinkedHashMap<>();
 
         final int[] byMonth = new int[12];
         int datedMonthsMask = 0;
@@ -972,6 +1018,26 @@ public final class IosgramWrappedMusic {
                 if (tKey.isEmpty()) continue;
 
                 final String resolvedGenre = inferGenreForArtist(parsedArtist, ev.genre, apiGenreCache, ru);
+                final boolean lifetime = ev.lifetimeSnapshot || (cumulativePlayerSnapshot
+                    && ev.sourceType == SOURCE_PLAYER_LISTEN && ev.monthIndex < 0 && ev.listenedSeconds <= 0L);
+                if (lifetime) {
+                    if (ev.count <= 0) continue;
+                    lifetimePlayerPlays += ev.count;
+                    lifetimeTrackKeys.add(tKey);
+                    TrackAcc lifetimeAcc = lifetimeTrackMap.get(tKey);
+                    if (lifetimeAcc == null) {
+                        lifetimeAcc = new TrackAcc(tKey, SOURCE_PLAYER_LISTEN);
+                        lifetimeTrackMap.put(tKey, lifetimeAcc);
+                    }
+                    if (lifetimeAcc.title.isEmpty() && !parsedTitle.isEmpty()) lifetimeAcc.title = parsedTitle;
+                    if ((lifetimeAcc.artist.isEmpty() || isUnknownArtist(lifetimeAcc.artist))
+                        && !parsedArtist.isEmpty() && !isUnknownArtist(parsedArtist)) lifetimeAcc.artist = parsedArtist;
+                    if (lifetimeAcc.genre.isEmpty() && !resolvedGenre.isEmpty()) lifetimeAcc.genre = resolvedGenre;
+                    if (ev.durationSec > lifetimeAcc.durationSec) lifetimeAcc.durationSec = ev.durationSec;
+                    lifetimeAcc.playCount += ev.count;
+                    continue; // structurally isolated from period totals, charts, artists, genres and rankings
+                }
+                if (ev.sourceType == SOURCE_PROFILE_MUSIC && profileKeys.contains(tKey)) continue;
 
                 TrackAcc ta = trackMap.get(tKey);
                 if (ta == null) {
@@ -1162,6 +1228,19 @@ public final class IosgramWrappedMusic {
             }
         });
 
+        final List<TrackRank> lifetimePlayerTracks = new ArrayList<>();
+        for (TrackAcc ta : lifetimeTrackMap.values()) {
+            if (ta.title.isEmpty() || ta.playCount <= 0) continue;
+            lifetimePlayerTracks.add(new TrackRank(ta.key, ta.title, ta.artist, ta.genre, ta.durationSec,
+                SOURCE_PLAYER_LISTEN, ta.playCount, 0, false, false, ta.playCount, 0L));
+        }
+        Collections.sort(lifetimePlayerTracks, new Comparator<TrackRank>() {
+            @Override public int compare(TrackRank a, TrackRank b) {
+                final int c = Integer.compare(b.playCount, a.playCount);
+                return c != 0 ? c : a.title.compareToIgnoreCase(b.title);
+            }
+        });
+
         final List<ArtistRank> topArtists = new ArrayList<>();
         for (ArtistAcc aa : artistMap.values()) {
             topArtists.add(new ArtistRank(aa.displayName, aa.trackKeys.size(), aa.weight, aa.primarySource));
@@ -1217,7 +1296,7 @@ public final class IosgramWrappedMusic {
             safKeys.size(),
             estMinutes,
             playerListenedSec,
-            cumulativePlayerSnapshot && playerPlays > 0,
+            cumulativePlayerSnapshot && playerPlays == 0 && lifetimePlayerPlays > 0,
             hasDatedHistory,
             byMonth,
             trim(allTracks, 8),
@@ -1227,13 +1306,20 @@ public final class IosgramWrappedMusic {
             trim(topArtists, 6),
             trim(mentionedList, 6),
             topGenres,
-            shifts
+            shifts,
+            lifetimePlayerPlays,
+            lifetimeTrackKeys.size(),
+            trim(lifetimePlayerTracks, 6)
         );
     }
 
     public static int monthForUnixInYear(long unixSec, int targetYear) {
+        return monthForUnixInYear(unixSec, targetYear, TimeZone.getDefault());
+    }
+
+    public static int monthForUnixInYear(long unixSec, int targetYear, TimeZone zone) {
         if (unixSec <= 0) return -1;
-        final Calendar cal = Calendar.getInstance();
+        final Calendar cal = Calendar.getInstance(zone != null ? zone : TimeZone.getDefault());
         cal.setTimeInMillis(unixSec * 1000L);
         final int y = cal.get(Calendar.YEAR);
         if (targetYear > 0 && y != targetYear) {

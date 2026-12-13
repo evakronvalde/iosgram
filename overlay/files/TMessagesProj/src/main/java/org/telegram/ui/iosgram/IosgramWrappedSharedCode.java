@@ -42,12 +42,12 @@ public final class IosgramWrappedSharedCode {
     private static final Pattern BOILERPLATE = Pattern.compile("(?i)^(?:привет|как дела|доброе утро|спокойной ночи|с днем рождения|с днём рождения|happy birthday|good morning|good night|how are you|ага|ок|okay|пон|понял|поняла|ясно|хорошо|давай|спасибо|пожалуйста|ну да|ну ок|lol|lmao)[!. )]*$");
 
     private static final String[] SENSITIVE = {
-        "(?iu)\\b(?:диагноз|депресси|паническ\\w* атак|психиатр|психотерап|антидепресс|анализы крови|вич|спид|онколог|рак \\w*|клиник\\w*|гинеколог|уролог|аборт|беременн\\w*)",
-        "(?iu)\\b(?:diagnosis|depress\\w*|therapy session|psychiatr\\w*|antidepress\\w*|blood test|\\bhiv\\b|cancer diagnosis|abortion|pregnan\\w*)",
-        "(?iu)\\b(?:секс|сексуальн\\w*|интимн\\w* фото|порно|обнаженн\\w*|нюдсы|оргазм|эрекци\\w*)",
-        "(?iu)\\b(?:explicit nude|porn\\w*|nudes|orgasm|erect\\w*)",
-        "(?iu)\\b(?:паспорт|снилс|инн\\b|номер карты|cvv|cvc|пин[- ]?код|парол\\w*|seed[- ]?фраз\\w*|приватн\\w* ключ\\w*|код из смс)",
-        "(?iu)\\b(?:passport|social security|card number|cvv|cvc|password|seed phrase|private key|sms code)",
+        "(?iu)(?<![\\p{L}\\p{N}_])(?:диагноз|депресси|паническ\\w* атак|психиатр|психотерап|антидепресс|анализы крови|вич|спид|онколог|рак \\w*|клиник\\w*|гинеколог|уролог|аборт|беременн\\w*)",
+        "(?iu)(?<![\\p{L}\\p{N}_])(?:diagnosis|depress\\w*|therapy session|psychiatr\\w*|antidepress\\w*|blood test|hiv(?![\\p{L}\\p{N}_])|cancer diagnosis|abortion|pregnan\\w*)",
+        "(?iu)(?<![\\p{L}\\p{N}_])(?:секс|сексуальн\\w*|интимн\\w* фото|порно|обнаженн\\w*|нюдсы|оргазм|эрекци\\w*)",
+        "(?iu)(?<![\\p{L}\\p{N}_])(?:explicit nude|porn\\w*|nudes|orgasm|erect\\w*)",
+        "(?iu)(?<![\\p{L}\\p{N}_])(?:паспорт|снилс|инн(?![\\p{L}\\p{N}_])|номер карты|cvv|cvc|пин[- ]?код|парол\\w*|seed[- ]?фраз\\w*|приватн\\w* ключ\\w*|код из смс)",
+        "(?iu)(?<![\\p{L}\\p{N}_])(?:passport|social security|card number|cvv|cvc|password|seed phrase|private key|sms code)",
         "(?iu)(?:мой адрес|адрес проживания|живу (?:на|по) (?:улице|ул\\.)|подъезд\\s*\\d+|квартир[аы]\\s*\\d+|home address|apartment\\s*#?\\d+)",
         "(?iu)(?:моя сексуальная ориентация|я (?:гей|лесбиянк\\w*|бисексуал\\w*)|за кого голосую|моя религия|my sexual orientation|my religion)"
     };

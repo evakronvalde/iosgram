@@ -658,7 +658,8 @@ public final class IosgramWrappedCanvas {
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         File dir = new File(ApplicationLoader.applicationContext.getCacheDir(), "iosgram_wrapped_exports_" + account);
         if (!dir.exists()) dir.mkdirs();
-        String base = "wrapped_" + slide.id.replaceAll("[^a-zA-Z0-9_\\-]", "_") + "_" + height;
+        String base = "wrapped_" + slide.id.replaceAll("[^a-zA-Z0-9_-]", "_") + "_" + height
+            + "_" + IosgramWrappedStore.accountGeneration(account) + "_" + System.nanoTime();
         File image = new File(dir, base + ".png");
         File credits = new File(dir, base + ".credits.txt");
         try {

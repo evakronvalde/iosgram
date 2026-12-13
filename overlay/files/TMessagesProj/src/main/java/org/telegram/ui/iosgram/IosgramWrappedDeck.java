@@ -18,13 +18,13 @@ import java.util.Set;
 public final class IosgramWrappedDeck {
     public static final int MAX_SCENES = 15;
     public static final int MAX_AI_SCENES = 3;
-    public static final int RENDERER_VERSION = 1;
+    public static final int RENDERER_VERSION = 3;
 
     private IosgramWrappedDeck() {}
 
     public enum Kind {
         COVER, NUMBERS, MONTHS, RHYTHM, STREAK, CIRCLE, DUET, LANGUAGE, INTERESTS, MEDIA, MUSIC,
-        BRANCH, RECORDS, VIBE, PORTRAIT, FINALE,
+        BRANCH, RECORDS, VIBE, PORTRAIT, ATTENTION, FINALE,
         CHANNEL_COVER, CHANNEL_OUTPUT, CHANNEL_REACH, CHANNEL_BEST, CHANNEL_ENGAGEMENT,
         CHANNEL_FORMAT, CHANNEL_STYLE, CHANNEL_FINALE
     }
@@ -151,7 +151,9 @@ public final class IosgramWrappedDeck {
     /** Plain Java facts. Collectors fill only fields they genuinely measured. */
     public static final class Facts {
         public int year;
+        public boolean allTime;
         public boolean ru = true;
+        public String timeZonePolicy = "UTC";
         public boolean privacyMask;
         public String rangeLabel = "";
         public String coverageLabel = "";
@@ -189,6 +191,16 @@ public final class IosgramWrappedDeck {
         public int musicFiles;
         public int totalDialogs;
         public long musicListenedSeconds;
+        public int lifetimePlayerPlays;
+        public int savedItems, savedForwards, savedMedia;
+        public int callsConnected, callsMissed, videoCalls;
+        public long callSeconds;
+        public int longestCallSeconds;
+        public String longestCallPeer = "";
+        public int callCoverageDone, callCoverageTotal;
+        public int storyCount, storyPhotos, storyVideos, storyMusicCount;
+        public long storyViews;
+        public boolean storyArchiveKnown, storyArchiveComplete;
         public int ownChannelPosts;
         public long ownChannelViews;
         public final int[] months = new int[12];
@@ -197,11 +209,16 @@ public final class IosgramWrappedDeck {
         public final List<Item> people = new ArrayList<>();
         public final List<Item> groups = new ArrayList<>();
         public final List<Item> channels = new ArrayList<>();
+        public final List<Item> observedChannels = new ArrayList<>();
+        public long activityCollectorIntroducedAtMs;
+        public int activityObservedDays, activityChannelOpens, activityPostImpressions;
+        public boolean activityCoverageSufficient;
         public final List<Item> words = new ArrayList<>();
         public final List<Item> emoji = new ArrayList<>();
         public final List<Item> topics = new ArrayList<>();
         public final List<Item> tracks = new ArrayList<>();
         public final List<Item> artists = new ArrayList<>();
+        public final List<Item> lifetimeTracks = new ArrayList<>();
         public String firstMessageChat = "";
         public String firstMessageText = "";
         public int longestMessageChars;
@@ -293,10 +310,11 @@ public final class IosgramWrappedDeck {
         if (f == null) throw new IllegalArgumentException("facts");
         if (f.channel != null) return planChannel(f);
         List<Candidate> candidates = new ArrayList<>();
-        if (f.sentMessages >= 20) add(candidates, cover(f), 1, 120);
-        else if (f.sentMessages >= 5) add(candidates, shortCover(f), 1, 120);
-        if (f.sentMessages > 0) add(candidates, numbers(f), 2, 98);
-        if (coveredMonths(f.months) >= (isCurrentYear(f.year) ? 10 : 11)) add(candidates, months(f), 3, 80);
+        final boolean hasActivity = hasPersonalActivity(f);
+        if (f.sentMessages >= 20 || (f.sentMessages == 0 && hasActivity)) add(candidates, cover(f), 1, 120);
+        else if (hasActivity) add(candidates, shortCover(f), 1, 120);
+        if (hasActivity) add(candidates, numbers(f), 2, 98);
+        if (coveredMonths(f.months) >= (isCurrentYear(f) ? 10 : 11)) add(candidates, months(f), 3, 80);
         if (f.sentMessages >= 100 && f.activeDays >= 20) add(candidates, rhythm(f), 4, 83);
         if (f.longestStreak >= 3 || f.busiestDayCount >= 20) add(candidates, streak(f), 5, 78);
         if (!f.people.isEmpty() || !f.groups.isEmpty()) add(candidates, circle(f), 6, 94);
@@ -304,11 +322,15 @@ public final class IosgramWrappedDeck {
             || f.duet.result.myMessages + f.duet.result.peerMessages >= 20)) add(candidates, duet(f), 7, 99);
         if (!f.words.isEmpty() || !f.emoji.isEmpty() || f.laughs >= 8) add(candidates, language(f), 8, 86);
         if (f.topics.size() >= 2) add(candidates, interests(f), 9, 74);
-        if (mediaTotal(f) >= 30) add(candidates, media(f), 10, 72);
-        if (!f.tracks.isEmpty() || !f.artists.isEmpty()) add(candidates, music(f), 11, 91);
+        if (f.activityCoverageSufficient && !f.observedChannels.isEmpty()) add(candidates, attention(f), 9, 78);
+        if (mediaTotal(f) >= 30 || f.storyCount >= 3) add(candidates, media(f), 10, 72);
+        if (f.callsConnected >= 2 || f.callSeconds >= 300) add(candidates, calls(f), 10, 76);
+        if (!f.tracks.isEmpty() || !f.artists.isEmpty() || !f.lifetimeTracks.isEmpty()) add(candidates, music(f), 11, 91);
         Slide branch = branch(f);
         if (branch != null) add(candidates, branch, 12, 67);
-        if (f.wordsWritten >= 1000 || f.longestMessageChars >= 500) add(candidates, records(f), 13, 70);
+        if (f.wordsWritten >= 1000 || f.longestMessageChars >= 100 || f.longestCallSeconds >= 1800) {
+            add(candidates, records(f), 13, 70);
+        }
 
         if (f.manifest != null && f.manifest.fromAi) {
             int aiOrder = 0;
@@ -329,11 +351,11 @@ public final class IosgramWrappedDeck {
             }
         }
         if (f.sentMessages >= 100 && f.activeDays >= 20) add(candidates, portrait(f), 90, 64);
-        if (f.sentMessages >= 5) add(candidates, finale(f), 100, 110);
+        if (hasActivity) add(candidates, finale(f), 100, 110);
 
         // Selection is evidence-prioritized, then restored to narrative order. Cover, Duet and finale survive overflow.
         List<Candidate> selected = select(candidates, MAX_SCENES);
-        if (selected.isEmpty() && f.sentMessages > 0) {
+        if (selected.isEmpty() && hasActivity) {
             add(candidates, shortCover(f), 0, 120);
             selected = select(candidates, 7);
         }
@@ -342,11 +364,40 @@ public final class IosgramWrappedDeck {
             c.slide.durationMs = adaptiveDurationMs(c.slide);
             slides.add(c.slide);
         }
-        String keyMaterial = f.year + ":" + f.sentMessages + ":" + f.wordsWritten + ":" + f.activeDays + ":"
+        StringBuilder keyMaterial = new StringBuilder(f.year + ":" + f.sentMessages + ":" + f.wordsWritten + ":" + f.activeDays + ":"
             + (f.duet != null && f.duet.result != null ? f.duet.result.score + ":" + f.duet.result.myMessages + ":" + f.duet.result.peerMessages : "none")
             + ":" + (f.manifest != null ? f.manifest.model + ":" + f.manifest.variant + ":" + f.manifest.cards.size() : "local")
-            + ":" + f.privacyMask + ":" + RENDERER_VERSION;
-        return new Deck(f, slides, IosgramWrappedSanitizer.sha256(keyMaterial));
+            + ":" + f.savedItems + ":" + f.callsConnected + ":" + f.callSeconds + ":" + f.storyCount + ":" + f.storyViews
+            + ":" + f.allTime + ":" + f.storyArchiveKnown + ":" + f.storyArchiveComplete + ":" + f.completeYear + ":" + f.hasGaps
+            + ":" + f.activityCollectorIntroducedAtMs + ":" + f.activityObservedDays + ":"
+            + f.activityChannelOpens + ":" + f.activityPostImpressions + ":" + f.lifetimePlayerPlays
+            + ":" + f.privacyMask + ":" + f.ru + ":" + f.timeZonePolicy + ":" + RENDERER_VERSION);
+        // Aggregate totals alone do not identify the visible rankings.
+        appendRankingKey(keyMaterial, f.observedChannels);
+        appendRankingKey(keyMaterial, f.tracks);
+        appendRankingKey(keyMaterial, f.artists);
+        appendRankingKey(keyMaterial, f.lifetimeTracks);
+        return new Deck(f, slides, IosgramWrappedSanitizer.sha256(keyMaterial.toString()));
+    }
+
+    private static void appendRankingKey(StringBuilder out, List<Item> items) {
+        out.append('[');
+        for (Item item : items) {
+            final String id = item.id != null ? item.id : "";
+            out.append(id.length()).append('.').append(id).append('/').append(item.value).append(';');
+        }
+        out.append(']');
+    }
+
+    private static boolean hasPersonalActivity(Facts f) {
+        return isolatedActivityTotal(f) > 0 || !f.tracks.isEmpty() || !f.artists.isEmpty()
+            || !f.lifetimeTracks.isEmpty() || f.activityCoverageSufficient && !f.observedChannels.isEmpty();
+    }
+
+    private static long isolatedActivityTotal(Facts f) {
+        return Math.max(0, f.sentMessages) + Math.max(0, f.savedItems) + Math.max(0, f.callsConnected)
+            + Math.max(0, f.storyCount) + Math.max(0, f.ownChannelPosts)
+            + (f.activityCoverageSufficient ? Math.max(0, f.activityChannelOpens) + Math.max(0, f.activityPostImpressions) : 0);
     }
 
     private static List<Candidate> select(List<Candidate> candidates, int limit) {
@@ -363,10 +414,12 @@ public final class IosgramWrappedDeck {
 
     private static Slide cover(Facts f) {
         Slide s = base(new Slide("cover", Kind.COVER), f, 0);
-        s.eyebrow = tr(f, "МОЙ ГОД В TELEGRAM", "MY YEAR IN TELEGRAM");
-        s.title = f.year > 0 ? String.valueOf(f.year) : tr(f, "Всё время", "All time");
-        s.hero = fmt(f.sentMessages);
-        s.heroLabel = tr(f, "сообщений в твоём атласе", "messages in your atlas");
+        s.eyebrow = f.allTime ? tr(f, "МОЙ TELEGRAM • ВСЁ ВРЕМЯ", "MY TELEGRAM • ALL TIME")
+            : tr(f, "МОЙ ГОД В TELEGRAM", "MY YEAR IN TELEGRAM");
+        s.title = !f.allTime && f.year > 0 ? String.valueOf(f.year) : tr(f, "Всё время", "All time");
+        s.hero = fmt(f.sentMessages > 0 ? f.sentMessages : isolatedActivityTotal(f));
+        s.heroLabel = f.sentMessages > 0 ? tr(f, "сообщений в твоём атласе", "messages in your atlas")
+            : tr(f, "событий в твоём атласе", "events in your atlas");
         s.subtitle = f.manifest != null && !empty(f.manifest.coverTagline) ? f.manifest.coverTagline : localTagline(f);
         s.chips.add(f.rangeLabel);
         if (f.activeDays > 0) s.chips.add(fmt(f.activeDays) + tr(f, " активных дней", " active days"));
@@ -384,13 +437,26 @@ public final class IosgramWrappedDeck {
         Slide s = base(new Slide("numbers", Kind.NUMBERS), f, 1);
         s.eyebrow = tr(f, "ГОД В ЧИСЛАХ", "THE YEAR IN NUMBERS");
         s.title = tr(f, "След, который ты оставил(а)", "The trail you left");
-        s.hero = fmt(f.sentMessages);
-        s.heroLabel = tr(f, "исходящих сообщений", "sent messages");
-        s.metrics.add(new Metric(fmt(f.wordsWritten), tr(f, "слов", "words"), tr(f, "в личных чатах и группах", "in DMs and groups")));
-        s.metrics.add(new Metric(fmt(f.activeDays), tr(f, "активных дней", "active days"), tr(f, "по отправленным сообщениям", "days with sent messages")));
-        s.metrics.add(new Metric(fmt(f.people.size()), tr(f, "людей в круге", "people in your circle"), tr(f, "в покрытой истории", "in covered history")));
-        if (f.replies > 0) s.metrics.add(new Metric(fmt(f.replies), tr(f, "ответов", "replies"), tr(f, "связанных реплик", "linked replies")));
-        else if (f.ownChannelPosts > 0) s.metrics.add(new Metric(fmt(f.ownChannelPosts), tr(f, "постов в своих каналах", "own-channel posts"), tr(f, "отдельно от личных чатов", "kept separate from DMs")));
+        final boolean hasMessages = f.sentMessages > 0;
+        s.hero = fmt(hasMessages ? f.sentMessages : isolatedActivityTotal(f));
+        s.heroLabel = hasMessages ? tr(f, "исходящих сообщений", "sent messages")
+            : tr(f, "изолированных событий года", "separate activity events this year");
+        if (hasMessages) {
+            s.metrics.add(new Metric(fmt(f.wordsWritten), tr(f, "слов", "words"), tr(f, "в личных чатах и группах", "in DMs and groups")));
+            s.metrics.add(new Metric(fmt(f.activeDays), tr(f, "активных дней", "active days"), tr(f, "по отправленным сообщениям", "days with sent messages")));
+            s.metrics.add(new Metric(fmt(f.people.size()), tr(f, "людей в круге", "people in your circle"), tr(f, "в покрытой истории", "in covered history")));
+            if (f.replies > 0) s.metrics.add(new Metric(fmt(f.replies), tr(f, "ответов", "replies"), tr(f, "связанных реплик", "linked replies")));
+            else if (f.ownChannelPosts > 0) s.metrics.add(new Metric(fmt(f.ownChannelPosts), tr(f, "постов в своих каналах", "own-channel posts"), tr(f, "отдельно от личных чатов", "kept separate from DMs")));
+        } else {
+            if (f.savedItems > 0) s.metrics.add(new Metric(fmt(f.savedItems), tr(f, "в Избранном", "Saved Messages"), tr(f, "не личные сообщения", "not counted as chat messages")));
+            if (f.callsConnected > 0) s.metrics.add(new Metric(fmt(f.callsConnected), tr(f, "состоявшихся звонков", "connected calls"), duration(f.callSeconds, f)));
+            if (f.storyCount > 0) s.metrics.add(new Metric(fmt(f.storyCount), tr(f, "архивных Stories", "archived Stories"), fmt(f.storyViews) + tr(f, " просмотров", " views")));
+            if (f.ownChannelPosts > 0) s.metrics.add(new Metric(fmt(f.ownChannelPosts), tr(f, "постов в своих каналах", "own-channel posts"), tr(f, "отдельная студия", "separate studio")));
+        }
+        // Separate activity tokens never add to the sent-message hero or people ranking.
+        if (hasMessages && f.callsConnected > 0) s.chips.add(fmt(f.callsConnected) + tr(f, " звонков • ", " calls • ") + duration(f.callSeconds, f));
+        if (hasMessages && f.storyCount > 0) s.chips.add(fmt(f.storyCount) + tr(f, " архивных Stories", " archived Stories"));
+        if (hasMessages && f.savedItems > 0) s.chips.add(fmt(f.savedItems) + tr(f, " в Избранном", " in Saved Messages"));
         s.copy = f.coverageLabel;
         return s;
     }
@@ -450,7 +516,11 @@ public final class IosgramWrappedDeck {
             s.hero = mask(f, top.title, tr(f, "Твой человек №1", "Your person #1"));
             s.heroLabel = fmt(top.value) + tr(f, " исходящих сообщений", " sent messages");
         }
-        s.items.addAll(f.people.subList(0, Math.min(3, f.people.size())));
+        for (int i = 0; i < Math.min(3, f.people.size()); i++) {
+            final Item person = f.people.get(i);
+            final String fallback = tr(f, "Диалог №" + (i + 1), "Chat #" + (i + 1));
+            s.items.add(new Item(person.id, mask(f, person.title, fallback), person.value, person.subtitle));
+        }
         if (!f.groups.isEmpty()) s.chips.add(tr(f, "Группа года: ", "Group of the year: ") + mask(f, f.groups.get(0).title, tr(f, "твоя группа", "your group")) + " • " + fmt(f.groups.get(0).value));
         if (!f.channels.isEmpty()) s.chips.add(tr(f, "Канал взаимодействий: ", "Interaction channel: ") + mask(f, f.channels.get(0).title, tr(f, "твой канал", "your channel")));
         return s;
@@ -533,43 +603,137 @@ public final class IosgramWrappedDeck {
         return s;
     }
 
+    private static Slide attention(Facts f) {
+        Slide s = base(new Slide("attention_" + f.activityCollectorIntroducedAtMs, Kind.ATTENTION), f, 9);
+        s.privacySensitive = true;
+        final String since = observedSince(f);
+        s.eyebrow = tr(f, "НАБЛЮДАЕМОЕ ВНИМАНИЕ • С " + since, "OBSERVED ATTENTION • SINCE " + since);
+        s.title = tr(f, "Куда уходило внимание", "Where your attention went");
+        final Item top = f.observedChannels.get(0);
+        s.hero = mask(f, top.title, tr(f, "Канал №1", "Channel #1"));
+        s.heroLabel = tr(f, "лидер foreground-наблюдений", "leading foreground observation");
+        s.metrics.add(new Metric(fmt(f.activityObservedDays), tr(f, "дней с наблюдениями", "observed days"), tr(f, "не весь год", "not the whole year")));
+        s.metrics.add(new Metric(fmt(f.activityChannelOpens), tr(f, "открытий каналов", "channel opens"), tr(f, "≥1 сек. foreground", "≥1s foreground")));
+        if (f.activityPostImpressions > 0) s.metrics.add(new Metric(fmt(f.activityPostImpressions),
+            tr(f, "видимых постов", "visible post impressions"), tr(f, "≥2 сек. и ≥50%", "≥2s and ≥50% visible")));
+        for (int i = 0; i < Math.min(5, f.observedChannels.size()); i++) {
+            final Item item = f.observedChannels.get(i);
+            s.items.add(new Item(item.id, mask(f, item.title, tr(f, "Канал №" + (i + 1), "Channel #" + (i + 1))),
+                item.value, item.subtitle));
+        }
+        s.copy = tr(f, "Только реальные foreground-открытия и видимые посты начиная с " + since
+                + ". Месяцы до появления collector и время чтения не экстраполируются.",
+            "Only actual foreground opens and visible post impressions since " + since
+                + ". Months before the collector and reading time are never extrapolated.");
+        s.visual = proceduralVisual("attention", f);
+        return s;
+    }
+
+    private static String observedSince(Facts f) {
+        if (f.activityCollectorIntroducedAtMs <= 0L) return "—";
+        final java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        format.setTimeZone(IosgramWrappedTimePolicy.zone(f.timeZonePolicy));
+        return format.format(new java.util.Date(f.activityCollectorIntroducedAtMs));
+    }
+
     private static Slide media(Facts f) {
         Slide s = base(new Slide("media", Kind.MEDIA), f, 9);
-        s.eyebrow = tr(f, "ГОЛОС, КАДРЫ И ФОРМАТЫ", "VOICE, FRAMES AND FORMATS");
+        s.eyebrow = tr(f, "ГОЛОС, КАДРЫ И STORIES", "VOICE, FRAMES AND STORIES");
         s.title = tr(f, "Не только текстом", "More than words");
-        s.hero = fmt(mediaTotal(f));
-        s.heroLabel = tr(f, "медиаследов в твоих сообщениях", "media signals in your messages");
-        if (f.photos > 0) s.metrics.add(new Metric(fmt(f.photos), tr(f, "фото", "photos"), ""));
+        final int mediaCount = mediaTotal(f);
+        s.hero = fmt(mediaCount > 0 ? mediaCount : f.storyCount);
+        s.heroLabel = mediaCount > 0 ? tr(f, "медиаследов в твоих сообщениях", "media signals in your messages")
+            : tr(f, "собственных Stories в архиве", "of your own Stories in the archive");
+        if (f.photos > 0) s.metrics.add(new Metric(fmt(f.photos), tr(f, "фото в сообщениях", "photos in messages"), ""));
         if (f.videos + f.gifs > 0) s.metrics.add(new Metric(fmt(f.videos + f.gifs), tr(f, "видео и GIF", "videos and GIFs"), ""));
         if (f.voiceCount + f.roundCount > 0) s.metrics.add(new Metric(fmt(f.voiceSeconds / 60), tr(f, "минут голоса и кружков", "minutes of voice and rounds"), fmt(f.voiceCount + f.roundCount)));
-        if (f.stickers > 0) s.metrics.add(new Metric(fmt(f.stickers), tr(f, "стикеров", "stickers"), ""));
+        if (f.storyCount > 0) {
+            s.metrics.add(new Metric(fmt(f.storyCount), tr(f, "архивных Stories", "archived Stories"),
+                f.storyPhotos + tr(f, " фото • ", " photo • ") + f.storyVideos + tr(f, " видео", " video")));
+            if (f.storyViews > 0) s.chips.add(fmt(f.storyViews) + tr(f, " просмотров Stories", " Story views"));
+            if (f.storyMusicCount > 0) s.chips.add(fmt(f.storyMusicCount) + tr(f, " Stories с музыкой", " Stories with music"));
+            if (f.allTime) s.copy = tr(f,
+                "Stories показаны только по синхронизированным годам собственного архива; непроверенные годы не достраиваются, защищённые медиа не экспортируются.",
+                "Stories include only synced years of your own archive. Unscanned years are never inferred, and protected media is never exported.");
+            else if (!f.storyArchiveComplete) s.copy = tr(f,
+                "Stories показаны только по фактически собранным страницам собственного архива; защищённые медиа не экспортируются.",
+                "Stories include only collected pages of your own archive; protected media is never exported.");
+        }
+        if (f.stickers > 0) {
+            if (f.storyCount == 0 && s.metrics.size() < 4) s.metrics.add(new Metric(fmt(f.stickers), tr(f, "стикеров", "stickers"), ""));
+            else s.chips.add(fmt(f.stickers) + tr(f, " стикеров", " stickers"));
+        }
+        return s;
+    }
+
+    private static Slide calls(Facts f) {
+        Slide s = base(new Slide("calls", Kind.RECORDS), f, 10);
+        s.eyebrow = tr(f, "ГОЛОСОМ И ВИДЕО", "VOICE AND VIDEO CALLS");
+        s.title = tr(f, "Разговоры длиннее сообщений", "Conversations beyond messages");
+        s.hero = duration(f.callSeconds, f);
+        s.heroLabel = tr(f, "в состоявшихся звонках", "in connected calls");
+        s.metrics.add(new Metric(fmt(f.callsConnected), tr(f, "состоявшихся", "connected"), tr(f, "service call history", "service call history")));
+        if (f.videoCalls > 0) s.metrics.add(new Metric(fmt(f.videoCalls), tr(f, "видеозвонков", "video calls"), ""));
+        if (f.callsMissed > 0) s.metrics.add(new Metric(fmt(f.callsMissed), tr(f, "пропущенных / занято", "missed / busy"), tr(f, "не добавляются к сообщениям", "never added to messages")));
+        if (f.longestCallSeconds > 0) s.metrics.add(new Metric(duration(f.longestCallSeconds, f), tr(f, "самый долгий", "longest call"),
+            mask(f, f.longestCallPeer, tr(f, "личный звонок", "private call"))));
+        s.copy = f.callCoverageTotal > f.callCoverageDone
+            ? tr(f, "Покрытие звонков: ", "Call coverage: ") + f.callCoverageDone + "/" + f.callCoverageTotal
+                + tr(f, " диалогов; показаны только сохранённые service events.", " dialogs; only preserved service events are shown.")
+            : tr(f, "По сохранённым phone-call service events в покрытой истории; текстовые totals не затрагиваются.",
+                "From preserved phone-call service events in covered history; text totals are unaffected.");
         return s;
     }
 
     private static Slide music(Facts f) {
         Slide s = base(new Slide("music", Kind.MUSIC), f, 10);
-        s.eyebrow = tr(f, "САУНДТРЕК ГОДА", "SOUNDTRACK OF THE YEAR");
-        s.title = tr(f, "То, что играло рядом", "What played alongside your year");
+        s.eyebrow = f.allTime ? tr(f, "МУЗЫКА • ВСЁ ВРЕМЯ", "MUSIC • ALL TIME")
+            : tr(f, "САУНДТРЕК ГОДА", "SOUNDTRACK OF THE YEAR");
+        s.title = f.allTime ? tr(f, "То, что играло все эти годы", "What played through the years")
+            : tr(f, "То, что играло рядом", "What played alongside your year");
         if (!f.tracks.isEmpty()) {
             s.hero = f.tracks.get(0).title;
             s.heroLabel = f.tracks.get(0).subtitle;
             s.items.addAll(f.tracks.subList(0, Math.min(3, f.tracks.size())));
-        } else {
+        } else if (!f.artists.isEmpty()) {
             s.hero = f.artists.get(0).title;
             s.heroLabel = f.artists.get(0).subtitle;
             s.items.addAll(f.artists.subList(0, Math.min(3, f.artists.size())));
+        } else {
+            s.hero = fmt(f.lifetimePlayerPlays);
+            s.heroLabel = tr(f, "бездатных запусков за всё время", "undated all-time plays");
+            s.items.addAll(f.lifetimeTracks.subList(0, Math.min(3, f.lifetimeTracks.size())));
         }
         if (f.musicListenedSeconds >= 60) {
             long minutes = f.musicListenedSeconds / 60L;
             s.metrics.add(new Metric(minutes >= 60 ? (minutes / 60L) + tr(f, " ч ", " h ") + (minutes % 60L) + tr(f, " мин", " min") : minutes + tr(f, " мин", " min"),
                 tr(f, "фактически слушал с audio focus", "actually listened with audio focus"), tr(f, "без пауз, seek и WRAPPED_PREVIEW", "excluding pauses, seeks and WRAPPED_PREVIEW")));
         }
+        if (f.lifetimePlayerPlays > 0) {
+            if (!f.tracks.isEmpty() || !f.artists.isEmpty()) {
+                s.metrics.add(new Metric(fmt(f.lifetimePlayerPlays), tr(f, "запусков в плеере за всё время", "all-time player plays"),
+                    tr(f, "бездатный snapshot вне рейтинга периода", "undated snapshot outside the period ranking")));
+            }
+            s.copy = tr(f, "Бездатные lifetime-запуски показаны отдельно после вычета всех датированных прослушиваний и не влияют на рейтинг периода.",
+                "Undated lifetime plays are shown separately after subtracting every dated listen and never affect the period ranking.");
+        }
         s.visual = proceduralVisual("music", f);
         return s;
     }
 
     private static Slide branch(Facts f) {
-        if (f.ownChannelPosts >= 10) {
+        String best = "";
+        double bestStrength = 0.0;
+        // Strict > keeps deterministic tie order while comparing each branch against its own evidence gate.
+        if (f.ownChannelPosts >= 10) { best = "creator"; bestStrength = f.ownChannelPosts / 10.0; }
+        final double curator = (f.links + f.files) / 10.0;
+        if ((f.links >= 10 || f.files >= 10) && curator > bestStrength) { best = "curator"; bestStrength = curator; }
+        final double saver = f.savedItems / 10.0;
+        if (f.savedItems >= 10 && saver > bestStrength) { best = "saver"; bestStrength = saver; }
+        final double stories = f.storyCount / 5.0;
+        if (f.storyCount >= 5 && stories > bestStrength) best = "stories";
+
+        if ("creator".equals(best)) {
             Slide s = base(new Slide("creator", Kind.BRANCH), f, 11);
             s.eyebrow = tr(f, "ВЕТКА • CREATOR", "BRANCH • CREATOR");
             s.title = tr(f, "У тебя была своя сцена", "You had a stage of your own");
@@ -579,7 +743,38 @@ public final class IosgramWrappedDeck {
             s.copy = tr(f, "Channel Studio соберёт отдельный атлас автора — без смешения с личной перепиской.", "Channel Studio builds a separate creator atlas without mixing it with private chats.");
             return s;
         }
-        if (f.links >= 10 || f.files >= 10) {
+        if ("saver".equals(best)) {
+            Slide s = base(new Slide("saver", Kind.BRANCH), f, 11);
+            s.eyebrow = tr(f, "ВЕТКА • SAVER", "BRANCH • SAVER");
+            s.title = tr(f, "Архив для будущего себя", "An archive for your future self");
+            s.hero = fmt(f.savedItems);
+            s.heroLabel = tr(f, "сохранено в Избранном", "items kept in Saved Messages");
+            s.metrics.add(new Metric(fmt(f.savedForwards), tr(f, "пересланных находок", "forwarded finds"), ""));
+            s.metrics.add(new Metric(fmt(f.savedMedia), tr(f, "собственных медиа и заметок с медиа", "own media items"), ""));
+            s.copy = tr(f, "Избранное — отдельная ветка: оно не раздувает отправленные сообщения и не становится собеседником №1.",
+                "Saved Messages is a separate branch: it never inflates sent messages or becomes person number one.");
+            return s;
+        }
+        if ("stories".equals(best)) {
+            Slide s = base(new Slide("stories", Kind.BRANCH), f, 11);
+            s.eyebrow = tr(f, "ВЕТКА • STORIES", "BRANCH • STORIES");
+            s.title = tr(f, "Год в кадрах", "A year in frames");
+            s.hero = fmt(f.storyCount);
+            s.heroLabel = tr(f, "собственных Stories в архиве", "of your own Stories in the archive");
+            s.metrics.add(new Metric(fmt(f.storyViews), tr(f, "просмотров", "views"), ""));
+            s.metrics.add(new Metric(f.storyPhotos + " / " + f.storyVideos, tr(f, "фото / видео", "photo / video"), ""));
+            if (f.storyMusicCount > 0) s.metrics.add(new Metric(fmt(f.storyMusicCount), tr(f, "с музыкой", "with music"), ""));
+            s.copy = f.allTime
+                ? tr(f, "По синхронизированным диапазонам собственного архива Stories; непроверенные годы, чужой кэш и protected media не используются.",
+                    "From synced ranges of your own Story archive. Unscanned years are never inferred; foreign cache and protected media are not used.")
+                : f.storyArchiveComplete
+                    ? tr(f, "Собственный архив Stories за этот год собран полностью; чужой недавний кэш и protected media не используются.",
+                        "Your own Story archive for this year is complete; foreign recent cache and protected media are not used.")
+                    : tr(f, "По собранной части собственного архива Stories; пробелы не достраиваются.",
+                        "From the collected part of your own Story archive; gaps are never inferred.");
+            return s;
+        }
+        if ("curator".equals(best)) {
             Slide s = base(new Slide("curator", Kind.BRANCH), f, 11);
             s.eyebrow = tr(f, "ВЕТКА • CURATOR", "BRANCH • CURATOR");
             s.title = tr(f, "Человек-закладка", "The human bookmark");
@@ -596,9 +791,18 @@ public final class IosgramWrappedDeck {
         Slide s = base(new Slide("records", Kind.RECORDS), f, 12);
         s.eyebrow = tr(f, "РЕКОРДЫ И МАСШТАБ", "RECORDS AND SCALE");
         s.title = tr(f, "Строки складывались в историю", "Lines became a story");
-        s.hero = fmt(f.wordsWritten);
-        s.heroLabel = tr(f, "слов — примерно ", "words — roughly ") + fmt(Math.max(1, f.wordsWritten / 450)) + tr(f, " книжных страниц", " book pages");
-        if (f.longestMessageChars > 0) s.metrics.add(new Metric(fmt(f.longestMessageChars), tr(f, "символов в самом длинном", "characters in your longest"), mask(f, f.longestMessageChat, tr(f, "личный чат", "private chat"))));
+        if (f.wordsWritten >= 1000) {
+            s.hero = fmt(f.wordsWritten);
+            s.heroLabel = tr(f, "слов — примерно ", "words — roughly ") + fmt(Math.max(1, f.wordsWritten / 450)) + tr(f, " книжных страниц", " book pages");
+        } else if (f.longestMessageChars >= 16) {
+            s.hero = fmt(f.longestMessageChars);
+            s.heroLabel = tr(f, "символов — реальный рекорд сообщения", "characters — your actual message record");
+        } else {
+            s.hero = duration(f.longestCallSeconds, f);
+            s.heroLabel = tr(f, "— реальный рекорд звонка", "— your actual longest call");
+        }
+        if (f.longestMessageChars >= 16) s.metrics.add(new Metric(fmt(f.longestMessageChars), tr(f, "символов в самом длинном", "characters in your longest"), mask(f, f.longestMessageChat, tr(f, "личный чат", "private chat"))));
+        if (f.longestCallSeconds > 0) s.metrics.add(new Metric(duration(f.longestCallSeconds, f), tr(f, "самый долгий звонок", "longest call"), mask(f, f.longestCallPeer, tr(f, "личный звонок", "private call"))));
         if (!empty(f.firstMessageChat)) s.copy = tr(f, "Первый след года — в чате ", "Your first trace of the year was in ") + mask(f, f.firstMessageChat, tr(f, "личном чате", "a private chat")) + ".";
         return s;
     }
@@ -632,9 +836,13 @@ public final class IosgramWrappedDeck {
     private static Slide finale(Facts f) {
         Slide s = base(new Slide("finale", Kind.FINALE), f, 14);
         s.eyebrow = tr(f, "ОТКРЫТКА ГОДА", "YEAR POSTCARD");
-        s.title = f.year > 0 ? tr(f, "Твой ", "Your ") + f.year + tr(f, " — в одном атласе", " — in one atlas") : tr(f, "Твой атлас", "Your atlas");
-        s.metrics.add(new Metric(fmt(f.sentMessages), tr(f, "сообщений", "messages"), ""));
-        s.metrics.add(new Metric(fmt(f.activeDays), tr(f, "активных дней", "active days"), ""));
+        s.title = !f.allTime && f.year > 0 ? tr(f, "Твой ", "Your ") + f.year + tr(f, " — в одном атласе", " — in one atlas")
+            : f.allTime ? tr(f, "Всё время — в одном атласе", "All time — in one atlas") : tr(f, "Твой атлас", "Your atlas");
+        if (f.sentMessages > 0) s.metrics.add(new Metric(fmt(f.sentMessages), tr(f, "сообщений", "messages"), ""));
+        if (f.activeDays > 0) s.metrics.add(new Metric(fmt(f.activeDays), tr(f, "активных дней", "active days"), ""));
+        if (f.sentMessages == 0 && f.storyCount > 0) s.metrics.add(new Metric(fmt(f.storyCount), tr(f, "архивных Stories", "archived Stories"), ""));
+        else if (f.sentMessages == 0 && f.callsConnected > 0) s.metrics.add(new Metric(duration(f.callSeconds, f), tr(f, "в звонках", "in calls"), ""));
+        else if (f.sentMessages == 0 && f.savedItems > 0) s.metrics.add(new Metric(fmt(f.savedItems), tr(f, "в Избранном", "in Saved Messages"), ""));
         if (!f.people.isEmpty()) s.metrics.add(new Metric(mask(f, f.people.get(0).title, "№1"), tr(f, "главный диалог", "top dialog"), ""));
         if (!f.tracks.isEmpty()) s.metrics.add(new Metric(f.tracks.get(0).title, tr(f, "саундтрек", "soundtrack"), ""));
         else if (f.duet != null && f.duet.result != null && f.duet.result.available) s.metrics.add(new Metric("~" + f.duet.result.score + "%", tr(f, "общий код", "shared code"), ""));
@@ -647,7 +855,8 @@ public final class IosgramWrappedDeck {
         Channel c = f.channel;
         List<Slide> slides = new ArrayList<>();
         Slide cover = base(new Slide("channel_cover", Kind.CHANNEL_COVER), f, 1);
-        cover.eyebrow = "CHANNEL STUDIO • " + f.year;
+        cover.eyebrow = f.allTime ? tr(f, "CHANNEL STUDIO • ВСЁ ВРЕМЯ", "CHANNEL STUDIO • ALL TIME")
+            : "CHANNEL STUDIO • " + f.year;
         cover.title = mask(f, c.title, tr(f, "Твой канал", "Your channel"));
         cover.hero = fmt(c.posts); cover.heroLabel = tr(f, "публикаций за период", "posts in this period");
         cover.subtitle = tr(f, "Редакционный атлас твоего канала", "Your channel’s editorial atlas");
@@ -727,7 +936,39 @@ public final class IosgramWrappedDeck {
         finale.copy = tr(f, "Channel Studio • те же сцены в PNG и Reel", "Channel Studio • the same scenes in PNG and Reel");
         slides.add(finale);
         for (Slide s : slides) s.durationMs = adaptiveDurationMs(s);
-        return new Deck(f, slides, IosgramWrappedSanitizer.sha256("channel-v2:" + c.dialogId + ":" + f.year + ":" + c.posts + ":" + c.views + ":" + c.medianViews + ":" + RENDERER_VERSION));
+        return new Deck(f, slides, channelManifestKey(f, c));
+    }
+
+    private static String channelManifestKey(Facts f, Channel c) {
+        StringBuilder b = new StringBuilder("channel-v3:");
+        appendKeyString(b, c.title); appendKeyString(b, c.bestText);
+        appendKeyString(b, c.discussedText); appendKeyString(b, c.forwardedText);
+        b.append(c.dialogId).append(':').append(f.year).append(':').append(f.allTime).append(':')
+            .append(f.privacyMask).append(':').append(f.ru).append(':');
+        appendKeyString(b, f.timeZonePolicy);
+        b.append(c.posts).append(':').append(c.views).append(':').append(c.forwards).append(':').append(c.reactions)
+            .append(':').append(c.words).append(':').append(c.chars).append(':').append(c.media)
+            .append(':').append(c.medianViews).append(':').append(c.p25Views).append(':').append(c.p75Views)
+            .append(':').append(c.medianReactionsPer1k).append(':').append(c.medianForwardsPer1k)
+            .append(':').append(c.medianCommentsPer1k).append(':').append(c.activeWeeks).append(':').append(c.calendarWeeks)
+            .append(':').append(c.longestWeeklyStreak).append(':').append(c.medianMediaViews).append(':').append(c.medianTextViews)
+            .append(':').append(c.mediaViewsN).append(':').append(c.textViewsN).append(':').append(c.textPosts)
+            .append(':').append(c.mediaPosts).append(':').append(c.pollPosts).append(':').append(c.peakMonth)
+            .append(':').append(c.bestMid).append(':').append(c.bestViews).append(':').append(c.bestReactions).append(':').append(c.bestDate)
+            .append(':').append(c.discussedMid).append(':').append(c.discussedReplies)
+            .append(':').append(c.forwardedMid).append(':').append(c.forwardedCount)
+            .append(':').append(c.has24hSnapshots).append(':').append(c.has7dSnapshots)
+            .append(':').append(c.snapshots24h).append(':').append(c.snapshots7d)
+            .append(':').append(c.lateSnapshots24h).append(':').append(c.lateSnapshots7d)
+            .append(':').append(c.coverageComplete).append(':').append(c.reconcileComplete).append(':').append(RENDERER_VERSION);
+        for (int v : f.months) b.append(':').append(v);
+        for (int v : f.hours) b.append(':').append(v);
+        return IosgramWrappedSanitizer.sha256(b.toString());
+    }
+
+    private static void appendKeyString(StringBuilder out, String value) {
+        final String safe = value != null ? value : "";
+        out.append(safe.length()).append('.').append(safe).append(':');
     }
 
     public static long adaptiveDurationMs(Slide slide) {
@@ -801,7 +1042,7 @@ public final class IosgramWrappedDeck {
         if (prefix.startsWith("cover") || prefix.startsWith("interests") || prefix.startsWith("music") || prefix.startsWith("rhythm") || prefix.startsWith("c1")) {
             if (prefix.startsWith("rhythm") && f.nightMessages * 3 > f.sentMessages) {
                 queries.add("night train"); queries.add("city night lights");
-            } else if (prefix.startsWith("music") && !f.tracks.isEmpty()) {
+            } else if (prefix.startsWith("music") && (!f.tracks.isEmpty() || !f.lifetimeTracks.isEmpty())) {
                 queries.add("vinyl record player"); queries.add("concert lights");
             } else if (!f.topics.isEmpty()) {
                 addLocalTopicQueries(f.topics.get(0).id, queries);
@@ -867,8 +1108,8 @@ public final class IosgramWrappedDeck {
         return n;
     }
 
-    private static boolean isCurrentYear(int year) {
-        return year == java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+    private static boolean isCurrentYear(Facts f) {
+        return IosgramWrappedTimePolicy.isCurrentYear(f.year, f.timeZonePolicy, System.currentTimeMillis() / 1000L);
     }
 
     private static int mediaTotal(Facts f) {
@@ -880,6 +1121,14 @@ public final class IosgramWrappedDeck {
     }
 
     private static String tr(Facts f, String ru, String en) { return f.ru ? ru : en; }
+
+    private static String duration(long seconds, Facts f) {
+        final long safe = Math.max(0L, seconds);
+        final long minutes = safe / 60L;
+        if (minutes == 0L) return safe + tr(f, " сек", " s");
+        if (minutes < 60L) return minutes + tr(f, " мин", " min");
+        return (minutes / 60L) + tr(f, " ч ", " h ") + (minutes % 60L) + tr(f, " мин", " min");
+    }
 
     private static String rate(double value) { return String.format(Locale.ROOT, value >= 10 ? "%.1f" : "%.1f", value); }
 

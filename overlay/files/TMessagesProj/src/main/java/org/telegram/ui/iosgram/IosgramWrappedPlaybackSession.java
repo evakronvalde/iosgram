@@ -212,8 +212,8 @@ public final class IosgramWrappedPlaybackSession {
         long mediaDelta = positionMs - a.lastPositionMs;
         long plausible = (long) Math.ceil(gap * speed * 1.75 + 500.0);
         if (mediaDelta <= 0 || mediaDelta > plausible) return;
-        // Position jitter can run slightly ahead of the monotonic clock; never credit more than plausible wall time.
-        long wallDelta = Math.min(gap + 250L, (long) Math.floor(mediaDelta / speed));
+        // Position jitter may run ahead of the monotonic clock, but cumulative credit can never exceed real focused time.
+        long wallDelta = Math.min(gap, (long) Math.floor(mediaDelta / speed));
         if (wallDelta > 0) a.listenedMs += wallDelta;
     }
 

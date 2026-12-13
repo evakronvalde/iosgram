@@ -1,0 +1,101 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -3556,6 +3556,7 @@
+
+     @Override
+     public void onFragmentDestroy() {
++        iosgramStopWrappedActivityCollector();
+         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
+         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
+         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
+@@ -32065,6 +32066,74 @@
+
+     private int iosgramStickerScale;
+
++    private final org.telegram.ui.iosgram.IosgramWrappedActivityPolicy.Session iosgramWrappedActivitySession =
++        new org.telegram.ui.iosgram.IosgramWrappedActivityPolicy.Session();
++    private final int[] iosgramWrappedActivityPostIds = new int[32];
++    private final float[] iosgramWrappedActivityRatios = new float[32];
++    private boolean iosgramWrappedActivityRunning;
++    private final Runnable iosgramWrappedActivityTick = new Runnable() {
++        @Override public void run() {
++            if (!iosgramWrappedActivityRunning) return;
++            iosgramSampleWrappedChannelActivity();
++            AndroidUtilities.runOnUIThread(this, 500L);
++        }
++    };
++
++    private void iosgramStartWrappedActivityCollector() {
++        if (iosgramWrappedActivityRunning) return;
++        iosgramWrappedActivityRunning = true;
++        iosgramWrappedActivitySession.pause(); // each foreground visit is a distinct honest observation session
++        AndroidUtilities.runOnUIThread(iosgramWrappedActivityTick, 500L);
++    }
++
++    private void iosgramStopWrappedActivityCollector() {
++        iosgramWrappedActivityRunning = false;
++        AndroidUtilities.cancelRunOnUIThread(iosgramWrappedActivityTick);
++        iosgramWrappedActivitySession.pause();
++    }
++
++    private void iosgramSampleWrappedChannelActivity() {
++        final boolean foreground = iosgramWrappedActivityRunning && !paused && fragmentOpened && openAnimationEnded
++            && org.telegram.ui.iosgram.IosgramWrappedStore.isAutoDailySyncEnabled()
++            && org.telegram.messenger.ApplicationLoader.isScreenOn
++            && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused
++            && getParentActivity() != null && !isInPreviewMode() && !isInsideContainer && !isReport()
++            && chatMode == MODE_DEFAULT && !BaseFragment.hasSheets(this)
++            && currentChat != null && ChatObject.isChannelAndNotMegaGroup(currentChat) && !ChatObject.isMonoForum(currentChat) && !isThreadChat() && !searching;
++        final boolean settled = foreground && chatListView != null && openAnimationEnded
++            && chatListView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE
++            && !chatListView.isFastScrollAnimationRunning()
++            && (chatListItemAnimator == null || !chatListItemAnimator.isRunning())
++            && (actionBar == null || !actionBar.isActionModeShowed());
++        int count = 0;
++        if (settled) {
++            final float clipTop = chatListViewPaddingTop - chatListViewPaddingVisibleOffset;
++            final float clipBottom = chatListView.getMeasuredHeight() - blurredViewBottomOffset;
++            for (int i = 0, n = chatListView.getChildCount(); i < n && count < iosgramWrappedActivityPostIds.length; i++) {
++                final View child = chatListView.getChildAt(i);
++                if (!(child instanceof ChatMessageCell)) continue;
++                final MessageObject object = ((ChatMessageCell) child).getMessageObject();
++                if (object == null || object.messageOwner == null || !object.messageOwner.post || object.deleted
++                    || object.scheduled || object.isSponsored() || object.getDialogId() != dialog_id || object.getId() <= 0
++                    || child.getMeasuredHeight() <= 0) continue;
++                final float top = Math.max(clipTop, child.getY());
++                final float bottom = Math.min(clipBottom, child.getY() + child.getMeasuredHeight());
++                final float ratio = Math.max(0f, Math.min(1f,
++                    (bottom - top) / (float) child.getMeasuredHeight()));
++                iosgramWrappedActivityPostIds[count] = object.getId();
++                iosgramWrappedActivityRatios[count] = ratio;
++                count++;
++            }
++        }
++        final java.util.List<org.telegram.ui.iosgram.IosgramWrappedActivityPolicy.Event> events =
++            iosgramWrappedActivitySession.sample(foreground ? currentChat.id : 0L,
++                iosgramWrappedActivityPostIds, iosgramWrappedActivityRatios, count, foreground, settled,
++                android.os.SystemClock.elapsedRealtime(), System.currentTimeMillis());
++        if (!events.isEmpty()) {
++            org.telegram.ui.iosgram.IosgramWrappedStore.recordActivityEventsAsync(currentAccount, events);
++        }
++    }
++
+     @Override
+     public void onResume() {
+         super.onResume();
+@@ -32277,6 +32346,7 @@
+         if (starReactionsOverlay != null) {
+             starReactionsOverlay.bringToFront();
+         }
++        iosgramStartWrappedActivityCollector();
+     }
+
+     public float getPullingDownOffset() {
+@@ -32342,6 +32412,7 @@
+
+     @Override
+     public void onPause() {
++        iosgramStopWrappedActivityCollector();
+         iosgramResetScrimShift();
+         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
+         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later

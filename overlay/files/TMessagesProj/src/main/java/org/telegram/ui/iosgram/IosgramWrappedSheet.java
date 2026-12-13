@@ -126,20 +126,30 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     public static String dateRangeLabel(int year) {
+        return dateRangeLabel(year, IosgramWrappedTimePolicy.deviceZoneId());
+    }
+
+    public static String dateRangeLabel(int year, String zoneId) {
         if (year <= 0) {
             return t("За всё время", "All time");
         }
-        final Calendar now = Calendar.getInstance();
+        final java.util.TimeZone zone = IosgramWrappedTimePolicy.zone(zoneId);
+        final Calendar now = Calendar.getInstance(zone);
         final int curYear = now.get(Calendar.YEAR);
         final Locale loc = currentLocale();
         if (year == curYear) {
             final SimpleDateFormat df = new SimpleDateFormat(
                 IosgramConfig.isRussian() ? "d MMMM yyyy" : "MMM d, yyyy", loc);
+            df.setTimeZone(zone);
             return IosStrings.lowerServerText((IosgramConfig.isRussian() ? "1 января – " : "Jan 1 – ") + df.format(now.getTime()));
         }
         return IosStrings.lowerServerText(IosgramConfig.isRussian()
             ? ("1 января – 31 декабря " + year)
             : ("Jan 1 – Dec 31, " + year));
+    }
+
+    private String lockedDateRangeLabel() {
+        return dateRangeLabel(targetYear, stats != null ? stats.timeZonePolicy : IosgramWrappedTimePolicy.deviceZoneId());
     }
 
     /** Optional on-demand Day / Week / Month viewer (invoked from Settings). */
@@ -538,7 +548,6 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void initialBootstrap() {
         Utilities.globalQueue.postRunnable(() -> {
-            store.seedFromLocalCacheBlocking(targetYear);
             final List<Integer> yrs = buildYearChoices();
             final IosgramWrappedStore.PeriodStats loaded = store.loadYear(targetYear);
             final int pending = targetYear > 0 ? store.getPendingDialogsCount(targetYear) : 0;
@@ -570,7 +579,6 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
         final int yr = targetYear;
         Utilities.globalQueue.postRunnable(() -> {
-            if (yr > 0) store.seedFromLocalCacheBlocking(yr);
             final List<Integer> yrs = buildYearChoices();
             final IosgramWrappedStore.PeriodStats loaded = store.loadYear(yr);
             AndroidUtilities.runOnUIThread(() -> {
@@ -1113,13 +1121,15 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void updateSyncBanner(IosgramWrappedStore.SyncState st) {
         if (syncBanner == null) return;
-        if (st == null || !st.running) {
+        final boolean waitingToResume = st != null && st.resumeScheduled && st.floodWaitSec > 0;
+        if (st == null || (!st.running && !waitingToResume)) {
             syncBanner.setVisibility(View.GONE);
             return;
         }
         syncBanner.setVisibility(View.VISIBLE);
-        if (st.floodWaitSec > 0) {
-            syncBannerText.setText(t("Пауза Telegram: ", "Telegram pause: ") + st.floodWaitSec + "s");
+        if (st.floodWaitSec > 0 && (st.running || waitingToResume)) {
+            syncBannerText.setText(t("Пауза Telegram: ", "Telegram pause: ") + st.floodWaitSec + "s"
+                + (waitingToResume ? t(" — продолжим автоматически", " — will resume automatically") : ""));
         } else {
             final String cur = !TextUtils.isEmpty(st.currentName) ? (" — " + st.currentName) : "";
             syncBannerText.setText(t("Синхронизация ", "Syncing ")
@@ -1268,7 +1278,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         addHeroTitle(ctx, heroCard, targetYear > 0
             ? t("Твой " + targetYear + " год", "Your " + targetYear)
             : t("Вся история переписок", "All-Time Messages"));
-        addSubtitle(ctx, heroCard, dateRangeLabel(targetYear));
+        addSubtitle(ctx, heroCard, lockedDateRangeLabel());
 
         if (stats.sentMessages == 0 && stats.ownChannelsPosts == 0) {
             final TextView msg = label(ctx, 14f, IosFonts.regular(), pal.textSecondary);
@@ -1803,6 +1813,19 @@ public class IosgramWrappedSheet extends BottomSheet {
             addCard(host, plCard);
         }
 
+        if (!mus.lifetimePlayerTracks.isEmpty()) {
+            final LinearLayout lifetimeCard = makeFrostedCard(ctx);
+            addSectionTitleInCard(ctx, lifetimeCard, t("📼  Снимок плеера за всё время", "📼  All-time Player Snapshot"));
+            addSubtitle(ctx, lifetimeCard, t(
+                "Бездатные запуски после вычета всех датированных прослушиваний. Не участвуют в рейтинге и месяцах этого периода.",
+                "Undated plays after subtracting every dated listen. Excluded from this period’s ranking and monthly history."));
+            for (int i = 0; i < Math.min(3, mus.lifetimePlayerTracks.size()); i++) {
+                if (i > 0) addHairlineDivider(ctx, lifetimeCard);
+                addMusicTrackRow(ctx, lifetimeCard, i + 1, mus.lifetimePlayerTracks.get(i), ru);
+            }
+            addCard(host, lifetimeCard);
+        }
+
         // 3. Tracks Shared in Chats Card
         if (!mus.sharedChatTracks.isEmpty()) {
             final LinearLayout chCard = makeFrostedCard(ctx);
@@ -1906,10 +1929,15 @@ public class IosgramWrappedSheet extends BottomSheet {
         final LinearLayout qCard = makeFrostedCard(ctx);
 
         if (quizSession == null || quizSession.size() == 0) {
+            final boolean waitingForSync = store != null && store.isSyncing();
             addSmallLabel(ctx, qCard, t("Викторина", "Quiz"), pal.accentGold);
-            addHeroTitle(ctx, qCard, t("Подготавливаем вопросы", "Preparing Questions"));
-            addSubtitle(ctx, qCard, t("Как только синхронизация соберёт сообщения за год, здесь появятся персональные вопросы.",
-                "Personalized questions will appear as soon as background sync finishes indexing your messages."));
+            addHeroTitle(ctx, qCard, waitingForSync ? t("Подготавливаем вопросы", "Preparing Questions")
+                : t("Пока недостаточно данных", "Not enough data yet"));
+            addSubtitle(ctx, qCard, waitingForSync
+                ? t("Как только синхронизация соберёт факты за год, здесь появятся персональные вопросы.",
+                    "Personalized questions will appear as soon as background sync finishes indexing your facts.")
+                : t("Нужно больше отправленных сообщений, реакций в каналах или датированной музыкальной истории. Факты не выдумываются.",
+                    "More sent messages, channel reactions, or dated music history are needed. Facts are never invented."));
             addCard(host, qCard);
             return;
         }
@@ -2461,7 +2489,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         final String[] arch = computeArchetype(stats);
         addSmallLabel(ctx, postCard, "iOSgram   " + yrStr, pal.accentGold);
         addHeroTitle(ctx, postCard, t("Твой год в одной карточке", "Your Year on One Card"));
-        addSubtitle(ctx, postCard, arch[2] + "  " + arch[0] + " — " + dateRangeLabel(targetYear));
+        addSubtitle(ctx, postCard, arch[2] + "  " + arch[0] + " — " + lockedDateRangeLabel());
 
         addHairlineDivider(ctx, postCard);
         addSimpleKeyValue(ctx, postCard, t("💬  Сообщений и слов", "💬  Messages & words"),
@@ -2614,7 +2642,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             p.setColor(pal.textMuted);
             p.setTypeface(IosFonts.medium());
             p.setTextSize(28);
-            c.drawText("iOSgram   " + dateRangeLabel(targetYear), 128, h - 150, p);
+            c.drawText("iOSgram   " + lockedDateRangeLabel(), 128, h - 150, p);
 
             final File outFile = new File(AndroidUtilities.getCacheDir(), "iosgram_wrapped_" + yr + "_" + System.currentTimeMillis() + ".png");
             try (FileOutputStream fos = new FileOutputStream(outFile)) {

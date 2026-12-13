@@ -117,6 +117,21 @@ public final class IosgramWrappedAi {
         putToken(account, "");
     }
 
+    public static void clearYear(int account, int year) {
+        if (account < 0 || account >= GENERATIONS.length() || year <= 2012) return;
+        synchronized (IosgramWrappedStore.accountLifecycleLock(account)) {
+            SharedPreferences p = IosgramConfig.prefs();
+            SharedPreferences.Editor wipe = p.edit().remove(KEY_SELECTED_VARIANT + account + "_" + year);
+            for (int variant = 1; variant <= MAX_VARIANTS_PER_DAY; variant++) {
+                wipe.remove(KEY_CREATED_VARIANT + account + "_" + year + "_" + variant);
+            }
+            if (p.getInt(KEY_PENDING_YEAR + account, -1) == year) {
+                wipe.remove(KEY_PENDING_VARIANT + account).remove(KEY_PENDING_YEAR + account).remove(KEY_PENDING_AT + account);
+            }
+            wipe.apply();
+        }
+    }
+
     public static void clearAccount(int account) {
         if (account < 0 || account >= GENERATIONS.length()) return;
         final int generation = GENERATIONS.incrementAndGet(account);
@@ -245,21 +260,21 @@ public final class IosgramWrappedAi {
             try {
                 PreparedDigest prepared = buildDigest(facts, variant);
                 if (prepared == null) {
-                    deliverCurrent(account, generation, callback, null, "insufficient_safe_digest");
+                    deliverCurrent(account, generation, storeGeneration, callback, null, "insufficient_safe_digest");
                     return;
                 }
                 flightKey = account + ":" + generation + ":" + prepared.hash;
                 if (!IN_FLIGHT.add(flightKey)) {
-                    deliverCurrent(account, generation, callback, null, "in_flight");
+                    deliverCurrent(account, generation, storeGeneration, callback, null, "in_flight");
                     return;
                 }
                 IosgramWrappedStore store = IosgramWrappedStore.getInstance(account);
                 if (!force) {
-                    String cached = store.getCachedAiManifest(prepared.hash);
+                    String cached = store.getCachedAiManifestIfCurrent(prepared.hash, storeGeneration);
                     if (!TextUtils.isEmpty(cached)) {
                         IosgramWrappedDeck.Manifest cachedManifest = parseEnvelope(cached, prepared.evidenceIds);
                         if (cachedManifest != null) {
-                            deliverCurrent(account, generation, callback, cachedManifest, "cached");
+                            deliverCurrent(account, generation, storeGeneration, callback, cachedManifest, "cached");
                             return;
                         }
                     }
@@ -267,35 +282,38 @@ public final class IosgramWrappedAi {
                 final long cooldown = IosgramConfig.prefs().getLong(KEY_COOLDOWN + account, 0L);
                 final long cooldownLeft = cooldown - System.currentTimeMillis();
                 if (cooldownLeft > 0 && (!force || cooldownLeft > 3600_000L)) {
-                    deliverCurrent(account, generation, callback, null, cooldownLeft > 3600_000L ? "quota" : "cooldown");
+                    deliverCurrent(account, generation, storeGeneration, callback, null, cooldownLeft > 3600_000L ? "quota" : "cooldown");
                     return;
                 }
-                if (!consumeNetworkAllowance(account, year, variant, force)) {
-                    deliverCurrent(account, generation, callback, null, "daily_limit"); return;
+                synchronized (IosgramWrappedStore.accountLifecycleLock(account)) {
+                    if (!isCurrent(account, generation, storeGeneration)) return;
+                    if (!consumeNetworkAllowance(account, year, variant, force)) {
+                        deliverCurrent(account, generation, storeGeneration, callback, null, "daily_limit"); return;
+                    }
                 }
-                if (generation != GENERATIONS.get(account) || IosgramWrappedStore.accountGeneration(account) != storeGeneration) return;
+                if (!isCurrent(account, generation, storeGeneration)) return;
                 String endpoint = workerUrl(account) + "/v1/analyze";
                 IosgramPublicHttp.Response response = IosgramPublicHttp.postJson(endpoint, prepared.canonicalJson,
                     getToken(account), 45_000, 64 * 1024);
                 if (generation != GENERATIONS.get(account) || IosgramWrappedStore.accountGeneration(account) != storeGeneration) return;
                 if (response.status == 429 || response.status == 402) {
-                    IosgramConfig.prefs().edit().putLong(KEY_COOLDOWN + account, System.currentTimeMillis() + 6L * 3600_000L).apply();
-                    deliverCurrent(account, generation, callback, null, "quota");
+                    setCooldownIfCurrent(account, generation, storeGeneration, 6L * 3600_000L);
+                    deliverCurrent(account, generation, storeGeneration, callback, null, "quota");
                     return;
                 }
                 if (response.status == 401 || response.status == 403) {
-                    deliverCurrent(account, generation, callback, null, "unauthorized");
+                    deliverCurrent(account, generation, storeGeneration, callback, null, "unauthorized");
                     return;
                 }
                 if (response.status != 200) {
-                    setShortCooldown(account);
-                    deliverCurrent(account, generation, callback, null, "worker_unavailable");
+                    setCooldownIfCurrent(account, generation, storeGeneration, 15L * 60_000L);
+                    deliverCurrent(account, generation, storeGeneration, callback, null, "worker_unavailable");
                     return;
                 }
                 IosgramWrappedDeck.Manifest manifest = parseEnvelope(response.utf8(), prepared.evidenceIds);
                 if (manifest == null) {
-                    setShortCooldown(account);
-                    deliverCurrent(account, generation, callback, null, "invalid_manifest");
+                    setCooldownIfCurrent(account, generation, storeGeneration, 15L * 60_000L);
+                    deliverCurrent(account, generation, storeGeneration, callback, null, "invalid_manifest");
                     return;
                 }
                 manifest.variant = variant;
@@ -307,13 +325,11 @@ public final class IosgramWrappedAi {
                     markVariantCreated(account, year, variant);
                     IosgramConfig.prefs().edit().remove(KEY_COOLDOWN + account).apply();
                 }
-                deliverCurrent(account, generation, callback, manifest, "ok");
+                deliverCurrent(account, generation, storeGeneration, callback, manifest, "ok");
             } catch (Throwable e) {
                 FileLog.e("Wrapped AI request failed: " + e.getClass().getSimpleName());
-                if (generation == GENERATIONS.get(account) && IosgramWrappedStore.accountGeneration(account) == storeGeneration) {
-                    setShortCooldown(account);
-                }
-                deliverCurrent(account, generation, callback, null, "offline_fallback");
+                setCooldownIfCurrent(account, generation, storeGeneration, 15L * 60_000L);
+                deliverCurrent(account, generation, storeGeneration, callback, null, "offline_fallback");
             } finally {
                 if (!flightKey.isEmpty()) IN_FLIGHT.remove(flightKey);
             }
@@ -324,8 +340,9 @@ public final class IosgramWrappedAi {
         if (callback == null || account < 0 || account >= GENERATIONS.length()) return;
         if (!isConfigured(account)) { callback.onHealth(false, "not_configured"); return; }
         final int generation = GENERATIONS.get(account);
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(account);
         POOL.execute(() -> {
-            if (generation != GENERATIONS.get(account)) return;
+            if (!isCurrent(account, generation, storeGeneration)) return;
             try {
                 java.util.Map<String, String> headers = new java.util.HashMap<>();
                 headers.put("Authorization", "Bearer " + getToken(account));
@@ -334,24 +351,38 @@ public final class IosgramWrappedAi {
                 headers.put("User-Agent", "iOSgram-Wrapped/2 (Android)");
                 IosgramPublicHttp.Response response = IosgramPublicHttp.get(workerUrl(account) + "/health", headers, 12_000, 8192);
                 if (response.status != 200) {
-                    AndroidUtilities.runOnUIThread(() -> { if (generation == GENERATIONS.get(account)) callback.onHealth(false, "http_" + response.status); });
+                    deliverHealthCurrent(account, generation, storeGeneration, callback, false, "http_" + response.status);
                     return;
                 }
                 JSONObject o = new JSONObject(response.utf8());
                 boolean ok = o.optBoolean("ok") && o.optInt("contractVersion") == RESPONSE_SCHEMA_VERSION
                     && PROMPT_VERSION.equals(o.optString("templateVersion")) && MODEL.equals(o.optString("model"))
                     && o.optBoolean("free_eligible") && !o.optBoolean("paid_failover", true);
-                AndroidUtilities.runOnUIThread(() -> { if (generation == GENERATIONS.get(account)) callback.onHealth(ok, ok ? "ok" : "invalid_health"); });
+                deliverHealthCurrent(account, generation, storeGeneration, callback, ok, ok ? "ok" : "invalid_health");
             } catch (Throwable e) {
-                AndroidUtilities.runOnUIThread(() -> { if (generation == GENERATIONS.get(account)) callback.onHealth(false, "offline"); });
+                deliverHealthCurrent(account, generation, storeGeneration, callback, false, "offline");
             }
         });
     }
 
     public interface HealthCallback { void onHealth(boolean ok, String status); }
 
-    private static void deliverCurrent(int account, int generation, Callback callback, IosgramWrappedDeck.Manifest manifest, String status) {
-        if (generation == GENERATIONS.get(account)) deliver(callback, manifest, status);
+    private static void deliverHealthCurrent(int account, int generation, int storeGeneration,
+                                             HealthCallback callback, boolean ok, String status) {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (isCurrent(account, generation, storeGeneration)) callback.onHealth(ok, status);
+        });
+    }
+
+    private static void deliverCurrent(int account, int generation, int storeGeneration, Callback callback,
+                                       IosgramWrappedDeck.Manifest manifest, String status) {
+        if (callback == null) return;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (generation == GENERATIONS.get(account)
+                && IosgramWrappedStore.accountGeneration(account) == storeGeneration) {
+                callback.onManifest(manifest, status);
+            }
+        });
     }
 
     private static void deliver(Callback callback, IosgramWrappedDeck.Manifest manifest, String status) {
@@ -359,8 +390,17 @@ public final class IosgramWrappedAi {
         AndroidUtilities.runOnUIThread(() -> callback.onManifest(manifest, status));
     }
 
-    private static void setShortCooldown(int account) {
-        IosgramConfig.prefs().edit().putLong(KEY_COOLDOWN + account, System.currentTimeMillis() + 15L * 60_000L).apply();
+    private static boolean isCurrent(int account, int generation, int storeGeneration) {
+        return generation == GENERATIONS.get(account)
+            && IosgramWrappedStore.accountGeneration(account) == storeGeneration;
+    }
+
+    private static void setCooldownIfCurrent(int account, int generation, int storeGeneration, long durationMs) {
+        synchronized (IosgramWrappedStore.accountLifecycleLock(account)) {
+            if (!isCurrent(account, generation, storeGeneration)) return;
+            IosgramConfig.prefs().edit().putLong(KEY_COOLDOWN + account,
+                System.currentTimeMillis() + Math.max(0L, durationMs)).apply();
+        }
     }
 
     private static final class PreparedDigest {

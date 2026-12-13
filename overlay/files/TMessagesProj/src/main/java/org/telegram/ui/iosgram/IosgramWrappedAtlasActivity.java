@@ -72,8 +72,9 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
 
     private int targetYear;
     private long channelDialogId;
-    private boolean destroyed, loading, playing = true, holdPaused, controlsVisible = true, privacyMask;
-    private int generation;
+    private boolean loading, playing = true, holdPaused, controlsVisible = true, privacyMask;
+    private volatile boolean destroyed;
+    private volatile int generation;
     private int slideIndex;
     private int systemTopInset, systemBottomInset;
     private int oldStatusColor, oldNavColor;
@@ -87,6 +88,7 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
     private IosgramWrappedReelEncoder.Session reelSession;
     private File lastReel;
     private AlertDialog exportDialog;
+    private AlertDialog pngProgressDialog;
     private final Set<Integer> availableAiVariants = new TreeSet<>();
     private final List<Integer> availableYears = new ArrayList<>();
 
@@ -214,7 +216,7 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
         topBar.addView(back, LayoutHelper.createLinear(46, 46, 14, 0, 6, 0));
         topTitle = textView(context, 15, IosFonts.Weight.SEMIBOLD, Color.WHITE);
         topTitle.setGravity(Gravity.CENTER); topTitle.setSingleLine(true); topTitle.setEllipsize(TextUtils.TruncateAt.END);
-        topTitle.setText(channelDialogId != 0 ? "Channel Studio" : String.valueOf(targetYear));
+        topTitle.setText(channelDialogId != 0 ? "Channel Studio" : targetYear > 0 ? String.valueOf(targetYear) : t("Все годы", "All time"));
         topBar.addView(topTitle, LayoutHelper.createLinear(0, 46, 1f));
         privacyButton = circleButton(context, privacyMask ? "◉" : "○", t("Скрыть имена в экспорте", "Mask names for export"));
         privacyButton.setOnClickListener(v -> togglePrivacy());
@@ -282,9 +284,20 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
         return view;
     }
 
+    private boolean isRequestCurrent(int requestGeneration, int requestAccount, int storeGeneration) {
+        return !destroyed && requestGeneration == generation && requestAccount == currentAccount
+            && storeGeneration == IosgramWrappedStore.accountGeneration(requestAccount);
+    }
+
     private void loadAtlas(boolean preserveSlide) {
         if (destroyed) return;
         final int gen = ++generation;
+        final int requestYear = targetYear;
+        final long requestChannel = channelDialogId;
+        final int requestAccount = currentAccount;
+        final boolean requestPrivacy = privacyMask;
+        final boolean requestRu = ru();
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
         final int previousSlide = slideIndex;
         loading = true;
         if (deck == null) {
@@ -293,25 +306,29 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
         }
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                IosgramWrappedStore.PeriodStats loadedStats = store.loadYear(targetYear);
-                IosgramWrappedStore.SharedCodeRecord pair = channelDialogId == 0 && store.isDuetOptedIn()
-                    ? store.loadBestSharedCode(targetYear) : null;
+                if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
+                IosgramWrappedStore.PeriodStats loadedStats = store.loadYearIfCurrent(requestYear, storeGeneration);
+                if (loadedStats == null) return;
+                IosgramWrappedStore.SharedCodeRecord pair = requestChannel == 0 && store.isDuetOptedIn()
+                    ? store.loadBestSharedCodeIfCurrent(requestYear, storeGeneration) : null;
+                if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
                 IosgramWrappedStore.OwnChannelAgg channel = null;
-                if (channelDialogId != 0) {
-                    for (IosgramWrappedStore.OwnChannelAgg c : loadedStats.ownChannels) if (c.dialogId == channelDialogId) { channel = c; break; }
+                if (requestChannel != 0) {
+                    for (IosgramWrappedStore.OwnChannelAgg c : loadedStats.ownChannels) if (c.dialogId == requestChannel) { channel = c; break; }
                 }
                 List<Integer> years = store.getAvailableYears();
                 IosgramMusicLibrary.Track suggestion = null;
                 IosgramWrappedDeck.Facts localFacts = channel != null
-                    ? IosgramWrappedAtlasData.channel(loadedStats, channel, privacyMask, ru())
-                    : IosgramWrappedAtlasData.personal(loadedStats, pair, privacyMask, ru());
-                if (channel == null) suggestion = IosgramWrappedReelAudio.favoriteSuggestion(currentAccount, localFacts.tracks);
+                    ? IosgramWrappedAtlasData.channel(loadedStats, channel, requestPrivacy, requestRu)
+                    : IosgramWrappedAtlasData.personal(loadedStats, pair, requestPrivacy, requestRu);
+                if (channel == null) suggestion = IosgramWrappedReelAudio.favoriteSuggestion(requestAccount, localFacts.tracks);
                 IosgramWrappedDeck.Deck localDeck = IosgramWrappedDeck.planPersonal(localFacts);
-                persistDeckManifest(localDeck);
+                if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
+                persistDeckManifest(localDeck, requestYear, requestChannel, requestAccount, requestPrivacy, storeGeneration);
                 final IosgramWrappedStore.OwnChannelAgg selectedChannel = channel;
                 final IosgramMusicLibrary.Track finalSuggestion = suggestion;
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (destroyed || gen != generation) return;
+                    if (!isRequestCurrent(gen, requestAccount, storeGeneration)) return;
                     stats = loadedStats; duetRecord = pair; facts = localFacts; deck = localDeck; favoriteTrack = finalSuggestion;
                     availableYears.clear(); availableYears.addAll(years);
                     availableAiVariants.clear(); availableAiVariants.add(-1);
@@ -334,7 +351,7 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
                 });
             } catch (Throwable e) {
                 FileLog.e("Wrapped Atlas load failed: " + e.getClass().getSimpleName());
-                AndroidUtilities.runOnUIThread(() -> { if (!destroyed && gen == generation) showEmptyState(); });
+                AndroidUtilities.runOnUIThread(() -> { if (isRequestCurrent(gen, requestAccount, storeGeneration)) showEmptyState(); });
             }
         });
     }
@@ -342,9 +359,10 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
     private void showEmptyState() {
         loadingView.setVisibility(View.VISIBLE); atlasView.setVisibility(View.INVISIBLE); bottomBar.setVisibility(View.INVISIBLE);
         topBar.setVisibility(View.VISIBLE);
-        loadingTitle.setText(channelDialogId != 0 ? t("В этом периоде нет постов", "No channel posts in this period") : t("Год ещё собирается", "Your year is still taking shape"));
-        loadingSubtitle.setText(t("Нужно хотя бы несколько отправленных сообщений в доступной истории. Догрузи прошлые чаты — никакие пробелы не будут выдуманы.",
-            "A few sent messages in covered history are enough. Sync older chats; missing intervals are never invented."));
+        loadingTitle.setText(channelDialogId != 0 ? t("В этом периоде нет постов", "No channel posts in this period")
+            : targetYear > 0 ? t("Год ещё собирается", "Your year is still taking shape") : t("Атлас ещё собирается", "Your atlas is still taking shape"));
+        loadingSubtitle.setText(t("В доступной истории пока нет данных для этого периода. Догрузи чаты, Stories или музыку — никакие пробелы не будут выдуманы.",
+            "Covered history has no data for this period yet. Sync chats, Stories, or music; missing intervals are never invented."));
         syncButton.setVisibility(channelDialogId == 0 ? View.VISIBLE : View.GONE); syncButton.setEnabled(!store.isSyncing());
     }
 
@@ -385,17 +403,24 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
     private void rebuildDeck(IosgramWrappedDeck.Manifest manifest, int keepSlide) {
         if (stats == null) return;
         final int gen = generation;
+        final int requestYear = targetYear;
+        final long requestChannel = channelDialogId;
+        final int requestAccount = currentAccount;
+        final boolean requestPrivacy = privacyMask;
+        final boolean requestRu = ru();
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
         final IosgramWrappedStore.PeriodStats snapshotStats = stats;
         final IosgramWrappedStore.SharedCodeRecord snapshotPair = duetRecord;
         Utilities.globalQueue.postRunnable(() -> {
-            IosgramWrappedDeck.Facts nextFacts = channelDialogId != 0
-                ? IosgramWrappedAtlasData.channel(snapshotStats, findChannel(snapshotStats, channelDialogId), privacyMask, ru())
-                : IosgramWrappedAtlasData.personal(snapshotStats, snapshotPair, privacyMask, ru());
+            if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
+            IosgramWrappedDeck.Facts nextFacts = requestChannel != 0
+                ? IosgramWrappedAtlasData.channel(snapshotStats, findChannel(snapshotStats, requestChannel), requestPrivacy, requestRu)
+                : IosgramWrappedAtlasData.personal(snapshotStats, snapshotPair, requestPrivacy, requestRu);
             nextFacts.manifest = manifest != null ? manifest : new IosgramWrappedDeck.Manifest();
             IosgramWrappedDeck.Deck nextDeck = IosgramWrappedDeck.planPersonal(nextFacts);
-            persistDeckManifest(nextDeck);
+            persistDeckManifest(nextDeck, requestYear, requestChannel, requestAccount, requestPrivacy, storeGeneration);
             AndroidUtilities.runOnUIThread(() -> {
-                if (destroyed || gen != generation) return;
+                if (!isRequestCurrent(gen, requestAccount, storeGeneration)) return;
                 facts = nextFacts; deck = nextDeck;
                 slideIndex = Math.max(0, Math.min(keepSlide, deck.slides.size() - 1));
                 slideBitmaps.clear(); slideAssets.clear(); visualAttempts.clear();
@@ -409,17 +434,19 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
         return null;
     }
 
-    private void persistDeckManifest(IosgramWrappedDeck.Deck value) {
+    private void persistDeckManifest(IosgramWrappedDeck.Deck value, int requestYear, long requestChannel,
+                                     int requestAccount, boolean requestPrivacy, int storeGeneration) {
+        if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
         try {
             JSONObject o = new JSONObject(); o.put("version", 1); o.put("renderer", IosgramWrappedDeck.RENDERER_VERSION);
-            o.put("year", targetYear); o.put("account", currentAccount); o.put("dataRevision", store.dataRevision());
-            o.put("channel", channelDialogId); o.put("privacyMask", privacyMask);
+            o.put("year", requestYear); o.put("account", requestAccount); o.put("dataRevision", store.dataRevision());
+            o.put("channel", requestChannel); o.put("privacyMask", requestPrivacy);
             o.put("aiVariant", value.facts.manifest != null ? value.facts.manifest.variant : 0);
             o.put("aiModel", value.facts.manifest != null ? value.facts.manifest.model : "local");
             JSONArray ids = new JSONArray(); for (IosgramWrappedDeck.Slide s : value.slides) ids.put(s.id); o.put("slides", ids);
-            IosgramWrappedReelAudio.Soundtrack audio = IosgramWrappedReelAudio.current(currentAccount);
+            IosgramWrappedReelAudio.Soundtrack audio = IosgramWrappedReelAudio.current(requestAccount);
             o.put("muted", audio == null || audio.muted); o.put("audioOffsetMs", audio != null ? audio.offsetMs : 0);
-            store.putDeckManifest(targetYear, value.manifestKey, o.toString());
+            store.putDeckManifestIfCurrent(requestYear, value.manifestKey, o.toString(), storeGeneration);
         } catch (Throwable ignore) {}
     }
 
@@ -487,29 +514,35 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
         final String mapKey = visualKey(slide);
         if (slideBitmaps.containsKey(mapKey) || !visualAttempts.add(mapKey)) return;
         final int gen = generation;
+        final int requestAccount = currentAccount;
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
         Utilities.globalQueue.postRunnable(() -> {
-            IosgramWrappedVisuals.Asset personal = IosgramWrappedVisuals.Asset.forAccount(currentAccount, store.getVisualAsset(slide.id + ":personal"));
+            if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
+            IosgramWrappedVisuals.Asset personal = IosgramWrappedVisuals.Asset.forAccount(requestAccount,
+                store.getVisualAssetIfCurrent(slide.id + ":personal", storeGeneration));
+            if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
             if (personal != null) {
                 Bitmap bitmap = IosgramWrappedVisuals.bitmapForAsset(personal, 1800);
-                AndroidUtilities.runOnUIThread(() -> installVisual(gen, mapKey, personal, bitmap));
+                AndroidUtilities.runOnUIThread(() -> installVisual(gen, requestAccount, storeGeneration, mapKey, personal, bitmap));
                 return;
             }
-            int alternative = IosgramWrappedCanvas.visualAlternative(currentAccount, slide);
-            IosgramWrappedVisuals.Asset cached = IosgramWrappedVisuals.cachedAsset(currentAccount, slide.visual, alternative);
+            int alternative = IosgramWrappedCanvas.visualAlternative(requestAccount, slide);
+            IosgramWrappedVisuals.Asset cached = IosgramWrappedVisuals.cachedAsset(requestAccount, slide.visual, alternative);
             if (cached != null) {
                 Bitmap bitmap = IosgramWrappedVisuals.bitmapForAsset(cached, 1800);
-                AndroidUtilities.runOnUIThread(() -> installVisual(gen, mapKey, cached, bitmap));
+                AndroidUtilities.runOnUIThread(() -> installVisual(gen, requestAccount, storeGeneration, mapKey, cached, bitmap));
                 return;
             }
             if (slide.visual != null && !slide.visual.queries.isEmpty()) {
-                IosgramWrappedVisuals.resolveAsync(currentAccount, slide.visual, alternative,
-                    (asset, bitmap) -> installVisual(gen, mapKey, asset, bitmap));
+                IosgramWrappedVisuals.resolveAsync(requestAccount, slide.visual, alternative,
+                    (asset, bitmap) -> installVisual(gen, requestAccount, storeGeneration, mapKey, asset, bitmap));
             }
         });
     }
 
-    private void installVisual(int gen, String key, IosgramWrappedVisuals.Asset asset, Bitmap bitmap) {
-        if (destroyed || gen != generation || asset == null || bitmap == null) return;
+    private void installVisual(int gen, int requestAccount, int storeGeneration, String key,
+                               IosgramWrappedVisuals.Asset asset, Bitmap bitmap) {
+        if (!isRequestCurrent(gen, requestAccount, storeGeneration) || asset == null || bitmap == null) return;
         slideAssets.put(key, asset); slideBitmaps.put(key, bitmap);
         if (deck != null && slideIndex < deck.slides.size() && visualKey(deck.slides.get(slideIndex)).equals(key)) {
             atlasView.setContentDescription(accessibilityText(deck.slides.get(slideIndex)));
@@ -680,11 +713,18 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
     }
 
     private void removePersonalPhoto(IosgramWrappedDeck.Slide slide) {
+        final int gen = generation, requestAccount = currentAccount;
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
         Utilities.globalQueue.postRunnable(() -> {
-            IosgramWrappedVisuals.Asset asset = IosgramWrappedVisuals.Asset.forAccount(currentAccount, store.getVisualAsset(slide.id + ":personal"));
-            store.deleteVisualAsset(slide.id + ":personal");
-            if (asset != null && !TextUtils.isEmpty(asset.localFile)) new File(asset.localFile).delete();
+            synchronized (IosgramWrappedStore.accountLifecycleLock(requestAccount)) {
+                if (storeGeneration != IosgramWrappedStore.accountGeneration(requestAccount)) return;
+                IosgramWrappedVisuals.Asset asset = IosgramWrappedVisuals.Asset.forAccount(requestAccount,
+                    store.getVisualAssetIfCurrent(slide.id + ":personal", storeGeneration));
+                if (!store.deleteVisualAssetIfCurrent(slide.id + ":personal", storeGeneration)) return;
+                if (asset != null && !TextUtils.isEmpty(asset.localFile)) new File(asset.localFile).delete();
+            }
             AndroidUtilities.runOnUIThread(() -> {
+                if (!isRequestCurrent(gen, requestAccount, storeGeneration)) return;
                 String key = visualKey(slide); slideAssets.remove(key); slideBitmaps.remove(key); visualAttempts.remove(key);
                 prepareVisual(slide); rebuildContextRow(slide); atlasView.invalidate();
             });
@@ -718,12 +758,16 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
         final IosgramWrappedCanvas.AssetProvider exportAssets = IosgramWrappedCanvas.frozenProvider(currentAccount,
             java.util.Collections.singletonList(slide), new HashMap<>(slideAssets), new HashMap<>(slideBitmaps));
         final int index = slideIndex, total = exportDeck.slides.size();
+        final int gen = generation, requestAccount = currentAccount;
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
         final AlertDialog progress = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+        pngProgressDialog = progress;
         progress.setMessage(t("Рендерим сцену…", "Rendering scene…")); showDialog(progress);
-        IosgramWrappedShare.renderPngAsync(currentAccount, slide, index, total, fourByFive, currentFontScale(), exportAssets,
+        IosgramWrappedShare.renderPngAsync(requestAccount, slide, index, total, fourByFive, currentFontScale(), exportAssets,
             (result, caption, error) -> {
                 try { progress.dismiss(); } catch (Throwable ignore) {}
-                if (destroyed) return;
+                if (pngProgressDialog == progress) pngProgressDialog = null;
+                if (!isRequestCurrent(gen, requestAccount, storeGeneration)) return;
                 if (error != null || result == null) { Toast.makeText(getContext(), t("Не удалось создать PNG", "Could not render PNG"), Toast.LENGTH_SHORT).show(); return; }
                 if (target == ExportTarget.CHAT) IosgramWrappedShare.openChatPicker(this, result.image, false, caption);
                 else if (target == ExportTarget.STORY) IosgramWrappedShare.openStory(this, result.image, false, caption);
@@ -755,12 +799,24 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
             TextView favorite = pillButton(context, t("Взять трек №1: ", "Use qualified #1: ") + safeShort(favoriteTrack.title), false);
             favorite.setOnClickListener(v -> {
                 dialog.dismiss();
+                final int gen = generation, requestAccount = currentAccount;
+                final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
+                final IosgramMusicLibrary.Track requestedTrack = favoriteTrack;
                 Utilities.globalQueue.postRunnable(() -> {
                     try {
-                        IosgramWrappedReelAudio.Soundtrack imported = IosgramWrappedReelAudio.importLibraryTrackBlocking(currentAccount, favoriteTrack);
-                        AndroidUtilities.runOnUIThread(() -> { if (!destroyed) { Toast.makeText(getContext(), t("Трек №1 готов", "Qualified #1 is ready"), Toast.LENGTH_SHORT).show(); showReelStudio(); } });
+                        IosgramWrappedReelAudio.importLibraryTrackBlocking(requestAccount, requestedTrack);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (isRequestCurrent(gen, requestAccount, storeGeneration)) {
+                                Toast.makeText(getContext(), t("Трек №1 готов", "Qualified #1 is ready"), Toast.LENGTH_SHORT).show();
+                                showReelStudio();
+                            }
+                        });
                     } catch (Throwable e) {
-                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(getContext(), t("Сначала скачай полный трек или выбери файл на устройстве", "Download the full song first or choose an on-device file"), Toast.LENGTH_LONG).show());
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (isRequestCurrent(gen, requestAccount, storeGeneration)) {
+                                Toast.makeText(getContext(), t("Сначала скачай полный трек или выбери файл на устройстве", "Download the full song first or choose an on-device file"), Toast.LENGTH_LONG).show();
+                            }
+                        });
                     }
                 });
             });
@@ -829,20 +885,23 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
         exportDialog = new AlertDialog.Builder(context).setTitle(t("Собираем Musical Reel", "Rendering Musical Reel")).setView(box)
             .setNegativeButton(t("Отменить", "Cancel"), (d, w) -> { if (reelSession != null) reelSession.cancel(); }).create();
         exportDialog.setCancelable(false); exportDialog.setCanceledOnTouchOutside(false); showDialog(exportDialog);
-        reelSession = IosgramWrappedReelEncoder.exportAsync(currentAccount, exportDeck, soundtrack, currentFontScale(), exportAssets,
+        final int gen = generation, requestAccount = currentAccount;
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
+        reelSession = IosgramWrappedReelEncoder.exportAsync(requestAccount, exportDeck, soundtrack, currentFontScale(), exportAssets,
             new IosgramWrappedReelEncoder.Callback() {
                 @Override public void onProgress(float fraction, int width, int height) {
-                    if (exportDialog == null) return;
+                    if (exportDialog == null || !isRequestCurrent(gen, requestAccount, storeGeneration)) return;
                     bar.setProgress(Math.round(fraction * 1000));
                     status.setText(String.format(Locale.US, "%d%% • %dp H.264%s", Math.round(fraction * 100), height, soundtrack != null ? " + AAC" : t(" • без звука", " • muted")));
                 }
                 @Override public void onComplete(File file, IosgramWrappedReelEncoder.Verification verification) {
+                    if (!isRequestCurrent(gen, requestAccount, storeGeneration)) return;
                     reelSession = null; dismissExportDialog(); lastReel = file;
                     showReelReady(exportDeck, exportAssets, file, verification);
                 }
                 @Override public void onError(String reason, Throwable error) {
                     reelSession = null; dismissExportDialog();
-                    if (destroyed || "cancelled".equals(reason)) return;
+                    if (!isRequestCurrent(gen, requestAccount, storeGeneration) || "cancelled".equals(reason)) return;
                     if ("audio_decode".equals(reason)) {
                         new AlertDialog.Builder(context).setTitle(t("Не удалось прочитать этот трек", "This audio file could not be decoded"))
                             .setMessage(t("Формат или повреждение файла не поддерживается кодеком устройства. Выбери другой полный трек или собери Reel без звука.", "The device codec cannot decode this format or damaged file. Choose another full song or render muted."))
@@ -877,31 +936,46 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
         if (resultCode != Activity.RESULT_OK || data == null) return;
+        final int gen = generation, requestAccount = currentAccount;
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(requestAccount);
         if (requestCode == REQ_PHOTO && deck != null && !deck.slides.isEmpty()) {
             final IosgramWrappedDeck.Slide slide = deck.slides.get(slideIndex);
             final Uri uri = data.getData();
             try { getParentActivity().getContentResolver().takePersistableUriPermission(uri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignore) {}
             Utilities.globalQueue.postRunnable(() -> {
                 try {
-                    IosgramWrappedVisuals.Asset asset = IosgramWrappedVisuals.importUserPhotoBlocking(currentAccount,
+                    IosgramWrappedVisuals.Asset asset = IosgramWrappedVisuals.importUserPhotoBlocking(requestAccount,
                         ApplicationLoader.applicationContext.getContentResolver(), uri, slide.id);
                     Bitmap bitmap = IosgramWrappedVisuals.bitmapForAsset(asset, 1800);
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (destroyed) return;
+                        if (!isRequestCurrent(gen, requestAccount, storeGeneration)) return;
                         slideAssets.put(visualKey(slide), asset); slideBitmaps.put(visualKey(slide), bitmap);
                         rebuildContextRow(slide); atlasView.invalidate();
                     });
                 } catch (Throwable e) {
-                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(getContext(), t("Не удалось прочитать фото (нужен JPEG, PNG или WebP)", "Could not read photo (JPEG, PNG or WebP required)"), Toast.LENGTH_LONG).show());
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (isRequestCurrent(gen, requestAccount, storeGeneration)) {
+                            Toast.makeText(getContext(), t("Не удалось прочитать фото (нужен JPEG, PNG или WebP)", "Could not read photo (JPEG, PNG or WebP required)"), Toast.LENGTH_LONG).show();
+                        }
+                    });
                 }
             });
         } else if (requestCode == REQ_AUDIO) {
             Utilities.globalQueue.postRunnable(() -> {
                 try {
-                    IosgramWrappedReelAudio.importSafBlocking(currentAccount, data);
-                    AndroidUtilities.runOnUIThread(() -> { if (!destroyed) { Toast.makeText(getContext(), t("Полный трек сохранён для Reel", "Full song cached for Reel"), Toast.LENGTH_SHORT).show(); showReelStudio(); } });
+                    IosgramWrappedReelAudio.importSafBlocking(requestAccount, data);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (isRequestCurrent(gen, requestAccount, storeGeneration)) {
+                            Toast.makeText(getContext(), t("Полный трек сохранён для Reel", "Full song cached for Reel"), Toast.LENGTH_SHORT).show();
+                            showReelStudio();
+                        }
+                    });
                 } catch (Throwable e) {
-                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(getContext(), t("Нужен доступный полный аудиофайл длиной от 24 секунд (не streaming preview)", "Choose an accessible full audio file of at least 24 seconds (not a streaming preview)"), Toast.LENGTH_LONG).show());
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (isRequestCurrent(gen, requestAccount, storeGeneration)) {
+                            Toast.makeText(getContext(), t("Нужен доступный полный аудиофайл длиной от 24 секунд (не streaming preview)", "Choose an accessible full audio file of at least 24 seconds (not a streaming preview)"), Toast.LENGTH_LONG).show();
+                        }
+                    });
                 }
             });
         }
@@ -933,6 +1007,8 @@ public final class IosgramWrappedAtlasActivity extends BaseFragment {
     @Override
     public void onFragmentDestroy() {
         destroyed = true; generation++;
+        dismissExportDialog();
+        if (pngProgressDialog != null) { try { pngProgressDialog.dismiss(); } catch (Throwable ignore) {} pngProgressDialog = null; }
         store.removeListener(syncListener);
         IosgramWrappedReelAudio.stopPreview();
         if (reelSession != null) { reelSession.cancel(); reelSession = null; }

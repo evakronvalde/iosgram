@@ -79,6 +79,15 @@ public final class IosgramWrappedAtlasSettingsActivity extends BaseFragment {
         }
         status = addText(column, "", 14, IosFonts.Weight.MEDIUM, 0xFFAEEBFF, 18);
 
+        final int policyYear = IosgramWrappedStore.currentYear();
+        addText(column, t("Часовой пояс истории", "History timezone"), 18, IosFonts.Weight.SEMIBOLD, Color.WHITE, 8);
+        addText(column, t(
+            IosgramWrappedStore.getInstance(currentAccount).timeZonePolicySummary(policyYear)
+                + ". Один IANA-пояс фиксируется для всей шкалы аккаунта, поэтому границы разных лет не пересекаются после переезда. Поездка и обычный resync не переставляют прошлые дни, часы и streak. UTC timestamp и offset момента хранятся в facts; playback остаётся в дне фактического прослушивания.",
+            IosgramWrappedStore.getInstance(currentAccount).timeZonePolicySummary(policyYear)
+                + ". One IANA zone locks the account's entire timeline so year boundaries cannot overlap after travel. Travel and year resyncs never move historical days, hours or streaks. Facts retain UTC timestamp and event offset; playback stays on its actual observation day."),
+            14, IosFonts.Weight.REGULAR, 0xCCFFFFFF, 18);
+
         addText(column, t("Что уходит в digest", "What the digest contains"), 18, IosFonts.Weight.SEMIBOLD, Color.WHITE, 8);
         addText(column, t("До 24 КиБ allowlist-агрегатов: округлённые объёмы, топ-артисты, безопасные словарные темы/фразы и, при явном opt-in, ограниченный двусторонний результат. Никаких raw-переписок, имён собеседников, ID чатов, username, телефонов, ссылок, location, IP, цитат sensitive-тем или личных медиа. Worker отвечает строго по JSON Schema, ответ проверяется повторно на устройстве.",
             "Up to 24 KiB of allowlisted aggregates: rounded volumes, top artists, safe dictionary topics/phrases and, only after explicit opt-in, a bounded two-sided result. No raw chats, peer names, chat IDs, usernames, phone numbers, links, location, IP, sensitive quotes or personal media. The Worker answers against strict JSON Schema and the device validates it again."), 14, IosFonts.Weight.REGULAR, 0xCCFFFFFF, 18);

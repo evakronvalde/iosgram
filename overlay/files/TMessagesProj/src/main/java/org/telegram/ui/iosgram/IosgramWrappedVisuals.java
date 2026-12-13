@@ -172,7 +172,7 @@ public final class IosgramWrappedVisuals {
         final String memoryKey = account + ":" + key, flightKey = memoryKey;
         Bitmap memory = BITMAPS.get(memoryKey);
         if (memory != null && !memory.isRecycled()) {
-            Asset cachedMeta = Asset.forAccount(account, IosgramWrappedStore.getInstance(account).getVisualAsset(key));
+            Asset cachedMeta = Asset.forAccount(account, IosgramWrappedStore.getInstance(account).getVisualAssetIfCurrent(key, storeGeneration));
             if (cachedMeta != null && isCurrent(account, generation, storeGeneration)) {
                 deliver(callback, cachedMeta, memory, account, generation, storeGeneration); return;
             }
@@ -191,7 +191,7 @@ public final class IosgramWrappedVisuals {
             Asset resultAsset = null; Bitmap resultBitmap = null;
             try {
                 IosgramWrappedStore store = IosgramWrappedStore.getInstance(account);
-                Asset cached = Asset.forAccount(account, store.getVisualAsset(key));
+                Asset cached = Asset.forAccount(account, store.getVisualAssetIfCurrent(key, storeGeneration));
                 if (cached != null) {
                     Bitmap decoded = decodeFile(new File(cached.localFile), 1800);
                     if (decoded != null) {
@@ -276,7 +276,9 @@ public final class IosgramWrappedVisuals {
 
     public static Asset cachedAsset(int account, IosgramWrappedDeck.Visual visual, int alternative) {
         if (visual == null || account < 0 || account >= GENERATIONS.length()) return null;
-        return Asset.forAccount(account, IosgramWrappedStore.getInstance(account).getVisualAsset(visual.key + ":" + Math.max(0, alternative)));
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(account);
+        return Asset.forAccount(account, IosgramWrappedStore.getInstance(account)
+            .getVisualAssetIfCurrent(visual.key + ":" + Math.max(0, alternative), storeGeneration));
     }
 
     public static Bitmap bitmapForAsset(Asset asset, int maxDimension) {

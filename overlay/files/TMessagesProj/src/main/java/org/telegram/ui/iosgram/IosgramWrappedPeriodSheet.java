@@ -96,6 +96,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private final ScrollView scroll;
     private final LinearLayout content;
     private String pendingSelectKey;
+    private volatile String accountTodayKey = IosgramWrappedStore.todayKey();
     private boolean recalculating;
 
     private final IosgramWrappedStore.SyncListener syncListener =
@@ -347,7 +348,12 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         } else {
             recalcBtn.setText("↻");
             if (subTv != null) {
-                subTv.setText(t("Только отправленные вами", "Your sent messages only"));
+                if (st != null && st.resumeScheduled && st.floodWaitSec > 0) {
+                    subTv.setText(t("Пауза Telegram ", "Telegram pause ") + st.floodWaitSec
+                        + t("с • автопродолжение", "s • auto-resume scheduled"));
+                } else {
+                    subTv.setText(t("Только отправленные вами", "Your sent messages only"));
+                }
             }
         }
     }
@@ -460,17 +466,18 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         this.pendingSelectKey = null;
         rebuildSegments();
         Utilities.globalQueue.postRunnable(() -> {
-            store.seedFromLocalCacheBlocking(IosgramWrappedStore.currentYear());
+            final String today = store.todayKeyForAccount();
+            accountTodayKey = today;
             final List<String> list;
             if (newMode == MODE_DAY) {
                 list = store.getAvailableDays(180);
-                if (list.isEmpty()) list.add(IosgramWrappedStore.todayKey());
+                if (list.isEmpty()) list.add(today);
             } else if (newMode == MODE_WEEK) {
                 list = store.getAvailableWeeks();
-                if (list.isEmpty()) list.add(IosgramWrappedStore.mondayOfKey(IosgramWrappedStore.todayKey()));
+                if (list.isEmpty()) list.add(IosgramWrappedStore.mondayOfKey(today));
             } else {
                 list = store.getAvailableMonths();
-                if (list.isEmpty()) list.add(IosgramWrappedStore.todayKey().substring(0, 7));
+                if (list.isEmpty()) list.add(today.substring(0, 7));
             }
             if (!TextUtils.isEmpty(wantKey) && !list.contains(wantKey)) {
                 list.add(wantKey);
@@ -1555,14 +1562,15 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         return IosgramConfig.isRussian() ? new Locale("ru") : Locale.US;
     }
 
-    private static String formatKeyTitle(int mode, String key) {
+    private String formatKeyTitle(int mode, String key) {
         try {
             final Calendar c = Calendar.getInstance();
             if (mode == MODE_DAY && key.length() >= 10) {
-                if (key.equals(IosgramWrappedStore.todayKey())) {
+                final String today = accountTodayKey;
+                if (key.equals(today)) {
                     return t("Сегодня, ", "Today, ") + formatShortDay(key);
                 }
-                if (key.equals(IosgramWrappedStore.shiftDayKey(IosgramWrappedStore.todayKey(), -1))) {
+                if (key.equals(IosgramWrappedStore.shiftDayKey(today, -1))) {
                     return t("Вчера, ", "Yesterday, ") + formatShortDay(key);
                 }
                 c.set(Integer.parseInt(key.substring(0, 4)), Integer.parseInt(key.substring(5, 7)) - 1, Integer.parseInt(key.substring(8, 10)));

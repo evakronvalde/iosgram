@@ -46,6 +46,10 @@ if command -v javac >/dev/null 2>&1; then
     "$IOSGRAM_PKG/IosgramWrappedPlaybackSession.java" \
     "$IOSGRAM_PKG/IosgramWrappedListenLedger.java" \
     "$IOSGRAM_PKG/IosgramWrappedAiBudget.java" \
+    "$IOSGRAM_PKG/IosgramWrappedTimePolicy.java" \
+    "$IOSGRAM_PKG/IosgramWrappedSyncPolicy.java" \
+    "$IOSGRAM_PKG/IosgramWrappedActivityPolicy.java" \
+    "$IOSGRAM_PKG/IosgramWrappedBackup.java" \
     "$PROJECT_DIR/tools/WrappedStage2VerificationTest.java" \
     "$PROJECT_DIR/tools/WrappedStage2AcceptanceTest.java"
   java -ea -cp "$STAGE2_OUT" org.telegram.ui.iosgram.WrappedStage2VerificationTest

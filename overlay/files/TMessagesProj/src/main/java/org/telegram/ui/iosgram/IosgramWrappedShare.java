@@ -47,18 +47,43 @@ public final class IosgramWrappedShare {
 
     public static void renderPngAsync(int account, IosgramWrappedDeck.Slide slide, int index, int total,
                                       boolean fourByFive, float fontScale, IosgramWrappedCanvas.AssetProvider provider, PngCallback callback) {
+        final int storeGeneration = IosgramWrappedStore.accountGeneration(account);
         Utilities.globalQueue.postRunnable(() -> {
+            IosgramWrappedCanvas.PngResult result = null;
             try {
-                IosgramWrappedCanvas.PngResult result = IosgramWrappedCanvas.renderPngBlocking(
+                if (IosgramWrappedStore.accountGeneration(account) != storeGeneration) return;
+                result = IosgramWrappedCanvas.renderPngBlocking(
                     account, slide, index, total, fourByFive, fontScale, provider);
+                if (IosgramWrappedStore.accountGeneration(account) != storeGeneration) {
+                    deletePngResult(result);
+                    return;
+                }
                 IosgramWrappedVisuals.Asset asset = provider.asset(slide);
                 String caption = caption(slide, asset, IosgramConfig.isRussian());
-                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> callback.onPng(result, caption, null));
+                final IosgramWrappedCanvas.PngResult completed = result;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    if (IosgramWrappedStore.accountGeneration(account) != storeGeneration) {
+                        deletePngResult(completed);
+                        return;
+                    }
+                    if (callback != null) callback.onPng(completed, caption, null);
+                });
             } catch (Exception e) {
+                if (result != null) deletePngResult(result);
                 FileLog.e("Wrapped PNG failed: " + e.getClass().getSimpleName());
-                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> callback.onPng(null, "", e));
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    if (callback != null && IosgramWrappedStore.accountGeneration(account) == storeGeneration) {
+                        callback.onPng(null, "", e);
+                    }
+                });
             }
         });
+    }
+
+    private static void deletePngResult(IosgramWrappedCanvas.PngResult result) {
+        if (result == null) return;
+        if (result.image != null) result.image.delete();
+        if (result.credits != null) result.credits.delete();
     }
 
     public static String caption(IosgramWrappedDeck.Slide slide, IosgramWrappedVisuals.Asset asset, boolean ru) {
