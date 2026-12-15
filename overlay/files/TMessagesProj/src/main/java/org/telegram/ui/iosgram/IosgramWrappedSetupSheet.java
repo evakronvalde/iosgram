@@ -117,8 +117,8 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
         return new KeySpec[]{
             new KeySpec(
                 "Google Gemini", "Google Gemini",
-                "Бесплатный тариф в Google AI Studio (aistudio.google.com). Используются только бесплатные модели gemini-3.8-flash и gemini-3.5-flash-lite. Может требоваться VPN в РФ.",
-                "Free tier from Google AI Studio (aistudio.google.com). Uses strictly free models gemini-3.8-flash and gemini-3.5-flash-lite.",
+                "Бесплатный тариф Google AI Studio (aistudio.google.com, без карты). Текст: gemini-3.8-flash и 3.5-flash-lite. Если на вашем проекте доступна gemini-2.5-flash-lite, этот же ключ автоматически ищет картинки через бесплатный Google Search (генерация Imagen/Nano Banana у Google только платная).",
+                "Free tier from Google AI Studio (aistudio.google.com, no card). Text: gemini-3.8-flash / 3.5-flash-lite. If gemini-2.5-flash-lite is available on your project, the same key also searches images via free Google Search grounding.",
                 "AIza...", R.drawable.ios_item_list_icons_key, false, true,
                 IosgramWrappedSecrets::getGeminiKey, IosgramWrappedSecrets::setGeminiKey),
             new KeySpec(
@@ -134,15 +134,15 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 "sk-or-v1-...", R.drawable.ios_item_list_icons_key, false, true,
                 IosgramWrappedSecrets::getOpenRouterKey, IosgramWrappedSecrets::setOpenRouterKey),
             new KeySpec(
-                "SerpApi Free", "SerpApi Free",
-                "Дополнительный поиск редких картинок и афиш (250 бесплатных запросов в месяц). Без ключа используются Wikimedia, iTunes, Open Library, TMDB/KinoPoisk и TVMaze.",
-                "Optional image search fallback (250 free searches/month). Without a key, Wikimedia, iTunes, Open Library, and TVMaze are used.",
-                "serpapi key", R.drawable.ios_item_list_icons_photo, false, false,
-                IosgramWrappedSecrets::getSerpApiKey, IosgramWrappedSecrets::setSerpApiKey),
+                "Tavily Search", "Tavily Search",
+                "Бесплатный веб-поиск картинок (1 000 запросов/мес на app.tavily.com, регистрация по email / GitHub / Google — без SMS и карты). Без ключа уже работают Openverse, Wikipedia, Art Institute of Chicago, Wikimedia и iTunes.",
+                "Free web image search (1,000 searches/month at app.tavily.com, email/GitHub/Google signup — no phone or card). Without a key, Openverse, Wikipedia, Art Institute of Chicago, Wikimedia, and iTunes work automatically.",
+                "tvly-...", R.drawable.ios_item_list_icons_photo, false, false,
+                IosgramWrappedSecrets::getTavilyKey, IosgramWrappedSecrets::setTavilyKey),
             new KeySpec(
                 "Cloudflare Token", "Cloudflare Token",
-                "Резервный провайдер Workers AI (10 000 бесплатных нейронов в день). Укажите API-токен Cloudflare.",
-                "Backup Workers AI provider (10,000 free neurons/day). Enter your Cloudflare API token.",
+                "Резервный провайдер Workers AI (10 000 бесплатных нейронов/день). Также умеет генерировать запасные фото через FLUX.1-schnell (~45 нейронов/фото), если реальных картинок не нашлось.",
+                "Backup Workers AI provider (10,000 free neurons/day). Also powers last-resort FLUX.1-schnell fallback imagery (~45 neurons/image) when no real photo is found.",
                 "cf api token", R.drawable.ios_item_list_icons_key, true, true,
                 IosgramWrappedSecrets::getCloudflareToken, IosgramWrappedSecrets::setCloudflareToken),
             new KeySpec(
@@ -158,11 +158,11 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 "gsk_...", R.drawable.ios_item_list_icons_key, true, true,
                 IosgramWrappedSecrets::getGroqKey, IosgramWrappedSecrets::setGroqKey),
             new KeySpec(
-                "Flickr API", "Flickr API",
-                "Резервный поиск реальных фотографий (Creative Commons) по ключу Flickr.",
-                "Backup Creative Commons photo lookup via a Flickr API key.",
-                "flickr key", R.drawable.ios_item_list_icons_photo, true, false,
-                IosgramWrappedSecrets::getFlickrKey, IosgramWrappedSecrets::setFlickrKey),
+                "Unsplash API", "Unsplash API",
+                "Бесплатный поиск живых фотографий в высоком качестве (50 запросов/час в Demo-режиме на unsplash.com/developers, регистрация по email — без SMS и карты). Укажите Access Key.",
+                "Free high-resolution photography search (50 req/hr Demo tier at unsplash.com/developers, email signup — no phone or card). Enter your Access Key.",
+                "unsplash access key", R.drawable.ios_item_list_icons_photo, true, false,
+                IosgramWrappedSecrets::getUnsplashKey, IosgramWrappedSecrets::setUnsplashKey),
         };
     }
 
@@ -219,6 +219,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             .setPositiveButton(LocaleController.getString(R.string.Save), (d, w) -> {
                 final String val = edit.getText() != null ? edit.getText().toString().trim() : "";
                 spec.setter.run(val);
+                IosgramWrappedImageResolver.resetSessionFlags();
                 IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onChanged != null) onChanged.run();
                 if (hostFragment != null) {
@@ -495,7 +496,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             }
             items.add(UItem.asButton(ID_TOGGLE_BACKUP, R.drawable.ios_item_list_icons_settings,
                 t("Резервные провайдеры", "Backup Providers"),
-                showBackup ? t("скрыть", "hide") : "Cloudflare, Groq, Flickr").accent());
+                showBackup ? t("скрыть", "hide") : "Cloudflare, Groq, Unsplash").accent());
             items.add(UItem.asShadow(t(
                 "Поддерживаются только постоянные бесплатные тарифы (0 ₽, без привязки карты). Если добавить несколько ключей, клиент автоматически переключается при исчерпании лимита.",
                 "Only permanent free tiers ($0, no card required) are supported. When multiple keys are configured, the client automatically rotates across them on rate limits.")));
@@ -548,6 +549,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                     return;
                 case ID_RESET_COOLDOWNS:
                     IosgramWrappedSecrets.clearAllCooldowns();
+                    IosgramWrappedImageResolver.resetSessionFlags();
                     notifyChanged();
                     BulletinFactory.of(this).createSimpleBulletin(
                         R.raw.contact_check,
@@ -804,6 +806,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             null, accentC, accentC, valueC, rippleC, divC, true, false,
             () -> {
                 IosgramWrappedSecrets.clearAllCooldowns();
+                IosgramWrappedImageResolver.resetSessionFlags();
                 refreshAndNotify();
                 showInlineNotice(t("Паузы лимитов сброшены", "Cooldowns cleared"));
             });

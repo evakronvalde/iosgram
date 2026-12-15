@@ -31,6 +31,8 @@ public final class IosgramWrappedSecrets {
     private static final String K_GROQ = "key_groq";
     private static final String K_SERPAPI = "key_serpapi";
     private static final String K_FLICKR = "key_flickr";
+    private static final String K_TAVILY = "key_tavily";
+    private static final String K_UNSPLASH = "key_unsplash";
 
     private static final String K_INCLUDE_PHRASES = "priv_include_phrases";
     private static final String K_INCLUDE_CHANNELS = "priv_include_channels";
@@ -40,6 +42,7 @@ public final class IosgramWrappedSecrets {
     private static final String K_QUOTA_DAY = "quota_day";
     private static final String K_QUOTA_COUNT = "quota_count";
     private static final String K_CF_NEURONS = "quota_cf_neurons";
+    private static final String K_GEMINI_SEARCH = "quota_gemini_search";
     private static final String K_COOLDOWN_PREFIX = "cooldown_";
     private static final String K_FROZEN_PREFIX = "frozen402_";
 
@@ -70,11 +73,25 @@ public final class IosgramWrappedSecrets {
     public static String getGroqKey() { return readKey(K_GROQ); }
     public static void setGroqKey(String v) { writeKey(K_GROQ, v); clearFrozen(IosgramWrappedCore.FreeTierGuard.P_GROQ); }
 
+    /** @deprecated SerpApi requires SMS verification unavailable in RU; use Tavily / open sources. */
+    @Deprecated
     public static String getSerpApiKey() { return readKey(K_SERPAPI); }
+    /** @deprecated SerpApi requires SMS verification unavailable in RU. */
+    @Deprecated
     public static void setSerpApiKey(String v) { writeKey(K_SERPAPI, v); }
 
+    /** @deprecated Flickr no longer issues free API keys; use Openverse / Unsplash. */
+    @Deprecated
     public static String getFlickrKey() { return readKey(K_FLICKR); }
+    /** @deprecated Flickr no longer issues free API keys. */
+    @Deprecated
     public static void setFlickrKey(String v) { writeKey(K_FLICKR, v); }
+
+    public static String getTavilyKey() { return readKey(K_TAVILY); }
+    public static void setTavilyKey(String v) { writeKey(K_TAVILY, v); }
+
+    public static String getUnsplashKey() { return readKey(K_UNSPLASH); }
+    public static void setUnsplashKey(String v) { writeKey(K_UNSPLASH, v); }
 
     public static boolean hasAnyLlmKey() {
         return !getGeminiKey().isEmpty()
@@ -191,8 +208,20 @@ public final class IosgramWrappedSecrets {
                 .putString(K_QUOTA_DAY, today)
                 .putInt(K_QUOTA_COUNT, 0)
                 .putInt(K_CF_NEURONS, 0)
+                .putInt(K_GEMINI_SEARCH, 0)
                 .apply();
         }
+    }
+
+    public static synchronized int getGeminiSearchUsed() {
+        rollDayIfNeeded();
+        return prefs().getInt(K_GEMINI_SEARCH, 0);
+    }
+
+    public static synchronized void incrementGeminiSearch() {
+        rollDayIfNeeded();
+        final SharedPreferences p = prefs();
+        p.edit().putInt(K_GEMINI_SEARCH, p.getInt(K_GEMINI_SEARCH, 0) + 1).apply();
     }
 
     public static synchronized int getDailyRequestsUsed() {

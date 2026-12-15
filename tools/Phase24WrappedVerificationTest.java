@@ -284,6 +284,16 @@ public final class Phase24WrappedVerificationTest {
             "IosgramWrappedSetupSheet must follow native UniversalFragment + Telegram Theme keys + IosgramAccent");
         check(!setupSrc.contains("CheckBox"),
             "IosgramWrappedSetupSheet must use Telegram Switch, never stock Android CheckBox");
+        check(!setupSrc.contains("SerpApi") && !setupSrc.contains("Flickr")
+                && setupSrc.contains("Tavily") && setupSrc.contains("Unsplash"),
+            "IosgramWrappedSetupSheet must replace SerpApi/Flickr with phone-free Tavily/Unsplash");
+
+        final String imgSrc = read(new File(igDir, "IosgramWrappedImageResolver.java"));
+        check(imgSrc.contains("queryTavily") && imgSrc.contains("queryGeminiSearchGrounding")
+                && imgSrc.contains("queryUnsplash") && imgSrc.contains("queryOpenverse")
+                && imgSrc.contains("queryWikipediaPageImages") && imgSrc.contains("queryArtInstituteChicago")
+                && imgSrc.contains("generateCloudflareFlux"),
+            "IosgramWrappedImageResolver must wire Tavily, Gemini Search grounding, Unsplash, Openverse, Wikipedia, Art Institute of Chicago, and Cloudflare FLUX fallback");
 
         final String sheetSrc = read(new File(igDir, "IosgramWrappedSheet.java"));
         check(sheetSrc.contains("dp(38)") && sheetSrc.contains("containerView = rootView")

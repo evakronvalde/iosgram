@@ -334,6 +334,8 @@ public final class IosgramWrappedCore {
             final String low = url.toLowerCase(Locale.US);
             return low.contains("watermark") || low.contains("shutterstock")
                 || low.contains("istockphoto") || low.contains("gettyimages")
+                || low.contains("/favicon") || low.contains("default-avatar")
+                || low.contains("sprite") || low.contains("1x1.")
                 || low.endsWith(".svg") || low.endsWith(".ico") || low.endsWith(".gif");
         }
 
@@ -381,13 +383,15 @@ public final class IosgramWrappedCore {
 
                 final String host = extractHost(c.url);
                 double score = 10.0;
-                // Source preference: editorial / Pinterest-style visual curation first
+                // Source preference: editorial / non-stock visual curation first
                 if (host.contains("pinimg.com") || "serpapi_pin".equals(c.source)) score += 32.0;
                 else if (host.contains("tumblr.com") || host.contains("cloudfront.net") || host.contains("are.na")) score += 26.0;
+                else if ("tavily".equals(c.source) || "gemini_search".equals(c.source) || "unsplash".equals(c.source) || host.contains("images.unsplash.com")) score += 24.0;
                 else if (host.contains("staticflickr.com") || "flickr".equals(c.source)) score += 22.0;
-                else if ("openverse".equals(c.source)) score += 16.0;
+                else if ("artic".equals(c.source) || "itunes".equals(c.source) || "wikipedia".equals(c.source)) score += 20.0;
+                else if ("openverse".equals(c.source)) score += 18.0;
                 else if (host.contains("wikimedia.org") || "wikimedia".equals(c.source)) score += 14.0;
-                else if ("serpapi_web".equals(c.source)) score += 18.0;
+                else if ("serpapi_web".equals(c.source)) score += 16.0;
 
                 // Resolution sweet spot (600..1600px)
                 if (c.width > 0 && c.height > 0) {

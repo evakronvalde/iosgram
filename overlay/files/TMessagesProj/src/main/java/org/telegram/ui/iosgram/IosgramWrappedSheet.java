@@ -1159,8 +1159,8 @@ public class IosgramWrappedSheet extends BottomSheet {
         if (!IosgramWrappedSecrets.hasAnyLlmKey()) {
             final LinearLayout hint = makeGlassCard(ctx, 22, 16, 14);
             final TextView ht = makeTv(ctx, t(
-                "Собрано локально. Хотите ещё более глубокий разбор и живые мудборды с Pinterest? Добавьте бесплатный ключ Gemini, Z.AI или SerpApi (0 ₽, без карты).",
-                "Built locally. Want deeper editorial insights and Pinterest moodboards? Add a free Gemini, Z.AI, or SerpApi key ($0, no card)."),
+                "Собрано локально. Хотите более глубокий редакционный разбор и ещё богаче подборку картинок? Добавьте бесплатный ключ Gemini, Z.AI или Tavily (0 ₽, без карты и SMS).",
+                "Built locally. Want deeper editorial insights and richer imagery? Add a free Gemini, Z.AI, or Tavily key ($0, no card or phone)."),
                 13, false, pal.textSecondary);
             ht.setLineSpacing(dp(2), 1f);
             hint.addView(ht, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
