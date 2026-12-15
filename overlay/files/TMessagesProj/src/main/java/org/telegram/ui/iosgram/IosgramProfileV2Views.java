@@ -1057,6 +1057,8 @@ public final class IosgramProfileV2Views {
         private final Paint cardPaint;
         private final RectF cardRect;
         private final Paint dividerPaint;
+        private int overrideFillColor;
+        private int overrideDividerColor;
 
         public RoundedSectionCard(Context context) {
             super(context);
@@ -1079,39 +1081,50 @@ public final class IosgramProfileV2Views {
             paint2.setStrokeWidth(Math.max(1.0f, AndroidUtilities.dpf2(0.55f)));
         }
 
+        /** Optional ProfileCardStyle fill/divider override (0 restores native Theme colours). */
+        public void setCardColors(int fillColor, int dividerColor) {
+            if (this.overrideFillColor == fillColor && this.overrideDividerColor == dividerColor) {
+                return;
+            }
+            this.overrideFillColor = fillColor;
+            this.overrideDividerColor = dividerColor;
+            invalidate();
+        }
+
         @Override // android.widget.LinearLayout, android.view.View
         protected void onDraw(Canvas canvas) {
-            this.cardPaint.setColor(Theme.isCurrentThemeDark() ? -14935010 : -1);
+            final int bg = this.overrideFillColor != 0
+                ? this.overrideFillColor
+                : Theme.getColor(Theme.key_windowBackgroundWhite);
+            this.cardPaint.setColor(bg);
             this.cardRect.set(GlassRim.LIGHT_TOP, GlassRim.LIGHT_TOP, getWidth(), getHeight());
             canvas.drawRoundRect(this.cardRect, AndroidUtilities.dpf2(26.0f), AndroidUtilities.dpf2(26.0f), this.cardPaint);
         }
 
         @Override // android.view.ViewGroup, android.view.View
         protected void dispatchDraw(Canvas canvas) {
-            Canvas canvas2;
             super.dispatchDraw(canvas);
-            this.dividerPaint.setColor(Theme.isCurrentThemeDark() ? 704643071 : 369098752);
+            final int div = this.overrideDividerColor != 0
+                ? this.overrideDividerColor
+                : Theme.getColor(Theme.key_divider);
+            this.dividerPaint.setColor(div);
             int childCount = getChildCount();
-            int i = 0;
-            while (i < childCount - 1) {
+            for (int i = 0; i < childCount - 1; i++) {
                 View childAt = getChildAt(i);
-                if (childAt.getVisibility() == 0) {
-                    for (int i2 = i + 1; i2 < childCount; i2++) {
-                        if (getChildAt(i2).getVisibility() == 0) {
-                            float fDpf2 = AndroidUtilities.dpf2(16.0f);
-                            if ((childAt instanceof ActionCellRowView) && ((ActionCellRowView) childAt).hasLeadingIcon()) {
-                                fDpf2 = AndroidUtilities.dpf2(54.0f);
-                            }
-                            float bottom = childAt.getBottom();
-                            canvas2 = canvas;
-                            canvas2.drawLine(fDpf2, bottom, getWidth(), bottom, this.dividerPaint);
-                        }
-                    }
-                    return;
+                if (childAt.getVisibility() != View.VISIBLE) {
+                    continue;
                 }
-                canvas2 = canvas;
-                i++;
-                canvas = canvas2;
+                for (int i2 = i + 1; i2 < childCount; i2++) {
+                    if (getChildAt(i2).getVisibility() == View.VISIBLE) {
+                        float leftInset = AndroidUtilities.dpf2(16.0f);
+                        if ((childAt instanceof ActionCellRowView) && ((ActionCellRowView) childAt).hasLeadingIcon()) {
+                            leftInset = AndroidUtilities.dpf2(54.0f);
+                        }
+                        float bottom = childAt.getBottom();
+                        canvas.drawLine(leftInset, bottom, getWidth(), bottom, this.dividerPaint);
+                        break;
+                    }
+                }
             }
         }
     }

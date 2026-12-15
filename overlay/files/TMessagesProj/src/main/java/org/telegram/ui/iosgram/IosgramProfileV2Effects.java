@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -232,6 +233,290 @@ public final class IosgramProfileV2Effects {
         final int top = dimColor(centerColor, 0.915f);
         final int mid = ColorUtils.blendARGB(top, edgeColor, 0.75f);
         return new int[]{top, mid, edgeColor | 0xFF000000};
+    }
+
+    /** Exact ProfileGradient.color(atY:): top <= 0, linear to mid at midY, to bottom at edgeY, clamped below. */
+    public static int profileGradientColorAt(int[] grad, float y, float midY, float edgeY) {
+        if (y <= 0f) {
+            return grad[0];
+        } else if (y <= midY) {
+            return ColorUtils.blendARGB(grad[0], grad[1], UtilitiesClamp01(y / Math.max(1f, midY)));
+        } else if (y <= edgeY) {
+            return ColorUtils.blendARGB(grad[1], grad[2], UtilitiesClamp01((y - midY) / Math.max(1f, edgeY - midY)));
+        }
+        return grad[2];
+    }
+
+    /**
+     * Port of ProfileCardStyle.swift: computes overlay-darkened / lifted card fill and WCAG-readable label colour
+     * over a coloured backdrop edge. Returns {@code [cardColor, labelColor, separatorColor]}.
+     */
+    public static int[] computeProfileCardColors(int edgeColor) {
+        final double[] lab = new double[3];
+        ColorUtils.colorToLAB(edgeColor | 0xFF000000, lab);
+        final float lightness = (float) lab[0];
+        final float depth = 0.6f;
+        final float darken;
+        final float shade;
+        final float lift;
+        if (lightness < 26.0f) {
+            darken = 0f;
+            shade = 0f;
+            lift = 0.06f;
+        } else {
+            final float x = UtilitiesClamp01((lightness - 52.0f) / (66.0f - 52.0f));
+            final float t = x * x * (3.0f - 2.0f * x);
+            darken = 0.2f * depth;
+            shade = (0.1f + 0.08f * t) * depth;
+            lift = 0f;
+        }
+        final int overlaid = overlayBlend(edgeColor, Color.BLACK, darken);
+        final int shaded = ColorUtils.blendARGB(overlaid, Color.BLACK, shade);
+        final int card = ColorUtils.blendARGB(shaded, Color.WHITE, lift) | 0xFF000000;
+        final int soft = overlayBlend(overlayBlend(card, Color.WHITE, 1.0f), Color.WHITE, 0.5f);
+        int label = soft;
+        final float[] hsv = new float[3];
+        for (float k = 0f; k < 0.7f; k += 0.02f) {
+            Color.colorToHSV(label, hsv);
+            if (hsv[1] <= 0.30f && ColorUtils.calculateContrast(label, card) >= 3.5) {
+                break;
+            }
+            label = ColorUtils.blendARGB(soft, Color.WHITE, k + 0.02f);
+        }
+        return new int[]{card, label | 0xFF000000, ColorUtils.setAlphaComponent(Color.WHITE, 38)};
+    }
+
+    private static int overlayBlend(int base, int blend, float amount) {
+        if (amount <= 0f) return base | 0xFF000000;
+        final int r = overlayChannel(Color.red(base), Color.red(blend), amount);
+        final int g = overlayChannel(Color.green(base), Color.green(blend), amount);
+        final int b = overlayChannel(Color.blue(base), Color.blue(blend), amount);
+        return Color.rgb(r, g, b);
+    }
+
+    private static int overlayChannel(int bInt, int sInt, float amount) {
+        final float b = bInt / 255f;
+        final float s = sInt / 255f;
+        final float o = b < 0.5f ? (2f * b * s) : (1f - 2f * (1f - b) * (1f - s));
+        return Math.max(0, Math.min(255, Math.round((b + (o - b) * amount) * 255f)));
+    }
+
+    /**
+     * Extracts a harmonious two-stop {@code [center, edge]} header palette from an avatar bitmap.
+     * Safe to invoke off the UI thread; handles dark, bright, monochrome, and vivid photos gracefully
+     * while preserving white-text legibility (CIELAB lightness clamped for readable contrast).
+     */
+    public static boolean extractAvatarPalette(Bitmap source, boolean darkTheme, int[] outCenterEdge) {
+        if (source == null || source.isRecycled() || outCenterEdge == null || outCenterEdge.length < 2) {
+            return false;
+        }
+        final int w = source.getWidth();
+        final int h = source.getHeight();
+        if (w <= 0 || h <= 0) {
+            return false;
+        }
+        final int stepX = Math.max(1, w / 24);
+        final int stepY = Math.max(1, h / 24);
+        final float[] hsv = new float[3];
+        final float[] hueWeight = new float[24];
+        final float[] hueSin = new float[24];
+        final float[] hueCos = new float[24];
+        final float[] hueSat = new float[24];
+        final float[] hueVal = new float[24];
+        double totalWeight = 0;
+        double sumR = 0, sumG = 0, sumB = 0;
+        int samples = 0;
+
+        for (int y = 0; y < h; y += stepY) {
+            // Favour the upper/middle subject region slightly over extreme bottom corners.
+            final float wy = (y < h * 0.78f) ? 1.0f : 0.75f;
+            for (int x = 0; x < w; x += stepX) {
+                final int px = source.getPixel(x, y);
+                if (Color.alpha(px) < 160) {
+                    continue;
+                }
+                sumR += Color.red(px);
+                sumG += Color.green(px);
+                sumB += Color.blue(px);
+                samples++;
+                Color.colorToHSV(px, hsv);
+                final float s = hsv[1];
+                final float v = hsv[2];
+                // Skip near-black, near-white, and muddy neutral pixels for the accent bucket.
+                if (s < 0.14f || v < 0.12f || (v > 0.94f && s < 0.24f)) {
+                    continue;
+                }
+                final float weight = wy * (0.25f + s * 1.45f) * (0.35f + 0.65f * (1f - Math.abs(v - 0.56f)));
+                final int bin = ((int) (hsv[0] / 15f)) % 24;
+                final double rad = Math.toRadians(hsv[0]);
+                hueWeight[bin] += weight;
+                hueSin[bin] += (float) Math.sin(rad) * weight;
+                hueCos[bin] += (float) Math.cos(rad) * weight;
+                hueSat[bin] += s * weight;
+                hueVal[bin] += v * weight;
+                totalWeight += weight;
+            }
+        }
+        if (samples == 0) {
+            return false;
+        }
+        final float baseHue;
+        final float baseSat;
+        final float baseVal;
+        if (totalWeight > 0.5) {
+            int bestBin = 0;
+            float bestScore = -1f;
+            for (int i = 0; i < 24; i++) {
+                // Smooth with immediate neighbours to avoid bin-boundary jitter.
+                final float score = hueWeight[i] + 0.45f * (hueWeight[(i + 23) % 24] + hueWeight[(i + 1) % 24]);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestBin = i;
+                }
+            }
+            float wSum = 0f, sSum = 0f, cSum = 0f, satSum = 0f, valSum = 0f;
+            for (int d = -1; d <= 1; d++) {
+                final int idx = (bestBin + d + 24) % 24;
+                final float k = d == 0 ? 1f : 0.45f;
+                wSum += hueWeight[idx] * k;
+                sSum += hueSin[idx] * k;
+                cSum += hueCos[idx] * k;
+                satSum += hueSat[idx] * k;
+                valSum += hueVal[idx] * k;
+            }
+            float hDeg = (float) Math.toDegrees(Math.atan2(sSum, cSum));
+            if (hDeg < 0f) hDeg += 360f;
+            baseHue = hDeg;
+            baseSat = satSum / Math.max(0.001f, wSum);
+            baseVal = valSum / Math.max(0.001f, wSum);
+        } else {
+            // Monochrome or very low-saturation portrait: calm refined slate tone.
+            final int avg = Color.rgb((int) (sumR / samples), (int) (sumG / samples), (int) (sumB / samples));
+            Color.colorToHSV(avg, hsv);
+            baseHue = hsv[1] > 0.04f ? hsv[0] : 214f;
+            baseSat = Math.min(0.18f, Math.max(0.06f, hsv[1]));
+            baseVal = hsv[2];
+        }
+
+        // Keep white header text & glass controls crisp (yellow/cyan hues dimmed slightly more).
+        final boolean brightHue = (baseHue >= 42f && baseHue <= 92f) || (baseHue >= 160f && baseHue <= 198f);
+        final float sat = UtilitiesClamp01(Math.max(0.16f, Math.min(darkTheme ? 0.62f : 0.68f, baseSat * 0.92f)));
+        final float maxV = darkTheme ? (brightHue ? 0.44f : 0.50f) : (brightHue ? 0.56f : 0.66f);
+        final float minV = darkTheme ? 0.24f : 0.36f;
+        final float v = Math.max(minV, Math.min(maxV, baseVal * (darkTheme ? 0.68f : 0.86f)));
+        final float edgeHue = (baseHue + (baseHue < 180f ? 8f : -8f) + 360f) % 360f;
+        int center = Color.HSVToColor(new float[]{baseHue, sat * 0.92f, Math.min(0.76f, v * 1.14f)}) | 0xFF000000;
+        int edge = Color.HSVToColor(new float[]{edgeHue, Math.min(0.80f, sat * 1.08f), Math.max(0.16f, v * 0.78f)}) | 0xFF000000;
+
+        // Guarantee at least 3.6:1 contrast against pure white for the header top & edge stops.
+        for (int i = 0; i < 6 && ColorUtils.calculateContrast(Color.WHITE, center) < 3.6; i++) {
+            center = ColorUtils.blendARGB(center, Color.BLACK, 0.14f);
+            edge = ColorUtils.blendARGB(edge, Color.BLACK, 0.10f);
+        }
+        outCenterEdge[0] = center;
+        outCenterEdge[1] = edge;
+        return true;
+    }
+
+    // Shared API 33+ AGSL RuntimeShader for ProfileGiftDrop.metal (body + front glass drop)
+    private static Object giftDropRuntimeShader;
+    private static boolean giftDropShaderTried;
+    private static final Paint giftDropShaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * Draws one pass (body or front glass) of {@code ios_profile_gift_drop.agsl} on Android 13+.
+     * Returns {@code false} if the shader is unavailable so callers fall back to cached Canvas gradients.
+     */
+    public static boolean drawGiftDropShader(
+            Canvas canvas, float cx, float cy, float radius,
+            float time, float wobble, float dim, float held, float glow, float alpha,
+            boolean frontPass, int tintColor) {
+        if (Build.VERSION.SDK_INT < 33 || radius < 2f || alpha <= 0.01f) {
+            return false;
+        }
+        if (!giftDropShaderTried) {
+            giftDropShaderTried = true;
+            try (java.io.InputStream is = org.telegram.messenger.ApplicationLoader.applicationContext
+                    .getResources().openRawResource(org.telegram.messenger.R.raw.ios_profile_gift_drop)) {
+                final java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                final byte[] buf = new byte[1024];
+                int n;
+                while ((n = is.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                }
+                giftDropRuntimeShader = new android.graphics.RuntimeShader(bos.toString("UTF-8"));
+            } catch (Throwable ignore) {
+                giftDropRuntimeShader = null;
+            }
+        }
+        if (!(giftDropRuntimeShader instanceof android.graphics.RuntimeShader)) {
+            return false;
+        }
+        try {
+            final android.graphics.RuntimeShader sh = (android.graphics.RuntimeShader) giftDropRuntimeShader;
+            sh.setFloatUniform("uCenter", cx, cy);
+            sh.setFloatUniform("uRadius", radius);
+            sh.setFloatUniform("uTime", time);
+            sh.setFloatUniform("uWobble", wobble);
+            sh.setFloatUniform("uDim", UtilitiesClamp01(dim));
+            sh.setFloatUniform("uHeld", UtilitiesClamp01(held));
+            sh.setFloatUniform("uGlow", UtilitiesClamp01(glow));
+            sh.setFloatUniform("uAlpha", UtilitiesClamp01(alpha));
+            sh.setFloatUniform("uPass", frontPass ? 1.0f : 0.0f);
+            sh.setFloatUniform("uTint",
+                Color.red(tintColor) / 255f,
+                Color.green(tintColor) / 255f,
+                Color.blue(tintColor) / 255f);
+            giftDropShaderPaint.setShader(sh);
+            giftDropShaderPaint.setAlpha(255);
+            final float pad = frontPass ? radius * 0.14f + 4f : radius * 0.65f + 12f;
+            canvas.drawRect(cx - radius - pad, cy - radius - pad, cx + radius + pad, cy + radius + pad, giftDropShaderPaint);
+            giftDropShaderPaint.setShader(null);
+            return true;
+        } catch (Throwable ignore) {
+            giftDropRuntimeShader = null;
+            return false;
+        }
+    }
+
+    // Reusable paints for profileGiftLightFragment (avatarRim)
+    private static final Paint avatarRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final RectF avatarRimRect = new RectF();
+    private static final float AVATAR_RIM_DECAY_DP = 24.0f;
+
+    /**
+     * Port of {@code profileGiftLightFragment} (avatarRim, ProfileGiftDrop.metal): lights an arc along the
+     * round avatar's edge facing a nearby floating gift drop in that drop's tint colour.
+     */
+    public static void drawSingleAvatarRimArc(
+            Canvas canvas, float avCx, float avCy, float avR,
+            float dropX, float dropY, float dropR, int tintColor, float strength) {
+        if (strength <= 0.01f || avR <= 2f) {
+            return;
+        }
+        final float dx = dropX - avCx;
+        final float dy = dropY - avCy;
+        final float far = Math.max(1f, (float) Math.hypot(dx, dy));
+        final float gap = Math.max(0f, far - avR - dropR);
+        final float near = (float) Math.exp(-gap / Math.max(1f, dpf2(AVATAR_RIM_DECAY_DP * 1.6f))) * strength;
+        if (near <= 0.02f) {
+            return;
+        }
+        final float angleDeg = (float) Math.toDegrees(Math.atan2(dy, dx));
+        final float sweepDeg = Math.min(110f, (float) Math.toDegrees(Math.asin(UtilitiesClamp01(dropR / far)) + 0.45f) * 1.4f);
+        avatarRimRect.set(avCx - avR, avCy - avR, avCx + avR, avCy + avR);
+        avatarRimPaint.setStyle(Paint.Style.STROKE);
+        avatarRimPaint.setStrokeCap(Paint.Cap.ROUND);
+        // Outer crisp thin band
+        avatarRimPaint.setStrokeWidth(dpf2(1.8f));
+        avatarRimPaint.setColor(ColorUtils.setAlphaComponent(tintColor, Math.min(255, Math.round(145f * near))));
+        canvas.drawArc(avatarRimRect, angleDeg - sweepDeg * 0.5f, sweepDeg, false, avatarRimPaint);
+        // Soft inner wash
+        final float inset = dpf2(2.6f);
+        avatarRimRect.inset(inset, inset);
+        avatarRimPaint.setStrokeWidth(dpf2(4.2f));
+        avatarRimPaint.setColor(ColorUtils.setAlphaComponent(tintColor, Math.min(255, Math.round(48f * near))));
+        canvas.drawArc(avatarRimRect, angleDeg - sweepDeg * 0.6f, sweepDeg * 1.2f, false, avatarRimPaint);
     }
 
     public static float[] profileGradientStops(int height) {
@@ -635,6 +920,18 @@ public final class IosgramProfileV2Effects {
         private float firstCardTopY;
         private final Paint gradientPaint;
         private boolean hasActiveColor;
+        private boolean hasColorTarget;
+        private int targetCenterColor;
+        private int targetEdgeColor;
+        private int fromCenterColor;
+        private int fromEdgeColor;
+        private float fromColorWeight;
+        private float targetColorWeight;
+        private float colorWeight;
+        private long colorAnimStartMs;
+        private boolean colorAnimating;
+        private boolean colorInitialized;
+        private static final long LOOK_SWITCH_DURATION_MS = 350L;
         private long lastClubFrameMs;
         private long lastClubInvalidateMs;
         private float musicClubFactor;
@@ -661,11 +958,12 @@ public final class IosgramProfileV2Effects {
         }
 
         public boolean hasHeaderColor() {
-            return this.hasActiveColor && IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) > 0.02f;
+            return (this.hasActiveColor || this.colorWeight > 0.02f) && IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) > 0.02f;
         }
 
         public float currentColorPresence() {
-            return this.hasActiveColor ? IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) : GlassRim.LIGHT_TOP;
+            final float w = this.colorAnimating ? this.colorWeight : (this.hasActiveColor ? 1.0f : 0.0f);
+            return w > 0.001f ? w * IosgramProfileV2Effects.headerColorCollapsePresence(this.collapseProgress) : GlassRim.LIGHT_TOP;
         }
 
         public int getCenterColor() {
@@ -677,16 +975,63 @@ public final class IosgramProfileV2Effects {
         }
 
         public void setBackdropColors(boolean z, int i, int i2, int i3) {
-            if (this.hasActiveColor == z && this.centerColor == i && this.edgeColor == i2 && this.pageBgColor == i3) {
+            final int newCenter = i | (-16777216);
+            final int newEdge = i2 | (-16777216);
+            final int newBg = i3 | (-16777216);
+            if (this.colorInitialized && this.hasColorTarget == z && this.targetCenterColor == newCenter
+                    && this.targetEdgeColor == newEdge && this.pageBgColor == newBg) {
                 return;
             }
-            this.hasActiveColor = z;
-            this.centerColor = i | (-16777216);
-            this.edgeColor = i2 | (-16777216);
-            this.pageBgColor = i3 | (-16777216);
+            this.pageBgColor = newBg;
+            final boolean animate = this.colorInitialized && isAttachedToWindow()
+                && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT);
+            this.colorInitialized = true;
+            this.hasColorTarget = z;
+            this.targetCenterColor = z ? newCenter : newBg;
+            this.targetEdgeColor = z ? newEdge : newBg;
+            this.targetColorWeight = z ? 1.0f : 0.0f;
+            if (animate) {
+                // ProfileBackdropView.swift lookSwitch: smooth transition from currently shown colours.
+                stepColorTransition(SystemClock.uptimeMillis());
+                this.fromCenterColor = this.colorWeight > 0.02f ? this.centerColor : newBg;
+                this.fromEdgeColor = this.colorWeight > 0.02f ? this.edgeColor : newBg;
+                this.fromColorWeight = this.colorWeight;
+                this.colorAnimStartMs = SystemClock.uptimeMillis();
+                this.colorAnimating = true;
+                this.hasActiveColor = z || this.fromColorWeight > 0.01f;
+            } else {
+                this.colorAnimating = false;
+                this.hasActiveColor = z;
+                this.centerColor = this.targetCenterColor;
+                this.edgeColor = this.targetEdgeColor;
+                this.colorWeight = this.targetColorWeight;
+            }
             this.cachedRadial = null;
             this.cachedFadeMask = null;
             invalidate();
+        }
+
+        private void stepColorTransition(long now) {
+            if (!this.colorAnimating) {
+                return;
+            }
+            final float raw = UtilitiesClamp01((now - this.colorAnimStartMs) / (float) LOOK_SWITCH_DURATION_MS);
+            final float t = raw * raw * (3.0f - 2.0f * raw);
+            this.centerColor = ColorUtils.blendARGB(this.fromCenterColor, this.targetCenterColor, t) | 0xFF000000;
+            this.edgeColor = ColorUtils.blendARGB(this.fromEdgeColor, this.targetEdgeColor, t) | 0xFF000000;
+            this.colorWeight = this.fromColorWeight + (this.targetColorWeight - this.fromColorWeight) * t;
+            this.cachedRadial = null;
+            this.cachedFadeMask = null;
+            if (raw >= 1.0f) {
+                this.colorAnimating = false;
+                this.hasActiveColor = this.hasColorTarget;
+                this.centerColor = this.targetCenterColor;
+                this.edgeColor = this.targetEdgeColor;
+                this.colorWeight = this.targetColorWeight;
+            } else {
+                this.hasActiveColor = this.hasColorTarget || this.colorWeight > 0.005f;
+                postInvalidateOnAnimation();
+            }
         }
 
         private boolean patternCollectible;
@@ -993,6 +1338,7 @@ public final class IosgramProfileV2Effects {
 
             // Step Night Club envelope (0.9s fade-in, 0.6s fade-out)
             final long now = SystemClock.uptimeMillis();
+            stepColorTransition(now);
             if (lastClubFrameMs == 0L) lastClubFrameMs = now;
             final float dt = Math.min(0.08f, Math.max(0f, (now - lastClubFrameMs) / 1000f));
             lastClubFrameMs = now;
@@ -1064,50 +1410,57 @@ public final class IosgramProfileV2Effects {
                     );
 
                     // ProfileGradient: top = center * 0.915 at 0, mid = mix(top, edge, 0.75) at 306dp, bottom = edge at 437dp.
+                    // ProfileHeaderColorView.swift: sample ProfileGradient at every stop and mask with erfc over [middleY - 3s, middleY + 3s].
                     final int[] grad = profileGradientColors(centerColor, edgeColor);
+                    final float gradMid = dpf2(306f);
                     final float gradBottom = Math.max(dpf2(437f), 1f);
-                    final float[] gradPos = {0f, UtilitiesClamp01(dpf2(306f) / gradBottom), 1f};
-
-                    // Gaussian erfc vertical fade of the gradient's bottom colour into the page background.
-                    final int stops = 21;
-                    final int[] fadeColors = new int[stops];
-                    final float[] fadePos = new float[stops];
-                    final float fadeStart = Math.max(gradBottom, middleY - 3.0f * sigma);
-                    final float span = Math.max(dpf2(24f), fadeBottomY - fadeStart);
+                    final float fadeStart = Math.max(0f, middleY - 3.0f * sigma);
                     final float invSqrt2Sigma = 1.0f / (1.41421356f * sigma);
-                    for (int i = 0; i < stops; i++) {
-                        final float frac = i / (float) (stops - 1);
-                        final float y = fadeStart + frac * span;
-                        final float weight = 0.5f * erfcApprox((y - middleY) * invSqrt2Sigma);
-                        fadeColors[i] = ColorUtils.blendARGB(grad[2], pageBgColor, 1f - UtilitiesClamp01(weight));
-                        fadePos[i] = UtilitiesClamp01(y / Math.max(1f, fadeBottomY));
+                    final float denom = Math.max(1f, fadeBottomY);
+
+                    final int fadeStops = 15;
+                    final float[] sampleY = new float[fadeStops + 3];
+                    int count = 0;
+                    sampleY[count++] = 0f;
+                    if (gradMid > 1f && gradMid < fadeBottomY - 1f) {
+                        sampleY[count++] = gradMid;
                     }
-                    // Keep the tail strictly increasing: it starts where the gradient stops, not at zero.
-                    fadePos[0] = UtilitiesClamp01(fadeStart / Math.max(1f, fadeBottomY));
-                    fadePos[stops - 1] = 1f;
-                    // One LinearGradient carries the whole header: the 3 gradient stops, then the erfc tail.
-                    final float gradientEnd = fadePos[0];
-                    final int total = stops + 3;
-                    final int[] allColors = new int[total];
-                    final float[] allPos = new float[total];
-                    for (int i = 0; i < 3; i++) {
-                        allColors[i] = grad[i];
-                        allPos[i] = gradPos[i] * gradientEnd;
+                    if (gradBottom > gradMid + 1f && gradBottom < fadeBottomY - 1f) {
+                        sampleY[count++] = gradBottom;
                     }
-                    for (int i = 0; i < stops; i++) {
-                        allColors[3 + i] = fadeColors[i];
-                        allPos[3 + i] = fadePos[i];
+                    final float span = Math.max(dpf2(16f), fadeBottomY - fadeStart);
+                    for (int i = 0; i < fadeStops; i++) {
+                        sampleY[count++] = fadeStart + span * (i / (float) (fadeStops - 1));
+                    }
+                    java.util.Arrays.sort(sampleY, 0, count);
+
+                    final int[] allColors = new int[count];
+                    final float[] allPos = new float[count];
+                    for (int i = 0; i < count; i++) {
+                        final float y = Math.min(fadeBottomY, sampleY[i]);
+                        final int gCol = profileGradientColorAt(grad, y, gradMid, gradBottom);
+                        final float weight;
+                        if (i == count - 1) {
+                            weight = 0f;
+                        } else if (y <= fadeStart) {
+                            weight = 1f;
+                        } else {
+                            weight = UtilitiesClamp01(0.5f * erfcApprox((y - middleY) * invSqrt2Sigma));
+                        }
+                        allColors[i] = ColorUtils.blendARGB(gCol, pageBgColor, 1f - weight);
+                        allPos[i] = i == 0 ? 0f : (i == count - 1 ? 1f : Math.max(allPos[i - 1], UtilitiesClamp01(y / denom)));
                     }
                     cachedFadeMask = new LinearGradient(0f, 0f, 0f, fadeBottomY, allColors, allPos, Shader.TileMode.CLAMP);
-            }
+                }
 
+                final float effectivePresence = presence * (this.colorAnimating ? this.colorWeight : 1.0f);
                 // 1. ProfileGradient header wash fading into the grouped background through the erfc tail
                 gradientPaint.setShader(cachedFadeMask);
-                gradientPaint.setAlpha((int) (255f * presence));
+                gradientPaint.setAlpha((int) (255f * effectivePresence));
                 canvas.drawRect(0f, 0f, w, fadeBottomY, gradientPaint);
 
                 // 2. profileColor white glow centred on the avatar
-                final float glowAlpha = presence * (1f - 0.55f * expandProgress);
+                final float glowAlpha = effectivePresence * (1f - 0.55f * expandProgress);
                 if (glowAlpha > 0.01f) {
                     gradientPaint.setShader(cachedRadial);
                     gradientPaint.setAlpha((int) (255f * glowAlpha));
@@ -1542,6 +1895,45 @@ public final class IosgramProfileV2Effects {
         private float clubBeat;
         private float animationSeconds;
         private boolean reduceMotion;
+        private boolean paused;
+        private final Matrix shaderMatrix = new Matrix();
+        private final RadialGradient unitWhiteGlow = new RadialGradient(0f, 0f, 1f,
+            new int[]{0xFFFFFFFF, 0x00FFFFFF}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        private final RadialGradient unitDarkSmoke = new RadialGradient(0f, 0.35f, 1f,
+            new int[]{0xFF000000, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+
+        public void setPaused(boolean paused) {
+            if (this.paused == paused) {
+                return;
+            }
+            this.paused = paused;
+            this.lastStepMs = 0L;
+            if (paused) {
+                for (int i = 0; i < this.slots.size(); i++) {
+                    final org.telegram.ui.Components.RLottieDrawable lottie = this.slots.get(i).imageReceiver.getLottieAnimation();
+                    if (lottie != null && lottie.isRunning()) {
+                        lottie.stop();
+                    }
+                }
+            } else if (!this.slots.isEmpty() && this.hostView.isAttachedToWindow()) {
+                this.hostView.invalidate();
+            }
+        }
+
+        public void drawAvatarRimLight(Canvas canvas, float cx, float cy, float avatarR, float alpha) {
+            if (alpha <= 0.02f || avatarR <= 2f || this.slots.isEmpty()) {
+                return;
+            }
+            for (int i = 0; i < this.slots.size(); i++) {
+                final OrbitGiftSlot s = this.slots.get(i);
+                if (!s.hasPosition || s.drawAlpha <= 0.08f) {
+                    continue;
+                }
+                final float dropR = s.drawScale * AndroidUtilities.dpf2(s.ringSizeDp) * 0.5f;
+                drawSingleAvatarRimArc(canvas, cx, cy, avatarR, s.drawX, s.drawY, dropR,
+                    s.backdropTint, s.drawAlpha * alpha * (0.65f + 0.35f * s.drawGlow));
+            }
+        }
 
         public void setClubPulse(float club, float bass, float beat) {
             this.clubFactor = UtilitiesClamp01(club);
@@ -1828,8 +2220,10 @@ public final class IosgramProfileV2Effects {
             final float edge = AndroidUtilities.dpf2(8.0f);
             final float liveGlow = Math.min(1.0f, 0.25f * clubFactor * clubBass + 0.55f * clubFactor * clubBeat);
             final float speedBoost = 1.0f + 0.45f * clubFactor;
-            final float dt = lastStepMs == 0L ? 0.016f : Math.min(0.05f, Math.max(0.0f, (now - lastStepMs) / 1000.0f));
-            lastStepMs = now;
+            final float dt = (paused || lastStepMs == 0L) ? 0.0f : Math.min(0.05f, Math.max(0.0f, (now - lastStepMs) / 1000.0f));
+            if (!paused) {
+                lastStepMs = now;
+            }
             this.avatarCenterX = cx;
             this.avatarCenterY = cy;
             this.avatarRadius = avatarRadius;
@@ -1946,7 +2340,7 @@ public final class IosgramProfileV2Effects {
                     Math.max(1.0f, slot.drawScale * AndroidUtilities.dpf2(slot.ringSizeDp) * 0.5f),
                     slot.held, 0.6f * clubFactor * clubBeat);
                 final org.telegram.ui.Components.RLottieDrawable lottie = slot.imageReceiver.getLottieAnimation();
-                final boolean play = !reduceMotion && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS
+                final boolean play = !paused && !reduceMotion && slot.drawAlpha > 0.5f && playing < MAX_PLAYING_GIFTS
                         && this.hostView.isAttachedToWindow() && this.hostView.getVisibility() == View.VISIBLE
                         && this.hostView.getWindowVisibility() == View.VISIBLE
                         && org.telegram.messenger.ApplicationLoader.isScreenOn
@@ -1978,7 +2372,7 @@ public final class IosgramProfileV2Effects {
                     avatarBounceVel = 0f;
                 }
             }
-            if (visibility > 0.01f && (!reduceMotion || open < 1.0f) && this.hostView.isAttachedToWindow()
+            if (!paused && visibility > 0.01f && (!reduceMotion || open < 1.0f) && this.hostView.isAttachedToWindow()
                     && this.hostView.getVisibility() == View.VISIBLE && this.hostView.getWindowVisibility() == View.VISIBLE
                     && org.telegram.messenger.ApplicationLoader.isScreenOn
                     && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
@@ -2013,21 +2407,27 @@ public final class IosgramProfileV2Effects {
                     + 0.12f * (1.0f - slot.squashX) * Math.abs((float) Math.cos(slot.animationPhase));
                 final float squashY = 2.0f - slot.squashY - (slot.squashX - 1.0f);
                 canvas.save();
-                if (slot.drawGlow > 0.02f) {
+                final boolean usedAgsl = Build.VERSION.SDK_INT >= 33 && !reduceMotion
+                    && drawGiftDropShader(
+                        canvas, slot.drawX, slot.drawY, half * 1.18f,
+                        this.animationSeconds + slot.animationPhase, 0.55f + 0.35f * slot.held,
+                        isNear ? 0.0f : 0.12f, slot.held, slot.drawGlow, slot.drawAlpha,
+                        false, slot.backdropTint
+                    );
+                if (!usedAgsl && slot.drawGlow > 0.02f) {
                     final float haloR = size * (0.95f + 0.25f * slot.drawGlow);
-                    // ProfileGiftDrop halo: exp(-d/w) * (0.18 + 0.18 * glow)
-                    glowPaint.setShader(new RadialGradient(
-                        slot.drawX, slot.drawY, haloR,
-                        ColorUtils.setAlphaComponent(slot.backdropTint,
-                            Math.round(255f * (0.18f + 0.18f * slot.drawGlow) * slot.drawGlow * slot.drawAlpha)),
-                        Color.TRANSPARENT,
-                        Shader.TileMode.CLAMP
-                    ));
-                    canvas.drawCircle(slot.drawX, slot.drawY, haloR, glowPaint);
+                    // ProfileGiftDrop halo: exp(-d/w) * (0.18 + 0.18 * glow) — zero-alloc 3-ring soft glow
+                    final float baseA = (0.18f + 0.18f * slot.drawGlow) * slot.drawGlow * slot.drawAlpha;
                     glowPaint.setShader(null);
+                    glowPaint.setColor(ColorUtils.setAlphaComponent(slot.backdropTint, Math.min(255, Math.round(255f * baseA * 0.28f))));
+                    canvas.drawCircle(slot.drawX, slot.drawY, haloR, glowPaint);
+                    glowPaint.setColor(ColorUtils.setAlphaComponent(slot.backdropTint, Math.min(255, Math.round(255f * baseA * 0.42f))));
+                    canvas.drawCircle(slot.drawX, slot.drawY, haloR * 0.72f, glowPaint);
+                    glowPaint.setColor(ColorUtils.setAlphaComponent(slot.backdropTint, Math.min(255, Math.round(255f * baseA * 0.55f))));
+                    canvas.drawCircle(slot.drawX, slot.drawY, haloR * 0.48f, glowPaint);
                 }
-                // Snow globe: the back stars drift behind the gift, the front ones in front of it.
-                drawSparkles(canvas, slot, size, front);
+                // Snow globe: back stars drift behind the gift sticker, front stars in front of it (ProfileGiftDrop.metal).
+                drawSparkles(canvas, slot, size, false);
                 if (slot.drawRotation != 0.0f) {
                     canvas.rotate(slot.drawRotation, slot.drawX, slot.drawY);
                 }
@@ -2039,7 +2439,17 @@ public final class IosgramProfileV2Effects {
                 slot.imageReceiver.setAlpha(slot.drawAlpha);
                 slot.imageReceiver.setImageCoords(slot.drawX - half, slot.drawY - half, size, size);
                 slot.imageReceiver.draw(canvas);
-                drawGlassDrop(canvas, slot, size, slot.drawAlpha);
+                drawSparkles(canvas, slot, size, true);
+                if (usedAgsl) {
+                    drawGiftDropShader(
+                        canvas, slot.drawX, slot.drawY, half * 1.18f,
+                        this.animationSeconds + slot.animationPhase, 0.55f + 0.35f * slot.held,
+                        isNear ? 0.0f : 0.12f, slot.held, slot.drawGlow, slot.drawAlpha,
+                        true, slot.backdropTint
+                    );
+                } else {
+                    drawGlassDrop(canvas, slot, size, slot.drawAlpha);
+                }
                 canvas.restore();
             }
         }
@@ -2139,10 +2549,10 @@ public final class IosgramProfileV2Effects {
                     }
                     // Squash dents: each is compressed along the line of contact.
                     final float dent = Math.min(0.22f, overlap / gap * 0.5f);
-                    a.squashX = Math.min(a.squashX, 1.0f + dent * Math.abs(nx));
-                    a.squashY = Math.min(a.squashY, 1.0f + dent * Math.abs(ny));
-                    b.squashX = Math.min(b.squashX, 1.0f + dent * Math.abs(nx));
-                    b.squashY = Math.min(b.squashY, 1.0f + dent * Math.abs(ny));
+                    a.squashX = Math.max(a.squashX, 1.0f + dent * Math.abs(nx));
+                    a.squashY = Math.max(a.squashY, 1.0f + dent * Math.abs(ny));
+                    b.squashX = Math.max(b.squashX, 1.0f + dent * Math.abs(nx));
+                    b.squashY = Math.max(b.squashY, 1.0f + dent * Math.abs(ny));
                 }
                 // A gift driven into the avatar pushes it: bounce radius = avR + r * 0.7.
                 final float adx = a.drawX - avatarCenterX;
@@ -2166,6 +2576,17 @@ public final class IosgramProfileV2Effects {
 
         public boolean isGrabbing() {
             return grabbedSlot != null;
+        }
+
+        /** ProfileGiftOrbitsView.spinArea: horizontal drag across the header spins the 3D orbit rings. */
+        public void applyHorizontalSpin(float deltaXPx) {
+            if (this.slots.isEmpty() || this.reduceMotion || this.paused) {
+                return;
+            }
+            this.ringSpinVel = Math.max(-8.0f, Math.min(8.0f, this.ringSpinVel + deltaXPx * 0.0085f));
+            if (this.hostView.isAttachedToWindow()) {
+                this.hostView.invalidate();
+            }
         }
 
         public void onTouchDown(OrbitGiftSlot slot, float x, float y) {
@@ -2267,12 +2688,18 @@ public final class IosgramProfileV2Effects {
             }
             final float held = slot.held;
 
-            // Inner smoke: the drop's own tint, darkened, under the icon.
+            // Inner smoke: the drop's own tint, darkened, under the icon (zero-alloc via unit shader).
             glassPaint.setStyle(Paint.Style.FILL);
-            glassPaint.setShader(new RadialGradient(cx, cy + r * 0.35f, r,
-                ColorUtils.setAlphaComponent(ColorUtils.blendARGB(slot.backdropTint, Color.BLACK, 0.55f),
-                    Math.round(90f * alpha * (0.4f + 0.6f * held))),
-                Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            glassPaint.setShader(null);
+            glassPaint.setColor(ColorUtils.setAlphaComponent(slot.backdropTint,
+                Math.min(255, Math.round(52f * alpha * (0.45f + 0.55f * held)))));
+            canvas.drawCircle(cx, cy, r, glassPaint);
+            shaderMatrix.reset();
+            shaderMatrix.setScale(r, r);
+            shaderMatrix.postTranslate(cx, cy);
+            unitDarkSmoke.setLocalMatrix(shaderMatrix);
+            glassPaint.setShader(unitDarkSmoke);
+            glassPaint.setAlpha(Math.min(255, Math.round(78f * alpha * (0.4f + 0.6f * held))));
             canvas.drawCircle(cx, cy, r, glassPaint);
             glassPaint.setShader(null);
 
@@ -2291,12 +2718,10 @@ public final class IosgramProfileV2Effects {
             final float rimAngle = (float) Math.toRadians(215.0d);
             final float rimX = cx + (float) Math.cos(rimAngle) * r * 0.82f;
             final float rimY = cy + (float) Math.sin(rimAngle) * r * 0.82f;
-            glassPaint.setShader(new RadialGradient(rimX, rimY, r * 0.55f,
-                ColorUtils.setAlphaComponent(Color.WHITE, Math.round((120f + 70f * held) * alpha)),
-                Color.TRANSPARENT, Shader.TileMode.CLAMP));
             canvas.save();
             canvas.clipPath(circlePath(cx, cy, r));
-            canvas.drawRect(cx - r, cy - r, cx + r, cy + r, glassPaint);
+            drawSpecular(canvas, rimX, rimY, r * 0.55f, r * 0.55f,
+                Math.round((120f + 70f * held) * alpha));
 
             // Oval specular at (-0.42, -0.55) and its bounce at (0.42, 0.52).
             drawSpecular(canvas, cx - r * 0.42f, cy - r * 0.55f, r * 0.34f, r * 0.20f,
@@ -2314,18 +2739,16 @@ public final class IosgramProfileV2Effects {
         }
 
         private void drawSpecular(Canvas canvas, float x, float y, float rx, float ry, int a) {
-            if (a <= 2) {
+            if (a <= 2 || rx <= 0.1f || ry <= 0.1f) {
                 return;
             }
-            glassPaint.setShader(new RadialGradient(x, y, Math.max(rx, ry),
-                ColorUtils.setAlphaComponent(Color.WHITE, Math.min(255, a)),
-                Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            canvas.save();
-            canvas.translate(x, y);
-            final float base = Math.max(0.001f, Math.max(rx, ry));
-            canvas.scale(rx / base, ry / base);
-            canvas.drawCircle(0f, 0f, base, glassPaint);
-            canvas.restore();
+            shaderMatrix.reset();
+            shaderMatrix.setScale(rx, ry);
+            shaderMatrix.postTranslate(x, y);
+            unitWhiteGlow.setLocalMatrix(shaderMatrix);
+            glassPaint.setShader(unitWhiteGlow);
+            glassPaint.setAlpha(Math.min(255, a));
+            canvas.drawCircle(x, y, Math.max(rx, ry), glassPaint);
             glassPaint.setShader(null);
         }
 
