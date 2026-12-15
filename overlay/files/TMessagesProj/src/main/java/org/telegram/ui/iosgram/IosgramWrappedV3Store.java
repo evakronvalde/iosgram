@@ -195,7 +195,7 @@ public final class IosgramWrappedV3Store {
                     final String text = msg.message.replace('\n', ' ').replaceAll("\\s+", " ").trim();
                     if (text.length() < 18 || text.length() > 220) continue;
                     if (text.startsWith("/") || text.contains("http://") || text.contains("https://") || text.contains("t.me/")) continue;
-                    if (IosgramWrappedEntities.isNoisePhrase(text)) continue;
+                    if (isQuoteNoise(text)) continue;
                     if (text.indexOf(' ') < 0) continue;
                     final String norm = text.toLowerCase(Locale.ROOT);
                     if (!seenNorm.add(norm)) continue;
@@ -216,7 +216,7 @@ public final class IosgramWrappedV3Store {
                 if (c != null) try { c.dispose(); } catch (Throwable ignore) {}
                 latch.countDown();
             }
-        });
+        }, latch::countDown);
         try { latch.await(8, TimeUnit.SECONDS); } catch (InterruptedException ignore) {}
 
         Collections.sort(pool, new Comparator<UserQuote>() {
@@ -230,6 +230,23 @@ public final class IosgramWrappedV3Store {
             scored.add(q);
         }
         return scored;
+    }
+
+    private static boolean isQuoteNoise(String text) {
+        if (text == null || text.isEmpty()) return true;
+        final String low = text.toLowerCase(Locale.ROOT);
+        if (low.contains("назовите код") || low.contains("код подтверждения") || low.contains("никому не сообщайте")
+                || low.contains("одноразов") || low.contains("действуют только") || low.contains("пароль для входа")
+                || low.contains("код авторизации") || low.contains("verification code") || low.contains("login code")
+                || low.contains("do not share") || low.contains("one-time")) {
+            return true;
+        }
+        int digits = 0;
+        for (int i = 0; i < text.length(); i++) {
+            final char ch = text.charAt(i);
+            if (ch >= '0' && ch <= '9') digits++;
+        }
+        return digits >= 6 && text.length() < 60;
     }
 
     private String resolveLocalChatTitle(long uid) {

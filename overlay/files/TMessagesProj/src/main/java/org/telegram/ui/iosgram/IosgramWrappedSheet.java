@@ -726,6 +726,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     // ---- Year Lifecycle & Upfront Pipeline ----------------------------------------------------
 
     private void openYear(int year, boolean forceRebuild) {
+        stopTrackPreview();
         this.targetYear = year;
         this.prepared = null;
         this.lastErrorMessage = null;
