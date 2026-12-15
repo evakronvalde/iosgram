@@ -609,7 +609,24 @@ public final class IosgramWrappedStore {
                 dbHelper = new DbHelper(dbFile.getAbsolutePath());
                 ownerChecked = false;
             }
-            SQLiteDatabase d = dbHelper.getWritableDatabase();
+            SQLiteDatabase d;
+            try {
+                d = dbHelper.getWritableDatabase();
+            } catch (android.database.sqlite.SQLiteException ex) {
+                FileLog.e("IosgramWrappedStore: failed opening DB (resetting cleanly)", ex);
+                try { dbHelper.close(); } catch (Throwable ignore) {}
+                dbHelper = null;
+                final String base = dbFile.getAbsolutePath();
+                //noinspection ResultOfMethodCallIgnored
+                dbFile.delete();
+                //noinspection ResultOfMethodCallIgnored
+                new File(base + "-wal").delete();
+                //noinspection ResultOfMethodCallIgnored
+                new File(base + "-shm").delete();
+                dbHelper = new DbHelper(dbFile.getAbsolutePath());
+                d = dbHelper.getWritableDatabase();
+                ownerChecked = false;
+            }
             if (!ownerChecked) {
                 ownerChecked = true;
                 try {
@@ -4212,6 +4229,57 @@ public final class IosgramWrappedStore {
             }
             if (oldVersion < 6) {
                 try { db.execSQL("DELETE FROM artist_genre_cache"); } catch (Throwable ignore) {}
+            }
+            onCreate(db);
+        }
+
+        @Override
+        public void onDowngrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            FileLog.d("IosgramWrappedStore: downgrading wrapped DB from v" + oldVersion + " to v" + newVersion + " (preserving compatible tables)");
+            // Preserve user's collected v6 stats if an experimental v7+ build only added tables or columns.
+            // Recreate any individual core table only if a required v6 column is missing.
+            final String[][] required = {
+                {"daily_totals", "day_key", "year", "msg_count", "chars", "words", "hours_csv"},
+                {"daily_peers", "day_key", "year", "dialog_id", "is_group", "name", "msg_count"},
+                {"peer_balance", "year", "dialog_id", "total_in_dialog"},
+                {"daily_emoji", "day_key", "year", "emoji", "cnt"},
+                {"sticker_meta", "doc_id", "alt_emoji", "doc_blob"},
+                {"daily_stickers", "day_key", "year", "doc_id", "cnt"},
+                {"daily_words", "day_key", "year", "word", "cnt"},
+                {"daily_own_channels", "day_key", "year", "dialog_id", "title", "post_count"},
+                {"daily_fav_channels", "day_key", "year", "channel_id", "title"},
+                {"year_highlights", "year", "first_ts", "longest_len"},
+                {"dialog_watermarks", "year", "dialog_id", "max_mid", "min_mid", "backfill_done"},
+                {"daily_topics", "day_key", "year", "topic_id", "sample_words", "cnt"},
+                {"daily_music", "day_key", "year", "source_type", "track_key", "title", "artist", "genre", "cnt"},
+                {"profile_music_cache", "year", "idx", "title", "artist"},
+                {"daily_artist_mentions", "day_key", "year", "artist_key", "display_name", "cnt"},
+                {"artist_genre_cache", "artist_key", "genre"},
+                {"sync_meta", "k", "v"}
+            };
+            for (String[] spec : required) {
+                final String table = spec[0];
+                boolean ok = false;
+                try (Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null)) {
+                    final HashSet<String> cols = new HashSet<>();
+                    while (c.moveToNext()) {
+                        cols.add(c.getString(1));
+                    }
+                    if (!cols.isEmpty()) {
+                        ok = true;
+                        for (int i = 1; i < spec.length; i++) {
+                            if (!cols.contains(spec[i])) {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                } catch (Throwable ignore) {
+                    ok = false;
+                }
+                if (!ok) {
+                    try { db.execSQL("DROP TABLE IF EXISTS " + table); } catch (Throwable ignore) {}
+                }
             }
             onCreate(db);
         }

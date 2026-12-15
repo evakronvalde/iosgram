@@ -268,10 +268,29 @@ public final class Phase24WrappedVerificationTest {
         final String storeSrc = read(new File(igDir, "IosgramWrappedStore.java"));
         check(Pattern.compile("\\bDB_VERSION\\s*=\\s*6\\b").matcher(storeSrc).find(),
             "IosgramWrappedStore MUST remain at DB_VERSION = 6 for rollback safety (7414 -> 7415)");
+        check(storeSrc.contains("onDowngrade(SQLiteDatabase"),
+            "IosgramWrappedStore must override onDowngrade to recover cleanly from v7+ DBs");
 
         final String v3Src = read(new File(igDir, "IosgramWrappedV3Store.java"));
         check(v3Src.contains("wrapped_v3_u") && Pattern.compile("\\bDB_VERSION\\s*=\\s*1\\b").matcher(v3Src).find(),
             "IosgramWrappedV3Store must use separate companion DB wrapped_v3_u at DB_VERSION = 1");
+        check(v3Src.contains("onDowngrade(SQLiteDatabase"),
+            "IosgramWrappedV3Store must override onDowngrade for safe companion DB downgrade");
+
+        // Native iOS 26 UI & Telegram theme/metrics contracts (7416)
+        final String setupSrc = read(new File(igDir, "IosgramWrappedSetupSheet.java"));
+        check(setupSrc.contains("extends UniversalFragment") && setupSrc.contains("Theme.key_windowBackgroundGray")
+                && setupSrc.contains("Theme.key_windowBackgroundWhite") && setupSrc.contains("IosgramAccent.current()"),
+            "IosgramWrappedSetupSheet must follow native UniversalFragment + Telegram Theme keys + IosgramAccent");
+        check(!setupSrc.contains("CheckBox"),
+            "IosgramWrappedSetupSheet must use Telegram Switch, never stock Android CheckBox");
+
+        final String sheetSrc = read(new File(igDir, "IosgramWrappedSheet.java"));
+        check(sheetSrc.contains("dp(38)") && sheetSrc.contains("containerView = rootView")
+                && sheetSrc.contains("ios_navigation_close") && sheetSrc.contains("ios_peer_info_buttonmore")
+                && sheetSrc.contains("ios_settings_wallpaperbrightnessmax") && sheetSrc.contains("ios_chat_context_menu_moon")
+                && !sheetSrc.contains("CheckBox") && !sheetSrc.contains("\"☀\"") && !sheetSrc.contains("\"☾\""),
+            "IosgramWrappedSheet must use 38dp modal framing, official iOS vector icons, Switch, and zero emoji toggles");
 
         final String secSrc = read(new File(igDir, "IosgramWrappedSecrets.java"));
         check(secSrc.contains("iosgram_wrapped_secrets"),
@@ -312,11 +331,11 @@ public final class Phase24WrappedVerificationTest {
             check(!src.contains("postInvalidateOnAnimation"), fn + " must not call unbounded postInvalidateOnAnimation()");
         }
 
-        // Patched gradle.properties versionCode >= 7414
+        // Patched gradle.properties versionCode >= 7416
         final String gradle = read(new File(androidRoot, "gradle.properties"));
         final Matcher vm = Pattern.compile("APP_VERSION_CODE=(\\d+)").matcher(gradle);
         final int vc = vm.find() ? Integer.parseInt(vm.group(1)) : -1;
-        check(vc >= 7414, "Patched gradle.properties must have APP_VERSION_CODE >= 7414 (found " + vc + ")");
+        check(vc >= 7416, "Patched gradle.properties must have APP_VERSION_CODE >= 7416 (found " + vc + ")");
     }
 
     private static String read(File f) throws Exception {

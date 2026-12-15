@@ -664,7 +664,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка месяца", "Monthly Summary")));
         arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Итоги года", "Year in Review"), String.valueOf(wrappedDefaultYear)));
         final int aiKeys = IosgramWrappedSecrets.configuredLlmCount();
-        arrayList.add(UItem.asButton(ID_WRAPPED_AI_SETUP, R.drawable.ios_item_list_icons_stats,
+        arrayList.add(UItem.asButton(ID_WRAPPED_AI_SETUP, R.drawable.ios_item_list_icons_aitools,
             IosgramConfig.t("ИИ-итоги и приватность", "AI Wrapped & Privacy"),
             aiKeys > 0 ? IosgramConfig.t("ключей: ", "keys: ") + aiKeys : IosgramConfig.t("локально", "local")));
         arrayList.add(icon(UItem.asCheck(63, IosgramConfig.t("Сохранять историю для статистики", "Keep History for Statistics")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramDialogStats.keepHistory()));
@@ -1337,13 +1337,11 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                         }
                                         break;
                                     case ID_WRAPPED_AI_SETUP:
-                                        if (getParentActivity() != null) {
-                                            new IosgramWrappedSetupSheet(getParentActivity(), this.currentAccount, () -> {
-                                                if (this.listView != null && this.listView.adapter != null) {
-                                                    this.listView.adapter.update(true);
-                                                }
-                                            }).show();
-                                        }
+                                        presentFragment(new IosgramWrappedSetupSheet.SettingsFragment(() -> {
+                                            if (this.listView != null && this.listView.adapter != null) {
+                                                this.listView.adapter.update(true);
+                                            }
+                                        }));
                                         break;
                                     case ID_WRAPPED_DELETE:
                                         if (getParentActivity() != null) {

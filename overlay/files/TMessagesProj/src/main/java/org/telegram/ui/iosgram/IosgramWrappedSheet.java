@@ -4,7 +4,18 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.iosgram.IosgramConfig.t;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -17,7 +28,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
+import android.view.ViewOutlineProvider;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -26,12 +38,16 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -40,14 +56,15 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.Switch;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 import org.telegram.ui.ios.IosActivityIndicatorDrawable;
-import org.telegram.ui.ios.IosCircleButtonDrawable;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.IosGlass;
+import org.telegram.ui.ios.IosGlassForeground;
 import org.telegram.ui.ios.IosLiquidPillDrawable;
 import org.telegram.ui.ios.IosMotion;
 import org.telegram.ui.ios.IosShapes;
@@ -283,11 +300,13 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         Palette(boolean dark) {
             this.dark = dark;
+            final int userAccent = IosgramAccent.current();
+            final double accentLum = ColorUtils.calculateLuminance(userAccent);
             if (dark) {
-                rootBg = 0xFF08111E;
-                frostedTint = 0x56161E2B;
-                cardFallbackBg = 0xB8141C28;
-                cardSpecularRim = 0x33FFFFFF;
+                rootBg = 0xFF070E1A;
+                frostedTint = 0x52101B2B;
+                cardFallbackBg = 0xCC111C2C;
+                cardSpecularRim = 0x42FFFFFF;
                 pillTint = 0x26FFFFFF;
                 textPrimary = 0xFFF8FAFC;
                 textSecondary = 0xFFD4E0EC;
@@ -297,15 +316,16 @@ public class IosgramWrappedSheet extends BottomSheet {
                 accentIce = 0xFF82C6FF;
                 accentCoral = 0xFFF58D7E;
                 divider = 0x22FFFFFF;
-                barTrack = 0x26FFFFFF;
-                primaryCtaBg = 0xFFF3CA7E;
-                primaryCtaText = 0xFF101A24;
+                barTrack = 0x29FFFFFF;
+                final boolean usableAccent = accentLum >= 0.08;
+                primaryCtaBg = usableAccent ? userAccent : 0xFFF5F7FA;
+                primaryCtaText = ColorUtils.calculateLuminance(primaryCtaBg) > 0.42 ? 0xFF0B1420 : 0xFFFFFFFF;
             } else {
                 rootBg = 0xFFE8F1FB;
                 frostedTint = 0x7AFFFFFF;
-                cardFallbackBg = 0xD9FFFFFF;
-                cardSpecularRim = 0x78FFFFFF;
-                pillTint = 0x52FFFFFF;
+                cardFallbackBg = 0xE6FFFFFF;
+                cardSpecularRim = 0x99FFFFFF;
+                pillTint = 0x56FFFFFF;
                 textPrimary = 0xFF0F1E2C;
                 textSecondary = 0xFF3A5065;
                 textMuted = 0xFF667C91;
@@ -314,9 +334,10 @@ public class IosgramWrappedSheet extends BottomSheet {
                 accentIce = 0xFF1D6FA5;
                 accentCoral = 0xFFC75244;
                 divider = 0x1A0F1E2C;
-                barTrack = 0x1A0F1E2C;
-                primaryCtaBg = 0xFF0F1E2C;
-                primaryCtaText = 0xFFFFFFFF;
+                barTrack = 0x1F0F1E2C;
+                final boolean usableAccent = accentLum <= 0.72;
+                primaryCtaBg = usableAccent ? userAccent : 0xFF0F1E2C;
+                primaryCtaText = ColorUtils.calculateLuminance(primaryCtaBg) > 0.42 ? 0xFF0B1420 : 0xFFFFFFFF;
             }
         }
     }
@@ -337,16 +358,22 @@ public class IosgramWrappedSheet extends BottomSheet {
     private BlurredBackgroundDrawableViewFactory liveFrostedFactory;
     private BlurredBackgroundDrawableViewFactory liveLiquidFactory;
 
-    private FrameLayout rootView;
+    private SwipeHostLayout rootView;
     private IosgramWrappedWinterView winterBackdrop;
+    private View sheetGrabber;
     private LinearLayout segBar;
     private ImageView topCloseBtn;
-    private TextView topThemeBtn;
-    private ImageView topMoreBtn;
+    private LinearLayout topBadgeWrap;
     private TextView topBadgeBtn;
+    private ImageView topBadgeChevron;
+    private LinearLayout topRightCapsule;
+    private ImageView topThemeBtn;
+    private ImageView topMoreBtn;
     private ScrollView stepScrollView;
     private LinearLayout stepCardHost;
     private LinearLayout bottomBar;
+    private String lastErrorMessage;
+    private GlassSourceColor glassFallbackSource;
 
     // Loading view references
     private View loadingCard;
@@ -358,6 +385,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     private TextView loadFloodTv;
     private View loadBarFill;
     private final TextView[] loadStepRows = new TextView[5];
+    private final ImageView[] loadStepIcons = new ImageView[5];
 
     private IosgramWrappedCoordinator.PreparedYear prepared;
     private final List<String> slideIds = new ArrayList<>();
@@ -396,7 +424,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     public IosgramWrappedSheet(Context context, int account, int initialYear) {
-        super(context, false);
+        super(context, false, null);
         this.account = account;
         this.store = IosgramWrappedStore.getInstance(account);
         this.coordinator = IosgramWrappedCoordinator.getInstance(account);
@@ -407,14 +435,16 @@ public class IosgramWrappedSheet extends BottomSheet {
         this.darkTheme = savedPref == 1 || (savedPref == -1 && Theme.isCurrentThemeDark());
         this.pal = new Palette(darkTheme);
 
-        setApplyTopPadding(false);
-        setApplyBottomPadding(false);
-        setCanDismissWithSwipe(false);
-        fixNavigationBar(pal.rootBg);
+        // Match IosgramNowPlaying: standalone rounded modal sheet sitting 6 dp below the status bar
+        occupyNavigationBar = true;
+        drawNavigationBar = false;
+        drawDoubleNavigationBar = false;
+        setDimBehindAlpha(0x46);
+        setOverlayNavBarColor(0);
 
         initGlassEngine();
         buildRootUi(context);
-        setCustomView(rootView);
+        containerView = rootView;
         attachGlassToRoot();
 
         NotificationCenter.getGlobalInstance().addObserver(emojiDelegate, NotificationCenter.emojiLoaded);
@@ -428,20 +458,20 @@ public class IosgramWrappedSheet extends BottomSheet {
             && LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR);
         if (!allowBlur) return;
         try {
-            this.simpleGlass = new BaseFragmentSimpleGlass(this.glassEngine, () -> pal != null ? pal.rootBg : 0xFF08111E);
+            this.simpleGlass = new BaseFragmentSimpleGlass(this.glassEngine, () -> pal != null ? pal.rootBg : 0xFF070E1A);
             if (this.simpleGlass.getCaptureSourceCanvas() != null) {
                 final GlassCaptureSourceCanvas cap = this.simpleGlass.getCaptureSourceCanvas();
-                final GlassSourceColor fallbackColor = new GlassSourceColor();
-                fallbackColor.setColor(pal.rootBg);
+                glassFallbackSource = new GlassSourceColor();
+                glassFallbackSource.setColor(pal.rootBg);
 
-                final GlassSourceRenderNode frostedNode = new GlassSourceRenderNode(fallbackColor);
-                frostedNode.setUnderSource(fallbackColor);
+                final GlassSourceRenderNode frostedNode = new GlassSourceRenderNode(glassFallbackSource);
+                frostedNode.setUnderSource(glassFallbackSource);
                 frostedNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.FROSTED_GLASS);
                 this.liveFrostedFactory = new BlurredBackgroundDrawableViewFactory(frostedNode);
                 this.liveFrostedFactory.setGlassEngine(this.glassEngine);
 
-                final GlassSourceRenderNode liquidNode = new GlassSourceRenderNode(fallbackColor);
-                liquidNode.setUnderSource(fallbackColor);
+                final GlassSourceRenderNode liquidNode = new GlassSourceRenderNode(glassFallbackSource);
+                liquidNode.setUnderSource(glassFallbackSource);
                 liquidNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.GLASS);
                 this.liveLiquidFactory = new BlurredBackgroundDrawableViewFactory(liquidNode, frostedNode, frostedNode);
                 this.liveLiquidFactory.setGlassEngine(this.glassEngine);
@@ -475,57 +505,90 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     private void buildRootUi(Context ctx) {
-        final int screenH = Math.max(dp(580), AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight);
         rootView = new SwipeHostLayout(ctx);
         rootView.setBackgroundColor(pal.rootBg);
-        rootView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH));
 
         winterBackdrop = new IosgramWrappedWinterView(ctx);
         winterBackdrop.setDarkMode(darkTheme);
         rootView.addView(winterBackdrop, LayoutHelper.createFrame(-1, -1));
 
+        // Subtle iOS modal grabber bar centered near top rounded edge
+        sheetGrabber = new View(ctx);
+        rootView.addView(sheetGrabber, LayoutHelper.createFrame(36, 5, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 8, 0, 0));
+
         final LinearLayout story = new LinearLayout(ctx);
         story.setOrientation(LinearLayout.VERTICAL);
-        story.setPadding(0, dp(10), 0, dp(14));
+        final int navBarH = Math.max(0, AndroidUtilities.navigationBarHeight);
+        story.setPadding(0, dp(20), 0, dp(14) + navBarH);
 
-        // Segmented story progress bar
+        // Segmented story progress bar (tucked cleanly inside the 38 dp top sheet corners)
         segBar = new LinearLayout(ctx);
         segBar.setOrientation(LinearLayout.HORIZONTAL);
-        segBar.setPadding(dp(16), 0, dp(16), dp(8));
+        segBar.setPadding(dp(28), 0, dp(28), dp(8));
+        segBar.setVisibility(View.GONE);
         story.addView(segBar, LayoutHelper.createLinear(-1, -2));
 
-        // Top bar (Close | Badge + Year | Theme | More)
-        final LinearLayout topBar = new LinearLayout(ctx);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(16), 0, dp(16), dp(8));
+        // iOS 26 navigation bar: left 44 dp glass close | dead-center glass year pill | right grouped glass pill
+        final FrameLayout topBar = new FrameLayout(ctx);
+        topBar.setPadding(dp(16), dp(2), dp(16), dp(8));
 
-        topCloseBtn = makeCircularButton(ctx, IosCircleButtonDrawable.CLOSE, this::dismiss);
-        topBar.addView(topCloseBtn, LayoutHelper.createLinear(40, 40));
+        topCloseBtn = makeIconGlassButton(ctx, R.drawable.ios_navigation_close, 11, this::dismiss);
+        topCloseBtn.setContentDescription(t("Закрыть", "Close"));
+        topBar.addView(topCloseBtn, LayoutHelper.createFrame(44, 44, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+
+        topBadgeWrap = new LinearLayout(ctx);
+        topBadgeWrap.setOrientation(LinearLayout.HORIZONTAL);
+        topBadgeWrap.setGravity(Gravity.CENTER);
+        topBadgeWrap.setPadding(dp(15), 0, dp(12), 0);
+        attachSpringPress(topBadgeWrap);
+        topBadgeWrap.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            showYearPickerDialog();
+        });
 
         topBadgeBtn = new TextView(ctx);
         topBadgeBtn.setGravity(Gravity.CENTER);
         topBadgeBtn.setSingleLine(true);
         topBadgeBtn.setEllipsize(TextUtils.TruncateAt.END);
-        topBadgeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        topBadgeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         topBadgeBtn.setTypeface(IosFonts.semibold());
-        topBadgeBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
-        topBadgeBtn.setOnClickListener(v -> showYearPickerDialog());
-        final FrameLayout badgeWrap = new FrameLayout(ctx);
-        badgeWrap.addView(topBadgeBtn, LayoutHelper.createFrame(-2, -2, Gravity.CENTER));
-        topBar.addView(badgeWrap, LayoutHelper.createLinear(0, -2, 1f, 8, 0, 8, 0));
+        topBadgeWrap.addView(topBadgeBtn, LayoutHelper.createLinear(-2, -2, Gravity.CENTER_VERTICAL));
 
-        topThemeBtn = new TextView(ctx);
-        topThemeBtn.setGravity(Gravity.CENTER);
-        topThemeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        topBadgeChevron = new ImageView(ctx);
+        topBadgeChevron.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        topBadgeWrap.addView(topBadgeChevron, LayoutHelper.createLinear(11, 8, Gravity.CENTER_VERTICAL, 6, 1, 0, 0));
+
+        // Symmetrical 94 dp horizontal clearance guarantees dead-center alignment and zero overlap
+        topBar.addView(topBadgeWrap, LayoutHelper.createFrame(-2, 40, Gravity.CENTER, 94, 0, 94, 0));
+
+        topRightCapsule = new LinearLayout(ctx);
+        topRightCapsule.setOrientation(LinearLayout.HORIZONTAL);
+        topRightCapsule.setGravity(Gravity.CENTER_VERTICAL);
+        topRightCapsule.setPadding(dp(2), 0, dp(2), 0);
+
+        topThemeBtn = new ImageView(ctx);
+        topThemeBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        topThemeBtn.setPadding(dp(10), dp(11), dp(10), dp(11));
+        topThemeBtn.setContentDescription(t("Переключить тему", "Toggle Theme"));
+        attachSpringPress(topThemeBtn);
         topThemeBtn.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             toggleTheme();
         });
-        topBar.addView(topThemeBtn, LayoutHelper.createLinear(40, 40, 0, 0, 6, 0));
+        topRightCapsule.addView(topThemeBtn, LayoutHelper.createLinear(40, 44, Gravity.CENTER_VERTICAL));
 
-        topMoreBtn = makeCircularButton(ctx, IosCircleButtonDrawable.MORE, this::showMoreMenu);
-        topBar.addView(topMoreBtn, LayoutHelper.createLinear(40, 40));
+        topMoreBtn = new ImageView(ctx);
+        topMoreBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        topMoreBtn.setPadding(dp(7), dp(8), dp(7), dp(8));
+        topMoreBtn.setContentDescription(t("Ещё", "More"));
+        attachSpringPress(topMoreBtn);
+        topMoreBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            showMoreMenu();
+        });
+        topRightCapsule.addView(topMoreBtn, LayoutHelper.createLinear(40, 44, Gravity.CENTER_VERTICAL));
+
+        topBar.addView(topRightCapsule, LayoutHelper.createFrame(-2, 44, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         story.addView(topBar, LayoutHelper.createLinear(-1, -2));
 
         // Scrollable card area
@@ -537,7 +600,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         stepCardHost = new LinearLayout(ctx);
         stepCardHost.setOrientation(LinearLayout.VERTICAL);
         stepCardHost.setPadding(dp(16), dp(6), dp(16), dp(18));
-        stepScrollView.addView(stepCardHost, LayoutHelper.createScroll(-1, -2, Gravity.TOP));
+        stepScrollView.addView(stepCardHost, LayoutHelper.createScroll(-1, -1, Gravity.TOP));
         story.addView(stepScrollView, LayoutHelper.createLinear(-1, 0, 1f));
 
         // Bottom floating control bar
@@ -547,22 +610,50 @@ public class IosgramWrappedSheet extends BottomSheet {
         bottomBar.setPadding(dp(16), dp(6), dp(16), 0);
         story.addView(bottomBar, LayoutHelper.createLinear(-1, -2));
 
-        rootView.addView(story, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH));
+        rootView.addView(story, LayoutHelper.createFrame(-1, -1));
         refreshChromeStyles();
+    }
+
+    private void setTintedVector(ImageView iv, int resId, int color) {
+        if (iv == null) return;
+        final Drawable d = ContextCompat.getDrawable(iv.getContext(), resId);
+        if (d != null) {
+            final Drawable m = d.mutate();
+            m.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            iv.setImageDrawable(m);
+        }
     }
 
     private void refreshChromeStyles() {
         rootView.setBackgroundColor(pal.rootBg);
-        fixNavigationBar(pal.rootBg);
+        rootView.invalidate();
+        if (glassFallbackSource != null) glassFallbackSource.setColor(pal.rootBg);
         winterBackdrop.setDarkMode(darkTheme);
-        topCloseBtn.setBackground(buildLiquidCapsuleDrawable(topCloseBtn, 20));
-        topMoreBtn.setBackground(buildLiquidCapsuleDrawable(topMoreBtn, 20));
-        topThemeBtn.setBackground(buildLiquidCapsuleDrawable(topThemeBtn, 20));
-        topThemeBtn.setTextColor(pal.textPrimary);
-        topThemeBtn.setText(darkTheme ? "☀" : "☾");
-        topBadgeBtn.setBackground(buildLiquidCapsuleDrawable(topBadgeBtn, 18));
+
+        final GradientDrawable grabBg = new GradientDrawable();
+        grabBg.setCornerRadius(dp(3));
+        grabBg.setColor(darkTheme ? 0x52FFFFFF : 0x33000000);
+        sheetGrabber.setBackground(grabBg);
+
+        topCloseBtn.setBackground(buildLiquidCapsuleDrawable(topCloseBtn, 22));
+        setTintedVector(topCloseBtn, R.drawable.ios_navigation_close, pal.textPrimary);
+
+        topBadgeWrap.setBackground(buildLiquidCapsuleDrawable(topBadgeWrap, 20));
         topBadgeBtn.setTextColor(pal.textPrimary);
-        topBadgeBtn.setText(t("Итоги ", "Wrapped ") + targetYear + " ▾");
+        if (prepared != null && !slideIds.isEmpty()) {
+            topBadgeBtn.setText((slideIndex + 1) + " / " + slideIds.size() + " · " + targetYear);
+        } else {
+            topBadgeBtn.setText(t("Итоги ", "Wrapped ") + targetYear);
+        }
+        setTintedVector(topBadgeChevron, R.drawable.ios_media_editor_downarrow, pal.textSecondary);
+
+        topRightCapsule.setBackground(buildLiquidCapsuleDrawable(topRightCapsule, 22));
+        setTintedVector(topThemeBtn,
+            darkTheme ? R.drawable.ios_settings_wallpaperbrightnessmax : R.drawable.ios_chat_context_menu_moon,
+            pal.textPrimary);
+        setTintedVector(topMoreBtn, R.drawable.ios_peer_info_buttonmore, pal.textPrimary);
+
+        if (!dismissed && glassEngine != null) glassEngine.invalidate();
     }
 
     private void toggleTheme() {
@@ -574,8 +665,12 @@ public class IosgramWrappedSheet extends BottomSheet {
             renderLoadingScreen();
             final IosgramWrappedCoordinator.ProgressState st = coordinator.getLastProgress();
             if (st != null && st.year == targetYear) updateLoadingProgress(st);
-        } else if (prepared != null) {
+        } else if (lastErrorMessage != null) {
+            renderErrorState(lastErrorMessage);
+        } else if (prepared != null && !slideIds.isEmpty()) {
             renderCurrentSlide(false);
+        } else if (prepared != null) {
+            renderEmptyYearState();
         }
     }
 
@@ -584,6 +679,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     private void openYear(int year, boolean forceRebuild) {
         this.targetYear = year;
         this.prepared = null;
+        this.lastErrorMessage = null;
         this.slideIds.clear();
         this.slideIndex = 0;
         this.quizSession = null;
@@ -650,24 +746,27 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void renderLoadingScreen() {
         final Context ctx = getContext();
+        lastErrorMessage = null;
         segBar.removeAllViews();
+        segBar.setVisibility(View.GONE);
         stepCardHost.removeAllViews();
+        stepCardHost.setGravity(Gravity.CENTER_VERTICAL);
         bottomBar.removeAllViews();
         winterBackdrop.setScene(IosgramWrappedWinterView.SCENE_HERO_FOREST, pal.accentIce);
 
-        final LinearLayout card = makeGlassCard(ctx, 28, 22, 24);
+        final LinearLayout card = makeGlassCard(ctx, 32, 24, 26);
         this.loadingCard = card;
 
         final LinearLayout headRow = new LinearLayout(ctx);
         headRow.setOrientation(LinearLayout.HORIZONTAL);
         headRow.setGravity(Gravity.CENTER_VERTICAL);
         final ImageView spin = new ImageView(ctx);
-        final IosActivityIndicatorDrawable ind = new IosActivityIndicatorDrawable(dp(28));
-        ind.setColor(pal.accentGold);
+        final IosActivityIndicatorDrawable ind = new IosActivityIndicatorDrawable(dp(26));
+        ind.setColor(pal.primaryCtaBg);
         spin.setImageDrawable(ind);
-        headRow.addView(spin, LayoutHelper.createLinear(28, 28, 0, 0, 12, 0));
+        headRow.addView(spin, LayoutHelper.createLinear(26, 26, 0, 0, 12, 0));
 
-        loadHeadlineTv = makeTv(ctx, t("Готовим твои итоги " + targetYear, "Preparing your " + targetYear), 20, true, pal.textPrimary);
+        loadHeadlineTv = makeTv(ctx, t("Готовим итоги " + targetYear, "Preparing your " + targetYear), 20, true, pal.textPrimary);
         loadHeadlineTv.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
         headRow.addView(loadHeadlineTv, LayoutHelper.createLinear(0, -2, 1f));
         card.addView(headRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
@@ -675,15 +774,15 @@ public class IosgramWrappedSheet extends BottomSheet {
         final TextView sub = makeTv(ctx, t(
             "Собираем все данные заранее, чтобы история открывалась целиком и мгновенно. Сырые тексты переписок никуда не отправляются.",
             "Collecting all required data upfront so your story opens complete and instant. Raw message histories never leave your device."),
-            13, false, pal.textSecondary);
+            14, false, pal.textSecondary);
         sub.setLineSpacing(dp(2), 1f);
-        card.addView(sub, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 16));
+        card.addView(sub, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 18));
 
         // Progress bar + % + ETA
         final LinearLayout pctRow = new LinearLayout(ctx);
         pctRow.setOrientation(LinearLayout.HORIZONTAL);
         pctRow.setGravity(Gravity.CENTER_VERTICAL);
-        loadPctTv = makeTv(ctx, "0%", 26, true, pal.accentGold);
+        loadPctTv = makeTv(ctx, "0%", 28, true, pal.textPrimary);
         loadPctTv.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
         pctRow.addView(loadPctTv, LayoutHelper.createLinear(0, -2, 1f));
         loadEtaTv = makeTv(ctx, IosgramWrappedCore.SeasonClock.formatEta(-1L, IosgramConfig.isRussian()), 13, true, pal.textSecondary);
@@ -692,16 +791,16 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         final FrameLayout barTrack = new FrameLayout(ctx);
         final GradientDrawable trackBg = new GradientDrawable();
-        trackBg.setCornerRadius(dp(6));
+        trackBg.setCornerRadius(dp(4));
         trackBg.setColor(pal.barTrack);
         barTrack.setBackground(trackBg);
         loadBarFill = new View(ctx);
         final GradientDrawable fillBg = new GradientDrawable();
-        fillBg.setCornerRadius(dp(6));
-        fillBg.setColor(pal.accentGold);
+        fillBg.setCornerRadius(dp(4));
+        fillBg.setColor(pal.primaryCtaBg);
         loadBarFill.setBackground(fillBg);
-        barTrack.addView(loadBarFill, new FrameLayout.LayoutParams(dp(8), dp(10)));
-        card.addView(barTrack, LayoutHelper.createLinear(-1, 10, 0, 0, 0, 10));
+        barTrack.addView(loadBarFill, new FrameLayout.LayoutParams(dp(8), dp(8)));
+        card.addView(barTrack, LayoutHelper.createLinear(-1, 8, 0, 0, 0, 10));
 
         loadDetailTv = makeTv(ctx, t("Проверяем локальный кэш…", "Checking local cache…"), 13, false, pal.textMuted);
         loadDetailTv.setSingleLine(true);
@@ -715,7 +814,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         loadFloodTv.setVisibility(View.GONE);
         card.addView(loadFloodTv, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
 
-        // 5-stage checklist
+        // 5-stage checklist with crisp iOS status glyphs (no Unicode bullets)
         final View div = new View(ctx);
         div.setBackgroundColor(pal.divider);
         card.addView(div, LayoutHelper.createLinear(-1, 1, 0, 10, 0, 12));
@@ -728,21 +827,58 @@ public class IosgramWrappedSheet extends BottomSheet {
             t("Подбор живых визуалов и мудбордов", "Curating non-stock moodboards")
         };
         for (int i = 0; i < 5; i++) {
-            final TextView rv = makeTv(ctx, "○   " + stepLabels[i], 14, false, pal.textMuted);
-            rv.setTag(stepLabels[i]);
+            final LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            final ImageView ic = new ImageView(ctx);
+            ic.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            loadStepIcons[i] = ic;
+            applyStepIcon(ic, i == 0 ? 1 : 0);
+            row.addView(ic, LayoutHelper.createLinear(20, 20, Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+
+            final TextView rv = makeTv(ctx, stepLabels[i], 14, i == 0, i == 0 ? pal.textPrimary : pal.textMuted);
             loadStepRows[i] = rv;
-            card.addView(rv, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 4));
+            row.addView(rv, LayoutHelper.createLinear(0, -2, 1f, Gravity.CENTER_VERTICAL));
+            card.addView(row, LayoutHelper.createLinear(-1, -2, 0, 5, 0, 5));
         }
 
-        // Buttons: Minimize & Settings
-        final TextView setupBtn = makePillButton(ctx, t("Настроить ИИ и приватность (0 ₽)", "Configure Free AI & Privacy ($0)"), false, () ->
+        // Buttons: Settings & Minimize
+        final TextView setupBtn = makePillButton(ctx, t("Настройки ИИ и приватности", "AI & Privacy Settings"), false, () ->
             new IosgramWrappedSetupSheet(ctx, account, null).show());
-        card.addView(setupBtn, LayoutHelper.createLinear(-1, 44, 0, 18, 0, 0));
+        card.addView(setupBtn, LayoutHelper.createLinear(-1, 48, 0, 20, 0, 0));
 
         final TextView minBtn = makePillButton(ctx, t("Свернуть (продолжит в фоне)", "Minimize (Continues in Background)"), true, this::dismiss);
-        card.addView(minBtn, LayoutHelper.createLinear(-1, 46, 0, 10, 0, 0));
+        card.addView(minBtn, LayoutHelper.createLinear(-1, 50, 0, 10, 0, 0));
 
-        stepCardHost.addView(card, LayoutHelper.createLinear(-1, -2, 0, 28, 0, 12));
+        stepCardHost.addView(card, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 8));
+        if (!dismissed && glassEngine != null) glassEngine.invalidate();
+    }
+
+    /** state: 0 = pending, 1 = active, 2 = done */
+    private void applyStepIcon(ImageView ic, int state) {
+        if (ic == null) return;
+        if (state == 2) {
+            final GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(ColorUtils.setAlphaComponent(pal.accentPine, darkTheme ? 0x3A : 0x26));
+            ic.setBackground(bg);
+            ic.setPadding(dp(3), dp(3), dp(3), dp(3));
+            setTintedVector(ic, R.drawable.ios_chat_context_menu_check, pal.accentPine);
+        } else if (state == 1) {
+            ic.setBackground(null);
+            ic.setPadding(dp(2), dp(2), dp(2), dp(2));
+            final IosActivityIndicatorDrawable mini = new IosActivityIndicatorDrawable(dp(16));
+            mini.setColor(pal.primaryCtaBg);
+            ic.setImageDrawable(mini);
+        } else {
+            ic.setImageDrawable(null);
+            ic.setPadding(0, 0, 0, 0);
+            final GradientDrawable ring = new GradientDrawable();
+            ring.setShape(GradientDrawable.OVAL);
+            ring.setColor(Color.TRANSPARENT);
+            ring.setStroke(Math.max(1, dp(1.5f)), ColorUtils.setAlphaComponent(pal.textMuted, 0x66));
+            ic.setBackground(ring);
+        }
     }
 
     private void updateLoadingProgress(IosgramWrappedCoordinator.ProgressState st) {
@@ -776,68 +912,112 @@ public class IosgramWrappedSheet extends BottomSheet {
         for (int i = 0; i < 5; i++) {
             final TextView rv = loadStepRows[i];
             if (rv == null) continue;
-            final String lbl = String.valueOf(rv.getTag());
             if (i < st.stage) {
-                rv.setText("✓   " + lbl);
+                applyStepIcon(loadStepIcons[i], 2);
                 rv.setTextColor(pal.accentPine);
                 rv.setTypeface(IosFonts.semibold());
             } else if (i == st.stage) {
-                rv.setText("◉   " + lbl);
+                applyStepIcon(loadStepIcons[i], 1);
                 rv.setTextColor(pal.textPrimary);
                 rv.setTypeface(IosFonts.semibold());
             } else {
-                rv.setText("○   " + lbl);
+                applyStepIcon(loadStepIcons[i], 0);
                 rv.setTextColor(pal.textMuted);
                 rv.setTypeface(IosFonts.regular());
             }
         }
     }
 
+    private View makeStatusBadge(Context ctx, int iconRes, int tint) {
+        final FrameLayout badge = new FrameLayout(ctx);
+        final GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(ColorUtils.setAlphaComponent(tint, darkTheme ? 0x30 : 0x20));
+        bg.setStroke(Math.max(1, dp(0.75f)), ColorUtils.setAlphaComponent(tint, 0x44));
+        badge.setBackground(bg);
+        final ImageView iv = new ImageView(ctx);
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        setTintedVector(iv, iconRes, tint);
+        badge.addView(iv, LayoutHelper.createFrame(28, 28, Gravity.CENTER));
+        return badge;
+    }
+
     private void renderEmptyYearState() {
         final Context ctx = getContext();
+        lastErrorMessage = null;
         segBar.removeAllViews();
+        segBar.setVisibility(View.GONE);
         stepCardHost.removeAllViews();
+        stepCardHost.setGravity(Gravity.CENTER_VERTICAL);
         bottomBar.removeAllViews();
-        final LinearLayout card = makeGlassCard(ctx, 28, 22, 24);
-        card.addView(makeTv(ctx, t("За " + targetYear + " год мало данных", "Not enough data for " + targetYear), 22, true, pal.textPrimary),
-            LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
-        card.addView(makeTv(ctx, t(
-            "Найдено меньше 5 сообщений — мы не придумываем статистику. Попробуйте выбрать другой год или запустить повторный сбор.",
+        final LinearLayout card = makeGlassCard(ctx, 32, 24, 28);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.addView(makeStatusBadge(ctx, R.drawable.ios_item_list_icons_stars, pal.accentIce),
+            LayoutHelper.createLinear(56, 56, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
+        final TextView ttl = makeTv(ctx, t("За " + targetYear + " год мало данных", "Not enough data for " + targetYear), 21, true, pal.textPrimary);
+        ttl.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+        ttl.setGravity(Gravity.CENTER);
+        card.addView(ttl, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+        final TextView desc = makeTv(ctx, t(
+            "Найдено меньше 5 сообщений — мы не придумываем статистику. Выберите другой год или повторите сбор.",
             "Fewer than 5 messages found — we never fabricate stats. Try another year or run a fresh sync."),
-            14, false, pal.textSecondary), LayoutHelper.createLinear(-1, -2, 0, 0, 0, 16));
+            14, false, pal.textSecondary);
+        desc.setGravity(Gravity.CENTER);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 20));
         card.addView(makePillButton(ctx, t("Открыть " + (targetYear - 1) + " год", "Open " + (targetYear - 1)), true, () ->
-            openYear(targetYear - 1, false)), LayoutHelper.createLinear(-1, 46, 0, 0, 0, 10));
+            openYear(targetYear - 1, false)), LayoutHelper.createLinear(-1, 50, 0, 0, 0, 10));
         card.addView(makePillButton(ctx, t("Повторить сбор", "Retry Sync"), false, () ->
-            openYear(targetYear, true)), LayoutHelper.createLinear(-1, 44));
-        stepCardHost.addView(card, LayoutHelper.createLinear(-1, -2, 0, 36, 0, 0));
+            openYear(targetYear, true)), LayoutHelper.createLinear(-1, 48));
+        stepCardHost.addView(card, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 24));
+        if (!dismissed && glassEngine != null) glassEngine.invalidate();
     }
 
     private void renderErrorState(String msg) {
         final Context ctx = getContext();
         loadingCard = null;
+        lastErrorMessage = msg == null ? "" : msg;
+        segBar.removeAllViews();
+        segBar.setVisibility(View.GONE);
         stepCardHost.removeAllViews();
-        final LinearLayout card = makeGlassCard(ctx, 28, 22, 24);
-        card.addView(makeTv(ctx, t("Пауза при сборке", "Preparation interrupted"), 20, true, pal.textPrimary),
-            LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
-        card.addView(makeTv(ctx, TextUtils.isEmpty(msg) ? t("Проверьте сеть и попробуйте снова.", "Check your connection and retry.") : msg,
-            14, false, pal.textSecondary), LayoutHelper.createLinear(-1, -2, 0, 0, 0, 16));
+        stepCardHost.setGravity(Gravity.CENTER_VERTICAL);
+        bottomBar.removeAllViews();
+        final LinearLayout card = makeGlassCard(ctx, 32, 24, 28);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.addView(makeStatusBadge(ctx, R.drawable.ios_item_list_icons_warning, pal.accentCoral),
+            LayoutHelper.createLinear(56, 56, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
+        final TextView ttl = makeTv(ctx, t("Пауза при сборке", "Preparation interrupted"), 21, true, pal.textPrimary);
+        ttl.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+        ttl.setGravity(Gravity.CENTER);
+        card.addView(ttl, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+        final TextView desc = makeTv(ctx, TextUtils.isEmpty(msg) ? t("Проверьте сеть и попробуйте снова.", "Check your connection and retry.") : msg,
+            14, false, pal.textSecondary);
+        desc.setGravity(Gravity.CENTER);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 20));
         card.addView(makePillButton(ctx, t("Попробовать снова", "Try Again"), true, () -> openYear(targetYear, false)),
-            LayoutHelper.createLinear(-1, 46));
-        stepCardHost.addView(card, LayoutHelper.createLinear(-1, -2, 0, 36, 0, 0));
+            LayoutHelper.createLinear(-1, 50, 0, 0, 0, 10));
+        card.addView(makePillButton(ctx, t("Настройки ИИ и приватности", "AI & Privacy Settings"), false, () ->
+            new IosgramWrappedSetupSheet(ctx, account, null).show()), LayoutHelper.createLinear(-1, 48));
+        stepCardHost.addView(card, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 24));
+        if (!dismissed && glassEngine != null) glassEngine.invalidate();
     }
 
     // ---- Story Rendering ----------------------------------------------------------------------
 
     private void renderCurrentSlide(boolean animate) {
         if (prepared == null || slideIds.isEmpty()) return;
+        lastErrorMessage = null;
         slideIndex = Math.max(0, Math.min(slideIds.size() - 1, slideIndex));
         final String sid = slideIds.get(slideIndex);
         final Context ctx = getContext();
 
+        segBar.setVisibility(View.VISIBLE);
         rebuildSegBar();
         stepCardHost.removeAllViews();
+        stepCardHost.setGravity(Gravity.TOP);
         stepScrollView.scrollTo(0, 0);
-        topBadgeBtn.setText((slideIndex + 1) + " / " + slideIds.size() + "   " + targetYear + " ▾");
+        topBadgeBtn.setText((slideIndex + 1) + " / " + slideIds.size() + " · " + targetYear);
 
         if (SLIDE_COVER.equals(sid)) {
             winterBackdrop.setScene(IosgramWrappedWinterView.SCENE_HERO_FOREST, pal.accentGold);
@@ -896,8 +1076,10 @@ public class IosgramWrappedSheet extends BottomSheet {
                 LayoutHelper.createLinear(-1, 48));
             return;
         }
-        final TextView back = makePillButton(ctx, "←", false, () -> goSlide(-1));
-        bottomBar.addView(back, LayoutHelper.createLinear(48, 46, 0, 0, 8, 0));
+        final ImageView back = makeIconGlassButton(ctx, R.drawable.ios_navigation_back, 11, () -> goSlide(-1));
+        back.setBackground(buildLiquidCapsuleDrawable(back, 23));
+        back.setContentDescription(t("Назад", "Back"));
+        bottomBar.addView(back, LayoutHelper.createLinear(46, 46, 0, 0, 8, 0));
 
         if (!SLIDE_QUIZ.equals(sid) && !SLIDE_POSTER.equals(sid)) {
             final IosgramWrappedNarrative.CardNarrative card = prepared.narrative.findCard(sid);
@@ -1420,15 +1602,29 @@ public class IosgramWrappedSheet extends BottomSheet {
                 LayoutHelper.createLinear(-1, -2, 0, 2, 0, 2));
         }
 
-        final CheckBox anon = new CheckBox(ctx);
-        anon.setText(t("Скрыть имена при экспорте", "Anonymize names on export"));
-        anon.setTextColor(pal.textSecondary);
-        anon.setChecked(anonymizeExport);
-        anon.setOnCheckedChangeListener((btn, ch) -> {
-            anonymizeExport = ch;
-            renderCurrentSlide(false);
+        final LinearLayout anonRow = new LinearLayout(ctx);
+        anonRow.setOrientation(LinearLayout.HORIZONTAL);
+        anonRow.setGravity(Gravity.CENTER_VERTICAL);
+        anonRow.setPadding(dp(14), dp(10), dp(12), dp(10));
+        final GradientDrawable anonBg = new GradientDrawable();
+        anonBg.setCornerRadius(dp(16));
+        anonBg.setColor(pal.pillTint);
+        anonRow.setBackground(anonBg);
+        final TextView anonTv = makeTv(ctx, t("Скрыть имена при экспорте", "Anonymize names on export"), 14, false, pal.textPrimary);
+        anonRow.addView(anonTv, LayoutHelper.createLinear(0, -2, 1f, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
+        final Switch anonSw = new Switch(ctx, resourcesProvider);
+        anonSw.setChecked(anonymizeExport, false);
+        anonSw.setClickable(false);
+        anonRow.addView(anonSw, LayoutHelper.createLinear(63, 28, Gravity.CENTER_VERTICAL));
+        anonRow.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            anonymizeExport = !anonymizeExport;
+            anonSw.setChecked(anonymizeExport, true);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!dismissed) renderCurrentSlide(false);
+            }, 140);
         });
-        box.addView(anon, LayoutHelper.createLinear(-1, -2, 0, 10, 0, 10));
+        box.addView(anonRow, LayoutHelper.createLinear(-1, -2, 0, 12, 0, 12));
 
         final LinearLayout expRow = new LinearLayout(ctx);
         expRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1459,7 +1655,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             }
         }
         sb.append(IosgramWrappedLlm.friendlySourceLabel(prepared.narrative.sourceMode, IosgramConfig.isRussian()));
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), resourcesProvider)
             .setTitle(t("Факты и источники", "Evidence & Sources"))
             .setMessage(sb.toString().trim())
             .setPositiveButton(t("Понятно", "Got it"), null)
@@ -1479,7 +1675,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             final String title = !TextUtils.isEmpty(c.title) ? (c.title.length() > 38 ? c.title.substring(0, 37) + "…" : c.title) : c.domain;
             labels[i] = (i + 1) + ". " + title + " (" + c.source + ")";
         }
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), resourcesProvider)
             .setTitle(t("Заменить фото (из кэша, 0 запросов)", "Swap Photo (Cached, 0 API Calls)"))
             .setItems(labels, (d, which) -> {
                 Toast.makeText(getContext(), t("Загружаем выбранное фото…", "Loading selected photo…"), Toast.LENGTH_SHORT).show();
@@ -1504,7 +1700,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         for (int i = 0; i < list.size(); i++) {
             labels[i] = t("Итоги ", "Wrapped ") + list.get(i);
         }
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), resourcesProvider)
             .setTitle(t("Выберите год", "Select Year"))
             .setItems(labels, (d, which) -> openYear(list.get(which), false))
             .setNegativeButton(t("Отмена", "Cancel"), null)
@@ -1540,7 +1736,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         items.add(t("Стереть статистику", "Erase Statistics"));
         actions.add(() -> showDeleteDialog(getContext(), account, this::dismiss));
 
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), resourcesProvider)
             .setItems(items.toArray(new CharSequence[0]), (d, w) -> actions.get(w).run())
             .show();
     }
@@ -1565,17 +1761,16 @@ public class IosgramWrappedSheet extends BottomSheet {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && fac != null && targetView != null) {
             try {
                 final int tint = pal.frostedTint;
-                final int rim = pal.cardSpecularRim;
-                final float strokePx = Math.max(1f, dp(0.75f));
                 final BlurredBackgroundProvider prov = new BlurredBackgroundProviderBuilder(resourcesProvider)
                     .setBackgroundColor((r, isDark) -> tint)
-                    .setStrokeColorTop(rim, rim)
-                    .setStrokeColorBottom(rim, rim)
-                    .setStrokeWidth(strokePx, strokePx)
-                    .setShadowColor(0x1E000000, 0x1E000000)
-                    .setShadowLayer(IosGlass.cgBlurToAndroidRadiusPx(22f), 0, 0)
+                    .setStrokeColorTop(0, 0)
+                    .setStrokeColorBottom(0, 0)
+                    .setStrokeWidth(0, 0)
+                    .setShadowColor(darkTheme ? 0x2E000000 : 0x1A0F1E2C, darkTheme ? 0x2E000000 : 0x1A0F1E2C)
+                    .setShadowLayer(IosGlass.cgBlurToAndroidRadiusPx(28f), 0, dp(4))
                     .build();
-                return fac.create(targetView).setColorProvider(prov).setRadius(rPx);
+                final BlurredBackgroundDrawable frosted = fac.create(targetView).setColorProvider(prov).setRadius(rPx);
+                return new LayerDrawable(new Drawable[]{frosted, new GlassSpecularRimDrawable(rPx, darkTheme, false)});
             } catch (Throwable ignore) {}
         }
         final GradientDrawable fallback = new GradientDrawable();
@@ -1585,32 +1780,103 @@ public class IosgramWrappedSheet extends BottomSheet {
         return fallback;
     }
 
+    /**
+     * Authentic iOS 26 Liquid Glass capsule: live GPU refracted/blurred backdrop topped ONLY with a
+     * directional specular rim and whisper-thin diagonal catchlight (never buried under an opaque
+     * flat fill). Falls back to {@link IosLiquidPillDrawable} in Solid mode or below Android 12.
+     */
     private Drawable buildLiquidCapsuleDrawable(View targetView, int radiusDp) {
         final float rPx = dp(radiusDp);
-        final IosLiquidPillDrawable specPill = new IosLiquidPillDrawable(false, darkTheme, pal.pillTint, radiusDp);
         final BlurredBackgroundDrawableViewFactory fac = liveLiquidFactory != null
             ? liveLiquidFactory
             : (simpleGlass != null ? simpleGlass.factory : null);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && fac != null && targetView != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && fac != null && targetView != null && !IosgramMaterial.isSolid()) {
             try {
-                final int clearTint = darkTheme ? 0x261C1C1E : 0x36FFFFFF;
+                final int clearTint = darkTheme ? 0x361E2B3C : 0x62FFFFFF;
                 final BlurredBackgroundProvider prov = new BlurredBackgroundProviderBuilder(resourcesProvider)
                     .setBackgroundColor((r, isDark) -> clearTint)
                     .setStrokeColorTop(0, 0)
                     .setStrokeColorBottom(0, 0)
                     .setStrokeWidth(0, 0)
+                    .setShadowColor(darkTheme ? 0x2A000000 : 0x160F1E2C, darkTheme ? 0x2A000000 : 0x160F1E2C)
+                    .setShadowLayer(IosGlass.cgBlurToAndroidRadiusPx(16f), 0, dp(2))
                     .build();
                 final BlurredBackgroundDrawable liquid = fac.create(targetView).setColorProvider(prov).setRadius(rPx);
-                return new LayerDrawable(new Drawable[]{liquid, specPill});
+                return new LayerDrawable(new Drawable[]{liquid, new GlassSpecularRimDrawable(rPx, darkTheme, true)});
             } catch (Throwable ignore) {}
         }
-        return specPill;
+        return new IosLiquidPillDrawable(false, darkTheme, pal.pillTint, radiusDp);
     }
 
-    private ImageView makeCircularButton(Context ctx, int type, Runnable onClick) {
+    /** Transparent specular rim + subtle diagonal sheen overlay for iOS 26 Liquid Glass controls. */
+    private static final class GlassSpecularRimDrawable extends Drawable {
+        private final float radiusPx;
+        private final boolean dark;
+        private final boolean capsule;
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final float[] radii = new float[4];
+        private int lastW = -1;
+        private int lastH = -1;
+        private int alpha = 255;
+
+        GlassSpecularRimDrawable(float radiusPx, boolean dark, boolean capsule) {
+            this.radiusPx = radiusPx;
+            this.dark = dark;
+            this.capsule = capsule;
+            sheenPaint.setStyle(Paint.Style.FILL);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(capsule ? 1.0f : 0.85f)));
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            final Rect b = getBounds();
+            final int w = b.width();
+            final int h = b.height();
+            if (w <= 0 || h <= 0) return;
+
+            final float r = Math.min(radiusPx, Math.min(w, h) * 0.5f);
+            if (w != lastW || h != lastH) {
+                lastW = w;
+                lastH = h;
+                final int[] sheenColors = dark
+                    ? (capsule ? new int[]{0x28FFFFFF, 0x05FFFFFF, 0x14FFFFFF} : new int[]{0x14FFFFFF, 0x02FFFFFF, 0x0AFFFFFF})
+                    : (capsule ? new int[]{0x52FFFFFF, 0x10FFFFFF, 0x26FFFFFF} : new int[]{0x38FFFFFF, 0x08FFFFFF, 0x18FFFFFF});
+                sheenPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, sheenColors, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+
+                final int[] rimColors = dark
+                    ? (capsule ? new int[]{0x75FFFFFF, 0x1EFFFFFF, 0x14FFFFFF, 0x4CFFFFFF} : new int[]{0x4EFFFFFF, 0x14FFFFFF, 0x0EFFFFFF, 0x30FFFFFF})
+                    : (capsule ? new int[]{0xE8FFFFFF, 0x62FFFFFF, 0x3DFFFFFF, 0xB8FFFFFF} : new int[]{0xC8FFFFFF, 0x48FFFFFF, 0x2EFFFFFF, 0x8AFFFFFF});
+                rimPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, rimColors, new float[]{0f, 0.35f, 0.68f, 1f}, Shader.TileMode.CLAMP));
+            }
+
+            rect.set(b.left, b.top, b.right, b.bottom);
+            sheenPaint.setAlpha(alpha);
+            canvas.drawRoundRect(rect, r, r, sheenPaint);
+
+            radii[0] = radii[1] = radii[2] = radii[3] = r;
+            IosGlassForeground.drawRim(canvas, b.left, b.top, b.right, b.bottom, radii, capsule,
+                capsule ? 0.9f : 0.75f, dark ? 0x361E2B3C : 0x62FFFFFF, dark, (alpha / 255f) * 0.55f);
+
+            final float inset = rimPaint.getStrokeWidth() * 0.5f;
+            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
+            rimPaint.setAlpha(alpha);
+            canvas.drawRoundRect(rect, Math.max(0f, r - inset), Math.max(0f, r - inset), rimPaint);
+        }
+
+        @Override public void setAlpha(int a) { this.alpha = a; invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { sheenPaint.setColorFilter(cf); rimPaint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    private ImageView makeIconGlassButton(Context ctx, int iconRes, int padDp, Runnable onClick) {
         final ImageView iv = new ImageView(ctx);
-        iv.setScaleType(ImageView.ScaleType.CENTER);
-        iv.setImageDrawable(new IosCircleButtonDrawable(type, () -> pal != null ? pal.textPrimary : 0xFFF8FAFC));
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        iv.setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp));
+        setTintedVector(iv, iconRes, pal != null ? pal.textPrimary : 0xFFF8FAFC);
+        attachSpringPress(iv);
         iv.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             onClick.run();
@@ -1618,24 +1884,38 @@ public class IosgramWrappedSheet extends BottomSheet {
         return iv;
     }
 
+    private static void attachSpringPress(View v) {
+        v.setOnTouchListener((view, ev) -> {
+            final int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(110).start();
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(new DecelerateInterpolator(2f)).start();
+            }
+            return false;
+        });
+    }
+
     private TextView makePillButton(Context ctx, String label, boolean primary, Runnable onClick) {
         final TextView tv = new TextView(ctx);
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         tv.setTypeface(IosFonts.semibold());
-        tv.setPadding(dp(16), 0, dp(16), 0);
+        tv.setPadding(dp(18), 0, dp(18), 0);
         if (primary) {
             tv.setTextColor(pal.primaryCtaText);
             final GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(24));
+            bg.setCornerRadius(dp(25));
             bg.setColor(pal.primaryCtaBg);
             tv.setBackground(bg);
         } else {
             tv.setTextColor(pal.textPrimary);
-            tv.setBackground(buildLiquidCapsuleDrawable(tv, 24));
+            tv.setBackground(buildLiquidCapsuleDrawable(tv, 25));
         }
+        attachSpringPress(tv);
         tv.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             onClick.run();
@@ -1789,28 +2069,75 @@ public class IosgramWrappedSheet extends BottomSheet {
         return fmt(v);
     }
 
-    // ---- Horizontal Swipe Host ----------------------------------------------------------------
+    // ---- Rounded iOS 26 Modal Sheet Host (Horizontal Swipe + Top-Zone Drag to Dismiss) --------
 
     private final class SwipeHostLayout extends FrameLayout {
-        private float startX, startY;
+        private final Path clipPath = new Path();
+        private final RectF clipRect = new RectF();
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float startX, startY, startRawY;
         private boolean swiping;
+        private boolean draggingDown;
 
         SwipeHostLayout(Context ctx) {
             super(ctx);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(1f, dp(0.8f)));
+            setClipToOutline(true);
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    final int r = dp(38);
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + r, r);
+                }
+            });
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            final int fullW = MeasureSpec.getSize(widthMeasureSpec);
+            if (fullW > dp(600)) {
+                widthMeasureSpec = MeasureSpec.makeMeasureSpec(dp(540), MeasureSpec.EXACTLY);
+            }
+            final int h = Math.max(dp(480), MeasureSpec.getSize(heightMeasureSpec) - AndroidUtilities.statusBarHeight - dp(6));
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            final float r = dp(38);
+            clipRect.set(0, 0, getWidth(), getHeight() + r);
+            clipPath.reset();
+            clipPath.addRoundRect(clipRect, r, r, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clipPath);
+            super.dispatchDraw(canvas);
+            canvas.restore();
+
+            rimPaint.setColor(IosGlass.legacyRim(pal != null ? pal.rootBg : 0xFF070E1A, darkTheme));
+            final float inset = rimPaint.getStrokeWidth() * 0.5f;
+            clipRect.inset(inset, inset);
+            canvas.drawRoundRect(clipRect, r, r, rimPaint);
         }
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent ev) {
-            if (prepared == null || slideIds.size() <= 1) return false;
             final int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
                 startX = ev.getX();
                 startY = ev.getY();
+                startRawY = ev.getRawY();
                 swiping = false;
+                draggingDown = false;
             } else if (act == MotionEvent.ACTION_MOVE) {
                 final float dx = ev.getX() - startX;
-                final float dy = ev.getY() - startY;
-                if (Math.abs(dx) > touchSlop * 2f && Math.abs(dx) > Math.abs(dy) * 1.6f) {
+                final float dy = ev.getRawY() - startRawY;
+                if (startY <= dp(80) && dy > touchSlop * 2f && dy > Math.abs(dx) * 1.5f) {
+                    draggingDown = true;
+                    return true;
+                }
+                if (prepared != null && slideIds.size() > 1
+                    && Math.abs(dx) > touchSlop * 2f && Math.abs(dx) > Math.abs(dy) * 1.6f) {
                     swiping = true;
                     return true;
                 }
@@ -1820,10 +2147,26 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (!swiping) return super.onTouchEvent(ev);
             final int act = ev.getActionMasked();
+            if (draggingDown) {
+                final float dy = Math.max(0f, ev.getRawY() - startRawY);
+                if (act == MotionEvent.ACTION_MOVE) {
+                    setTranslationY(dy);
+                    return true;
+                } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                    draggingDown = false;
+                    if (dy > dp(96)) {
+                        dismiss();
+                    } else {
+                        animate().translationY(0f).setDuration(220).setInterpolator(new DecelerateInterpolator(2f)).start();
+                    }
+                    return true;
+                }
+                return true;
+            }
+            if (!swiping) return super.onTouchEvent(ev);
             if (act == MotionEvent.ACTION_MOVE) {
-                winterBackdrop.setParallaxOffset((ev.getX() - startX) * 0.25f);
+                winterBackdrop.setParallaxOffset(((ev.getX() - startX) / Math.max(1f, getWidth())) * 1.4f);
                 return true;
             } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                 final float dx = ev.getX() - startX;
