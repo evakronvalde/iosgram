@@ -505,10 +505,10 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             items.add(UItem.asHeader(t("Квоты и лимиты", "Quotas & Limits")));
             items.add(UItem.asButton(ID_QUOTA_REQ, R.drawable.ios_item_list_icons_speed,
                 t("Запросов сегодня", "Requests Today"),
-                usedReq + " / " + IosgramWrappedCore.FreeTierGuard.MAX_DAILY_LLM_REQUESTS));
+                usedReq + " / " + IosgramWrappedCore.MAX_REQS_PER_DAY));
             items.add(UItem.asButton(ID_QUOTA_CF, R.drawable.ios_item_list_icons_data,
                 t("Cloudflare нейроны", "Cloudflare Neurons"),
-                usedCf + " / " + IosgramWrappedCore.FreeTierGuard.CF_DAILY_NEURON_LIMIT));
+                usedCf + " / " + IosgramWrappedCore.CF_NEURON_SOFT_CAP));
             items.add(UItem.asButton(ID_RESET_COOLDOWNS, R.drawable.ios_item_list_icons_update,
                 t("Сбросить паузы лимитов", "Reset Cooldowns")).accent());
         }
@@ -793,11 +793,11 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
         final LinearLayout quotaCard = createGroupedCard(ctx, cardBg, cardRadius);
         addValueRow(ctx, quotaCard, R.drawable.ios_item_list_icons_speed,
             t("Запросов сегодня", "Requests Today"),
-            usedReq + " / " + IosgramWrappedCore.FreeTierGuard.MAX_DAILY_LLM_REQUESTS,
+            usedReq + " / " + IosgramWrappedCore.MAX_REQS_PER_DAY,
             iconC, textC, valueC, 0, divC, false, false, null);
         addValueRow(ctx, quotaCard, R.drawable.ios_item_list_icons_data,
             t("Cloudflare нейроны", "Cloudflare Neurons"),
-            usedCf + " / " + IosgramWrappedCore.FreeTierGuard.CF_DAILY_NEURON_LIMIT,
+            usedCf + " / " + IosgramWrappedCore.CF_NEURON_SOFT_CAP,
             iconC, textC, valueC, 0, divC, true, false, null);
         addValueRow(ctx, quotaCard, R.drawable.ios_item_list_icons_update,
             t("Сбросить паузы лимитов", "Reset Cooldowns"),
