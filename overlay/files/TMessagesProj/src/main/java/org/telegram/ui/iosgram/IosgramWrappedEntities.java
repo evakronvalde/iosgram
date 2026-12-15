@@ -3,6 +3,7 @@ package org.telegram.ui.iosgram;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -592,7 +593,7 @@ public final class IosgramWrappedEntities {
                 if (aStop && a.length() <= 2 && b.length() <= 3) continue;
                 if (bStop && b.length() <= 2 && a.length() <= 3) continue;
                 final String bi = a + " " + b;
-                if (bi.length() >= 7 && bi.length() <= 34 && seen.add(bi)) {
+                if (bi.length() >= 7 && bi.length() <= 34 && !isNoisePhrase(bi) && seen.add(bi)) {
                     inc(out, bi);
                 }
             }
@@ -603,7 +604,7 @@ public final class IosgramWrappedEntities {
                 int contentCnt = (aStop ? 0 : 1) + (bStop ? 0 : 1) + (cStop ? 0 : 1);
                 if (contentCnt >= 2) {
                     final String tri = a + " " + b + " " + c;
-                    if (tri.length() >= 11 && tri.length() <= 40 && seen.add(tri)) {
+                    if (tri.length() >= 11 && tri.length() <= 40 && !isNoisePhrase(tri) && seen.add(tri)) {
                         inc(out, tri);
                     }
                 }
@@ -702,6 +703,122 @@ public final class IosgramWrappedEntities {
         while (a < b && (s.charAt(a) == '-' || s.charAt(a) == '.')) a++;
         while (b > a && (s.charAt(b - 1) == '-' || s.charAt(b - 1) == '.')) b--;
         return (a == 0 && b == s.length()) ? s : s.substring(a, b);
+    }
+
+    private static final String[] NOISE_PHRASE_SUBSTRINGS = {
+        "назовите код", "код подтвержден", "одноразов", "код или", "или назовите",
+        "действуют только", "действует только", "никому не сообща", "код авторизац",
+        "код верификац", "код доступ", "код для входа", "ваш код", "смс код", "sms код",
+        "пароль для", "пункт выдач", "пункте выдач", "готов к выдач", "номер заказ",
+        "статус заказ", "курьер доставит", "списано со", "зачислено на", "пополнени",
+        "баланс карт", "оплатите заказ", "промокод", "срок действия", "код безопасности",
+        "подтвердите вход", "введите код", "получите по коду", "показать qr",
+        "verification code", "one-time", "passcode", "confirm code", "security code",
+        "do not share", "login code", "your code is", "valid for", "order number"
+    };
+
+    private static final Set<String> NOISE_PHRASE_WORDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "код", "кода", "коду", "кодом", "пароль", "пароля", "смс", "otp", "pin", "cvv",
+        "назовите", "подтверждения", "подтвердите", "авторизации", "верификации",
+        "одноразовый", "одноразовые", "действуют", "промокод", "заказа", "курьер", "списано"
+    )));
+
+    /** Returns true if a phrase looks like an OTP/delivery/bank/service notification fragment. */
+    public static boolean isNoisePhrase(String phrase) {
+        if (phrase == null) return true;
+        final String p = phrase.trim().toLowerCase(Locale.ROOT);
+        if (p.length() < 5) return true;
+        for (int i = 0; i < p.length(); i++) {
+            if (Character.isDigit(p.charAt(i))) return true;
+        }
+        for (String sub : NOISE_PHRASE_SUBSTRINGS) {
+            if (p.contains(sub)) return true;
+        }
+        final String[] parts = p.split("\\s+");
+        if (parts.length < 2) return true;
+        int noiseHits = 0;
+        for (String w : parts) {
+            if (NOISE_PHRASE_WORDS.contains(w)) noiseHits++;
+        }
+        return noiseHits >= 1;
+    }
+
+    /**
+     * Filters out service/OTP/bot noise phrases and deduplicates overlapping/sub-n-grams
+     * (e.g. preferring "доброй ночи сладких" over both "доброй ночи" and "ночи сладких"
+     * when counts are comparable, and collapsing overlapping word windows).
+     */
+    public static List<Map.Entry<String, Integer>> cleanAndDedupePhrases(
+            Map<String, Integer> raw, int minCount, int maxOut) {
+        if (raw == null || raw.isEmpty() || maxOut <= 0) return Collections.emptyList();
+        final List<Map.Entry<String, Integer>> entries = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : raw.entrySet()) {
+            if (e.getKey() == null || e.getValue() == null) continue;
+            if (e.getValue() < minCount) continue;
+            final String clean = e.getKey().trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+            if (isNoisePhrase(clean)) continue;
+            entries.add(new java.util.AbstractMap.SimpleEntry<>(clean, e.getValue()));
+        }
+        Collections.sort(entries, new Comparator<Map.Entry<String, Integer>>() {
+            @Override
+            public int compare(Map.Entry<String, Integer> a, Map.Entry<String, Integer> b) {
+                final int ca = a.getValue();
+                final int cb = b.getValue();
+                // Within 15% of count, prefer the fuller (longer) phrase
+                if (Math.abs(ca - cb) <= Math.max(2, Math.max(ca, cb) / 6)) {
+                    final int lc = Integer.compare(b.getKey().length(), a.getKey().length());
+                    if (lc != 0) return lc;
+                }
+                final int cc = Integer.compare(cb, ca);
+                return cc != 0 ? cc : Integer.compare(b.getKey().length(), a.getKey().length());
+            }
+        });
+
+        final List<Map.Entry<String, Integer>> kept = new ArrayList<>();
+        final List<String[]> keptWords = new ArrayList<>();
+        for (Map.Entry<String, Integer> cand : entries) {
+            if (kept.size() >= maxOut) break;
+            final String cp = cand.getKey();
+            final String[] cw = cp.split(" ");
+            final String paddedC = " " + cp + " ";
+            boolean duplicate = false;
+            for (int i = 0; i < kept.size(); i++) {
+                final String kp = kept.get(i).getKey();
+                final String paddedK = " " + kp + " ";
+                if (paddedK.contains(paddedC)) {
+                    duplicate = true;
+                    break;
+                }
+                if (paddedC.contains(paddedK)) {
+                    // Replace shorter with longer if candidate has strong support
+                    if (cand.getValue() * 4 >= kept.get(i).getValue() * 3) {
+                        kept.set(i, cand);
+                        keptWords.set(i, cw);
+                    }
+                    duplicate = true;
+                    break;
+                }
+                // Collapse overlapping adjacent n-grams (e.g. "a b c" vs "b c d" or shared content bigram)
+                final String[] kw = keptWords.get(i);
+                int shared = 0;
+                for (String w : cw) {
+                    if (w.length() < 3) continue;
+                    for (String kw0 : kw) {
+                        if (w.equals(kw0)) { shared++; break; }
+                    }
+                }
+                final int minLen = Math.min(cw.length, kw.length);
+                if (shared >= 2 || (minLen == 2 && shared >= 1 && (cw[cw.length - 1].equals(kw[0]) || kw[kw.length - 1].equals(cw[0])))) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                kept.add(cand);
+                keptWords.add(cw);
+            }
+        }
+        return kept;
     }
 
     private static void inc(Map<String, Integer> map, String key) {

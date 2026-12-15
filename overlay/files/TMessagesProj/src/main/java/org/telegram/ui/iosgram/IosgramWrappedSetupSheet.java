@@ -512,6 +512,10 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 usedCf + " / " + IosgramWrappedCore.CF_NEURON_SOFT_CAP));
             items.add(UItem.asButton(ID_RESET_COOLDOWNS, R.drawable.ios_item_list_icons_update,
                 t("Сбросить паузы лимитов", "Reset Cooldowns")).accent());
+            final String diagText = buildDiagnosticsText();
+            if (!TextUtils.isEmpty(diagText)) {
+                items.add(UItem.asShadow(diagText));
+            }
         }
 
         @Override
@@ -811,6 +815,31 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 showInlineNotice(t("Паузы лимитов сброшены", "Cooldowns cleared"));
             });
         contentRoot.addView(quotaCard);
+        final String diagText = buildDiagnosticsText();
+        if (!TextUtils.isEmpty(diagText)) {
+            addSectionFooter(ctx, diagText, subC);
+        }
+    }
+
+    private static String buildDiagnosticsText() {
+        final String ai = IosgramWrappedSecrets.getLastAiDiag();
+        final String img = IosgramWrappedSecrets.getLastImageDiag();
+        if (TextUtils.isEmpty(ai) && TextUtils.isEmpty(img)) return "";
+        final StringBuilder sb = new StringBuilder();
+        sb.append(t("Последний запуск:\n", "Last run diagnostics:\n"));
+        if (!TextUtils.isEmpty(ai)) {
+            sb.append("LLM: ").append(ai);
+            if (ai.toLowerCase(java.util.Locale.US).contains("location is not supported")) {
+                sb.append("\n").append(t(
+                    "Подсказка: Google Gemini API может требовать VPN из-за региональных ограничений (или используйте бесплатный ключ OpenRouter / Z.AI / Cloudflare).",
+                    "Tip: Gemini API may require a VPN in your region (or use a free OpenRouter / Z.AI / Cloudflare key)."));
+            }
+        }
+        if (!TextUtils.isEmpty(img)) {
+            if (!TextUtils.isEmpty(ai)) sb.append("\n");
+            sb.append(t("Фото: ", "Images: ")).append(img);
+        }
+        return sb.toString();
     }
 
     private void addSectionHeader(Context ctx, String text, int color, boolean first) {

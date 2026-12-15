@@ -45,6 +45,9 @@ public final class IosgramWrappedSecrets {
     private static final String K_GEMINI_SEARCH = "quota_gemini_search";
     private static final String K_COOLDOWN_PREFIX = "cooldown_";
     private static final String K_FROZEN_PREFIX = "frozen402_";
+    private static final String K_LAST_AI_DIAG = "last_ai_diag";
+    private static final String K_LAST_IMG_DIAG = "last_img_diag";
+    private static final String K_LAST_AI_MODEL = "last_ai_model";
 
     private IosgramWrappedSecrets() {
     }
@@ -282,7 +285,35 @@ public final class IosgramWrappedSecrets {
             e.remove(K_COOLDOWN_PREFIX + p);
             e.remove(K_FROZEN_PREFIX + p);
         }
+        e.remove(K_LAST_AI_DIAG);
+        e.remove(K_LAST_IMG_DIAG);
         e.apply();
+    }
+
+    public static void setLastAiDiag(String diag) {
+        final String clean = diag == null ? "" : (diag.length() > 480 ? diag.substring(0, 480) + "…" : diag);
+        prefs().edit().putString(K_LAST_AI_DIAG, clean).apply();
+    }
+
+    public static String getLastAiDiag() {
+        return prefs().getString(K_LAST_AI_DIAG, "");
+    }
+
+    public static void setLastAiModel(String model) {
+        prefs().edit().putString(K_LAST_AI_MODEL, model == null ? "" : model).apply();
+    }
+
+    public static String getLastAiModel() {
+        return prefs().getString(K_LAST_AI_MODEL, "");
+    }
+
+    public static void setLastImageDiag(String diag) {
+        final String clean = diag == null ? "" : (diag.length() > 480 ? diag.substring(0, 480) + "…" : diag);
+        prefs().edit().putString(K_LAST_IMG_DIAG, clean).apply();
+    }
+
+    public static String getLastImageDiag() {
+        return prefs().getString(K_LAST_IMG_DIAG, "");
     }
 
     public static void clearAll() {

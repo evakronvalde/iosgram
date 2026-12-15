@@ -33,9 +33,9 @@ public final class IosgramWrappedCore {
 
     public static final int SUMMARY_TOKEN_TARGET = 4200;
     public static final int SUMMARY_TOKEN_HARD_CAP = 5400;
-    public static final int MAX_REQS_PER_RUN = 3;
-    public static final int MAX_REQS_PER_DAY = 6;
-    public static final int MAX_REQS_PER_DAY_WITH_REGEN = 10;
+    public static final int MAX_REQS_PER_RUN = 5;
+    public static final int MAX_REQS_PER_DAY = 12;
+    public static final int MAX_REQS_PER_DAY_WITH_REGEN = 18;
     public static final int CF_NEURON_SOFT_CAP = 8000;
     public static final int CF_NEURON_HARD_CAP = 10000;
 
@@ -166,6 +166,10 @@ public final class IosgramWrappedCore {
                 URL_GEMINI_PREFIX + "gemini-3.8-flash:generateContent", false, "Gemini 3.8 Flash"),
             new ProviderSpec(P_GEMINI, "gemini-3.5-flash-lite",
                 URL_GEMINI_PREFIX + "gemini-3.5-flash-lite:generateContent", false, "Gemini 3.5 Flash-Lite"),
+            new ProviderSpec(P_GEMINI, "gemini-4-hydrogen",
+                URL_GEMINI_PREFIX + "gemini-4-hydrogen:generateContent", false, "Gemini 4 Hydrogen"),
+            new ProviderSpec(P_GEMINI, "gemini-3.6-flash",
+                URL_GEMINI_PREFIX + "gemini-3.6-flash:generateContent", false, "Gemini 3.6 Flash"),
             new ProviderSpec(P_ZAI, "glm-4.7-flash",
                 URL_ZAI, false, "Z.AI GLM-4.7-Flash"),
             new ProviderSpec(P_OPENROUTER, "google/gemma-4-31b-it:free",
@@ -367,57 +371,127 @@ public final class IosgramWrappedCore {
             return true;
         }
 
+        private static final String[] JUNK_TITLE_HINTS = {
+            "coat of arms", "coat_of_arms", "wappen", "blason", "emblem", "herald",
+            "crest", "seal of", "seal_of", "flag of", "flag_of", "locator map", "map of",
+            "diagram", "flowchart", "infographic", "wordmark", "signature", "autograph",
+            "engraving", "woodcut", "etching", "lithograph", "gravure", "caricature",
+            "manuscript", "pottery", "amphora", "terracotta", "statuette", "figurine",
+            "buddha", "bodhisattva", "deity", "sarcophagus", "coin of", "medallion",
+            "postage stamp", "19th century", "18th century", "17th century", "16th century",
+            "15th century", "19th-century", "18th-century", "b.c.", "circa 18", "circa 17",
+            "late late show", "talk show", "commons-logo", "wiki-logo", "placeholder",
+            "noimage", "default-avatar", "screenshot of", "wikipedia"
+        };
+
+        private static final Set<String> QUERY_STOP_WORDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "the", "and", "for", "with", "from", "that", "this", "into", "over", "photo",
+            "photography", "aesthetic", "moodboard", "editorial", "image", "picture",
+            "pictures", "film", "35mm", "style", "vibe", "late", "soft", "light", "minimal"
+        )));
+
+        public static boolean isJunkVisualText(String text) {
+            if (text == null || text.isEmpty()) return false;
+            final String low = text.toLowerCase(Locale.US);
+            for (String h : JUNK_TITLE_HINTS) {
+                if (low.contains(h)) return true;
+            }
+            return false;
+        }
+
         public static List<ImageCandidate> filterAndRank(List<ImageCandidate> raw, String aspectTag,
                                                        int targetRgb, Set<String> usedCanonicalUrls,
                                                        List<Long> usedDHashes) {
+            return filterAndRank(raw, aspectTag, targetRgb, usedCanonicalUrls, usedDHashes, null);
+        }
+
+        public static List<ImageCandidate> filterAndRank(List<ImageCandidate> raw, String aspectTag,
+                                                       int targetRgb, Set<String> usedCanonicalUrls,
+                                                       List<Long> usedDHashes, String queryHint) {
             if (raw == null || raw.isEmpty()) return Collections.emptyList();
             final double wantAspect = aspectForTag(aspectTag);
             final Set<String> localSeen = new HashSet<>();
+            final List<String> qTokens = new ArrayList<>();
+            if (queryHint != null && !queryHint.isEmpty()) {
+                for (String tk : queryHint.toLowerCase(Locale.US).replaceAll("[^a-z0-9\\u0400-\\u04ff]+", " ").trim().split("\\s+")) {
+                    if (tk.length() >= 3 && !QUERY_STOP_WORDS.contains(tk)) qTokens.add(tk);
+                }
+            }
             final List<ImageCandidate> out = new ArrayList<>();
             for (ImageCandidate c : raw) {
                 if (!isAcceptable(c)) continue;
+                if (isJunkVisualText(c.url) || isJunkVisualText(c.title)) continue;
                 final String canon = canonicalUrl(c.url);
                 if (!localSeen.add(canon)) continue;
                 if (usedCanonicalUrls != null && usedCanonicalUrls.contains(canon)) continue;
                 if (c.hasDHash && usedDHashes != null && isNearDuplicate(c.dHash, usedDHashes)) continue;
 
                 final String host = extractHost(c.url);
+                final boolean isMuseumOrWiki = "artic".equals(c.source) || "wikimedia".equals(c.source)
+                    || "wikipedia".equals(c.source) || host.contains("wikimedia.org");
                 double score = 10.0;
-                // Source preference: editorial / non-stock visual curation first
-                if (host.contains("pinimg.com") || "serpapi_pin".equals(c.source)) score += 32.0;
-                else if (host.contains("tumblr.com") || host.contains("cloudfront.net") || host.contains("are.na")) score += 26.0;
-                else if ("tavily".equals(c.source) || "gemini_search".equals(c.source) || "unsplash".equals(c.source) || host.contains("images.unsplash.com")) score += 24.0;
-                else if (host.contains("staticflickr.com") || "flickr".equals(c.source)) score += 22.0;
-                else if ("artic".equals(c.source) || "itunes".equals(c.source) || "wikipedia".equals(c.source)) score += 20.0;
-                else if ("openverse".equals(c.source)) score += 18.0;
-                else if (host.contains("wikimedia.org") || "wikimedia".equals(c.source)) score += 14.0;
-                else if ("serpapi_web".equals(c.source)) score += 16.0;
+                // Source preference: modern curated / live web editorial sources strongly outweigh archival/museum fallbacks
+                if (host.contains("pinimg.com") || "serpapi_pin".equals(c.source)) score += 54.0;
+                else if (host.contains("tumblr.com") || host.contains("are.na") || host.contains("images.unsplash.com")) score += 50.0;
+                else if ("tavily".equals(c.source)) score += 48.0;
+                else if ("gemini_search".equals(c.source) || "unsplash".equals(c.source)) score += 44.0;
+                else if (host.contains("cloudfront.net") || host.contains("staticflickr.com") || "flickr".equals(c.source)) score += 34.0;
+                else if ("openverse".equals(c.source)) score += 22.0;
+                else if ("wikipedia".equals(c.source)) score += 12.0;
+                else if ("itunes".equals(c.source)) score += 10.0;
+                else if ("wikimedia".equals(c.source) || host.contains("wikimedia.org")) score += 6.0;
+                else if ("artic".equals(c.source)) score += 4.0;
+                else if ("serpapi_web".equals(c.source)) score += 24.0;
 
-                // Resolution sweet spot (600..1600px)
+                // Resolution & aspect scoring (keep unknown-dimension L1 results neutral instead of penalized)
                 if (c.width > 0 && c.height > 0) {
                     final int minD = Math.min(c.width, c.height);
-                    if (minD >= 600) score += 10.0;
-                    else if (minD >= 450) score += 5.0;
+                    if (minD >= 600) score += 8.0;
+                    else if (minD >= 450) score += 4.0;
                     final double actual = (double) c.width / c.height;
                     final double diff = Math.abs(Math.log(actual / wantAspect));
-                    score += Math.max(0.0, 14.0 - diff * 18.0);
+                    score += Math.max(0.0, 10.0 - diff * 14.0);
+                } else if ("tavily".equals(c.source) || "gemini_search".equals(c.source) || "unsplash".equals(c.source)) {
+                    score += 12.0;
                 }
 
                 // Palette harmony
                 if (c.hasAvgColor && targetRgb != 0) {
                     final double dist = rgbDistance(c.avgColor, targetRgb);
-                    score += Math.max(0.0, 12.0 - dist / 28.0);
+                    score += Math.max(0.0, 10.0 - dist / 30.0);
                 }
 
-                // Slight penalty for text-heavy / meme banners / logo hints
-                if (c.title != null) {
-                    final String tl = c.title.toLowerCase(Locale.US);
-                    if (tl.contains("logo") || tl.contains("icon") || tl.contains("vector") || tl.contains("png")) {
-                        score -= 12.0;
+                // Lexical relevance bonus against query hint (prevents off-topic archival/podcast matches)
+                final String meta = ((c.title != null ? c.title : "") + " " + (c.author != null ? c.author : "") + " " + canon).toLowerCase(Locale.US);
+                if (!qTokens.isEmpty()) {
+                    int hits = 0;
+                    for (String qt : qTokens) {
+                        if (meta.contains(qt)) hits++;
                     }
-                    if (tl.contains("price") || tl.contains("buy ") || tl.contains("sale") || tl.contains("купить")) {
+                    if (hits > 0) {
+                        score += Math.min(20.0, hits * 6.5);
+                    } else if (isMuseumOrWiki || "itunes".equals(c.source)) {
                         score -= 18.0;
                     }
+                }
+
+                // Penalty for text-heavy / meme banners / logo hints / transparent PNG cutouts
+                if (c.title != null) {
+                    final String tl = c.title.toLowerCase(Locale.US);
+                    if (tl.contains("logo") || tl.contains("icon") || tl.contains("vector")
+                            || tl.contains("clipart") || tl.contains("banner") || tl.contains("sticker")) {
+                        score -= 22.0;
+                    }
+                    if (tl.contains("vase") || tl.contains("statue") || tl.contains("bust")
+                            || tl.contains("bronze") || tl.contains("painting") || tl.contains("drawing")) {
+                        score -= 16.0;
+                    }
+                    if (tl.contains("price") || tl.contains("buy ") || tl.contains("sale") || tl.contains("купить")) {
+                        score -= 22.0;
+                    }
+                }
+                if (isMuseumOrWiki && canon.endsWith(".png")) {
+                    score -= 14.0;
                 }
                 c.score = score;
                 out.add(c);
@@ -559,6 +633,7 @@ public final class IosgramWrappedCore {
         public int nightTextMsgs;
 
         public final Map<String, Integer> globalTopics = new LinkedHashMap<>();
+        public final Map<String, List<String>> topicKeywords = new LinkedHashMap<>();
         public final Map<Integer, Map<String, Integer>> monthlyTopics = new LinkedHashMap<>();
         public final Map<String, Integer> dayTopics = new LinkedHashMap<>();
         public final Map<String, Integer> nightTopics = new LinkedHashMap<>();
@@ -721,8 +796,8 @@ public final class IosgramWrappedCore {
             }
             if (in.callsCount > 0) {
                 ev.put("calls_total", ru
-                    ? ("Звонков в Telegram: " + in.callsCount + ", суммарно ~" + in.callMinutes + " мин")
-                    : ("Telegram calls: " + in.callsCount + ", total ~" + in.callMinutes + " min"));
+                    ? ("Звонков в Telegram: " + formatCallSummary(in.callsCount, in.callMinutes, true))
+                    : ("Telegram calls: " + formatCallSummary(in.callsCount, in.callMinutes, false)));
             }
             if (in.zeroGapDays > 0) {
                 ev.put("zero_gap", ru
@@ -740,7 +815,7 @@ public final class IosgramWrappedCore {
                 ? ("Средняя длина: " + avgChars + " симв., короткие (<=14): " + shortPct + "%, с маленькой буквы: " + lowerPct + "%, серии подряд: " + burstPct + "%, многоточия: " + ellipsisPct + "%")
                 : ("Avg length: " + avgChars + " chars, short (<=14): " + shortPct + "%, lowercase: " + lowerPct + "%, bursts: " + burstPct + "%, ellipsis: " + ellipsisPct + "%"));
 
-            // Topics evidence
+            // Topics evidence (with matched keywords when available)
             final List<Map.Entry<String, Integer>> sortedTopics = sortMapDesc(in.globalTopics);
             final int topT = Math.min(6, sortedTopics.size());
             for (int i = 0; i < topT; i++) {
@@ -748,8 +823,8 @@ public final class IosgramWrappedCore {
                 final int cnt = sortedTopics.get(i).getValue();
                 ev.addNum(cnt);
                 ev.put("topic_" + tid, ru
-                    ? ("Тема «" + topicTitle(tid, true) + "»: " + cnt + " упоминаний")
-                    : ("Topic \"" + topicTitle(tid, false) + "\": " + cnt + " mentions"));
+                    ? ("Тема «" + topicTitleWithKeywords(tid, in, true) + "»: " + cnt + " упоминаний")
+                    : ("Topic \"" + topicTitleWithKeywords(tid, in, false) + "\": " + cnt + " mentions"));
             }
             if (!out.topicRising.isEmpty()) {
                 ev.put("trend_rising", ru
@@ -813,6 +888,22 @@ public final class IosgramWrappedCore {
                 ev.put("domains_top", (ru ? "Частые ссылки: " : "Frequent links: ") + db);
             }
 
+            // Clean & deduplicate top phrases in-place so ev, JSON, and UI stay noise-free
+            if (in.includePhrases && !in.topPhrases.isEmpty()) {
+                final Map<String, Integer> rawPh = new LinkedHashMap<>();
+                for (CountItem ci : in.topPhrases) {
+                    if (ci != null && ci.label != null) {
+                        final Integer prev = rawPh.get(ci.label);
+                        rawPh.put(ci.label, prev == null ? ci.count : Math.max(prev, ci.count));
+                    }
+                }
+                final List<Map.Entry<String, Integer>> cleaned = IosgramWrappedEntities.cleanAndDedupePhrases(rawPh, 2, 24);
+                in.topPhrases.clear();
+                for (Map.Entry<String, Integer> ce : cleaned) {
+                    in.topPhrases.add(new CountItem(ce.getKey(), ce.getValue(), ""));
+                }
+            }
+
             // Phrases & emoji evidence
             if (in.includePhrases && !in.topPhrases.isEmpty()) {
                 final StringBuilder pb = new StringBuilder();
@@ -833,7 +924,7 @@ public final class IosgramWrappedCore {
                 ev.put("emoji_top", (ru ? "Топ эмодзи: " : "Top emoji: ") + eb);
             }
 
-            // Day vs Night
+            // Day vs Night (highlight a distinct night-skewed topic when both share #1)
             final int dayAvg = in.dayTextMsgs > 0 ? (int) (in.dayChars / in.dayTextMsgs) : avgChars;
             final int nightAvg = in.nightTextMsgs > 0 ? (int) (in.nightChars / in.nightTextMsgs) : avgChars;
             ev.addNum(dayAvg);
@@ -841,11 +932,21 @@ public final class IosgramWrappedCore {
             final List<Map.Entry<String, Integer>> dTop = sortMapDesc(in.dayTopics);
             final List<Map.Entry<String, Integer>> nTop = sortMapDesc(in.nightTopics);
             if (!dTop.isEmpty() || !nTop.isEmpty()) {
-                final String ds = dTop.isEmpty() ? "—" : topicTitle(dTop.get(0).getKey(), ru);
-                final String ns = nTop.isEmpty() ? "—" : topicTitle(nTop.get(0).getKey(), ru);
-                ev.put("day_vs_night", ru
-                    ? ("Днём главная тема — «" + ds + "» (ср. " + dayAvg + " симв.), ночью — «" + ns + "» (ср. " + nightAvg + " симв.)")
-                    : ("Day top topic: \"" + ds + "\" (avg " + dayAvg + " chars), night: \"" + ns + "\" (avg " + nightAvg + " chars)"));
+                final String dId = dTop.isEmpty() ? "" : dTop.get(0).getKey();
+                final String nRawId = nTop.isEmpty() ? "" : nTop.get(0).getKey();
+                final String ds = dId.isEmpty() ? "—" : topicTitleWithKeywords(dId, in, ru);
+                if (!dId.isEmpty() && dId.equals(nRawId)) {
+                    final String distinctNight = pickDistinctNightTopic(in, dId);
+                    final String ns = !distinctNight.isEmpty() ? topicTitleWithKeywords(distinctNight, in, ru) : ds;
+                    ev.put("day_vs_night", ru
+                        ? ("И днём, и ночью лидирует «" + ds + "», но ночью заметнее «" + ns + "» (днём ср. " + dayAvg + " симв., ночью " + nightAvg + " симв.)")
+                        : ("Both day and night lead with \"" + ds + "\", while night tilts toward \"" + ns + "\" (day avg " + dayAvg + " chars, night " + nightAvg + " chars)"));
+                } else {
+                    final String ns = nRawId.isEmpty() ? "—" : topicTitleWithKeywords(nRawId, in, ru);
+                    ev.put("day_vs_night", ru
+                        ? ("Днём главная тема — «" + ds + "» (ср. " + dayAvg + " симв.), ночью — «" + ns + "» (ср. " + nightAvg + " симв.)")
+                        : ("Day top topic: \"" + ds + "\" (avg " + dayAvg + " chars), night: \"" + ns + "\" (avg " + nightAvg + " chars)"));
+                }
             }
 
             // Coincidences evidence
@@ -868,8 +969,8 @@ public final class IosgramWrappedCore {
                     if (ps.recv > 0) sb.append(", ").append(ps.recv).append(" в ответ");
                     sb.append(", ").append(ps.activeDays).append(" активных дн.");
                     if (ps.nightSharePct >= 15) sb.append(", ").append(ps.nightSharePct).append("% ночью");
-                    if (ps.callsCount > 0) sb.append(", ").append(ps.callsCount).append(" зв. (~").append(ps.callMinutes).append(" мин)");
-                    if (!ps.sharedTopics.isEmpty()) sb.append("; темы: ").append(joinTopicTitles(ps.sharedTopics, true));
+                    if (ps.callsCount > 0) sb.append(", ").append(formatCallSummary(ps.callsCount, ps.callMinutes, true));
+                    if (!ps.sharedTopics.isEmpty()) sb.append("; темы: ").append(joinTopicTitlesWithKeywords(ps.sharedTopics, in, true));
                     if (!ps.sharedArtists.isEmpty()) sb.append("; музыка: ").append(joinStrings(ps.sharedArtists, 3));
                     if ("outgoing_only".equals(ps.scope)) sb.append(" (учтены только исходящие)");
                 } else {
@@ -877,7 +978,7 @@ public final class IosgramWrappedCore {
                     if (ps.recv > 0) sb.append(", ").append(ps.recv).append(" received");
                     sb.append(", ").append(ps.activeDays).append(" active d");
                     if (ps.nightSharePct >= 15) sb.append(", ").append(ps.nightSharePct).append("% at night");
-                    if (ps.callsCount > 0) sb.append(", ").append(ps.callsCount).append(" calls (~").append(ps.callMinutes).append(" min)");
+                    if (ps.callsCount > 0) sb.append(", ").append(formatCallSummary(ps.callsCount, ps.callMinutes, false));
                     if (!ps.sharedTopics.isEmpty()) sb.append("; topics: ").append(joinTopicTitles(ps.sharedTopics, false));
                     if (!ps.sharedArtists.isEmpty()) sb.append("; music: ").append(joinStrings(ps.sharedArtists, 3));
                     if ("outgoing_only".equals(ps.scope)) sb.append(" (outgoing only)");
@@ -941,12 +1042,13 @@ public final class IosgramWrappedCore {
             final int totalT = Math.max(1, sumMap(in.globalTopics));
             final int tech = val(in.globalTopics, "tech_code") + val(in.globalTopics, "tech_devices")
                 + val(in.globalTopics, "work_career") + val(in.globalTopics, "finance") + val(in.globalTopics, "study_books");
+            final int music = val(in.globalTopics, "music_audio") + val(in.globalTopics, "music_sound");
             final int vis = val(in.globalTopics, "design_art") + val(in.globalTopics, "photography")
-                + val(in.globalTopics, "fashion_beauty") + val(in.globalTopics, "cinema_games") + val(in.globalTopics, "music_audio");
+                + val(in.globalTopics, "fashion_beauty") + val(in.globalTopics, "cinema_games") + music;
             final int soc = val(in.globalTopics, "social_events") + val(in.globalTopics, "home_family")
                 + val(in.globalTopics, "food_coffee") + val(in.globalTopics, "travel_city");
             final int nost = val(in.globalTopics, "psychology_mind") + val(in.globalTopics, "nature_auto")
-                + val(in.globalTopics, "music_audio") + val(in.globalTopics, "photography");
+                + music + val(in.globalTopics, "photography");
 
             final int denom = Math.max(1, in.sentMessages);
             final double avgChars = (double) in.charsWritten / denom;
@@ -1075,8 +1177,8 @@ public final class IosgramWrappedCore {
                     if (ae.getValue() >= 1 && ps.sharedArtists.size() < 4) ps.sharedArtists.add(ae.getKey());
                 }
                 if (in.includePhrases) {
-                    for (Map.Entry<String, Integer> pe : sortMapDesc(p.phraseCounts)) {
-                        if (pe.getValue() >= 3 && ps.sharedPhrases.size() < 6) ps.sharedPhrases.add(pe.getKey());
+                    for (Map.Entry<String, Integer> pe : IosgramWrappedEntities.cleanAndDedupePhrases(p.phraseCounts, 2, 8)) {
+                        ps.sharedPhrases.add(pe.getKey());
                     }
                 }
                 out.peers.add(ps);
@@ -1190,6 +1292,18 @@ public final class IosgramWrappedCore {
             }
             root.put("topics", topics);
 
+            if (!in.topicKeywords.isEmpty()) {
+                final Map<String, Object> tkw = new LinkedHashMap<>();
+                for (int i = 0; i < Math.min(8, st.size()); i++) {
+                    final String tid = st.get(i).getKey();
+                    final List<String> kws = in.topicKeywords.get(tid);
+                    if (kws != null && !kws.isEmpty()) {
+                        tkw.put(tid, kws.subList(0, Math.min(4, kws.size())));
+                    }
+                }
+                if (!tkw.isEmpty()) root.put("topic_keywords", tkw);
+            }
+
             final Map<String, Object> trends = new LinkedHashMap<>();
             if (!out.topicEvergreen.isEmpty()) trends.put("evergreen", out.topicEvergreen);
             if (!out.topicRising.isEmpty()) trends.put("rising", out.topicRising);
@@ -1272,7 +1386,9 @@ public final class IosgramWrappedCore {
         private static List<Object> packCounts(List<CountItem> items, int max) {
             final List<Object> out = new ArrayList<>();
             for (int i = 0; i < Math.min(max, items.size()); i++) {
-                out.add(Arrays.asList(items.get(i).label, items.get(i).count));
+                final String lbl = items.get(i).label;
+                final String clipped = lbl.length() > 44 ? lbl.substring(0, 43).trim() + "…" : lbl;
+                out.add(Arrays.asList(clipped, items.get(i).count));
             }
             return out;
         }
@@ -1293,6 +1409,21 @@ public final class IosgramWrappedCore {
             return id;
         }
 
+        public static String topicTitleWithKeywords(String id, SummaryInput in, boolean ru) {
+            final String base = topicTitle(id, ru);
+            if (in == null || id == null) return base;
+            final List<String> kws = in.topicKeywords.get(id);
+            if (kws == null || kws.isEmpty()) return base;
+            final StringBuilder sb = new StringBuilder(base).append(" (");
+            final int lim = Math.min(3, kws.size());
+            for (int i = 0; i < lim; i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(kws.get(i));
+            }
+            sb.append(')');
+            return sb.toString();
+        }
+
         public static String joinTopicTitles(List<String> ids, boolean ru) {
             final StringBuilder sb = new StringBuilder();
             for (int i = 0; i < ids.size(); i++) {
@@ -1300,6 +1431,58 @@ public final class IosgramWrappedCore {
                 sb.append(topicTitle(ids.get(i), ru));
             }
             return sb.toString();
+        }
+
+        public static String joinTopicTitlesWithKeywords(List<String> ids, SummaryInput in, boolean ru) {
+            final StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < ids.size(); i++) {
+                if (i > 0) sb.append(", ");
+                sb.append(i < 2 ? topicTitleWithKeywords(ids.get(i), in, ru) : topicTitle(ids.get(i), ru));
+            }
+            return sb.toString();
+        }
+
+        public static String formatCallSummary(int calls, int minutes, boolean ru) {
+            if (ru) {
+                final int m100 = Math.abs(calls) % 100;
+                final int m10 = m100 % 10;
+                final String word = (m100 >= 11 && m100 <= 14) ? "звонков"
+                    : (m10 == 1 ? "звонок" : (m10 >= 2 && m10 <= 4 ? "звонка" : "звонков"));
+                if (minutes <= 0) return calls + " " + word + " (меньше минуты / без ответа)";
+                return calls + " " + word + " (~" + minutes + " мин)";
+            }
+            final String word = calls == 1 ? "call" : "calls";
+            if (minutes <= 0) return calls + " " + word + " (under 1 min / brief)";
+            return calls + " " + word + " (~" + minutes + " min)";
+        }
+
+        /** Picks the topic with the highest relative night-vs-day lift, excluding {@code excludeId}. */
+        public static String pickDistinctNightTopic(SummaryInput in, String excludeId) {
+            if (in == null || in.nightTopics.isEmpty()) return "";
+            final double daySum = Math.max(1.0, sumMap(in.dayTopics));
+            final double nightSum = Math.max(1.0, sumMap(in.nightTopics));
+            String bestId = "";
+            double bestScore = -1.0;
+            for (Map.Entry<String, Integer> e : in.nightTopics.entrySet()) {
+                final String tid = e.getKey();
+                final int nv = e.getValue() != null ? e.getValue() : 0;
+                if (nv < 2 || tid.equals(excludeId)) continue;
+                final int dv = val(in.dayTopics, tid);
+                final double nShare = nv / nightSum;
+                final double dShare = (dv + 1.0) / (daySum + 10.0);
+                final double lift = nShare / Math.max(1e-4, dShare);
+                final double score = lift * Math.log1p(nv);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestId = tid;
+                }
+            }
+            if (bestId.isEmpty()) {
+                for (Map.Entry<String, Integer> e : sortMapDesc(in.nightTopics)) {
+                    if (!e.getKey().equals(excludeId)) return e.getKey();
+                }
+            }
+            return bestId;
         }
 
         public static String joinStrings(List<String> list, int max) {

@@ -403,6 +403,15 @@ public final class IosgramWrappedMusic {
         if (low.contains("classical") || low.contains("soundtrack") || low.contains("score") || low.contains("классик")) {
             return ru ? "Саундтреки и неоклассика" : "Soundtrack & Classical";
         }
+        if (low.contains("country") || low.contains("americana") || low.contains("bluegrass") || low.contains("кантри")) {
+            return ru ? "Кантри" : "Country";
+        }
+        if (low.contains("folk") || low.contains("singer/songwriter") || low.contains("acoustic") || low.contains("фолк")) {
+            return ru ? "Фолк и акустика" : "Folk & Acoustic";
+        }
+        if (low.contains("jazz") || low.contains("blues") || low.contains("джаз") || low.contains("блюз")) {
+            return ru ? "Джаз и блюз" : "Jazz & Blues";
+        }
         if (low.contains("jazz") || low.contains("lofi") || low.contains("lo-fi") || low.contains("джаз")) {
             return ru ? "Джаз и лоу-фай" : "Jazz & Lo-Fi";
         }

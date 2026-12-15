@@ -80,6 +80,191 @@ public final class IosgramWrappedV3Store {
     }
 
     /** Cached LLM run + cards loaded from SQLite for instant offline rendering. */
+    public static final class UserQuote {
+        public final String text;
+        public final String chat;
+        public final int dateSec;
+        public final String tag;
+
+        public UserQuote(String text, String chat, int dateSec, String tag) {
+            this.text = text != null ? text.trim() : "";
+            this.chat = chat != null ? chat.trim() : "";
+            this.dateSec = dateSec;
+            this.tag = tag != null ? tag.trim() : "";
+        }
+    }
+
+    /** Loads user-pinned full-message quotes for {@code year} (stored strictly locally, NEVER sent to LLM). */
+    public List<UserQuote> loadUserQuotes(int year) {
+        final List<UserQuote> out = new ArrayList<>();
+        final String raw = getMeta("user_quotes_" + year);
+        if (TextUtils.isEmpty(raw)) return out;
+        try {
+            final org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                final org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                final String t = o.optString("text", "").trim();
+                if (!t.isEmpty()) {
+                    out.add(new UserQuote(t, o.optString("chat", ""), o.optInt("date", 0), o.optString("tag", "")));
+                }
+            }
+        } catch (Throwable ignore) {}
+        return out;
+    }
+
+    /** Saves up to 6 user-pinned full-message quotes for {@code year} in {@code v3_meta} (never exported to AI). */
+    public void saveUserQuotes(int year, List<UserQuote> quotes) {
+        try {
+            final org.json.JSONArray arr = new org.json.JSONArray();
+            if (quotes != null) {
+                for (int i = 0; i < Math.min(6, quotes.size()); i++) {
+                    final UserQuote q = quotes.get(i);
+                    if (q == null || q.text.isEmpty()) continue;
+                    final org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("text", q.text);
+                    o.put("chat", q.chat);
+                    o.put("date", q.dateSec);
+                    o.put("tag", q.tag);
+                    arr.put(o);
+                }
+            }
+            setMeta("user_quotes_" + year, arr.toString());
+        } catch (Throwable ignore) {}
+    }
+
+    /**
+     * Scans locally cached outgoing messages in {@code cache4.db} to offer full-message candidates
+     * for the user's private "Quote of the Year" picker. Never leaves the device.
+     */
+    public List<UserQuote> loadQuoteCandidatesBlocking(int year, IosgramWrappedStore.PeriodStats stats, int limit) {
+        final int cap = Math.max(10, Math.min(120, limit));
+        final List<UserQuote> scored = new ArrayList<>();
+        final Set<String> seenNorm = new HashSet<>();
+
+        if (stats != null && stats.highlight != null) {
+            if (!TextUtils.isEmpty(stats.highlight.firstText) && stats.highlight.firstText.trim().length() >= 8) {
+                final String t = stats.highlight.firstText.trim();
+                if (seenNorm.add(t.toLowerCase(Locale.ROOT))) {
+                    scored.add(new UserQuote(t, stats.highlight.firstChat, stats.highlight.firstTs, "first"));
+                }
+            }
+            if (!TextUtils.isEmpty(stats.highlight.longestText) && stats.highlight.longestText.trim().length() >= 18) {
+                final String t = stats.highlight.longestText.trim();
+                if (seenNorm.add(t.toLowerCase(Locale.ROOT))) {
+                    scored.add(new UserQuote(t, stats.highlight.longestChat, stats.highlight.longestTs, "longest"));
+                }
+            }
+        }
+
+        final Calendar c0 = Calendar.getInstance();
+        c0.set(year, Calendar.JANUARY, 1, 0, 0, 0);
+        c0.set(Calendar.MILLISECOND, 0);
+        final int startSec = (int) (c0.getTimeInMillis() / 1000L);
+        c0.set(year + 1, Calendar.JANUARY, 1, 0, 0, 0);
+        final int endSec = (int) (c0.getTimeInMillis() / 1000L) - 1;
+
+        final Set<Long> excluded = IosgramWrappedSecrets.getExcludedDialogs(account);
+        final Map<Long, String> titleCache = new HashMap<>();
+        final List<UserQuote> pool = new ArrayList<>();
+        final int[] monthCounts = new int[12];
+        final Calendar mc = Calendar.getInstance();
+
+        final CountDownLatch latch = new CountDownLatch(1);
+        IosgramWalReadPool.postRead(account, (org.telegram.SQLite.SQLiteDatabase walDb) -> {
+            SQLiteCursor c = null;
+            try {
+                c = walDb.queryFinalized(String.format(Locale.US,
+                    "SELECT uid, date, data FROM messages_v2 WHERE date >= %d AND date <= %d AND out = 1 AND mid > 0 ORDER BY RANDOM() LIMIT 3200",
+                    startSec, endSec));
+                while (c.next() && pool.size() < cap * 3) {
+                    final long uid = c.longValue(0);
+                    final int dt = c.intValue(1);
+                    if (DialogObject.isEncryptedDialog(uid) || uid == 777000L || uid == 42777L) continue;
+                    if (excluded.contains(uid) || IosgramHiddenChats.isHidden(account, uid)) continue;
+                    final NativeByteBuffer buf = c.byteBufferValue(2);
+                    if (buf == null) continue;
+                    TLRPC.Message msg = null;
+                    try {
+                        msg = TLRPC.Message.TLdeserialize(buf, buf.readInt32(false), false);
+                    } catch (Throwable ignore) {
+                    } finally {
+                        buf.reuse();
+                    }
+                    if (msg == null || msg.fwd_from != null || TextUtils.isEmpty(msg.message)) continue;
+                    final String text = msg.message.replace('\n', ' ').replaceAll("\\s+", " ").trim();
+                    if (text.length() < 18 || text.length() > 220) continue;
+                    if (text.startsWith("/") || text.contains("http://") || text.contains("https://") || text.contains("t.me/")) continue;
+                    if (IosgramWrappedEntities.isNoisePhrase(text)) continue;
+                    if (text.indexOf(' ') < 0) continue;
+                    final String norm = text.toLowerCase(Locale.ROOT);
+                    if (!seenNorm.add(norm)) continue;
+                    mc.setTimeInMillis(dt * 1000L);
+                    final int mo = Math.max(0, Math.min(11, mc.get(Calendar.MONTH)));
+                    if (monthCounts[mo] >= Math.max(4, cap / 6)) continue;
+                    monthCounts[mo]++;
+                    String chatName = titleCache.get(uid);
+                    if (chatName == null) {
+                        chatName = resolveLocalChatTitle(uid);
+                        titleCache.put(uid, chatName);
+                    }
+                    if (chatName.isEmpty()) continue; // skip bots
+                    pool.add(new UserQuote(text, chatName, dt, ""));
+                }
+            } catch (Throwable ignore) {
+            } finally {
+                if (c != null) try { c.dispose(); } catch (Throwable ignore) {}
+                latch.countDown();
+            }
+        });
+        try { latch.await(8, TimeUnit.SECONDS); } catch (InterruptedException ignore) {}
+
+        Collections.sort(pool, new Comparator<UserQuote>() {
+            @Override
+            public int compare(UserQuote a, UserQuote b) {
+                return Integer.compare(quoteExpressiveness(b.text), quoteExpressiveness(a.text));
+            }
+        });
+        for (UserQuote q : pool) {
+            if (scored.size() >= cap) break;
+            scored.add(q);
+        }
+        return scored;
+    }
+
+    private String resolveLocalChatTitle(long uid) {
+        try {
+            final MessagesController mc = MessagesController.getInstance(account);
+            if (uid > 0L) {
+                final TLRPC.User u = mc.getUser(uid);
+                if (u != null && (u.bot || u.support)) return "";
+                if (u != null) {
+                    final String fn = u.first_name != null ? u.first_name.trim() : "";
+                    final String ln = u.last_name != null ? u.last_name.trim() : "";
+                    final String full = (fn + " " + ln).trim();
+                    return full.isEmpty() ? "Чат" : full;
+                }
+            } else {
+                final TLRPC.Chat ch = mc.getChat(-uid);
+                if (ch != null && !TextUtils.isEmpty(ch.title)) return ch.title.trim();
+            }
+        } catch (Throwable ignore) {}
+        return "Чат";
+    }
+
+    private static int quoteExpressiveness(String s) {
+        int score = 0;
+        final int len = s.length();
+        if (len >= 32 && len <= 135) score += 20;
+        else if (len >= 22 && len <= 180) score += 10;
+        if (s.indexOf('!') >= 0) score += 12;
+        if (s.indexOf('?') >= 0) score += 8;
+        if (s.indexOf('«') >= 0 || s.indexOf('"') >= 0 || s.indexOf('—') >= 0 || s.indexOf(':') >= 0) score += 8;
+        final int words = s.split("\\s+").length;
+        if (words >= 5 && words <= 22) score += 14;
+        return score;
+    }
+
     public static final class CachedRun {
         public final int year;
         public final String summaryHash;
@@ -776,13 +961,23 @@ public final class IosgramWrappedV3Store {
                 }
                 in.musicSources.addAll(stats.musicSummary.activeSourceLabels(in.ru));
             }
+            if (stats.interestEvolution != null && stats.interestEvolution.topTopics != null) {
+                for (IosgramWrappedTopics.TopicSummary ts : stats.interestEvolution.topTopics) {
+                    if (ts == null || ts.def == null || ts.sampleWords == null || ts.sampleWords.isEmpty()) continue;
+                    final List<String> kws = new ArrayList<>();
+                    for (String w : ts.sampleWords) {
+                        if (!TextUtils.isEmpty(w) && kws.size() < 5) kws.add(w);
+                    }
+                    if (!kws.isEmpty()) in.topicKeywords.put(ts.def.id, kws);
+                }
+            }
             for (IosgramWrappedStore.PeerAgg g : stats.topGroups) {
                 if (!excluded.contains(g.dialogId) && !IosgramHiddenChats.isHidden(account, g.dialogId)) {
-                    in.topGroups.add(new IosgramWrappedCore.CountItem(g.name, g.sentCount, ""));
+                    in.topGroups.add(new IosgramWrappedCore.CountItem(g.name, g.sentCount, String.valueOf(g.dialogId)));
                 }
             }
             for (IosgramWrappedStore.FavChannelAgg fc : stats.favChannels) {
-                in.favChannels.add(new IosgramWrappedCore.CountItem(fc.title, fc.score, ""));
+                in.favChannels.add(new IosgramWrappedCore.CountItem(fc.title, fc.score, String.valueOf(-Math.abs(fc.channelId))));
             }
             for (IosgramWrappedStore.OwnChannelAgg oc : stats.ownChannels) {
                 in.ownChannels.add(new IosgramWrappedCore.CountItem(oc.title, oc.postCount,
@@ -892,7 +1087,10 @@ public final class IosgramWrappedV3Store {
             final long selfId = UserConfig.getInstance(account).getClientUserId();
             for (IosgramWrappedStore.PeerAgg p : stats.topPeople) {
                 if (p == null || p.isGroup || p.dialogId <= 0L || p.dialogId == selfId) continue;
+                if (p.dialogId == 777000L || p.dialogId == 42777L) continue;
                 if (excluded.contains(p.dialogId) || IosgramHiddenChats.isHidden(account, p.dialogId)) continue;
+                final TLRPC.User u = MessagesController.getInstance(account).getUser(p.dialogId);
+                if (u != null && (u.bot || u.support)) continue;
                 final IosgramWrappedCore.PeerProfileInput pi = new IosgramWrappedCore.PeerProfileInput();
                 pi.dialogId = p.dialogId;
                 pi.realName = p.name != null ? p.name : "";

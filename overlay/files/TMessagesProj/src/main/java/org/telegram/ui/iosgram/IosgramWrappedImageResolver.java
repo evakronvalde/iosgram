@@ -160,25 +160,28 @@ public final class IosgramWrappedImageResolver {
             if (want <= 0 || c.imageQueries.isEmpty()) continue;
 
             final int targetRgb = IosgramWrappedCore.ImageRanker.parseHexColor(c.accentHex, 0);
+            final String queryHint = TextUtils.join(" ", c.imageQueries);
+            final boolean isMediaCard = "music_persona".equals(c.id) || "culture_shelf".equals(c.id);
             final List<IosgramWrappedCore.ImageCandidate> pool = new ArrayList<>();
             for (String q : c.imageQueries) {
                 if (cancelled.get()) break;
-                final List<IosgramWrappedCore.ImageCandidate> fetched = searchCandidates(v3, q);
+                final List<IosgramWrappedCore.ImageCandidate> fetched = searchCandidates(v3, q, isMediaCard);
                 if (fetched != null) pool.addAll(fetched);
                 if (pool.size() >= 60) break;
             }
             out.cardCandidates.put(c.id, IosgramWrappedCore.ImageRanker.filterAndRank(
-                pool, "square", targetRgb, null, null));
+                pool, "square", targetRgb, null, null, queryHint));
 
             final List<String> paths = new ArrayList<>();
             for (int slot = 0; slot < want && !cancelled.get(); slot++) {
                 final String aspect = slot < c.composition.aspects.size()
                     ? c.composition.aspects.get(slot) : "square";
+                final String slotHint = slot < c.imageQueries.size() ? c.imageQueries.get(slot) : queryHint;
                 final List<IosgramWrappedCore.ImageCandidate> ranked =
-                    IosgramWrappedCore.ImageRanker.filterAndRank(pool, aspect, targetRgb, usedUrls, usedDHashes);
+                    IosgramWrappedCore.ImageRanker.filterAndRank(pool, aspect, targetRgb, usedUrls, usedDHashes, slotHint);
 
                 String savedPath = "";
-                for (int k = 0; k < Math.min(8, ranked.size()) && !cancelled.get(); k++) {
+                for (int k = 0; k < Math.min(12, ranked.size()) && !cancelled.get(); k++) {
                     final IosgramWrappedCore.ImageCandidate cand = ranked.get(k);
                     final String downloaded = downloadAndDedupe(account, year, cand, usedDHashes);
                     if (!TextUtils.isEmpty(downloaded)) {
@@ -215,13 +218,14 @@ public final class IosgramWrappedImageResolver {
         return path;
     }
 
-    private static List<IosgramWrappedCore.ImageCandidate> searchCandidates(IosgramWrappedV3Store v3, String rawQuery) {
+    private static List<IosgramWrappedCore.ImageCandidate> searchCandidates(IosgramWrappedV3Store v3, String rawQuery, boolean isMediaCard) {
         if (TextUtils.isEmpty(rawQuery)) return Collections.emptyList();
         final String q = rawQuery.trim();
         final String tavilyKey = IosgramWrappedSecrets.getTavilyKey();
         final String geminiKey = IosgramWrappedSecrets.getGeminiKey();
         final String unsplashKey = IosgramWrappedSecrets.getUnsplashKey();
-        final String cacheKey = "v2:"
+        final String cacheKey = "v3:"
+            + (isMediaCard ? "m:" : "")
             + (tavilyKey.isEmpty() ? "" : "tv:")
             + (unsplashKey.isEmpty() ? "" : "un:")
             + ((!geminiKey.isEmpty() && !geminiSearchDisabled) ? "gm:" : "")
@@ -234,11 +238,14 @@ public final class IosgramWrappedImageResolver {
 
         // L1a: Tavily Search API (1,000 free/mo, email/GitHub signup, no SMS or card)
         if (!tavilyKey.isEmpty() && now >= tavilyBlockedUntilMs) {
-            results.addAll(queryTavily(tavilyKey, q + " aesthetic editorial photography"));
+            final String ql = q.toLowerCase(Locale.US);
+            final String tvQuery = (ql.contains("photo") || ql.contains("aesthetic") || ql.contains("film") || ql.contains("35mm"))
+                ? q : (q + " photo");
+            results.addAll(queryTavily(tavilyKey, tvQuery));
         }
 
         // L1b: Reuse existing Gemini API key via gemini-2.5-flash-lite + free Google Search grounding
-        if (results.size() < 8 && !geminiKey.isEmpty() && !geminiSearchDisabled
+        if (results.size() < 4 && !geminiKey.isEmpty() && !geminiSearchDisabled
             && IosgramWrappedSecrets.isAiEnabled()
             && !IosgramWrappedSecrets.isFrozen402(IosgramWrappedCore.FreeTierGuard.P_GEMINI)
             && IosgramWrappedSecrets.getGeminiSearchUsed() < MAX_GEMINI_SEARCH_PER_DAY) {
@@ -246,40 +253,42 @@ public final class IosgramWrappedImageResolver {
         }
 
         // L1c: Optional Unsplash API (50 req/hr free Demo mode, email signup, no SMS or card)
-        if (results.size() < 12 && !unsplashKey.isEmpty() && now >= unsplashBlockedUntilMs) {
+        if (results.size() < 6 && !unsplashKey.isEmpty() && now >= unsplashBlockedUntilMs) {
             results.addAll(queryUnsplash(unsplashKey, q));
         }
 
-        // L2a: Openverse (no key, 200 req/day; indexes Flickr CC, Wikimedia, Smithsonian, Rawpixel, WordPress)
-        if (results.size() < 14) {
+        // If curated L1 sources already returned enough usable candidates, skip archival L2
+        // (prevents museum statues/vases, coats of arms, engravings, and podcast logos polluting cards).
+        if (results.size() < 5) {
+            // L2a: Openverse (no key; modern photography only, skip vector/wikimedia junk in ranker)
             results.addAll(queryOpenverse(q));
         }
 
-        // L2b: Wikipedia PageImages (no key; EN + RU lead article photos/posters)
-        if (results.size() < 14) {
+        // L2b: iTunes Search artwork (no key; ONLY albums/movies on media cards, never podcasts)
+        if (isMediaCard && results.size() < 6) {
+            results.addAll(queryItunesArtwork(q));
+        }
+
+        // L2c: Wikipedia PageImages (no key; mainly for concrete named entities / media, not generic moodboards)
+        if (results.size() < 4 && (isMediaCard || q.split("\\s+").length <= 3)) {
             results.addAll(queryWikipediaPageImages(q, CYRILLIC.matcher(q).find() ? "ru" : "en"));
-            if (results.size() < 8 && CYRILLIC.matcher(q).find()) {
+            if (results.size() < 3 && CYRILLIC.matcher(q).find()) {
                 results.addAll(queryWikipediaPageImages(q, "en"));
             }
         }
 
-        // L2c: Art Institute of Chicago public-domain IIIF (no key; fine art & vintage photography)
-        if (results.size() < 14) {
-            results.addAll(queryArtInstituteChicago(q));
-        }
-
-        // L2d: Wikimedia Commons (no key, compliant User-Agent)
-        if (results.size() < 14) {
+        // L2d: Wikimedia Commons (strict last-resort fallback)
+        if (results.size() < 3) {
             results.addAll(queryWikimedia(q));
         }
 
-        // L2e: iTunes Search artwork (no key; album/movie/podcast covers at 600x600)
-        if (results.size() < 10) {
-            results.addAll(queryItunesArtwork(q));
+        // L2e: Art Institute of Chicago public-domain IIIF (strict last-resort fallback)
+        if (results.size() < 2) {
+            results.addAll(queryArtInstituteChicago(q));
         }
 
         if (!results.isEmpty()) {
-            v3.saveCachedImageQuery(cacheKey, (!tavilyKey.isEmpty() || !unsplashKey.isEmpty() || !geminiKey.isEmpty()) ? "l1_v2" : "l2_v2", results);
+            v3.saveCachedImageQuery(cacheKey, (!tavilyKey.isEmpty() || !unsplashKey.isEmpty()) ? "l1_v3" : "l2_v3", results);
         }
         return results;
     }
@@ -295,21 +304,33 @@ public final class IosgramWrappedImageResolver {
             body.put("include_images", Boolean.TRUE);
             body.put("include_image_descriptions", Boolean.TRUE);
             body.put("max_results", 8);
+            body.put("exclude_domains", java.util.Arrays.asList(
+                "shutterstock.com", "gettyimages.com", "istockphoto.com", "alamy.com",
+                "depositphotos.com", "dreamstime.com", "123rf.com", "vecteezy.com",
+                "freepik.com", "amazon.com", "ebay.com", "etsy.com", "wildberries.ru",
+                "ozon.ru", "aliexpress.com", "wikipedia.org", "wikimedia.org"
+            ));
 
             final Map<String, String> hdrs = new HashMap<>();
             hdrs.put("Authorization", "Bearer " + apiKey);
 
             final IosgramHttp.HttpResult r = IosgramHttp.postJson(
-                TAVILY_URL, hdrs, IosgramWrappedCore.MiniJson.stringify(body), 10_000, 14_000, 384 * 1024);
+                TAVILY_URL, hdrs, IosgramWrappedCore.MiniJson.stringify(body), 10_000, 16_000, 384 * 1024);
             if (r.code == 401 || r.code == 402 || r.code == 403) {
                 tavilyBlockedUntilMs = System.currentTimeMillis() + 60L * 60_000L;
+                IosgramWrappedSecrets.setLastImageDiag("Tavily: HTTP " + r.code + " (check key/quota)");
                 return out;
             }
             if (r.code == 429) {
                 tavilyBlockedUntilMs = System.currentTimeMillis() + 5L * 60_000L;
+                IosgramWrappedSecrets.setLastImageDiag("Tavily: HTTP 429 (rate limit)");
                 return out;
             }
-            if (!r.isOk()) return out;
+            if (!r.isOk()) {
+                IosgramWrappedSecrets.setLastImageDiag("Tavily: HTTP " + r.code
+                    + (!TextUtils.isEmpty(r.error) ? (" (" + r.error + ")") : ""));
+                return out;
+            }
 
             final Map<String, Object> root = IosgramWrappedCore.MiniJson.asMap(IosgramWrappedCore.MiniJson.parse(r.body));
             if (root == null) return out;
@@ -344,6 +365,7 @@ public final class IosgramWrappedImageResolver {
                     }
                 }
             }
+            IosgramWrappedSecrets.setLastImageDiag("Tavily: OK (" + out.size() + " imgs)");
         } catch (Throwable ignore) {}
         return out;
     }
@@ -638,7 +660,7 @@ public final class IosgramWrappedImageResolver {
         try {
             final String shortQ = shortenQuery(q, 4);
             final String url = "https://itunes.apple.com/search?term=" + enc(shortQ)
-                + "&media=all&entity=album,movie,podcast&limit=8";
+                + "&media=all&entity=album,movie&limit=6";
             final IosgramHttp.HttpResult r = IosgramHttp.getWithHeaders(url, null, 8_000, 128 * 1024);
             if (!r.isOk()) return out;
             final Map<String, Object> root = IosgramWrappedCore.MiniJson.asMap(IosgramWrappedCore.MiniJson.parse(r.body));

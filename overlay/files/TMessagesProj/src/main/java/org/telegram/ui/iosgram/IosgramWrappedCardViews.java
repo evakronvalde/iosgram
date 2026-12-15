@@ -2,14 +2,30 @@ package org.telegram.ui.iosgram;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.ObjectAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.animation.LinearInterpolator;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
+import org.telegram.messenger.Emoji;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.Components.AvatarDrawable;
+import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.ios.IosFonts;
 
 import java.util.ArrayList;
@@ -352,22 +368,29 @@ public final class IosgramWrappedCardViews {
         }
     }
 
-    // ---- 5. Glossy Glass Vinyl Disc -----------------------------------------------------------
+    // ---- 5. Glossy Glass Vinyl Disc (with optional spin & center art) -------------------------
 
     public static final class VinylDiscView extends View {
         private int accent = 0xFFE88D72;
         private boolean dark = true;
+        private int sizeDp = 152;
+        private Bitmap centerArt;
         private final Paint discPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint groovePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint imgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Path clipPath = new Path();
+        private final RectF artRect = new RectF();
+        private final Rect srcRect = new Rect();
+        private ObjectAnimator spinAnim;
 
         public VinylDiscView(Context ctx) {
             super(ctx);
             groovePaint.setStyle(Paint.Style.STROKE);
-            groovePaint.setStrokeWidth(dp(0.9f));
+            groovePaint.setStrokeWidth(dp(0.95f));
             sheenPaint.setStyle(Paint.Style.STROKE);
-            sheenPaint.setStrokeWidth(dp(1.2f));
+            sheenPaint.setStrokeWidth(dp(1.4f));
         }
 
         public void bind(int accentColor, boolean darkTheme) {
@@ -376,9 +399,49 @@ public final class IosgramWrappedCardViews {
             invalidate();
         }
 
+        public void setDiscSizeDp(int dpSize) {
+            if (this.sizeDp != dpSize) {
+                this.sizeDp = dpSize;
+                requestLayout();
+            }
+        }
+
+        public void setCenterArt(Bitmap bmp) {
+            this.centerArt = bmp;
+            invalidate();
+        }
+
+        public void setSpinning(boolean spinning) {
+            if (spinning) {
+                if (spinAnim == null) {
+                    spinAnim = ObjectAnimator.ofFloat(this, View.ROTATION, getRotation(), getRotation() + 360f);
+                    spinAnim.setDuration(9000L);
+                    spinAnim.setRepeatCount(ObjectAnimator.INFINITE);
+                    spinAnim.setInterpolator(new LinearInterpolator());
+                    spinAnim.start();
+                } else if (spinAnim.isPaused()) {
+                    spinAnim.resume();
+                } else if (!spinAnim.isRunning()) {
+                    spinAnim.start();
+                }
+            } else if (spinAnim != null) {
+                spinAnim.pause();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (spinAnim != null) {
+                spinAnim.cancel();
+                spinAnim = null;
+            }
+        }
+
         @Override
         protected void onMeasure(int ws, int hs) {
-            setMeasuredDimension(dp(92), dp(92));
+            final int px = dp(sizeDp);
+            setMeasuredDimension(px, px);
         }
 
         @Override
@@ -386,89 +449,363 @@ public final class IosgramWrappedCardViews {
             final float cx = getWidth() * 0.5f;
             final float cy = getHeight() * 0.5f;
             final float r = Math.min(cx, cy) - dp(2);
-            discPaint.setColor(dark ? 0xFF141820 : 0xFF1E2630);
+            discPaint.setColor(dark ? 0xFF12161E : 0xFF1A222C);
             c.drawCircle(cx, cy, r, discPaint);
-            groovePaint.setColor(0x1EFFFFFF);
-            for (int i = 1; i <= 5; i++) {
-                c.drawCircle(cx, cy, r * (0.44f + i * 0.095f), groovePaint);
+            groovePaint.setColor(0x22FFFFFF);
+            for (int i = 1; i <= 7; i++) {
+                c.drawCircle(cx, cy, r * (0.42f + i * 0.075f), groovePaint);
             }
+            // Subtle specular arc highlight
+            sheenPaint.setColor(0x22FFFFFF);
+            artRect.set(cx - r * 0.86f, cy - r * 0.86f, cx + r * 0.86f, cy + r * 0.86f);
+            c.drawArc(artRect, -55f, 48f, false, sheenPaint);
+            c.drawArc(artRect, 125f, 48f, false, sheenPaint);
+
+            final float lr = r * 0.38f;
             labelPaint.setColor(accent);
-            c.drawCircle(cx, cy, r * 0.34f, labelPaint);
+            c.drawCircle(cx, cy, lr, labelPaint);
+            if (centerArt != null && !centerArt.isRecycled()) {
+                c.save();
+                clipPath.reset();
+                clipPath.addCircle(cx, cy, lr - dp(1.5f), Path.Direction.CW);
+                c.clipPath(clipPath);
+                final int bw = centerArt.getWidth();
+                final int bh = centerArt.getHeight();
+                final int sq = Math.min(bw, bh);
+                srcRect.set((bw - sq) / 2, (bh - sq) / 2, (bw + sq) / 2, (bh + sq) / 2);
+                artRect.set(cx - lr, cy - lr, cx + lr, cy + lr);
+                c.drawBitmap(centerArt, srcRect, artRect, imgPaint);
+                c.restore();
+            }
             discPaint.setColor(dark ? 0xFF0A111A : 0xFFE8F1FB);
-            c.drawCircle(cx, cy, r * 0.09f, discPaint);
-            sheenPaint.setColor(0x40FFFFFF);
+            c.drawCircle(cx, cy, r * 0.085f, discPaint);
+            sheenPaint.setColor(0x48FFFFFF);
             c.drawCircle(cx, cy, r, sheenPaint);
         }
     }
 
-    // ---- 6. Social Orbits Constellation -------------------------------------------------------
+    // ---- 6. Social Orbits Constellation (with Telegram avatars & collision-free labels) -------
 
-    public static final class SocialOrbitsView extends View {
-        private final List<String> inner = new ArrayList<>();
-        private final List<String> outer = new ArrayList<>();
+    public static final class OrbitNode {
+        public final String title;
+        public final long dialogId; // negative for groups/channels, positive for users, 0 for fallback
+
+        public OrbitNode(String title, long dialogId) {
+            this.title = title != null ? title.trim() : "";
+            this.dialogId = dialogId;
+        }
+    }
+
+    public static final class SocialOrbitsView extends FrameLayout {
+        private final List<OrbitNode> inner = new ArrayList<>();
+        private final List<OrbitNode> outer = new ArrayList<>();
+        private final List<View> innerAvatars = new ArrayList<>();
+        private final List<TextView> innerLabels = new ArrayList<>();
+        private final List<View> outerAvatars = new ArrayList<>();
+        private final List<TextView> outerLabels = new ArrayList<>();
+        private View centerAvatar;
+        private TextView centerLabel;
         private int accent = 0xFF74B9FF;
         private boolean dark = true;
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint nodePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint txtPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval1 = new RectF();
+        private final RectF oval2 = new RectF();
 
         public SocialOrbitsView(Context ctx) {
             super(ctx);
+            setWillNotDraw(false);
+            setClipChildren(false);
+            setClipToPadding(false);
             ringPaint.setStyle(Paint.Style.STROKE);
-            ringPaint.setStrokeWidth(dp(1));
-            txtPaint.setTextAlign(Paint.Align.CENTER);
-            txtPaint.setTypeface(IosFonts.semibold());
-            txtPaint.setTextSize(dp(11));
+            ringPaint.setStrokeWidth(dp(1.1f));
+            ringDashPaint.setStyle(Paint.Style.STROKE);
+            ringDashPaint.setStrokeWidth(dp(1.0f));
         }
 
         public void bind(List<String> groups, List<String> channels, int accentColor, boolean darkTheme) {
+            final List<OrbitNode> gi = new ArrayList<>();
+            final List<OrbitNode> ci = new ArrayList<>();
+            if (groups != null) {
+                for (String s : groups) gi.add(new OrbitNode(s, 0L));
+            }
+            if (channels != null) {
+                for (String s : channels) ci.add(new OrbitNode(s, 0L));
+            }
+            bindWithAvatars(-1, gi, ci, accentColor, darkTheme);
+        }
+
+        public void bindWithAvatars(int account, List<OrbitNode> groups, List<OrbitNode> channels,
+                                    int accentColor, boolean darkTheme) {
+            removeAllViews();
             inner.clear();
             outer.clear();
-            if (groups != null) inner.addAll(groups.subList(0, Math.min(3, groups.size())));
-            if (channels != null) outer.addAll(channels.subList(0, Math.min(4, channels.size())));
+            innerAvatars.clear();
+            innerLabels.clear();
+            outerAvatars.clear();
+            outerLabels.clear();
             this.accent = accentColor;
             this.dark = darkTheme;
+
+            if (groups != null) inner.addAll(groups.subList(0, Math.min(4, groups.size())));
+            if (channels != null) outer.addAll(channels.subList(0, Math.min(5, channels.size())));
+
+            final Context ctx = getContext();
+            // Center avatar (current user)
+            final long selfId = account >= 0 ? UserConfig.getInstance(account).getClientUserId() : 0L;
+            centerAvatar = makeAvatarRing(ctx, account, selfId, IosgramConfig.isRussian() ? "Ты" : "You", dp(56), accent, dp(2.2f));
+            addView(centerAvatar);
+            centerLabel = makePillLabel(ctx, IosgramConfig.isRussian() ? "Ты" : "You", true);
+            addView(centerLabel);
+
+            final int innerColor = 0xFF5AD4AC;
+            final int outerColor = 0xFFF3CA7E;
+            for (OrbitNode n : inner) {
+                final View av = makeAvatarRing(ctx, account, n.dialogId, n.title, dp(42), innerColor, dp(1.8f));
+                final TextView lb = makePillLabel(ctx, n.title, false);
+                addView(av);
+                addView(lb);
+                innerAvatars.add(av);
+                innerLabels.add(lb);
+            }
+            for (OrbitNode n : outer) {
+                final View av = makeAvatarRing(ctx, account, n.dialogId, n.title, dp(36), outerColor, dp(1.6f));
+                final TextView lb = makePillLabel(ctx, n.title, false);
+                addView(av);
+                addView(lb);
+                outerAvatars.add(av);
+                outerLabels.add(lb);
+            }
+            requestLayout();
             invalidate();
+        }
+
+        private View makeAvatarRing(Context ctx, int account, long dialogId, String title, int sizePx, int ringColor, int strokePx) {
+            final FrameLayout ring = new FrameLayout(ctx);
+            final GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(dark ? 0xFF14202E : 0xFFFFFFFF);
+            bg.setStroke(strokePx, ringColor);
+            ring.setBackground(bg);
+            ring.setPadding(strokePx + dp(1), strokePx + dp(1), strokePx + dp(1), strokePx + dp(1));
+
+            final BackupImageView biv = new BackupImageView(ctx);
+            biv.setRoundRadius(sizePx / 2);
+            final AvatarDrawable ad = new AvatarDrawable();
+            ad.setInfo(dialogId != 0L ? dialogId : Math.abs(title.hashCode()) + 1L,
+                TextUtils.isEmpty(title) ? "?" : title, null);
+            boolean bound = false;
+            if (account >= 0 && dialogId != 0L) {
+                try {
+                    final MessagesController mc = MessagesController.getInstance(account);
+                    if (dialogId > 0L) {
+                        final TLRPC.User u = mc.getUser(dialogId);
+                        if (u != null) {
+                            ad.setInfo(account, u);
+                            biv.setForUserOrChat(u, ad);
+                            bound = true;
+                        }
+                    } else {
+                        final TLRPC.Chat ch = mc.getChat(-dialogId);
+                        if (ch != null) {
+                            ad.setInfo(account, ch);
+                            biv.setForUserOrChat(ch, ad);
+                            bound = true;
+                        }
+                    }
+                } catch (Throwable ignore) {}
+            }
+            if (!bound) {
+                biv.setImageDrawable(ad);
+            }
+            ring.addView(biv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            ring.setLayoutParams(new FrameLayout.LayoutParams(sizePx, sizePx));
+            return ring;
+        }
+
+        private TextView makePillLabel(Context ctx, String text, boolean bold) {
+            final TextView tv = new TextView(ctx);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bold ? 11.5f : 10.5f);
+            tv.setTypeface(bold ? IosFonts.semibold() : IosFonts.medium());
+            tv.setTextColor(dark ? 0xFFF2F6FA : 0xFF102030);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setMaxWidth(bold ? dp(68) : dp(96));
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(dp(6), dp(2), dp(6), dp(2));
+            final GradientDrawable pill = new GradientDrawable();
+            pill.setCornerRadius(dp(9));
+            pill.setColor(dark ? 0xB80E1926 : 0xE6FFFFFF);
+            pill.setStroke(dp(0.6f), dark ? 0x33FFFFFF : 0x220F1E2C);
+            tv.setBackground(pill);
+            final String safe = TextUtils.isEmpty(text) ? "—" : text;
+            tv.setText(Emoji.replaceEmoji(safe, tv.getPaint().getFontMetricsInt(), false));
+            tv.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+            return tv;
         }
 
         @Override
         protected void onMeasure(int ws, int hs) {
-            setMeasuredDimension(MeasureSpec.getSize(ws), dp(172));
+            final int w = MeasureSpec.getSize(ws);
+            final int h = dp(328);
+            final int childCount = getChildCount();
+            for (int i = 0; i < childCount; i++) {
+                final View ch = getChildAt(i);
+                final LayoutParams lp = (LayoutParams) ch.getLayoutParams();
+                final int cw = lp.width > 0
+                    ? MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY)
+                    : MeasureSpec.makeMeasureSpec(Math.max(dp(40), w - dp(16)), MeasureSpec.AT_MOST);
+                final int chSpec = lp.height > 0
+                    ? MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
+                    : MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST);
+                ch.measure(cw, chSpec);
+            }
+            setMeasuredDimension(w, h);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            final int w = r - l;
+            final int h = b - t;
+            if (w <= 0 || h <= 0) return;
+            final float cx = w * 0.5f;
+            final float cy = h * 0.49f;
+            final float rx1 = Math.min(w * 0.25f, dp(88));
+            final float ry1 = dp(70);
+            final float rx2 = Math.min(w * 0.41f, dp(148));
+            final float ry2 = dp(122);
+
+            final List<Rect> placedAvatars = new ArrayList<>();
+            final List<Rect> placedLabels = new ArrayList<>();
+            final List<TextView> labelViews = new ArrayList<>();
+
+            if (centerAvatar != null) {
+                placeCentered(centerAvatar, cx, cy, placedAvatars);
+            }
+            if (centerLabel != null && centerAvatar != null) {
+                final Rect lr = computeLabelRect(centerLabel, cx, cy + centerAvatar.getMeasuredHeight() * 0.5f + dp(3) + centerLabel.getMeasuredHeight() * 0.5f, w, h);
+                placedLabels.add(lr);
+                labelViews.add(centerLabel);
+            }
+
+            // Carefully staggered angles avoiding directly under center (90 deg)
+            final double[] innerDeg = innerAvatars.size() == 1 ? new double[]{-90}
+                : innerAvatars.size() == 2 ? new double[]{-150, -30}
+                : innerAvatars.size() == 3 ? new double[]{-155, -25, 90}
+                : new double[]{-148, -32, 34, 146};
+            for (int i = 0; i < innerAvatars.size(); i++) {
+                final double ang = Math.toRadians(innerDeg[i]);
+                final float nx = cx + (float) Math.cos(ang) * rx1;
+                final float ny = cy + (float) Math.sin(ang) * ry1;
+                final View av = innerAvatars.get(i);
+                placeCentered(av, nx, ny, placedAvatars);
+                final TextView lb = innerLabels.get(i);
+                final boolean above = Math.sin(ang) < -0.25;
+                final float ly = above
+                    ? (ny - av.getMeasuredHeight() * 0.5f - dp(3) - lb.getMeasuredHeight() * 0.5f)
+                    : (ny + av.getMeasuredHeight() * 0.5f + dp(3) + lb.getMeasuredHeight() * 0.5f);
+                placedLabels.add(computeLabelRect(lb, nx, ly, w, h));
+                labelViews.add(lb);
+            }
+
+            final double[] outerDeg = outerAvatars.size() == 1 ? new double[]{-90}
+                : outerAvatars.size() == 2 ? new double[]{175, 5}
+                : outerAvatars.size() == 3 ? new double[]{-90, 148, 32}
+                : outerAvatars.size() == 4 ? new double[]{-90, -8, 188, 90}
+                : new double[]{-90, -18, 54, 126, 198};
+            for (int i = 0; i < outerAvatars.size(); i++) {
+                final double ang = Math.toRadians(outerDeg[i]);
+                final float nx = cx + (float) Math.cos(ang) * rx2;
+                final float ny = cy + (float) Math.sin(ang) * ry2;
+                final View av = outerAvatars.get(i);
+                placeCentered(av, nx, ny, placedAvatars);
+                final TextView lb = outerLabels.get(i);
+                final boolean above = Math.sin(ang) < -0.55;
+                final float ly = above
+                    ? (ny - av.getMeasuredHeight() * 0.5f - dp(2.5f) - lb.getMeasuredHeight() * 0.5f)
+                    : (ny + av.getMeasuredHeight() * 0.5f + dp(2.5f) + lb.getMeasuredHeight() * 0.5f);
+                placedLabels.add(computeLabelRect(lb, nx, ly, w, h));
+                labelViews.add(lb);
+            }
+
+            // Iterative vertical separation so pill labels never overlap each other
+            final int pad = dp(3);
+            for (int iter = 0; iter < 6; iter++) {
+                boolean moved = false;
+                for (int i = 0; i < placedLabels.size(); i++) {
+                    final Rect a = placedLabels.get(i);
+                    for (int j = i + 1; j < placedLabels.size(); j++) {
+                        final Rect bRect = placedLabels.get(j);
+                        if (Rect.intersects(a, bRect)) {
+                            final int overlapY = Math.min(a.bottom, bRect.bottom) - Math.max(a.top, bRect.top) + pad;
+                            final int shift = Math.max(dp(2), overlapY / 2);
+                            if (a.centerY() <= bRect.centerY()) {
+                                a.offset(0, -shift);
+                                bRect.offset(0, shift);
+                            } else {
+                                a.offset(0, shift);
+                                bRect.offset(0, -shift);
+                            }
+                            clampRect(a, w, h, pad);
+                            clampRect(bRect, w, h, pad);
+                            moved = true;
+                        }
+                    }
+                }
+                if (!moved) break;
+            }
+
+            for (int i = 0; i < labelViews.size(); i++) {
+                final Rect lr = placedLabels.get(i);
+                labelViews.get(i).layout(lr.left, lr.top, lr.right, lr.bottom);
+            }
+        }
+
+        private void placeCentered(View v, float cx, float cy, List<Rect> out) {
+            final int vw = v.getMeasuredWidth();
+            final int vh = v.getMeasuredHeight();
+            final int left = Math.round(cx - vw * 0.5f);
+            final int top = Math.round(cy - vh * 0.5f);
+            v.layout(left, top, left + vw, top + vh);
+            out.add(new Rect(left, top, left + vw, top + vh));
+        }
+
+        private Rect computeLabelRect(TextView tv, float cx, float cy, int w, int h) {
+            final int vw = tv.getMeasuredWidth();
+            final int vh = tv.getMeasuredHeight();
+            final Rect r = new Rect(Math.round(cx - vw * 0.5f), Math.round(cy - vh * 0.5f),
+                Math.round(cx + vw * 0.5f), Math.round(cy + vh * 0.5f));
+            clampRect(r, w, h, dp(3));
+            return r;
+        }
+
+        private static void clampRect(Rect r, int w, int h, int pad) {
+            if (r.left < pad) r.offset(pad - r.left, 0);
+            if (r.right > w - pad) r.offset((w - pad) - r.right, 0);
+            if (r.top < pad) r.offset(0, pad - r.top);
+            if (r.bottom > h - pad) r.offset(0, (h - pad) - r.bottom);
         }
 
         @Override
         protected void onDraw(Canvas c) {
             final float cx = getWidth() * 0.5f;
-            final float cy = getHeight() * 0.5f;
-            final float r1 = dp(42);
-            final float r2 = dp(72);
-            ringPaint.setColor(dark ? 0x26FFFFFF : 0x200F1E2C);
-            c.drawCircle(cx, cy, r1, ringPaint);
-            c.drawCircle(cx, cy, r2, ringPaint);
+            final float cy = getHeight() * 0.49f;
+            final float rx1 = Math.min(getWidth() * 0.25f, dp(88));
+            final float ry1 = dp(70);
+            final float rx2 = Math.min(getWidth() * 0.41f, dp(148));
+            final float ry2 = dp(122);
 
-            nodePaint.setColor(accent);
-            c.drawCircle(cx, cy, dp(14), nodePaint);
-            txtPaint.setColor(0xFFFFFFFF);
-            c.drawText(IosgramConfig.isRussian() ? "Ты" : "You", cx, cy + dp(4), txtPaint);
+            glowPaint.setColor(withAlpha(accent, dark ? 28 : 22));
+            c.drawCircle(cx, cy, dp(40), glowPaint);
 
-            txtPaint.setColor(dark ? 0xFFD4E0EC : 0xFF3A5065);
-            drawOrbitNodes(c, cx, cy, r1, inner, 0xFF5AD4AC, -30.0);
-            drawOrbitNodes(c, cx, cy, r2, outer, 0xFFF3CA7E, 20.0);
-        }
+            ringPaint.setColor(dark ? 0x385AD4AC : 0x441A8F6B);
+            oval1.set(cx - rx1, cy - ry1, cx + rx1, cy + ry1);
+            c.drawOval(oval1, ringPaint);
 
-        private void drawOrbitNodes(Canvas c, float cx, float cy, float r, List<String> labels, int color, double offsetDeg) {
-            final int n = labels.size();
-            if (n == 0) return;
-            for (int i = 0; i < n; i++) {
-                final double ang = Math.toRadians(offsetDeg + i * (360.0 / n));
-                final float x = cx + (float) Math.cos(ang) * r * 1.35f;
-                final float y = cy + (float) Math.sin(ang) * r * 0.85f;
-                nodePaint.setColor(color);
-                c.drawCircle(x, y, dp(5.5f), nodePaint);
-                final String s = labels.get(i);
-                final String cut = s.length() > 14 ? s.substring(0, 13) + "…" : s;
-                c.drawText(cut, x, y + dp(17), txtPaint);
-            }
+            ringDashPaint.setColor(dark ? 0x38F3CA7E : 0x44C4831D);
+            oval2.set(cx - rx2, cy - ry2, cx + rx2, cy + ry2);
+            c.drawOval(oval2, ringDashPaint);
         }
     }
 

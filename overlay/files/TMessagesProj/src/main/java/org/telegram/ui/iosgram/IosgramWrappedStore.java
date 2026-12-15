@@ -1355,18 +1355,36 @@ public final class IosgramWrappedStore {
         });
     }
 
+    private static String stripCustomEmojiSpans(String txt, ArrayList<TLRPC.MessageEntity> entities) {
+        if (txt == null || txt.isEmpty() || entities == null || entities.isEmpty()) return txt;
+        char[] buf = null;
+        final int n = txt.length();
+        for (int i = 0; i < entities.size(); i++) {
+            final TLRPC.MessageEntity e = entities.get(i);
+            if (!(e instanceof TLRPC.TL_messageEntityCustomEmoji)) continue;
+            final int start = Math.max(0, Math.min(n, e.offset));
+            final int end = Math.max(start, Math.min(n, e.offset + e.length));
+            if (start >= end) continue;
+            if (buf == null) buf = txt.toCharArray();
+            for (int k = start; k < end; k++) buf[k] = ' ';
+        }
+        return buf == null ? txt : new String(buf);
+    }
+
     private static String fetchItunesGenre(String artist) {
         if (TextUtils.isEmpty(artist)) return "";
         try {
             final String enc = java.net.URLEncoder.encode(artist, "UTF-8");
             final boolean cyr = IosgramWrappedArtLoader.hasCyrillicChars(artist);
-            final String[] countries = cyr ? new String[]{"ru", "us"} : new String[]{"us", "ru"};
+            final String[] countries = cyr ? new String[]{"ru", "us"} : new String[]{"ru", "us"};
+            // Prefer majority genre across matching songs (avoids obscure namesake artist collisions like Country)
+            final java.util.LinkedHashMap<String, Integer> votes = new java.util.LinkedHashMap<>();
             for (String country : countries) {
-                final String jsonStr = IosgramHttp.getString(
-                    "https://itunes.apple.com/search?entity=musicArtist&limit=8&country=" + country + "&term=" + enc,
+                final String songJson = IosgramHttp.getString(
+                    "https://itunes.apple.com/search?entity=song&limit=12&country=" + country + "&term=" + enc,
                     3500, 65536);
-                if (!TextUtils.isEmpty(jsonStr)) {
-                    final org.json.JSONObject root = new org.json.JSONObject(jsonStr);
+                if (!TextUtils.isEmpty(songJson)) {
+                    final org.json.JSONObject root = new org.json.JSONObject(songJson);
                     final org.json.JSONArray arr = root.optJSONArray("results");
                     if (arr != null) {
                         for (int i = 0; i < arr.length(); i++) {
@@ -1375,15 +1393,32 @@ public final class IosgramWrappedStore {
                             final String cand = it.optString("artistName", "");
                             if (!IosgramWrappedArtLoader.isExactArtistMatch(artist, cand)) continue;
                             final String g = it.optString("primaryGenreName", "").trim();
-                            if (!g.isEmpty()) return g;
+                            if (!g.isEmpty()) {
+                                final Integer prev = votes.get(g);
+                                votes.put(g, prev == null ? 1 : prev + 1);
+                            }
                         }
                     }
                 }
-                final String songJson = IosgramHttp.getString(
-                    "https://itunes.apple.com/search?entity=song&limit=8&country=" + country + "&term=" + enc,
+                if (!votes.isEmpty()) break;
+            }
+            if (!votes.isEmpty()) {
+                String best = "";
+                int bestCnt = 0;
+                for (Map.Entry<String, Integer> e : votes.entrySet()) {
+                    if (e.getValue() > bestCnt) {
+                        bestCnt = e.getValue();
+                        best = e.getKey();
+                    }
+                }
+                if (!best.isEmpty()) return best;
+            }
+            for (String country : countries) {
+                final String jsonStr = IosgramHttp.getString(
+                    "https://itunes.apple.com/search?entity=musicArtist&limit=8&country=" + country + "&term=" + enc,
                     3500, 65536);
-                if (!TextUtils.isEmpty(songJson)) {
-                    final org.json.JSONObject root = new org.json.JSONObject(songJson);
+                if (!TextUtils.isEmpty(jsonStr)) {
+                    final org.json.JSONObject root = new org.json.JSONObject(jsonStr);
                     final org.json.JSONArray arr = root.optJSONArray("results");
                     if (arr != null) {
                         for (int i = 0; i < arr.length(); i++) {
@@ -3609,10 +3644,11 @@ public final class IosgramWrappedStore {
                     hl.longestText = snippet(txt, 140);
                 }
 
-                // Full grapheme emoji extraction
+                // Full grapheme emoji extraction (skip TL_messageEntityCustomEmoji alt Unicode chars
+                // so custom emoji packs never pollute the user's real Unicode emoji counts)
                 HashMap<String, Integer> em = emojis.get(dk);
                 if (em == null) emojis.put(dk, em = new HashMap<>());
-                collectEmojis(txt, em);
+                collectEmojis(stripCustomEmojiSpans(txt, m.entities), em);
 
                 // Significant words
                 HashMap<String, Integer> wm = words.get(dk);

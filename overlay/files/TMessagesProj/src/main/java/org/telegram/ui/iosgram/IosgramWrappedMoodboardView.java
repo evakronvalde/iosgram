@@ -88,8 +88,15 @@ public final class IosgramWrappedMoodboardView extends View {
         for (int i = 0; i < 4; i++) bitmaps[i] = null;
         if (imagePaths != null) {
             for (int i = 0; i < Math.min(4, imagePaths.size()); i++) {
-                paths.add(imagePaths.get(i) != null ? imagePaths.get(i) : "");
+                final String p = imagePaths.get(i);
+                if (!TextUtils.isEmpty(p) && new java.io.File(p).exists()) {
+                    paths.add(p);
+                }
             }
+        }
+        // Collapse failed/missing slots so users never see an empty blank orb tile beside real photos
+        if (!paths.isEmpty() && paths.size() < this.slotCount) {
+            this.slotCount = paths.size();
         }
         while (paths.size() < slotCount) paths.add("");
         this.lastGradW = 0;
@@ -252,9 +259,6 @@ public final class IosgramWrappedMoodboardView extends View {
                 bgPaint.setShader(slotGradients[i]);
                 canvas.drawRect(r, bgPaint);
                 bgPaint.setShader(null);
-                // Subtle glass orb highlight inside procedural placeholder
-                badgePaint.setColor(0x22FFFFFF);
-                canvas.drawCircle(r.left + r.width() * 0.28f, r.top + r.height() * 0.3f, Math.min(r.width(), r.height()) * 0.34f, badgePaint);
             }
             canvas.drawPath(clipPath, rimPaint);
             canvas.restore();

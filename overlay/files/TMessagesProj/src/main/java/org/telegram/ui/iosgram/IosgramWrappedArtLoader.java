@@ -25,8 +25,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.ios.IosFonts;
 
@@ -491,6 +493,142 @@ public final class IosgramWrappedArtLoader {
                 } catch (Throwable ignore) {
                 }
             }
+        }
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> PREVIEW_CACHE =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Resolves a playable local file path for a track preview:
+     * (1) locally downloaded audio file in {@link IosgramMusicLibrary},
+     * (2) 30-second iTunes Search {@code previewUrl} (works in RU without keys),
+     * (3) 30-second Deezer Search {@code preview} fallback.
+     * Downloaded clips are cached in {@code cacheDir/wrapped_preview/}.
+     */
+    public static void resolveTrackPreviewAsync(int account, String artist, String title,
+                                                Utilities.Callback<String> cb) {
+        if (cb == null) return;
+        final String a = artist != null ? artist.trim() : "";
+        final String t = title != null ? title.trim() : "";
+        if (a.isEmpty() && t.isEmpty()) {
+            AndroidUtilities.runOnUIThread(() -> cb.run(""));
+            return;
+        }
+        final String key = (account + "|" + a + "|" + t).toLowerCase(Locale.ROOT);
+        final String cached = PREVIEW_CACHE.get(key);
+        if (cached != null) {
+            if (cached.isEmpty() || new File(cached).exists()) {
+                AndroidUtilities.runOnUIThread(() -> cb.run(cached));
+                return;
+            }
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            final String resolved = resolveTrackPreviewBlocking(account, a, t);
+            PREVIEW_CACHE.put(key, resolved != null ? resolved : "");
+            AndroidUtilities.runOnUIThread(() -> cb.run(resolved != null ? resolved : ""));
+        });
+    }
+
+    private static String resolveTrackPreviewBlocking(int account, String artist, String title) {
+        // 1. Local downloaded file from user's Telegram music library
+        try {
+            final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
+            if (lib != null && !artist.isEmpty()) {
+                final ArrayList<IosgramMusicLibrary.Track> songs = lib.songsOf(artist);
+                final String wt = title.toLowerCase(Locale.ROOT);
+                for (IosgramMusicLibrary.Track tr : songs) {
+                    if (tr == null || tr.title == null) continue;
+                    final String ct = tr.title.trim().toLowerCase(Locale.ROOT);
+                    if (!wt.isEmpty() && (ct.equals(wt) || ct.contains(wt) || wt.contains(ct))) {
+                        final MessageObject mo = tr.mo();
+                        if (mo != null && mo.messageOwner != null) {
+                            final File f = FileLoader.getInstance(account).getPathToMessage(mo.messageOwner);
+                            if (f != null && f.exists() && f.length() > 2048) {
+                                return f.getAbsolutePath();
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+
+        // 2. Cached 30s preview file
+        final File dir = new File(ApplicationLoader.applicationContext.getCacheDir(), "wrapped_preview");
+        if (!dir.exists()) dir.mkdirs();
+        final String hash = previewHash(artist + "|" + title);
+        final File cachedM4a = new File(dir, hash + ".m4a");
+        if (cachedM4a.exists() && cachedM4a.length() > 4096) return cachedM4a.getAbsolutePath();
+        final File cachedMp3 = new File(dir, hash + ".mp3");
+        if (cachedMp3.exists() && cachedMp3.length() > 4096) return cachedMp3.getAbsolutePath();
+
+        // 3. iTunes Search 30s AAC preview (RU -> US)
+        try {
+            final String q = (artist + " " + title).trim();
+            final String enc = URLEncoder.encode(q, "UTF-8");
+            for (String country : new String[]{"ru", "us"}) {
+                final String json = IosgramHttp.getString(
+                    "https://itunes.apple.com/search?entity=song&limit=8&country=" + country + "&term=" + enc,
+                    5000, 65536);
+                if (TextUtils.isEmpty(json)) continue;
+                final JSONArray arr = new JSONObject(json).optJSONArray("results");
+                if (arr == null) continue;
+                String fallbackUrl = "";
+                for (int i = 0; i < arr.length(); i++) {
+                    final JSONObject it = arr.optJSONObject(i);
+                    if (it == null) continue;
+                    final String pUrl = it.optString("previewUrl", "").trim();
+                    if (pUrl.isEmpty()) continue;
+                    final String ca = it.optString("artistName", "");
+                    final String ct = it.optString("trackName", "").toLowerCase(Locale.ROOT);
+                    if (artist.isEmpty() || isExactArtistMatch(artist, ca)) {
+                        if (title.isEmpty() || ct.contains(title.toLowerCase(Locale.ROOT))) {
+                            if (IosgramHttp.downloadToFile(pUrl, null, cachedM4a, 9000, 3_000_000)) {
+                                return cachedM4a.getAbsolutePath();
+                            }
+                        }
+                        if (fallbackUrl.isEmpty()) fallbackUrl = pUrl;
+                    }
+                }
+                if (!fallbackUrl.isEmpty() && IosgramHttp.downloadToFile(fallbackUrl, null, cachedM4a, 9000, 3_000_000)) {
+                    return cachedM4a.getAbsolutePath();
+                }
+            }
+        } catch (Throwable ignore) {}
+
+        // 4. Deezer Search 30s MP3 preview
+        try {
+            final String enc = URLEncoder.encode((artist + " " + title).trim(), "UTF-8");
+            final String json = IosgramHttp.getString(
+                "https://api.deezer.com/search/track?limit=6&q=" + enc, 5000, 65536);
+            if (!TextUtils.isEmpty(json)) {
+                final JSONArray arr = new JSONObject(json).optJSONArray("data");
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        final JSONObject it = arr.optJSONObject(i);
+                        if (it == null) continue;
+                        final String pUrl = it.optString("preview", "").trim();
+                        if (pUrl.isEmpty()) continue;
+                        if (IosgramHttp.downloadToFile(pUrl, null, cachedMp3, 9000, 3_000_000)) {
+                            return cachedMp3.getAbsolutePath();
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+
+        return "";
+    }
+
+    private static String previewHash(String s) {
+        try {
+            final MessageDigest md = MessageDigest.getInstance("SHA-256");
+            final byte[] b = md.digest(s.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
+            final StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) sb.append(String.format(Locale.US, "%02x", b[i] & 0xFF));
+            return sb.toString();
+        } catch (Throwable t) {
+            return String.valueOf(Math.abs(s.hashCode()));
         }
     }
 

@@ -718,9 +718,7 @@ public final class IosgramWrappedEngine {
                 final String cand = st.topEmoji.get(i).name;
                 if (seenBase.add(stripVs(cand))) decoys.add(cand);
             }
-            for (String fallback : new String[]{"✨", "🔥", "❤️", "😂", "😭", "🥺", "💀", "🤍"}) {
-                if (seenBase.add(stripVs(fallback))) decoys.add(fallback);
-            }
+            // Never inject random unused emoji into the quiz — only use the user's real emoji.
             final String prompt = askRunnerUp
                 ? (ru ? ("Главный эмодзи — " + st.topEmoji.get(0).name + ". А какой занял 2-е место сразу за ним?")
                     : ("Your #1 emoji was " + st.topEmoji.get(0).name + " — which one took the #2 runner-up spot?"))

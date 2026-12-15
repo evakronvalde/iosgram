@@ -19,6 +19,8 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -45,6 +47,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -74,8 +78,11 @@ import org.telegram.utils.glass.source.GlassSourceColor;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -103,6 +110,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     private static final String KEY_DARK_OVERRIDE = "iosgram_wrapped_dark_mode";
 
     private static final String SLIDE_COVER = "__cover__";
+    private static final String SLIDE_COMPAT = "__compat__";
     private static final String SLIDE_QUIZ = "__quiz__";
     private static final String SLIDE_POSTER = "__poster__";
 
@@ -392,6 +400,36 @@ public class IosgramWrappedSheet extends BottomSheet {
     private int slideIndex;
     private IosgramWrappedEngine.QuizSession quizSession;
 
+    // Inline 30s track preview player state (strictly released on slide change & dismiss)
+    private MediaPlayer previewPlayer;
+    private String previewTrackKey;
+    private String previewLoadingKey;
+    private final Map<String, ImageView> previewPlayBtns = new LinkedHashMap<>();
+    private final Map<String, View> previewProgressBars = new LinkedHashMap<>();
+    private IosgramWrappedCardViews.VinylDiscView previewActiveVinyl;
+    private final Runnable previewTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (dismissed || previewPlayer == null || previewTrackKey == null) return;
+            try {
+                if (previewPlayer.isPlaying()) {
+                    final int dur = Math.max(1, previewPlayer.getDuration());
+                    final int pos = Math.max(0, previewPlayer.getCurrentPosition());
+                    final View bar = previewProgressBars.get(previewTrackKey);
+                    if (bar != null && bar.getParent() instanceof View) {
+                        final int pw = ((View) bar.getParent()).getWidth();
+                        if (pw > 0) {
+                            final ViewGroup.LayoutParams lp = bar.getLayoutParams();
+                            lp.width = Math.max(dp(4), Math.round(pw * Math.min(1f, (float) pos / dur)));
+                            bar.setLayoutParams(lp);
+                        }
+                    }
+                    AndroidUtilities.runOnUIThread(this, 200);
+                }
+            } catch (Throwable ignore) {}
+        }
+    };
+
     private final IosgramWrappedCoordinator.Listener coordListener = new IosgramWrappedCoordinator.Listener() {
         @Override
         public void onProgress(IosgramWrappedCoordinator.ProgressState state) {
@@ -416,8 +454,19 @@ public class IosgramWrappedSheet extends BottomSheet {
     };
 
     private final NotificationCenter.NotificationCenterDelegate emojiDelegate = (id, acc, args) -> {
-        if (!dismissed && stepCardHost != null) stepCardHost.invalidate();
+        if (!dismissed && stepCardHost != null) invalidateTree(stepCardHost);
     };
+
+    private static void invalidateTree(View v) {
+        if (v == null) return;
+        v.invalidate();
+        if (v instanceof ViewGroup) {
+            final ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                invalidateTree(vg.getChildAt(i));
+            }
+        }
+    }
 
     public IosgramWrappedSheet(Context context, int account) {
         this(context, account, defaultWrappedYear());
@@ -715,6 +764,20 @@ public class IosgramWrappedSheet extends BottomSheet {
         coordinator.startPrepare(year, true);
     }
 
+    private void openYearAiOnly(int year) {
+        stopTrackPreview();
+        this.targetYear = year;
+        this.prepared = null;
+        this.lastErrorMessage = null;
+        this.slideIds.clear();
+        this.slideIndex = 0;
+        refreshChromeStyles();
+        IosgramWrappedSecrets.clearAllCooldowns();
+        IosgramWrappedImageResolver.resetSessionFlags();
+        renderLoadingScreen();
+        coordinator.startPrepareAiOnly(year);
+    }
+
     private void applyPreparedYear(IosgramWrappedCoordinator.PreparedYear p) {
         this.prepared = p;
         this.loadingCard = null;
@@ -724,8 +787,14 @@ public class IosgramWrappedSheet extends BottomSheet {
             return;
         }
         slideIds.add(SLIDE_COVER);
+        int lastPersonIdx = -1;
         for (IosgramWrappedNarrative.CardNarrative c : p.narrative.cards) {
             slideIds.add(c.id);
+            if (c.id != null && c.id.startsWith("person_")) lastPersonIdx = slideIds.size() - 1;
+        }
+        if (p.stats != null && !p.stats.compatibility.isEmpty()) {
+            if (lastPersonIdx >= 0) slideIds.add(lastPersonIdx + 1, SLIDE_COMPAT);
+            else slideIds.add(SLIDE_COMPAT);
         }
         if (p.stats != null && p.stats.sentMessages >= 25) {
             try {
@@ -1012,6 +1081,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         final String sid = slideIds.get(slideIndex);
         final Context ctx = getContext();
 
+        stopTrackPreview();
         segBar.setVisibility(View.VISIBLE);
         rebuildSegBar();
         stepCardHost.removeAllViews();
@@ -1022,6 +1092,9 @@ public class IosgramWrappedSheet extends BottomSheet {
         if (SLIDE_COVER.equals(sid)) {
             winterBackdrop.setScene(IosgramWrappedWinterView.SCENE_HERO_FOREST, pal.accentGold);
             buildCoverSlide(ctx);
+        } else if (SLIDE_COMPAT.equals(sid)) {
+            winterBackdrop.setScene(IosgramWrappedWinterView.SCENE_AURORA_NIGHT, pal.accentCoral);
+            buildCompatSlide(ctx);
         } else if (SLIDE_QUIZ.equals(sid)) {
             winterBackdrop.setScene(IosgramWrappedWinterView.SCENE_LIGHT_FESTIVE, pal.accentIce);
             buildQuizSlide(ctx);
@@ -1081,18 +1154,36 @@ public class IosgramWrappedSheet extends BottomSheet {
         back.setContentDescription(t("Назад", "Back"));
         bottomBar.addView(back, LayoutHelper.createLinear(46, 46, 0, 0, 8, 0));
 
-        if (!SLIDE_QUIZ.equals(sid) && !SLIDE_POSTER.equals(sid)) {
+        if (!SLIDE_QUIZ.equals(sid) && !SLIDE_POSTER.equals(sid) && !SLIDE_COMPAT.equals(sid)) {
             final IosgramWrappedNarrative.CardNarrative card = prepared.narrative.findCard(sid);
             final int evCnt = card != null ? card.evidenceIds.size() : 0;
-            bottomBar.addView(makePillButton(ctx, t("Факты (", "Facts (") + evCnt + ")", false, () -> {
+            final TextView factsBtn = makePillButton(ctx, t("Факты (", "Facts (") + evCnt + ")", false, () -> {
                 if (card != null) showEvidenceDialog(card);
-            }), LayoutHelper.createLinear(0, 46, 1f, 0, 0, 8, 0));
+            });
+            factsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            factsBtn.setPadding(dp(10), 0, dp(10), 0);
+            bottomBar.addView(factsBtn, LayoutHelper.createLinear(0, 46, 1f, 0, 0, 8, 0));
 
-            bottomBar.addView(makePillButton(ctx, t("Экспорт", "Share"), false, () -> {
+            final ImageView shareBtn = makeIconGlassButton(ctx, R.drawable.ios_globalmusicplayer_share, 11, () -> {
                 if (card != null) {
                     IosgramWrappedCardRenderer.exportCardAsync(ctx, prepared, card, darkTheme, false, anonymizeExport, true);
                 }
-            }), LayoutHelper.createLinear(0, 46, 0.85f, 0, 0, 8, 0));
+            });
+            shareBtn.setBackground(buildLiquidCapsuleDrawable(shareBtn, 23));
+            shareBtn.setContentDescription(t("Экспорт", "Share"));
+            bottomBar.addView(shareBtn, LayoutHelper.createLinear(46, 46, 0, 0, 8, 0));
+        } else if (SLIDE_COMPAT.equals(sid)) {
+            final TextView infoBtn = makePillButton(ctx, t("Как считаем?", "How it works"), false, () ->
+                new AlertDialog.Builder(ctx, resourcesProvider)
+                    .setTitle(t("Индекс совместимости", "Compatibility Index"))
+                    .setMessage(t(
+                        "Считается локально на устройстве из 5 сигналов: взаимность сообщений 50/50, совпадение часов активности, регулярность дней подряд, глубина (длина и вопросы) и эмоциональность (смех, голосовые, ночные чаты).",
+                        "Computed locally from 5 signals: 50/50 message reciprocity, overlapping active hours, day consistency, depth (length & questions), and emotion (laughs, voice notes, late-night chats)."))
+                    .setPositiveButton(t("Понятно", "Got it"), null)
+                    .show());
+            infoBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            infoBtn.setPadding(dp(10), 0, dp(10), 0);
+            bottomBar.addView(infoBtn, LayoutHelper.createLinear(0, 46, 1f, 0, 0, 8, 0));
         } else if (SLIDE_POSTER.equals(sid)) {
             bottomBar.addView(makePillButton(ctx, t("Сохранить PNG", "Save PNG"), false, () ->
                 IosgramWrappedCardRenderer.exportCardAsync(ctx, prepared, null, darkTheme, false, anonymizeExport, false)),
@@ -1105,9 +1196,12 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
 
         final boolean isLast = slideIndex == slideIds.size() - 1;
-        bottomBar.addView(makePillButton(ctx, isLast ? t("Готово", "Done") : t("Далее", "Next"), true, () -> {
+        final TextView nextBtn = makePillButton(ctx, isLast ? t("Готово", "Done") : t("Далее", "Next"), true, () -> {
             if (isLast) dismiss(); else goSlide(1);
-        }), LayoutHelper.createLinear(0, 46, 1.05f));
+        });
+        nextBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+        nextBtn.setPadding(dp(12), 0, dp(12), 0);
+        bottomBar.addView(nextBtn, LayoutHelper.createLinear(0, 46, 1.05f));
     }
 
     private void goSlide(int delta) {
@@ -1166,9 +1260,27 @@ public class IosgramWrappedSheet extends BottomSheet {
             hint.addView(ht, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
             hint.addView(makePillButton(ctx, t("Добавить бесплатный ключ", "Add Free API Key"), false, () ->
                 new IosgramWrappedSetupSheet(ctx, account, () -> {
-                    if (IosgramWrappedSecrets.hasAnyLlmKey()) openYear(targetYear, true);
-                }).show()), LayoutHelper.createLinear(-2, 36));
+                    if (IosgramWrappedSecrets.hasAnyLlmKey()) openYearAiOnly(targetYear);
+                }).show()), LayoutHelper.createLinear(-2, 38));
             stepCardHost.addView(hint, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+        } else if (IosgramWrappedSecrets.isAiEnabled()
+                && (prepared.narrative.sourceMode == null || !prepared.narrative.sourceMode.startsWith("ai_"))) {
+            final String diag = IosgramWrappedSecrets.getLastAiDiag();
+            final LinearLayout warn = makeGlassCard(ctx, 22, 16, 14);
+            final String reason = TextUtils.isEmpty(diag)
+                ? t("Ключ подключён, но последний запуск откатился в локальный режим.", "An AI key is set, but the last run fell back to local mode.")
+                : (t("Ключ подключён, но ИИ не ответил — собрано локально.\nПричина: ", "AI key is set, but fell back to local mode.\nReason: ") + diag);
+            final TextView wt = makeTv(ctx, reason, 12, false, pal.textSecondary);
+            wt.setLineSpacing(dp(2), 1f);
+            warn.addView(wt, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+            final LinearLayout btnRow = new LinearLayout(ctx);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            btnRow.addView(makePillButton(ctx, t("Повторить ИИ", "Retry AI"), true, () -> openYearAiOnly(targetYear)),
+                LayoutHelper.createLinear(-2, 38, 0, 0, 8, 0));
+            btnRow.addView(makePillButton(ctx, t("Настройки", "Settings"), false, () ->
+                new IosgramWrappedSetupSheet(ctx, account, null).show()), LayoutHelper.createLinear(-2, 38));
+            warn.addView(btnRow, LayoutHelper.createLinear(-1, -2));
+            stepCardHost.addView(warn, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
         }
     }
 
@@ -1193,13 +1305,26 @@ public class IosgramWrappedSheet extends BottomSheet {
         }
         box.addView(eyRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
 
-        // Person header with real Telegram avatar
+        // Person header with real Telegram avatar + prominent shared phrases right below
         if (card.id.startsWith("person_")) {
             final String pid = card.id.substring("person_".length());
             final IosgramWrappedCore.PeerSummary ps = prepared.summary.peerById.get(pid);
             if (ps != null) {
                 box.addView(buildPersonHeader(ctx, ps, resolvedTitle, resolvedSub, accent),
-                    LayoutHelper.createLinear(-1, -2, 0, 4, 0, 14));
+                    LayoutHelper.createLinear(-1, -2, 0, 4, 0, 12));
+                if (!ps.sharedPhrases.isEmpty()) {
+                    final LinearLayout phBox = new LinearLayout(ctx);
+                    phBox.setOrientation(LinearLayout.VERTICAL);
+                    phBox.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    final GradientDrawable phBg = new GradientDrawable();
+                    phBg.setCornerRadius(dp(16));
+                    phBg.setColor(pal.pillTint);
+                    phBox.setBackground(phBg);
+                    phBox.addView(makeTv(ctx, t("ОБЩИЕ ФРАЗЫ ГОДА", "SHARED PHRASES"), 11, true, accent),
+                        LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+                    phBox.addView(buildBubbleWrap(ctx, ps.sharedPhrases, accent), LayoutHelper.createLinear(-1, -2));
+                    box.addView(phBox, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+                }
             }
         } else {
             final TextView tt = makeTv(ctx, resolvedTitle, 28, true, pal.textPrimary);
@@ -1236,21 +1361,69 @@ public class IosgramWrappedSheet extends BottomSheet {
         } else if ("life_seasons".equals(card.id) || "interest_timeline".equals(card.id)) {
             final IosgramWrappedCardViews.MonthWaveView wave = new IosgramWrappedCardViews.MonthWaveView(ctx);
             wave.bind(prepared.input.byMonth, accent, darkTheme);
-            box.addView(wave, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+            box.addView(wave, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+            if ("interest_timeline".equals(card.id)
+                    && prepared.stats != null && prepared.stats.interestEvolution != null
+                    && !prepared.stats.interestEvolution.topTopics.isEmpty()) {
+                box.addView(makeTv(ctx, t("ТОП ТЕМ И КЛЮЧЕВЫЕ СЛОВА", "TOP TOPICS & KEYWORDS"), 11, true, accent),
+                    LayoutHelper.createLinear(-1, -2, 0, 4, 0, 6));
+                final List<IosgramWrappedTopics.TopicSummary> tts = prepared.stats.interestEvolution.topTopics;
+                for (int i = 0; i < Math.min(6, tts.size()); i++) {
+                    final IosgramWrappedTopics.TopicSummary ts = tts.get(i);
+                    if (ts == null || ts.def == null) continue;
+                    final String lbl = IosgramWrappedCore.SummaryBuilder.topicTitleWithKeywords(ts.def.id, prepared.input, ru);
+                    box.addView(buildScoreBarRow(ctx, lbl, Math.max(2, ts.sharePercent), i == 0 ? accent : pal.accentIce),
+                        LayoutHelper.createLinear(-1, -2, 0, 3, 0, 3));
+                }
+            }
         } else if ("internet_persona".equals(card.id)) {
             final IosgramWrappedCardViews.PersonaRadarView radar = new IosgramWrappedCardViews.PersonaRadarView(ctx);
             radar.bind(prepared.summary.personaAxes, accent, darkTheme);
             box.addView(radar, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
         } else if ("social_orbits".equals(card.id)) {
-            final List<String> gs = new ArrayList<>();
-            for (IosgramWrappedCore.CountItem g : prepared.input.topGroups) gs.add(g.label);
-            final List<String> cs = new ArrayList<>();
+            final List<IosgramWrappedCardViews.OrbitNode> gs = new ArrayList<>();
+            for (IosgramWrappedCore.CountItem g : prepared.input.topGroups) {
+                gs.add(new IosgramWrappedCardViews.OrbitNode(g.label, parseLongSafe(g.extra)));
+            }
+            final List<IosgramWrappedCardViews.OrbitNode> cs = new ArrayList<>();
             if (prepared.input.includeChannels) {
-                for (IosgramWrappedCore.CountItem fc : prepared.input.favChannels) cs.add(fc.label);
+                for (IosgramWrappedCore.CountItem fc : prepared.input.favChannels) {
+                    cs.add(new IosgramWrappedCardViews.OrbitNode(fc.label, parseLongSafe(fc.extra)));
+                }
             }
             final IosgramWrappedCardViews.SocialOrbitsView orb = new IosgramWrappedCardViews.SocialOrbitsView(ctx);
-            orb.bind(gs, cs, accent, darkTheme);
+            orb.bindWithAvatars(account, gs, cs, accent, darkTheme);
             box.addView(orb, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+
+            // Compact legend with full untruncated names
+            if (!gs.isEmpty() || !cs.isEmpty()) {
+                final LinearLayout leg = new LinearLayout(ctx);
+                leg.setOrientation(LinearLayout.VERTICAL);
+                leg.setPadding(dp(12), dp(10), dp(12), dp(10));
+                final GradientDrawable lbg = new GradientDrawable();
+                lbg.setCornerRadius(dp(16));
+                lbg.setColor(pal.pillTint);
+                leg.setBackground(lbg);
+                if (!gs.isEmpty()) {
+                    leg.addView(makeTv(ctx, t("ГРУППЫ (ВНУТРЕННЯЯ ОРБИТА)", "GROUPS (INNER ORBIT)"), 10, true, 0xFF5AD4AC),
+                        LayoutHelper.createLinear(-1, -2, 0, 0, 0, 3));
+                    for (int i = 0; i < Math.min(4, gs.size()); i++) {
+                        final TextView rowTv = makeTv(ctx, (i + 1) + ". " + gs.get(i).title, 12.5f, false, pal.textPrimary);
+                        rowTv.setText(Emoji.replaceEmoji((i + 1) + ". " + gs.get(i).title, rowTv.getPaint().getFontMetricsInt(), false));
+                        leg.addView(rowTv, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 1));
+                    }
+                }
+                if (!cs.isEmpty()) {
+                    leg.addView(makeTv(ctx, t("КАНАЛЫ (ВНЕШНЯЯ ОРБИТА)", "CHANNELS (OUTER ORBIT)"), 10, true, 0xFFF3CA7E),
+                        LayoutHelper.createLinear(-1, -2, 0, gs.isEmpty() ? 0 : 7, 0, 3));
+                    for (int i = 0; i < Math.min(5, cs.size()); i++) {
+                        final TextView rowTv = makeTv(ctx, (i + 1) + ". " + cs.get(i).title, 12.5f, false, pal.textPrimary);
+                        rowTv.setText(Emoji.replaceEmoji((i + 1) + ". " + cs.get(i).title, rowTv.getPaint().getFontMetricsInt(), false));
+                        leg.addView(rowTv, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 1));
+                    }
+                }
+                box.addView(leg, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+            }
             if (!prepared.input.ownChannels.isEmpty()) {
                 final IosgramWrappedCore.CountItem oc = prepared.input.ownChannels.get(0);
                 box.addView(makeTagChip(ctx, t("Свой канал: ", "Own channel: ") + oc.label + " · " + oc.count, pal.accentGold),
@@ -1308,17 +1481,6 @@ public class IosgramWrappedSheet extends BottomSheet {
             box.addView(row, LayoutHelper.createLinear(-1, -2, 0, 3, 0, 3));
         }
 
-        // Shared phrases chat bubbles on person cards
-        if (card.id.startsWith("person_")) {
-            final String pid = card.id.substring("person_".length());
-            final IosgramWrappedCore.PeerSummary ps = prepared.summary.peerById.get(pid);
-            if (ps != null && !ps.sharedPhrases.isEmpty()) {
-                box.addView(makeTv(ctx, t("Частые общие фразы", "Shared recurring phrases"), 12, true, pal.textMuted),
-                    LayoutHelper.createLinear(-1, -2, 0, 12, 0, 6));
-                box.addView(buildBubbleWrap(ctx, ps.sharedPhrases, accent), LayoutHelper.createLinear(-1, -2));
-            }
-        }
-
         // Mood tags row
         if (!card.moodTags.isEmpty()) {
             box.addView(buildChipStrip(ctx, card.moodTags, accent), LayoutHelper.createLinear(-1, -2, 0, 12, 0, 0));
@@ -1360,14 +1522,44 @@ public class IosgramWrappedSheet extends BottomSheet {
         col.setOrientation(LinearLayout.VERTICAL);
         final TextView nm = makeTv(ctx, title, 24, true, pal.textPrimary);
         nm.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+        nm.setText(Emoji.replaceEmoji(title, nm.getPaint().getFontMetricsInt(), false));
         col.addView(nm, LayoutHelper.createLinear(-1, -2));
-        col.addView(makeTv(ctx, sub, 13, false, pal.textSecondary), LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
+        final TextView subTv = makeTv(ctx, sub, 13, false, pal.textSecondary);
+        subTv.setText(Emoji.replaceEmoji(sub, subTv.getPaint().getFontMetricsInt(), false));
+        col.addView(subTv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
         if ("outgoing_only".equals(ps.scope)) {
             col.addView(makeTagChip(ctx, t("только исходящие", "outgoing only"), pal.textMuted),
                 LayoutHelper.createLinear(-2, -2, 0, 4, 0, 0));
         }
         top.addView(col, LayoutHelper.createLinear(0, -2, 1f));
         wrap.addView(top, LayoutHelper.createLinear(-1, -2));
+
+        // Compatibility badge & sub-metrics from IosgramWrappedStore.CompatInfo
+        final IosgramWrappedStore.CompatInfo compat = findCompatFor(ps.dialogId);
+        if (compat != null) {
+            final LinearLayout cRow = new LinearLayout(ctx);
+            cRow.setOrientation(LinearLayout.VERTICAL);
+            cRow.setPadding(dp(12), dp(9), dp(12), dp(9));
+            final GradientDrawable cBg = new GradientDrawable();
+            cBg.setCornerRadius(dp(14));
+            cBg.setColor(Color.argb(darkTheme ? 36 : 24, Color.red(accent), Color.green(accent), Color.blue(accent)));
+            cRow.setBackground(cBg);
+            final LinearLayout head = new LinearLayout(ctx);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(makeTv(ctx, t("Совместимость", "Compatibility"), 12, true, pal.textPrimary),
+                LayoutHelper.createLinear(0, -2, 1f));
+            final TextView sc = makeTv(ctx, compat.score + "%", 16, true, accent);
+            sc.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+            head.addView(sc, LayoutHelper.createLinear(-2, -2));
+            cRow.addView(head, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
+            final String breakdown = t("Взаимность ", "Reciprocity ") + compat.reciprocity + "%  ·  "
+                + t("Ритм ", "Rhythm ") + compat.rhythm + "%  ·  "
+                + t("Стабильность ", "Consistency ") + compat.consistency + "%  ·  "
+                + t("Эмоции ", "Emotion ") + compat.emotion + "%";
+            cRow.addView(makeTv(ctx, breakdown, 11, false, pal.textSecondary), LayoutHelper.createLinear(-1, -2));
+            wrap.addView(cRow, LayoutHelper.createLinear(-1, -2, 0, 10, 0, 0));
+        }
 
         // Reciprocity bar when both directions observed
         if (ps.sent > 0 && ps.recv > 0) {
@@ -1395,50 +1587,234 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     private void buildMusicCenterpiece(Context ctx, LinearLayout box, int accent) {
-        final LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        previewPlayBtns.clear();
+        previewProgressBars.clear();
+
+        // Hero vinyl disc (large, GPU-spun during preview playback) + top artists column
+        final LinearLayout hero = new LinearLayout(ctx);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+
         final IosgramWrappedCardViews.VinylDiscView vinyl = new IosgramWrappedCardViews.VinylDiscView(ctx);
+        vinyl.setDiscSizeDp(152);
         vinyl.bind(accent, darkTheme);
-        row.addView(vinyl, LayoutHelper.createLinear(92, 92, 0, 0, 14, 0));
+        previewActiveVinyl = vinyl;
+        hero.addView(vinyl, LayoutHelper.createLinear(152, 152, Gravity.CENTER_HORIZONTAL, 0, 2, 0, 14));
 
-        final LinearLayout artistsCol = new LinearLayout(ctx);
-        artistsCol.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < Math.min(3, prepared.input.topArtists.size()); i++) {
-            final IosgramWrappedCore.CountItem a = prepared.input.topArtists.get(i);
-            final LinearLayout ar = new LinearLayout(ctx);
-            ar.setOrientation(LinearLayout.HORIZONTAL);
-            ar.setGravity(Gravity.CENTER_VERTICAL);
-            final View av = IosgramWrappedArtLoader.makeArtistAvatar(ctx, account, a.label, 34, accent);
-            ar.addView(av, LayoutHelper.createLinear(34, 34, 0, 0, 10, 0));
-            ar.addView(makeTv(ctx, a.label, 14, true, pal.textPrimary), LayoutHelper.createLinear(0, -2, 1f));
-            artistsCol.addView(ar, LayoutHelper.createLinear(-1, -2, 0, 3, 0, 3));
+        if (!prepared.input.topArtists.isEmpty()) {
+            final LinearLayout artistsCol = new LinearLayout(ctx);
+            artistsCol.setOrientation(LinearLayout.VERTICAL);
+            artistsCol.addView(makeTv(ctx, t("ТОП АРТИСТОВ", "TOP ARTISTS"), 10.5f, true, accent),
+                LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+            for (int i = 0; i < Math.min(4, prepared.input.topArtists.size()); i++) {
+                final IosgramWrappedCore.CountItem a = prepared.input.topArtists.get(i);
+                final LinearLayout ar = new LinearLayout(ctx);
+                ar.setOrientation(LinearLayout.HORIZONTAL);
+                ar.setGravity(Gravity.CENTER_VERTICAL);
+                final View av = IosgramWrappedArtLoader.makeArtistAvatar(ctx, account, a.label, 42, accent);
+                ar.addView(av, LayoutHelper.createLinear(42, 42, 0, 0, 12, 0));
+                final TextView an = makeTv(ctx, (i + 1) + ". " + a.label, 15.5f, true, pal.textPrimary);
+                an.setText(Emoji.replaceEmoji((i + 1) + ". " + a.label, an.getPaint().getFontMetricsInt(), false));
+                ar.addView(an, LayoutHelper.createLinear(0, -2, 1f));
+                artistsCol.addView(ar, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 4));
+            }
+            hero.addView(artistsCol, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
         }
-        row.addView(artistsCol, LayoutHelper.createLinear(0, -2, 1f));
-        box.addView(row, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 12));
+        box.addView(hero, LayoutHelper.createLinear(-1, -2));
 
-        // Top tracks with real L0 covers
+        // Top tracks (up to 5) with larger covers and inline 30s preview / local playback
         if (prepared.stats != null && prepared.stats.musicSummary != null) {
             final List<IosgramWrappedMusic.TrackRank> tracks = prepared.stats.musicSummary.topTracks;
-            for (int i = 0; i < Math.min(3, tracks.size()); i++) {
+            if (!tracks.isEmpty()) {
+                box.addView(makeTv(ctx, t("ТОП ТРЕКОВ · НАЖМИ, ЧТОБЫ ПОСЛУШАТЬ", "TOP TRACKS · TAP TO PREVIEW"), 10.5f, true, accent),
+                    LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+            }
+            final boolean ru = IosgramConfig.isRussian();
+            for (int i = 0; i < Math.min(5, tracks.size()); i++) {
                 final IosgramWrappedMusic.TrackRank tr = tracks.get(i);
+                final String tKey = ((tr.artist != null ? tr.artist : "") + "|" + (tr.title != null ? tr.title : "") + "|" + i).toLowerCase(Locale.ROOT);
+
+                final LinearLayout cardRow = new LinearLayout(ctx);
+                cardRow.setOrientation(LinearLayout.VERTICAL);
+                cardRow.setPadding(dp(10), dp(10), dp(10), dp(8));
+                final GradientDrawable rbg = new GradientDrawable();
+                rbg.setCornerRadius(dp(16));
+                rbg.setColor(pal.pillTint);
+                cardRow.setBackground(rbg);
+
                 final LinearLayout tRow = new LinearLayout(ctx);
                 tRow.setOrientation(LinearLayout.HORIZONTAL);
                 tRow.setGravity(Gravity.CENTER_VERTICAL);
-                final View cov = IosgramWrappedArtLoader.makeTrackCover(ctx, account, tr.artist, tr.title, 42, 10f);
-                tRow.addView(cov, LayoutHelper.createLinear(42, 42, 0, 0, 10, 0));
+
+                final View cov = IosgramWrappedArtLoader.makeTrackCover(ctx, account, tr.artist, tr.title, 56, 12f);
+                tRow.addView(cov, LayoutHelper.createLinear(56, 56, 0, 0, 12, 0));
+
                 final LinearLayout tc = new LinearLayout(ctx);
                 tc.setOrientation(LinearLayout.VERTICAL);
-                tc.addView(makeTv(ctx, tr.title, 14, true, pal.textPrimary), LayoutHelper.createLinear(-1, -2));
-                tc.addView(makeTv(ctx, tr.artistOrSource(IosgramConfig.isRussian()), 12, false, pal.textMuted), LayoutHelper.createLinear(-1, -2));
-                tRow.addView(tc, LayoutHelper.createLinear(0, -2, 1f));
-                box.addView(tRow, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 4));
+                final TextView tt = makeTv(ctx, tr.title, 15.5f, true, pal.textPrimary);
+                tt.setSingleLine(true);
+                tt.setEllipsize(TextUtils.TruncateAt.END);
+                tt.setText(Emoji.replaceEmoji(tr.title != null ? tr.title : "", tt.getPaint().getFontMetricsInt(), false));
+                tc.addView(tt, LayoutHelper.createLinear(-1, -2));
+                final TextView ta = makeTv(ctx, tr.artistOrSource(ru), 13, false, pal.textMuted);
+                ta.setSingleLine(true);
+                ta.setEllipsize(TextUtils.TruncateAt.END);
+                tc.addView(ta, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
+                tRow.addView(tc, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 8, 0));
+
+                final ImageView playBtn = new ImageView(ctx);
+                playBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                playBtn.setPadding(dp(9), dp(9), dp(9), dp(9));
+                final GradientDrawable pbg = new GradientDrawable();
+                pbg.setShape(GradientDrawable.OVAL);
+                pbg.setColor(Color.argb(darkTheme ? 66 : 42, Color.red(accent), Color.green(accent), Color.blue(accent)));
+                playBtn.setBackground(pbg);
+                setTintedVector(playBtn, R.drawable.ios_globalmusicplayer_play, pal.textPrimary);
+                playBtn.setContentDescription(t("Воспроизвести отрывок", "Play preview"));
+                tRow.addView(playBtn, LayoutHelper.createLinear(38, 38));
+                previewPlayBtns.put(tKey, playBtn);
+
+                cardRow.addView(tRow, LayoutHelper.createLinear(-1, -2));
+
+                // Subtle playback progress track
+                final FrameLayout pTrack = new FrameLayout(ctx);
+                final GradientDrawable ptBg = new GradientDrawable();
+                ptBg.setCornerRadius(dp(2));
+                ptBg.setColor(pal.barTrack);
+                pTrack.setBackground(ptBg);
+                final View pFill = new View(ctx);
+                final GradientDrawable pfBg = new GradientDrawable();
+                pfBg.setCornerRadius(dp(2));
+                pfBg.setColor(accent);
+                pFill.setBackground(pfBg);
+                pTrack.addView(pFill, new FrameLayout.LayoutParams(0, dp(3)));
+                previewProgressBars.put(tKey, pFill);
+                cardRow.addView(pTrack, LayoutHelper.createLinear(-1, 3, 0, 8, 0, 0));
+
+                final View.OnClickListener click = v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    toggleTrackPreview(tKey, tr.artist, tr.title);
+                };
+                playBtn.setOnClickListener(click);
+                cardRow.setOnClickListener(click);
+                box.addView(cardRow, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 4));
             }
         }
     }
 
+    private void toggleTrackPreview(String key, String artist, String title) {
+        if (key == null) return;
+        // Toggle pause/resume on the currently playing track
+        if (key.equals(previewTrackKey) && previewPlayer != null) {
+            try {
+                if (previewPlayer.isPlaying()) {
+                    previewPlayer.pause();
+                    AndroidUtilities.cancelRunOnUIThread(previewTicker);
+                    final ImageView btn = previewPlayBtns.get(key);
+                    if (btn != null) setTintedVector(btn, R.drawable.ios_globalmusicplayer_play, pal.textPrimary);
+                    if (previewActiveVinyl != null) previewActiveVinyl.setSpinning(false);
+                } else {
+                    previewPlayer.start();
+                    final ImageView btn = previewPlayBtns.get(key);
+                    if (btn != null) setTintedVector(btn, R.drawable.ios_globalmusicplayer_pause, pal.textPrimary);
+                    if (previewActiveVinyl != null) previewActiveVinyl.setSpinning(true);
+                    AndroidUtilities.runOnUIThread(previewTicker, 200);
+                }
+            } catch (Throwable ignore) {
+                stopTrackPreview();
+            }
+            return;
+        }
+        if (key.equals(previewLoadingKey)) {
+            stopTrackPreview();
+            return;
+        }
+
+        stopTrackPreview();
+        previewLoadingKey = key;
+        final ImageView btn = previewPlayBtns.get(key);
+        if (btn != null) {
+            final IosActivityIndicatorDrawable ind = new IosActivityIndicatorDrawable(dp(18));
+            ind.setColor(pal.textPrimary);
+            btn.setImageDrawable(ind);
+        }
+
+        IosgramWrappedArtLoader.resolveTrackPreviewAsync(account, artist, title, filePath -> {
+            if (dismissed || !key.equals(previewLoadingKey)) return;
+            previewLoadingKey = null;
+            if (TextUtils.isEmpty(filePath)) {
+                final ImageView b = previewPlayBtns.get(key);
+                if (b != null) setTintedVector(b, R.drawable.ios_globalmusicplayer_play, pal.textPrimary);
+                Toast.makeText(getContext(), t("Отрывок недоступен для этого трека", "Preview unavailable for this track"), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                // Pause active Telegram audio playback cleanly if running
+                final MessageObject curMsg = MediaController.getInstance().getPlayingMessageObject();
+                if (curMsg != null && !MediaController.getInstance().isMessagePaused()) {
+                    MediaController.getInstance().pauseMessage(curMsg);
+                }
+            } catch (Throwable ignore) {}
+
+            try {
+                final MediaPlayer mp = new MediaPlayer();
+                mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+                mp.setDataSource(filePath);
+                mp.setOnCompletionListener(p -> stopTrackPreview());
+                mp.setOnErrorListener((p, w, e) -> {
+                    stopTrackPreview();
+                    return true;
+                });
+                mp.prepare();
+                mp.start();
+                previewPlayer = mp;
+                previewTrackKey = key;
+                final ImageView b = previewPlayBtns.get(key);
+                if (b != null) setTintedVector(b, R.drawable.ios_globalmusicplayer_pause, pal.textPrimary);
+                if (previewActiveVinyl != null) previewActiveVinyl.setSpinning(true);
+                AndroidUtilities.runOnUIThread(previewTicker, 200);
+            } catch (Throwable t) {
+                stopTrackPreview();
+                Toast.makeText(getContext(), t("Не удалось воспроизвести отрывок", "Could not play preview"), Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void stopTrackPreview() {
+        AndroidUtilities.cancelRunOnUIThread(previewTicker);
+        previewLoadingKey = null;
+        if (previewPlayer != null) {
+            try {
+                if (previewPlayer.isPlaying()) previewPlayer.stop();
+            } catch (Throwable ignore) {}
+            try { previewPlayer.release(); } catch (Throwable ignore) {}
+            previewPlayer = null;
+        }
+        if (previewTrackKey != null) {
+            final ImageView b = previewPlayBtns.get(previewTrackKey);
+            if (b != null) setTintedVector(b, R.drawable.ios_globalmusicplayer_play, pal != null ? pal.textPrimary : 0xFFF8FAFC);
+            final View bar = previewProgressBars.get(previewTrackKey);
+            if (bar != null) {
+                final ViewGroup.LayoutParams lp = bar.getLayoutParams();
+                lp.width = 0;
+                bar.setLayoutParams(lp);
+            }
+            previewTrackKey = null;
+        }
+        if (previewActiveVinyl != null) {
+            previewActiveVinyl.setSpinning(false);
+        }
+    }
+
     private void buildInnerLanguageCenterpiece(Context ctx, LinearLayout box, int accent) {
-        // Top sticker + emoji medallions
+        // Top sticker + up to 6 emoji medallions (horizontally scrollable with fading edge)
+        final HorizontalScrollView stripHsv = new HorizontalScrollView(ctx);
+        stripHsv.setHorizontalScrollBarEnabled(false);
+        stripHsv.setHorizontalFadingEdgeEnabled(true);
+        stripHsv.setFadingEdgeLength(dp(16));
         final LinearLayout strip = new LinearLayout(ctx);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setGravity(Gravity.CENTER_VERTICAL);
@@ -1450,12 +1826,16 @@ public class IosgramWrappedSheet extends BottomSheet {
                 strip.addView(siv, LayoutHelper.createLinear(58, 58, 0, 0, 12, 0));
             }
         }
-        for (int i = 0; i < Math.min(4, prepared.input.topEmoji.size()); i++) {
+        int emShown = 0;
+        for (int i = 0; i < prepared.input.topEmoji.size() && emShown < 6; i++) {
             final IosgramWrappedCore.CountItem em = prepared.input.topEmoji.get(i);
-            strip.addView(makeEmojiMedallion(ctx, em.label, em.count), LayoutHelper.createLinear(52, 56, 0, 0, 8, 0));
+            if (em == null || TextUtils.isEmpty(em.label) || "\uFE0F".equals(em.label) || "\u200D".equals(em.label)) continue;
+            strip.addView(makeEmojiMedallion(ctx, em.label, em.count), LayoutHelper.createLinear(54, 58, 0, 0, 8, 0));
+            emShown++;
         }
         if (strip.getChildCount() > 0) {
-            box.addView(strip, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 12));
+            stripHsv.addView(strip);
+            box.addView(stripHsv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 12));
         }
 
         final int denom = Math.max(1, prepared.input.sentMessages);
@@ -1464,15 +1844,265 @@ public class IosgramWrappedSheet extends BottomSheet {
         box.addView(buildScoreBarRow(ctx, t("Короткие (≤14 симв.)", "Short lines (≤14 chars)"), IosgramWrappedCore.SummaryBuilder.pct(prepared.input.shortMsgs, denom), pal.accentPine),
             LayoutHelper.createLinear(-1, -2, 0, 2, 0, 2));
         box.addView(buildScoreBarRow(ctx, t("Сериями подряд", "Rapid bursts"), IosgramWrappedCore.SummaryBuilder.pct(prepared.input.burstMsgs, denom), pal.accentGold),
-            LayoutHelper.createLinear(-1, -2, 0, 2, 0, 8));
+            LayoutHelper.createLinear(-1, -2, 0, 2, 0, 10));
 
         if (prepared.input.includePhrases && !prepared.input.topPhrases.isEmpty()) {
             final List<String> ph = new ArrayList<>();
-            for (int i = 0; i < Math.min(6, prepared.input.topPhrases.size()); i++) {
+            for (int i = 0; i < Math.min(8, prepared.input.topPhrases.size()); i++) {
                 ph.add(prepared.input.topPhrases.get(i).label);
             }
-            box.addView(buildBubbleWrap(ctx, ph, accent), LayoutHelper.createLinear(-1, -2, 0, 4, 0, 8));
+            box.addView(makeTv(ctx, t("ЛЮБИМЫЕ ПОВТОРЫ", "SIGNATURE PHRASES"), 10.5f, true, accent),
+                LayoutHelper.createLinear(-1, -2, 0, 2, 0, 6));
+            box.addView(buildBubbleWrap(ctx, ph, accent), LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
         }
+
+        // Private user-picked full-message quotes ("Quote of the Year", stored strictly locally)
+        final List<IosgramWrappedV3Store.UserQuote> quotes = IosgramWrappedV3Store.getInstance(account).loadUserQuotes(targetYear);
+        final LinearLayout qSection = new LinearLayout(ctx);
+        qSection.setOrientation(LinearLayout.VERTICAL);
+        qSection.setPadding(dp(14), dp(12), dp(14), dp(12));
+        final GradientDrawable qBg = new GradientDrawable();
+        qBg.setCornerRadius(dp(18));
+        qBg.setColor(pal.pillTint);
+        qSection.setBackground(qBg);
+        qSection.addView(makeTv(ctx, t("ЦИТАТЫ ГОДА (ТОЛЬКО НА УСТРОЙСТВЕ)", "QUOTES OF THE YEAR (LOCAL ONLY)"), 10.5f, true, accent),
+            LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        if (quotes.isEmpty()) {
+            qSection.addView(makeTv(ctx, t(
+                "Выберите несколько своих полных сообщений года — главная попадёт на финальный постер. Сообщения не отправляются в ИИ.",
+                "Pin a few full messages from your year — the top pick appears on your final poster. Messages never leave your device."),
+                12, false, pal.textSecondary), LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+        } else {
+            final SimpleDateFormat df = new SimpleDateFormat("d MMM", IosgramConfig.isRussian() ? new Locale("ru") : Locale.US);
+            for (int i = 0; i < quotes.size(); i++) {
+                final IosgramWrappedV3Store.UserQuote q = quotes.get(i);
+                final LinearLayout qc = new LinearLayout(ctx);
+                qc.setOrientation(LinearLayout.VERTICAL);
+                qc.setPadding(dp(12), dp(9), dp(12), dp(9));
+                final GradientDrawable qcBg = new GradientDrawable();
+                qcBg.setCornerRadius(dp(14));
+                qcBg.setColor(i == 0
+                    ? Color.argb(darkTheme ? 48 : 30, Color.red(accent), Color.green(accent), Color.blue(accent))
+                    : (darkTheme ? 0x1AFFFFFF : 0x55FFFFFF));
+                qc.setBackground(qcBg);
+                if (i == 0) {
+                    qc.addView(makeTv(ctx, t("ФРАЗА ГОДА", "QUOTE OF THE YEAR"), 9.5f, true, accent),
+                        LayoutHelper.createLinear(-1, -2, 0, 0, 0, 3));
+                }
+                final TextView qt = makeTv(ctx, "«" + q.text + "»", i == 0 ? 14.5f : 13f, i == 0, pal.textPrimary);
+                qt.setText(Emoji.replaceEmoji("«" + q.text + "»", qt.getPaint().getFontMetricsInt(), false));
+                qt.setLineSpacing(dp(2), 1f);
+                qc.addView(qt, LayoutHelper.createLinear(-1, -2));
+                final StringBuilder meta = new StringBuilder();
+                if (!anonymizeExport && !q.chat.isEmpty()) meta.append(q.chat);
+                if (q.dateSec > 0) {
+                    if (meta.length() > 0) meta.append(" · ");
+                    meta.append(df.format(new Date(q.dateSec * 1000L)));
+                }
+                if (meta.length() > 0) {
+                    final TextView mt = makeTv(ctx, meta.toString(), 10.5f, false, pal.textMuted);
+                    mt.setText(Emoji.replaceEmoji(meta.toString(), mt.getPaint().getFontMetricsInt(), false));
+                    qc.addView(mt, LayoutHelper.createLinear(-1, -2, 0, 3, 0, 0));
+                }
+                qSection.addView(qc, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 7));
+            }
+        }
+        qSection.addView(makePillButton(ctx,
+            quotes.isEmpty() ? t("Выбрать цитаты года", "Pick Quotes of the Year") : t("Изменить цитаты", "Edit Quotes"),
+            false, this::openQuotePickerDialog), LayoutHelper.createLinear(-2, 38, 0, 2, 0, 0));
+        box.addView(qSection, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
+    }
+
+    private void openQuotePickerDialog() {
+        final Context ctx = getContext();
+        Toast.makeText(ctx, t("Подбираем ваши сообщения локально…", "Scanning your local messages…"), Toast.LENGTH_SHORT).show();
+        final IosgramWrappedStore.PeriodStats st = prepared != null ? prepared.stats : null;
+        final int yr = targetYear;
+        Utilities.globalQueue.postRunnable(() -> {
+            final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
+            final List<IosgramWrappedV3Store.UserQuote> saved = v3.loadUserQuotes(yr);
+            final List<IosgramWrappedV3Store.UserQuote> cands = v3.loadQuoteCandidatesBlocking(yr, st, 45);
+            // Put already-saved quotes at the top so user can uncheck or reorder easily
+            final List<IosgramWrappedV3Store.UserQuote> merged = new ArrayList<>();
+            final LinkedHashSet<String> seen = new LinkedHashSet<>();
+            for (IosgramWrappedV3Store.UserQuote q : saved) {
+                if (seen.add(q.text.toLowerCase(Locale.ROOT))) merged.add(q);
+            }
+            for (IosgramWrappedV3Store.UserQuote q : cands) {
+                if (seen.add(q.text.toLowerCase(Locale.ROOT))) merged.add(q);
+            }
+            final boolean[] checked = new boolean[merged.size()];
+            final LinkedHashSet<String> savedNorm = new LinkedHashSet<>();
+            for (IosgramWrappedV3Store.UserQuote q : saved) savedNorm.add(q.text.toLowerCase(Locale.ROOT));
+            for (int i = 0; i < merged.size(); i++) {
+                checked[i] = savedNorm.contains(merged.get(i).text.toLowerCase(Locale.ROOT));
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (dismissed) return;
+                if (merged.isEmpty()) {
+                    Toast.makeText(ctx, t("В локальном кэше не нашлось подходящих сообщений за " + yr, "No cached messages found for " + yr), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final ScrollView sv = new ScrollView(ctx);
+                final LinearLayout list = new LinearLayout(ctx);
+                list.setOrientation(LinearLayout.VERTICAL);
+                list.setPadding(dp(18), dp(8), dp(18), dp(8));
+                final SimpleDateFormat df = new SimpleDateFormat("d MMM", IosgramConfig.isRussian() ? new Locale("ru") : Locale.US);
+                for (int i = 0; i < merged.size(); i++) {
+                    final int idx = i;
+                    final IosgramWrappedV3Store.UserQuote q = merged.get(i);
+                    final LinearLayout row = new LinearLayout(ctx);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    final GradientDrawable rbg = new GradientDrawable();
+                    rbg.setCornerRadius(dp(14));
+                    rbg.setColor(checked[idx] ? Color.argb(46, Color.red(pal.primaryCtaBg), Color.green(pal.primaryCtaBg), Color.blue(pal.primaryCtaBg))
+                        : (darkTheme ? 0x16FFFFFF : 0x0E000000));
+                    row.setBackground(rbg);
+
+                    final LinearLayout col = new LinearLayout(ctx);
+                    col.setOrientation(LinearLayout.VERTICAL);
+                    final TextView tv = new TextView(ctx);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+                    tv.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+                    tv.setText(Emoji.replaceEmoji("«" + q.text + "»", tv.getPaint().getFontMetricsInt(), false));
+                    col.addView(tv, LayoutHelper.createLinear(-1, -2));
+                    final String sub = (q.chat.isEmpty() ? "" : q.chat)
+                        + (q.dateSec > 0 ? ((q.chat.isEmpty() ? "" : " · ") + df.format(new Date(q.dateSec * 1000L))) : "");
+                    if (!sub.isEmpty()) {
+                        final TextView stv = new TextView(ctx);
+                        stv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+                        stv.setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourcesProvider));
+                        stv.setText(Emoji.replaceEmoji(sub, stv.getPaint().getFontMetricsInt(), false));
+                        col.addView(stv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
+                    }
+                    row.addView(col, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 10, 0));
+
+                    final Switch sw = new Switch(ctx, resourcesProvider);
+                    sw.setChecked(checked[idx], false);
+                    sw.setClickable(false);
+                    row.addView(sw, LayoutHelper.createLinear(48, 24));
+
+                    row.setOnClickListener(v -> {
+                        if (!checked[idx]) {
+                            int cnt = 0;
+                            for (boolean b : checked) if (b) cnt++;
+                            if (cnt >= 5) {
+                                Toast.makeText(ctx, t("Можно выбрать до 5 цитат", "You can pick up to 5 quotes"), Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                        }
+                        checked[idx] = !checked[idx];
+                        sw.setChecked(checked[idx], true);
+                        rbg.setColor(checked[idx] ? Color.argb(46, Color.red(pal.primaryCtaBg), Color.green(pal.primaryCtaBg), Color.blue(pal.primaryCtaBg))
+                            : (darkTheme ? 0x16FFFFFF : 0x0E000000));
+                    });
+                    list.addView(row, LayoutHelper.createLinear(-1, -2, 0, 3, 0, 3));
+                }
+                sv.addView(list);
+                new AlertDialog.Builder(ctx, resourcesProvider)
+                    .setTitle(t("Выберите до 5 цитат года", "Pick up to 5 Quotes"))
+                    .setView(sv)
+                    .setPositiveButton(t("Сохранить", "Save"), (d, w) -> {
+                        final List<IosgramWrappedV3Store.UserQuote> picked = new ArrayList<>();
+                        for (int i = 0; i < merged.size(); i++) {
+                            if (checked[i]) picked.add(merged.get(i));
+                        }
+                        v3.saveUserQuotes(yr, picked);
+                        if (!dismissed) renderCurrentSlide(false);
+                    })
+                    .setNeutralButton(t("Обновить", "Shuffle"), (d, w) -> openQuotePickerDialog())
+                    .setNegativeButton(t("Отмена", "Cancel"), null)
+                    .show();
+            });
+        });
+    }
+
+    // ---- Compatibility Ranking Slide (from IosgramWrappedStore.CompatInfo) --------------------
+
+    private void buildCompatSlide(Context ctx) {
+        if (prepared == null || prepared.stats == null || prepared.stats.compatibility.isEmpty()) {
+            goSlide(1);
+            return;
+        }
+        final LinearLayout box = makeGlassCard(ctx, 28, 20, 22);
+        box.addView(makeTv(ctx, t("РЕЙТИНГ СОВМЕСТИМОСТИ", "COMPATIBILITY RANKING"), 11, true, pal.accentCoral),
+            LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
+        final TextView ttl = makeTv(ctx, t("На одной волне", "On the Same Wavelength"), 28, true, pal.textPrimary);
+        ttl.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+        box.addView(ttl, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        box.addView(makeTv(ctx, t(
+            "С кем в " + targetYear + " лучше всего совпали ритм онлайна, баланс диалога 50/50 и живость общения.",
+            "Who matched your active hours, 50/50 balance, and energy best in " + targetYear + "."),
+            14, false, pal.textSecondary), LayoutHelper.createLinear(-1, -2, 0, 0, 0, 14));
+
+        final List<IosgramWrappedStore.CompatInfo> list = prepared.stats.compatibility;
+        final int[] accents = {pal.accentCoral, pal.accentGold, pal.accentPine, pal.accentIce, 0xFFB8A9FF};
+        for (int i = 0; i < Math.min(5, list.size()); i++) {
+            final IosgramWrappedStore.CompatInfo ci = list.get(i);
+            if (ci == null || ci.peer == null) continue;
+            final int ac = accents[i % accents.length];
+            final LinearLayout card = new LinearLayout(ctx);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(12), dp(11), dp(12), dp(11));
+            final GradientDrawable cbg = new GradientDrawable();
+            cbg.setCornerRadius(dp(18));
+            cbg.setColor(pal.pillTint);
+            card.setBackground(cbg);
+
+            final LinearLayout head = new LinearLayout(ctx);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            final BackupImageView av = new BackupImageView(ctx);
+            av.setRoundRadius(dp(22));
+            final AvatarDrawable ad = new AvatarDrawable();
+            final String name = anonymizeExport ? (t("Собеседник #", "Person #") + (i + 1)) : ci.peer.name;
+            final TLRPC.User u = anonymizeExport ? null : MessagesController.getInstance(account).getUser(ci.peer.dialogId);
+            if (u != null) { ad.setInfo(account, u); av.setForUserOrChat(u, ad); }
+            else { ad.setInfo(ci.peer.dialogId, name, null); av.setImageDrawable(ad); }
+            head.addView(av, LayoutHelper.createLinear(44, 44, 0, 0, 12, 0));
+
+            final LinearLayout nc = new LinearLayout(ctx);
+            nc.setOrientation(LinearLayout.VERTICAL);
+            final TextView ntv = makeTv(ctx, (i + 1) + ". " + name, 16, true, pal.textPrimary);
+            ntv.setText(Emoji.replaceEmoji((i + 1) + ". " + name, ntv.getPaint().getFontMetricsInt(), false));
+            nc.addView(ntv, LayoutHelper.createLinear(-1, -2));
+            if (!TextUtils.isEmpty(ci.verdict)) {
+                nc.addView(makeTv(ctx, ci.verdict, 12, false, pal.textMuted), LayoutHelper.createLinear(-1, -2, 0, 1, 0, 0));
+            }
+            head.addView(nc, LayoutHelper.createLinear(0, -2, 1f, 0, 0, 8, 0));
+
+            final TextView sctv = makeTv(ctx, ci.score + "%", 22, true, ac);
+            sctv.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+            head.addView(sctv, LayoutHelper.createLinear(-2, -2));
+            card.addView(head, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+
+            card.addView(buildScoreBarRow(ctx, t("Взаимность", "Reciprocity"), ci.reciprocity, ac),
+                LayoutHelper.createLinear(-1, -2, 0, 1, 0, 2));
+            card.addView(buildScoreBarRow(ctx, t("Ритм часов", "Rhythm"), ci.rhythm, pal.accentIce),
+                LayoutHelper.createLinear(-1, -2, 0, 1, 0, 2));
+            card.addView(buildScoreBarRow(ctx, t("Стабильность", "Consistency"), ci.consistency, pal.accentPine),
+                LayoutHelper.createLinear(-1, -2, 0, 1, 0, 2));
+            card.addView(buildScoreBarRow(ctx, t("Эмоции и глубина", "Emotion & Depth"), (ci.emotion + ci.depth) / 2, pal.accentGold),
+                LayoutHelper.createLinear(-1, -2, 0, 1, 0, 0));
+
+            box.addView(card, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+        }
+        stepCardHost.addView(box, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
+    }
+
+    private IosgramWrappedStore.CompatInfo findCompatFor(long dialogId) {
+        if (prepared == null || prepared.stats == null || dialogId == 0L) return null;
+        for (IosgramWrappedStore.CompatInfo ci : prepared.stats.compatibility) {
+            if (ci != null && ci.peer != null && ci.peer.dialogId == dialogId) return ci;
+        }
+        return null;
+    }
+
+    private static long parseLongSafe(String s) {
+        if (TextUtils.isEmpty(s)) return 0L;
+        try { return Long.parseLong(s.trim()); } catch (Throwable ignore) { return 0L; }
     }
 
     // ---- Quiz Slide (reuses IosgramWrappedEngine.QuizSession, fixed CTA) ----------------------
@@ -1601,6 +2231,28 @@ public class IosgramWrappedSheet extends BottomSheet {
             box.addView(makeTv(ctx, t("Главный артист: ", "Top artist: ") + prepared.input.topArtists.get(0).label, 14, true, pal.textPrimary),
                 LayoutHelper.createLinear(-1, -2, 0, 2, 0, 2));
         }
+        final List<IosgramWrappedV3Store.UserQuote> posterQuotes = IosgramWrappedV3Store.getInstance(account).loadUserQuotes(targetYear);
+        if (!posterQuotes.isEmpty()) {
+            final IosgramWrappedV3Store.UserQuote topQ = posterQuotes.get(0);
+            final LinearLayout qBox = new LinearLayout(ctx);
+            qBox.setOrientation(LinearLayout.VERTICAL);
+            qBox.setPadding(dp(12), dp(9), dp(12), dp(9));
+            final GradientDrawable qbg = new GradientDrawable();
+            qbg.setCornerRadius(dp(14));
+            qbg.setColor(Color.argb(darkTheme ? 42 : 26, Color.red(accent), Color.green(accent), Color.blue(accent)));
+            qBox.setBackground(qbg);
+            qBox.addView(makeTv(ctx, t("ФРАЗА ГОДА", "QUOTE OF THE YEAR"), 9.5f, true, accent),
+                LayoutHelper.createLinear(-1, -2, 0, 0, 0, 2));
+            final TextView qtv = makeTv(ctx, "«" + topQ.text + "»", 13.5f, true, pal.textPrimary);
+            qtv.setText(Emoji.replaceEmoji("«" + topQ.text + "»", qtv.getPaint().getFontMetricsInt(), false));
+            qBox.addView(qtv, LayoutHelper.createLinear(-1, -2));
+            if (!anonymizeExport && !topQ.chat.isEmpty()) {
+                final TextView ctv = makeTv(ctx, topQ.chat, 11, false, pal.textMuted);
+                ctv.setText(Emoji.replaceEmoji(topQ.chat, ctv.getPaint().getFontMetricsInt(), false));
+                qBox.addView(ctv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
+            }
+            box.addView(qBox, LayoutHelper.createLinear(-1, -2, 0, 10, 0, 0));
+        }
 
         final LinearLayout anonRow = new LinearLayout(ctx);
         anonRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1655,6 +2307,10 @@ public class IosgramWrappedSheet extends BottomSheet {
             }
         }
         sb.append(IosgramWrappedLlm.friendlySourceLabel(prepared.narrative.sourceMode, IosgramConfig.isRussian()));
+        final String aiDiag = IosgramWrappedSecrets.getLastAiDiag();
+        final String imgDiag = IosgramWrappedSecrets.getLastImageDiag();
+        if (!TextUtils.isEmpty(aiDiag)) sb.append("\nLLM: ").append(aiDiag);
+        if (!TextUtils.isEmpty(imgDiag)) sb.append("\n").append(t("Фото: ", "Images: ")).append(imgDiag);
         new AlertDialog.Builder(getContext(), resourcesProvider)
             .setTitle(t("Факты и источники", "Evidence & Sources"))
             .setMessage(sb.toString().trim())
@@ -1729,6 +2385,10 @@ public class IosgramWrappedSheet extends BottomSheet {
             items.add(t("Сохранить карточку 9:16", "Save Card 9:16"));
             actions.add(() -> IosgramWrappedCardRenderer.exportCardAsync(getContext(), prepared, curCard, darkTheme, false, anonymizeExport, false));
         }
+        items.add(t("Выбрать цитаты года", "Pick Quotes of the Year"));
+        actions.add(this::openQuotePickerDialog);
+        items.add(t("Обновить ИИ и фото (быстро)", "Refresh AI & Photos (Fast)"));
+        actions.add(() -> openYearAiOnly(targetYear));
         items.add(t("Пересобрать весь " + targetYear + " год", "Rebuild Full " + targetYear));
         actions.add(() -> openYear(targetYear, true));
         items.add(t("Настройки ИИ и приватности (0 ₽)", "AI & Privacy Settings ($0)"));
@@ -1925,10 +2585,12 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private TextView makeTagChip(Context ctx, String text, int color) {
         final TextView tv = new TextView(ctx);
-        tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         tv.setTypeface(IosFonts.semibold());
         tv.setTextColor(color);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setText(Emoji.replaceEmoji(text != null ? text : "", tv.getPaint().getFontMetricsInt(), false));
         tv.setPadding(dp(10), dp(4), dp(10), dp(4));
         final GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
@@ -1945,10 +2607,22 @@ public class IosgramWrappedSheet extends BottomSheet {
         bg.setCornerRadius(dp(14));
         bg.setColor(pal.pillTint);
         col.setBackground(bg);
-        final TextView ev = new TextView(ctx);
-        ev.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
-        ev.setText(Emoji.replaceEmoji(emoji, ev.getPaint().getFontMetricsInt(), false));
-        col.addView(ev, LayoutHelper.createLinear(-2, -2));
+
+        Drawable ed = Emoji.getEmojiDrawable(emoji);
+        if (ed == null && emoji != null && emoji.indexOf('\uFE0F') >= 0) {
+            ed = Emoji.getEmojiDrawable(emoji.replace("\uFE0F", ""));
+        }
+        if (ed != null) {
+            final ImageView iv = new ImageView(ctx);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(ed);
+            col.addView(iv, LayoutHelper.createLinear(26, 26, Gravity.CENTER_HORIZONTAL, 0, 2, 0, 2));
+        } else {
+            final TextView ev = new TextView(ctx);
+            ev.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+            ev.setText(Emoji.replaceEmoji(emoji, ev.getPaint().getFontMetricsInt(), false));
+            col.addView(ev, LayoutHelper.createLinear(-2, -2));
+        }
         col.addView(makeTv(ctx, String.valueOf(count), 10, true, pal.textMuted), LayoutHelper.createLinear(-2, -2));
         return col;
     }
@@ -2015,42 +2689,102 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     private View buildChipStrip(Context ctx, List<String> tags, int accent) {
-        final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
-        hsv.setHorizontalScrollBarEnabled(false);
-        final LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        final SimpleFlowLayout flow = new SimpleFlowLayout(ctx, dp(6), dp(6));
         for (String tg : tags) {
-            row.addView(makeTagChip(ctx, tg, accent), LayoutHelper.createLinear(-2, -2, 0, 0, 6, 0));
+            if (!TextUtils.isEmpty(tg)) {
+                flow.addView(makeTagChip(ctx, tg, accent));
+            }
         }
-        hsv.addView(row);
-        return hsv;
+        return flow;
     }
 
     private View buildBubbleWrap(Context ctx, List<String> phrases, int accent) {
-        final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
-        hsv.setHorizontalScrollBarEnabled(false);
-        final LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < Math.min(6, phrases.size()); i++) {
+        final SimpleFlowLayout flow = new SimpleFlowLayout(ctx, dp(7), dp(7));
+        for (int i = 0; i < Math.min(8, phrases.size()); i++) {
             final TextView b = new TextView(ctx);
-            b.setText("«" + phrases.get(i) + "»");
-            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            b.setTypeface(IosFonts.regular());
+            final String txt = "«" + phrases.get(i) + "»";
+            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            b.setTypeface(IosFonts.medium());
             b.setTextColor(pal.textPrimary);
+            b.setText(Emoji.replaceEmoji(txt, b.getPaint().getFontMetricsInt(), false));
             b.setPadding(dp(12), dp(7), dp(12), dp(7));
             final GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(16));
             bg.setColor(i % 2 == 0
-                ? Color.argb(darkTheme ? 56 : 36, Color.red(accent), Color.green(accent), Color.blue(accent))
-                : pal.pillTint);
+                ? Color.argb(darkTheme ? 60 : 38, Color.red(accent), Color.green(accent), Color.blue(accent))
+                : (darkTheme ? 0x1EFFFFFF : 0x66FFFFFF));
             b.setBackground(bg);
-            row.addView(b, LayoutHelper.createLinear(-2, -2, 0, 0, 8, 0));
+            flow.addView(b);
         }
-        hsv.addView(row);
-        return hsv;
+        return flow;
     }
 
-    private static TextView makeTv(Context ctx, String text, int sizeDp, boolean bold, int color) {
+    /** Lightweight wrapping flow container so chips and phrase bubbles never clip off-screen. */
+    private static final class SimpleFlowLayout extends ViewGroup {
+        private final int hGap;
+        private final int vGap;
+
+        SimpleFlowLayout(Context ctx, int hGapPx, int vGapPx) {
+            super(ctx);
+            this.hGap = hGapPx;
+            this.vGap = vGapPx;
+        }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            final int maxW = MeasureSpec.getMode(ws) == MeasureSpec.UNSPECIFIED
+                ? AndroidUtilities.displaySize.x - dp(64)
+                : Math.max(dp(80), MeasureSpec.getSize(ws));
+            final int childWSpec = MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST);
+            final int childHSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            int x = 0;
+            int y = 0;
+            int lineH = 0;
+            final int n = getChildCount();
+            for (int i = 0; i < n; i++) {
+                final View ch = getChildAt(i);
+                if (ch.getVisibility() == GONE) continue;
+                ch.measure(childWSpec, childHSpec);
+                final int cw = ch.getMeasuredWidth();
+                final int chH = ch.getMeasuredHeight();
+                if (x > 0 && x + hGap + cw > maxW) {
+                    x = 0;
+                    y += lineH + vGap;
+                    lineH = 0;
+                }
+                if (x > 0) x += hGap;
+                x += cw;
+                if (chH > lineH) lineH = chH;
+            }
+            setMeasuredDimension(maxW, y + lineH);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            final int maxW = r - l;
+            int x = 0;
+            int y = 0;
+            int lineH = 0;
+            final int n = getChildCount();
+            for (int i = 0; i < n; i++) {
+                final View ch = getChildAt(i);
+                if (ch.getVisibility() == GONE) continue;
+                final int cw = ch.getMeasuredWidth();
+                final int chH = ch.getMeasuredHeight();
+                if (x > 0 && x + hGap + cw > maxW) {
+                    x = 0;
+                    y += lineH + vGap;
+                    lineH = 0;
+                }
+                if (x > 0) x += hGap;
+                ch.layout(x, y, Math.min(maxW, x + cw), y + chH);
+                x += cw;
+                if (chH > lineH) lineH = chH;
+            }
+        }
+    }
+
+    private static TextView makeTv(Context ctx, String text, float sizeDp, boolean bold, int color) {
         final TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp);
@@ -2195,6 +2929,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     @Override
     public void dismiss() {
         dismissed = true;
+        stopTrackPreview();
         if (winterBackdrop != null) winterBackdrop.setOnFrameRenderedListener(null);
         coordinator.removeListener(coordListener);
         NotificationCenter.getGlobalInstance().removeObserver(emojiDelegate, NotificationCenter.emojiLoaded);

@@ -170,6 +170,64 @@ public final class Phase24WrappedVerificationTest {
         final List<IosgramWrappedCore.ImageCandidate> ranked = IosgramWrappedCore.ImageRanker.filterAndRank(
             Arrays.asList(stock, pin), "portrait", 0xFF886644, Collections.<String>emptySet(), Collections.<Long>emptyList());
         check(ranked.size() == 1 && ranked.get(0) == pin, "filterAndRank must keep pin and drop stock");
+
+        // Phase 26: Tavily (0x0 unknown dimensions) must beat Art Institute of Chicago (843x843),
+        // and archival junk (coat of arms, Buddha, Late Late Show) must be filtered out.
+        final IosgramWrappedCore.ImageCandidate tv = new IosgramWrappedCore.ImageCandidate();
+        tv.url = "https://example.com/photos/rainy-night-ipod.jpg";
+        tv.domain = "example.com";
+        tv.source = "tavily";
+        tv.title = "silver ipod classic rainy night street photo";
+        tv.width = 0;
+        tv.height = 0;
+
+        final IosgramWrappedCore.ImageCandidate aic = new IosgramWrappedCore.ImageCandidate();
+        aic.url = "https://www.artic.edu/iiif/2/abc/full/843,/0/default.jpg";
+        aic.domain = "www.artic.edu";
+        aic.source = "artic";
+        aic.title = "Bronze Greek vase";
+        aic.width = 843;
+        aic.height = 843;
+
+        final IosgramWrappedCore.ImageCandidate junk1 = new IosgramWrappedCore.ImageCandidate();
+        junk1.url = "https://upload.wikimedia.org/wikipedia/commons/McGill_Coat_of_Arms.png";
+        junk1.source = "wikimedia";
+        junk1.title = "File:McGill Coat of Arms.png";
+        junk1.width = 800;
+        junk1.height = 800;
+
+        final IosgramWrappedCore.ImageCandidate junk2 = new IosgramWrappedCore.ImageCandidate();
+        junk2.url = "https://is1-ssl.mzstatic.com/image/thumb/show/600x600bb.jpg";
+        junk2.source = "itunes";
+        junk2.title = "The Late Late Show";
+        junk2.width = 600;
+        junk2.height = 600;
+
+        final List<IosgramWrappedCore.ImageCandidate> ranked2 = IosgramWrappedCore.ImageRanker.filterAndRank(
+            Arrays.asList(aic, junk1, junk2, tv), "portrait", 0, Collections.<String>emptySet(), Collections.<Long>emptyList(),
+            "silver ipod classic rainy night");
+        check(!ranked2.isEmpty() && ranked2.get(0) == tv,
+            "Tavily (0x0) must outrank Art Institute of Chicago (843x843)");
+        check(!ranked2.contains(junk1) && !ranked2.contains(junk2),
+            "Coat of arms and Late Late Show logo must be rejected");
+
+        // Phase 26: OTP noise filtering and overlapping n-gram deduplication
+        final Map<String, Integer> rawPh = new LinkedHashMap<>();
+        rawPh.put("или назовите код", 15);
+        rawPh.put("назовите код", 15);
+        rawPh.put("действуют только", 12);
+        rawPh.put("доброй ночи", 18);
+        rawPh.put("доброй ночи сладких", 17);
+        rawPh.put("ночи сладких", 17);
+        rawPh.put("доброе утро солнце", 9);
+        final List<Map.Entry<String, Integer>> cleanedPh = IosgramWrappedEntities.cleanAndDedupePhrases(rawPh, 2, 6);
+        check(cleanedPh.size() == 2, "cleanAndDedupePhrases should drop OTP & collapse overlapping n-grams (got " + cleanedPh.size() + ")");
+        check(!IosgramWrappedCore.SummaryBuilder.formatCallSummary(8, 0, true).contains("~0 мин"),
+            "formatCallSummary must not print '~0 мин' for 0-minute calls");
+        check(IosgramWrappedCore.SummaryBuilder.formatCallSummary(8, 0, true).contains("8 звонков"),
+            "formatCallSummary RU pluralization");
+        check("Кантри".equals(IosgramWrappedMusic.normalizeExternalGenre("Country", true)),
+            "Country genre must localize cleanly to Russian");
     }
 
     private static void testSummaryAnonymizationAndNarrative() {
@@ -341,11 +399,25 @@ public final class Phase24WrappedVerificationTest {
             check(!src.contains("postInvalidateOnAnimation"), fn + " must not call unbounded postInvalidateOnAnimation()");
         }
 
-        // Patched gradle.properties versionCode >= 7416
+        // Phase 26 contract checks
+        final String llmSrc = read(new File(igDir, "IosgramWrappedLlm.java"));
+        check(llmSrc.contains("thinkingLevel") && !llmSrc.contains("thinkingBudget") && llmSrc.contains("\"thought\""),
+            "IosgramWrappedLlm must use thinkingLevel (not thinkingBudget) and skip Gemini thought parts");
+        check(imgSrc.contains("\"v3:\"") && imgSrc.contains("entity=album,movie\""),
+            "IosgramWrappedImageResolver must bump cache prefix to v3 and drop podcast from iTunes artwork");
+        check(sheetSrc.contains("invalidateTree") && sheetSrc.contains("SLIDE_COMPAT")
+                && sheetSrc.contains("bindWithAvatars") && sheetSrc.contains("openQuotePickerDialog")
+                && sheetSrc.contains("resolveTrackPreviewAsync"),
+            "IosgramWrappedSheet must wire recursive emoji invalidation, compat slide, avatar orbits, quote picker, and audio preview");
+        final String wStoreSrc = read(new File(igDir, "IosgramWrappedStore.java"));
+        check(wStoreSrc.contains("stripCustomEmojiSpans"),
+            "IosgramWrappedStore must skip TL_messageEntityCustomEmoji spans during emoji counting");
+
+        // Patched gradle.properties versionCode >= 7418
         final String gradle = read(new File(androidRoot, "gradle.properties"));
         final Matcher vm = Pattern.compile("APP_VERSION_CODE=(\\d+)").matcher(gradle);
         final int vc = vm.find() ? Integer.parseInt(vm.group(1)) : -1;
-        check(vc >= 7416, "Patched gradle.properties must have APP_VERSION_CODE >= 7416 (found " + vc + ")");
+        check(vc >= 7418, "Patched gradle.properties must have APP_VERSION_CODE >= 7418 (found " + vc + ")");
     }
 
     private static String read(File f) throws Exception {

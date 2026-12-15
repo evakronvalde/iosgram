@@ -107,6 +107,8 @@ public final class IosgramWrappedCoordinator {
         void onError(int year, String message);
     }
 
+    private static final String PIPELINE_REV = "26";
+
     private final int account;
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -151,6 +153,7 @@ public final class IosgramWrappedCoordinator {
         final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
         final IosgramWrappedV3Store.CachedRun run = v3.loadRun(year);
         if (run == null || run.narrative == null || run.narrative.cards.isEmpty()) return null;
+        if (!PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year))) return null;
         if (base.getPendingDialogsCount(year) > 0) return null;
         final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
         if (stats == null || stats.sentMessages == 0) return null;
@@ -164,7 +167,16 @@ public final class IosgramWrappedCoordinator {
 
     /** Starts the complete 5-stage upfront pipeline if not already running for {@code year}. */
     public void startPrepare(int year, boolean forceFullRebuild) {
-        if (running.get() && activeYear == year && !forceFullRebuild) {
+        startPrepareInternal(year, forceFullRebuild, forceFullRebuild);
+    }
+
+    /** Rebuilds only the summary, AI narrative, and moodboard images without re-syncing chats. */
+    public void startPrepareAiOnly(int year) {
+        startPrepareInternal(year, false, true);
+    }
+
+    private void startPrepareInternal(int year, boolean forceChatResync, boolean forceAiRebuild) {
+        if (running.get() && activeYear == year && !forceChatResync && !forceAiRebuild) {
             final ProgressState st = lastProgress;
             if (st != null) emitProgress(st);
             return;
@@ -177,12 +189,12 @@ public final class IosgramWrappedCoordinator {
         cancelled.set(false);
 
         final boolean ru = IosgramConfig.isRussian();
-        final Thread worker = new Thread(() -> runPipeline(year, forceFullRebuild, ru), "iosgram-wrapped-v3-" + account);
+        final Thread worker = new Thread(() -> runPipeline(year, forceChatResync, forceAiRebuild, ru), "iosgram-wrapped-v3-" + account);
         worker.setPriority(Thread.NORM_PRIORITY - 1);
         worker.start();
     }
 
-    private void runPipeline(int year, boolean forceFullRebuild, boolean ru) {
+    private void runPipeline(int year, boolean forceChatResync, boolean forceAiRebuild, boolean ru) {
         final long startMs = SystemClock.elapsedRealtime();
         final IosgramWrappedStore base = IosgramWrappedStore.getInstance(account);
         final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
@@ -192,13 +204,14 @@ public final class IosgramWrappedCoordinator {
             final long uid = UserConfig.getInstance(account).getClientUserId();
             v3.checkOwnerIsolation(uid);
 
-            if (forceFullRebuild) {
+            final boolean revChanged = !PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year));
+            if (forceChatResync || forceAiRebuild || revChanged) {
                 v3.deleteAiOnly(year);
             }
 
             // ---- Stage 0: Sync messages (0..46%) ----
             final IosgramWrappedStore.PeriodStats initial = base.loadYear(year);
-            final boolean needSync = forceFullRebuild
+            final boolean needSync = forceChatResync
                 || initial == null
                 || initial.sentMessages == 0
                 || base.getPendingDialogsCount(year) > 0
@@ -308,7 +321,7 @@ public final class IosgramWrappedCoordinator {
             Map<String, List<String>> paths = null;
             Map<String, List<IosgramWrappedCore.ImageCandidate>> cands = null;
 
-            final boolean canReuseRun = !forceFullRebuild && existing != null
+            final boolean canReuseRun = !forceChatResync && !forceAiRebuild && !revChanged && existing != null
                 && existing.narrative != null && !existing.narrative.cards.isEmpty()
                 && (summary.summaryHash.equals(existing.summaryHash)
                     || (existing.sentCount > 0 && Math.abs(input.sentMessages - existing.sentCount) * 10 <= existing.sentCount))
@@ -355,6 +368,7 @@ public final class IosgramWrappedCoordinator {
 
             // Persist atomically for instant offline opens
             v3.saveRun(year, summary.summaryHash, summary.json, provider, model, input.sentMessages, narrative, paths, cands);
+            v3.setMeta("pipeline_rev_" + year, PIPELINE_REV);
 
             final PreparedYear prepared = new PreparedYear(year, stats, input, summary, narrative, paths, cands);
             lastPrepared = prepared;
