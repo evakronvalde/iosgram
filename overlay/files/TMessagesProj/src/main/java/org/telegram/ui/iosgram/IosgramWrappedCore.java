@@ -979,7 +979,7 @@ public final class IosgramWrappedCore {
                     sb.append(", ").append(ps.activeDays).append(" active d");
                     if (ps.nightSharePct >= 15) sb.append(", ").append(ps.nightSharePct).append("% at night");
                     if (ps.callsCount > 0) sb.append(", ").append(formatCallSummary(ps.callsCount, ps.callMinutes, false));
-                    if (!ps.sharedTopics.isEmpty()) sb.append("; topics: ").append(joinTopicTitles(ps.sharedTopics, false));
+                    if (!ps.sharedTopics.isEmpty()) sb.append("; topics: ").append(joinTopicTitlesWithKeywords(ps.sharedTopics, in, false));
                     if (!ps.sharedArtists.isEmpty()) sb.append("; music: ").append(joinStrings(ps.sharedArtists, 3));
                     if ("outgoing_only".equals(ps.scope)) sb.append(" (outgoing only)");
                 }

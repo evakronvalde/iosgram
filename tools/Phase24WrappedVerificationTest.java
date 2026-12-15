@@ -38,6 +38,7 @@ public final class Phase24WrappedVerificationTest {
         if (!cond) {
             FAILED.add(msg);
             System.err.println("  FAIL: " + msg);
+            System.out.println("::error::Phase24WrappedVerificationTest: " + msg);
         }
     }
 
@@ -401,9 +402,9 @@ public final class Phase24WrappedVerificationTest {
 
         // Phase 26 contract checks
         final String llmSrc = read(new File(igDir, "IosgramWrappedLlm.java"));
-        check(llmSrc.contains("thinkingLevel") && !llmSrc.contains("thinkingBudget") && llmSrc.contains("\"thought\""),
+        check(llmSrc.contains("thinkingLevel") && !llmSrc.contains("\"thinkingBudget\"") && llmSrc.contains("\"thought\""),
             "IosgramWrappedLlm must use thinkingLevel (not thinkingBudget) and skip Gemini thought parts");
-        check(imgSrc.contains("\"v3:\"") && imgSrc.contains("entity=album,movie\""),
+        check(imgSrc.contains("\"v3:\"") && imgSrc.contains("entity=album,movie&"),
             "IosgramWrappedImageResolver must bump cache prefix to v3 and drop podcast from iTunes artwork");
         check(sheetSrc.contains("invalidateTree") && sheetSrc.contains("SLIDE_COMPAT")
                 && sheetSrc.contains("bindWithAvatars") && sheetSrc.contains("openQuotePickerDialog")

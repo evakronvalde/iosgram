@@ -762,15 +762,10 @@ public final class IosgramWrappedEntities {
         Collections.sort(entries, new Comparator<Map.Entry<String, Integer>>() {
             @Override
             public int compare(Map.Entry<String, Integer> a, Map.Entry<String, Integer> b) {
-                final int ca = a.getValue();
-                final int cb = b.getValue();
-                // Within 15% of count, prefer the fuller (longer) phrase
-                if (Math.abs(ca - cb) <= Math.max(2, Math.max(ca, cb) / 6)) {
-                    final int lc = Integer.compare(b.getKey().length(), a.getKey().length());
-                    if (lc != 0) return lc;
-                }
-                final int cc = Integer.compare(cb, ca);
-                return cc != 0 ? cc : Integer.compare(b.getKey().length(), a.getKey().length());
+                final int cc = Integer.compare(b.getValue(), a.getValue());
+                if (cc != 0) return cc;
+                final int lc = Integer.compare(b.getKey().length(), a.getKey().length());
+                return lc != 0 ? lc : a.getKey().compareTo(b.getKey());
             }
         });
 

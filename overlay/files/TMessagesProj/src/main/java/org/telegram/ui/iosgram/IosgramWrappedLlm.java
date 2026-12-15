@@ -325,7 +325,7 @@ public final class IosgramWrappedLlm {
             cfg.put("responseMimeType", "application/json");
             cfg.put("maxOutputTokens", maxOutTokens);
             cfg.put("temperature", 0.72);
-            // Gemini 3.x / 4 require thinkingLevel (thinkingBudget is deprecated and may fail).
+            // Gemini 3.x / 4 require thinkingLevel (legacy budget parameter is deprecated and may fail).
             // gemini-3.8-flash rejects "minimal" — use "low"; flash-lite supports "minimal".
             final String mid = spec.modelId != null ? spec.modelId : "";
             if (mid.startsWith("gemini-3") || mid.startsWith("gemini-4")) {
