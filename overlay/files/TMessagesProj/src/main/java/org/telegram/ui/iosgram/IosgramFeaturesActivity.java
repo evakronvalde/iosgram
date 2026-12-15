@@ -612,8 +612,6 @@ public class IosgramFeaturesActivity extends UniversalFragment {
             arrayList.add(UItem.asHeader(IosgramConfig.t("Интерфейс iOS", "iOS Interface")));
             arrayList.add(icon(UItem.asCheck(120, IosgramConfig.t("Вкладки App Store 13.3", "App Store 13.3 Tabs")), R.drawable.ios_item_list_icons_folder).setChecked(org.telegram.ui.ios.IosConfig.appStoreTabBar()));
             arrayList.add(icon(UItem.asCheck(121, IosgramConfig.t("Профиль v2 (новый экран)", "Profile v2 (New Screen)")), R.drawable.ios_item_list_icons_profile).setChecked(org.telegram.ui.ios.IosConfig.profileV2()));
-            arrayList.add(icon(UItem.asCheck(148, IosgramConfig.t("Декоративные подарки в профиле", "Decorative Profile Gifts")), R.drawable.ios_item_list_icons_gift).setChecked(org.telegram.ui.ios.IosConfig.profileV2DecorativeGifts()));
-            arrayList.add(icon(UItem.asCheck(149, IosgramConfig.t("Цвет шапки из фото профиля", "Header Color from Profile Photo")), R.drawable.ios_item_list_icons_appearance).setChecked(org.telegram.ui.ios.IosConfig.profileV2PhotoColor()));
             arrayList.add(icon(UItem.asCheck(122, IosgramConfig.t("Жирный шрифт", "Bold Text")), R.drawable.ios_item_list_icons_richtext).setChecked(org.telegram.ui.ios.IosConfig.boldText()));
             arrayList.add(icon(UItem.asCheck(123, IosgramConfig.t("Камера в галерее по нажатию", "Gallery Camera on Tap")), R.drawable.ios_item_list_icons_photo).setChecked(org.telegram.ui.ios.IosConfig.lazyAttachCamera()));
             arrayList.add(UItem.asButton(124, R.drawable.ios_item_list_icons_view, IosgramConfig.t("Масштаб интерфейса", "Interface Scale"), org.telegram.ui.ios.IosUiScale.label(org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext))));
@@ -1422,14 +1420,6 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                         break;
                                     case 121:
                                         org.telegram.ui.ios.IosConfig.setProfileV2(!org.telegram.ui.ios.IosConfig.profileV2());
-                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
-                                        break;
-                                    case 148:
-                                        org.telegram.ui.ios.IosConfig.setProfileV2DecorativeGifts(!org.telegram.ui.ios.IosConfig.profileV2DecorativeGifts());
-                                        if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
-                                        break;
-                                    case 149:
-                                        org.telegram.ui.ios.IosConfig.setProfileV2PhotoColor(!org.telegram.ui.ios.IosConfig.profileV2PhotoColor());
                                         if (this.listView != null && this.listView.adapter != null) this.listView.adapter.update(true);
                                         break;
                                     case 122:

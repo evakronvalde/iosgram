@@ -61,28 +61,6 @@ public final class IosConfig {
         prefs().edit().putBoolean(KEY_PROFILE_V2, value).apply();
     }
 
-    /** Decorative ordinary (non-NFT) floating gifts around the Profile V2 avatar when the peer has zero pinned NFTs. */
-    public static final String KEY_PROFILE_V2_DECOR_GIFTS = "profile_v2_decor_gifts";
-
-    public static boolean profileV2DecorativeGifts() {
-        return prefs().getBoolean(KEY_PROFILE_V2_DECOR_GIFTS, true);
-    }
-
-    public static void setProfileV2DecorativeGifts(boolean value) {
-        prefs().edit().putBoolean(KEY_PROFILE_V2_DECOR_GIFTS, value).apply();
-    }
-
-    /** Automatic header palette extracted from the avatar photo when no collectible status or profile color is set. */
-    public static final String KEY_PROFILE_V2_PHOTO_COLOR = "profile_v2_photo_color";
-
-    public static boolean profileV2PhotoColor() {
-        return prefs().getBoolean(KEY_PROFILE_V2_PHOTO_COLOR, true);
-    }
-
-    public static void setProfileV2PhotoColor(boolean value) {
-        prefs().edit().putBoolean(KEY_PROFILE_V2_PHOTO_COLOR, value).apply();
-    }
-
     /**
      * «Жирный шрифт», как системная настройка iOS «Универсальный доступ ▸ Жирный шрифт» (UIAccessibility.isBoldTextEnabled):
      * все начертания SF на ступень жирнее. Пока пользователь не выбрал сам, следует системному «Жирному шрифту»

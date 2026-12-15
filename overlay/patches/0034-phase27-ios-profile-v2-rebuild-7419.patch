@@ -1,0 +1,208 @@
+From: iOSgram <dev@iosgram.local>
+Subject: [PATCH 34] Phase 27: Profile v2 iOS 13.5 rebuild & renderer-thread-safe PCM tap (7419)
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
+@@ -175,10 +175,11 @@
+ 
+     private boolean videoPlayerReady;
+     private boolean audioPlayerReady;
+-    private boolean mixedPlayWhenReady;
++    private volatile boolean mixedPlayWhenReady;
++    private volatile long pcmPositionMs;
+ 
+     private VideoPlayerDelegate delegate;
+-    private AudioVisualizerDelegate audioVisualizerDelegate;
++    private volatile AudioVisualizerDelegate audioVisualizerDelegate;
+     private int lastReportedPlaybackState;
+     private boolean lastReportedPlayWhenReady;
+ 
+@@ -283,6 +284,7 @@
+             } else if (surfaceView != null) {
+                 player.setVideoSurfaceView(surfaceView);
+             }
++            mixedPlayWhenReady = autoplay;
+             player.setPlayWhenReady(autoplay);
+             player.setRepeatMode(looping ? ExoPlayer.REPEAT_MODE_ALL : ExoPlayer.REPEAT_MODE_OFF);
+         }
+@@ -323,6 +325,7 @@
+         mixedAudio = true;
+         audioPlayerReady = false;
+         videoPlayerReady = false;
++        pcmPositionMs = 0L;
+         ensurePlayerCreated();
+         MediaSource mediaSource1 = null, mediaSource2 = null;
+         for (int a = 0; a < 2; a++) {
+@@ -401,6 +404,7 @@
+         this.loopingMediaSource = false;
+         this.autoIsOriginal = false;
+         this.currentStreamIsHls = false;
++        pcmPositionMs = 0L;
+ 
+         videoPlayerReady = false;
+         mixedAudio = false;
+@@ -422,6 +426,7 @@
+         this.audioType = null;
+         this.loopingMediaSource = false;
+         this.autoIsOriginal = false;
++        pcmPositionMs = 0L;
+ 
+         videoPlayerReady = false;
+         mixedAudio = false;
+@@ -1354,6 +1359,10 @@
+             audioPlayer.release();
+             audioPlayer = null;
+         }
++        notePcmPosition(0L);
++        if (audioVisualizerDelegate != null) {
++            org.telegram.ui.iosgram.IosgramMusicPcmTap.reset(0.0);
++        }
+         if (shouldPauseOther) {
+             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.playerDidStartPlaying);
+         }
+@@ -1440,7 +1449,16 @@
+         return currentUri;
+     }
+ 
++    private void notePcmPosition(long positionMs) {
++        if (positionMs >= 0L && positionMs != C.TIME_UNSET) {
++            pcmPositionMs = positionMs;
++        }
++    }
++
+     public void play() {
++        if (player != null) {
++            notePcmPosition(player.getCurrentPosition());
++        }
+         mixedPlayWhenReady = true;
+         if (mixedAudio) {
+             if (!audioPlayerReady || !videoPlayerReady) {
+@@ -1462,6 +1480,9 @@
+     }
+ 
+     public void pause() {
++        if (player != null) {
++            notePcmPosition(player.getCurrentPosition());
++        }
+         mixedPlayWhenReady = false;
+         if (player != null) {
+             player.setPlayWhenReady(false);
+@@ -1501,6 +1522,9 @@
+     }
+ 
+     public void setPlayWhenReady(boolean playWhenReady) {
++        if (player != null) {
++            notePcmPosition(player.getCurrentPosition());
++        }
+         mixedPlayWhenReady = playWhenReady;
+         if (playWhenReady && mixedAudio) {
+             if (!audioPlayerReady || !videoPlayerReady) {
+@@ -1533,7 +1557,9 @@
+         if (fallbackPosition != C.TIME_UNSET) {
+             return fallbackPosition;
+         }
+-        return player != null ? player.getCurrentPosition() : 0;
++        long position = player != null ? player.getCurrentPosition() : 0;
++        notePcmPosition(position);
++        return position;
+     }
+ 
+     public boolean isMuted() {
+@@ -1584,6 +1610,7 @@
+ 
+     public void seekTo(long positionMs, boolean fast) {
+         if (player != null) {
++            notePcmPosition(positionMs);
+             player.setSeekParameters(fast ? SeekParameters.CLOSEST_SYNC : SeekParameters.EXACT);
+             player.seekTo(positionMs);
+         }
+@@ -1594,6 +1621,7 @@
+             if (whenDone != null) {
+                 seekFinishedListeners.add(whenDone);
+             }
++            notePcmPosition(positionMs);
+             player.setSeekParameters(fast ? SeekParameters.CLOSEST_SYNC : SeekParameters.EXACT);
+             player.seekTo(positionMs);
+         }
+@@ -1604,6 +1632,7 @@
+             if (whenDone != null) {
+                 seekFinishedListeners.add(whenDone);
+             }
++            notePcmPosition(positionMs);
+             player.setSeekParameters(fast ? SeekParameters.PREVIOUS_SYNC : SeekParameters.EXACT);
+             player.seekTo(positionMs);
+         }
+@@ -1614,6 +1643,7 @@
+             if (whenDone != null) {
+                 seekFinishedListeners.add(whenDone);
+             }
++            notePcmPosition(positionMs);
+             player.setSeekParameters(fast ? SeekParameters.NEXT_SYNC : SeekParameters.EXACT);
+             player.seekTo(positionMs);
+         }
+@@ -1710,6 +1740,9 @@
+ 
+     @Override
+     public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, @Player.DiscontinuityReason int reason) {
++        if (newPosition != null) {
++            notePcmPosition(newPosition.positionMs);
++        }
+         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+             repeatCount++;
+         }
+@@ -1856,6 +1889,11 @@
+         float[] real = new float[BUFFER_SIZE];
+         ByteBuffer byteBuffer;
+         int position = 0;
++        private int tapSampleRate;
++        private int tapChannels;
++        private int tapEncoding;
++        private long tapSampleFrames;
++        private double tapStartPositionSeconds;
+ 
+         public VisualizerBufferSink() {
+             byteBuffer = ByteBuffer.allocateDirect(MAX_BUFFER_SIZE);
+@@ -1864,7 +1902,14 @@
+ 
+         @Override
+         public void flush(int sampleRateHz, int channelCount, int encoding) {
+-
++            tapSampleRate = sampleRateHz;
++            tapChannels = channelCount;
++            tapEncoding = encoding;
++            tapSampleFrames = 0L;
++            tapStartPositionSeconds = pcmPositionMs / 1000.0;
++            if (audioVisualizerDelegate != null && sampleRateHz > 0 && channelCount > 0) {
++                org.telegram.ui.iosgram.IosgramMusicPcmTap.reset(tapStartPositionSeconds);
++            }
+         }
+ 
+ 
+@@ -1875,6 +1920,16 @@
+ 
+         @Override
+         public void handleBuffer(ByteBuffer buffer) {
++            if (audioVisualizerDelegate != null && buffer != null && buffer != AudioProcessor.EMPTY_BUFFER
++                    && mixedPlayWhenReady && tapSampleRate > 0 && tapChannels > 0) {
++                final double startSeconds = tapStartPositionSeconds + (double) tapSampleFrames / (double) tapSampleRate;
++                if (org.telegram.ui.iosgram.IosgramMusicPcmTap.hasSink()) {
++                    org.telegram.ui.iosgram.IosgramMusicPcmTap.dispatch(buffer, tapChannels, tapSampleRate, tapEncoding, startSeconds);
++                }
++                if (tapEncoding == C.ENCODING_PCM_16BIT) {
++                    tapSampleFrames += buffer.remaining() / (2 * tapChannels);
++                }
++            }
+             if (audioVisualizerDelegate == null) {
+                 return;
+             }
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -13,7 +13,7 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=false
+ #Sat Mar 12 05:53:50 MSK 2016
+-APP_VERSION_CODE=7418
++APP_VERSION_CODE=7419
+ APP_VERSION_NAME=13.4.0
+ APP_PACKAGE=org.telegram.messenger
+ IS_PRIVATE=false

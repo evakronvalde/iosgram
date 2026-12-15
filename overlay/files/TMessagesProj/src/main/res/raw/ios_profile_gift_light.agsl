@@ -1,0 +1,56 @@
+// Telegram iOS 13.3 profileGiftLightFragment: a drop's coloured light on the avatar's rim and on glass buttons.
+// Local pixel coordinates relative to the shape's centre; uScale is pixels per point. Drawn plus-lighter.
+uniform float uScale;
+uniform float2 uHalfSize;   // shape half sides in points
+uniform float uCorner;      // corner radius in points (circle: halfSize = corner)
+uniform float uIsCircle;
+uniform int uDropCount;     // number of drops (each 7 floats)
+uniform float uDrops[56];   // up to 8 drops: x, y (points, relative to centre), radius, r, g, b, strength
+
+half4 main(float2 fragCoord) {
+    float2 p = fragCoord / uScale;
+    float2 halfSize = uHalfSize;
+    float corner = uCorner;
+    float2 q = abs(p) - halfSize + corner;
+    float sd = length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - corner;
+    float bandOffset = (sd + 0.9) / 1.1;
+    float band = exp(-bandOffset * bandOffset);
+    float inner = exp(-max(-sd, 0.0) / 14.0) * (1.0 - smoothstep(-0.6, 0.2, sd));
+    if (band < 0.004 && inner < 0.004) return half4(0.0);
+    float2 s = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+    float2 n;
+    if (uIsCircle > 0.5) {
+        n = p / max(length(p), 1e-3);
+    } else {
+        n = (q.x > 0.0 && q.y > 0.0) ? normalize(q) * s
+                : (q.x > q.y ? float2(s.x, 0.0) : float2(0.0, s.y));
+    }
+    float3 light = float3(0.0);
+    float3 wash = float3(0.0);
+    for (int i = 0; i < 56; i += 7) {
+        if (i >= uDropCount * 7) break;
+        float3 tint = float3(uDrops[i + 3], uDrops[i + 4], uDrops[i + 5]);
+        float r = uDrops[i + 2];
+        if (uIsCircle > 0.5) {
+            float2 to = float2(uDrops[i], uDrops[i + 1]);
+            float far = max(length(to), 1.0);
+            float gap = max(far - halfSize.x - r, 0.0);
+            float near = exp(-gap / 24.0) * uDrops[i + 6];
+            float halfAngle = asin(clamp(r / far, 0.0, 1.0)) + 0.5;
+            float facing = dot(n, to / far);
+            light += tint * smoothstep(cos(halfAngle), 1.0, facing) * near;
+            wash += tint * smoothstep(cos(halfAngle + 0.4), 1.0, facing) * near;
+        } else {
+            float2 to = float2(uDrops[i], uDrops[i + 1]) - p;
+            float far = max(length(to), 1.0);
+            float gap = max(far - r, 0.0);
+            float near = exp(-gap / 26.0) * uDrops[i + 6];
+            float halfAngle = asin(clamp(r / far, 0.0, 1.0)) + 0.5;
+            float facing = dot(n, to / far);
+            light += tint * smoothstep(cos(halfAngle), 1.0, facing) * near;
+            wash += tint * smoothstep(cos(halfAngle + 0.5), 1.0, facing) * near;
+        }
+    }
+    float3 c = clamp(light, 0.0, 1.0) * band * 1.8 + clamp(wash, 0.0, 1.0) * inner * 0.4;
+    return half4(half3(c), 0.0);
+}

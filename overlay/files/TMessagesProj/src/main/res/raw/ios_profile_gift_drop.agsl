@@ -1,134 +1,225 @@
-// Android 13+ (API 33) AGSL port of Telegram-iOS ProfileGiftDrop.metal (body + front glass drop).
-// Drawn around both real pinned NFT gifts and decorative non-NFT profile gifts. Premultiplied output.
-
-uniform float2 uCenter;
+// Telegram iOS 13.3 ProfileGiftDrop.metal (body + front), evaluated in surface points.
+// fragCoord is the local pixel coordinate relative to the drop's centre; uScale is pixels per point.
+// Both passes write premultiplied colour; uPass = 0 draws the body (under the gift sticker), 1 the front (over it).
+uniform float uScale;
 uniform float uRadius;
-uniform float uTime;
-uniform float uWobble;
-uniform float uDim;
-uniform float uHeld;
-uniform float uGlow;
-uniform float uAlpha;
-uniform float uPass; // 0.0 = body (behind icon), 1.0 = front glass (over icon)
-uniform float3 uTint;
+uniform float4 uMotion;     // time, flow phase, edge wobble, shade behind the avatar
+uniform float4 uPullSquash; // liquid pull (points), neighbour dent
+uniform float4 uTint;       // gift colour rgb, fill
+uniform float2 uExtra;      // glow, has symbol icon
+uniform int uPass;
+uniform int uStarFloats;
+uniform float uStars[128];  // 16 stars * (x, y, size, cos, sin, iconAlpha, haloAlpha, front)
+uniform shader uIcon;       // 118 x 64 white symbol mip atlas (64, 32, 16 px levels)
 
-float hash21(float2 p) {
+float hash(float2 p) {
     p = fract(p * float2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
 }
 
-float vnoise(float2 p) {
+float noise(float2 p) {
     float2 i = floor(p);
     float2 f = fract(p);
     float2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-        mix(hash21(i), hash21(i + float2(1.0, 0.0)), u.x),
-        mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
-        u.y
-    );
+    return mix(mix(hash(i), hash(i + float2(1.0, 0.0)), u.x),
+               mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x), u.y);
 }
 
 float fbm(float2 p) {
     float sum = 0.0;
     float amp = 0.5;
-    float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6);
     for (int k = 0; k < 3; k++) {
-        sum += amp * vnoise(p);
-        p = turn * p + float2(1.7, 9.2);
+        sum += amp * noise(p);
+        p = float2(1.6 * p.x - 1.2 * p.y, 1.2 * p.x + 1.6 * p.y) + float2(1.7, 9.2);
         amp *= 0.5;
     }
     return sum;
 }
 
-float edgeFactor(float a, float phase, float wobble) {
+float edgeWave(float a, float phase, float wobble) {
     float k = 0.050 * sin(2.0 * a + 0.90 * phase)
             + 0.032 * sin(3.0 * a - 1.30 * phase + 1.0)
             + 0.008 * sin(4.0 * a + 1.70 * phase + 2.0);
     return 1.0 + wobble * k;
 }
 
-float smokeField(float2 p, float r, float flow, float rho) {
-    float2 uv = p / max(r, 1.0);
+struct Drop {
+    float2 p;
+    float d;
+    float rho;
+    float r;
+    float follow;
+    float2 side;
+    float stretch;
+};
+
+Drop dropShape(float2 q, float radius, float flow, float wobble, float2 pull, float2 squash) {
+    Drop s;
+    float pullLength = length(pull);
+    float2 way = pullLength > 0.01 ? pull / pullLength : float2(1.0, 0.0);
+    s.side = float2(-way.y, way.x);
+    s.stretch = min(pullLength / radius, 0.8);
+    s.follow = 0.45;
+    float st = s.stretch;
+    float along = 1.0 + 0.7 * st;
+    float across = 1.0 + 0.3 * st;
+    float u = (dot(q, way) - s.follow * pullLength) / radius;
+    float ur = u / along;
+    ur -= 0.12 * st * ur * ur;
+    float vr = dot(q, s.side) / radius * across;
+    s.p = (ur * way + vr * s.side) * radius;
+    float ju = (1.0 - 0.24 * st * ur) / along;
+    float jv = across;
+    float dent = length(squash);
+    if (dent > 0.001) {
+        float2 toward = squash / dent;
+        float bumpAlong = dot(s.p, toward) / radius;
+        float bump = smoothstep(0.2, 1.0, bumpAlong);
+        s.p += toward * radius * dent * (1.6 * bump) - s.p * dent * 0.25;
+    }
+    float len = length(s.p);
+    s.r = radius * edgeWave(atan(s.p.y, s.p.x), flow, wobble);
+    float2 n = len > 1e-3 ? s.p / len : float2(0.0, -1.0);
+    float grad = max(length(float2(dot(n, way) * ju, dot(n, s.side) * jv)), 0.3);
+    s.d = (len - s.r) / grad;
+    s.rho = clamp(len / s.r, 0.0, 1.0);
+    return s;
+}
+
+float edgeCoverage(float d) {
+    float width = max(1.0 / uScale, 1e-4);
+    return 1.0 - smoothstep(-width, width, d);
+}
+
+float smoke(float2 p, float radius, float flow, float rho, float3 tint, out float3 color) {
+    float2 uv = p / radius;
     float drift = flow * 0.35;
-    float2 warp = float2(
-        fbm(uv * 1.7 + float2(0.0, drift)),
-        fbm(uv * 1.7 + float2(5.2, -drift))
-    );
+    float2 warp = float2(fbm(uv * 1.7 + float2(0.0, drift)), fbm(uv * 1.7 + float2(5.2, -drift)));
     float cloud = smoothstep(0.35, 0.80, fbm(uv * 2.2 + warp * 1.5 - drift * 0.6));
+    color = mix(tint, mix(tint, float3(1.0), 0.18), warp.y);
     float rim = smoothstep(0.30, 1.0, rho);
     return clamp(pow(rim, 1.6) * 0.75 + cloud * (0.30 + 0.45 * rho), 0.0, 1.0);
 }
 
-half4 main(float2 fragCoord) {
-    float rBase = max(uRadius, 1.0);
-    float2 q = fragCoord - uCenter;
-    float len = length(q);
-    float ang = (len > 0.0001) ? atan(q.y, q.x) : 0.0;
-    float r = rBase * edgeFactor(ang, uTime * 1.35, uWobble);
-    float d = len - r;
-    float aa = 1.25;
-    float inside = 1.0 - smoothstep(-aa, aa, d);
-    float haloW = clamp(rBase * 0.12, 2.0, 5.5);
-
-    if (d > haloW * 4.5) {
-        return half4(0.0);
-    }
-
-    float rho = clamp(len / max(r, 1.0), 0.0, 1.0);
-    float fill = 1.0 + 1.15 * clamp(uHeld, 0.0, 1.0);
-    float amount = smokeField(q, rBase, uTime * 0.9, rho);
-    float3 smokeCol = mix(uTint, mix(uTint, float3(1.0), 0.20), 0.45);
-
-    if (uPass < 0.5) {
-        float halo = exp(-max(d, 0.0) / (haloW * (1.0 + 1.2 * uGlow))) * (0.18 + 0.18 * uGlow) * (1.0 - inside);
-        if (inside <= 0.001) {
-            float ha = clamp(halo * uAlpha, 0.0, 1.0);
-            return half4(half3(uTint * ha), half(ha));
+float4 stars(float2 e, float hasIcon, float3 tint, float scale, int layer) {
+    float4 outColor = float4(0.0);
+    for (int i = 0; i < 128; i += 8) {
+        if (i >= uStarFloats) break;
+        if ((uStars[i + 7] > 0.5 ? 1 : 0) != layer) continue;
+        float size = uStars[i + 2];
+        float2 d = e - float2(uStars[i], uStars[i + 1]);
+        float reach = size * 1.3;
+        if (abs(d.x) > reach || abs(d.y) > reach) continue;
+        float h = clamp(1.0 - length(d) / reach, 0.0, 1.0);
+        float haloA = uStars[i + 6] * h * h;
+        float cs = uStars[i + 3];
+        float sn = uStars[i + 4];
+        float2 local = float2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y) / size + 0.5;
+        float iconA = 0.0;
+        if (hasIcon > 0.5 && all(greaterThan(local, float2(0.0))) && all(lessThan(local, float2(1.0)))) {
+            float px = size * scale;
+            float levelSize = px > 32.0 ? 64.0 : (px > 16.0 ? 32.0 : 16.0);
+            float levelX = px > 32.0 ? 0.0 : (px > 16.0 ? 66.0 : 100.0);
+            float2 texel = 0.5 + local * (levelSize - 1.0);
+            iconA = uIcon.eval(float2(levelX + texel.x, texel.y)).a * uStars[i + 5];
         }
-        float a = min(amount * 0.62 * fill, 0.86);
-        float3 col = smokeCol * a * (1.0 - uDim);
-        float alpha = 1.0 - (1.0 - a) * (1.0 - uDim);
-        col += smokeCol * uGlow * (0.07 + 0.11 * (1.0 - rho * rho));
-        float3 outC = (col * inside + uTint * halo) * uAlpha;
-        float outA = clamp((alpha * inside + halo) * uAlpha, 0.0, 1.0);
-        return half4(half3(outC), half(outA));
+        float4 star = float4(tint * haloA, haloA);
+        star = float4(iconA) + star * (1.0 - iconA);
+        outColor = star + outColor * (1.0 - star.a);
+    }
+    return outColor;
+}
+
+half4 main(float2 fragCoord) {
+    float2 q = fragCoord / uScale;
+    float radius = uRadius;
+    float time = uMotion.x;
+    float flow = uMotion.y;
+    float wobble = uMotion.z;
+    float dim = uMotion.w;
+    float2 pull = uPullSquash.xy;
+    float2 squash = uPullSquash.zw;
+    float3 tint = uTint.rgb;
+    float fill = uTint.w;
+    float glow = uExtra.x;
+
+    Drop s = dropShape(q, radius, flow, wobble, pull, squash);
+    float inside = edgeCoverage(s.d);
+    float rho = s.rho;
+
+    if (uPass == 0) {
+        float haloWidth = clamp(radius * 0.12, 2.0, 4.5);
+        if (s.d > haloWidth * 5.0) return half4(0.0);
+        float halo = exp(-max(s.d, 0.0) / (haloWidth * (1.0 + 1.2 * glow)))
+                * (0.18 + 0.18 * glow) * (1.0 - inside);
+        if (inside <= 0.0) return half4(half3(tint * halo), half(halo));
+
+        float3 smokeColor;
+        float amount = smoke(s.p, radius, flow, rho, tint, smokeColor);
+        float a = min(amount * 0.9 * fill, 0.95);
+        float3 color = smokeColor * a * (1.0 - dim);
+        float alpha = 1.0 - (1.0 - a) * (1.0 - dim);
+        color += smokeColor * glow * (0.07 + 0.11 * (1.0 - rho * rho));
+
+        float2 e = q - pull * s.follow;
+        e += s.side * dot(e, s.side) * 0.1 * s.stretch;
+        e *= 0.98 + 0.02 * rho * rho;
+        e += float2(sin(s.p.y / radius * 2.8 + time * 1.1),
+                    cos(s.p.x / radius * 2.5 + time * 0.9)) * radius * 0.01;
+        float4 back = stars(e, uExtra.y, tint, uScale, 0);
+        float veil = min(amount * 0.45 * fill, 0.7);
+        back.rgb = mix(back.rgb, smokeColor * back.a, veil);
+        color = back.rgb + color * (1.0 - back.a);
+        alpha = back.a + alpha * (1.0 - back.a);
+
+        float3 bodyColor = color * inside + tint * halo;
+        float bodyAlpha = alpha * inside + halo;
+        return half4(half3(bodyColor), half(bodyAlpha));
     }
 
-    if (inside <= 0.001) {
-        return half4(0.0);
-    }
+    if (inside <= 0.0) return half4(0.0);
+    float2 e = q - pull * s.follow;
+    e += s.side * dot(e, s.side) * 0.1 * s.stretch;
+    e *= 0.98 + 0.02 * rho * rho;
+    e += float2(sin(s.p.y / radius * 2.8 + time * 1.1),
+                cos(s.p.x / radius * 2.5 + time * 0.9)) * radius * 0.01;
+    float4 front = stars(e, uExtra.y, tint, uScale, 1);
+    float giftAlpha = front.a;
 
-    float edge = max(-d, 0.0);
-    float held = clamp(uHeld, 0.0, 1.0);
-    float2 dir = q / max(len, 0.001);
+    float3 smokeColor;
+    float amount = smoke(s.p, radius, flow, rho, tint, smokeColor);
+    float3 body = mix(front.rgb, smokeColor * giftAlpha, min(amount * 0.45 * fill, 0.7));
+
+    float edge = max(-s.d, 0.0);
+    float held = clamp(fill - 1.0, 0.0, 1.0);
+    float2 dir = normalize(s.p + float2(0.0, -1e-4));
     float lit = clamp(dot(dir, normalize(float2(-0.55, -0.83))) * 0.5 + 0.5, 0.0, 1.0);
     lit *= lit;
-
-    float w = mix(clamp(rBase * 0.06, 1.3, 2.4), 2.1, held);
-    float rimMid = w * 0.5;
-    float rimProf = smoothstep(0.0, rimMid, edge) * (1.0 - smoothstep(rimMid, rimMid + w, edge));
-    float rim = rimProf * (0.08 + 0.24 * lit) * (1.0 - 0.35 * held);
-    float groove = smoothstep(w * 0.5, w, edge) * (1.0 - smoothstep(w, w * 2.7, edge));
-    float glint = smoothstep(w * 0.7, w * 1.3, edge) * (1.0 - smoothstep(w * 1.3, w * 3.0, edge)) * lit * lit * 0.12 * (1.0 - 0.6 * held);
-
-    float2 hq = q - float2(-0.42, -0.55) * r;
+    float width = mix(clamp(radius * 0.06, 1.3, 2.2), 2.0, held);
+    float rimMidpoint = width * 0.5;
+    float rimProfile = smoothstep(0.0, rimMidpoint, edge)
+            * (1.0 - smoothstep(rimMidpoint, rimMidpoint + width, edge));
+    float rim = rimProfile * (0.06 + 0.2 * lit) * (1.0 - 0.35 * held);
+    float groove = smoothstep(width * 0.5, width, edge) * (1.0 - smoothstep(width, width * 2.7, edge));
+    float glint = smoothstep(width * 0.7, width * 1.3, edge)
+            * (1.0 - smoothstep(width * 1.3, width * 3.0, edge)) * lit * lit * 0.1 * (1.0 - 0.6 * held);
+    float2 hq = s.p - float2(-0.42, -0.55) * s.r;
     hq = float2(hq.x * 0.8 + hq.y * 0.6, -hq.x * 0.6 + hq.y * 0.8);
     hq.x /= 1.5;
-    float hr = clamp(r * 0.11, 2.0, mix(5.5, 3.8, held));
-    float spec = exp(-dot(hq, hq) / (hr * hr)) * mix(0.28, 0.16, held);
-
-    float2 bq = q - float2(0.42, 0.52) * r;
-    float br = clamp(r * 0.22, 3.0, 10.0);
-    float bounce = exp(-dot(bq, bq) / (br * br)) * 0.06;
-
-    float fres = exp(-edge / max(rBase * 0.16, 4.0)) * 0.08 * (1.0 - 0.5 * held);
+    float hr = clamp(s.r * 0.1, 1.8, mix(5.0, 3.5, held));
+    float spec = exp(-dot(hq, hq) / (hr * hr)) * mix(0.22, 0.14, held);
+    float2 bq = s.p - float2(0.42, 0.52) * s.r;
+    float br = clamp(s.r * 0.22, 3.0, 10.0);
+    float bounce = exp(-dot(bq, bq) / (br * br)) * 0.05;
+    float fres = exp(-edge / 5.0) * 0.06 * (1.0 - 0.5 * held);
     float shine = rim + glint + spec + bounce + fres;
-    float shade = 0.10 * rho * rho * clamp(dot(dir, float2(0.45, 0.89)), 0.0, 1.0)
-                + 0.05 * groove * (1.0 - 0.6 * lit);
+    float shade = 0.1 * rho * rho * clamp(dot(dir, float2(0.45, 0.89)), 0.0, 1.0)
+            + 0.05 * groove * (1.0 - 0.6 * lit);
 
-    float3 col = float3(shine) * (1.0 - uDim) + uTint * uGlow * (0.18 * exp(-rho * rho * 2.5) + 0.04);
-    float cAlpha = max(col.r, max(col.g, col.b));
-    float outA = clamp(max(cAlpha, shade) * inside * uAlpha, 0.0, 1.0);
-    return half4(half3(col * inside * uAlpha), half(outA));
+    float3 color = (body + shine) * (1.0 - dim);
+    color += tint * glow * (0.18 * exp(-rho * rho * 2.5) + 0.04) * (1.0 - 0.7 * giftAlpha);
+    float colorAlpha = max(color.r, max(color.g, color.b));
+    float alpha = max(colorAlpha, 1.0 - (1.0 - giftAlpha) * (1.0 - shade));
+    return half4(half3(color * inside), half(alpha * inside));
 }
