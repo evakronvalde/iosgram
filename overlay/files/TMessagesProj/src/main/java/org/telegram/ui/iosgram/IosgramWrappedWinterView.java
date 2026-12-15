@@ -1,7 +1,10 @@
 package org.telegram.ui.iosgram;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
+
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -15,477 +18,504 @@ import android.view.View;
 import java.util.Random;
 
 /**
- * Airy iOS 26 3D Winter Forest &amp; Crystalline Snowflakes backdrop for {@link IosgramWrappedSheet}.
+ * 5-scene native iOS 26 3D New Year ambient backdrop for {@link IosgramWrappedSheet}.
  *
- * <p>Renders three atmospheric depth planes of 3D two-tone shaded evergreen fir trees (ёлочки)
- * with snow-dusted boughs and warm fairy-light glints along the horizon, plus 3D tumbling
- * 6-branched ice crystals projected with pitch/yaw foreshortening. Designed specifically to pair
- * with Telegram's live {@code GlassSourceRenderNode} frosted glass cards (zero per-frame allocations).
+ * <p>Scenes:
+ * <ul>
+ *   <li>{@code HERO_FOREST}: 3-plane 3D faceted winter firs, snow caps, glowing fairy lights, stars &amp; snow.</li>
+ *   <li>{@code AIRY_CLOUDS}: soft atmospheric winter clouds + gentle snow dust + subtle card palette tint.</li>
+ *   <li>{@code FROST_CANVAS}: ultra-calm minimalist frosted gradient + crisp sparse snowflakes.</li>
+ *   <li>{@code AURORA_NIGHT}: deep twilight glow with soft aurora ribbons + twinkling stars.</li>
+ *   <li>{@code LIGHT_FESTIVE}: floating translucent glass prism orbs + distant firs + warm sparkles.</li>
+ * </ul>
+ *
+ * <p>Zero allocations inside {@code onDraw}. Respects thermal status, battery saver, and
+ * {@link org.telegram.messenger.LiteMode}, settling at ~10 Hz when idle and stopping immediately
+ * when detached or invisible.
  */
 public final class IosgramWrappedWinterView extends View {
 
-    private static final int FLAKE_COUNT = 40;
+    public static final String SCENE_HERO_FOREST = "HERO_FOREST";
+    public static final String SCENE_AIRY_CLOUDS = "AIRY_CLOUDS";
+    public static final String SCENE_FROST_CANVAS = "FROST_CANVAS";
+    public static final String SCENE_AURORA_NIGHT = "AURORA_NIGHT";
+    public static final String SCENE_LIGHT_FESTIVE = "LIGHT_FESTIVE";
+
     private static final int TREE_COUNT = 11;
-    private static final long FRAME_DELAY_MS = 42L;
-    private static final long FRAME_DELAY_THERMAL_MS = 84L;
+    private static final int FLAKE_COUNT = 38;
+    private static final int STAR_COUNT = 26;
+    private static final int CLOUD_COUNT = 5;
+    private static final int ORB_COUNT = 5;
 
-    // 3D snowflake state (0 = far, 1 = mid crystal, 2 = near 3D dendrite)
-    private final int[] fLayer = new int[FLAKE_COUNT];
-    private final float[] fx = new float[FLAKE_COUNT];
-    private final float[] fy = new float[FLAKE_COUNT];
-    private final float[] fSizeDp = new float[FLAKE_COUNT];
-    private final float[] fVy = new float[FLAKE_COUNT];
-    private final float[] fSwayPhase = new float[FLAKE_COUNT];
-    private final float[] fYaw = new float[FLAKE_COUNT];
-    private final float[] fPitch = new float[FLAKE_COUNT];
-    private final float[] fSpinYaw = new float[FLAKE_COUNT];
-    private final float[] fSpinPitch = new float[FLAKE_COUNT];
-    private final int[] fAlpha = new int[FLAKE_COUNT];
+    private static final long ACTIVE_FRAME_MS = 48L;
+    private static final long IDLE_FRAME_MS = 96L;
 
-    // 3D fir tree definitions (sorted back-to-front: layer 0 = far, 1 = mid, 2 = foreground)
-    private final int[] tLayer = {0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2};
-    private final float[] tx = {0.08f, 0.31f, 0.64f, 0.89f, 0.18f, 0.47f, 0.76f, 0.96f, 0.05f, 0.37f, 0.84f};
-    private final float[] tHeightFrac = {0.14f, 0.16f, 0.15f, 0.13f, 0.20f, 0.22f, 0.19f, 0.18f, 0.27f, 0.24f, 0.28f};
-    private final float[] tWidthRatio = {0.50f, 0.48f, 0.52f, 0.50f, 0.52f, 0.50f, 0.54f, 0.50f, 0.54f, 0.52f, 0.55f};
-    private final float[] tPhase = {0.2f, 1.4f, 2.7f, 4.1f, 0.8f, 2.2f, 3.6f, 5.0f, 1.1f, 3.0f, 4.7f};
+    private static final class Tree {
+        float xNorm;
+        float heightNorm;
+        float widthNorm;
+        int plane; // 0 far, 1 mid, 2 near
+        int tiers;
+        float swayPhase;
+        float lightSeed;
+    }
+
+    private static final class Flake {
+        float x, y;
+        float radius;
+        float speedY;
+        float driftAmp;
+        float phase;
+        float rot;
+        float rotSpeed;
+        float alpha;
+        boolean crystal;
+    }
+
+    private static final class Star {
+        float xNorm, yNorm, radius, phase;
+    }
+
+    private static final class Cloud {
+        float xNorm, yNorm, rxNorm, ryNorm, speed;
+    }
+
+    private static final class Orb {
+        float xNorm, yNorm, rDp, phase, parallax;
+    }
+
+    private final Tree[] trees = new Tree[TREE_COUNT];
+    private final Flake[] flakes = new Flake[FLAKE_COUNT];
+    private final Star[] stars = new Star[STAR_COUNT];
+    private final Cloud[] clouds = new Cloud[CLOUD_COUNT];
+    private final Orb[] orbs = new Orb[ORB_COUNT];
 
     private final Paint skyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glowTopPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glowMidPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint hillBackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint hillFrontPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint treeLitPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint treeShadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint snowCapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint trunkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint fairyGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint fairyCorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint crystalPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bokehPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-    private final Path hillBackPath = new Path();
-    private final Path hillFrontPath = new Path();
-    private final Path triPath = new Path();
+    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint auroraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint treePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint flakePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint flakeStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint orbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint orbRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path tmpPath = new Path();
+    private final Path auroraPath = new Path();
 
     private boolean darkMode = true;
-    private int lastW;
-    private int lastH;
+    private int accentColor = 0xFF82C6FF;
+    private String scene = SCENE_HERO_FOREST;
+    private float targetTreeAlpha = 1f, treeAlpha = 1f;
+    private float targetCloudAlpha = 0.25f, cloudAlpha = 0.25f;
+    private float targetAuroraAlpha = 0.15f, auroraAlpha = 0.15f;
+    private float targetOrbAlpha = 0.35f, orbAlpha = 0.35f;
+    private float parallaxPx;
+    private float timeSec;
     private long lastTickMs;
-    private long lastGlassNotifyMs;
+    private long lastTransitionMs;
+    private int shaderW, shaderH, shaderAccent;
+    private boolean shaderDark;
+    private boolean running;
     private Runnable onFrameRenderedListener;
-
-    private PowerManager powerManager;
-
-    private final Runnable ticker = new Runnable() {
-        @Override
-        public void run() {
-            if (!isAttachedToWindow() || getVisibility() != VISIBLE) return;
-            invalidate();
-            long delay = FRAME_DELAY_MS;
-            try {
-                if (powerManager == null) {
-                    powerManager = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-                }
-                if (powerManager != null) {
-                    if (powerManager.isPowerSaveMode()) {
-                        delay = FRAME_DELAY_THERMAL_MS;
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                            && powerManager.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_LIGHT) {
-                        delay = FRAME_DELAY_THERMAL_MS;
-                    }
-                }
-            } catch (Throwable ignore) {}
-            postDelayed(this, delay);
-        }
-    };
-
-    public IosgramWrappedWinterView(Context context) {
-        super(context);
-        final Random rnd = new Random(20261226L);
-        for (int i = 0; i < FLAKE_COUNT; i++) {
-            final int layer = (i < 16) ? 0 : (i < 30 ? 1 : 2);
-            fLayer[i] = layer;
-            fx[i] = rnd.nextFloat();
-            fy[i] = rnd.nextFloat();
-            if (layer == 0) {
-                fSizeDp[i] = 1.6f + rnd.nextFloat() * 1.6f;
-                fVy[i] = 0.012f + rnd.nextFloat() * 0.014f;
-                fAlpha[i] = 55 + rnd.nextInt(55);
-            } else if (layer == 1) {
-                fSizeDp[i] = 4.2f + rnd.nextFloat() * 2.8f;
-                fVy[i] = 0.018f + rnd.nextFloat() * 0.018f;
-                fAlpha[i] = 95 + rnd.nextInt(70);
-            } else {
-                fSizeDp[i] = 7.5f + rnd.nextFloat() * 4.5f;
-                fVy[i] = 0.024f + rnd.nextFloat() * 0.020f;
-                fAlpha[i] = 115 + rnd.nextInt(75);
-            }
-            fSwayPhase[i] = rnd.nextFloat() * 6.283f;
-            fYaw[i] = rnd.nextFloat() * 6.283f;
-            fPitch[i] = rnd.nextFloat() * 6.283f;
-            fSpinYaw[i] = (rnd.nextBoolean() ? 1f : -1f) * (0.45f + rnd.nextFloat() * 0.75f);
-            fSpinPitch[i] = (rnd.nextBoolean() ? 1f : -1f) * (0.55f + rnd.nextFloat() * 0.95f);
-        }
-        crystalPaint.setStyle(Paint.Style.STROKE);
-        crystalPaint.setStrokeCap(Paint.Cap.ROUND);
-    }
 
     public void setOnFrameRenderedListener(Runnable listener) {
         this.onFrameRenderedListener = listener;
     }
 
-    public void setDarkMode(boolean dark) {
-        if (this.darkMode == dark) return;
-        this.darkMode = dark;
-        if (lastW > 0 && lastH > 0) {
-            rebuildShadersAndHills(lastW, lastH);
+    private final Runnable tickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            final long now = SystemClock.uptimeMillis();
+            final float dt = lastTickMs > 0L ? Math.min(0.12f, (now - lastTickMs) / 1000f) : 0.05f;
+            lastTickMs = now;
+            step(dt);
+            invalidate();
+            final Runnable cb = onFrameRenderedListener;
+            if (cb != null) cb.run();
+            final boolean active = (now - lastTransitionMs) < 1400L && !isThrottled();
+            postDelayed(this, active ? ACTIVE_FRAME_MS : IDLE_FRAME_MS);
         }
+    };
+
+    public IosgramWrappedWinterView(Context context) {
+        super(context);
+        flakeStroke.setStyle(Paint.Style.STROKE);
+        flakeStroke.setStrokeCap(Paint.Cap.ROUND);
+        orbRim.setStyle(Paint.Style.STROKE);
+        orbRim.setStrokeWidth(Math.max(1f, dp(1f)));
+        auroraPaint.setStyle(Paint.Style.FILL);
+
+        final Random rnd = new Random(20261215L);
+        final float[] xs = {0.04f, 0.16f, 0.29f, 0.43f, 0.58f, 0.72f, 0.85f, 0.96f, 0.10f, 0.50f, 0.89f};
+        for (int i = 0; i < TREE_COUNT; i++) {
+            final Tree t = new Tree();
+            t.plane = i < 4 ? 0 : (i < 8 ? 1 : 2);
+            t.xNorm = xs[i] + (rnd.nextFloat() - 0.5f) * 0.04f;
+            t.heightNorm = t.plane == 0 ? 0.19f + rnd.nextFloat() * 0.06f
+                : (t.plane == 1 ? 0.27f + rnd.nextFloat() * 0.08f : 0.36f + rnd.nextFloat() * 0.08f);
+            t.widthNorm = t.heightNorm * (0.48f + rnd.nextFloat() * 0.12f);
+            t.tiers = t.plane == 2 ? 5 : 4;
+            t.swayPhase = rnd.nextFloat() * 6.28f;
+            t.lightSeed = rnd.nextFloat() * 100f;
+            trees[i] = t;
+        }
+        for (int i = 0; i < FLAKE_COUNT; i++) {
+            final Flake f = new Flake();
+            f.x = rnd.nextFloat();
+            f.y = rnd.nextFloat();
+            f.crystal = i < 12;
+            f.radius = f.crystal ? (2.8f + rnd.nextFloat() * 3.0f) : (1.1f + rnd.nextFloat() * 1.9f);
+            f.speedY = 0.018f + rnd.nextFloat() * 0.036f;
+            f.driftAmp = 0.012f + rnd.nextFloat() * 0.024f;
+            f.phase = rnd.nextFloat() * 6.28f;
+            f.rot = rnd.nextFloat() * 360f;
+            f.rotSpeed = (rnd.nextFloat() - 0.5f) * 32f;
+            f.alpha = f.crystal ? (0.48f + rnd.nextFloat() * 0.35f) : (0.28f + rnd.nextFloat() * 0.42f);
+            flakes[i] = f;
+        }
+        for (int i = 0; i < STAR_COUNT; i++) {
+            final Star s = new Star();
+            s.xNorm = rnd.nextFloat();
+            s.yNorm = 0.04f + rnd.nextFloat() * 0.48f;
+            s.radius = 0.9f + rnd.nextFloat() * 1.4f;
+            s.phase = rnd.nextFloat() * 6.28f;
+            stars[i] = s;
+        }
+        for (int i = 0; i < CLOUD_COUNT; i++) {
+            final Cloud cl = new Cloud();
+            cl.xNorm = i * 0.26f;
+            cl.yNorm = 0.18f + (i % 3) * 0.18f;
+            cl.rxNorm = 0.32f + rnd.nextFloat() * 0.18f;
+            cl.ryNorm = 0.07f + rnd.nextFloat() * 0.04f;
+            cl.speed = 0.004f + rnd.nextFloat() * 0.004f;
+            clouds[i] = cl;
+        }
+        final float[] ox = {0.14f, 0.84f, 0.24f, 0.78f, 0.52f};
+        final float[] oy = {0.18f, 0.22f, 0.62f, 0.68f, 0.42f};
+        for (int i = 0; i < ORB_COUNT; i++) {
+            final Orb o = new Orb();
+            o.xNorm = ox[i];
+            o.yNorm = oy[i];
+            o.rDp = 24f + i * 11f;
+            o.phase = i * 1.3f;
+            o.parallax = 0.25f + i * 0.14f;
+            orbs[i] = o;
+        }
+    }
+
+    public void setDarkMode(boolean dark) {
+        if (this.darkMode != dark) {
+            this.darkMode = dark;
+            this.shaderW = 0;
+            this.lastTransitionMs = SystemClock.uptimeMillis();
+            invalidate();
+        }
+    }
+
+    public void setScene(String sceneName, int accent) {
+        this.scene = sceneName != null ? sceneName : SCENE_AIRY_CLOUDS;
+        if (accent != 0 && accent != this.accentColor) {
+            this.accentColor = accent;
+            this.shaderW = 0;
+        }
+        if (SCENE_HERO_FOREST.equals(this.scene)) {
+            targetTreeAlpha = 1f; targetCloudAlpha = 0.2f; targetAuroraAlpha = 0.18f; targetOrbAlpha = 0.35f;
+        } else if (SCENE_AIRY_CLOUDS.equals(this.scene)) {
+            targetTreeAlpha = 0.22f; targetCloudAlpha = 0.92f; targetAuroraAlpha = 0.12f; targetOrbAlpha = 0.45f;
+        } else if (SCENE_FROST_CANVAS.equals(this.scene)) {
+            targetTreeAlpha = 0.12f; targetCloudAlpha = 0.32f; targetAuroraAlpha = 0.08f; targetOrbAlpha = 0.22f;
+        } else if (SCENE_AURORA_NIGHT.equals(this.scene)) {
+            targetTreeAlpha = 0.38f; targetCloudAlpha = 0.12f; targetAuroraAlpha = 0.88f; targetOrbAlpha = 0.42f;
+        } else {
+            // LIGHT_FESTIVE
+            targetTreeAlpha = 0.48f; targetCloudAlpha = 0.45f; targetAuroraAlpha = 0.24f; targetOrbAlpha = 0.90f;
+        }
+        this.lastTransitionMs = SystemClock.uptimeMillis();
         invalidate();
     }
 
-    public boolean isDarkMode() {
-        return darkMode;
+    public void setParallaxOffset(float px) {
+        if (Math.abs(px - parallaxPx) > 0.5f) {
+            parallaxPx = Math.max(-dp(48), Math.min(dp(48), px));
+            lastTransitionMs = SystemClock.uptimeMillis();
+            invalidate();
+        }
+    }
+
+    private void step(float dt) {
+        timeSec += dt;
+        final float k = Math.min(1f, dt * 3.5f);
+        treeAlpha += (targetTreeAlpha - treeAlpha) * k;
+        cloudAlpha += (targetCloudAlpha - cloudAlpha) * k;
+        auroraAlpha += (targetAuroraAlpha - auroraAlpha) * k;
+        orbAlpha += (targetOrbAlpha - orbAlpha) * k;
+
+        for (Flake f : flakes) {
+            f.y += f.speedY * dt;
+            f.rot += f.rotSpeed * dt;
+            if (f.y > 1.04f) f.y -= 1.08f;
+        }
+        for (Cloud cl : clouds) {
+            cl.xNorm += cl.speed * dt;
+            if (cl.xNorm > 1.35f) cl.xNorm = -0.35f;
+        }
+    }
+
+    private void ensureShaders(int w, int h) {
+        if (w == shaderW && h == shaderH && darkMode == shaderDark && accentColor == shaderAccent) return;
+        shaderW = w;
+        shaderH = h;
+        shaderDark = darkMode;
+        shaderAccent = accentColor;
+
+        final int topBase = darkMode ? 0xFF07101D : 0xFFCDE1F7;
+        final int midBase = darkMode ? 0xFF0F2138 : 0xFFE3EEF9;
+        final int botBase = darkMode ? 0xFF172F4B : 0xFFF3F7FC;
+        final int top = blend(topBase, accentColor, darkMode ? 0.14f : 0.10f);
+        final int mid = blend(midBase, accentColor, darkMode ? 0.18f : 0.12f);
+        final int bot = blend(botBase, accentColor, darkMode ? 0.12f : 0.08f);
+        skyPaint.setShader(new LinearGradient(0, 0, 0, h, new int[]{top, mid, bot}, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+
+        final int glowCenter = withAlpha(darkMode ? accentColor : 0xFFFFFFFF, darkMode ? 58 : 135);
+        glowPaint.setShader(new RadialGradient(w * 0.5f, h * 0.24f, Math.max(w, h) * 0.58f,
+            glowCenter, 0x00000000, Shader.TileMode.CLAMP));
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        final int w = getWidth();
+        final int h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        ensureShaders(w, h);
+
+        // 1. Sky gradient + soft zenith glow
+        c.drawRect(0, 0, w, h, skyPaint);
+        c.drawRect(0, 0, w, h, glowPaint);
+
+        // 2. Twinkling stars (dark mode)
+        if (darkMode) {
+            for (Star s : stars) {
+                final float tw = 0.45f + 0.55f * (float) Math.sin(timeSec * 1.7f + s.phase);
+                flakePaint.setColor(withAlpha(0xFFEAF3FF, Math.round(tw * 165)));
+                c.drawCircle(s.xNorm * w + parallaxPx * 0.15f, s.yNorm * h, dp(s.radius), flakePaint);
+            }
+        }
+
+        // 3. Soft aurora ribbon
+        if (auroraAlpha > 0.03f) {
+            drawAurora(c, w, h, auroraAlpha);
+        }
+
+        // 4. Airy winter clouds
+        if (cloudAlpha > 0.03f) {
+            final int col = darkMode ? withAlpha(blend(0xFF4A6B8A, accentColor, 0.35f), Math.round(cloudAlpha * 42))
+                : withAlpha(0xFFFFFFFF, Math.round(cloudAlpha * 145));
+            orbPaint.setColor(col);
+            for (Cloud cl : clouds) {
+                final float cx = cl.xNorm * w + parallaxPx * 0.35f;
+                final float cy = cl.yNorm * h;
+                final float rx = cl.rxNorm * w;
+                final float ry = cl.ryNorm * h;
+                c.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, orbPaint);
+                c.drawOval(cx - rx * 0.55f, cy - ry * 1.25f, cx + rx * 0.45f, cy + ry * 0.55f, orbPaint);
+            }
+        }
+
+        // 5. Floating translucent glass prism orbs
+        if (orbAlpha > 0.04f) {
+            for (Orb o : orbs) {
+                final float cx = o.xNorm * w + parallaxPx * o.parallax;
+                final float cy = o.yNorm * h + (float) Math.sin(timeSec * 0.8f + o.phase) * dp(10);
+                final float r = dp(o.rDp);
+                orbPaint.setColor(withAlpha(darkMode ? accentColor : 0xFFFFFFFF, Math.round(orbAlpha * (darkMode ? 28 : 82))));
+                orbRim.setColor(withAlpha(0xFFFFFFFF, Math.round(orbAlpha * (darkMode ? 52 : 120))));
+                c.drawCircle(cx, cy, r, orbPaint);
+                c.drawCircle(cx, cy, r, orbRim);
+            }
+        }
+
+        // 6. 3-plane 3D faceted winter fir trees
+        if (treeAlpha > 0.04f) {
+            for (int plane = 0; plane <= 2; plane++) {
+                final float pShift = parallaxPx * (0.25f + plane * 0.30f);
+                final float dropY = (1f - treeAlpha) * dp(44);
+                for (Tree t : trees) {
+                    if (t.plane != plane) continue;
+                    drawTree(c, t, w, h, pShift, dropY, treeAlpha);
+                }
+            }
+        }
+
+        // 7. Snowflakes
+        for (Flake f : flakes) {
+            final float fx = (f.x + (float) Math.sin(timeSec * 0.9f + f.phase) * f.driftAmp) * w;
+            final float fy = f.y * h;
+            final int col = withAlpha(darkMode ? 0xFFF4F9FF : 0xFFFFFFFF, Math.round(f.alpha * (darkMode ? 220 : 195)));
+            if (f.crystal) {
+                drawCrystalFlake(c, fx, fy, dp(f.radius), f.rot, col);
+            } else {
+                flakePaint.setColor(col);
+                c.drawCircle(fx, fy, dp(f.radius), flakePaint);
+            }
+        }
+    }
+
+    private void drawAurora(Canvas c, int w, int h, float alpha) {
+        auroraPath.reset();
+        final float baseY = h * 0.28f;
+        auroraPath.moveTo(0, baseY);
+        for (int i = 0; i <= 6; i++) {
+            final float x = w * i / 6f;
+            final float y = baseY + (float) Math.sin(timeSec * 0.6f + i * 1.1f) * dp(28);
+            auroraPath.lineTo(x, y);
+        }
+        auroraPath.lineTo(w, baseY + dp(110));
+        auroraPath.lineTo(0, baseY + dp(130));
+        auroraPath.close();
+        auroraPaint.setColor(withAlpha(blend(0xFF5AD4AC, accentColor, 0.55f), Math.round(alpha * (darkMode ? 48 : 34))));
+        c.drawPath(auroraPath, auroraPaint);
+    }
+
+    private void drawTree(Canvas c, Tree t, int w, int h, float pShift, float dropY, float alpha) {
+        final float baseX = t.xNorm * w + pShift;
+        final float baseY = h + dp(6) + dropY;
+        final float th = t.heightNorm * h;
+        final float tw = t.widthNorm * w;
+        final float sway = (float) Math.sin(timeSec * 0.7f + t.swayPhase) * dp(2.2f);
+
+        final int litCol;
+        final int shadeCol;
+        if (darkMode) {
+            litCol = t.plane == 0 ? 0xFF19354D : (t.plane == 1 ? 0xFF1F465E : 0xFF24546B);
+            shadeCol = t.plane == 0 ? 0xFF0E2133 : (t.plane == 1 ? 0xFF112A3B : 0xFF133142);
+        } else {
+            litCol = t.plane == 0 ? 0xFF9FBDD4 : (t.plane == 1 ? 0xFF6B9AB5 : 0xFF427792);
+            shadeCol = t.plane == 0 ? 0xFF88A9C2 : (t.plane == 1 ? 0xFF52819C : 0xFF2D5E78);
+        }
+        final int a = Math.round(alpha * 255);
+        for (int i = 0; i < t.tiers; i++) {
+            final float f0 = (float) i / t.tiers;
+            final float f1 = (float) (i + 1) / t.tiers;
+            final float topY = baseY - th * (1f - f0 * 0.72f);
+            final float botY = baseY - th * (1f - f1 * 0.88f);
+            final float halfW = tw * 0.5f * (0.28f + f1 * 0.72f);
+            final float topX = baseX + sway * (1f - f0);
+
+            // Left lit facet
+            tmpPath.reset();
+            tmpPath.moveTo(topX, topY);
+            tmpPath.lineTo(baseX - halfW, botY);
+            tmpPath.lineTo(baseX, botY + dp(4));
+            tmpPath.close();
+            treePaint.setColor(withAlpha(litCol, a));
+            c.drawPath(tmpPath, treePaint);
+
+            // Right shaded facet
+            tmpPath.reset();
+            tmpPath.moveTo(topX, topY);
+            tmpPath.lineTo(baseX, botY + dp(4));
+            tmpPath.lineTo(baseX + halfW, botY);
+            tmpPath.close();
+            treePaint.setColor(withAlpha(shadeCol, a));
+            c.drawPath(tmpPath, treePaint);
+
+            // Crisp snow cap on upper edge
+            tmpPath.reset();
+            tmpPath.moveTo(topX, topY);
+            tmpPath.lineTo(baseX - halfW * 0.42f, topY + (botY - topY) * 0.36f);
+            tmpPath.lineTo(baseX, topY + (botY - topY) * 0.28f);
+            tmpPath.lineTo(baseX + halfW * 0.36f, topY + (botY - topY) * 0.34f);
+            tmpPath.close();
+            treePaint.setColor(withAlpha(0xFFEAF4FF, Math.round(alpha * (darkMode ? 115 : 175))));
+            c.drawPath(tmpPath, treePaint);
+
+            // Warm fairy light sparkle on near/mid trees
+            if (t.plane >= 1 && (i % 2 == 1)) {
+                final float pulse = 0.45f + 0.55f * (float) Math.sin(timeSec * 2.1f + t.lightSeed + i * 1.7f);
+                final float lx = baseX + (i == 1 ? -halfW * 0.28f : halfW * 0.26f);
+                final float ly = topY + (botY - topY) * 0.62f;
+                lightPaint.setColor(withAlpha(0xFFF3CA7E, Math.round(alpha * pulse * 210)));
+                c.drawCircle(lx, ly, dp(2.2f), lightPaint);
+            }
+        }
+    }
+
+    private void drawCrystalFlake(Canvas c, float cx, float cy, float r, float rotDeg, int color) {
+        flakeStroke.setColor(color);
+        flakeStroke.setStrokeWidth(Math.max(1f, dp(1f)));
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(rotDeg);
+        for (int i = 0; i < 3; i++) {
+            c.rotate(60f);
+            c.drawLine(-r, 0, r, 0, flakeStroke);
+        }
+        c.restore();
+    }
+
+    private boolean isThrottled() {
+        try {
+            final PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                if (pm.isPowerSaveMode()) return true;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        && pm.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_LIGHT) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignore) {}
+        return false;
+    }
+
+    private void startAnim() {
+        if (running) return;
+        running = true;
+        lastTickMs = SystemClock.uptimeMillis();
+        removeCallbacks(tickRunnable);
+        post(tickRunnable);
+    }
+
+    private void stopAnim() {
+        running = false;
+        removeCallbacks(tickRunnable);
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        lastTickMs = SystemClock.uptimeMillis();
-        removeCallbacks(ticker);
-        post(ticker);
+        if (getVisibility() == VISIBLE && getWindowVisibility() == VISIBLE) startAnim();
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        removeCallbacks(ticker);
+        stopAnim();
         super.onDetachedFromWindow();
     }
 
-    private void rebuildShadersAndHills(int w, int h) {
-        if (w <= 0 || h <= 0) return;
-        if (darkMode) {
-            skyPaint.setShader(new LinearGradient(
-                0, 0, 0, h,
-                new int[]{0xFF070E1A, 0xFF0D1D31, 0xFF132A3E, 0xFF0B1826},
-                new float[]{0f, 0.42f, 0.78f, 1f},
-                Shader.TileMode.CLAMP));
-            glowTopPaint.setShader(new RadialGradient(
-                w * 0.78f, h * 0.16f, Math.max(w, h) * 0.62f,
-                new int[]{0x382EC4B6, 0x1E3A86FF, 0x00000000},
-                new float[]{0f, 0.48f, 1f},
-                Shader.TileMode.CLAMP));
-            glowMidPaint.setShader(new RadialGradient(
-                w * 0.20f, h * 0.56f, Math.max(w, h) * 0.58f,
-                new int[]{0x285E8BFF, 0x16F4C97D, 0x00000000},
-                new float[]{0f, 0.52f, 1f},
-                Shader.TileMode.CLAMP));
-            hillBackPaint.setShader(new LinearGradient(
-                0, h * 0.74f, 0, h,
-                new int[]{0xFF12283C, 0xFF0C1B2A},
-                null, Shader.TileMode.CLAMP));
-            hillFrontPaint.setShader(new LinearGradient(
-                0, h * 0.84f, 0, h,
-                new int[]{0xFF17324A, 0xFF0B1724},
-                null, Shader.TileMode.CLAMP));
-        } else {
-            skyPaint.setShader(new LinearGradient(
-                0, 0, 0, h,
-                new int[]{0xFFEAF2FC, 0xFFDCE9F8, 0xFFD0E2F4, 0xFFE6EFF9},
-                new float[]{0f, 0.42f, 0.78f, 1f},
-                Shader.TileMode.CLAMP));
-            glowTopPaint.setShader(new RadialGradient(
-                w * 0.80f, h * 0.14f, Math.max(w, h) * 0.60f,
-                new int[]{0x44FFFFFF, 0x268EC5FC, 0x00FFFFFF},
-                new float[]{0f, 0.50f, 1f},
-                Shader.TileMode.CLAMP));
-            glowMidPaint.setShader(new RadialGradient(
-                w * 0.18f, h * 0.55f, Math.max(w, h) * 0.55f,
-                new int[]{0x2E9BD8D0, 0x1AF6D293, 0x00FFFFFF},
-                new float[]{0f, 0.52f, 1f},
-                Shader.TileMode.CLAMP));
-            hillBackPaint.setShader(new LinearGradient(
-                0, h * 0.74f, 0, h,
-                new int[]{0xFFC7D9EE, 0xFFDBE8F6},
-                null, Shader.TileMode.CLAMP));
-            hillFrontPaint.setShader(new LinearGradient(
-                0, h * 0.84f, 0, h,
-                new int[]{0xFFD6E5F5, 0xFFEAF2FB},
-                null, Shader.TileMode.CLAMP));
-        }
-
-        hillBackPath.reset();
-        hillBackPath.moveTo(0f, h);
-        hillBackPath.lineTo(0f, h * 0.81f);
-        hillBackPath.quadTo(w * 0.28f, h * 0.75f, w * 0.56f, h * 0.80f);
-        hillBackPath.quadTo(w * 0.82f, h * 0.84f, w, h * 0.77f);
-        hillBackPath.lineTo(w, h);
-        hillBackPath.close();
-
-        hillFrontPath.reset();
-        hillFrontPath.moveTo(0f, h);
-        hillFrontPath.lineTo(0f, h * 0.88f);
-        hillFrontPath.quadTo(w * 0.34f, h * 0.92f, w * 0.66f, h * 0.86f);
-        hillFrontPath.quadTo(w * 0.86f, h * 0.83f, w, h * 0.89f);
-        hillFrontPath.lineTo(w, h);
-        hillFrontPath.close();
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE && isAttachedToWindow() && getWindowVisibility() == VISIBLE) startAnim();
+        else stopAnim();
     }
 
     @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        if (w <= 0 || h <= 0) return;
-        if (w != lastW || h != lastH) {
-            lastW = w;
-            lastH = h;
-            rebuildShadersAndHills(w, h);
-        }
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE && isAttachedToWindow() && getVisibility() == VISIBLE) startAnim();
+        else stopAnim();
     }
 
-    @Override
-    protected void onDraw(Canvas canvas) {
-        final int w = getWidth();
-        final int h = getHeight();
-        if (w <= 0 || h <= 0) return;
-
-        final long now = SystemClock.uptimeMillis();
-        final float dt = Math.min(0.07f, Math.max(0.005f, (now - lastTickMs) / 1000f));
-        lastTickMs = now;
-        final float t = now / 1000f;
-        final float d = getResources().getDisplayMetrics().density;
-
-        // 1. Atmospheric winter sky & aurora glow
-        canvas.drawRect(0, 0, w, h, skyPaint);
-        canvas.drawRect(0, 0, w, h, glowTopPaint);
-        canvas.drawRect(0, 0, w, h, glowMidPaint);
-
-        // 2. Far snow particles (behind distant pines)
-        drawSnowLayer(canvas, w, h, d, dt, t, 0);
-
-        // 3. Distant snow ridge + far & mid 3D fir trees
-        canvas.drawPath(hillBackPath, hillBackPaint);
-        for (int i = 0; i < TREE_COUNT; i++) {
-            if (tLayer[i] <= 1) {
-                draw3DFirTree(canvas, w, h, d, t, i);
-            }
-        }
-
-        // 4. Mid-plane 3D crystalline snowflakes
-        drawSnowLayer(canvas, w, h, d, dt, t, 1);
-
-        // 5. Foreground snowy hill + foreground 3D fir trees with warm fairy lights
-        canvas.drawPath(hillFrontPath, hillFrontPaint);
-        for (int i = 0; i < TREE_COUNT; i++) {
-            if (tLayer[i] == 2) {
-                draw3DFirTree(canvas, w, h, d, t, i);
-            }
-        }
-
-        // 6. Foreground macro 3D tumbling ice crystals
-        drawSnowLayer(canvas, w, h, d, dt, t, 2);
-
-        if (onFrameRenderedListener != null && (now - lastGlassNotifyMs) >= 90L) {
-            lastGlassNotifyMs = now;
-            onFrameRenderedListener.run();
-        }
+    private static int withAlpha(int c, int a) {
+        return Color.argb(Math.max(0, Math.min(255, a)), Color.red(c), Color.green(c), Color.blue(c));
     }
 
-    /**
-     * Draws a 3D faceted evergreen fir tree (ёлочка) with left/right directional cone shading,
-     * snow-dusted bough tips, and subtle warm fairy-light glints on foreground trees.
-     */
-    private void draw3DFirTree(Canvas canvas, int w, int h, float d, float t, int idx) {
-        final int layer = tLayer[idx];
-        final float baseLineFrac = (layer == 0) ? 0.82f : (layer == 1 ? 0.89f : 0.97f);
-        final float baseX = tx[idx] * w;
-        final float baseY = h * baseLineFrac;
-        final float treeH = h * tHeightFrac[idx];
-        final float treeHalfW = treeH * tWidthRatio[idx] * 0.5f;
-        final float sway = (float) Math.sin(t * 0.85f + tPhase[idx]) * (1.2f + layer * 1.1f) * d;
-
-        final int litColor;
-        final int shadeColor;
-        final int snowColor;
-        if (darkMode) {
-            if (layer == 0) {
-                litColor = 0x881A3B4C;
-                shadeColor = 0x88102634;
-                snowColor = 0x33D8ECFF;
-            } else if (layer == 1) {
-                litColor = 0xCC1D4A4F;
-                shadeColor = 0xCC112E35;
-                snowColor = 0x55E2F1FF;
-            } else {
-                litColor = 0xEE225A58;
-                shadeColor = 0xEE123539;
-                snowColor = 0x78EDF6FF;
-            }
-        } else {
-            if (layer == 0) {
-                litColor = 0x707CA4BE;
-                shadeColor = 0x70628BA8;
-                snowColor = 0x88FFFFFF;
-            } else if (layer == 1) {
-                litColor = 0xB84A7F8C;
-                shadeColor = 0xB8356372;
-                snowColor = 0xAAFFFFFF;
-            } else {
-                litColor = 0xE6346C73;
-                shadeColor = 0xE6224C54;
-                snowColor = 0xCCFFFFFF;
-            }
-        }
-
-        // Subtle trunk on mid/foreground trees
-        if (layer >= 1) {
-            trunkPaint.setColor(darkMode ? 0xAA1A1614 : 0x884A3E37);
-            final float tw = Math.max(2f * d, treeHalfW * 0.13f);
-            canvas.drawRect(baseX - tw, baseY - treeH * 0.08f, baseX + tw, baseY + 2f * d, trunkPaint);
-        }
-
-        treeLitPaint.setColor(litColor);
-        treeShadePaint.setColor(shadeColor);
-        snowCapPaint.setColor(snowColor);
-
-        // 4 tiered 3D bough cones from bottom to crown
-        final int tiers = 4;
-        for (int tier = 0; tier < tiers; tier++) {
-            final float progress = tier / (float) tiers; // 0 = bottom, 0.75 = top
-            final float tierSway = sway * (0.25f + 0.75f * progress);
-            final float bottomY = baseY - treeH * (progress * 0.74f);
-            final float apexY = baseY - treeH * (0.34f + progress * 0.66f);
-            final float halfW = treeHalfW * (1.0f - progress * 0.62f);
-            final float apexX = baseX + tierSway;
-            final float ridgeX = baseX + tierSway * 0.55f - halfW * 0.06f;
-            final float skirtDrop = halfW * 0.14f;
-
-            // Left sunlit/moonlit 3D facet
-            triPath.reset();
-            triPath.moveTo(apexX, apexY);
-            triPath.lineTo(baseX - halfW + tierSway * 0.3f, bottomY);
-            triPath.lineTo(ridgeX, bottomY + skirtDrop);
-            triPath.close();
-            canvas.drawPath(triPath, treeLitPaint);
-
-            // Right shaded 3D facet
-            triPath.reset();
-            triPath.moveTo(apexX, apexY);
-            triPath.lineTo(ridgeX, bottomY + skirtDrop);
-            triPath.lineTo(baseX + halfW + tierSway * 0.3f, bottomY);
-            triPath.close();
-            canvas.drawPath(triPath, treeShadePaint);
-
-            // Soft snow cap along upper lit slope
-            if (layer >= 1) {
-                final float snowSpan = 0.34f;
-                triPath.reset();
-                triPath.moveTo(apexX, apexY);
-                triPath.lineTo(
-                    apexX + (baseX - halfW + tierSway * 0.3f - apexX) * snowSpan,
-                    apexY + (bottomY - apexY) * snowSpan);
-                triPath.lineTo(
-                    apexX + (ridgeX - apexX) * (snowSpan * 0.85f),
-                    apexY + (bottomY + skirtDrop - apexY) * (snowSpan * 0.85f));
-                triPath.close();
-                canvas.drawPath(triPath, snowCapPaint);
-            }
-        }
-
-        // Subtle warm golden fairy-light glints on foreground & mid trees
-        if (layer >= 1) {
-            final int lights = (layer == 2) ? 4 : 2;
-            for (int li = 0; li < lights; li++) {
-                final float frac = 0.22f + li * (0.58f / lights);
-                final float ly = baseY - treeH * frac;
-                final float span = treeHalfW * (1f - frac * 0.78f) * 0.55f;
-                final float side = ((li + idx) % 2 == 0) ? -0.55f : 0.48f;
-                final float lx = baseX + span * side + sway * frac;
-                final float pulse = 0.55f + 0.45f * (float) Math.sin(t * 2.1f + idx * 1.7f + li * 2.3f);
-                final int glowA = Math.round((darkMode ? 48 : 28) * pulse);
-                final int coreA = Math.round((darkMode ? 195 : 140) * pulse);
-                final int warmRgb = (li % 2 == 0) ? 0xFFE3A3 : 0x9EE8FF;
-                fairyGlowPaint.setColor((glowA << 24) | warmRgb);
-                fairyCorePaint.setColor((coreA << 24) | warmRgb);
-                canvas.drawCircle(lx, ly, (layer == 2 ? 7.5f : 5.0f) * d, fairyGlowPaint);
-                canvas.drawCircle(lx, ly, (layer == 2 ? 1.8f : 1.3f) * d, fairyCorePaint);
-            }
-        }
-    }
-
-    /**
-     * Draws 3D perspective crystalline snowflakes for the requested depth plane.
-     */
-    private void drawSnowLayer(Canvas canvas, int w, int h, float d, float dt, float t, int targetLayer) {
-        final int baseRgb = darkMode ? 0xF0F7FF : 0x5D84AD;
-        for (int i = 0; i < FLAKE_COUNT; i++) {
-            if (fLayer[i] != targetLayer) continue;
-
-            fy[i] += fVy[i] * dt;
-            if (fy[i] > 1.05f) {
-                fy[i] -= 1.10f;
-            }
-            fYaw[i] += fSpinYaw[i] * dt;
-            fPitch[i] += fSpinPitch[i] * dt;
-
-            final float swayAmp = (targetLayer == 0) ? 0.008f : (targetLayer == 1 ? 0.015f : 0.022f);
-            float px = (fx[i] + (float) Math.sin(t * 0.7f + fSwayPhase[i]) * swayAmp) * w;
-            if (px < -20f * d) px += w + 40f * d;
-            if (px > w + 20f * d) px -= w + 40f * d;
-            final float py = fy[i] * h;
-            final float rPx = fSizeDp[i] * d;
-
-            final int alphaBase = darkMode ? fAlpha[i] : Math.round(fAlpha[i] * 0.82f);
-            if (targetLayer == 0) {
-                bokehPaint.setColor((Math.min(255, alphaBase) << 24) | baseRgb);
-                canvas.drawCircle(px, py, rPx, bokehPaint);
-                continue;
-            }
-
-            // 3D rotation projection of a 6-pointed dendrite crystal lying in its local XY plane:
-            // rotated by yaw in-plane and tilted in 3D by pitch (foreshortening Y by cosPitch).
-            final float cosYaw = (float) Math.cos(fYaw[i]);
-            final float sinYaw = (float) Math.sin(fYaw[i]);
-            final float cosPitch = (float) Math.cos(fPitch[i]);
-            final float absTilt = Math.max(0.22f, Math.abs(cosPitch));
-            final float glintBoost = (absTilt > 0.88f) ? 1.25f : 1.0f;
-            final int alpha = Math.min(255, Math.round(alphaBase * glintBoost));
-
-            // Soft 3D depth-of-field halo behind foreground crystals
-            if (targetLayer == 2) {
-                final int haloAlpha = Math.min(60, alpha / 4);
-                bokehPaint.setColor((haloAlpha << 24) | baseRgb);
-                canvas.drawCircle(px, py, rPx * 1.15f, bokehPaint);
-            }
-
-            crystalPaint.setColor((alpha << 24) | baseRgb);
-            crystalPaint.setStrokeWidth((targetLayer == 2 ? 1.35f : 1.0f) * d);
-
-            // 3 diameters = 6 symmetric crystal arms at 0, 60, 120 degrees
-            for (int arm = 0; arm < 3; arm++) {
-                final double ang = arm * (Math.PI / 3.0);
-                final float lx = (float) Math.cos(ang) * rPx;
-                final float ly = (float) Math.sin(ang) * rPx;
-
-                // Rotate in crystal plane by yaw, then foreshorten Y by 3D pitch
-                final float rx = lx * cosYaw - ly * sinYaw;
-                final float ry = (lx * sinYaw + ly * cosYaw) * absTilt;
-
-                canvas.drawLine(px - rx, py - ry, px + rx, py + ry, crystalPaint);
-
-                // Side dendrite V-twigs at 58% radius on both ends for macro 3D snowflakes
-                if (targetLayer == 2) {
-                    final float bx = rx * 0.58f;
-                    final float by = ry * 0.58f;
-                    final double branchAngA = ang + (Math.PI / 5.5);
-                    final float bl = rPx * 0.34f;
-                    final float tlxA = (float) Math.cos(branchAngA) * bl;
-                    final float tlyA = (float) Math.sin(branchAngA) * bl;
-                    final float trxA = tlxA * cosYaw - tlyA * sinYaw;
-                    final float tryA = (tlxA * sinYaw + tlyA * cosYaw) * absTilt;
-
-                    canvas.drawLine(px + bx, py + by, px + bx + trxA, py + by + tryA, crystalPaint);
-                    canvas.drawLine(px - bx, py - by, px - bx - trxA, py - by - tryA, crystalPaint);
-                }
-            }
-        }
+    private static int blend(int a, int b, float t) {
+        final float it = 1f - t;
+        return Color.argb(255,
+            Math.round(Color.red(a) * it + Color.red(b) * t),
+            Math.round(Color.green(a) * it + Color.green(b) * t),
+            Math.round(Color.blue(a) * it + Color.blue(b) * t));
     }
 }

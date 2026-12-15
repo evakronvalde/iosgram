@@ -103,19 +103,18 @@ public final class IosgramSummaryBanner {
         final int dom = now.get(Calendar.DAY_OF_MONTH);
         final int dow = now.get(Calendar.DAY_OF_WEEK);
 
-        // 1. Year in Review: Dec 25 – Jan 7 (stays visible until manually dismissed)
-        final boolean inYearBannerWindow = (month == Calendar.DECEMBER && dom >= 25)
-            || (month == Calendar.JANUARY && dom <= 7);
+        // 1. Year in Review: Dec 15 – Jan 20 (stays visible until manually dismissed)
+        final boolean inYearBannerWindow = IosgramWrappedCore.SeasonClock.isNewYearBannerWindow(month, dom);
         if (inYearBannerWindow) {
-            final int targetYear = (month == Calendar.JANUARY) ? (year - 1) : year;
+            final int targetYear = IosgramWrappedCore.SeasonClock.defaultWrappedYear(year, month, dom);
             final String yKey = "year_" + targetYear;
-            if (!isDismissed(account, yKey) && (hour >= 8 || dom != 25 || month != Calendar.DECEMBER)) {
+            if (!isDismissed(account, yKey) && (hour >= 8 || dom != 15 || month != Calendar.DECEMBER)) {
                 return new DueBanner(
                     KIND_YEAR,
                     yKey,
                     String.valueOf(targetYear),
-                    IosgramConfig.t("Итоги " + targetYear + " года готовы", targetYear + " Year in Review is ready"),
-                    IosgramConfig.t("Посмотрите карточки и статистику за год", "Tap to view your yearly cards and stats")
+                    IosgramConfig.t("Итоги " + targetYear + " года вышли", targetYear + " Year in Review is out"),
+                    IosgramConfig.t("Откройте персональный разбор, мудборды и статистику", "Tap to open your personal story, moodboards & stats")
                 );
             }
         }

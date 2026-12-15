@@ -75,7 +75,7 @@ public final class IosgramWrappedMusic {
         "кости", "кожа", "кровь", "любовь", "юность", "весна", "лето", "осень", "зима",
         "queen", "kiss", "tool", "muse", "blur", "cure", "bones", "future", "weeknd",
         "bush", "live", "ride", "low", "wire", "hole", "cake", "heart", "wings", "cream",
-        "bread", "train", " Keane", "lamb", "swans", "sleep", "death", "ghost", "brand", "faces"
+        "bread", "train", "keane", "lamb", "swans", "sleep", "death", "ghost", "brand", "faces"
     ));
 
     static {
@@ -1234,6 +1234,7 @@ public final class IosgramWrappedMusic {
             || low.equals("unknown artist")
             || low.equals("unknown")
             || low.equals("неизвестный артист")
+            || low.equals("неизвестный исполнитель")
             || low.equals("неизвестен")
             || low.equals("<unknown>");
     }

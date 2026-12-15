@@ -1,0 +1,491 @@
+package org.telegram.ui.iosgram;
+
+import android.os.SystemClock;
+import android.text.TextUtils;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Per-account background coordinator running the complete 5-stage upfront Wrapped v3 pipeline
+ * with live EMA-smoothed ETA estimation.
+ *
+ * <p>Survives minimizing/closing {@link IosgramWrappedSheet}: reopening the sheet attaches to the
+ * live progress stream seamlessly, and once complete, subsequent opens render immediately offline.
+ */
+public final class IosgramWrappedCoordinator {
+
+    public static final int STAGE_IDLE = -1;
+    public static final int STAGE_SYNC_MESSAGES = 0;  // 0..46%
+    public static final int STAGE_COLLECT_CALLS = 1;  // 46..54%
+    public static final int STAGE_COLLECT_PEERS = 2;  // 54..72%
+    public static final int STAGE_ANALYZE_LLM = 3;    // 72..86%
+    public static final int STAGE_FETCH_IMAGES = 4;   // 86..100%
+    public static final int STAGE_READY = 5;
+
+    private static final IosgramWrappedCoordinator[] INSTANCES =
+        new IosgramWrappedCoordinator[UserConfig.MAX_ACCOUNT_COUNT];
+
+    public static IosgramWrappedCoordinator getInstance(int account) {
+        final int idx = Math.max(0, Math.min(UserConfig.MAX_ACCOUNT_COUNT - 1, account));
+        synchronized (IosgramWrappedCoordinator.class) {
+            if (INSTANCES[idx] == null) {
+                INSTANCES[idx] = new IosgramWrappedCoordinator(idx);
+            }
+            return INSTANCES[idx];
+        }
+    }
+
+    public static final class ProgressState {
+        public final int year;
+        public final int stage;
+        public final int percent;          // 0..100
+        public final String headline;
+        public final String detail;
+        public final int messagesCount;
+        public final long etaSeconds;      // -1 if still estimating
+        public final int floodWaitSec;
+        public final boolean running;
+        public final String error;
+
+        public ProgressState(int year, int stage, int percent, String headline, String detail,
+                             int messagesCount, long etaSeconds, int floodWaitSec,
+                             boolean running, String error) {
+            this.year = year;
+            this.stage = stage;
+            this.percent = Math.max(0, Math.min(100, percent));
+            this.headline = headline != null ? headline : "";
+            this.detail = detail != null ? detail : "";
+            this.messagesCount = messagesCount;
+            this.etaSeconds = etaSeconds;
+            this.floodWaitSec = floodWaitSec;
+            this.running = running;
+            this.error = error;
+        }
+    }
+
+    public static final class PreparedYear {
+        public final int year;
+        public final IosgramWrappedStore.PeriodStats stats;
+        public final IosgramWrappedCore.SummaryInput input;
+        public final IosgramWrappedCore.WrappedSummaryV1 summary;
+        public final IosgramWrappedNarrative.WrappedNarrativeV1 narrative;
+        public final Map<String, List<String>> cardImagePaths;
+        public final Map<String, List<IosgramWrappedCore.ImageCandidate>> cardCandidates;
+
+        PreparedYear(int year, IosgramWrappedStore.PeriodStats stats,
+                     IosgramWrappedCore.SummaryInput input,
+                     IosgramWrappedCore.WrappedSummaryV1 summary,
+                     IosgramWrappedNarrative.WrappedNarrativeV1 narrative,
+                     Map<String, List<String>> cardImagePaths,
+                     Map<String, List<IosgramWrappedCore.ImageCandidate>> cardCandidates) {
+            this.year = year;
+            this.stats = stats;
+            this.input = input;
+            this.summary = summary;
+            this.narrative = narrative;
+            this.cardImagePaths = cardImagePaths != null ? cardImagePaths : new LinkedHashMap<>();
+            this.cardCandidates = cardCandidates != null ? cardCandidates : new LinkedHashMap<>();
+        }
+    }
+
+    public interface Listener {
+        void onProgress(ProgressState state);
+        void onReady(PreparedYear prepared);
+        void onError(int year, String message);
+    }
+
+    private final int account;
+    private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    private volatile ProgressState lastProgress;
+    private volatile int activeYear = -1;
+    private volatile PreparedYear lastPrepared;
+
+    private IosgramWrappedCoordinator(int account) {
+        this.account = account;
+    }
+
+    public void addListener(Listener l) {
+        if (l != null && !listeners.contains(l)) listeners.add(l);
+    }
+
+    public void removeListener(Listener l) {
+        listeners.remove(l);
+    }
+
+    public boolean isRunning() {
+        return running.get();
+    }
+
+    public ProgressState getLastProgress() {
+        return lastProgress;
+    }
+
+    public PreparedYear getLastPrepared(int year) {
+        final PreparedYear p = lastPrepared;
+        return (p != null && p.year == year) ? p : null;
+    }
+
+    public void cancel() {
+        cancelled.set(true);
+        IosgramWrappedStore.getInstance(account).pauseSync();
+    }
+
+    /** Loads a fully cached year offline if available and fresh (returns null if collection is needed). */
+    public PreparedYear loadCachedOffline(int year) {
+        final IosgramWrappedStore base = IosgramWrappedStore.getInstance(account);
+        final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
+        final IosgramWrappedV3Store.CachedRun run = v3.loadRun(year);
+        if (run == null || run.narrative == null || run.narrative.cards.isEmpty()) return null;
+        if (base.getPendingDialogsCount(year) > 0) return null;
+        final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
+        if (stats == null || stats.sentMessages == 0) return null;
+        final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
+        final IosgramWrappedCore.WrappedSummaryV1 summary = IosgramWrappedCore.SummaryBuilder.build(input);
+        final PreparedYear p = new PreparedYear(year, stats, input, summary, run.narrative,
+            run.cardImagePaths, run.cardCandidates);
+        lastPrepared = p;
+        return p;
+    }
+
+    /** Starts the complete 5-stage upfront pipeline if not already running for {@code year}. */
+    public void startPrepare(int year, boolean forceFullRebuild) {
+        if (running.get() && activeYear == year && !forceFullRebuild) {
+            final ProgressState st = lastProgress;
+            if (st != null) emitProgress(st);
+            return;
+        }
+        if (running.get()) {
+            cancel();
+        }
+        if (!running.compareAndSet(false, true)) return;
+        activeYear = year;
+        cancelled.set(false);
+
+        final boolean ru = IosgramConfig.isRussian();
+        final Thread worker = new Thread(() -> runPipeline(year, forceFullRebuild, ru), "iosgram-wrapped-v3-" + account);
+        worker.setPriority(Thread.NORM_PRIORITY - 1);
+        worker.start();
+    }
+
+    private void runPipeline(int year, boolean forceFullRebuild, boolean ru) {
+        final long startMs = SystemClock.elapsedRealtime();
+        final IosgramWrappedStore base = IosgramWrappedStore.getInstance(account);
+        final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
+        final EtaTracker eta = new EtaTracker(startMs);
+
+        try {
+            final long uid = UserConfig.getInstance(account).getClientUserId();
+            v3.checkOwnerIsolation(uid);
+
+            if (forceFullRebuild) {
+                v3.deleteAiOnly(year);
+            }
+
+            // ---- Stage 0: Sync messages (0..46%) ----
+            final IosgramWrappedStore.PeriodStats initial = base.loadYear(year);
+            final boolean needSync = forceFullRebuild
+                || initial == null
+                || initial.sentMessages == 0
+                || base.getPendingDialogsCount(year) > 0
+                || TextUtils.isEmpty(v3.getMeta("full_sync_done_" + year));
+
+            final int[] liveMsgs = new int[]{initial != null ? initial.sentMessages : 0};
+            if (needSync && !cancelled.get()) {
+                emitProgress(new ProgressState(year, STAGE_SYNC_MESSAGES, 2,
+                    ru ? "Собираем переписки за " + year : "Collecting chats for " + year,
+                    ru ? "Подключаемся к Telegram…" : "Connecting to Telegram…",
+                    liveMsgs[0], -1L, 0, true, null));
+
+                final CountDownLatch syncLatch = new CountDownLatch(1);
+                final IosgramWrappedStore.SyncListener sl = new IosgramWrappedStore.SyncListener() {
+                    @Override
+                    public void onSyncProgress(IosgramWrappedStore.SyncState st) {
+                        if (cancelled.get()) return;
+                        final int tot = Math.max(1, st.dialogsTotal);
+                        final int done = Math.min(tot, st.dialogsDone);
+                        final float frac = (float) done / tot;
+                        final int pct = Math.min(44, Math.max(2, Math.round(frac * 44f)));
+                        final int msgs = liveMsgs[0] + st.messagesAdded;
+                        final long rem = eta.estimate(pct, st.floodWaitSec);
+                        final String det = done + " / " + tot + (ru ? " чатов" : " chats")
+                            + (!TextUtils.isEmpty(st.currentName) ? (" · " + st.currentName) : "");
+                        emitProgress(new ProgressState(year, STAGE_SYNC_MESSAGES, pct,
+                            ru ? "Собираем переписки за " + year : "Collecting chats for " + year,
+                            det, msgs, rem, st.floodWaitSec, true, null));
+                    }
+
+                    @Override
+                    public void onSyncFinished(int y, int addedMessages, boolean completed) {
+                        liveMsgs[0] += addedMessages;
+                        syncLatch.countDown();
+                    }
+                };
+                base.addListener(sl);
+                try {
+                    if (!base.isSyncing()) {
+                        base.startSync(year, true);
+                    }
+                    // Wait until complete or cancelled (up to 45 minutes for huge accounts)
+                    while (!cancelled.get()) {
+                        if (syncLatch.await(1500L, TimeUnit.MILLISECONDS)) break;
+                        if (!base.isSyncing()) break;
+                    }
+                } finally {
+                    base.removeListener(sl);
+                }
+                if (!cancelled.get() && base.getPendingDialogsCount(year) == 0) {
+                    v3.setMeta("full_sync_done_" + year, "1");
+                }
+            }
+            if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+            // Backfill v3 habits/phrases/entities from local cache4.db if upgrading from older DB
+            emitProgress(new ProgressState(year, STAGE_SYNC_MESSAGES, 45,
+                ru ? "Индексируем стиль и фразы…" : "Indexing writing style & phrases…",
+                "", liveMsgs[0], eta.estimate(45, 0), 0, true, null));
+            v3.backfillV3FromLocalIfNeeded(year, cancelled, null);
+            if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+            // ---- Stage 1: Calls (46..54%) ----
+            emitProgress(new ProgressState(year, STAGE_COLLECT_CALLS, 47,
+                ru ? "Считаем звонки и созвоны…" : "Counting Telegram calls…",
+                "", liveMsgs[0], eta.estimate(47, 0), 0, true, null));
+            v3.collectCallsBlocking(year, cancelled, (done, total, items, detail) -> {
+                final int pct = 47 + Math.round(7f * Math.min(1f, (float) done / Math.max(1, total)));
+                emitProgress(new ProgressState(year, STAGE_COLLECT_CALLS, pct,
+                    ru ? "Считаем звонки и созвоны…" : "Counting Telegram calls…",
+                    ru ? ("Найдено: " + items) : ("Found: " + items),
+                    liveMsgs[0], eta.estimate(pct, 0), 0, true, null));
+            });
+            if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+            // ---- Stage 2: Bidirectional top-10 DMs (54..72%) ----
+            final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
+            if (stats != null) liveMsgs[0] = stats.sentMessages;
+            emitProgress(new ProgressState(year, STAGE_COLLECT_PEERS, 55,
+                ru ? "Изучаем общие темы с близкими…" : "Profiling top conversations…",
+                ru ? "Только локально, без сохранения текстов" : "Locally only, zero raw texts stored",
+                liveMsgs[0], eta.estimate(55, 0), 0, true, null));
+            if (stats != null && !stats.topPeople.isEmpty()) {
+                v3.collectTopPeersBidirectionalBlocking(year, stats.topPeople, cancelled, (done, total, items, detail) -> {
+                    final int pct = 55 + Math.round(17f * Math.min(1f, (float) done / Math.max(1, total)));
+                    emitProgress(new ProgressState(year, STAGE_COLLECT_PEERS, pct,
+                        ru ? "Изучаем общие темы с близкими…" : "Profiling top conversations…",
+                        done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                        liveMsgs[0] + items, eta.estimate(pct, 0), 0, true, null));
+                });
+            }
+            if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+            // ---- Stage 3: Local analytics + LLM narrative (72..86%) ----
+            emitProgress(new ProgressState(year, STAGE_ANALYZE_LLM, 73,
+                ru ? "Собираем смысловой портрет года…" : "Building your year's story…",
+                ru ? "Строим анонимную сводку и факты" : "Compiling anonymized summary & evidence",
+                liveMsgs[0], eta.estimate(73, 0), 0, true, null));
+
+            final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
+            final IosgramWrappedCore.WrappedSummaryV1 summary = IosgramWrappedCore.SummaryBuilder.build(input);
+
+            final IosgramWrappedV3Store.CachedRun existing = v3.loadRun(year);
+            IosgramWrappedNarrative.WrappedNarrativeV1 narrative;
+            String provider = "local";
+            String model = "local-deterministic";
+            Map<String, List<String>> paths = null;
+            Map<String, List<IosgramWrappedCore.ImageCandidate>> cands = null;
+
+            final boolean canReuseRun = !forceFullRebuild && existing != null
+                && existing.narrative != null && !existing.narrative.cards.isEmpty()
+                && (summary.summaryHash.equals(existing.summaryHash)
+                    || (existing.sentCount > 0 && Math.abs(input.sentMessages - existing.sentCount) * 10 <= existing.sentCount))
+                && (!existing.provider.equals("local") || !IosgramWrappedSecrets.hasAnyLlmKey());
+
+            if (canReuseRun) {
+                narrative = existing.narrative;
+                provider = existing.provider;
+                model = existing.model;
+                paths = existing.cardImagePaths;
+                cands = existing.cardCandidates;
+            } else {
+                final IosgramWrappedLlm.GenerationResult gen = IosgramWrappedLlm.generate(
+                    input, summary, ru, cancelled, msg -> emitProgress(new ProgressState(
+                        year, STAGE_ANALYZE_LLM, 80,
+                        ru ? "Собираем смысловой портрет года…" : "Building your year's story…",
+                        msg, liveMsgs[0], eta.estimate(80, 0), 0, true, null)));
+                narrative = gen.narrative;
+                provider = gen.providerId;
+                model = gen.modelId;
+            }
+            if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+            // ---- Stage 4: Dynamic non-stock images (86..100%) ----
+            final boolean needImages = paths == null || paths.isEmpty() || !hasAnyExistingImage(paths);
+            if (needImages) {
+                emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, 87,
+                    ru ? "Подбираем визуалы и мудборды…" : "Curating moodboard visuals…",
+                    ru ? "Ищем живые фото без стоков" : "Searching authentic non-stock visuals",
+                    liveMsgs[0], eta.estimate(87, 0), 0, true, null));
+                final IosgramWrappedImageResolver.ResolveOutcome imgOut =
+                    IosgramWrappedImageResolver.resolveAll(account, year, narrative, cancelled, (done, total, detail) -> {
+                        final int pct = 87 + Math.round(12f * Math.min(1f, (float) done / Math.max(1, total)));
+                        emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, pct,
+                            ru ? "Подбираем визуалы и мудборды…" : "Curating moodboard visuals…",
+                            done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                            liveMsgs[0], eta.estimate(pct, 0), 0, true, null));
+                    });
+                paths = imgOut.cardPaths;
+                cands = imgOut.cardCandidates;
+            }
+
+            if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+            // Persist atomically for instant offline opens
+            v3.saveRun(year, summary.summaryHash, summary.json, provider, model, input.sentMessages, narrative, paths, cands);
+
+            final PreparedYear prepared = new PreparedYear(year, stats, input, summary, narrative, paths, cands);
+            lastPrepared = prepared;
+            emitProgress(new ProgressState(year, STAGE_READY, 100,
+                ru ? "Готово!" : "Ready!", "", liveMsgs[0], 0L, 0, false, null));
+            emitReady(prepared);
+        } catch (Throwable t) {
+            FileLog.e(t);
+            emitError(year, ru ? "Не удалось собрать итоги: " + t.getMessage() : "Failed to prepare Wrapped: " + t.getMessage());
+        } finally {
+            running.set(false);
+        }
+    }
+
+    public void regenerateCardAsync(int year, String cardId, Utilities.Callback<PreparedYear> onDone) {
+        final PreparedYear cur = getLastPrepared(year);
+        if (cur == null) {
+            AndroidUtilities.runOnUIThread(() -> { if (onDone != null) onDone.run(null); });
+            return;
+        }
+        final boolean ru = IosgramConfig.isRussian();
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                final IosgramWrappedNarrative.CardNarrative updated = IosgramWrappedLlm.regenerateSingleCard(
+                    cardId, cur.input, cur.summary, ru, new AtomicBoolean(false));
+                if (updated != null) {
+                    for (int i = 0; i < cur.narrative.cards.size(); i++) {
+                        if (cur.narrative.cards.get(i).id.equals(cardId)) {
+                            cur.narrative.cards.set(i, updated);
+                            break;
+                        }
+                    }
+                    final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
+                    v3.saveRun(year, cur.summary.summaryHash, cur.summary.json,
+                        cur.narrative.sourceMode.replace("ai_", ""), cur.narrative.modelUsed,
+                        cur.input.sentMessages, cur.narrative, cur.cardImagePaths, cur.cardCandidates);
+                    lastPrepared = cur;
+                }
+                AndroidUtilities.runOnUIThread(() -> { if (onDone != null) onDone.run(cur); });
+            } catch (Throwable e) {
+                FileLog.e(e);
+                AndroidUtilities.runOnUIThread(() -> { if (onDone != null) onDone.run(null); });
+            }
+        });
+    }
+
+    public void replaceCardImageAsync(int year, String cardId, int slotIndex,
+                                      IosgramWrappedCore.ImageCandidate candidate,
+                                      Utilities.Callback<String> onDone) {
+        Utilities.globalQueue.postRunnable(() -> {
+            final String path = IosgramWrappedImageResolver.downloadCandidateBlocking(account, year, candidate);
+            if (!TextUtils.isEmpty(path)) {
+                final PreparedYear cur = getLastPrepared(year);
+                final List<String> list;
+                if (cur != null && cur.cardImagePaths.get(cardId) != null) {
+                    list = new ArrayList<>(cur.cardImagePaths.get(cardId));
+                } else {
+                    list = new ArrayList<>();
+                }
+                while (list.size() <= slotIndex) list.add("");
+                list.set(slotIndex, path);
+                if (cur != null) cur.cardImagePaths.put(cardId, list);
+                IosgramWrappedV3Store.getInstance(account).updateCardImages(year, cardId, list);
+            }
+            AndroidUtilities.runOnUIThread(() -> { if (onDone != null) onDone.run(path); });
+        });
+    }
+
+    private static boolean hasAnyExistingImage(Map<String, List<String>> paths) {
+        for (List<String> list : paths.values()) {
+            if (list == null) continue;
+            for (String p : list) {
+                if (!TextUtils.isEmpty(p) && new java.io.File(p).exists()) return true;
+            }
+        }
+        return false;
+    }
+
+    private void finishCancelled(int year, boolean ru) {
+        final ProgressState st = new ProgressState(year, STAGE_IDLE, 0,
+            ru ? "Сбор остановлен" : "Preparation paused", "", 0, -1L, 0, false, null);
+        lastProgress = st;
+        emitProgress(st);
+    }
+
+    private void emitProgress(ProgressState st) {
+        lastProgress = st;
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Listener l : listeners) l.onProgress(st);
+        });
+    }
+
+    private void emitReady(PreparedYear p) {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Listener l : listeners) l.onReady(p);
+        });
+    }
+
+    private void emitError(int year, String msg) {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Listener l : listeners) l.onError(year, msg);
+        });
+    }
+
+    /** EMA-smoothed ETA estimator across weighted pipeline percentage. */
+    private static final class EtaTracker {
+        private final long startMs;
+        private double emaSecPerPct = -1.0;
+        private int lastPct;
+        private long lastMs;
+
+        EtaTracker(long startMs) {
+            this.startMs = startMs;
+            this.lastMs = startMs;
+        }
+
+        long estimate(int pct, int floodWaitSec) {
+            final long now = SystemClock.elapsedRealtime();
+            if (pct <= 1 || now - startMs < 1500L) return floodWaitSec > 0 ? floodWaitSec : -1L;
+            if (pct > lastPct && now > lastMs) {
+                final double inst = ((now - lastMs) / 1000.0) / (pct - lastPct);
+                final double clamped = Math.max(0.05, Math.min(25.0, inst));
+                emaSecPerPct = (emaSecPerPct < 0.0) ? clamped : (emaSecPerPct * 0.72 + clamped * 0.28);
+                lastPct = pct;
+                lastMs = now;
+            }
+            if (emaSecPerPct < 0.0) {
+                final double avg = ((now - startMs) / 1000.0) / pct;
+                return Math.max(0L, Math.round(avg * (100 - pct)) + floodWaitSec);
+            }
+            return Math.max(0L, Math.round(emaSecPerPct * (100 - pct)) + floodWaitSec);
+        }
+    }
+}

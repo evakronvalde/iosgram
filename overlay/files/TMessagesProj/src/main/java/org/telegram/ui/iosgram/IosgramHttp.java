@@ -822,6 +822,156 @@ public final class IosgramHttp {
         }
     }
 
+    /** Compact HTTP response container preserving status code, lowercase headers, and body. */
+    public static final class HttpResult {
+        public final int code;
+        public final String body;
+        public final java.util.Map<String, String> headers;
+        public final String error;
+
+        public HttpResult(int code, String body, java.util.Map<String, String> headers, String error) {
+            this.code = code;
+            this.body = body != null ? body : "";
+            this.headers = headers != null ? headers : java.util.Collections.emptyMap();
+            this.error = error;
+        }
+
+        public String header(String name) {
+            return name == null ? null : headers.get(name.toLowerCase(Locale.US));
+        }
+
+        public boolean isOk() {
+            return code >= 200 && code < 300;
+        }
+    }
+
+    public static HttpResult getWithHeaders(String url, java.util.Map<String, String> headers, int timeoutMs, int maxBytes) {
+        HttpURLConnection c = null;
+        try {
+            c = open(url, timeoutMs, timeoutMs);
+            c.setRequestMethod("GET");
+            c.setRequestProperty("User-Agent", "iOSgram/33e (Android)");
+            c.setRequestProperty("Accept", "application/json");
+            if (headers != null) {
+                for (java.util.Map.Entry<String, String> e : headers.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null) {
+                        c.setRequestProperty(e.getKey(), e.getValue());
+                    }
+                }
+            }
+            return readHttpResult(c, maxBytes);
+        } catch (Throwable t) {
+            return new HttpResult(-1, "", null, t.getClass().getSimpleName() + ": " + t.getMessage());
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    public static HttpResult postJson(String url, java.util.Map<String, String> headers, String jsonBody,
+                                      int connectTimeoutMs, int readTimeoutMs, int maxBytes) {
+        HttpURLConnection c = null;
+        try {
+            c = open(url, connectTimeoutMs, readTimeoutMs);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("User-Agent", "iOSgram/33e (Android)");
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            if (headers != null) {
+                for (java.util.Map.Entry<String, String> e : headers.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null) {
+                        c.setRequestProperty(e.getKey(), e.getValue());
+                    }
+                }
+            }
+            final byte[] payload = (jsonBody != null ? jsonBody : "{}").getBytes(StandardCharsets.UTF_8);
+            c.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(payload);
+            }
+            return readHttpResult(c, maxBytes);
+        } catch (Throwable t) {
+            return new HttpResult(-1, "", null, t.getClass().getSimpleName() + ": " + t.getMessage());
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    public static boolean downloadToFile(String url, java.util.Map<String, String> headers, File out,
+                                         int timeoutMs, int maxBytes) {
+        if (TextUtils.isEmpty(url) || out == null) return false;
+        HttpURLConnection c = null;
+        try {
+            c = open(url, timeoutMs, timeoutMs);
+            c.setRequestMethod("GET");
+            c.setRequestProperty("User-Agent", "iOSgram/33e (Android; +https://github.com)");
+            if (headers != null) {
+                for (java.util.Map.Entry<String, String> e : headers.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null) {
+                        c.setRequestProperty(e.getKey(), e.getValue());
+                    }
+                }
+            }
+            final int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return false;
+            final File parent = out.getParentFile();
+            if (parent != null && !parent.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                parent.mkdirs();
+            }
+            try (InputStream in = new BufferedInputStream(c.getInputStream());
+                 FileOutputStream fos = new FileOutputStream(out)) {
+                final byte[] buf = new byte[8192];
+                int total = 0;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > maxBytes) {
+                        return false;
+                    }
+                    fos.write(buf, 0, n);
+                }
+                return total > 256;
+            }
+        } catch (Throwable ignore) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private static HttpResult readHttpResult(HttpURLConnection c, int maxBytes) throws IOException {
+        final int code = c.getResponseCode();
+        final java.util.Map<String, String> hdrs = new java.util.HashMap<>();
+        final java.util.Map<String, java.util.List<String>> raw = c.getHeaderFields();
+        if (raw != null) {
+            for (java.util.Map.Entry<String, java.util.List<String>> e : raw.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                    hdrs.put(e.getKey().toLowerCase(Locale.US), e.getValue().get(0));
+                }
+            }
+        }
+        InputStream stream = null;
+        try {
+            stream = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+        } catch (IOException ignore) {
+            stream = c.getErrorStream();
+        }
+        if (stream == null) {
+            return new HttpResult(code, "", hdrs, null);
+        }
+        try (InputStream in = new BufferedInputStream(stream)) {
+            final ByteArrayOutputStream out = new ByteArrayOutputStream();
+            final byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() >= maxBytes) break;
+            }
+            return new HttpResult(code, out.toString("UTF-8"), hdrs, null);
+        }
+    }
+
     private static final java.util.concurrent.ConcurrentHashMap<String, Long> mtprotoMissCache = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.Semaphore mtprotoSemaphore = new java.util.concurrent.Semaphore(3);
 

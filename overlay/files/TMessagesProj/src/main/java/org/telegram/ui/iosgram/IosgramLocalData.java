@@ -24,6 +24,10 @@ public final class IosgramLocalData {
             if (IosgramHiddenChats.getInstance(account).hasSets()) {
                 return true;
             }
+            if (IosgramWrappedStore.getInstance(account).getStorageSizeBytes() > 0L
+                    || IosgramWrappedV3Store.getInstance(account).exists()) {
+                return true;
+            }
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -36,6 +40,10 @@ public final class IosgramLocalData {
             final long userId = UserConfig.getInstance(account).getClientUserId();
             IosgramDeleted.clearForAccount(account);
             IosgramEditHistory.clearForAccount(account);
+            IosgramWrappedCoordinator.getInstance(account).cancel();
+            IosgramWrappedStore.getInstance(account).deleteAll();
+            IosgramWrappedV3Store.getInstance(account).deleteAll();
+            IosgramWrappedSecrets.clearAccountExclusions(account);
             if (userId != 0) {
                 IosgramHiddenChats.getInstance(account).lock();
                 ApplicationLoader.applicationContext

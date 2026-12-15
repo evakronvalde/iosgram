@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
@@ -185,6 +186,9 @@ public final class IosgramWrappedStore {
                 f.delete();
             }
         }
+        IosgramWrappedV3Store.deleteAllAccounts();
+        IosgramWrappedImageResolver.clearAll();
+        IosgramWrappedArtLoader.clearCache();
     }
 
     // ---- Public models ------------------------------------------------------------------------
@@ -555,10 +559,14 @@ public final class IosgramWrappedStore {
                 final int dur = track != null && track.duration > 0 ? (int) Math.round(track.duration) : (mo != null ? (int) Math.round(mo.getDuration()) : 0);
                 final String tKey = IosgramWrappedMusic.canonicalTrackKey(docId, title, artist);
                 if (tKey.isEmpty()) return;
-                final Calendar cal = Calendar.getInstance();
-                final int yr = cal.get(Calendar.YEAR);
-                final String dk = String.format(Locale.US, "%04d-%02d-%02d", yr, cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
-                store.insertSingleMusicRow(dk, yr, IosgramWrappedMusic.SOURCE_PLAYER_LISTEN, tKey, docId, title, artist, "", dur, 1);
+            final Calendar cal = Calendar.getInstance();
+            final int yr = cal.get(Calendar.YEAR);
+            final String dk = String.format(Locale.US, "%04d-%02d-%02d", yr, cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
+            final String rawGenre = (track != null && !TextUtils.isEmpty(track.genre)) ? track.genre.trim() : "";
+            final String genre = !rawGenre.isEmpty()
+                ? rawGenre
+                : IosgramWrappedMusic.inferGenreForArtist(artist, "", null, false);
+            store.insertSingleMusicRow(dk, yr, IosgramWrappedMusic.SOURCE_PLAYER_LISTEN, tKey, docId, title, artist, genre != null ? genre : "", dur, 1);
             } catch (Throwable ignore) {}
         });
     }
@@ -592,13 +600,49 @@ public final class IosgramWrappedStore {
         this.dbFile = new File(storageDir(), "wrapped_u" + account + ".db");
     }
 
+    private boolean ownerChecked;
+
     private SQLiteDatabase db() {
         synchronized (dbLock) {
             if (dbHelper == null) {
                 storageDir();
                 dbHelper = new DbHelper(dbFile.getAbsolutePath());
+                ownerChecked = false;
             }
-            return dbHelper.getWritableDatabase();
+            SQLiteDatabase d = dbHelper.getWritableDatabase();
+            if (!ownerChecked) {
+                ownerChecked = true;
+                try {
+                    final long uid = UserConfig.getInstance(account).getClientUserId();
+                    if (uid != 0L) {
+                        String stored = null;
+                        try (Cursor c = d.rawQuery("SELECT v FROM sync_meta WHERE k = 'owner_user_id'", null)) {
+                            if (c.moveToFirst()) stored = c.getString(0);
+                        }
+                        if (TextUtils.isEmpty(stored)) {
+                            d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES('owner_user_id',?)",
+                                new Object[]{String.valueOf(uid)});
+                        } else if (!stored.equals(String.valueOf(uid))) {
+                            // Different Telegram account logged into same slot: isolate cleanly
+                            try { dbHelper.close(); } catch (Throwable ignore) {}
+                            dbHelper = null;
+                            final String base = dbFile.getAbsolutePath();
+                            //noinspection ResultOfMethodCallIgnored
+                            dbFile.delete();
+                            //noinspection ResultOfMethodCallIgnored
+                            new File(base + "-wal").delete();
+                            //noinspection ResultOfMethodCallIgnored
+                            new File(base + "-shm").delete();
+                            IosgramWrappedV3Store.getInstance(account).deleteAll();
+                            dbHelper = new DbHelper(dbFile.getAbsolutePath());
+                            d = dbHelper.getWritableDatabase();
+                            d.execSQL("INSERT OR REPLACE INTO sync_meta(k,v) VALUES('owner_user_id',?)",
+                                new Object[]{String.valueOf(uid)});
+                        }
+                    }
+                } catch (Throwable ignore) {}
+            }
+            return d;
         }
     }
 
@@ -613,6 +657,7 @@ public final class IosgramWrappedStore {
         for (File f : trio) {
             if (f.exists()) sum += f.length();
         }
+        sum += IosgramWrappedV3Store.getInstance(account).getStorageSizeBytes();
         return sum;
     }
 
@@ -672,8 +717,8 @@ public final class IosgramWrappedStore {
     public void deleteYear(int year) {
         pauseSync();
         synchronized (dbLock) {
-            if (!dbFile.exists()) return;
-            final SQLiteDatabase d = db();
+            if (dbFile.exists()) {
+                final SQLiteDatabase d = db();
             d.beginTransactionNonExclusive();
             try {
                 final String[] arg = new String[]{String.valueOf(year)};
@@ -701,7 +746,10 @@ public final class IosgramWrappedStore {
                 d.endTransaction();
             }
             try { d.execSQL("PRAGMA wal_checkpoint(TRUNCATE)"); } catch (Throwable ignore) {}
+            }
         }
+        IosgramWrappedV3Store.getInstance(account).deleteYear(year);
+        IosgramWrappedImageResolver.clearMediaForYear(year);
     }
 
     /** Explicitly wipes ALL stored Wrapped / daily statistics for this account. */
@@ -712,6 +760,7 @@ public final class IosgramWrappedStore {
                 try { dbHelper.close(); } catch (Throwable ignore) {}
                 dbHelper = null;
             }
+            ownerChecked = false;
             final String base = dbFile.getAbsolutePath();
             //noinspection ResultOfMethodCallIgnored
             dbFile.delete();
@@ -722,6 +771,9 @@ public final class IosgramWrappedStore {
             dataRevision.incrementAndGet();
             cachedYearStats = null;
         }
+        IosgramWrappedV3Store.getInstance(account).deleteAll();
+        IosgramWrappedImageResolver.clearAll();
+        IosgramWrappedArtLoader.clearCache();
         lastState = new SyncState(false, false, currentYear(), 0, 0, 0, "", 0, 0L);
     }
 
@@ -1960,7 +2012,7 @@ public final class IosgramWrappedStore {
 
         final Calendar now = Calendar.getInstance();
         final int curYear = now.get(Calendar.YEAR);
-        final boolean earlyJan = now.get(Calendar.MONTH) == Calendar.JANUARY && now.get(Calendar.DAY_OF_MONTH) <= 15;
+        final boolean earlyJan = now.get(Calendar.MONTH) == Calendar.JANUARY && now.get(Calendar.DAY_OF_MONTH) <= 20;
         startSyncInternal(curYear, false, true, earlyJan ? (curYear - 1) : 0);
     }
 
@@ -2321,8 +2373,9 @@ public final class IosgramWrappedStore {
     private void addCandidateDialog(HashMap<Long, DialogTarget> map, MessagesController mc,
                                     long did, int topMid, int topDate, int minDate) {
         if (did == 0 || DialogObject.isEncryptedDialog(did)) return;
-        // Skip Telegram service notifications (777000) and obviously inactive old dialogs
+        // Skip Telegram service notifications (777000), hidden chats, and user-excluded chats
         if (did == 777000L || did == 42777L) return;
+        if (IosgramHiddenChats.isHidden(account, did) || IosgramWrappedSecrets.isExcludedDialog(account, did)) return;
         if (topDate > 0 && topDate < minDate) return;
 
         boolean isOwnCh = false;
@@ -2933,7 +2986,7 @@ public final class IosgramWrappedStore {
             SQLiteCursor c = null;
             try {
                 c = storage.getDatabase().queryFinalized(String.format(Locale.US,
-                    "SELECT uid, date, data FROM messages_v2 WHERE uid < 0 AND mid > 0 AND date > %d AND date <= %d LIMIT 4000",
+                    "SELECT uid, date, data FROM messages_v2 WHERE uid < 0 AND mid > 0 AND date > %d AND date <= %d ORDER BY date ASC LIMIT 4000",
                     fromDate, maxDate));
                 while (c.next()) {
                     final long uid = c.longValue(0);
@@ -2967,6 +3020,68 @@ public final class IosgramWrappedStore {
         if (maxSeenDate.get() > fromDate) {
             setMeta(metaKey, String.valueOf(maxSeenDate.get()));
         }
+    }
+
+    // ---- Package helpers reused by IosgramWrappedV3Store --------------------------------------
+
+    public int[] getYearBounds(int year) {
+        return yearUnixBounds(year);
+    }
+
+    public Object sendRpcSync(TLObject req, long timeoutMs) {
+        return sendSyncWithRetry(req, timeoutMs, 2);
+    }
+
+    public boolean handleRpcFlood(TLRPC.TL_error err) {
+        return handleFlood(err);
+    }
+
+    public void waitRpcFlood() {
+        waitForFlood();
+    }
+
+    public boolean sleepRpc(long ms) {
+        return sleepInterruptible(ms);
+    }
+
+    public Map<Integer, Map<String, Integer>> loadMonthlyTopics(int year) {
+        final Map<Integer, Map<String, Integer>> out = new LinkedHashMap<>();
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return out;
+            try (Cursor c = db().rawQuery(
+                "SELECT SUBSTR(day_key,6,2), topic_id, SUM(cnt) FROM daily_topics WHERE year=? GROUP BY 1,2",
+                new String[]{String.valueOf(year)})) {
+                while (c.moveToNext()) {
+                    try {
+                        final int m = Integer.parseInt(c.getString(0)) - 1;
+                        if (m < 0 || m >= 12) continue;
+                        final String tid = c.getString(1);
+                        final int cnt = c.getInt(2);
+                        if (tid == null || cnt <= 0) continue;
+                        Map<String, Integer> mm = out.get(m);
+                        if (mm == null) out.put(m, mm = new LinkedHashMap<>());
+                        mm.put(tid, cnt);
+                    } catch (NumberFormatException ignore) {}
+                }
+            } catch (Throwable ignore) {}
+        }
+        return out;
+    }
+
+    public List<String> loadActiveDayKeys(int year) {
+        final List<String> out = new ArrayList<>();
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return out;
+            try (Cursor c = db().rawQuery(
+                "SELECT day_key FROM daily_totals WHERE year=? AND msg_count>0 ORDER BY day_key ASC",
+                new String[]{String.valueOf(year)})) {
+                while (c.moveToNext()) {
+                    final String dk = c.getString(0);
+                    if (!TextUtils.isEmpty(dk)) out.add(dk);
+                }
+            } catch (Throwable ignore) {}
+        }
+        return out;
     }
 
     // ---- Network helpers ----------------------------------------------------------------------
@@ -3242,6 +3357,7 @@ public final class IosgramWrappedStore {
         final HashMap<String, HashMap<String, Integer>> artistMentions = new HashMap<>();
         final HashMap<String, DayOwnChDelta> ownChannels = new HashMap<>();
         final HashMap<String, DayFavChDelta> favChannels = new HashMap<>();
+        final IosgramWrappedV3Store.OutgoingBatch v3Batch = new IosgramWrappedV3Store.OutgoingBatch();
 
         void recordTextTopics(String dk, String txt) {
             if (TextUtils.isEmpty(txt)) return;
@@ -3447,6 +3563,7 @@ public final class IosgramWrappedStore {
             final String txt = m.message;
             if (!TextUtils.isEmpty(txt) && !isFwd) {
                 recordTextTopics(dk, txt);
+                v3Batch.record(dk, hour, m.date, did, txt);
                 final int len = txt.length();
                 t.chars += len;
                 p.chars += len;
@@ -3756,6 +3873,10 @@ public final class IosgramWrappedStore {
             } finally {
                 d.endTransaction();
             }
+        }
+        if (acc.v3Batch != null && !acc.v3Batch.isEmpty()) {
+            IosgramWrappedV3Store.getInstance(account).flushOutgoingBatch(year, acc.v3Batch);
+            acc.v3Batch.clear();
         }
     }
 

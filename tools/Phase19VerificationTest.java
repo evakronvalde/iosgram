@@ -257,14 +257,14 @@ public final class Phase19VerificationTest {
             check(!src.contains("0xFF0088FF") && !src.contains("0xff51bdf3") && !src.contains("0xff199cff"),
                 rel + " must not contain hardcoded blue 0xFF0088FF / 0xff51bdf3 / 0xff199cff");
         }
-        check(sheetSrc.contains("buildStep6FunFacts")
-            && sheetSrc.contains("7 / 8  Факты")
+        check(sheetSrc.contains("IosgramWrappedCoordinator")
+            && sheetSrc.contains("IosgramWrappedMoodboardView")
             && sheetSrc.contains("IosgramWrappedArtLoader.makeArtistAvatar")
             && sheetSrc.contains("IosgramWrappedArtLoader.makeTrackCover")
             && sheetSrc.contains("makeEmojiMedallion")
             && sheetSrc.contains("addStackedKeyValue")
             && sheetSrc.contains("shortCountLabel"),
-            "IosgramWrappedSheet must wire Step 7 Fun Facts, Artist Avatars, Track Covers, Stacked Season Rows, and Short Count Labels");
+            "IosgramWrappedSheet must wire Wrapped v3 Coordinator, MoodboardView, Artist Avatars, Track Covers, Stacked KPI Rows, and Short Count Labels");
 
         final String filterTabsSrc = new String(Files.readAllBytes(
             new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java").toPath()), StandardCharsets.UTF_8);

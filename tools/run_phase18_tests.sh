@@ -14,12 +14,17 @@ if command -v javac >/dev/null 2>&1; then
     "$IOSGRAM_PKG/IosgramWrappedTopics.java" \
     "$IOSGRAM_PKG/IosgramWrappedMusic.java" \
     "$IOSGRAM_PKG/IosgramWrappedEngine.java" \
+    "$IOSGRAM_PKG/IosgramWrappedEntities.java" \
+    "$IOSGRAM_PKG/IosgramWrappedCore.java" \
+    "$IOSGRAM_PKG/IosgramWrappedNarrative.java" \
     "$PROJECT_DIR/tools/Phase18VerificationTest.java" \
     "$PROJECT_DIR/tools/Phase19VerificationTest.java" \
-    "$PROJECT_DIR/tools/Phase23ProfileV2VerificationTest.java"
+    "$PROJECT_DIR/tools/Phase23ProfileV2VerificationTest.java" \
+    "$PROJECT_DIR/tools/Phase24WrappedVerificationTest.java"
   java -ea -cp "$TEST_OUT" Phase18VerificationTest
   java -ea -cp "$TEST_OUT" Phase19VerificationTest "$PROJECT_DIR" "$ANDROID_DIR"
   java -ea -cp "$TEST_OUT" Phase23ProfileV2VerificationTest "$PROJECT_DIR" "$ANDROID_DIR"
+  java -ea -cp "$TEST_OUT" Phase24WrappedVerificationTest "$PROJECT_DIR" "$ANDROID_DIR"
 else
   echo "INFO: javac not present in local sandbox; full JVM execution runs in CI workflow."
 fi

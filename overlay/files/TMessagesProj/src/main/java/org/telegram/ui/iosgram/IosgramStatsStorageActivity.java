@@ -25,6 +25,8 @@ public class IosgramStatsStorageActivity extends UniversalFragment {
     private static final int ID_DELETE = 2;
     private static final int ID_WRAPPED_AUTO = 3;
     private static final int ID_WRAPPED_DELETE = 4;
+    private static final int ID_WRAPPED_CLEAR_MEDIA = 5;
+    private static final int ID_WRAPPED_DELETE_AI = 6;
 
     public static String title() {
         return t("Статистика сообщений", "Message Statistics");
@@ -89,7 +91,13 @@ public class IosgramStatsStorageActivity extends UniversalFragment {
         final String wInfo = wDays > 0
             ? (wDays + t(" дн., ", " d, ") + wMsgs + t(" сообщ., ", " msgs, ") + AndroidUtilities.formatFileSize(wBytes))
             : AndroidUtilities.formatFileSize(wBytes);
+        final long mediaBytes = IosgramWrappedImageResolver.cacheSizeBytes() + IosgramWrappedArtLoader.cacheSizeBytes();
         items.add(UItem.asButton(0, R.drawable.ios_item_list_icons_data, t("Защищённая база", "Protected Database"), wInfo));
+        items.add(UItem.asButton(ID_WRAPPED_CLEAR_MEDIA, R.drawable.ios_item_list_icons_delete,
+            t("Очистить кэш картинок итогов", "Clear Wrapped Image Cache"),
+            AndroidUtilities.formatFileSize(mediaBytes)));
+        items.add(UItem.asButton(ID_WRAPPED_DELETE_AI, R.drawable.ios_item_list_icons_delete,
+            t("Удалить ИИ-итоги (оставить статистику)", "Delete AI Recap (Keep Stats)")));
         items.add(UItem.asButton(ID_WRAPPED_DELETE, R.drawable.ios_item_list_icons_delete,
             t("Стереть статистику для итогов года", "Erase Year in Review Data")).red());
         items.add(UItem.asShadow(t("Обычная очистка кэша Telegram не удаляет ежедневную базу для Итогов года. Стереть её можно только кнопкой выше или в разделе «Функции iOSgram».",
@@ -113,6 +121,16 @@ public class IosgramStatsStorageActivity extends UniversalFragment {
                 IosgramWrappedStore.scheduleDeferredAutoSync(1500L);
             }
             listView.adapter.update(true);
+        } else if (item.id == ID_WRAPPED_CLEAR_MEDIA) {
+            IosgramWrappedImageResolver.clearAll();
+            IosgramWrappedArtLoader.clearCache();
+            IosgramWrappedV3Store.getInstance(currentAccount).clearImageQueryCache();
+            listView.adapter.update(true);
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, t("Кэш картинок очищен", "Image cache cleared")).show();
+        } else if (item.id == ID_WRAPPED_DELETE_AI) {
+            IosgramWrappedV3Store.getInstance(currentAccount).deleteAiOnly(0);
+            listView.adapter.update(true);
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, t("Сохранённые ИИ-итоги удалены", "Saved AI recaps deleted")).show();
         } else if (item.id == ID_WRAPPED_DELETE) {
             if (getParentActivity() != null) {
                 IosgramWrappedSheet.showDeleteDialog(getParentActivity(), currentAccount, () -> {

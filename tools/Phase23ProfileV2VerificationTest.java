@@ -196,9 +196,14 @@ public class Phase23ProfileV2VerificationTest {
         contains(views, "toLowerCase(Locale.ROOT)", "action labels are lowercased");
         contains(views, "dpf2(6.0f) - this.labelPaint.ascent()", "labels sit 6dp under the circle");
 
-        // --- 7. Version bump --------------------------------------------------------
+        // --- 7. Version bump (monotonic floor >= 7412) ------------------------------
         final String gradle = read(android.resolve("gradle.properties"));
-        contains(gradle, "APP_VERSION_CODE=7412", "APP_VERSION_CODE bumped to 7412");
+        int appVersionCode = -1;
+        final java.util.regex.Matcher vm = java.util.regex.Pattern.compile("APP_VERSION_CODE=(\\d+)").matcher(gradle);
+        if (vm.find()) {
+            appVersionCode = Integer.parseInt(vm.group(1));
+        }
+        check(appVersionCode >= 7412, "APP_VERSION_CODE must be >= 7412 (found " + appVersionCode + ")");
         check(!gradle.contains("APP_VERSION_CODE=7411"), "the Phase 22 code is no longer in gradle.properties");
 
         System.out.println("Phase23ProfileV2VerificationTest: " + (checks - FAILED.size()) + "/" + checks + " checks passed");

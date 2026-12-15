@@ -520,9 +520,42 @@ public final class IosgramWrappedArtLoader {
         return BitmapFactory.decodeFile(path, opts);
     }
 
+    private static File cacheDir() {
+        return new File(ApplicationLoader.getFilesDirFixed(), "iosgram_wrapped_art");
+    }
+
+    public static long cacheSizeBytes() {
+        long sum = 0L;
+        try {
+            final File[] files = cacheDir().listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile()) sum += f.length();
+                }
+            }
+        } catch (Throwable ignore) {}
+        return sum;
+    }
+
+    public static void clearCache() {
+        try {
+            MEM_CACHE.evictAll();
+            synchronized (NEGATIVE_CACHE) {
+                NEGATIVE_CACHE.clear();
+            }
+            final File[] files = cacheDir().listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                }
+            }
+        } catch (Throwable ignore) {}
+    }
+
     private static File diskFileForKey(String key) {
         try {
-            final File dir = new File(ApplicationLoader.getFilesDirFixed(), "iosgram_wrapped_art");
+            final File dir = cacheDir();
             if (!dir.exists() && !dir.mkdirs()) return null;
             final MessageDigest md = MessageDigest.getInstance("SHA-1");
             final byte[] dig = md.digest(key.getBytes(StandardCharsets.UTF_8));

@@ -2082,3 +2082,15 @@ TMessagesProj_App/src/main/baselineProf/baseline-prof.txt
 buildSrc/src/main/kotlin/org/telegram/ios/IosFontTransform.kt
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSummaryBanner.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedArtLoader.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedCardRenderer.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedCardViews.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedCoordinator.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedCore.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedEntities.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedImageResolver.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedLlm.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedMoodboardView.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedNarrative.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedSecrets.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedSetupSheet.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedV3Store.java

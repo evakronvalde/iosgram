@@ -1,0 +1,444 @@
+package org.telegram.ui.iosgram;
+
+import android.text.TextUtils;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Multi-provider free-tier LLM client for Wrapped v3 with seamless automatic fallback.
+ *
+ * <p>Every outgoing request is gated by {@link IosgramWrappedCore.FreeTierGuard#isAllowed}
+ * (strictly $0 / 0 RUB permanent free tiers only — zero paid endpoints, zero search grounding,
+ * hard freeze on HTTP 402, Retry-After cooldown on HTTP 429). When no keys are configured or
+ * all free providers are exhausted/offline, cleanly returns the evidence-backed
+ * {@link IosgramWrappedNarrative.LocalNarrativeFallback}.
+ */
+public final class IosgramWrappedLlm {
+
+    private static final int CONNECT_TIMEOUT_MS = 18_000;
+    private static final int READ_TIMEOUT_MS = 75_000;
+    private static final int MAX_RESP_BYTES = 512 * 1024;
+
+    public interface StatusCallback {
+        void onStatus(String message);
+    }
+
+    public static final class GenerationResult {
+        public final IosgramWrappedNarrative.WrappedNarrativeV1 narrative;
+        public final String providerId;
+        public final String modelId;
+        public final boolean usedCloudAi;
+        public final String note;
+
+        GenerationResult(IosgramWrappedNarrative.WrappedNarrativeV1 narrative, String providerId,
+                         String modelId, boolean usedCloudAi, String note) {
+            this.narrative = narrative;
+            this.providerId = providerId;
+            this.modelId = modelId;
+            this.usedCloudAi = usedCloudAi;
+            this.note = note;
+        }
+    }
+
+    private IosgramWrappedLlm() {
+    }
+
+    public static GenerationResult generate(IosgramWrappedCore.SummaryInput input,
+                                            IosgramWrappedCore.WrappedSummaryV1 summary,
+                                            boolean ru,
+                                            AtomicBoolean cancelled,
+                                            StatusCallback cb) {
+        final IosgramWrappedNarrative.WrappedNarrativeV1 local =
+            IosgramWrappedNarrative.LocalNarrativeFallback.build(input, summary);
+
+        if (!IosgramWrappedSecrets.isAiEnabled() || !IosgramWrappedSecrets.hasAnyLlmKey()) {
+            return new GenerationResult(local, "local", "local-deterministic", false, "no_key");
+        }
+        if (summary.eligibleCards.isEmpty()) {
+            return new GenerationResult(local, "local", "local-deterministic", false, "empty");
+        }
+
+        final int[] runReqs = new int[1];
+        final String sysPrompt = IosgramWrappedNarrative.PromptBuilder.systemPrompt(ru);
+
+        for (IosgramWrappedCore.ProviderSpec spec : IosgramWrappedCore.FreeTierGuard.DEFAULT_CHAIN) {
+            if (cancelled.get()) break;
+            if (!canUseProvider(spec, summary.estimatedTokens, 5500, false, runReqs[0])) continue;
+
+            if (cb != null) {
+                cb.onStatus(ru ? "Осмысляем паттерны и эстетику года…" : "Finding patterns and aesthetics…");
+            }
+
+            final IosgramWrappedNarrative.WrappedNarrativeV1 candidate;
+            if (spec.requiresBatching && summary.eligibleCards.size() > 6) {
+                candidate = runBatched(spec, sysPrompt, summary, ru, cancelled, runReqs, cb);
+            } else {
+                final String userPrompt = IosgramWrappedNarrative.PromptBuilder.userPromptFull(summary);
+                final String raw = callProvider(spec, sysPrompt, userPrompt, 8192, runReqs);
+                candidate = raw != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(raw) : null;
+            }
+
+            if (candidate == null || candidate.cards.isEmpty()) continue;
+
+            // Validate strictly BEFORE accepting or running image searches
+            IosgramWrappedNarrative.ValidationReport rep =
+                IosgramWrappedNarrative.NarrativeValidator.validate(candidate, summary);
+
+            // At most 1 targeted repair call for bad cards
+            if ((!rep.repairCardIds.isEmpty() || !rep.invalidCardIds.isEmpty())
+                    && !cancelled.get()
+                    && !spec.requiresBatching
+                    && canUseProvider(spec, summary.estimatedTokens, 2500, false, runReqs[0])) {
+                final List<String> toFix = new ArrayList<>();
+                toFix.addAll(rep.repairCardIds);
+                toFix.addAll(rep.invalidCardIds);
+                final String repairPrompt = IosgramWrappedNarrative.PromptBuilder.userPromptRepair(summary, toFix, rep.warnings);
+                final String rawFix = callProvider(spec, sysPrompt, repairPrompt, 3500, runReqs);
+                final IosgramWrappedNarrative.WrappedNarrativeV1 fixed =
+                    rawFix != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(rawFix) : null;
+                if (fixed != null && !fixed.cards.isEmpty()) {
+                    IosgramWrappedNarrative.NarrativeValidator.validate(fixed, summary);
+                    for (IosgramWrappedNarrative.CardNarrative fc : fixed.cards) {
+                        replaceOrAddCard(candidate, fc);
+                    }
+                    rep = IosgramWrappedNarrative.NarrativeValidator.validate(candidate, summary);
+                }
+            }
+
+            // Fill any still-missing or unrepairable card cleanly from deterministic local fallback
+            for (String cid : summary.eligibleCards) {
+                if (rep.repairCardIds.contains(cid) || candidate.findCard(cid) == null) {
+                    final IosgramWrappedNarrative.CardNarrative lc = local.findCard(cid);
+                    if (lc != null) replaceOrAddCard(candidate, lc);
+                }
+            }
+            if (TextUtils.isEmpty(candidate.coverTitle)) candidate.coverTitle = local.coverTitle;
+            if (TextUtils.isEmpty(candidate.coverSubtitle)) candidate.coverSubtitle = local.coverSubtitle;
+            if (TextUtils.isEmpty(candidate.posterQuote)) candidate.posterQuote = local.posterQuote;
+            candidate.year = input.year;
+            candidate.sourceMode = "ai_" + spec.providerId;
+            candidate.modelUsed = spec.modelId;
+            // Re-order cards to match eligibleCards narrative order
+            reorderCards(candidate, summary.eligibleCards);
+
+            return new GenerationResult(candidate, spec.providerId, spec.modelId, true, "ok");
+        }
+
+        return new GenerationResult(local, "local", "local-deterministic", false, "fallback_exhausted");
+    }
+
+    public static IosgramWrappedNarrative.CardNarrative regenerateSingleCard(
+            String cardId,
+            IosgramWrappedCore.SummaryInput input,
+            IosgramWrappedCore.WrappedSummaryV1 summary,
+            boolean ru,
+            AtomicBoolean cancelled) {
+        final IosgramWrappedNarrative.CardNarrative local =
+            IosgramWrappedNarrative.LocalNarrativeFallback.buildSingleCard(cardId, input, summary);
+        if (!IosgramWrappedSecrets.isAiEnabled() || !IosgramWrappedSecrets.hasAnyLlmKey()) {
+            return local;
+        }
+        final int[] runReqs = new int[1];
+        final String sysPrompt = IosgramWrappedNarrative.PromptBuilder.systemPrompt(ru);
+        final String userPrompt = IosgramWrappedNarrative.PromptBuilder.userPromptSubset(
+            summary, Collections.singletonList(cardId), false);
+
+        for (IosgramWrappedCore.ProviderSpec spec : IosgramWrappedCore.FreeTierGuard.DEFAULT_CHAIN) {
+            if (cancelled.get()) break;
+            if (!canUseProvider(spec, summary.estimatedTokens, 1600, true, runReqs[0])) continue;
+            final String raw = callProvider(spec, sysPrompt, userPrompt, 2000, runReqs);
+            final IosgramWrappedNarrative.WrappedNarrativeV1 parsed =
+                raw != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(raw) : null;
+            if (parsed != null) {
+                final IosgramWrappedNarrative.ValidationReport rep =
+                    IosgramWrappedNarrative.NarrativeValidator.validate(parsed, summary);
+                final IosgramWrappedNarrative.CardNarrative found = parsed.findCard(cardId);
+                if (found != null && !rep.repairCardIds.contains(cardId)) {
+                    return found;
+                }
+            }
+        }
+        return local;
+    }
+
+    private static IosgramWrappedNarrative.WrappedNarrativeV1 runBatched(
+            IosgramWrappedCore.ProviderSpec spec, String sysPrompt,
+            IosgramWrappedCore.WrappedSummaryV1 summary, boolean ru,
+            AtomicBoolean cancelled, int[] runReqs, StatusCallback cb) {
+        final List<String> all = summary.eligibleCards;
+        final int chunk = Math.max(4, (all.size() + 2) / 3);
+        final IosgramWrappedNarrative.WrappedNarrativeV1 merged = new IosgramWrappedNarrative.WrappedNarrativeV1();
+        merged.year = summary.year;
+        int batchIdx = 0;
+        for (int i = 0; i < all.size() && !cancelled.get(); i += chunk) {
+            if (batchIdx > 0) {
+                // Respect Groq 8K TPM rolling window cleanly
+                for (int sec = 65; sec > 0 && !cancelled.get(); sec--) {
+                    if (cb != null && sec % 5 == 0) {
+                        cb.onStatus(ru
+                            ? ("Пауза бесплатного лимита (" + sec + " с)…")
+                            : ("Free-tier cooldown (" + sec + "s)…"));
+                    }
+                    try { Thread.sleep(1000L); } catch (InterruptedException e) { return merged; }
+                }
+            }
+            if (cancelled.get()) break;
+            final List<String> sub = all.subList(i, Math.min(all.size(), i + chunk));
+            final String prompt = IosgramWrappedNarrative.PromptBuilder.userPromptSubset(summary, sub, batchIdx == 0);
+            final String raw = callProvider(spec, sysPrompt, prompt, 2400, runReqs);
+            final IosgramWrappedNarrative.WrappedNarrativeV1 part =
+                raw != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(raw) : null;
+            if (part != null) {
+                if (batchIdx == 0) {
+                    merged.coverTitle = part.coverTitle;
+                    merged.coverSubtitle = part.coverSubtitle;
+                    merged.posterQuote = part.posterQuote;
+                }
+                for (IosgramWrappedNarrative.CardNarrative c : part.cards) {
+                    replaceOrAddCard(merged, c);
+                }
+            }
+            batchIdx++;
+        }
+        return merged;
+    }
+
+    private static boolean canUseProvider(IosgramWrappedCore.ProviderSpec spec, int inTok, int outTok,
+                                          boolean isRegen, int runReqs) {
+        if (!IosgramWrappedSecrets.isProviderConfigured(spec.providerId)) return false;
+        if (IosgramWrappedSecrets.isFrozen402(spec.providerId)) return false;
+        if (IosgramWrappedSecrets.getCooldownRemainingMs(spec.providerId) > 0L) return false;
+        if (!IosgramWrappedCore.FreeTierGuard.isWithinQuota(runReqs, IosgramWrappedSecrets.getDailyRequestsUsed(), isRegen)) {
+            return false;
+        }
+        if (IosgramWrappedCore.FreeTierGuard.P_CLOUDFLARE.equals(spec.providerId)) {
+            final int est = IosgramWrappedCore.FreeTierGuard.estimateCloudflareNeurons(spec.modelId, inTok + 600, outTok);
+            if (IosgramWrappedSecrets.getCloudflareNeuronsUsed() + est > IosgramWrappedCore.CF_NEURON_SOFT_CAP) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String callProvider(IosgramWrappedCore.ProviderSpec spec, String sysPrompt,
+                                       String userPrompt, int maxOutTokens, int[] runReqs) {
+        final String p = spec.providerId;
+        String url = spec.endpointUrl;
+        final Map<String, String> headers = new HashMap<>();
+        final String bodyJson;
+
+        if (IosgramWrappedCore.FreeTierGuard.P_GEMINI.equals(p)) {
+            final String key = IosgramWrappedSecrets.getGeminiKey();
+            headers.put("x-goog-api-key", key);
+            final Map<String, Object> root = new LinkedHashMap<>();
+            final Map<String, Object> sys = new LinkedHashMap<>();
+            sys.put("parts", Collections.singletonList(Collections.singletonMap("text", sysPrompt)));
+            root.put("system_instruction", sys);
+            final Map<String, Object> msg = new LinkedHashMap<>();
+            msg.put("role", "user");
+            msg.put("parts", Collections.singletonList(Collections.singletonMap("text", userPrompt)));
+            root.put("contents", Collections.singletonList(msg));
+            final Map<String, Object> cfg = new LinkedHashMap<>();
+            cfg.put("responseMimeType", "application/json");
+            cfg.put("maxOutputTokens", maxOutTokens);
+            cfg.put("temperature", 0.72);
+            cfg.put("thinkingConfig", Collections.singletonMap("thinkingBudget", 1024));
+            root.put("generationConfig", cfg);
+            bodyJson = IosgramWrappedCore.MiniJson.stringify(root);
+            if (!IosgramWrappedCore.FreeTierGuard.isGeminiBodySafe(bodyJson)) return null;
+        } else if (IosgramWrappedCore.FreeTierGuard.P_CLOUDFLARE.equals(p)) {
+            url = IosgramWrappedCore.FreeTierGuard.buildCloudflareUrl(
+                IosgramWrappedSecrets.getCloudflareAccountId(), spec.modelId);
+            headers.put("Authorization", "Bearer " + IosgramWrappedSecrets.getCloudflareToken());
+            final Map<String, Object> root = new LinkedHashMap<>();
+            root.put("messages", Arrays.asList(
+                chatMsg("system", sysPrompt),
+                chatMsg("user", userPrompt)
+            ));
+            root.put("max_tokens", maxOutTokens);
+            root.put("temperature", 0.7);
+            bodyJson = IosgramWrappedCore.MiniJson.stringify(root);
+        } else {
+            // OpenAI-compatible: Z.AI, OpenRouter, Groq
+            final String key;
+            if (IosgramWrappedCore.FreeTierGuard.P_ZAI.equals(p)) {
+                key = IosgramWrappedSecrets.getZaiKey();
+            } else if (IosgramWrappedCore.FreeTierGuard.P_OPENROUTER.equals(p)) {
+                key = IosgramWrappedSecrets.getOpenRouterKey();
+                if (!checkOpenRouterQuota(key)) return null;
+                headers.put("HTTP-Referer", "https://github.com/iosgram-personal");
+                headers.put("X-Title", "iOSgram Wrapped");
+            } else {
+                key = IosgramWrappedSecrets.getGroqKey();
+            }
+            headers.put("Authorization", "Bearer " + key);
+            final Map<String, Object> root = new LinkedHashMap<>();
+            root.put("model", spec.modelId);
+            root.put("messages", Arrays.asList(
+                chatMsg("system", sysPrompt),
+                chatMsg("user", userPrompt)
+            ));
+            root.put("max_tokens", maxOutTokens);
+            root.put("temperature", 0.72);
+            root.put("response_format", Collections.singletonMap("type", "json_object"));
+            if (IosgramWrappedCore.FreeTierGuard.P_ZAI.equals(p)) {
+                root.put("thinking", Collections.singletonMap("type", "disabled"));
+            }
+            if (IosgramWrappedCore.FreeTierGuard.P_OPENROUTER.equals(p)) {
+                final List<String> fallbacks = Arrays.asList(spec.modelId, "openrouter/free");
+                if (!IosgramWrappedCore.FreeTierGuard.areOpenRouterModelsFree(fallbacks)) return null;
+                root.put("models", fallbacks);
+            }
+            bodyJson = IosgramWrappedCore.MiniJson.stringify(root);
+        }
+
+        // Final hard compile-time allowlist guard
+        if (!IosgramWrappedCore.FreeTierGuard.isAllowed(p, url, spec.modelId)) {
+            return null;
+        }
+
+        runReqs[0]++;
+        IosgramWrappedSecrets.incrementDailyRequests();
+
+        final IosgramHttp.HttpResult res = IosgramHttp.postJson(
+            url, headers, bodyJson, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, MAX_RESP_BYTES);
+
+        if (res.code == 402) {
+            IosgramWrappedSecrets.markFrozen402(p);
+            return null;
+        }
+        if (res.code == 429) {
+            final long waitMs = parseRetryAfterMs(res.header("retry-after"));
+            IosgramWrappedSecrets.setCooldownMs(p, waitMs);
+            return null;
+        }
+        if (!res.isOk() || res.body.isEmpty()) {
+            if (res.code == 403 || res.code == 401) {
+                IosgramWrappedSecrets.setCooldownMs(p, 15 * 60_000L);
+            }
+            return null;
+        }
+
+        if (IosgramWrappedCore.FreeTierGuard.P_CLOUDFLARE.equals(p)) {
+            final int inTok = IosgramWrappedCore.FreeTierGuard.estimateTokens(sysPrompt + userPrompt);
+            final int outTok = IosgramWrappedCore.FreeTierGuard.estimateTokens(res.body);
+            IosgramWrappedSecrets.addCloudflareNeurons(
+                IosgramWrappedCore.FreeTierGuard.estimateCloudflareNeurons(spec.modelId, inTok, outTok));
+        }
+
+        return extractAssistantContent(p, res.body);
+    }
+
+    private static boolean checkOpenRouterQuota(String key) {
+        final Map<String, String> hdrs = new HashMap<>();
+        hdrs.put("Authorization", "Bearer " + key);
+        final IosgramHttp.HttpResult r = IosgramHttp.getWithHeaders(
+            IosgramWrappedCore.FreeTierGuard.URL_OPENROUTER_KEY, hdrs, 8_000, 32 * 1024);
+        if (!r.isOk()) return true; // Proceed and let main endpoint judge if offline/transient
+        final Map<String, Object> root = IosgramWrappedCore.MiniJson.asMap(IosgramWrappedCore.MiniJson.parse(r.body));
+        final Map<String, Object> data = root != null ? IosgramWrappedCore.MiniJson.asMap(root.get("data")) : null;
+        if (data == null) return true;
+        final int used = IosgramWrappedCore.MiniJson.numInt(data, "free_model_daily_requests", -1);
+        if (used >= 48) {
+            IosgramWrappedSecrets.setCooldownMs(IosgramWrappedCore.FreeTierGuard.P_OPENROUTER, 3600_000L);
+            return false;
+        }
+        return true;
+    }
+
+    private static String extractAssistantContent(String providerId, String body) {
+        final Map<String, Object> root = IosgramWrappedCore.MiniJson.asMap(IosgramWrappedCore.MiniJson.parse(body));
+        if (root == null) return null;
+        if (IosgramWrappedCore.FreeTierGuard.P_GEMINI.equals(providerId)) {
+            final List<Object> cands = IosgramWrappedCore.MiniJson.asList(root.get("candidates"));
+            if (cands == null || cands.isEmpty()) return null;
+            final Map<String, Object> c0 = IosgramWrappedCore.MiniJson.asMap(cands.get(0));
+            final Map<String, Object> content = c0 != null ? IosgramWrappedCore.MiniJson.asMap(c0.get("content")) : null;
+            final List<Object> parts = content != null ? IosgramWrappedCore.MiniJson.asList(content.get("parts")) : null;
+            if (parts == null || parts.isEmpty()) return null;
+            for (Object po : parts) {
+                final Map<String, Object> pm = IosgramWrappedCore.MiniJson.asMap(po);
+                final String t = IosgramWrappedCore.MiniJson.str(pm, "text", "");
+                if (!t.trim().isEmpty()) return t;
+            }
+            return null;
+        }
+        if (IosgramWrappedCore.FreeTierGuard.P_CLOUDFLARE.equals(providerId)) {
+            final Map<String, Object> result = IosgramWrappedCore.MiniJson.asMap(root.get("result"));
+            if (result != null) {
+                final String direct = IosgramWrappedCore.MiniJson.str(result, "response", "");
+                if (!direct.trim().isEmpty()) return direct;
+                final List<Object> choices = IosgramWrappedCore.MiniJson.asList(result.get("choices"));
+                if (choices != null && !choices.isEmpty()) {
+                    return readChoiceContent(choices.get(0));
+                }
+            }
+            return null;
+        }
+        final List<Object> choices = IosgramWrappedCore.MiniJson.asList(root.get("choices"));
+        if (choices == null || choices.isEmpty()) return null;
+        return readChoiceContent(choices.get(0));
+    }
+
+    private static String readChoiceContent(Object choiceObj) {
+        final Map<String, Object> ch = IosgramWrappedCore.MiniJson.asMap(choiceObj);
+        final Map<String, Object> msg = ch != null ? IosgramWrappedCore.MiniJson.asMap(ch.get("message")) : null;
+        return IosgramWrappedCore.MiniJson.str(msg, "content", null);
+    }
+
+    private static Map<String, Object> chatMsg(String role, String content) {
+        final Map<String, Object> m = new LinkedHashMap<>();
+        m.put("role", role);
+        m.put("content", content);
+        return m;
+    }
+
+    private static long parseRetryAfterMs(String header) {
+        if (TextUtils.isEmpty(header)) return 90_000L;
+        try {
+            final long sec = Long.parseLong(header.trim());
+            return Math.max(10_000L, Math.min(24L * 3600_000L, sec * 1000L));
+        } catch (NumberFormatException ignore) {
+            return 120_000L;
+        }
+    }
+
+    private static void replaceOrAddCard(IosgramWrappedNarrative.WrappedNarrativeV1 n,
+                                         IosgramWrappedNarrative.CardNarrative card) {
+        for (int i = 0; i < n.cards.size(); i++) {
+            if (n.cards.get(i).id.equals(card.id)) {
+                n.cards.set(i, card);
+                return;
+            }
+        }
+        n.cards.add(card);
+    }
+
+    private static void reorderCards(IosgramWrappedNarrative.WrappedNarrativeV1 n, List<String> order) {
+        final List<IosgramWrappedNarrative.CardNarrative> sorted = new ArrayList<>();
+        for (String id : order) {
+            final IosgramWrappedNarrative.CardNarrative c = n.findCard(id);
+            if (c != null) sorted.add(c);
+        }
+        for (IosgramWrappedNarrative.CardNarrative c : n.cards) {
+            if (!sorted.contains(c)) sorted.add(c);
+        }
+        n.cards.clear();
+        n.cards.addAll(sorted);
+    }
+
+    public static String friendlySourceLabel(String sourceMode, boolean ru) {
+        if (sourceMode != null && sourceMode.startsWith("ai_")) {
+            return ru ? "Смысловой анализ · бесплатная LLM" : "AI analysis · free tier";
+        }
+        return ru ? "Собрано локально на устройстве" : "Generated locally on device";
+    }
+}

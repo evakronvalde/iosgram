@@ -1,0 +1,262 @@
+package org.telegram.ui.iosgram;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.text.TextUtils;
+
+import org.telegram.messenger.ApplicationLoader;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Isolated local storage for optional free-tier API keys, per-provider cooldowns/quotas,
+ * and Wrapped v3 privacy settings.
+ *
+ * <p>Stored in {@code iosgram_wrapped_secrets}, intentionally EXCLUDED from
+ * {@link IosgramSettingsBackup} so user API keys are never exported into backup files.
+ */
+public final class IosgramWrappedSecrets {
+
+    public static final String PREFS_NAME = "iosgram_wrapped_secrets";
+
+    private static final String K_GEMINI = "key_gemini";
+    private static final String K_ZAI = "key_zai";
+    private static final String K_OPENROUTER = "key_openrouter";
+    private static final String K_CF_TOKEN = "key_cf_token";
+    private static final String K_CF_ACCOUNT = "key_cf_account";
+    private static final String K_GROQ = "key_groq";
+    private static final String K_SERPAPI = "key_serpapi";
+    private static final String K_FLICKR = "key_flickr";
+
+    private static final String K_INCLUDE_PHRASES = "priv_include_phrases";
+    private static final String K_INCLUDE_CHANNELS = "priv_include_channels";
+    private static final String K_AI_ENABLED = "priv_ai_enabled";
+    private static final String K_EXCLUDED_PREFIX = "priv_excluded_u";
+
+    private static final String K_QUOTA_DAY = "quota_day";
+    private static final String K_QUOTA_COUNT = "quota_count";
+    private static final String K_CF_NEURONS = "quota_cf_neurons";
+    private static final String K_COOLDOWN_PREFIX = "cooldown_";
+    private static final String K_FROZEN_PREFIX = "frozen402_";
+
+    private IosgramWrappedSecrets() {
+    }
+
+    public static SharedPreferences prefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    // ---- API Keys -----------------------------------------------------------------------------
+
+    public static String getGeminiKey() { return readKey(K_GEMINI); }
+    public static void setGeminiKey(String v) { writeKey(K_GEMINI, v); clearFrozen(IosgramWrappedCore.FreeTierGuard.P_GEMINI); }
+
+    public static String getZaiKey() { return readKey(K_ZAI); }
+    public static void setZaiKey(String v) { writeKey(K_ZAI, v); clearFrozen(IosgramWrappedCore.FreeTierGuard.P_ZAI); }
+
+    public static String getOpenRouterKey() { return readKey(K_OPENROUTER); }
+    public static void setOpenRouterKey(String v) { writeKey(K_OPENROUTER, v); clearFrozen(IosgramWrappedCore.FreeTierGuard.P_OPENROUTER); }
+
+    public static String getCloudflareToken() { return readKey(K_CF_TOKEN); }
+    public static void setCloudflareToken(String v) { writeKey(K_CF_TOKEN, v); clearFrozen(IosgramWrappedCore.FreeTierGuard.P_CLOUDFLARE); }
+
+    public static String getCloudflareAccountId() { return readKey(K_CF_ACCOUNT); }
+    public static void setCloudflareAccountId(String v) { writeKey(K_CF_ACCOUNT, v); }
+
+    public static String getGroqKey() { return readKey(K_GROQ); }
+    public static void setGroqKey(String v) { writeKey(K_GROQ, v); clearFrozen(IosgramWrappedCore.FreeTierGuard.P_GROQ); }
+
+    public static String getSerpApiKey() { return readKey(K_SERPAPI); }
+    public static void setSerpApiKey(String v) { writeKey(K_SERPAPI, v); }
+
+    public static String getFlickrKey() { return readKey(K_FLICKR); }
+    public static void setFlickrKey(String v) { writeKey(K_FLICKR, v); }
+
+    public static boolean hasAnyLlmKey() {
+        return !getGeminiKey().isEmpty()
+            || !getZaiKey().isEmpty()
+            || !getOpenRouterKey().isEmpty()
+            || (!getCloudflareToken().isEmpty() && !getCloudflareAccountId().isEmpty())
+            || !getGroqKey().isEmpty();
+    }
+
+    public static int configuredLlmCount() {
+        int c = 0;
+        if (!getGeminiKey().isEmpty()) c++;
+        if (!getZaiKey().isEmpty()) c++;
+        if (!getOpenRouterKey().isEmpty()) c++;
+        if (!getCloudflareToken().isEmpty() && !getCloudflareAccountId().isEmpty()) c++;
+        if (!getGroqKey().isEmpty()) c++;
+        return c;
+    }
+
+    public static boolean isProviderConfigured(String providerId) {
+        if (IosgramWrappedCore.FreeTierGuard.P_GEMINI.equals(providerId)) return !getGeminiKey().isEmpty();
+        if (IosgramWrappedCore.FreeTierGuard.P_ZAI.equals(providerId)) return !getZaiKey().isEmpty();
+        if (IosgramWrappedCore.FreeTierGuard.P_OPENROUTER.equals(providerId)) return !getOpenRouterKey().isEmpty();
+        if (IosgramWrappedCore.FreeTierGuard.P_CLOUDFLARE.equals(providerId)) {
+            return !getCloudflareToken().isEmpty() && !getCloudflareAccountId().isEmpty();
+        }
+        if (IosgramWrappedCore.FreeTierGuard.P_GROQ.equals(providerId)) return !getGroqKey().isEmpty();
+        return false;
+    }
+
+    public static String maskKey(String key) {
+        if (TextUtils.isEmpty(key)) return "";
+        if (key.length() <= 8) return "••••";
+        return key.substring(0, 4) + "••••" + key.substring(key.length() - 4);
+    }
+
+    private static String readKey(String k) {
+        final String v = prefs().getString(k, "");
+        return v != null ? v.trim() : "";
+    }
+
+    private static void writeKey(String k, String v) {
+        final String clean = v != null ? v.trim() : "";
+        prefs().edit().putString(k, clean).apply();
+    }
+
+    // ---- Privacy Toggles & Excluded Dialogs ---------------------------------------------------
+
+    public static boolean isAiEnabled() {
+        return prefs().getBoolean(K_AI_ENABLED, true);
+    }
+
+    public static void setAiEnabled(boolean v) {
+        prefs().edit().putBoolean(K_AI_ENABLED, v).apply();
+    }
+
+    public static boolean includePhrases() {
+        return prefs().getBoolean(K_INCLUDE_PHRASES, true);
+    }
+
+    public static void setIncludePhrases(boolean v) {
+        prefs().edit().putBoolean(K_INCLUDE_PHRASES, v).apply();
+    }
+
+    public static boolean includeChannels() {
+        return prefs().getBoolean(K_INCLUDE_CHANNELS, true);
+    }
+
+    public static void setIncludeChannels(boolean v) {
+        prefs().edit().putBoolean(K_INCLUDE_CHANNELS, v).apply();
+    }
+
+    public static Set<Long> getExcludedDialogs(int account) {
+        final Set<String> raw = prefs().getStringSet(K_EXCLUDED_PREFIX + account, null);
+        final Set<Long> out = new HashSet<>();
+        if (raw != null) {
+            for (String s : raw) {
+                try { out.add(Long.parseLong(s)); } catch (NumberFormatException ignore) {}
+            }
+        }
+        return out;
+    }
+
+    public static boolean isExcludedDialog(int account, long dialogId) {
+        final Set<String> raw = prefs().getStringSet(K_EXCLUDED_PREFIX + account, null);
+        return raw != null && raw.contains(String.valueOf(dialogId));
+    }
+
+    public static void setExcludedDialogs(int account, Set<Long> ids) {
+        final Set<String> out = new HashSet<>();
+        if (ids != null) {
+            for (Long id : ids) if (id != null && id != 0L) out.add(String.valueOf(id));
+        }
+        prefs().edit().putStringSet(K_EXCLUDED_PREFIX + account, out).apply();
+    }
+
+    public static void clearAccountExclusions(int account) {
+        prefs().edit().remove(K_EXCLUDED_PREFIX + account).apply();
+    }
+
+    // ---- Quotas, Cooldowns & 402 Freeze -------------------------------------------------------
+
+    private static String todayUtc() {
+        final SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new Date());
+    }
+
+    private static void rollDayIfNeeded() {
+        final String today = todayUtc();
+        final SharedPreferences p = prefs();
+        if (!today.equals(p.getString(K_QUOTA_DAY, ""))) {
+            p.edit()
+                .putString(K_QUOTA_DAY, today)
+                .putInt(K_QUOTA_COUNT, 0)
+                .putInt(K_CF_NEURONS, 0)
+                .apply();
+        }
+    }
+
+    public static synchronized int getDailyRequestsUsed() {
+        rollDayIfNeeded();
+        return prefs().getInt(K_QUOTA_COUNT, 0);
+    }
+
+    public static synchronized void incrementDailyRequests() {
+        rollDayIfNeeded();
+        final SharedPreferences p = prefs();
+        p.edit().putInt(K_QUOTA_COUNT, p.getInt(K_QUOTA_COUNT, 0) + 1).apply();
+    }
+
+    public static synchronized int getCloudflareNeuronsUsed() {
+        rollDayIfNeeded();
+        return prefs().getInt(K_CF_NEURONS, 0);
+    }
+
+    public static synchronized void addCloudflareNeurons(int neurons) {
+        if (neurons <= 0) return;
+        rollDayIfNeeded();
+        final SharedPreferences p = prefs();
+        p.edit().putInt(K_CF_NEURONS, p.getInt(K_CF_NEURONS, 0) + neurons).apply();
+    }
+
+    public static boolean isFrozen402(String providerId) {
+        return prefs().getBoolean(K_FROZEN_PREFIX + providerId, false);
+    }
+
+    public static void markFrozen402(String providerId) {
+        prefs().edit().putBoolean(K_FROZEN_PREFIX + providerId, true).apply();
+    }
+
+    public static void clearFrozen(String providerId) {
+        prefs().edit().remove(K_FROZEN_PREFIX + providerId).apply();
+    }
+
+    public static long getCooldownRemainingMs(String providerId) {
+        final long until = prefs().getLong(K_COOLDOWN_PREFIX + providerId, 0L);
+        final long rem = until - System.currentTimeMillis();
+        return rem > 0L ? rem : 0L;
+    }
+
+    public static void setCooldownMs(String providerId, long durationMs) {
+        final long capped = Math.max(5_000L, Math.min(24L * 3600_000L, durationMs));
+        prefs().edit().putLong(K_COOLDOWN_PREFIX + providerId, System.currentTimeMillis() + capped).apply();
+    }
+
+    public static void clearAllCooldowns() {
+        final SharedPreferences.Editor e = prefs().edit();
+        for (String p : new String[]{
+            IosgramWrappedCore.FreeTierGuard.P_GEMINI,
+            IosgramWrappedCore.FreeTierGuard.P_ZAI,
+            IosgramWrappedCore.FreeTierGuard.P_OPENROUTER,
+            IosgramWrappedCore.FreeTierGuard.P_CLOUDFLARE,
+            IosgramWrappedCore.FreeTierGuard.P_GROQ
+        }) {
+            e.remove(K_COOLDOWN_PREFIX + p);
+            e.remove(K_FROZEN_PREFIX + p);
+        }
+        e.apply();
+    }
+
+    public static void clearAll() {
+        prefs().edit().clear().apply();
+    }
+}
