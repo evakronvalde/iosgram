@@ -125,7 +125,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_WRAPPED_WEEK = 143;
     private static final int ID_WRAPPED_MONTH = 144;
     private static final int ID_WRAPPED_DELETE = 145;
-    private static final int ID_WRAPPED_AI_SETUP = 146;
+    private static final int ID_WRAPPED_AI_SETUP = 147;
     private static final int ID_SUMMARY_BANNER = 146;
     private static final int REQ_EXPORT_JSON = 9101;
     private static final int REQ_IMPORT_JSON = 9102;
