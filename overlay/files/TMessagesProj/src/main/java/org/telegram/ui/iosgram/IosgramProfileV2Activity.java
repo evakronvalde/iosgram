@@ -3119,11 +3119,6 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         }
 
         @Override
-        protected boolean verifyDrawable(Drawable who) {
-            return who == emojiStatusDrawable || super.verifyDrawable(who);
-        }
-
-        @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
