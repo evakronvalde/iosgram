@@ -242,13 +242,28 @@ public final class IosgramWrappedEngine {
             rebuild(seed);
         }
 
+        public QuizSession(List<QuizItem> customQuestions) {
+            this.snapshot = null;
+            resetWithQuestions(customQuestions);
+        }
+
         public void rebuild(long seed) {
-            this.questions = generateQuizQuestions(snapshot, seed);
-            this.reservedKeys.clear();
-            for (QuizItem q : questions) {
-                this.reservedKeys.add(q.factKey);
+            if (snapshot == null) {
+                resetWithQuestions(this.questions);
+                return;
             }
-            final int n = questions.size();
+            resetWithQuestions(generateQuizQuestions(snapshot, seed));
+        }
+
+        private void resetWithQuestions(List<QuizItem> list) {
+            this.questions = list != null ? new ArrayList<>(list) : new ArrayList<>();
+            this.reservedKeys.clear();
+            for (QuizItem q : this.questions) {
+                if (q != null && q.factKey != null) {
+                    this.reservedKeys.add(q.factKey);
+                }
+            }
+            final int n = this.questions.size();
             this.currentIndex = 0;
             this.attemptsUsed = new int[n];
             this.wrongMask = new int[n];

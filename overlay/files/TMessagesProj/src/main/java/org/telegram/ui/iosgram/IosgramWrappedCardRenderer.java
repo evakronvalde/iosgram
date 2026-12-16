@@ -107,7 +107,8 @@ public final class IosgramWrappedCardRenderer {
                                          IosgramWrappedCoordinator.PreparedYear prepared,
                                          IosgramWrappedNarrative.CardNarrative card,
                                          boolean dark, boolean anonymize, boolean ru) {
-        final int accent = IosgramWrappedCore.ImageRanker.parseHexColor(card.accentHex, 0xFF82C6FF);
+        final int accent = IosgramWrappedCore.ImageRanker.ensureReadableAccent(
+            IosgramWrappedCore.ImageRanker.parseHexColor(card.accentHex, 0xFF82C6FF), dark);
         drawBackdrop(c, w, h, accent, dark);
 
         final int fg = dark ? 0xFFF8FAFC : 0xFF0F1E2C;
@@ -178,9 +179,9 @@ public final class IosgramWrappedCardRenderer {
                                    boolean dark, boolean anonymize, boolean ru) {
         final IosgramWrappedNarrative.CardNarrative aesCard = prepared.narrative.findCard("aesthetic_core");
         final IosgramWrappedNarrative.CardNarrative decCard = prepared.narrative.findCard("decade");
-        final int accent = aesCard != null
-            ? IosgramWrappedCore.ImageRanker.parseHexColor(aesCard.accentHex, 0xFFF3CA7E)
-            : 0xFFF3CA7E;
+        final int accent = IosgramWrappedCore.ImageRanker.ensureReadableAccent(
+            aesCard != null ? IosgramWrappedCore.ImageRanker.parseHexColor(aesCard.accentHex, 0xFFF3CA7E) : 0xFFF3CA7E,
+            dark);
         drawBackdrop(c, w, h, accent, dark);
 
         final int fg = dark ? 0xFFF8FAFC : 0xFF0F1E2C;

@@ -400,25 +400,40 @@ public final class Phase24WrappedVerificationTest {
             check(!src.contains("postInvalidateOnAnimation"), fn + " must not call unbounded postInvalidateOnAnimation()");
         }
 
-        // Phase 26 contract checks
+        // Phase 26 / 28 contract checks
         final String llmSrc = read(new File(igDir, "IosgramWrappedLlm.java"));
         check(llmSrc.contains("thinkingLevel") && !llmSrc.contains("\"thinkingBudget\"") && llmSrc.contains("\"thought\""),
             "IosgramWrappedLlm must use thinkingLevel (not thinkingBudget) and skip Gemini thought parts");
-        check(imgSrc.contains("\"v3:\"") && imgSrc.contains("entity=album,movie&"),
-            "IosgramWrappedImageResolver must bump cache prefix to v3 and drop podcast from iTunes artwork");
+        check(imgSrc.contains("\"v4:\"") && imgSrc.contains("entity=album,movie&"),
+            "IosgramWrappedImageResolver must bump cache prefix to v4 and drop podcast from iTunes artwork");
         check(sheetSrc.contains("invalidateTree") && sheetSrc.contains("SLIDE_COMPAT")
-                && sheetSrc.contains("bindWithAvatars") && sheetSrc.contains("openQuotePickerDialog")
-                && sheetSrc.contains("resolveTrackPreviewAsync"),
-            "IosgramWrappedSheet must wire recursive emoji invalidation, compat slide, avatar orbits, quote picker, and audio preview");
+                && sheetSrc.contains("bindWithAvatars") && !sheetSrc.contains("openQuotePickerDialog")
+                && sheetSrc.contains("resolveTrackPreviewAsync")
+                && sheetSrc.contains("openYearImagesOnly") && sheetSrc.contains("VinylStandView"),
+            "IosgramWrappedSheet must wire recursive emoji invalidation, compat slide, avatar orbits, auto quotes (no manual picker), split photo refresh, 3-vinyl stand, and audio preview");
+        final String coordSrc = read(new File(igDir, "IosgramWrappedCoordinator.java"));
+        check(coordSrc.contains("PIPELINE_REV = \"28\"") && coordSrc.contains("startRefreshImagesOnly")
+                && coordSrc.contains("applyAutoQuotesFromNarrative"),
+            "IosgramWrappedCoordinator must bump PIPELINE_REV to 28 and wire split image refresh + auto quotes");
+        check(IosgramWrappedEntities.isGenericStopPhrase("не знаю")
+                && IosgramWrappedEntities.isGenericStopPhrase("все равно")
+                && !IosgramWrappedEntities.isGenericStopPhrase("сладких снов"),
+            "Generic stop phrases must be filtered while keeping distinctive signature phrases");
+        check("f".equals(IosgramWrappedEntities.resolveGender(8, 1, "auto"))
+                && "m".equals(IosgramWrappedEntities.resolveGender(10, 0, "m")),
+            "Gender detection and manual override must work accurately");
+        final int lifted = IosgramWrappedCore.ImageRanker.ensureReadableAccent(0xFF101418, true);
+        check(((lifted >> 16) & 0xFF) > 100 || ((lifted >> 8) & 0xFF) > 100 || (lifted & 0xFF) > 100,
+            "ensureReadableAccent must lift near-black accents on dark cards");
         final String wStoreSrc = read(new File(igDir, "IosgramWrappedStore.java"));
         check(wStoreSrc.contains("stripCustomEmojiSpans"),
             "IosgramWrappedStore must skip TL_messageEntityCustomEmoji spans during emoji counting");
 
-        // Patched gradle.properties versionCode >= 7418
+        // Patched gradle.properties versionCode >= 7420
         final String gradle = read(new File(androidRoot, "gradle.properties"));
         final Matcher vm = Pattern.compile("APP_VERSION_CODE=(\\d+)").matcher(gradle);
         final int vc = vm.find() ? Integer.parseInt(vm.group(1)) : -1;
-        check(vc >= 7418, "Patched gradle.properties must have APP_VERSION_CODE >= 7418 (found " + vc + ")");
+        check(vc >= 7420, "Patched gradle.properties must have APP_VERSION_CODE >= 7420 (found " + vc + ")");
     }
 
     private static String read(File f) throws Exception {

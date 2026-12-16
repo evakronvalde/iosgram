@@ -3,6 +3,7 @@ package org.telegram.ui.iosgram;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -806,6 +807,260 @@ public final class IosgramWrappedCardViews {
             ringDashPaint.setColor(dark ? 0x38F3CA7E : 0x44C4831D);
             oval2.set(cx - rx2, cy - ry2, cx + rx2, cy + ry2);
             c.drawOval(oval2, ringDashPaint);
+        }
+    }
+
+    /**
+     * Three-vinyl display stand for the music slide: #1 artist vinyl centered in front (~128dp),
+     * flanked by #2 (~96dp) and #3 (~92dp) slightly tucked behind, sitting on a minimalist shelf.
+     * Artist cover art sits circularly inside the grooved vinyl contour (~66% radius).
+     */
+    public static final class VinylStandView extends View {
+        private final Paint discPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint groovePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint artBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint artBmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint holePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint holeRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shelfPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shelfHiPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint badgeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint badgeTxtPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint initPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clipPath = new Path();
+        private final Rect srcRect = new Rect();
+        private final RectF dstRect = new RectF();
+        private final RectF shelfRect = new RectF();
+        private final RectF arcRect = new RectF();
+
+        private final String[] names = new String[]{"", "", ""};
+        private final String[] initials = new String[]{"", "", ""};
+        private final Bitmap[] covers = new Bitmap[3];
+        private final int[] fallbackColors = new int[]{0xFF2D4363, 0xFF3E2D59, 0xFF24494E};
+        private int accent = 0xFF82C6FF;
+        private boolean dark = true;
+        private float angleDeg = 0f;
+        private ValueAnimator spinAnim;
+        private int count = 0;
+
+        public VinylStandView(Context ctx) {
+            super(ctx);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(dp(1.2f));
+            groovePaint.setStyle(Paint.Style.STROKE);
+            groovePaint.setStrokeWidth(dp(0.8f));
+            sheenPaint.setStyle(Paint.Style.STROKE);
+            sheenPaint.setStrokeCap(Paint.Cap.ROUND);
+            holeRingPaint.setStyle(Paint.Style.STROKE);
+            holeRingPaint.setStrokeWidth(dp(1.1f));
+            badgeTxtPaint.setTextAlign(Paint.Align.CENTER);
+            badgeTxtPaint.setTextSize(dp(9.5f));
+            badgeTxtPaint.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+            initPaint.setTextAlign(Paint.Align.CENTER);
+            initPaint.setColor(0xF0FFFFFF);
+            initPaint.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false));
+            labelPaint.setTextAlign(Paint.Align.CENTER);
+            labelPaint.setTextSize(dp(10.5f));
+            labelPaint.setTypeface(IosFonts.medium());
+        }
+
+        public void configure(List<String> topArtists, int accentColor, boolean darkTheme) {
+            this.accent = accentColor;
+            this.dark = darkTheme;
+            this.count = 0;
+            for (int i = 0; i < 3; i++) {
+                covers[i] = null;
+                if (topArtists != null && i < topArtists.size() && !TextUtils.isEmpty(topArtists.get(i))) {
+                    final String nm = topArtists.get(i).trim();
+                    names[i] = nm.length() > 14 ? (nm.substring(0, 13) + "…") : nm;
+                    initials[i] = makeInitials(nm);
+                    count = i + 1;
+                } else {
+                    names[i] = "";
+                    initials[i] = "";
+                }
+            }
+            if (count == 0) {
+                names[0] = "♪";
+                initials[0] = "♪";
+                count = 1;
+            }
+            fallbackColors[0] = mixWithDark(accentColor, 0.42f);
+            fallbackColors[1] = dark ? 0xFF3A2F58 : 0xFF4F5D78;
+            fallbackColors[2] = dark ? 0xFF23474D : 0xFF3E6B6B;
+            invalidate();
+        }
+
+        public void setCover(int index, Bitmap bmp) {
+            if (index < 0 || index >= 3) return;
+            covers[index] = bmp;
+            invalidate();
+        }
+
+        public void setSpinning(boolean spinning) {
+            if (spinning) {
+                if (spinAnim == null) {
+                    spinAnim = ValueAnimator.ofFloat(0f, 360f);
+                    spinAnim.setDuration(14000L);
+                    spinAnim.setRepeatCount(ValueAnimator.INFINITE);
+                    spinAnim.setInterpolator(new LinearInterpolator());
+                    spinAnim.addUpdateListener(a -> {
+                        angleDeg = (float) a.getAnimatedValue();
+                        invalidate();
+                    });
+                }
+                if (!spinAnim.isRunning()) spinAnim.start();
+            } else if (spinAnim != null) {
+                spinAnim.cancel();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (spinAnim != null) spinAnim.cancel();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            final int w = MeasureSpec.getSize(widthMeasureSpec);
+            setMeasuredDimension(w, dp(178));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            final float w = getWidth();
+            final float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            final float shelfY = h - dp(34);
+            final float r1 = Math.min(dp(64), w * 0.21f);
+            final float r2 = r1 * 0.77f;
+            final float r3 = r1 * 0.73f;
+            final float cx1 = w * 0.5f;
+            final float spread = Math.min(dp(106), w * 0.305f);
+            final float cx2 = cx1 - spread;
+            final float cx3 = cx1 + spread;
+
+            // Back-to-front: #2 left, #3 right, #1 center hero
+            if (count >= 2) drawVinyl(c, 1, cx2, shelfY - r2 + dp(3), r2, "#2", angleDeg * 0.45f);
+            if (count >= 3) drawVinyl(c, 2, cx3, shelfY - r3 + dp(3), r3, "#3", -angleDeg * 0.38f);
+            drawVinyl(c, 0, cx1, shelfY - r1 + dp(2), r1, "#1", angleDeg);
+
+            // Minimalist frosted glass / satin stand shelf
+            final float shelfW = Math.min(w - dp(16), spread * 2f + r2 * 1.9f);
+            final float sl = (w - shelfW) * 0.5f;
+            shelfRect.set(sl, shelfY, sl + shelfW, shelfY + dp(8));
+            shadowPaint.setColor(dark ? 0x66000000 : 0x260A1526);
+            c.drawRoundRect(sl + dp(6), shelfY + dp(5), sl + shelfW - dp(6), shelfY + dp(12), dp(5), dp(5), shadowPaint);
+            shelfPaint.setColor(dark ? 0x38FFFFFF : 0xD8E2E9F2);
+            c.drawRoundRect(shelfRect, dp(4), dp(4), shelfPaint);
+            shelfHiPaint.setColor(dark ? 0x62FFFFFF : 0xFFFFFFFF);
+            c.drawRoundRect(sl + dp(3), shelfY + dp(1), sl + shelfW - dp(3), shelfY + dp(2.4f), dp(1.2f), dp(1.2f), shelfHiPaint);
+
+            // Artist labels below shelf
+            labelPaint.setColor(dark ? 0xE6F2F6FB : 0xE6142030);
+            if (count >= 2 && !names[1].isEmpty()) {
+                labelPaint.setAlpha(dark ? 195 : 190);
+                c.drawText(names[1], cx2, h - dp(12), labelPaint);
+            }
+            if (count >= 3 && !names[2].isEmpty()) {
+                labelPaint.setAlpha(dark ? 195 : 190);
+                c.drawText(names[2], cx3, h - dp(12), labelPaint);
+            }
+            if (!names[0].isEmpty()) {
+                labelPaint.setAlpha(245);
+                c.drawText(names[0], cx1, h - dp(10), labelPaint);
+            }
+        }
+
+        private void drawVinyl(Canvas c, int idx, float cx, float cy, float r, String badge, float rotDeg) {
+            // Soft ambient drop shadow
+            shadowPaint.setColor(dark ? 0x6E000000 : 0x300D1B2A);
+            c.drawCircle(cx, cy + dp(4), r * 1.02f, shadowPaint);
+
+            c.save();
+            if (rotDeg != 0f) c.rotate(rotDeg, cx, cy);
+
+            // Vinyl outer black disc
+            discPaint.setColor(dark ? 0xFF0E1015 : 0xFF171B22);
+            c.drawCircle(cx, cy, r, discPaint);
+            rimPaint.setColor(idx == 0 ? withAlpha(accent, 175) : (dark ? 0x4CFFFFFF : 0x44000000));
+            c.drawCircle(cx, cy, r - dp(0.6f), rimPaint);
+
+            // Concentric vinyl grooves
+            groovePaint.setColor(0x28FFFFFF);
+            c.drawCircle(cx, cy, r * 0.91f, groovePaint);
+            groovePaint.setColor(0x1EFFFFFF);
+            c.drawCircle(cx, cy, r * 0.84f, groovePaint);
+            c.drawCircle(cx, cy, r * 0.77f, groovePaint);
+
+            // Specular vinyl light sheen arcs
+            sheenPaint.setColor(0x22FFFFFF);
+            sheenPaint.setStrokeWidth(r * 0.085f);
+            arcRect.set(cx - r * 0.84f, cy - r * 0.84f, cx + r * 0.84f, cy + r * 0.84f);
+            c.drawArc(arcRect, -58f, 38f, false, sheenPaint);
+            c.drawArc(arcRect, 122f, 36f, false, sheenPaint);
+
+            // Center label / artist cover (~66% radius)
+            final float artR = r * 0.66f;
+            artBgPaint.setColor(fallbackColors[idx]);
+            c.drawCircle(cx, cy, artR, artBgPaint);
+
+            final Bitmap bmp = covers[idx];
+            if (bmp != null && !bmp.isRecycled()) {
+                c.save();
+                clipPath.reset();
+                clipPath.addCircle(cx, cy, artR, Path.Direction.CW);
+                c.clipPath(clipPath);
+                final int bw = bmp.getWidth();
+                final int bh = bmp.getHeight();
+                final int side = Math.min(bw, bh);
+                srcRect.set((bw - side) / 2, (bh - side) / 2, (bw + side) / 2, (bh + side) / 2);
+                dstRect.set(cx - artR, cy - artR, cx + artR, cy + artR);
+                c.drawBitmap(bmp, srcRect, dstRect, artBmpPaint);
+                c.restore();
+            } else {
+                initPaint.setTextSize(artR * 0.58f);
+                c.drawText(initials[idx], cx, cy + artR * 0.20f, initPaint);
+            }
+
+            // Inner border + spindle hole
+            groovePaint.setColor(0x48FFFFFF);
+            c.drawCircle(cx, cy, artR, groovePaint);
+            holePaint.setColor(dark ? 0xFF0A0D12 : 0xFF1A202B);
+            c.drawCircle(cx, cy, r * 0.095f, holePaint);
+            holeRingPaint.setColor(0x88FFFFFF);
+            c.drawCircle(cx, cy, r * 0.095f, holeRingPaint);
+            c.restore();
+
+            // Rank pill anchored at top-right rim
+            final float bx = cx + r * 0.64f;
+            final float by = cy - r * 0.64f;
+            badgeBgPaint.setColor(idx == 0 ? accent : (dark ? 0xEE1F2B3E : 0xEE2B3A52));
+            c.drawCircle(bx, by, dp(idx == 0 ? 11f : 9.5f), badgeBgPaint);
+            badgeTxtPaint.setColor(idx == 0 ? 0xFF0A111C : 0xFFFFFFFF);
+            c.drawText(badge, bx, by + dp(3.3f), badgeTxtPaint);
+        }
+
+        private static String makeInitials(String name) {
+            final String[] parts = name.trim().split("\\s+");
+            if (parts.length == 0 || parts[0].isEmpty()) return "♪";
+            if (parts.length == 1) {
+                return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(Locale.ROOT);
+            }
+            return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase(Locale.ROOT);
+        }
+
+        private static int mixWithDark(int color, float factor) {
+            final int r = Math.round(Color.red(color) * factor + 22 * (1f - factor));
+            final int g = Math.round(Color.green(color) * factor + 30 * (1f - factor));
+            final int b = Math.round(Color.blue(color) * factor + 46 * (1f - factor));
+            return Color.rgb(r, g, b);
         }
     }
 

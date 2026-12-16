@@ -24,8 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class IosgramWrappedLlm {
 
     private static final int CONNECT_TIMEOUT_MS = 18_000;
-    private static final int READ_TIMEOUT_MS = 120_000;
-    private static final int MAX_RESP_BYTES = 1024 * 1024;
+    private static final int READ_TIMEOUT_MS = 180_000;
+    private static final int MAX_RESP_BYTES = 2 * 1024 * 1024;
 
     public interface StatusCallback {
         void onStatus(String message);
@@ -93,15 +93,18 @@ public final class IosgramWrappedLlm {
                     : ("AI analysis (" + spec.modelId + ")…"));
             }
 
+            final IosgramWrappedCore.WrappedSummaryV1 activeSummary = spec.requiresBatching
+                ? IosgramWrappedCore.SummaryBuilder.buildCompactForSmallModel(input)
+                : summary;
             final StringBuilder attemptDiag = new StringBuilder();
             final String[] finishReasonOut = new String[1];
             IosgramWrappedNarrative.WrappedNarrativeV1 candidate;
-            if (spec.requiresBatching && summary.eligibleCards.size() > 6) {
-                candidate = runBatched(spec, sysPrompt, summary, ru, cancelled, runReqs, cb, attemptDiag);
+            if (spec.requiresBatching && activeSummary.eligibleCards.size() > 6) {
+                candidate = runBatched(spec, sysPrompt, activeSummary, ru, cancelled, runReqs, cb, attemptDiag);
             } else {
                 final boolean isGemini = IosgramWrappedCore.FreeTierGuard.P_GEMINI.equals(spec.providerId);
-                final int fullMaxTokens = isGemini ? 24576 : 12288;
-                final String userPrompt = IosgramWrappedNarrative.PromptBuilder.userPromptFull(summary);
+                final int fullMaxTokens = isGemini ? 32768 : 16384;
+                final String userPrompt = IosgramWrappedNarrative.PromptBuilder.userPromptFull(activeSummary);
                 final String raw = callProvider(spec, sysPrompt, userPrompt, fullMaxTokens, runReqs, attemptDiag, finishReasonOut);
                 candidate = raw != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(raw) : null;
                 if (raw != null && candidate == null) {
@@ -148,6 +151,25 @@ public final class IosgramWrappedLlm {
                 }
             }
 
+            // Lightweight follow-up call if the model omitted AI quiz or quote picks
+            final boolean needQuotes = !input.quoteCandidates.isEmpty() && candidate.topQuotes.isEmpty();
+            if ((candidate.quiz.isEmpty() || needQuotes)
+                    && !cancelled.get()
+                    && !spec.requiresBatching
+                    && canUseProvider(spec, activeSummary.estimatedTokens, 4096, false, runReqs[0])) {
+                if (cb != null) {
+                    cb.onStatus(ru ? "ИИ-квиз, цитаты и обложка…" : "Generating AI quiz & quotes…");
+                }
+                final String exPrompt = IosgramWrappedNarrative.PromptBuilder.userPromptExtrasOnly(activeSummary);
+                final String rawEx = callProvider(spec, sysPrompt, exPrompt, 6144, runReqs, null, null);
+                final IosgramWrappedNarrative.WrappedNarrativeV1 ex =
+                    rawEx != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(rawEx) : null;
+                if (ex != null) {
+                    mergeExtras(candidate, ex, false);
+                    rep = IosgramWrappedNarrative.NarrativeValidator.validate(candidate, summary);
+                }
+            }
+
             // Fill any still-missing or unrepairable card cleanly from deterministic local fallback
             int localFilled = 0;
             for (String cid : summary.eligibleCards) {
@@ -159,9 +181,10 @@ public final class IosgramWrappedLlm {
                     }
                 }
             }
-            if (TextUtils.isEmpty(candidate.coverTitle)) candidate.coverTitle = local.coverTitle;
-            if (TextUtils.isEmpty(candidate.coverSubtitle)) candidate.coverSubtitle = local.coverSubtitle;
-            if (TextUtils.isEmpty(candidate.posterQuote)) candidate.posterQuote = local.posterQuote;
+            mergeExtras(candidate, local, false);
+            if ("n".equals(candidate.detectedGender) && !"n".equals(input.gender)) {
+                candidate.detectedGender = input.gender;
+            }
             candidate.year = input.year;
             candidate.sourceMode = "ai_" + spec.providerId;
             candidate.modelUsed = spec.modelId;
@@ -171,7 +194,9 @@ public final class IosgramWrappedLlm {
             final int aiKept = Math.max(0, candidate.cards.size() - localFilled);
             IosgramWrappedSecrets.setLastAiModel(spec.modelId);
             IosgramWrappedSecrets.setLastAiDiag(spec.modelId + ": OK (" + aiKept + "/" + candidate.cards.size()
-                + " AI" + (finishReasonOut[0] != null ? ", finish=" + finishReasonOut[0] : "") + ")");
+                + " AI, quiz=" + candidate.quiz.size() + ", quotes=" + candidate.topQuotes.size()
+                + ", g=" + candidate.detectedGender
+                + (finishReasonOut[0] != null ? ", finish=" + finishReasonOut[0] : "") + ")");
             return new GenerationResult(candidate, spec.providerId, spec.modelId, true, "ok");
         }
 
@@ -233,9 +258,9 @@ public final class IosgramWrappedLlm {
                 raw != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(raw) : null;
             if (part != null) {
                 if (b == 0) {
-                    merged.coverTitle = part.coverTitle;
-                    merged.coverSubtitle = part.coverSubtitle;
-                    merged.posterQuote = part.posterQuote;
+                    mergeExtras(merged, part, true);
+                } else {
+                    mergeExtras(merged, part, false);
                 }
                 for (IosgramWrappedNarrative.CardNarrative c : part.cards) replaceOrAddCard(merged, c);
             }
@@ -272,9 +297,9 @@ public final class IosgramWrappedLlm {
                 raw != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(raw) : null;
             if (part != null) {
                 if (batchIdx == 0) {
-                    merged.coverTitle = part.coverTitle;
-                    merged.coverSubtitle = part.coverSubtitle;
-                    merged.posterQuote = part.posterQuote;
+                    mergeExtras(merged, part, true);
+                } else {
+                    mergeExtras(merged, part, false);
                 }
                 for (IosgramWrappedNarrative.CardNarrative c : part.cards) {
                     replaceOrAddCard(merged, c);
@@ -528,6 +553,51 @@ public final class IosgramWrappedLlm {
             return Math.max(10_000L, Math.min(24L * 3600_000L, sec * 1000L));
         } catch (NumberFormatException ignore) {
             return 120_000L;
+        }
+    }
+
+    private static void mergeExtras(IosgramWrappedNarrative.WrappedNarrativeV1 dst,
+                                    IosgramWrappedNarrative.WrappedNarrativeV1 src,
+                                    boolean overwrite) {
+        if (dst == null || src == null) return;
+        if (overwrite || "n".equals(dst.detectedGender)) {
+            if (!"n".equals(src.detectedGender)) dst.detectedGender = src.detectedGender;
+        }
+        if ((overwrite || TextUtils.isEmpty(dst.coverTitle)) && !TextUtils.isEmpty(src.coverTitle)) dst.coverTitle = src.coverTitle;
+        if ((overwrite || TextUtils.isEmpty(dst.coverSubtitle)) && !TextUtils.isEmpty(src.coverSubtitle)) dst.coverSubtitle = src.coverSubtitle;
+        if ((overwrite || TextUtils.isEmpty(dst.coverTagline)) && !TextUtils.isEmpty(src.coverTagline)) dst.coverTagline = src.coverTagline;
+        if ((overwrite || dst.coverHighlights.isEmpty()) && !src.coverHighlights.isEmpty()) {
+            dst.coverHighlights.clear();
+            dst.coverHighlights.addAll(src.coverHighlights);
+        }
+        if ((overwrite || dst.coverMoodWords.isEmpty()) && !src.coverMoodWords.isEmpty()) {
+            dst.coverMoodWords.clear();
+            dst.coverMoodWords.addAll(src.coverMoodWords);
+        }
+        if ((overwrite || TextUtils.isEmpty(dst.posterQuote)) && !TextUtils.isEmpty(src.posterQuote)) dst.posterQuote = src.posterQuote;
+        if ((overwrite || TextUtils.isEmpty(dst.posterHeadline)) && !TextUtils.isEmpty(src.posterHeadline)) dst.posterHeadline = src.posterHeadline;
+        if ((overwrite || TextUtils.isEmpty(dst.posterOutro)) && !TextUtils.isEmpty(src.posterOutro)) dst.posterOutro = src.posterOutro;
+        if ((overwrite || TextUtils.isEmpty(dst.compatTitle)) && !TextUtils.isEmpty(src.compatTitle)) dst.compatTitle = src.compatTitle;
+        if ((overwrite || TextUtils.isEmpty(dst.compatSubtitle)) && !TextUtils.isEmpty(src.compatSubtitle)) dst.compatSubtitle = src.compatSubtitle;
+        if (!src.compatVerdicts.isEmpty()) {
+            if (overwrite) dst.compatVerdicts.clear();
+            for (Map.Entry<String, String> e : src.compatVerdicts.entrySet()) {
+                if (overwrite || !dst.compatVerdicts.containsKey(e.getKey())) {
+                    dst.compatVerdicts.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        if ((overwrite || dst.quiz.isEmpty()) && !src.quiz.isEmpty()) {
+            dst.quiz.clear();
+            dst.quiz.addAll(src.quiz);
+        }
+        if ((overwrite || dst.quizVerdicts.isEmpty()) && !src.quizVerdicts.isEmpty()) {
+            dst.quizVerdicts.clear();
+            dst.quizVerdicts.addAll(src.quizVerdicts);
+        }
+        if ((overwrite || dst.topQuotes.isEmpty()) && !src.topQuotes.isEmpty()) {
+            dst.topQuotes.clear();
+            dst.topQuotes.addAll(src.topQuotes);
         }
     }
 

@@ -74,6 +74,9 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
     private static final int ID_AI_ENABLED = 1;
     private static final int ID_INCLUDE_PHRASES = 2;
     private static final int ID_INCLUDE_CHANNELS = 3;
+    private static final int ID_INCLUDE_CHAT_SAMPLES = 9;
+    private static final int ID_INCLUDE_OWN_CHANNEL = 10;
+    private static final int ID_GENDER_OVERRIDE = 11;
     private static final int ID_EXCLUDE_CHATS = 4;
     private static final int ID_PREVIEW_JSON = 5;
     private static final int ID_TOGGLE_BACKUP = 6;
@@ -252,6 +255,33 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
         } else {
             dlg.show();
         }
+    }
+
+    private static String genderLabel(String code) {
+        if ("f".equals(code)) return t("Женский", "Feminine");
+        if ("m".equals(code)) return t("Мужской", "Masculine");
+        if ("n".equals(code)) return t("Нейтральный", "Neutral");
+        return t("Авто", "Auto");
+    }
+
+    private static void openGenderPickerDialog(Context ctx, Theme.ResourcesProvider rp, int account, Runnable onChanged) {
+        final String[] codes = new String[]{"auto", "f", "m", "n"};
+        final CharSequence[] labels = new CharSequence[]{
+            t("Авто (по сообщениям)", "Auto (from messages)"),
+            t("Женский (играла, слушала)", "Feminine"),
+            t("Мужской (играл, слушал)", "Masculine"),
+            t("Нейтральный", "Neutral")
+        };
+        new AlertDialog.Builder(ctx, rp)
+            .setTitle(t("Грамматический род", "Grammatical Gender"))
+            .setItems(labels, (d, which) -> {
+                if (which >= 0 && which < codes.length) {
+                    IosgramWrappedSecrets.setGenderOverride(codes[which]);
+                    IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
+                    if (onChanged != null) onChanged.run();
+                }
+            })
+            .show();
     }
 
     private static void openExcludeChatsDialog(Context ctx, BaseFragment hostFragment, Theme.ResourcesProvider rp,
@@ -479,6 +509,13 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 R.drawable.ios_item_list_icons_messages).setChecked(IosgramWrappedSecrets.includePhrases()));
             items.add(icon(UItem.asCheck(ID_INCLUDE_CHANNELS, t("Включать любимые каналы", "Include Favorite Channels")),
                 R.drawable.ios_item_list_icons_channel).setChecked(IosgramWrappedSecrets.includeChannels()));
+            items.add(icon(UItem.asCheck(ID_INCLUDE_CHAT_SAMPLES, t("Передавать примеры переписок в ИИ", "Send Chat Samples to AI")),
+                R.drawable.ios_item_list_icons_chat).setChecked(IosgramWrappedSecrets.includeChatSamples()));
+            items.add(icon(UItem.asCheck(ID_INCLUDE_OWN_CHANNEL, t("Анализировать свой канал", "Analyze Own Channel")),
+                R.drawable.ios_item_list_icons_channel).setChecked(IosgramWrappedSecrets.includeOwnChannel()));
+            items.add(UItem.asButton(ID_GENDER_OVERRIDE, R.drawable.ios_item_list_icons_profile,
+                t("Обращение / грамматический род", "Grammatical Gender"),
+                genderLabel(IosgramWrappedSecrets.getGenderOverride())));
             items.add(UItem.asButton(ID_EXCLUDE_CHATS, R.drawable.ios_item_list_icons_eyeslash,
                 t("Исключить отдельные чаты", "Exclude Specific Chats"),
                 excludedCount > 0 ? String.valueOf(excludedCount) : t("нет", "none")));
@@ -540,6 +577,19 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                     IosgramWrappedSecrets.setIncludeChannels(!IosgramWrappedSecrets.includeChannels());
                     IosgramWrappedV3Store.getInstance(currentAccount).deleteAiOnly(0);
                     notifyChanged();
+                    return;
+                case ID_INCLUDE_CHAT_SAMPLES:
+                    IosgramWrappedSecrets.setIncludeChatSamples(!IosgramWrappedSecrets.includeChatSamples());
+                    IosgramWrappedV3Store.getInstance(currentAccount).deleteAiOnly(0);
+                    notifyChanged();
+                    return;
+                case ID_INCLUDE_OWN_CHANNEL:
+                    IosgramWrappedSecrets.setIncludeOwnChannel(!IosgramWrappedSecrets.includeOwnChannel());
+                    IosgramWrappedV3Store.getInstance(currentAccount).deleteAiOnly(0);
+                    notifyChanged();
+                    return;
+                case ID_GENDER_OVERRIDE:
+                    openGenderPickerDialog(ctx, getResourceProvider(), currentAccount, this::notifyChanged);
                     return;
                 case ID_EXCLUDE_CHATS:
                     openExcludeChatsDialog(ctx, this, getResourceProvider(), currentAccount, this::notifyChanged, showMsg);
@@ -749,6 +799,25 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onSaved != null) onSaved.run();
             });
+        addSwitchRow(ctx, privCard, R.drawable.ios_item_list_icons_chat,
+            t("Передавать примеры переписок в ИИ", "Send Chat Samples to AI"),
+            IosgramWrappedSecrets.includeChatSamples(), iconC, textC, rippleC, divC, true, val -> {
+                IosgramWrappedSecrets.setIncludeChatSamples(val);
+                IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
+                if (onSaved != null) onSaved.run();
+            });
+        addSwitchRow(ctx, privCard, R.drawable.ios_item_list_icons_channel,
+            t("Анализировать свой канал", "Analyze Own Channel"),
+            IosgramWrappedSecrets.includeOwnChannel(), iconC, textC, rippleC, divC, true, val -> {
+                IosgramWrappedSecrets.setIncludeOwnChannel(val);
+                IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
+                if (onSaved != null) onSaved.run();
+            });
+        addValueRow(ctx, privCard, R.drawable.ios_item_list_icons_profile,
+            t("Обращение / грамматический род", "Grammatical Gender"),
+            genderLabel(IosgramWrappedSecrets.getGenderOverride()),
+            iconC, textC, accentC, rippleC, divC, true, true,
+            () -> openGenderPickerDialog(ctx, resourcesProvider, account, this::refreshAndNotify));
         final int excludedCount = IosgramWrappedSecrets.getExcludedDialogs(account).size();
         addValueRow(ctx, privCard, R.drawable.ios_item_list_icons_eyeslash,
             t("Исключить отдельные чаты", "Exclude Specific Chats"),

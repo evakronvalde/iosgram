@@ -143,6 +143,8 @@ public final class IosgramWrappedImageResolver {
         final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
         final Set<String> usedUrls = new HashSet<>();
         final List<Long> usedDHashes = new ArrayList<>();
+        final Map<String, Integer> srcHits = new LinkedHashMap<>();
+        int downloadedOk = 0;
         final int[] cfGenCount = new int[]{0};
 
         int totalSlots = 0;
@@ -187,6 +189,10 @@ public final class IosgramWrappedImageResolver {
                     if (!TextUtils.isEmpty(downloaded)) {
                         usedUrls.add(IosgramWrappedCore.ImageRanker.canonicalUrl(cand.url));
                         savedPath = downloaded;
+                        downloadedOk++;
+                        final String sk = !TextUtils.isEmpty(cand.source) ? cand.source : "other";
+                        final Integer prev = srcHits.get(sk);
+                        srcHits.put(sk, (prev == null ? 0 : prev) + 1);
                         break;
                     }
                 }
@@ -197,6 +203,9 @@ public final class IosgramWrappedImageResolver {
                     if (!TextUtils.isEmpty(generated)) {
                         cfGenCount[0]++;
                         savedPath = generated;
+                        downloadedOk++;
+                        final Integer prev = srcHits.get("flux");
+                        srcHits.put("flux", (prev == null ? 0 : prev) + 1);
                     }
                 }
                 paths.add(savedPath);
@@ -204,6 +213,25 @@ public final class IosgramWrappedImageResolver {
                 if (cb != null) cb.onProgress(doneSlots, totalSlots, c.eyebrow);
             }
             out.cardPaths.put(c.id, paths);
+        }
+
+        final StringBuilder diag = new StringBuilder();
+        diag.append("dl=").append(downloadedOk).append('/').append(totalSlots);
+        if (!srcHits.isEmpty()) {
+            diag.append(" (");
+            boolean first = true;
+            for (Map.Entry<String, Integer> e : srcHits.entrySet()) {
+                if (!first) diag.append(", ");
+                diag.append(e.getKey()).append('=').append(e.getValue());
+                first = false;
+            }
+            diag.append(')');
+        }
+        final String prevDiag = IosgramWrappedSecrets.getLastImageDiag();
+        if (!TextUtils.isEmpty(prevDiag) && !prevDiag.startsWith("dl=")) {
+            IosgramWrappedSecrets.setLastImageDiag(prevDiag + " · " + diag);
+        } else {
+            IosgramWrappedSecrets.setLastImageDiag(diag.toString());
         }
 
         trimDiskCacheLru();
@@ -224,7 +252,7 @@ public final class IosgramWrappedImageResolver {
         final String tavilyKey = IosgramWrappedSecrets.getTavilyKey();
         final String geminiKey = IosgramWrappedSecrets.getGeminiKey();
         final String unsplashKey = IosgramWrappedSecrets.getUnsplashKey();
-        final String cacheKey = "v3:"
+        final String cacheKey = "v4:"
             + (isMediaCard ? "m:" : "")
             + (tavilyKey.isEmpty() ? "" : "tv:")
             + (unsplashKey.isEmpty() ? "" : "un:")
@@ -260,8 +288,13 @@ public final class IosgramWrappedImageResolver {
         // If curated L1 sources already returned enough usable candidates, skip archival L2
         // (prevents museum statues/vases, coats of arms, engravings, and podcast logos polluting cards).
         if (results.size() < 5) {
-            // L2a: Openverse (no key; modern photography only, skip vector/wikimedia junk in ranker)
-            results.addAll(queryOpenverse(q));
+            // L2a: Openverse (no key; retry with tighter 2-word query when 0 hits)
+            final List<IosgramWrappedCore.ImageCandidate> ov = queryOpenverse(q);
+            if (ov.isEmpty()) {
+                final String q2 = shortenQuery(q, 2);
+                if (!q2.isEmpty() && !q2.equalsIgnoreCase(q)) ov.addAll(queryOpenverse(q2));
+            }
+            results.addAll(ov);
         }
 
         // L2b: iTunes Search artwork (no key; ONLY albums/movies on media cards, never podcasts)
@@ -269,17 +302,23 @@ public final class IosgramWrappedImageResolver {
             results.addAll(queryItunesArtwork(q));
         }
 
-        // L2c: Wikipedia PageImages (no key; mainly for concrete named entities / media, not generic moodboards)
-        if (results.size() < 4 && (isMediaCard || q.split("\\s+").length <= 3)) {
-            results.addAll(queryWikipediaPageImages(q, CYRILLIC.matcher(q).find() ? "ru" : "en"));
-            if (results.size() < 3 && CYRILLIC.matcher(q).find()) {
-                results.addAll(queryWikipediaPageImages(q, "en"));
+        // L2c: Wikipedia PageImages (no key; use concise 3-word core for broad & entity queries)
+        if (results.size() < 4) {
+            final String wpQ = isMediaCard ? shortenQuery(q, 4) : shortenQuery(q, 3);
+            results.addAll(queryWikipediaPageImages(wpQ, CYRILLIC.matcher(wpQ).find() ? "ru" : "en"));
+            if (results.size() < 3 && CYRILLIC.matcher(wpQ).find()) {
+                results.addAll(queryWikipediaPageImages(wpQ, "en"));
             }
         }
 
-        // L2d: Wikimedia Commons (strict last-resort fallback)
+        // L2d: Wikimedia Commons (fallback; retry with 2-word core when 0 hits)
         if (results.size() < 3) {
-            results.addAll(queryWikimedia(q));
+            final List<IosgramWrappedCore.ImageCandidate> wm = queryWikimedia(q);
+            if (wm.isEmpty()) {
+                final String q2 = shortenQuery(q, 2);
+                if (!q2.isEmpty() && !q2.equalsIgnoreCase(q)) wm.addAll(queryWikimedia(q2));
+            }
+            results.addAll(wm);
         }
 
         // L2e: Art Institute of Chicago public-domain IIIF (strict last-resort fallback)
@@ -288,7 +327,7 @@ public final class IosgramWrappedImageResolver {
         }
 
         if (!results.isEmpty()) {
-            v3.saveCachedImageQuery(cacheKey, (!tavilyKey.isEmpty() || !unsplashKey.isEmpty()) ? "l1_v3" : "l2_v3", results);
+            v3.saveCachedImageQuery(cacheKey, (!tavilyKey.isEmpty() || !unsplashKey.isEmpty()) ? "l1_v4" : "l2_v4", results);
         }
         return results;
     }
@@ -317,8 +356,8 @@ public final class IosgramWrappedImageResolver {
             final IosgramHttp.HttpResult r = IosgramHttp.postJson(
                 TAVILY_URL, hdrs, IosgramWrappedCore.MiniJson.stringify(body), 10_000, 16_000, 384 * 1024);
             if (r.code == 401 || r.code == 402 || r.code == 403) {
-                tavilyBlockedUntilMs = System.currentTimeMillis() + 60L * 60_000L;
-                IosgramWrappedSecrets.setLastImageDiag("Tavily: HTTP " + r.code + " (check key/quota)");
+                tavilyBlockedUntilMs = System.currentTimeMillis() + 10L * 60_000L;
+                IosgramWrappedSecrets.setLastImageDiag("Tavily: HTTP " + r.code + " (check VPN/key/quota)");
                 return out;
             }
             if (r.code == 429) {

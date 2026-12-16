@@ -75,11 +75,14 @@ public final class IosgramWrappedNarrative {
         public String title = "";
         public String subtitle = "";
         public String body = "";
+        public String vibe = "";
         public String accentHex = "#82C6FF";
         public String confidence = "medium";
         public final List<String> palette = new ArrayList<>();
         public final List<String> takeaways = new ArrayList<>();
         public final List<String> moodTags = new ArrayList<>();
+        public final List<String> specificTopics = new ArrayList<>();
+        public final List<String> insideJokes = new ArrayList<>();
         public final List<String> evidenceIds = new ArrayList<>();
         public final List<CandidateScore> candidates = new ArrayList<>();
         public final List<String> imageQueries = new ArrayList<>();
@@ -92,11 +95,14 @@ public final class IosgramWrappedNarrative {
             m.put("title", title);
             m.put("subtitle", subtitle);
             m.put("body", body);
+            if (!vibe.isEmpty()) m.put("vibe", vibe);
             m.put("accent_hex", accentHex);
             m.put("confidence", confidence);
             m.put("palette", palette);
             m.put("takeaways", takeaways);
             m.put("mood_tags", moodTags);
+            if (!specificTopics.isEmpty()) m.put("specific_topics", specificTopics);
+            if (!insideJokes.isEmpty()) m.put("inside_jokes", insideJokes);
             m.put("evidence_ids", evidenceIds);
             final List<Object> cl = new ArrayList<>();
             for (CandidateScore cs : candidates) {
@@ -121,10 +127,11 @@ public final class IosgramWrappedNarrative {
             final CardNarrative c = new CardNarrative();
             c.id = cleanBullet(IosgramWrappedCore.MiniJson.str(m, "id", "")).trim();
             if (c.id.isEmpty()) return null;
-            c.eyebrow = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "eyebrow", "")), 40);
-            c.title = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "title", "")), 72);
-            c.subtitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "subtitle", "")), 140);
-            c.body = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "body", "")), 420);
+            c.eyebrow = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "eyebrow", "")), 44);
+            c.title = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "title", "")), 84);
+            c.subtitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "subtitle", "")), 200);
+            c.body = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "body", "")), 720);
+            c.vibe = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "vibe", "")), 140);
             c.accentHex = sanitizeHex(IosgramWrappedCore.MiniJson.str(m, "accent_hex", ""), "#82C6FF");
             final String conf = IosgramWrappedCore.MiniJson.str(m, "confidence", "medium").toLowerCase(Locale.US);
             c.confidence = VALID_CONFIDENCE.contains(conf) ? conf : "medium";
@@ -135,10 +142,18 @@ public final class IosgramWrappedNarrative {
                 c.palette.addAll(Arrays.asList(c.accentHex, "#1F2E42", "#D8E4F0", "#F3CA7E"));
             }
             for (String t : IosgramWrappedCore.MiniJson.strList(m, "takeaways")) {
-                if (c.takeaways.size() < 4) c.takeaways.add(clip(cleanBullet(t), 120));
+                if (c.takeaways.size() < 6) c.takeaways.add(clip(cleanBullet(t), 160));
             }
             for (String t : IosgramWrappedCore.MiniJson.strList(m, "mood_tags")) {
-                if (c.moodTags.size() < 5) c.moodTags.add(clip(cleanBullet(t), 28));
+                if (c.moodTags.size() < 6) c.moodTags.add(clip(cleanBullet(t), 32));
+            }
+            for (String t : IosgramWrappedCore.MiniJson.strList(m, "specific_topics")) {
+                final String cl = clip(cleanBullet(t), 120);
+                if (!cl.isEmpty() && c.specificTopics.size() < 5) c.specificTopics.add(cl);
+            }
+            for (String t : IosgramWrappedCore.MiniJson.strList(m, "inside_jokes")) {
+                final String cl = clip(cleanBullet(t), 160);
+                if (!cl.isEmpty() && c.insideJokes.size() < 4) c.insideJokes.add(cl);
             }
             c.evidenceIds.addAll(IosgramWrappedCore.MiniJson.strList(m, "evidence_ids"));
             final List<Object> rawCand = IosgramWrappedCore.MiniJson.asList(m.get("candidates"));
@@ -173,12 +188,37 @@ public final class IosgramWrappedNarrative {
         }
     }
 
+    public static final class QuizQuestionAi {
+        public String badge = "";
+        public String prompt = "";
+        public final List<String> options = new ArrayList<>();
+        public int correctIndex;
+        public String explanation = "";
+    }
+
+    public static final class QuotePickAi {
+        public int idx = -1;
+        public String reason = "";
+    }
+
     public static final class WrappedNarrativeV1 {
         public String schema = IosgramWrappedCore.SCHEMA_NARRATIVE;
         public int year;
+        public String detectedGender = "n"; // "f" | "m" | "n"
         public String coverTitle = "";
         public String coverSubtitle = "";
+        public String coverTagline = "";
+        public final List<String> coverHighlights = new ArrayList<>();
+        public final List<String> coverMoodWords = new ArrayList<>();
         public String posterQuote = "";
+        public String posterHeadline = "";
+        public String posterOutro = "";
+        public String compatTitle = "";
+        public String compatSubtitle = "";
+        public final Map<String, String> compatVerdicts = new LinkedHashMap<>();
+        public final List<QuizQuestionAi> quiz = new ArrayList<>();
+        public final List<String> quizVerdicts = new ArrayList<>(); // [low, mid, high]
+        public final List<QuotePickAi> topQuotes = new ArrayList<>();
         public String sourceMode = "local"; // local | ai_gemini | ai_zai | ai_openrouter | ai_cloudflare | ai_groq
         public String modelUsed = "local-deterministic";
         public final List<CardNarrative> cards = new ArrayList<>();
@@ -194,9 +234,42 @@ public final class IosgramWrappedNarrative {
             final Map<String, Object> m = new LinkedHashMap<>();
             m.put("schema", schema);
             m.put("year", year);
+            if (!"n".equals(detectedGender)) m.put("detected_gender", detectedGender);
             m.put("cover_title", coverTitle);
             m.put("cover_subtitle", coverSubtitle);
+            if (!coverTagline.isEmpty()) m.put("cover_tagline", coverTagline);
+            if (!coverHighlights.isEmpty()) m.put("cover_highlights", coverHighlights);
+            if (!coverMoodWords.isEmpty()) m.put("cover_mood_words", coverMoodWords);
             m.put("poster_quote", posterQuote);
+            if (!posterHeadline.isEmpty()) m.put("poster_headline", posterHeadline);
+            if (!posterOutro.isEmpty()) m.put("poster_outro", posterOutro);
+            if (!compatTitle.isEmpty()) m.put("compat_title", compatTitle);
+            if (!compatSubtitle.isEmpty()) m.put("compat_subtitle", compatSubtitle);
+            if (!compatVerdicts.isEmpty()) m.put("compat_verdicts", compatVerdicts);
+            if (!quiz.isEmpty()) {
+                final List<Object> ql = new ArrayList<>();
+                for (QuizQuestionAi q : quiz) {
+                    final Map<String, Object> qm = new LinkedHashMap<>();
+                    qm.put("badge", q.badge);
+                    qm.put("prompt", q.prompt);
+                    qm.put("options", q.options);
+                    qm.put("correct_index", q.correctIndex);
+                    qm.put("explanation", q.explanation);
+                    ql.add(qm);
+                }
+                m.put("quiz", ql);
+            }
+            if (!quizVerdicts.isEmpty()) m.put("quiz_verdicts", quizVerdicts);
+            if (!topQuotes.isEmpty()) {
+                final List<Object> tl = new ArrayList<>();
+                for (QuotePickAi qp : topQuotes) {
+                    final Map<String, Object> tm = new LinkedHashMap<>();
+                    tm.put("idx", qp.idx);
+                    tm.put("reason", qp.reason);
+                    tl.add(tm);
+                }
+                m.put("top_quotes", tl);
+            }
             m.put("source_mode", sourceMode);
             m.put("model_used", modelUsed);
             final List<Object> cl = new ArrayList<>();
@@ -211,9 +284,81 @@ public final class IosgramWrappedNarrative {
             final WrappedNarrativeV1 n = new WrappedNarrativeV1();
             n.schema = IosgramWrappedCore.MiniJson.str(m, "schema", IosgramWrappedCore.SCHEMA_NARRATIVE);
             n.year = IosgramWrappedCore.MiniJson.numInt(m, "year", 0);
-            n.coverTitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "cover_title", "")), 64);
-            n.coverSubtitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "cover_subtitle", "")), 140);
-            n.posterQuote = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "poster_quote", "")), 140);
+            final String dg = IosgramWrappedCore.MiniJson.str(m, "detected_gender", "").trim().toLowerCase(Locale.US);
+            if (dg.startsWith("f")) n.detectedGender = "f";
+            else if (dg.startsWith("m")) n.detectedGender = "m";
+            n.coverTitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "cover_title", "")), 76);
+            n.coverSubtitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "cover_subtitle", "")), 190);
+            n.coverTagline = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "cover_tagline", "")), 64);
+            for (String s : IosgramWrappedCore.MiniJson.strList(m, "cover_highlights")) {
+                final String cl = clip(cleanBullet(s), 120);
+                if (!cl.isEmpty() && n.coverHighlights.size() < 4) n.coverHighlights.add(cl);
+            }
+            for (String s : IosgramWrappedCore.MiniJson.strList(m, "cover_mood_words")) {
+                final String cl = clip(cleanBullet(s), 28);
+                if (!cl.isEmpty() && n.coverMoodWords.size() < 6) n.coverMoodWords.add(cl);
+            }
+            n.posterQuote = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "poster_quote", "")), 160);
+            n.posterHeadline = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "poster_headline", "")), 72);
+            n.posterOutro = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "poster_outro", "")), 180);
+            n.compatTitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "compat_title", "")), 64);
+            n.compatSubtitle = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(m, "compat_subtitle", "")), 170);
+            final Map<String, Object> cv = IosgramWrappedCore.MiniJson.asMap(m.get("compat_verdicts"));
+            if (cv != null) {
+                for (Map.Entry<String, Object> e : cv.entrySet()) {
+                    final String k = e.getKey() != null ? e.getKey().replace("{{", "").replace("}}", "").trim() : "";
+                    final String v = e.getValue() != null ? clip(cleanBullet(String.valueOf(e.getValue())), 180) : "";
+                    if (!k.isEmpty() && !v.isEmpty()) n.compatVerdicts.put(k, v);
+                }
+            }
+            final List<Object> ql = IosgramWrappedCore.MiniJson.asList(m.get("quiz"));
+            if (ql != null) {
+                for (Object o : ql) {
+                    final Map<String, Object> qm = IosgramWrappedCore.MiniJson.asMap(o);
+                    if (qm == null || n.quiz.size() >= 8) continue;
+                    final QuizQuestionAi qq = new QuizQuestionAi();
+                    qq.badge = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(qm, "badge", "")), 32);
+                    qq.prompt = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(qm, "prompt", "")), 200);
+                    qq.explanation = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(qm, "explanation", "")), 240);
+                    for (String opt : IosgramWrappedCore.MiniJson.strList(qm, "options")) {
+                        final String co = clip(cleanBullet(opt), 80);
+                        if (!co.isEmpty() && qq.options.size() < 4) qq.options.add(co);
+                    }
+                    qq.correctIndex = IosgramWrappedCore.MiniJson.numInt(qm, "correct_index", -1);
+                    if (!qq.prompt.isEmpty() && qq.options.size() >= 2 && qq.correctIndex >= 0 && qq.correctIndex < qq.options.size()) {
+                        n.quiz.add(qq);
+                    }
+                }
+            }
+            for (String v : IosgramWrappedCore.MiniJson.strList(m, "quiz_verdicts")) {
+                final String cl = clip(cleanBullet(v), 180);
+                if (!cl.isEmpty() && n.quizVerdicts.size() < 3) n.quizVerdicts.add(cl);
+            }
+            final List<Object> tl = IosgramWrappedCore.MiniJson.asList(m.get("top_quotes"));
+            if (tl != null) {
+                final Set<Integer> seenIdx = new HashSet<>();
+                for (Object o : tl) {
+                    if (n.topQuotes.size() >= 3) break;
+                    final Map<String, Object> tm = IosgramWrappedCore.MiniJson.asMap(o);
+                    if (tm != null) {
+                        final int idx = IosgramWrappedCore.MiniJson.numInt(tm, "idx", -1);
+                        final String reason = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(tm, "reason", "")), 72);
+                        if (idx >= 0 && seenIdx.add(idx)) {
+                            final QuotePickAi qp = new QuotePickAi();
+                            qp.idx = idx;
+                            qp.reason = reason;
+                            n.topQuotes.add(qp);
+                        }
+                    } else if (o instanceof Number) {
+                        final int idx = ((Number) o).intValue();
+                        if (idx >= 0 && seenIdx.add(idx)) {
+                            final QuotePickAi qp = new QuotePickAi();
+                            qp.idx = idx;
+                            n.topQuotes.add(qp);
+                        }
+                    }
+                }
+            }
             n.sourceMode = IosgramWrappedCore.MiniJson.str(m, "source_mode", "local");
             n.modelUsed = IosgramWrappedCore.MiniJson.str(m, "model_used", "local-deterministic");
             final List<Object> cl = IosgramWrappedCore.MiniJson.asList(m.get("cards"));
@@ -338,6 +483,22 @@ public final class IosgramWrappedNarrative {
             }
             narrative.cards.clear();
             narrative.cards.addAll(kept);
+            // Validate AI-generated quiz questions (drop any referencing unknown {{pK}})
+            final List<QuizQuestionAi> cleanQuiz = new ArrayList<>();
+            for (QuizQuestionAi q : narrative.quiz) {
+                if (q == null || q.prompt.isEmpty() || q.options.size() < 2
+                        || q.correctIndex < 0 || q.correctIndex >= q.options.size()) continue;
+                final StringBuilder qb = new StringBuilder(q.prompt).append(' ').append(q.explanation);
+                for (String opt : q.options) qb.append(' ').append(opt);
+                boolean bad = false;
+                final Matcher qm = PLACEHOLDER_RE.matcher(qb.toString());
+                while (qm.find()) {
+                    if (!allowedPeers.contains(qm.group(1))) { bad = true; break; }
+                }
+                if (!bad) cleanQuiz.add(q);
+            }
+            narrative.quiz.clear();
+            narrative.quiz.addAll(cleanQuiz);
             return rep;
         }
 
@@ -366,34 +527,63 @@ public final class IosgramWrappedNarrative {
 
         public static String systemPrompt(boolean ru) {
             final String lang = ru ? "Russian" : "English";
-            return "You are the thoughtful, warm-ironic editorial writer for iOSgram Year in Review.\n"
-                + "You receive a compact anonymized JSON summary (`wrapped_summary_v1`) with atomic evidence IDs (`ev`: e01..eN).\n"
+            return "You are the sharp, deeply observant, warm-ironic editorial writer for iOSgram Year in Review.\n"
+                + "You receive a rich anonymized JSON dossier (`wrapped_summary_v1`) with atomic evidence IDs (`ev`: e01..eN), "
+                + "`signature_words`, `personal_samples`, `entity_contexts`, `peers[].words`, `peers[].samples`, `peers[].compat`, "
+                + "`own_channel_analysis`, `quote_candidates`, `music`, and `gender`.\n"
                 + "STRICT RULES:\n"
-                + "1. Return ONLY valid JSON matching `wrapped_narrative_v1` (no markdown, no commentary).\n"
-                + "2. Write `cover_title`, `cover_subtitle`, `poster_quote`, `eyebrow`, `title`, `subtitle`, `body`, `takeaways`, `mood_tags`, `candidates[].label` in " + lang + ".\n"
-                + "3. Write `image_queries` as 2-3 specific modern ENGLISH visual scenes suitable for editorial/Pinterest photography (concrete subjects, e.g. 'silver ipod classic wired earbuds on desk photo', 'rainy night neon streetlamp puddle 35mm'). NO museum art, NO engravings, NO logos, NO coats of arms, NO stock photos, NO vague single words like 'late' or 'abstract'.\n"
-                + "4. Every single card MUST include 1-4 valid `evidence_ids` present in `ev`. NEVER invent numbers, dates, facts, quotes, or songs. Format numbers without extra spaces (e.g. 27197).\n"
-                + "5. Refer to contacts strictly via placeholders `{{p1}}`, `{{p2}}`, etc. If a peer has `scope: outgoing_only`, never claim what that person wrote or said. When mentioning a generalized topic, include 2-3 real matched keywords from `topic_keywords` in parentheses when available. For `day_vs_night`, if day and night share the same #1 topic, highlight the distinct topic that grows most at night. If `call_min` is 0, say brief/unanswered instead of '~0 min'.\n"
-                + "6. Tone: warm, observant, lightly ironic, human, literary — like a clever close friend. NO politics, NO harsh roast, NO generic horoscope fluff, NO bullet character '•'.\n"
-                + "7. Generate ONLY cards listed in `eligible_cards`. Vary `composition.layout` across `HERO_STRIP`, `ASYM_MASONRY`, `COLLAGE_FLOAT`, `EDITORIAL_SPLIT`, `QUAD_GRID` and `composition.scene` across `HERO_FOREST`, `AIRY_CLOUDS`, `FROST_CANVAS`, `AURORA_NIGHT`, `LIGHT_FESTIVE`.\n"
-                + "8. Pick rich, cohesive hex `accent_hex` and 4-5 `palette` colors (#RRGGBB) matching each card's real mood (not always cyan/gold!).\n"
-                + "9. JSON shape:\n"
-                + "{\"schema\":\"wrapped_narrative_v1\",\"year\":2026,\"cover_title\":\"...\",\"cover_subtitle\":\"...\",\"poster_quote\":\"...\","
-                + "\"cards\":[{\"id\":\"decade\",\"eyebrow\":\"...\",\"title\":\"...\",\"subtitle\":\"...\",\"body\":\"...\",\"accent_hex\":\"#82C6FF\","
-                + "\"confidence\":\"high|medium|low\",\"palette\":[\"#...\",\"#...\",\"#...\",\"#...\"],\"takeaways\":[\"...\"],"
-                + "\"mood_tags\":[\"...\"],\"evidence_ids\":[\"e01\"],\"candidates\":[{\"label\":\"...\",\"score\":82}],"
-                + "\"image_queries\":[\"...\"],\"composition\":{\"layout\":\"ASYM_MASONRY\",\"scene\":\"AIRY_CLOUDS\",\"image_count\":3,\"aspects\":[\"portrait\",\"square\",\"landscape\"]}}]}";
+                + "1. Return ONLY valid JSON matching `wrapped_narrative_v1` (no markdown fences, no commentary).\n"
+                + "2. Write ALL user-facing text in " + lang + ".\n"
+                + "3. GRAMMATICAL GENDER (CRITICAL for Russian!): Check `gender` (`female`/`male`/`neutral`) AND verify against `personal_samples` first-person verbs (`я сделала` vs `я сделал`). "
+                + "Output `detected_gender` (`f`, `m`, or `n`). "
+                + "If `female`, use STRICTLY feminine grammar everywhere (`играла`, `смотрела`, `слушала`, `обсуждала`, `превратила`, `вернулась`, `нашла`, `сама`, `готова`, `сыграла`). "
+                + "If `male`, use strictly masculine grammar. If `neutral`, use natural gender-neutral phrasing — NEVER write awkward slash/paren forms like `сделал(а)` or `писал/а`!\n"
+                + "4. HYPER-PERSONALIZATION, ZERO GENERIC FLUFF: Use the real, concrete things, brands, drinks, bands, games, films, habits, events, and phrasing visible in `personal_samples`, `signature_words`, `peers[].samples`, and `own_channel_analysis`. "
+                + "Derive `decade`, `aesthetic_core`, `internet_persona`, and `cover_*` directly from the REAL mix of music, signature words, and chat vibe — NOT clichés or horoscope filler.\n"
+                + "5. FALSE-POSITIVE ENTITY FILTER: Before mentioning ANY entry from `entities` (especially games/anime/films/aesthetics), inspect `entity_contexts` and `personal_samples`! "
+                + "If an alias matched an everyday phrase (e.g. 'сталкер' about a person, 'твоё имя' as a question, 'матрица' about a screen), COMPLETELY IGNORE that entity — NEVER claim the user played/watched it or base aesthetics on it. Instead highlight genuine interests/brands/items from `personal_samples` and `signature_words`.\n"
+                + "6. NO BASIC STOP-PHRASES: Never highlight generic everyday filler like 'не знаю', 'не могу', 'не хочу', 'все равно', 'со мной', 'мне кажется', 'не буду', 'как дела' in `inner_language` or `recurring_motifs`.\n"
+                + "7. CONCRETE `person_pK` CARDS: Always fill `specific_topics` (3-5 concrete subjects actually discussed, NOT vague categories), `inside_jokes` (1-3 real local jokes/memes/running gags seen in `peers[].samples`/`phrases` with brief context — omit if truly none visible, NEVER invent!), and `vibe` (one vivid phrase capturing that chat's atmosphere). "
+                + "Refer to contacts strictly via placeholders `{{p1}}`, `{{p2}}`, etc. If `scope: outgoing_only`, never attribute quotes to them.\n"
+                + "8. OWN CHANNEL CARD (`own_channel`, when present in `eligible_cards`): Analyze `own_channel_analysis.post_samples`, `top_words`, `topics`, and `best_post`. Explain what the user actually wrote about, fill `specific_topics` (3-5 real themes/rubrics), `vibe` (channel tone), and highlight the standout post.\n"
+                + "9. AUTO-PICK TOP 3 QUOTES (`top_quotes`): Choose the 3 funniest, sharpest, most expressive, personality-defining messages from `quote_candidates` (array of `[idx, text]`). Return `[{\"idx\": <int>, \"reason\": \"<3-7 words why it won>\"}]`. Pick ONLY real `idx` values; NEVER invent or rewrite quotes, and skip mundane logistics.\n"
+                + "10. PERSONALIZED AI QUIZ (`quiz` + `quiz_verdicts`): Generate 6 fun, surprising, deeply personalized multiple-choice questions (`badge`, `prompt`, `options` of 4 strings, `correct_index` 0..3, witty `explanation`) grounded in REAL facts: favorite items/brands, `{{p1}}`/`{{p2}}` chats & jokes, own channel posts, music, signature words/quotes, and rhythm. Avoid dull raw-percentage trivia. Also return `quiz_verdicts`: 3 tailored endings `[low, mid, high]` matching the user's gender.\n"
+                + "11. COMPATIBILITY (`compat_title`, `compat_subtitle`, `compat_verdicts`): Write a crisp, personalized verdict for each peer key (`p1`..`p5`) referencing their real topics/vibe and compatibility scores.\n"
+                + "12. RICH COVER & POSTER: Fill `cover_title`, `cover_subtitle`, `cover_tagline` (short punchy vibe label), `cover_highlights` (3-4 vivid one-liners previewing the best moments/interests of the year), `cover_mood_words` (4-6 iconic words of the year), `poster_headline`, `poster_quote`, `poster_outro`.\n"
+                + "13. `image_queries`: Write 2-3 SHORT, concrete modern ENGLISH photography queries (3-5 words max, e.g. 'white monster energy can desk', 'electric guitar bedroom dark', 'deftones concert stage lights', 'silver compact camera flash'). NO vague words like 'abstract', 'moodboard', 'aesthetic', 'collage', NO museum art, NO logos, NO coats of arms.\n"
+                + "14. READABLE `accent_hex`: Pick vibrant, cohesive, high-contrast hex colors (#RRGGBB) — avoid near-black (<#444444) or near-white (>#EFEFEF)! Every card MUST include 1-4 valid `evidence_ids` from `ev` and NEVER invent numbers/facts/songs. Format numbers without spaces (e.g. 27197). When `call_min` is 0, say brief/unanswered instead of '~0 min'. Zero bullet character '•'.\n"
+                + "15. Generate ONLY cards listed in `eligible_cards`. Vary `composition.layout` across `HERO_STRIP`, `ASYM_MASONRY`, `COLLAGE_FLOAT`, `EDITORIAL_SPLIT`, `QUAD_GRID` and `composition.scene` across `HERO_FOREST`, `AIRY_CLOUDS`, `FROST_CANVAS`, `AURORA_NIGHT`, `LIGHT_FESTIVE`.\n"
+                + "16. JSON shape:\n"
+                + "{\"schema\":\"wrapped_narrative_v1\",\"year\":2026,\"detected_gender\":\"f|m|n\","
+                + "\"cover_title\":\"...\",\"cover_subtitle\":\"...\",\"cover_tagline\":\"...\",\"cover_highlights\":[\"...\"],\"cover_mood_words\":[\"...\"],"
+                + "\"compat_title\":\"...\",\"compat_subtitle\":\"...\",\"compat_verdicts\":{\"p1\":\"...\"},"
+                + "\"poster_headline\":\"...\",\"poster_quote\":\"...\",\"poster_outro\":\"...\","
+                + "\"top_quotes\":[{\"idx\":0,\"reason\":\"...\"}],"
+                + "\"quiz\":[{\"badge\":\"...\",\"prompt\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"correct_index\":1,\"explanation\":\"...\"}],"
+                + "\"quiz_verdicts\":[\"low\",\"mid\",\"high\"],"
+                + "\"cards\":[{\"id\":\"person_p1\",\"eyebrow\":\"...\",\"title\":\"{{p1}}\",\"subtitle\":\"...\",\"vibe\":\"...\",\"body\":\"...\","
+                + "\"specific_topics\":[\"...\"],\"inside_jokes\":[\"...\"],\"accent_hex\":\"#82C6FF\",\"confidence\":\"high|medium|low\","
+                + "\"palette\":[\"#...\",\"#...\",\"#...\",\"#...\"],\"takeaways\":[\"...\"],\"mood_tags\":[\"...\"],\"evidence_ids\":[\"e01\"],"
+                + "\"candidates\":[{\"label\":\"...\",\"score\":82}],\"image_queries\":[\"...\"],"
+                + "\"composition\":{\"layout\":\"ASYM_MASONRY\",\"scene\":\"AIRY_CLOUDS\",\"image_count\":3,\"aspects\":[\"portrait\",\"square\",\"landscape\"]}}]}";
         }
 
         public static String userPromptFull(IosgramWrappedCore.WrappedSummaryV1 summary) {
-            return "Create the full `wrapped_narrative_v1` JSON for all `eligible_cards` in this summary:\n" + summary.json;
+            return "Create the COMPLETE, deeply personalized `wrapped_narrative_v1` JSON for ALL `eligible_cards`, PLUS `cover_*`, `compat_*`, `poster_*`, `top_quotes` (3 items from `quote_candidates`), `quiz` (6 items), and `quiz_verdicts` (3 items) based on this dossier:\n" + summary.json;
         }
 
         public static String userPromptSubset(IosgramWrappedCore.WrappedSummaryV1 summary, List<String> cardIds, boolean includeHeader) {
             return "Create `wrapped_narrative_v1` JSON containing ONLY these card IDs: "
                 + IosgramWrappedCore.MiniJson.stringify(cardIds)
-                + (includeHeader ? " (also include cover_title, cover_subtitle, poster_quote)." : ".")
-                + "\nSummary:\n" + summary.json;
+                + (includeHeader ? " (also include detected_gender, cover_title, cover_subtitle, cover_tagline, cover_highlights, cover_mood_words, compat_title, compat_subtitle, compat_verdicts, poster_headline, poster_quote, poster_outro, top_quotes, quiz, quiz_verdicts)." : ".")
+                + "\nDossier:\n" + summary.json;
+        }
+
+        public static String userPromptExtrasOnly(IosgramWrappedCore.WrappedSummaryV1 summary) {
+            return "Return JSON containing ONLY these top-level fields (no `cards` array): "
+                + "`detected_gender`, `cover_tagline`, `cover_highlights` (3-4), `cover_mood_words` (5), "
+                + "`compat_title`, `compat_subtitle`, `compat_verdicts`, `poster_headline`, `poster_outro`, "
+                + "`top_quotes` (3 best from `quote_candidates`), `quiz` (6 fun hyper-personalized 4-option questions), `quiz_verdicts` (3 endings).\nDossier:\n" + summary.json;
         }
 
         public static String userPromptRepair(IosgramWrappedCore.WrappedSummaryV1 summary, List<String> cardIds, List<String> warnings) {
@@ -433,6 +623,28 @@ public final class IosgramWrappedNarrative {
             n.coverSubtitle = ru
                 ? ("Год с характером " + aes[0] + " — " + in.activeDays + " активных дней и " + in.sentMessages + " сообщений")
                 : ("A year shaped by " + aes[0] + " — " + in.activeDays + " active days and " + in.sentMessages + " messages");
+            n.coverTagline = aes[0];
+            n.detectedGender = in.gender != null ? in.gender : "n";
+            if (!leadArtist.isEmpty()) {
+                n.coverHighlights.add(ru ? ("Главный звук года — " + leadArtist) : ("Top soundtrack — " + leadArtist));
+            }
+            if (!summary.peers.isEmpty()) {
+                n.coverHighlights.add(ru
+                    ? ("Самый плотный диалог — с {{p1}} (" + summary.peers.get(0).activeDays + " дн.)")
+                    : ("Closest orbit — {{p1}} (" + summary.peers.get(0).activeDays + " days)"));
+            }
+            if (!leadTopicId.isEmpty()) {
+                n.coverHighlights.add(ru ? ("Тема, к которой тянуло чаще всего — " + leadTopic) : ("Core topic — " + leadTopic));
+            }
+            n.coverHighlights.add(ru
+                ? ("Пик общения — " + IosgramWrappedCore.SummaryBuilder.monthName(in.peakMonth, true) + ", около " + String.format(Locale.US, "%02d:00", in.peakHour))
+                : ("Peak rhythm — " + IosgramWrappedCore.SummaryBuilder.monthName(in.peakMonth, false) + ", around " + String.format(Locale.US, "%02d:00", in.peakHour)));
+            for (int i = 0; i < Math.min(3, in.signatureWords.size()); i++) n.coverMoodWords.add(in.signatureWords.get(i).label);
+            if (!leadArtist.isEmpty() && n.coverMoodWords.size() < 5) n.coverMoodWords.add(leadArtist);
+            if (!leadGenre.isEmpty() && n.coverMoodWords.size() < 5) n.coverMoodWords.add(leadGenre);
+            for (int i = 0; i < Math.min(2, in.entities.size()) && n.coverMoodWords.size() < 5; i++) {
+                n.coverMoodWords.add(in.entities.get(i).label);
+            }
             n.posterQuote = ru
                 ? ("Эпоха: " + era + " — «" + aes[0] + "»")
                 : ("Era: " + era + " — \"" + aes[0] + "\"");
@@ -478,7 +690,7 @@ public final class IosgramWrappedNarrative {
                 c.body = b.toString();
                 c.accentHex = "#F3CA7E";
                 c.palette.addAll(Arrays.asList("#F3CA7E", "#3B4A62", "#C98B63", "#1A2230", "#E8DFD1"));
-                c.moodTags.addAll(Arrays.asList(era, leadTopic, nightPct >= 20 ? (ru ? "полуночник" : "night owl") : (ru ? "дневной ритм" : "daylight")));
+                c.moodTags.addAll(Arrays.asList(era, leadTopic, nightPct >= 20 ? (ru ? g(in.gender, "полуночница", "полуночник", "ночной ритм") : "night owl") : (ru ? "дневной ритм" : "daylight")));
                 addEvMatching(c, s, "Артист:", "Artist:", "Жанры:", "Genres:", "Тема", "Topic", "Отправлено", "Sent");
                 c.imageQueries.add(eraQuery(era));
                 c.imageQueries.add(aes[2]);
@@ -587,7 +799,8 @@ public final class IosgramWrappedNarrative {
                     ? (ru ? ("Главный жанр — " + leadGenre) : ("Top genre — " + leadGenre))
                     : (ru ? "По плееру, профилю, лайкам и упоминаниям" : "From player, profile, likes, and chat mentions");
                 c.body = ru
-                    ? ("Музыка в этом году собиралась честно из всех доступных сигналов: прослушивания в плеере, избранные треки, профиль и то, что ты кидал(а) или обсуждал(а) в чатах.")
+                    ? ("Музыка в этом году собиралась честно из всех доступных сигналов: прослушивания в плеере, избранные треки, профиль и то, что "
+                        + g(in.gender, "ты кидала и обсуждала", "ты кидал и обсуждал", "вы обсуждали и пересылали") + " в чатах.")
                     : ("Your soundtrack combines every real signal: player listens, liked and profile tracks, plus songs shared and mentioned in chats.");
                 if (!in.topTracks.isEmpty()) c.takeaways.add((ru ? "Главный трек: " : "Top track: ") + in.topTracks.get(0).label);
                 if (in.topArtists.size() >= 2) c.takeaways.add((ru ? "Рядом: " : "Also frequent: ") + in.topArtists.get(1).label);
@@ -604,8 +817,8 @@ public final class IosgramWrappedNarrative {
 
             if ("culture_shelf".equals(cid)) {
                 c.eyebrow = ru ? "Культурная полка" : "Culture Shelf";
-                c.title = ru ? "Миры, в которых ты жил(а)" : "Worlds You Lived In";
-                c.subtitle = ru ? "Игры, кино, аниме, книги, гаджеты и площадки" : "Games, film, anime, books, gear, and platforms";
+                c.title = ru ? ("Миры " + in.year + "-го") : "Worlds You Lived In";
+                c.subtitle = ru ? "Игры, кино, музыка, книги, вещи и площадки" : "Games, film, books, gear, and platforms";
                 final StringBuilder names = new StringBuilder();
                 for (int i = 0; i < Math.min(4, in.entities.size()); i++) {
                     if (i > 0) names.append(", ");
@@ -621,7 +834,7 @@ public final class IosgramWrappedNarrative {
                 }
                 c.accentHex = "#B497FF";
                 c.palette.addAll(Arrays.asList("#B497FF", "#5AD4AC", "#23293A", "#F3CA7E"));
-                addEvMatching(c, s, "Игра", "Game", "Кино", "Film", "Аниме", "Anime", "Книга", "Book", "Техника", "Tech", "ссылки", "links");
+                addEvMatching(c, s, "Игра", "Game", "Кино", "Film", "Аниме", "Anime", "Книга", "Book", "Техника", "Tech", "Вещь", "Lifestyle", "ссылки", "links");
                 if (!in.entities.isEmpty()) c.imageQueries.add(in.entities.get(0).label + " aesthetic atmospheric photography");
                 if (in.entities.size() >= 2) c.imageQueries.add(in.entities.get(1).label + " moodboard aesthetic");
                 c.imageQueries.add("cozy vintage shelf books vinyl camera aesthetic");
@@ -667,10 +880,10 @@ public final class IosgramWrappedNarrative {
             if ("rhythm_chronotype".equals(cid)) {
                 c.eyebrow = ru ? "Ритм и хронотип" : "Rhythm & Chronotype";
                 c.title = nightPct >= 28
-                    ? (ru ? "Хранитель глубокой ночи" : "Late-Night Keeper")
+                    ? (ru ? g(in.gender, "Хранительница ночи", "Хранитель глубокой ночи", "Ритм глубокой ночи") : "Late-Night Keeper")
                     : (in.peakHour >= 6 && in.peakHour <= 11 ? (ru ? "Утренний старт" : "Morning Starter")
                     : (in.peakHour >= 12 && in.peakHour <= 17 ? (ru ? "Дневной темп" : "Daylight Pulse")
-                    : (ru ? "Вечерний собеседник" : "Evening Conversationalist")));
+                    : (ru ? g(in.gender, "Вечерняя собеседница", "Вечерний собеседник", "Вечерний ритм") : "Evening Conversationalist")));
                 c.subtitle = ru
                     ? ("Пик в " + String.format(Locale.US, "%02d:00", in.peakHour) + ", серия " + in.longestStreak + " дн., индекс " + s.activityIndex + "/100")
                     : ("Peak at " + String.format(Locale.US, "%02d:00", in.peakHour) + ", " + in.longestStreak + "-day streak, index " + s.activityIndex + "/100");
@@ -798,9 +1011,16 @@ public final class IosgramWrappedNarrative {
                     c.takeaways.add((ru ? "Общая музыка: " : "Shared music: ")
                         + IosgramWrappedCore.SummaryBuilder.joinStrings(ps.sharedArtists, 3));
                 }
+                for (int wi = 0; wi < Math.min(4, ps.topWords.size()); wi++) {
+                    c.specificTopics.add(ps.topWords.get(wi));
+                }
                 for (String tid : ps.sharedTopics) {
                     if (c.moodTags.size() < 4) c.moodTags.add(IosgramWrappedCore.SummaryBuilder.topicTitle(tid, ru));
                 }
+                c.vibe = ps.nightSharePct >= 25
+                    ? (ru ? "Ночные разговоры без спешки" : "Unhurried late-night talks")
+                    : (ps.callsCount >= 5 ? (ru ? "Живой контакт и частые созвоны" : "Close orbit with frequent calls")
+                    : (ru ? "Тёплый и регулярный диалог" : "Warm, steady conversation"));
                 final String[] accents = {"#F3A683", "#7ED6DF", "#B8A9FF", "#78E08F", "#F8C291"};
                 final int idx = Math.max(0, Math.min(accents.length - 1, ("p1".equals(pid) ? 0 : "p2".equals(pid) ? 1 : 2)));
                 c.accentHex = accents[idx];
@@ -885,7 +1105,7 @@ public final class IosgramWrappedNarrative {
             if ("recurring_motifs".equals(cid)) {
                 c.eyebrow = ru ? "Повторяющиеся мотивы" : "Recurring Motifs";
                 c.title = ru ? "Слова-якоря года" : "Anchors of the Year";
-                c.subtitle = ru ? "Символы и образы, к которым ты возвращался(ась)" : "Symbols and ideas you kept returning to";
+                c.subtitle = ru ? g(in.gender, "Символы и образы, к которым ты возвращалась", "Символы и образы, к которым ты возвращался", "Символы и образы, к которым тянуло весь год") : "Symbols and ideas you kept returning to";
                 final List<String> tags = new ArrayList<>();
                 if (in.includePhrases) {
                     for (int i = 0; i < Math.min(3, in.topPhrases.size()); i++) tags.add(in.topPhrases.get(i).label);
@@ -928,12 +1148,47 @@ public final class IosgramWrappedNarrative {
                 return c;
             }
 
+            if ("own_channel".equals(cid) && !in.ownChannels.isEmpty()) {
+                final IosgramWrappedCore.CountItem oc = in.ownChannels.get(0);
+                c.eyebrow = ru ? "Твой канал" : "Your Channel";
+                c.title = oc.label != null && !oc.label.isEmpty() ? oc.label : (ru ? "Свой канал" : "Own Channel");
+                c.subtitle = ru ? (oc.count + " постов за " + in.year + "-й") : (oc.count + " posts in " + in.year);
+                final StringBuilder wList = new StringBuilder();
+                for (int i = 0; i < Math.min(6, in.ownChannelWords.size()); i++) {
+                    if (i > 0) wList.append(", ");
+                    wList.append(in.ownChannelWords.get(i).label);
+                    if (c.moodTags.size() < 5) c.moodTags.add(in.ownChannelWords.get(i).label);
+                }
+                for (int i = 0; i < Math.min(4, in.ownChannelTopics.size()); i++) {
+                    c.specificTopics.add(IosgramWrappedCore.SummaryBuilder.topicTitle(in.ownChannelTopics.get(i), ru));
+                }
+                if (wList.length() > 0) {
+                    c.body = ru
+                        ? ("В этом году в канале «" + c.title + "» вышло " + oc.count + " постов. Чаще всего в текстах мелькали слова: " + wList + ".")
+                        : ("Your channel \"" + c.title + "\" published " + oc.count + " posts this year, circling around: " + wList + ".");
+                } else {
+                    c.body = ru
+                        ? ("Твоя личная площадка в Telegram: " + oc.count + " постов за год.")
+                        : ("Your personal corner of Telegram: " + oc.count + " posts across the year.");
+                }
+                c.vibe = ru ? "Личный дневник и живые заметки" : "Personal voice and candid notes";
+                c.accentHex = "#F3CA7E";
+                c.palette.addAll(Arrays.asList("#F3CA7E", "#E88D72", "#1B2538", "#82C6FF"));
+                addEvMatching(c, s, "Свой канал", "Own channel", "Отправлено", "Sent");
+                c.composition.layout = "EDITORIAL_SPLIT";
+                c.composition.scene = "LIGHT_FESTIVE";
+                c.composition.imageCount = 0;
+                c.confidence = !in.ownChannelSnippets.isEmpty() ? "high" : "medium";
+                return c;
+            }
+
             if ("social_orbits".equals(cid)) {
                 c.eyebrow = ru ? "Орбиты общения" : "Social Orbits";
                 c.title = ru ? "Твоя карта Telegram" : "Your Telegram Map";
                 c.subtitle = ru ? "Группы, любимые каналы и личное пространство" : "Groups, favorite channels, and your own corner";
                 c.body = ru
-                    ? ("Вокруг личных диалогов крутится второй слой года — активные группы, каналы, из которых ты чаще всего пересылал(а) посты, и собственные проекты.")
+                    ? ("Вокруг личных диалогов крутится второй слой года — активные группы, каналы, из которых "
+                        + g(in.gender, "ты чаще всего пересылала посты", "ты чаще всего пересылал посты", "чаще всего летели репосты") + ", и собственные проекты.")
                     : ("Around your DMs orbits a second layer of the year — active groups, channels you forwarded most, and your own corner.");
                 if (!in.topGroups.isEmpty()) c.takeaways.add((ru ? "Главная группа: " : "Top group: ") + in.topGroups.get(0).label);
                 if (in.includeChannels && !in.favChannels.isEmpty()) {
@@ -954,7 +1209,7 @@ public final class IosgramWrappedNarrative {
 
             if ("year_evolution".equals(cid)) {
                 c.eyebrow = ru ? "Январь → Декабрь" : "January → December";
-                c.title = ru ? "Как ты изменился(ась)" : "How the Year Shifted You";
+                c.title = ru ? g(in.gender, "Как ты изменилась", "Как ты изменился", "Как прошёл поворот года") : "How the Year Shifted You";
                 c.subtitle = ru ? "Сравнение старта и финала года" : "Start of the year vs. year-end";
                 final StringBuilder b = new StringBuilder();
                 if (ru) {
@@ -1013,11 +1268,18 @@ public final class IosgramWrappedNarrative {
             }
         }
 
+        private static String g(String gender, String fem, String masc, String neut) {
+            if ("f".equals(gender)) return fem;
+            if ("m".equals(gender)) return masc;
+            return neut;
+        }
+
         private static String inferDecade(IosgramWrappedCore.SummaryInput in, boolean ru) {
             final String all = buildSignalBlob(in);
             if (all.contains("frutiger") || all.contains("ipod") || all.contains("cybershot") || all.contains("psp")
-                    || all.contains("y2k") || all.contains("digicam") || all.contains("nu-metal") || all.contains("emo")
-                    || all.contains("3ds") || all.contains("2007")) {
+                    || all.contains("y2k") || all.contains("digicam") || all.contains("nu-metal") || all.contains("korn")
+                    || all.contains("deftones") || all.contains("slipknot") || all.contains("system of a down")
+                    || all.contains("3ds")) {
                 return ru ? "Середина 2000-х" : "Mid-2000s";
             }
             if (all.contains("grunge") || all.contains("90s") || all.contains("shoegaze") || all.contains("nirvana")
@@ -1039,66 +1301,76 @@ public final class IosgramWrappedNarrative {
         /** Returns [title, subtitle, query1, accentHex, alt1, alt2, query2]. */
         private static String[] inferAesthetic(IosgramWrappedCore.SummaryInput in, boolean ru) {
             final String all = buildSignalBlob(in);
-            if (all.contains("cybershot") || all.contains("digicam") || all.contains("y2k") || all.contains("nu-metal") || all.contains("deftones")) {
+            if (all.contains("korn") || all.contains("deftones") || all.contains("slipknot") || all.contains("nu-metal")
+                    || all.contains("system of a down") || all.contains("кишлак") || all.contains("linkin park")) {
+                return new String[]{
+                    "Alt-Metal / Nu-Metal",
+                    ru ? "Перегруженные гитары, ночной воздух, металл и нерв нулевых" : "Heavy guitars, midnight air, and 2000s alt-metal energy",
+                    "electric guitar dark concert stage",
+                    "#D4A3FF", "Dark Y2K", "Grunge Night",
+                    "rock concert crowd silhouette lights"
+                };
+            }
+            if (all.contains("cybershot") || all.contains("digicam") || all.contains("y2k")) {
                 return new String[]{
                     "Dark Y2K / Digicam",
                     ru ? "Вспышка цифровика, проводные наушники и полумрак нулевых" : "Digicam flash, wired headphones, and early-2000s dusk",
-                    "dark y2k digicam flash photography moodboard",
+                    "silver compact camera flash night",
                     "#9FB4C7", "Indietronica Lo-Fi", "Alt-Rock Tape",
-                    "vintage cd player silver wired headphones aesthetic"
+                    "portable cd player wired headphones"
                 };
             }
-            if (all.contains("frutiger") || all.contains("ipod") || all.contains("aqua")) {
+            if (all.contains("frutiger") || all.contains("ipod")) {
                 return new String[]{
                     "Frutiger Aero",
                     ru ? "Чистое стекло, капли света и оптимизм ранних гаджетов" : "Glossy glass, bright droplets, and early-tech optimism",
-                    "frutiger aero glossy glass sky minimal aesthetic",
+                    "clear glass sphere bright blue sky",
                     "#5CE1E6", "Soft Minimalism", "Y2K Tech",
-                    "translucent aqua glass sphere daylight photography"
+                    "classic silver ipod music player"
                 };
             }
             if (all.contains("dark academia") || all.contains("достоевский") || all.contains("кафка") || all.contains("tarkovsky") || all.contains("тарковский")) {
                 return new String[]{
                     "Dark Academia",
                     ru ? "Тёплый свет лампы, бумага, дождь и долгие размышления" : "Warm lamplight, paper, rain, and slow reflections",
-                    "dark academia vintage library rainy window aesthetic",
+                    "vintage library rainy window warm",
                     "#D4A373", "Analog Noir", "Quiet Cozy",
-                    "antique open book warm coffee brass lamp film photo"
+                    "open old book brass lamp coffee"
                 };
             }
-            if (all.contains("evangelion") || all.contains("ghibli") || all.contains("anime") || all.contains("lain") || all.contains("frieren")) {
+            if (all.contains("evangelion") || all.contains("ghibli") || all.contains("frieren") || all.contains("serial experiments lain")) {
                 return new String[]{
                     "Cinematic Anime Dusk",
                     ru ? "Неоновые сумерки, провода на фоне неба и тихие кадры" : "Neon dusk, utility wires against pastel skies, quiet frames",
-                    "tokyo dusk train station pastel sky 35mm film photography",
+                    "tokyo train station sunset sky",
                     "#B497FF", "Soft Cyber", "Lo-Fi Night",
-                    "rainy japanese convenience store night glowing aesthetic"
+                    "rainy tokyo street night neon"
                 };
             }
             if (all.contains("github") || all.contains("linux") || all.contains("thinkpad") || all.contains("chatgpt") || all.contains("code")) {
                 return new String[]{
                     "Quiet Tech Minimal",
                     ru ? "Собранное рабочее место, мягкий свет и ясность деталей" : "Focused desk setup, soft light, and crisp details",
-                    "minimalist modern desk setup soft daylight aluminum aesthetic",
+                    "minimalist aluminum laptop desk daylight",
                     "#7CC6FE", "Monochrome UI", "Night Coder",
-                    "clean architectural concrete glass shadow photography"
+                    "modern concrete glass architecture shadow"
                 };
             }
             if (all.contains("fujifilm") || all.contains("kodak") || all.contains("analog") || all.contains("vinyl") || all.contains("coffee")) {
                 return new String[]{
                     "Warm Analog Cozy",
                     ru ? "Плёночное зерно, утренний фильтр-кофе и спокойные прогулки" : "Film grain, morning pour-over coffee, and unhurried walks",
-                    "warm 35mm film photography cozy cafe morning light",
+                    "cozy cafe coffee morning sunlight",
                     "#E8A87C", "Slow Living", "Nordic Minimal",
-                    "vintage film camera vinyl record sunlit wooden table"
+                    "vintage film camera vinyl record"
                 };
             }
             return new String[]{
-                ru ? "Nordic Glass Minimal" : "Nordic Glass Minimal",
+                "Nordic Glass Minimal",
                 ru ? "Чистый воздух, мягкий контраст и спокойная зимняя оптика" : "Crisp air, soft contrast, and calm winter optics",
-                "nordic minimalist winter morning glass light aesthetic photography",
+                "winter morning window frost light",
                 "#82C6FF", "Quiet Modern", "Warm Editorial",
-                "minimalist serene interior soft snow window light film"
+                "minimalist cozy room snow window"
             };
         }
 
@@ -1107,6 +1379,7 @@ public final class IosgramWrappedNarrative {
             for (IosgramWrappedCore.CountItem c : in.entities) sb.append(c.label).append(' ');
             for (IosgramWrappedCore.CountItem c : in.topArtists) sb.append(c.label).append(' ');
             for (IosgramWrappedCore.CountItem c : in.topGenres) sb.append(c.label).append(' ');
+            for (IosgramWrappedCore.CountItem c : in.signatureWords) sb.append(c.label).append(' ');
             for (IosgramWrappedCore.CountItem c : in.domains) sb.append(c.label).append(' ');
             for (String k : in.globalTopics.keySet()) sb.append(k).append(' ');
             return sb.toString().toLowerCase(Locale.ROOT);

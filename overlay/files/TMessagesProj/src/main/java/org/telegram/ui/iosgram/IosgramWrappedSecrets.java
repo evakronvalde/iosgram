@@ -36,6 +36,9 @@ public final class IosgramWrappedSecrets {
 
     private static final String K_INCLUDE_PHRASES = "priv_include_phrases";
     private static final String K_INCLUDE_CHANNELS = "priv_include_channels";
+    private static final String K_INCLUDE_CHAT_SAMPLES = "priv_include_chat_samples";
+    private static final String K_INCLUDE_OWN_CHANNEL = "priv_include_own_channel";
+    private static final String K_GENDER_OVERRIDE = "pref_gender_override";
     private static final String K_AI_ENABLED = "priv_ai_enabled";
     private static final String K_EXCLUDED_PREFIX = "priv_excluded_u";
 
@@ -165,6 +168,36 @@ public final class IosgramWrappedSecrets {
 
     public static void setIncludeChannels(boolean v) {
         prefs().edit().putBoolean(K_INCLUDE_CHANNELS, v).apply();
+    }
+
+    /** Deep personalization: send anonymized, secret-scrubbed chat snippets &amp; words to the LLM. */
+    public static boolean includeChatSamples() {
+        return prefs().getBoolean(K_INCLUDE_CHAT_SAMPLES, true);
+    }
+
+    public static void setIncludeChatSamples(boolean v) {
+        prefs().edit().putBoolean(K_INCLUDE_CHAT_SAMPLES, v).apply();
+    }
+
+    /** Deep personalization: analyze user's own channel post content for topics &amp; narrative. */
+    public static boolean includeOwnChannel() {
+        return prefs().getBoolean(K_INCLUDE_OWN_CHANNEL, true);
+    }
+
+    public static void setIncludeOwnChannel(boolean v) {
+        prefs().edit().putBoolean(K_INCLUDE_OWN_CHANNEL, v).apply();
+    }
+
+    /** Returns {@code "auto"}, {@code "f"}, {@code "m"}, or {@code "n"}. */
+    public static String getGenderOverride() {
+        final String v = prefs().getString(K_GENDER_OVERRIDE, "auto");
+        if ("f".equals(v) || "m".equals(v) || "n".equals(v)) return v;
+        return "auto";
+    }
+
+    public static void setGenderOverride(String v) {
+        final String clean = ("f".equals(v) || "m".equals(v) || "n".equals(v)) ? v : "auto";
+        prefs().edit().putString(K_GENDER_OVERRIDE, clean).apply();
     }
 
     public static Set<Long> getExcludedDialogs(int account) {

@@ -126,10 +126,68 @@ public final class IosgramWrappedArtLoader {
             accentRingColor != 0 ? 2f : 0f));
 
         if (!cleanArtist.isEmpty()) {
-            final String key = "artist_v2:" + cleanArtist.toLowerCase(Locale.ROOT);
-            bindOrFetch(iv, key, true, account, cleanArtist, "", Math.max(160, AndroidUtilities.dp(sizeDp * 2f)));
+            final String key = "artist_v3:" + cleanArtist.toLowerCase(Locale.ROOT);
+            bindOrFetch(iv, key, true, account, cleanArtist, "", Math.max(200, AndroidUtilities.dp(sizeDp * 2f)));
         }
         return wrap;
+    }
+
+    /** Fetches an artist portrait bitmap asynchronously (reuses artist_v3 RAM & disk cache). */
+    public static void fetchArtistBitmapAsync(int account, String artist, int targetPx,
+                                              Utilities.Callback<Bitmap> cb) {
+        if (cb == null) return;
+        final String clean = cleanQueryToken(artist);
+        if (clean.isEmpty()) {
+            AndroidUtilities.runOnUIThread(() -> cb.run(null));
+            return;
+        }
+        final String key = "artist_v3:" + clean.toLowerCase(Locale.ROOT);
+        synchronized (MEM_CACHE) {
+            final Bitmap hit = MEM_CACHE.get(key);
+            if (hit != null && !hit.isRecycled()) {
+                AndroidUtilities.runOnUIThread(() -> cb.run(hit));
+                return;
+            }
+        }
+        synchronized (NEGATIVE_CACHE) {
+            if (NEGATIVE_CACHE.contains(key)) {
+                AndroidUtilities.runOnUIThread(() -> cb.run(null));
+                return;
+            }
+        }
+        final int px = Math.max(180, targetPx);
+        POOL.execute(() -> {
+            Bitmap result = null;
+            try {
+                final File disk = diskFileForKey(key);
+                if (disk != null && disk.exists() && disk.length() > 128) {
+                    result = decodeScaledFile(disk.getAbsolutePath(), px);
+                }
+                if (result == null) {
+                    final String remoteUrl = lookupRemoteArtistAvatarUrl(clean);
+                    if (!TextUtils.isEmpty(remoteUrl)) {
+                        final byte[] bytes = downloadImageBytes(remoteUrl);
+                        if (bytes != null && bytes.length > 128) {
+                            result = decodeScaledBytes(bytes, px);
+                            if (result != null && disk != null) saveToDisk(disk, result);
+                        }
+                    }
+                }
+                if (result == null) {
+                    result = resolveLocalLibraryCover(account, clean, "", px);
+                }
+            } catch (Throwable ignore) {}
+            if (result != null) {
+                synchronized (MEM_CACHE) { MEM_CACHE.put(key, result); }
+            } else {
+                synchronized (NEGATIVE_CACHE) {
+                    if (NEGATIVE_CACHE.size() > 512) NEGATIVE_CACHE.clear();
+                    NEGATIVE_CACHE.add(key);
+                }
+            }
+            final Bitmap finalBmp = result;
+            AndroidUtilities.runOnUIThread(() -> cb.run(finalBmp));
+        });
     }
 
     public static View makeTrackCover(Context ctx, int account, String artist, String title, int sizeDp, float cornerDp) {
@@ -188,7 +246,7 @@ public final class IosgramWrappedArtLoader {
                 if (disk != null && disk.exists() && disk.length() > 128) {
                     result = decodeScaledFile(disk.getAbsolutePath(), targetPx);
                 }
-                if (result == null) {
+                if (result == null && !isArtist) {
                     result = resolveLocalLibraryCover(account, artist, title, targetPx);
                 }
                 if (result == null) {
@@ -204,6 +262,9 @@ public final class IosgramWrappedArtLoader {
                             }
                         }
                     }
+                }
+                if (result == null && isArtist) {
+                    result = resolveLocalLibraryCover(account, artist, "", targetPx);
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -247,15 +308,24 @@ public final class IosgramWrappedArtLoader {
             IosgramMusicLibrary.Track best = null;
             if (!TextUtils.isEmpty(title)) {
                 final ArrayList<IosgramMusicLibrary.Track> songs = lib.songsOf(artist);
-                final String wantTitle = title.toLowerCase(Locale.ROOT);
+                int bestSc = 399;
                 for (IosgramMusicLibrary.Track t : songs) {
-                    if (t.title != null && t.title.trim().toLowerCase(Locale.ROOT).contains(wantTitle)) {
+                    if (t == null || t.title == null) continue;
+                    final String ca = !TextUtils.isEmpty(t.artist) ? t.artist : artist;
+                    final int sc = scoreTrackCandidate(artist, title, ca, t.title);
+                    if (sc > bestSc) {
+                        bestSc = sc;
+                        best = t;
+                    }
+                }
+            } else {
+                final ArrayList<IosgramMusicLibrary.Track> songs = lib.songsOf(artist);
+                for (IosgramMusicLibrary.Track t : songs) {
+                    if (t != null && !TextUtils.isEmpty(t.artist) && isExactArtistMatch(artist, t.artist)) {
                         best = t;
                         break;
                     }
                 }
-            } else {
-                best = lib.firstSongOf(artist);
             }
             if (best != null) {
                 final MessageObject mo = best.mo();
@@ -307,8 +377,9 @@ public final class IosgramWrappedArtLoader {
                         if (cand == null) continue;
                         final String nm = cand.optString("name", "");
                         final int fans = cand.optInt("nb_fan", 0);
-                        String pic = cand.optString("picture_medium", "");
-                        if (TextUtils.isEmpty(pic)) pic = cand.optString("picture_big", "");
+                        String pic = cand.optString("picture_big", "");
+                        if (TextUtils.isEmpty(pic)) pic = cand.optString("picture_xl", "");
+                        if (TextUtils.isEmpty(pic)) pic = cand.optString("picture_medium", "");
                         if (TextUtils.isEmpty(pic) || pic.contains("/artist//")) continue;
                         final int sc = scoreDeezerArtistCandidate(artist, nm, fans);
                         if (sc > bestScore) {
@@ -317,8 +388,9 @@ public final class IosgramWrappedArtLoader {
                         }
                     }
                     if (bestCand != null) {
-                        String pic = bestCand.optString("picture_medium", "");
-                        if (TextUtils.isEmpty(pic)) pic = bestCand.optString("picture_big", "");
+                        String pic = bestCand.optString("picture_big", "");
+                        if (TextUtils.isEmpty(pic)) pic = bestCand.optString("picture_xl", "");
+                        if (TextUtils.isEmpty(pic)) pic = bestCand.optString("picture_medium", "");
                         if (!TextUtils.isEmpty(pic) && !pic.contains("/artist//")) {
                             return pic;
                         }
@@ -530,88 +602,166 @@ public final class IosgramWrappedArtLoader {
         });
     }
 
+    private static final String[] VARIANT_PENALTY_WORDS = {
+        "karaoke", "tribute", "cover", "slowed", "sped up", "speed up", "nightcore",
+        "8d", "remix", "reverb", "instrumental", "lullaby", "piano version", "acoustic version",
+        "live", "backing track", "made famous", "ringtone", "pitched", "mashup", "edit",
+        "караоке", "кавер", "минус", "минусовка", "ремикс"
+    };
+
+    private static String normalizeTrackTitleForMatch(String s) {
+        if (s == null) return "";
+        String out = s.toLowerCase(Locale.ROOT)
+            .replaceAll("\\s*[\\(\\[]\\s*(feat|ft|featuring|with|official|video|audio|lyric|lyrics|remaster|remastered|hd|hq|explicit|radio edit|version)[^\\)\\]]*[\\)\\]]", " ")
+            .replaceAll("\\s+(feat\\.?|ft\\.?)\\s+.*$", " ")
+            .replaceAll("[^\\p{L}\\p{N}\\s]", " ")
+            .replaceAll("\\s+", " ")
+            .trim();
+        return out;
+    }
+
+    private static int scoreTrackCandidate(String wantArtist, String wantTitle, String candArtist, String candTitle) {
+        final String wa = wantArtist != null ? wantArtist.trim() : "";
+        final String wtRaw = wantTitle != null ? wantTitle.trim().toLowerCase(Locale.ROOT) : "";
+        final String ctRaw = candTitle != null ? candTitle.trim().toLowerCase(Locale.ROOT) : "";
+        final String wt = normalizeTrackTitleForMatch(wantTitle);
+        final String ct = normalizeTrackTitleForMatch(candTitle);
+        if (wt.isEmpty() && wa.isEmpty()) return -1;
+
+        int score = 0;
+        if (!wa.isEmpty()) {
+            if (isExactArtistMatch(wa, candArtist)) {
+                score += 400;
+            } else {
+                final String wn = normalizeArtistMatchKey(wa);
+                final String cn = normalizeArtistMatchKey(candArtist);
+                if (!wn.isEmpty() && !cn.isEmpty() && (cn.startsWith(wn + " ") || cn.contains(" " + wn + " ") || cn.endsWith(" " + wn))) {
+                    score += 180;
+                } else {
+                    return -1000;
+                }
+            }
+        }
+        if (!wt.isEmpty()) {
+            if (ct.equals(wt)) {
+                score += 600;
+            } else if (!ct.isEmpty() && (ct.startsWith(wt + " ") || ct.endsWith(" " + wt))) {
+                score += 360;
+            } else if (wt.length() >= 4 && ct.contains(wt)) {
+                score += 220;
+            } else {
+                return -1000;
+            }
+        }
+        final String caLow = candArtist != null ? candArtist.toLowerCase(Locale.ROOT) : "";
+        for (String bad : VARIANT_PENALTY_WORDS) {
+            if ((ctRaw.contains(bad) || caLow.contains(bad)) && !wtRaw.contains(bad)) {
+                score -= 550;
+            }
+        }
+        return score;
+    }
+
     private static String resolveTrackPreviewBlocking(int account, String artist, String title) {
-        // 1. Local downloaded file from user's Telegram music library
+        // 1. Local downloaded file from user's Telegram music library (strict artist + title verification)
         try {
             final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
             if (lib != null && !artist.isEmpty()) {
                 final ArrayList<IosgramMusicLibrary.Track> songs = lib.songsOf(artist);
-                final String wt = title.toLowerCase(Locale.ROOT);
+                IosgramMusicLibrary.Track bestTr = null;
+                int bestSc = 399;
                 for (IosgramMusicLibrary.Track tr : songs) {
                     if (tr == null || tr.title == null) continue;
-                    final String ct = tr.title.trim().toLowerCase(Locale.ROOT);
-                    if (!wt.isEmpty() && (ct.equals(wt) || ct.contains(wt) || wt.contains(ct))) {
+                    final String ca = !TextUtils.isEmpty(tr.artist) ? tr.artist : "";
+                    final int sc = scoreTrackCandidate(artist, title, ca, tr.title);
+                    if (sc > bestSc) {
                         final MessageObject mo = tr.mo();
                         if (mo != null && mo.messageOwner != null) {
                             final File f = FileLoader.getInstance(account).getPathToMessage(mo.messageOwner);
                             if (f != null && f.exists() && f.length() > 2048) {
-                                return f.getAbsolutePath();
+                                bestSc = sc;
+                                bestTr = tr;
                             }
                         }
+                    }
+                }
+                if (bestTr != null && bestTr.mo() != null && bestTr.mo().messageOwner != null) {
+                    final File f = FileLoader.getInstance(account).getPathToMessage(bestTr.mo().messageOwner);
+                    if (f != null && f.exists() && f.length() > 2048) {
+                        return f.getAbsolutePath();
                     }
                 }
             }
         } catch (Throwable ignore) {}
 
-        // 2. Cached 30s preview file
+        // 2. Cached 30s preview file (v3 prefix invalidates older mismatched previews)
         final File dir = new File(ApplicationLoader.applicationContext.getCacheDir(), "wrapped_preview");
         if (!dir.exists()) dir.mkdirs();
-        final String hash = previewHash(artist + "|" + title);
+        final String hash = previewHash("v3|" + artist + "|" + title);
         final File cachedM4a = new File(dir, hash + ".m4a");
         if (cachedM4a.exists() && cachedM4a.length() > 4096) return cachedM4a.getAbsolutePath();
         final File cachedMp3 = new File(dir, hash + ".mp3");
         if (cachedMp3.exists() && cachedMp3.length() > 4096) return cachedMp3.getAbsolutePath();
 
-        // 3. iTunes Search 30s AAC preview (RU -> US)
+        // 3. iTunes Search 30s AAC preview (RU -> US; pick highest-scoring verified match, never unrelated fallback)
         try {
             final String q = (artist + " " + title).trim();
             final String enc = URLEncoder.encode(q, "UTF-8");
+            String bestUrl = "";
+            int bestScore = 399;
             for (String country : new String[]{"ru", "us"}) {
                 final String json = IosgramHttp.getString(
-                    "https://itunes.apple.com/search?entity=song&limit=8&country=" + country + "&term=" + enc,
-                    5000, 65536);
+                    "https://itunes.apple.com/search?entity=song&limit=12&country=" + country + "&term=" + enc,
+                    5000, 96_000);
                 if (TextUtils.isEmpty(json)) continue;
                 final JSONArray arr = new JSONObject(json).optJSONArray("results");
                 if (arr == null) continue;
-                String fallbackUrl = "";
                 for (int i = 0; i < arr.length(); i++) {
                     final JSONObject it = arr.optJSONObject(i);
                     if (it == null) continue;
                     final String pUrl = it.optString("previewUrl", "").trim();
                     if (pUrl.isEmpty()) continue;
                     final String ca = it.optString("artistName", "");
-                    final String ct = it.optString("trackName", "").toLowerCase(Locale.ROOT);
-                    if (artist.isEmpty() || isExactArtistMatch(artist, ca)) {
-                        if (title.isEmpty() || ct.contains(title.toLowerCase(Locale.ROOT))) {
-                            if (IosgramHttp.downloadToFile(pUrl, null, cachedM4a, 9000, 3_000_000)) {
-                                return cachedM4a.getAbsolutePath();
-                            }
-                        }
-                        if (fallbackUrl.isEmpty()) fallbackUrl = pUrl;
+                    final String ct = it.optString("trackName", "");
+                    final int sc = scoreTrackCandidate(artist, title, ca, ct);
+                    if (sc > bestScore) {
+                        bestScore = sc;
+                        bestUrl = pUrl;
                     }
                 }
-                if (!fallbackUrl.isEmpty() && IosgramHttp.downloadToFile(fallbackUrl, null, cachedM4a, 9000, 3_000_000)) {
-                    return cachedM4a.getAbsolutePath();
-                }
+                if (bestScore >= 950) break;
+            }
+            if (!bestUrl.isEmpty() && IosgramHttp.downloadToFile(bestUrl, null, cachedM4a, 9000, 3_000_000)) {
+                return cachedM4a.getAbsolutePath();
             }
         } catch (Throwable ignore) {}
 
-        // 4. Deezer Search 30s MP3 preview
+        // 4. Deezer Search 30s MP3 preview (verified artist + title score >= 400)
         try {
             final String enc = URLEncoder.encode((artist + " " + title).trim(), "UTF-8");
             final String json = IosgramHttp.getString(
-                "https://api.deezer.com/search/track?limit=6&q=" + enc, 5000, 65536);
+                "https://api.deezer.com/search/track?limit=12&q=" + enc, 5000, 96_000);
             if (!TextUtils.isEmpty(json)) {
                 final JSONArray arr = new JSONObject(json).optJSONArray("data");
                 if (arr != null) {
+                    String bestUrl = "";
+                    int bestScore = 399;
                     for (int i = 0; i < arr.length(); i++) {
                         final JSONObject it = arr.optJSONObject(i);
                         if (it == null) continue;
                         final String pUrl = it.optString("preview", "").trim();
                         if (pUrl.isEmpty()) continue;
-                        if (IosgramHttp.downloadToFile(pUrl, null, cachedMp3, 9000, 3_000_000)) {
-                            return cachedMp3.getAbsolutePath();
+                        final JSONObject ao = it.optJSONObject("artist");
+                        final String ca = ao != null ? ao.optString("name", "") : "";
+                        final String ct = it.optString("title", "");
+                        final int sc = scoreTrackCandidate(artist, title, ca, ct);
+                        if (sc > bestScore) {
+                            bestScore = sc;
+                            bestUrl = pUrl;
                         }
+                    }
+                    if (!bestUrl.isEmpty() && IosgramHttp.downloadToFile(bestUrl, null, cachedMp3, 9000, 3_000_000)) {
+                        return cachedMp3.getAbsolutePath();
                     }
                 }
             }
@@ -678,12 +828,21 @@ public final class IosgramWrappedArtLoader {
     public static void clearCache() {
         try {
             MEM_CACHE.evictAll();
+            PREVIEW_CACHE.clear();
             synchronized (NEGATIVE_CACHE) {
                 NEGATIVE_CACHE.clear();
             }
             final File[] files = cacheDir().listFiles();
             if (files != null) {
                 for (File f : files) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                }
+            }
+            final File pDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "wrapped_preview");
+            final File[] pFiles = pDir.listFiles();
+            if (pFiles != null) {
+                for (File f : pFiles) {
                     //noinspection ResultOfMethodCallIgnored
                     f.delete();
                 }

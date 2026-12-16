@@ -107,7 +107,12 @@ public final class IosgramWrappedCoordinator {
         void onError(int year, String message);
     }
 
-    private static final String PIPELINE_REV = "26";
+    private static final String PIPELINE_REV = "28";
+
+    private static final int MODE_NORMAL = 0;
+    private static final int MODE_AI_ONLY = 1;
+    private static final int MODE_IMAGES_ONLY = 2;
+    private static final int MODE_FULL_REBUILD = 3;
 
     private final int account;
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -167,16 +172,21 @@ public final class IosgramWrappedCoordinator {
 
     /** Starts the complete 5-stage upfront pipeline if not already running for {@code year}. */
     public void startPrepare(int year, boolean forceFullRebuild) {
-        startPrepareInternal(year, forceFullRebuild, forceFullRebuild);
+        startPrepareInternal(year, forceFullRebuild ? MODE_FULL_REBUILD : MODE_NORMAL);
     }
 
-    /** Rebuilds only the summary, AI narrative, and moodboard images without re-syncing chats. */
+    /** Rebuilds ONLY deep context + AI narrative, preserving existing cached moodboard images (for VPN split). */
     public void startPrepareAiOnly(int year) {
-        startPrepareInternal(year, false, true);
+        startPrepareInternal(year, MODE_AI_ONLY);
     }
 
-    private void startPrepareInternal(int year, boolean forceChatResync, boolean forceAiRebuild) {
-        if (running.get() && activeYear == year && !forceChatResync && !forceAiRebuild) {
+    /** Re-fetches ONLY moodboard images & artist/track art caches without calling LLM (for VPN split). */
+    public void startRefreshImagesOnly(int year) {
+        startPrepareInternal(year, MODE_IMAGES_ONLY);
+    }
+
+    private void startPrepareInternal(int year, int mode) {
+        if (running.get() && activeYear == year && mode == MODE_NORMAL) {
             final ProgressState st = lastProgress;
             if (st != null) emitProgress(st);
             return;
@@ -189,20 +199,65 @@ public final class IosgramWrappedCoordinator {
         cancelled.set(false);
 
         final boolean ru = IosgramConfig.isRussian();
-        final Thread worker = new Thread(() -> runPipeline(year, forceChatResync, forceAiRebuild, ru), "iosgram-wrapped-v3-" + account);
+        final Thread worker = new Thread(() -> runPipeline(year, mode, ru), "iosgram-wrapped-v3-" + account);
         worker.setPriority(Thread.NORM_PRIORITY - 1);
         worker.start();
     }
 
-    private void runPipeline(int year, boolean forceChatResync, boolean forceAiRebuild, boolean ru) {
+    private void runPipeline(int year, int mode, boolean ru) {
         final long startMs = SystemClock.elapsedRealtime();
         final IosgramWrappedStore base = IosgramWrappedStore.getInstance(account);
         final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
         final EtaTracker eta = new EtaTracker(startMs);
+        final boolean forceChatResync = mode == MODE_FULL_REBUILD;
+        final boolean forceAiRebuild = mode == MODE_AI_ONLY || mode == MODE_FULL_REBUILD;
+        final boolean imagesOnly = mode == MODE_IMAGES_ONLY;
 
         try {
             final long uid = UserConfig.getInstance(account).getClientUserId();
             v3.checkOwnerIsolation(uid);
+
+            // Snapshot existing cached images BEFORE deleteAiOnly so AI-only regen never wipes them
+            final IosgramWrappedV3Store.CachedRun preRun = v3.loadRun(year);
+            final Map<String, List<String>> preservedPaths = preRun != null ? preRun.cardImagePaths : null;
+            final Map<String, List<IosgramWrappedCore.ImageCandidate>> preservedCands = preRun != null ? preRun.cardCandidates : null;
+
+            if (imagesOnly && preRun != null && preRun.narrative != null && !preRun.narrative.cards.isEmpty()) {
+                final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
+                final int msgs = stats != null ? stats.sentMessages : preRun.sentCount;
+                emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, 12,
+                    ru ? "Обновляем фото и обложки…" : "Refreshing photos & artwork…",
+                    ru ? "Очищаем кеш и ищем заново (ИИ сохранён)" : "Clearing image cache (AI kept)",
+                    msgs, -1L, 0, true, null));
+                IosgramWrappedImageResolver.resetSessionFlags();
+                v3.clearImageQueryCache();
+                IosgramWrappedImageResolver.clearMediaForYear(year);
+                IosgramWrappedArtLoader.clearCache();
+                IosgramWrappedSecrets.setLastImageDiag("");
+                if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+                final IosgramWrappedImageResolver.ResolveOutcome imgOut =
+                    IosgramWrappedImageResolver.resolveAll(account, year, preRun.narrative, cancelled, (done, total, detail) -> {
+                        final int pct = 15 + Math.round(82f * Math.min(1f, (float) done / Math.max(1, total)));
+                        emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, pct,
+                            ru ? "Обновляем фото и обложки…" : "Refreshing photos & artwork…",
+                            done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                            msgs, eta.estimate(pct, 0), 0, true, null));
+                    });
+                if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+                final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
+                final IosgramWrappedCore.WrappedSummaryV1 summary = IosgramWrappedCore.SummaryBuilder.build(input);
+                v3.saveRun(year, preRun.summaryHash, preRun.summaryJson, preRun.provider, preRun.model,
+                    preRun.sentCount, preRun.narrative, imgOut.cardPaths, imgOut.cardCandidates);
+                final PreparedYear prepared = new PreparedYear(year, stats, input, summary,
+                    preRun.narrative, imgOut.cardPaths, imgOut.cardCandidates);
+                lastPrepared = prepared;
+                emitProgress(new ProgressState(year, STAGE_READY, 100,
+                    ru ? "Фото обновлены!" : "Photos refreshed!", "", msgs, 0L, 0, false, null));
+                emitReady(prepared);
+                return;
+            }
 
             final boolean revChanged = !PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year));
             if (forceChatResync || forceAiRebuild || revChanged) {
@@ -305,10 +360,18 @@ public final class IosgramWrappedCoordinator {
             }
             if (cancelled.get()) { finishCancelled(year, ru); return; }
 
+            // Phase 28 deep context (phrases/entities cleanup, gender, signature words, peer & own-channel analysis, quote pool)
+            emitProgress(new ProgressState(year, STAGE_COLLECT_PEERS, 70,
+                ru ? "Анализируем стиль, канал и цитаты…" : "Analyzing style, channel & quotes…",
+                ru ? "Ищем фирменные слова и лучшие моменты" : "Finding signature words & standout moments",
+                liveMsgs[0], eta.estimate(70, 0), 0, true, null));
+            v3.rebuildDeepContextBlocking(year, stats, forceChatResync, cancelled, null);
+            if (cancelled.get()) { finishCancelled(year, ru); return; }
+
             // ---- Stage 3: Local analytics + LLM narrative (72..86%) ----
             emitProgress(new ProgressState(year, STAGE_ANALYZE_LLM, 73,
                 ru ? "Собираем смысловой портрет года…" : "Building your year's story…",
-                ru ? "Строим анонимную сводку и факты" : "Compiling anonymized summary & evidence",
+                ru ? "Строим персонализированное досье" : "Compiling personalized summary & evidence",
                 liveMsgs[0], eta.estimate(73, 0), 0, true, null));
 
             final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
@@ -318,8 +381,9 @@ public final class IosgramWrappedCoordinator {
             IosgramWrappedNarrative.WrappedNarrativeV1 narrative;
             String provider = "local";
             String model = "local-deterministic";
-            Map<String, List<String>> paths = null;
-            Map<String, List<IosgramWrappedCore.ImageCandidate>> cands = null;
+            Map<String, List<String>> paths = (mode == MODE_AI_ONLY || (!forceChatResync && preservedPaths != null && hasAnyExistingImage(preservedPaths)))
+                ? preservedPaths : null;
+            Map<String, List<IosgramWrappedCore.ImageCandidate>> cands = (paths != null) ? preservedCands : null;
 
             final boolean canReuseRun = !forceChatResync && !forceAiRebuild && !revChanged && existing != null
                 && existing.narrative != null && !existing.narrative.cards.isEmpty()
@@ -333,6 +397,9 @@ public final class IosgramWrappedCoordinator {
                 model = existing.model;
                 paths = existing.cardImagePaths;
                 cands = existing.cardCandidates;
+                if (v3.loadUserQuotes(year).isEmpty()) {
+                    v3.applyAutoQuotesFromNarrative(year, narrative);
+                }
             } else {
                 final IosgramWrappedLlm.GenerationResult gen = IosgramWrappedLlm.generate(
                     input, summary, ru, cancelled, msg -> emitProgress(new ProgressState(
@@ -342,11 +409,14 @@ public final class IosgramWrappedCoordinator {
                 narrative = gen.narrative;
                 provider = gen.providerId;
                 model = gen.modelId;
+                v3.applyAutoQuotesFromNarrative(year, narrative);
             }
             if (cancelled.get()) { finishCancelled(year, ru); return; }
 
             // ---- Stage 4: Dynamic non-stock images (86..100%) ----
-            final boolean needImages = paths == null || paths.isEmpty() || !hasAnyExistingImage(paths);
+            // On explicit AI-only regen, keep previously downloaded photos and skip network image fetches.
+            final boolean needImages = (mode != MODE_AI_ONLY)
+                && (forceChatResync || paths == null || paths.isEmpty() || !hasAnyExistingImage(paths));
             if (needImages) {
                 emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, 87,
                     ru ? "Подбираем визуалы и мудборды…" : "Curating moodboard visuals…",
@@ -366,6 +436,8 @@ public final class IosgramWrappedCoordinator {
 
             if (cancelled.get()) { finishCancelled(year, ru); return; }
 
+            if (paths == null) paths = new java.util.LinkedHashMap<>();
+            if (cands == null) cands = new java.util.LinkedHashMap<>();
             // Persist atomically for instant offline opens
             v3.saveRun(year, summary.summaryHash, summary.json, provider, model, input.sentMessages, narrative, paths, cands);
             v3.setMeta("pipeline_rev_" + year, PIPELINE_REV);

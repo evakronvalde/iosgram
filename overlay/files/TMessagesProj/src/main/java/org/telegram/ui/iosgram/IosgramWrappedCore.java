@@ -31,11 +31,12 @@ public final class IosgramWrappedCore {
     public static final String SCHEMA_SUMMARY = "wrapped_summary_v1";
     public static final String SCHEMA_NARRATIVE = "wrapped_narrative_v1";
 
-    public static final int SUMMARY_TOKEN_TARGET = 4200;
-    public static final int SUMMARY_TOKEN_HARD_CAP = 5400;
-    public static final int MAX_REQS_PER_RUN = 5;
-    public static final int MAX_REQS_PER_DAY = 12;
-    public static final int MAX_REQS_PER_DAY_WITH_REGEN = 18;
+    public static final int SUMMARY_TOKEN_TARGET = 14000;
+    public static final int SUMMARY_TOKEN_HARD_CAP = 18000;
+    public static final int SUMMARY_TOKEN_COMPACT = 4200;
+    public static final int MAX_REQS_PER_RUN = 6;
+    public static final int MAX_REQS_PER_DAY = 20;
+    public static final int MAX_REQS_PER_DAY_WITH_REGEN = 28;
     public static final int CF_NEURON_SOFT_CAP = 8000;
     public static final int CF_NEURON_HARD_CAP = 10000;
 
@@ -531,6 +532,53 @@ public final class IosgramWrappedCore {
             return fallback;
         }
 
+        /** Pure-Java contrast lift so AI-chosen accent colors stay readable on dark or light glass. */
+        public static int ensureReadableAccent(int argb, boolean darkTheme) {
+            final float r = ((argb >> 16) & 0xFF) / 255f;
+            final float g = ((argb >> 8) & 0xFF) / 255f;
+            final float b = (argb & 0xFF) / 255f;
+            final float max = Math.max(r, Math.max(g, b));
+            final float min = Math.min(r, Math.min(g, b));
+            final float d = max - min;
+            float h = 0f;
+            float s = 0f;
+            float l = (max + min) * 0.5f;
+            if (d > 0.0001f) {
+                s = d / (1f - Math.abs(2f * l - 1f));
+                if (max == r) h = ((g - b) / d + (g < b ? 6f : 0f)) / 6f;
+                else if (max == g) h = ((b - r) / d + 2f) / 6f;
+                else h = ((r - g) / d + 4f) / 6f;
+            }
+            if (darkTheme) {
+                if (l < 0.66f) l = 0.68f + (l * 0.14f);
+                if (s > 0.08f && s < 0.42f) s = 0.48f;
+                if (s > 0.88f) s = 0.86f;
+            } else {
+                if (l > 0.40f) l = 0.34f - ((1f - l) * 0.04f);
+                if (l < 0.20f) l = 0.24f;
+                if (s > 0.08f && s < 0.45f) s = 0.50f;
+            }
+            l = Math.max(0.18f, Math.min(0.86f, l));
+            s = Math.max(0f, Math.min(0.92f, s));
+            final float c = (1f - Math.abs(2f * l - 1f)) * s;
+            final float x = c * (1f - Math.abs((h * 6f) % 2f - 1f));
+            final float m = l - c * 0.5f;
+            final float rr;
+            final float gg;
+            final float bb;
+            final float hs = h * 6f;
+            if (hs < 1f) { rr = c; gg = x; bb = 0f; }
+            else if (hs < 2f) { rr = x; gg = c; bb = 0f; }
+            else if (hs < 3f) { rr = 0f; gg = c; bb = x; }
+            else if (hs < 4f) { rr = 0f; gg = x; bb = c; }
+            else if (hs < 5f) { rr = x; gg = 0f; bb = c; }
+            else { rr = c; gg = 0f; bb = x; }
+            final int ri = Math.max(0, Math.min(255, Math.round((rr + m) * 255f)));
+            final int gi = Math.max(0, Math.min(255, Math.round((gg + m) * 255f)));
+            final int bi = Math.max(0, Math.min(255, Math.round((bb + m) * 255f)));
+            return 0xFF000000 | (ri << 16) | (gi << 8) | bi;
+        }
+
         public static double rgbDistance(int c1, int c2) {
             final int dr = ((c1 >> 16) & 0xFF) - ((c2 >> 16) & 0xFF);
             final int dg = ((c1 >> 8) & 0xFF) - ((c2 >> 8) & 0xFF);
@@ -570,6 +618,13 @@ public final class IosgramWrappedCore {
         public final Map<String, Integer> topicCounts = new LinkedHashMap<>();
         public final Map<String, Integer> artistCounts = new LinkedHashMap<>();
         public final Map<String, Integer> phraseCounts = new LinkedHashMap<>();
+        public final List<String> topWords = new ArrayList<>();
+        public final List<String> sampleSnippets = new ArrayList<>();
+        public int compatScore;
+        public int compatReciprocity;
+        public int compatRhythm;
+        public int compatConsistency;
+        public int compatEmotion;
     }
 
     public static final class SummaryInput {
@@ -655,6 +710,21 @@ public final class IosgramWrappedCore {
 
         public boolean includePhrases = true;
         public boolean includeChannels = true;
+        public boolean includeChatSamples = true;
+        public boolean includeOwnChannel = true;
+
+        // Phase 28 deep personalization (all names masked, secrets scrubbed before entering)
+        public String gender = "n"; // "f" | "m" | "n"
+        public int genderFemHits;
+        public int genderMascHits;
+        public final List<CountItem> signatureWords = new ArrayList<>();
+        public final Map<String, List<String>> entitySnippets = new LinkedHashMap<>();
+        public final List<String> personalSamples = new ArrayList<>();
+        public final List<String> ownChannelTopics = new ArrayList<>();
+        public final List<CountItem> ownChannelWords = new ArrayList<>();
+        public final List<String> ownChannelSnippets = new ArrayList<>();
+        public String ownChannelBestPost = "";
+        public final List<CountItem> quoteCandidates = new ArrayList<>(); // label=sanitized text, count=idx
     }
 
     public static final class PeerSummary {
@@ -669,10 +739,17 @@ public final class IosgramWrappedCore {
         public int callsCount;
         public int callMinutes;
         public double significance;
+        public int compatScore;
+        public int compatReciprocity;
+        public int compatRhythm;
+        public int compatConsistency;
+        public int compatEmotion;
         public final List<String> sharedTopics = new ArrayList<>();
         public final List<String> exclusiveTopics = new ArrayList<>();
         public final List<String> sharedArtists = new ArrayList<>();
         public final List<String> sharedPhrases = new ArrayList<>();
+        public final List<String> topWords = new ArrayList<>();
+        public final List<String> sampleSnippets = new ArrayList<>();
     }
 
     public static final class WrappedSummaryV1 {
@@ -707,6 +784,14 @@ public final class IosgramWrappedCore {
         private SummaryBuilder() {}
 
         public static WrappedSummaryV1 build(SummaryInput in) {
+            return build(in, SUMMARY_TOKEN_TARGET);
+        }
+
+        public static WrappedSummaryV1 buildCompactForSmallModel(SummaryInput in) {
+            return build(in, SUMMARY_TOKEN_COMPACT);
+        }
+
+        public static WrappedSummaryV1 build(SummaryInput in, int tokenTarget) {
             final WrappedSummaryV1 out = new WrappedSummaryV1();
             out.year = in.year;
             out.lang = in.ru ? "ru" : "en";
@@ -1011,26 +1096,35 @@ public final class IosgramWrappedCore {
             // Determine eligible semantic cards
             computeEligibleCards(in, out);
 
-            // Build JSON payload and dynamically trim to fit SUMMARY_TOKEN_TARGET
-            int maxWords = 25;
-            int maxPhrases = 18;
-            int maxEntities = 18;
-            int maxPeerPhrases = 6;
+            // Build JSON payload and dynamically trim to fit tokenTarget
+            int maxWords = 50;
+            int maxSigWords = 75;
+            int maxPhrases = 22;
+            int maxEntities = 24;
+            int maxPeerPhrases = 8;
+            int maxPeerSamples = 20;
+            int maxPersonalSamples = 85;
+            int maxChannelSamples = 28;
+            int maxQuotes = 28;
             int maxPeers = Math.min(5, out.peers.size());
+            final int target = Math.max(2800, tokenTarget);
             String minified = "";
             Map<String, Object> root = null;
-            for (int step = 0; step < 5; step++) {
-                root = assembleJsonMap(in, out, maxWords, maxPhrases, maxEntities, maxPeerPhrases, maxPeers);
+            for (int step = 0; step < 7; step++) {
+                root = assembleJsonMap(in, out, maxWords, maxSigWords, maxPhrases, maxEntities,
+                    maxPeerPhrases, maxPeerSamples, maxPersonalSamples, maxChannelSamples, maxQuotes, maxPeers);
                 minified = MiniJson.stringify(root);
                 final int tok = FreeTierGuard.estimateTokens(minified);
-                if (tok <= SUMMARY_TOKEN_TARGET || step == 4) {
+                if (tok <= target || step == 6) {
                     out.estimatedTokens = tok;
                     break;
                 }
-                if (step == 0) { maxWords = 15; maxPhrases = 10; }
-                else if (step == 1) { maxEntities = 10; maxPeerPhrases = 3; }
-                else if (step == 2) { maxPeers = Math.min(3, maxPeers); maxWords = 10; }
-                else { maxPhrases = 6; maxEntities = 6; }
+                if (step == 0) { maxPersonalSamples = 55; maxPeerSamples = 14; maxChannelSamples = 20; }
+                else if (step == 1) { maxPersonalSamples = 35; maxPeerSamples = 10; maxSigWords = 45; maxWords = 30; }
+                else if (step == 2) { maxPersonalSamples = 18; maxPeerSamples = 6; maxChannelSamples = 12; maxQuotes = 18; }
+                else if (step == 3) { maxPersonalSamples = 8; maxPeerSamples = 3; maxChannelSamples = 6; maxSigWords = 25; maxEntities = 14; }
+                else if (step == 4) { maxPersonalSamples = 0; maxPeerSamples = 0; maxChannelSamples = 3; maxQuotes = 10; maxWords = 15; maxPhrases = 10; }
+                else { maxPeers = Math.min(3, maxPeers); maxQuotes = 0; maxChannelSamples = 0; maxEntities = 8; maxPhrases = 6; }
             }
             out.json = minified;
             out.prettyJson = MiniJson.pretty(root);
@@ -1162,6 +1256,11 @@ public final class IosgramWrappedCore {
                 ps.callsCount = p.callsCount;
                 ps.callMinutes = p.callMinutes;
                 ps.significance = Math.round(scores.get(p.dialogId) * 10.0) / 10.0;
+                ps.compatScore = p.compatScore;
+                ps.compatReciprocity = p.compatReciprocity;
+                ps.compatRhythm = p.compatRhythm;
+                ps.compatConsistency = p.compatConsistency;
+                ps.compatEmotion = p.compatEmotion;
 
                 final int peerTotalT = Math.max(1, sumMap(p.topicCounts));
                 for (Map.Entry<String, Integer> te : sortMapDesc(p.topicCounts)) {
@@ -1177,8 +1276,16 @@ public final class IosgramWrappedCore {
                     if (ae.getValue() >= 1 && ps.sharedArtists.size() < 4) ps.sharedArtists.add(ae.getKey());
                 }
                 if (in.includePhrases) {
-                    for (Map.Entry<String, Integer> pe : IosgramWrappedEntities.cleanAndDedupePhrases(p.phraseCounts, 2, 8)) {
+                    for (Map.Entry<String, Integer> pe : IosgramWrappedEntities.cleanAndDedupePhrases(p.phraseCounts, 2, 10)) {
                         ps.sharedPhrases.add(pe.getKey());
+                    }
+                }
+                for (String w : p.topWords) {
+                    if (w != null && !w.isEmpty() && ps.topWords.size() < 16) ps.topWords.add(w);
+                }
+                if (in.includeChatSamples) {
+                    for (String sn : p.sampleSnippets) {
+                        if (sn != null && !sn.isEmpty() && ps.sampleSnippets.size() < 24) ps.sampleSnippets.add(sn);
                     }
                 }
                 out.peers.add(ps);
@@ -1221,6 +1328,10 @@ public final class IosgramWrappedCore {
             if (!out.coincidences.isEmpty()) {
                 c.add("unusual_coincidences");
             }
+            if (in.includeOwnChannel && !in.ownChannels.isEmpty()
+                    && (in.ownChannels.get(0).count >= 2 || !in.ownChannelSnippets.isEmpty())) {
+                c.add("own_channel");
+            }
             if (!in.topGroups.isEmpty() || (in.includeChannels && !in.favChannels.isEmpty()) || !in.ownChannels.isEmpty()) {
                 c.add("social_orbits");
             }
@@ -1230,12 +1341,33 @@ public final class IosgramWrappedCore {
         }
 
         private static Map<String, Object> assembleJsonMap(SummaryInput in, WrappedSummaryV1 out,
-                                                           int maxWords, int maxPhrases, int maxEntities,
-                                                           int maxPeerPhrases, int maxPeers) {
+                                                           int maxWords, int maxSigWords, int maxPhrases,
+                                                           int maxEntities, int maxPeerPhrases, int maxPeerSamples,
+                                                           int maxPersonalSamples, int maxChannelSamples,
+                                                           int maxQuotes, int maxPeers) {
+            final Map<String, String> nameMask = new LinkedHashMap<>();
+            for (PeerSummary ps : out.peers) {
+                if (ps.realName != null && ps.realName.trim().length() >= 3) {
+                    nameMask.put(ps.realName.trim(), "{{" + ps.pseudoId + "}}");
+                    for (String part : ps.realName.trim().split("\\s+")) {
+                        if (part.length() >= 3 && !nameMask.containsKey(part)) nameMask.put(part, "{{" + ps.pseudoId + "}}");
+                    }
+                }
+            }
+            final List<String> extraNames = new ArrayList<>();
+            for (PeerProfileInput pp : in.topPeers) {
+                if (pp.realName != null && pp.realName.trim().length() >= 3 && !nameMask.containsKey(pp.realName.trim())) {
+                    extraNames.add(pp.realName.trim());
+                }
+            }
             final Map<String, Object> root = new LinkedHashMap<>();
             root.put("schema", SCHEMA_SUMMARY);
             root.put("year", in.year);
             root.put("lang", out.lang);
+            root.put("gender", "f".equals(in.gender) ? "female" : ("m".equals(in.gender) ? "male" : "neutral"));
+            if (in.genderFemHits > 0 || in.genderMascHits > 0) {
+                root.put("gender_hits", Arrays.asList(in.genderFemHits, in.genderMascHits));
+            }
             final Map<String, Object> cov = new LinkedHashMap<>();
             cov.put("range", Arrays.asList(in.rangeStart, in.rangeEnd));
             cov.put("days_with_data", in.daysWithData);
@@ -1312,10 +1444,27 @@ public final class IosgramWrappedCore {
             root.put("trends", trends);
 
             final List<Object> words = new ArrayList<>();
-            for (int i = 0; i < Math.min(maxWords, in.topWords.size()); i++) {
-                words.add(Arrays.asList(in.topWords.get(i).label, in.topWords.get(i).count));
+            for (int i = 0; i < in.topWords.size() && words.size() < maxWords; i++) {
+                final CountItem wi = in.topWords.get(i);
+                if (wi == null || wi.label == null) continue;
+                if (IosgramWrappedEntities.isInterestingWord(wi.label) || in.topWords.size() <= 10) {
+                    words.add(Arrays.asList(wi.label, wi.count));
+                }
             }
             root.put("words", words);
+
+            if (!in.signatureWords.isEmpty() && maxSigWords > 0) {
+                final List<Object> sig = new ArrayList<>();
+                for (int i = 0; i < Math.min(maxSigWords, in.signatureWords.size()); i++) {
+                    final CountItem wi = in.signatureWords.get(i);
+                    if (wi == null || wi.label == null) continue;
+                    final String masked = IosgramWrappedEntities.maskNamesInText(wi.label, nameMask, extraNames);
+                    if (!masked.isEmpty() && !masked.contains("[имя]") && !masked.contains("{{p")) {
+                        sig.add(Arrays.asList(masked, wi.count));
+                    }
+                }
+                if (!sig.isEmpty()) root.put("signature_words", sig);
+            }
 
             if (in.includePhrases) {
                 final List<Object> phrases = new ArrayList<>();
@@ -1370,9 +1519,99 @@ public final class IosgramWrappedCore {
                 if (in.includePhrases && !ps.sharedPhrases.isEmpty()) {
                     pm.put("phrases", ps.sharedPhrases.subList(0, Math.min(maxPeerPhrases, ps.sharedPhrases.size())));
                 }
+                if (!ps.topWords.isEmpty()) {
+                    final List<String> pw = new ArrayList<>();
+                    for (String w : ps.topWords) {
+                        final String mw = IosgramWrappedEntities.maskNamesInText(w, nameMask, extraNames);
+                        if (!mw.isEmpty() && !mw.contains("[имя]") && !mw.contains("{{p") && pw.size() < 14) pw.add(mw);
+                    }
+                    if (!pw.isEmpty()) pm.put("words", pw);
+                }
+                if (ps.compatScore > 0) {
+                    final Map<String, Object> cm = new LinkedHashMap<>();
+                    cm.put("score", ps.compatScore);
+                    cm.put("reciprocity", ps.compatReciprocity);
+                    cm.put("rhythm", ps.compatRhythm);
+                    cm.put("consistency", ps.compatConsistency);
+                    cm.put("emotion", ps.compatEmotion);
+                    pm.put("compat", cm);
+                }
+                if (in.includeChatSamples && maxPeerSamples > 0 && !ps.sampleSnippets.isEmpty()) {
+                    final List<String> sm = new ArrayList<>();
+                    for (int k = 0; k < Math.min(maxPeerSamples, ps.sampleSnippets.size()); k++) {
+                        final String clean = IosgramWrappedEntities.sanitizeSnippetForAi(ps.sampleSnippets.get(k), nameMask, extraNames, 160);
+                        if (!clean.isEmpty()) sm.add(clean);
+                    }
+                    if (!sm.isEmpty()) pm.put("samples", sm);
+                }
                 peers.add(pm);
             }
             root.put("peers", peers);
+
+            if (in.includeChatSamples && !in.entitySnippets.isEmpty() && maxEntities > 0) {
+                final Map<String, Object> ec = new LinkedHashMap<>();
+                for (Map.Entry<String, List<String>> e : in.entitySnippets.entrySet()) {
+                    if (ec.size() >= 18) break;
+                    if (e.getKey() == null || e.getValue() == null || e.getValue().isEmpty()) continue;
+                    final List<String> ex = new ArrayList<>();
+                    for (String s0 : e.getValue()) {
+                        final String cl = IosgramWrappedEntities.sanitizeSnippetForAi(s0, nameMask, extraNames, 130);
+                        if (!cl.isEmpty() && ex.size() < 2) ex.add(cl);
+                    }
+                    if (!ex.isEmpty()) ec.put(e.getKey(), ex);
+                }
+                if (!ec.isEmpty()) root.put("entity_contexts", ec);
+            }
+            if (in.includeChatSamples && maxPersonalSamples > 0 && !in.personalSamples.isEmpty()) {
+                final List<String> psList = new ArrayList<>();
+                for (int i = 0; i < Math.min(maxPersonalSamples, in.personalSamples.size()); i++) {
+                    final String cl = IosgramWrappedEntities.sanitizeSnippetForAi(in.personalSamples.get(i), nameMask, extraNames, 160);
+                    if (!cl.isEmpty()) psList.add(cl);
+                }
+                if (!psList.isEmpty()) root.put("personal_samples", psList);
+            }
+            if (in.includeOwnChannel && !in.ownChannels.isEmpty()) {
+                final CountItem oc = in.ownChannels.get(0);
+                final Map<String, Object> ocm = new LinkedHashMap<>();
+                ocm.put("title", IosgramWrappedEntities.maskNamesInText(oc.label, nameMask, extraNames));
+                ocm.put("posts", oc.count);
+                if (oc.extra != null && oc.extra.contains("|")) {
+                    final String[] pts = oc.extra.split("\\|");
+                    if (pts.length >= 2) {
+                        try { ocm.put("views", Long.parseLong(pts[0])); } catch (NumberFormatException ignore) {}
+                        try { ocm.put("reactions", Long.parseLong(pts[1])); } catch (NumberFormatException ignore) {}
+                    }
+                }
+                if (!in.ownChannelTopics.isEmpty()) {
+                    ocm.put("topics", in.ownChannelTopics.subList(0, Math.min(8, in.ownChannelTopics.size())));
+                }
+                if (!in.ownChannelWords.isEmpty()) {
+                    ocm.put("top_words", packCounts(in.ownChannelWords, 20));
+                }
+                if (in.ownChannelBestPost != null && !in.ownChannelBestPost.isEmpty()) {
+                    final String bp = IosgramWrappedEntities.sanitizeSnippetForAi(in.ownChannelBestPost, nameMask, extraNames, 240);
+                    if (!bp.isEmpty()) ocm.put("best_post", bp);
+                }
+                if (maxChannelSamples > 0 && !in.ownChannelSnippets.isEmpty()) {
+                    final List<String> cs = new ArrayList<>();
+                    for (int i = 0; i < Math.min(maxChannelSamples, in.ownChannelSnippets.size()); i++) {
+                        final String cl = IosgramWrappedEntities.sanitizeSnippetForAi(in.ownChannelSnippets.get(i), nameMask, extraNames, 185);
+                        if (!cl.isEmpty()) cs.add(cl);
+                    }
+                    if (!cs.isEmpty()) ocm.put("post_samples", cs);
+                }
+                root.put("own_channel_analysis", ocm);
+            }
+            if (in.includeChatSamples && maxQuotes > 0 && !in.quoteCandidates.isEmpty()) {
+                final List<Object> qc = new ArrayList<>();
+                for (int i = 0; i < Math.min(maxQuotes, in.quoteCandidates.size()); i++) {
+                    final CountItem qi = in.quoteCandidates.get(i);
+                    if (qi == null || qi.label == null) continue;
+                    final String cl = IosgramWrappedEntities.sanitizeSnippetForAi(qi.label, nameMask, extraNames, 180);
+                    if (!cl.isEmpty()) qc.add(Arrays.asList(qi.count, cl));
+                }
+                if (!qc.isEmpty()) root.put("quote_candidates", qc);
+            }
 
             if (!out.coincidences.isEmpty()) root.put("coincidences", out.coincidences);
             if (!in.topGroups.isEmpty()) root.put("groups", packCounts(in.topGroups, 5));

@@ -570,6 +570,508 @@ public final class IosgramWrappedV3Store {
         }
         flushOutgoingBatch(year, batch);
         setMeta("v3_backfill_done_" + year, "1");
+        setMeta("v3_backfill_rev_" + year, "28");
+    }
+
+    /**
+     * Phase 28 deep context builder: cleans old noisy phrases/entities once, detects gender signals,
+     * collects signature words, entity context snippets, personal samples, per-peer topics/samples,
+     * own-channel post analysis, and quote candidates into {@code v3_meta} (no DB schema bump).
+     */
+    public void rebuildDeepContextBlocking(int year, IosgramWrappedStore.PeriodStats stats,
+                                           boolean force, AtomicBoolean cancelled, ProgressCallback cb) {
+        final String revKey = "v3_deep_rev_" + year;
+        if (!force && "28".equals(getMeta(revKey))) return;
+        final IosgramWrappedStore base = IosgramWrappedStore.getInstance(account);
+        final int[] bounds = base.getYearBounds(year);
+        final long selfId = UserConfig.getInstance(account).getClientUserId();
+        if (selfId == 0L) return;
+
+        final boolean refillPhrases = !"28".equals(getMeta("v3_backfill_rev_" + year));
+        if (refillPhrases) {
+            synchronized (dbLock) {
+                final SQLiteDatabase d = db();
+                final String[] ya = new String[]{String.valueOf(year)};
+                d.beginTransactionNonExclusive();
+                try {
+                    d.delete("daily_phrases", "year=?", ya);
+                    d.delete("daily_entities", "year=?", ya);
+                    d.delete("daily_peer_phrases", "year=?", ya);
+                    d.setTransactionSuccessful();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                } finally {
+                    d.endTransaction();
+                }
+            }
+        }
+
+        final Set<Long> excluded = IosgramWrappedSecrets.getExcludedDialogs(account);
+        final OutgoingBatch batch = new OutgoingBatch();
+        final IosgramWrappedEntities.GenderCounters gc = new IosgramWrappedEntities.GenderCounters();
+        final Map<String, Integer> globalWords = new HashMap<>();
+        final Map<String, List<String>> entitySnippets = new LinkedHashMap<>();
+        final List<String> personalSamples = new ArrayList<>();
+        final int[] personalPerMonth = new int[12];
+        final Set<String> seenPersonal = new HashSet<>();
+        final Calendar cal = Calendar.getInstance();
+        final Map<String, Integer> tmpEnt = new HashMap<>();
+        final Map<String, String> tmpKinds = new HashMap<>();
+        final int[] scanned = new int[1];
+        int lastDate = bounds[0] - 1;
+        final int maxScan = 60_000;
+
+        while (scanned[0] < maxScan && !cancelled.get()) {
+            final int fromDate = lastDate;
+            final int[] batchCount = new int[1];
+            final int[] maxDateSeen = new int[]{fromDate};
+            final CountDownLatch latch = new CountDownLatch(1);
+            IosgramWalReadPool.postRead(account, (org.telegram.SQLite.SQLiteDatabase walDb) -> {
+                SQLiteCursor c = null;
+                try {
+                    c = walDb.queryFinalized(String.format(Locale.US,
+                        "SELECT uid, date, out, data FROM messages_v2 WHERE date > %d AND date <= %d AND mid > 0 ORDER BY date ASC LIMIT 2000",
+                        fromDate, bounds[1]));
+                    while (c.next()) {
+                        batchCount[0]++;
+                        final long uid = c.longValue(0);
+                        final int dt = c.intValue(1);
+                        final int isOut = c.intValue(2);
+                        if (dt > maxDateSeen[0]) maxDateSeen[0] = dt;
+                        if (isOut == 0 || DialogObject.isEncryptedDialog(uid) || uid == 777000L || uid == 42777L) continue;
+                        if (excluded.contains(uid) || IosgramHiddenChats.isHidden(account, uid)) continue;
+                        final NativeByteBuffer buf = c.byteBufferValue(3);
+                        if (buf == null) continue;
+                        TLRPC.Message msg = null;
+                        try {
+                            msg = TLRPC.Message.TLdeserialize(buf, buf.readInt32(false), false);
+                        } catch (Throwable ignore) {
+                        } finally {
+                            buf.reuse();
+                        }
+                        if (msg == null || TextUtils.isEmpty(msg.message) || msg.fwd_from != null) continue;
+                        final String rawText = msg.message;
+                        scanned[0]++;
+                        if (refillPhrases) {
+                            if (batch.phrases.size() < 5000) IosgramWrappedEntities.extractPhrases(rawText, batch.phrases);
+                            if (batch.entities.size() < 2500) IosgramWrappedEntities.extractFromText(rawText, batch.entities, batch.entityKinds);
+                        }
+                        IosgramWrappedEntities.accumulateGenderSignals(rawText, gc);
+                        if (globalWords.size() < 8000 || (scanned[0] & 3) == 0) {
+                            IosgramWrappedEntities.extractInterestingWords(rawText, globalWords);
+                        }
+                        final String oneLine = rawText.replace('\n', ' ').replaceAll("\\s+", " ").trim();
+                        if (oneLine.length() < 12 || oneLine.length() > 260) continue;
+                        if (IosgramWrappedEntities.isSensitiveOrServiceText(oneLine)) continue;
+                        if (entitySnippets.size() < 40) {
+                            tmpEnt.clear();
+                            tmpKinds.clear();
+                            IosgramWrappedEntities.extractFromText(oneLine, tmpEnt, tmpKinds);
+                            for (Map.Entry<String, Integer> ee : tmpEnt.entrySet()) {
+                                final String kd = tmpKinds.get(ee.getKey());
+                                if (IosgramWrappedEntities.KIND_DOMAIN.equals(kd)) continue;
+                                List<String> sl = entitySnippets.get(ee.getKey());
+                                if (sl == null && entitySnippets.size() < 40) {
+                                    sl = new ArrayList<>();
+                                    entitySnippets.put(ee.getKey(), sl);
+                                }
+                                if (sl != null && sl.size() < 2) {
+                                    sl.add(oneLine.length() > 140 ? oneLine.substring(0, 140) : oneLine);
+                                }
+                            }
+                        }
+                        if (personalSamples.size() < 90 && oneLine.length() >= 22 && oneLine.indexOf(' ') >= 0
+                                && !oneLine.startsWith("/") && !isQuoteNoise(oneLine)) {
+                            cal.setTimeInMillis(dt * 1000L);
+                            final int mo = Math.max(0, Math.min(11, cal.get(Calendar.MONTH)));
+                            final int expr = quoteExpressiveness(oneLine);
+                            if (personalPerMonth[mo] < 8 && (expr >= 2 || (scanned[0] % 37 == 0))) {
+                                final String key = oneLine.toLowerCase(Locale.ROOT);
+                                if (seenPersonal.add(key)) {
+                                    personalPerMonth[mo]++;
+                                    personalSamples.add(oneLine.length() > 170 ? oneLine.substring(0, 170) : oneLine);
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable ignore) {
+                } finally {
+                    if (c != null) try { c.dispose(); } catch (Throwable ignore) {}
+                }
+            }, latch::countDown);
+            try { latch.await(15, TimeUnit.SECONDS); } catch (InterruptedException ignore) { break; }
+            if (batchCount[0] < 2000 || maxDateSeen[0] <= fromDate) break;
+            lastDate = maxDateSeen[0];
+        }
+        if (cancelled.get()) return;
+
+        if (refillPhrases && !batch.isEmpty()) {
+            flushOutgoingBatch(year, batch);
+        }
+
+        // Top signature words (count >= 3, top 80)
+        final List<Map.Entry<String, Integer>> wordEntries = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : globalWords.entrySet()) {
+            if (e.getValue() != null && e.getValue() >= 3 && e.getKey().length() >= 3) {
+                wordEntries.add(e);
+            }
+        }
+        Collections.sort(wordEntries, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
+
+        try {
+            final org.json.JSONObject root = new org.json.JSONObject();
+            root.put("fem", gc.fem);
+            root.put("masc", gc.masc);
+            final org.json.JSONArray wa = new org.json.JSONArray();
+            for (int i = 0; i < Math.min(80, wordEntries.size()); i++) {
+                final org.json.JSONArray pair = new org.json.JSONArray();
+                pair.put(wordEntries.get(i).getKey());
+                pair.put(wordEntries.get(i).getValue());
+                wa.put(pair);
+            }
+            root.put("sig_words", wa);
+            final org.json.JSONObject eco = new org.json.JSONObject();
+            for (Map.Entry<String, List<String>> e : entitySnippets.entrySet()) {
+                eco.put(e.getKey(), new org.json.JSONArray(e.getValue()));
+            }
+            root.put("ent_ctx", eco);
+            root.put("samples", new org.json.JSONArray(personalSamples));
+            setMeta("deep_ctx_v28_" + year, root.toString());
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+
+        // Quote candidate pool (top 30)
+        try {
+            final List<UserQuote> pool = loadQuoteCandidatesBlocking(year, stats, 30);
+            final org.json.JSONArray qa = new org.json.JSONArray();
+            for (UserQuote q : pool) {
+                if (q == null || TextUtils.isEmpty(q.text)) continue;
+                if (IosgramWrappedEntities.isSensitiveOrServiceText(q.text)) continue;
+                final org.json.JSONObject qo = new org.json.JSONObject();
+                qo.put("t", q.text);
+                qo.put("c", q.chat != null ? q.chat : "");
+                qo.put("d", q.dateSec);
+                qa.put(qo);
+            }
+            setMeta("quote_pool_v28_" + year, qa.toString());
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+
+        // Deep-profile top-5 peers (distinctive words + sample snippets)
+        if (stats != null && stats.topPeople != null && !cancelled.get()) {
+            final MessagesController mc = MessagesController.getInstance(account);
+            final org.json.JSONObject peersObj = new org.json.JSONObject();
+            int donePeers = 0;
+            for (IosgramWrappedStore.PeerAgg p : stats.topPeople) {
+                if (donePeers >= 5 || cancelled.get()) break;
+                if (p == null || p.isGroup || p.dialogId <= 0L || p.dialogId == selfId) continue;
+                if (p.dialogId == 777000L || p.dialogId == 42777L) continue;
+                if (excluded.contains(p.dialogId) || IosgramHiddenChats.isHidden(account, p.dialogId)) continue;
+                final TLRPC.User u = mc.getUser(p.dialogId);
+                if (u != null && (u.bot || u.support)) continue;
+                if (cb != null) cb.onProgress(donePeers + 1, 5, donePeers + 1, p.name != null ? p.name : "");
+                final org.json.JSONObject po = collectSinglePeerDeep(year, p.dialogId, selfId, bounds,
+                    globalWords, refillPhrases, base, cancelled);
+                if (po != null) {
+                    try { peersObj.put(String.valueOf(p.dialogId), po); } catch (Throwable ignore) {}
+                }
+                donePeers++;
+            }
+            setMeta("peer_deep_v28_" + year, peersObj.toString());
+        }
+
+        // Deep-analyze primary own channel posts
+        if (stats != null && stats.ownChannels != null && !stats.ownChannels.isEmpty() && !cancelled.get()) {
+            final IosgramWrappedStore.OwnChannelAgg oc = stats.ownChannels.get(0);
+            if (oc != null && oc.dialogId != 0L) {
+                final org.json.JSONObject co = collectOwnChannelDeep(oc, bounds, base, cancelled);
+                if (co != null) setMeta("own_ch_v28_" + year, co.toString());
+            }
+        }
+
+        if (refillPhrases) setMeta("v3_backfill_rev_" + year, "28");
+        setMeta(revKey, "28");
+    }
+
+    private org.json.JSONObject collectSinglePeerDeep(int year, long dialogId, long selfId, int[] bounds,
+                                                      Map<String, Integer> globalWords, boolean refillPhrases,
+                                                      IosgramWrappedStore base, AtomicBoolean cancelled) {
+        final Map<String, Integer> peerWords = new HashMap<>();
+        final Map<String, Integer> peerPhrases = new HashMap<>();
+        final List<String> allLines = new ArrayList<>();
+        final int[] count = new int[1];
+        final CountDownLatch latch = new CountDownLatch(1);
+        IosgramWalReadPool.postRead(account, (org.telegram.SQLite.SQLiteDatabase walDb) -> {
+            SQLiteCursor c = null;
+            try {
+                c = walDb.queryFinalized(String.format(Locale.US,
+                    "SELECT out, data FROM messages_v2 WHERE uid = %d AND date >= %d AND date <= %d AND mid > 0 ORDER BY date DESC LIMIT 1200",
+                    dialogId, bounds[0], bounds[1]));
+                while (c.next()) {
+                    final boolean isOut = c.intValue(0) != 0;
+                    final NativeByteBuffer buf = c.byteBufferValue(1);
+                    if (buf == null) continue;
+                    TLRPC.Message msg = null;
+                    try { msg = TLRPC.Message.TLdeserialize(buf, buf.readInt32(false), false); } catch (Throwable ignore) {}
+                    finally { buf.reuse(); }
+                    if (msg == null || TextUtils.isEmpty(msg.message) || msg.fwd_from != null) continue;
+                    count[0]++;
+                    if (isOut && refillPhrases && peerPhrases.size() < 1500) {
+                        IosgramWrappedEntities.extractPhrases(msg.message, peerPhrases);
+                    }
+                    IosgramWrappedEntities.extractInterestingWords(msg.message, peerWords);
+                    final String one = msg.message.replace('\n', ' ').replaceAll("\\s+", " ").trim();
+                    if (one.length() >= 14 && one.length() <= 190 && !one.startsWith("/")
+                            && !IosgramWrappedEntities.isSensitiveOrServiceText(one)) {
+                        allLines.add((isOut ? "я: " : "собеседник: ") + one);
+                    }
+                }
+            } catch (Throwable ignore) {
+            } finally {
+                if (c != null) try { c.dispose(); } catch (Throwable ignore) {}
+            }
+        }, latch::countDown);
+        try { latch.await(8, TimeUnit.SECONDS); } catch (InterruptedException ignore) {}
+
+        // Fallback to MTProto getHistory (up to 4 pages) when local cache is sparse
+        if (count[0] < 80 && !cancelled.get()) {
+            final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+            if (peer != null && !(peer instanceof TLRPC.TL_inputPeerEmpty)) {
+                int offsetId = 0;
+                for (int page = 0; page < 4 && !cancelled.get(); page++) {
+                    base.waitRpcFlood();
+                    final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                    req.peer = peer;
+                    req.offset_id = offsetId;
+                    req.offset_date = offsetId == 0 ? (bounds[1] + 1) : 0;
+                    req.limit = 100;
+                    final Object resp = base.sendRpcSync(req, 18_000L);
+                    if (resp instanceof TLRPC.TL_error) {
+                        if (base.handleRpcFlood((TLRPC.TL_error) resp)) { page--; continue; }
+                        break;
+                    }
+                    if (!(resp instanceof TLRPC.messages_Messages)) break;
+                    final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+                    if (mm.messages == null || mm.messages.isEmpty()) break;
+                    boolean hitOld = false;
+                    for (TLRPC.Message m : mm.messages) {
+                        if (m == null) continue;
+                        offsetId = m.id;
+                        if (m.date < bounds[0]) { hitOld = true; break; }
+                        if (m.date > bounds[1] || TextUtils.isEmpty(m.message) || m.fwd_from != null) continue;
+                        final boolean isOut = m.out || (m.from_id != null && m.from_id.user_id == selfId);
+                        if (isOut && refillPhrases && peerPhrases.size() < 1500) {
+                            IosgramWrappedEntities.extractPhrases(m.message, peerPhrases);
+                        }
+                        IosgramWrappedEntities.extractInterestingWords(m.message, peerWords);
+                        final String one = m.message.replace('\n', ' ').replaceAll("\\s+", " ").trim();
+                        if (one.length() >= 14 && one.length() <= 190 && !one.startsWith("/")
+                                && !IosgramWrappedEntities.isSensitiveOrServiceText(one)) {
+                            allLines.add((isOut ? "я: " : "собеседник: ") + one);
+                        }
+                    }
+                    if (hitOld || mm.messages.size() < 100) break;
+                }
+            }
+        }
+
+        if (refillPhrases && !peerPhrases.isEmpty()) {
+            synchronized (dbLock) {
+                final SQLiteDatabase d = db();
+                d.beginTransactionNonExclusive();
+                try {
+                    for (Map.Entry<String, Integer> e : IosgramWrappedEntities.cleanAndDedupePhrases(peerPhrases, 2, 16)) {
+                        d.execSQL("INSERT OR REPLACE INTO daily_peer_phrases(year,dialog_id,phrase,cnt) VALUES(?,?,?,?)",
+                            new Object[]{year, dialogId, e.getKey(), e.getValue()});
+                    }
+                    d.setTransactionSuccessful();
+                } catch (Throwable ignore) {
+                } finally {
+                    d.endTransaction();
+                }
+            }
+        }
+
+        // Distinctive words (TF-IDF-like ratio)
+        final List<Map.Entry<String, Double>> scoredWords = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : peerWords.entrySet()) {
+            final int pc = e.getValue() != null ? e.getValue() : 0;
+            if (pc < 3 || e.getKey().length() < 3) continue;
+            final int gc = globalWords.containsKey(e.getKey()) ? globalWords.get(e.getKey()) : pc;
+            final double score = pc * (1.0 + 3.0 * pc / Math.max(3.0, gc));
+            scoredWords.add(new java.util.AbstractMap.SimpleEntry<>(e.getKey(), score));
+        }
+        Collections.sort(scoredWords, (a, b) -> Double.compare(b.getValue(), a.getValue()));
+
+        // Pick up to 24 evenly spaced unique snippets
+        final List<String> picked = new ArrayList<>();
+        if (!allLines.isEmpty()) {
+            final int step = Math.max(1, allLines.size() / 24);
+            final Set<String> seen = new HashSet<>();
+            for (int i = 0; i < allLines.size() && picked.size() < 24; i += step) {
+                final String s = allLines.get(i);
+                final String k = s.toLowerCase(Locale.ROOT);
+                if (seen.add(k)) picked.add(s);
+            }
+        }
+        try {
+            final org.json.JSONObject o = new org.json.JSONObject();
+            final org.json.JSONArray wa = new org.json.JSONArray();
+            for (int i = 0; i < Math.min(16, scoredWords.size()); i++) wa.put(scoredWords.get(i).getKey());
+            o.put("w", wa);
+            o.put("s", new org.json.JSONArray(picked));
+            return o;
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    private org.json.JSONObject collectOwnChannelDeep(IosgramWrappedStore.OwnChannelAgg oc, int[] bounds,
+                                                      IosgramWrappedStore base, AtomicBoolean cancelled) {
+        final Map<String, Integer> chTopics = new HashMap<>();
+        final Map<String, Integer> chWords = new HashMap<>();
+        final List<String> posts = new ArrayList<>();
+        final Set<String> seen = new HashSet<>();
+        final CountDownLatch latch = new CountDownLatch(1);
+        IosgramWalReadPool.postRead(account, (org.telegram.SQLite.SQLiteDatabase walDb) -> {
+            SQLiteCursor c = null;
+            try {
+                c = walDb.queryFinalized(String.format(Locale.US,
+                    "SELECT data FROM messages_v2 WHERE uid = %d AND date >= %d AND date <= %d AND mid > 0 ORDER BY date DESC LIMIT 400",
+                    oc.dialogId, bounds[0], bounds[1]));
+                while (c.next()) {
+                    final NativeByteBuffer buf = c.byteBufferValue(0);
+                    if (buf == null) continue;
+                    TLRPC.Message msg = null;
+                    try { msg = TLRPC.Message.TLdeserialize(buf, buf.readInt32(false), false); } catch (Throwable ignore) {}
+                    finally { buf.reuse(); }
+                    if (msg == null || TextUtils.isEmpty(msg.message) || msg.fwd_from != null) continue;
+                    final String one = msg.message.replace('\n', ' ').replaceAll("\\s+", " ").trim();
+                    if (one.length() < 8 || !seen.add(one.toLowerCase(Locale.ROOT))) continue;
+                    IosgramWrappedTopics.accumulateTextTopics(one, chTopics, null);
+                    IosgramWrappedEntities.extractInterestingWords(one, chWords);
+                    if (one.length() >= 15 && !IosgramWrappedEntities.isSensitiveOrServiceText(one)) {
+                        posts.add(one.length() > 210 ? one.substring(0, 210) : one);
+                    }
+                }
+            } catch (Throwable ignore) {
+            } finally {
+                if (c != null) try { c.dispose(); } catch (Throwable ignore) {}
+            }
+        }, latch::countDown);
+        try { latch.await(8, TimeUnit.SECONDS); } catch (InterruptedException ignore) {}
+
+        if (posts.size() < 15 && !cancelled.get()) {
+            final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(oc.dialogId);
+            if (peer != null && !(peer instanceof TLRPC.TL_inputPeerEmpty)) {
+                int offsetId = 0;
+                for (int page = 0; page < 4 && !cancelled.get(); page++) {
+                    base.waitRpcFlood();
+                    final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                    req.peer = peer;
+                    req.offset_id = offsetId;
+                    req.offset_date = offsetId == 0 ? (bounds[1] + 1) : 0;
+                    req.limit = 100;
+                    final Object resp = base.sendRpcSync(req, 18_000L);
+                    if (resp instanceof TLRPC.TL_error) {
+                        if (base.handleRpcFlood((TLRPC.TL_error) resp)) { page--; continue; }
+                        break;
+                    }
+                    if (!(resp instanceof TLRPC.messages_Messages)) break;
+                    final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+                    if (mm.messages == null || mm.messages.isEmpty()) break;
+                    boolean hitOld = false;
+                    for (TLRPC.Message m : mm.messages) {
+                        if (m == null) continue;
+                        offsetId = m.id;
+                        if (m.date < bounds[0]) { hitOld = true; break; }
+                        if (m.date > bounds[1] || TextUtils.isEmpty(m.message) || m.fwd_from != null) continue;
+                        final String one = m.message.replace('\n', ' ').replaceAll("\\s+", " ").trim();
+                        if (one.length() < 8 || !seen.add(one.toLowerCase(Locale.ROOT))) continue;
+                        IosgramWrappedTopics.accumulateTextTopics(one, chTopics, null);
+                        IosgramWrappedEntities.extractInterestingWords(one, chWords);
+                        if (one.length() >= 15 && !IosgramWrappedEntities.isSensitiveOrServiceText(one)) {
+                            posts.add(one.length() > 210 ? one.substring(0, 210) : one);
+                        }
+                    }
+                    if (hitOld || mm.messages.size() < 100) break;
+                }
+            }
+        }
+
+        final List<Map.Entry<String, Integer>> tList = new ArrayList<>(chTopics.entrySet());
+        Collections.sort(tList, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        final List<Map.Entry<String, Integer>> wList = new ArrayList<>(chWords.entrySet());
+        Collections.sort(wList, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        final List<String> samplePosts = new ArrayList<>();
+        if (!posts.isEmpty()) {
+            final int step = Math.max(1, posts.size() / 28);
+            for (int i = 0; i < posts.size() && samplePosts.size() < 28; i += step) {
+                samplePosts.add(posts.get(i));
+            }
+        }
+        String bestPost = !TextUtils.isEmpty(oc.bestPostText) ? oc.bestPostText.replace('\n', ' ').trim() : "";
+        if (bestPost.isEmpty() && !samplePosts.isEmpty()) bestPost = samplePosts.get(0);
+        if (bestPost.length() > 260) bestPost = bestPost.substring(0, 260);
+        try {
+            final org.json.JSONObject o = new org.json.JSONObject();
+            final org.json.JSONArray ta = new org.json.JSONArray();
+            for (int i = 0; i < Math.min(8, tList.size()); i++) ta.put(tList.get(i).getKey());
+            o.put("t", ta);
+            final org.json.JSONArray wa = new org.json.JSONArray();
+            for (int i = 0; i < Math.min(25, wList.size()); i++) {
+                final org.json.JSONArray pair = new org.json.JSONArray();
+                pair.put(wList.get(i).getKey());
+                pair.put(wList.get(i).getValue());
+                wa.put(pair);
+            }
+            o.put("w", wa);
+            o.put("s", new org.json.JSONArray(samplePosts));
+            o.put("best", bestPost);
+            return o;
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    /** Auto-populates top 3 quotes of the year using AI picks (or expressive deterministic fallback). */
+    public void applyAutoQuotesFromNarrative(int year, IosgramWrappedNarrative.WrappedNarrativeV1 narrative) {
+        final String raw = getMeta("quote_pool_v28_" + year);
+        if (TextUtils.isEmpty(raw)) return;
+        try {
+            final org.json.JSONArray arr = new org.json.JSONArray(raw);
+            final List<UserQuote> pool = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                final org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                final String t = o.optString("t", "").trim();
+                if (!t.isEmpty()) pool.add(new UserQuote(t, o.optString("c", ""), o.optInt("d", 0), ""));
+            }
+            if (pool.isEmpty()) return;
+            final List<UserQuote> picked = new ArrayList<>();
+            final Set<Integer> used = new HashSet<>();
+            if (narrative != null && narrative.topQuotes != null) {
+                for (IosgramWrappedNarrative.QuotePickAi qp : narrative.topQuotes) {
+                    if (picked.size() >= 3) break;
+                    if (qp != null && qp.idx >= 0 && qp.idx < pool.size() && used.add(qp.idx)) {
+                        final UserQuote base = pool.get(qp.idx);
+                        picked.add(new UserQuote(base.text, base.chat, base.dateSec,
+                            !TextUtils.isEmpty(qp.reason) ? qp.reason : "ai"));
+                    }
+                }
+            }
+            for (int i = 0; i < pool.size() && picked.size() < 3; i++) {
+                if (used.add(i)) {
+                    final UserQuote base = pool.get(i);
+                    picked.add(new UserQuote(base.text, base.chat, base.dateSec, "auto"));
+                }
+            }
+            if (!picked.isEmpty()) saveUserQuotes(year, picked);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
     }
 
     private boolean hasExtendedDataForYear(int year) {
@@ -909,6 +1411,8 @@ public final class IosgramWrappedV3Store {
         in.ru = IosgramConfig.isRussian();
         in.includePhrases = IosgramWrappedSecrets.includePhrases();
         in.includeChannels = IosgramWrappedSecrets.includeChannels();
+        in.includeChatSamples = IosgramWrappedSecrets.includeChatSamples();
+        in.includeOwnChannel = IosgramWrappedSecrets.includeOwnChannel();
         final Set<Long> excluded = IosgramWrappedSecrets.getExcludedDialogs(account);
 
         if (stats != null) {
@@ -1052,15 +1556,18 @@ public final class IosgramWrappedV3Store {
                 } catch (Throwable ignore) {}
 
                 try (Cursor c = d.rawQuery(
-                    "SELECT phrase, cnt FROM daily_phrases WHERE year=? AND cnt>=4 ORDER BY cnt DESC LIMIT 40",
+                    "SELECT phrase, cnt FROM daily_phrases WHERE year=? AND cnt>=4 ORDER BY cnt DESC LIMIT 120",
                     new String[]{ys})) {
-                    while (c.moveToNext()) {
-                        in.topPhrases.add(new IosgramWrappedCore.CountItem(c.getString(0), c.getInt(1), ""));
+                    while (c.moveToNext() && in.topPhrases.size() < 40) {
+                        final String ph = c.getString(0);
+                        if (!IosgramWrappedEntities.isGenericStopPhrase(ph)) {
+                            in.topPhrases.add(new IosgramWrappedCore.CountItem(ph, c.getInt(1), ""));
+                        }
                     }
                 } catch (Throwable ignore) {}
 
                 try (Cursor c = d.rawQuery(
-                    "SELECT name, kind, cnt FROM daily_entities WHERE year=? ORDER BY cnt DESC LIMIT 50",
+                    "SELECT name, kind, cnt FROM daily_entities WHERE year=? ORDER BY cnt DESC LIMIT 60",
                     new String[]{ys})) {
                     while (c.moveToNext()) {
                         final String nm = c.getString(0);
@@ -1068,7 +1575,7 @@ public final class IosgramWrappedV3Store {
                         final int cnt = c.getInt(2);
                         if (IosgramWrappedEntities.KIND_DOMAIN.equals(kd)) {
                             in.domains.add(new IosgramWrappedCore.CountItem(nm, cnt, kd));
-                        } else {
+                        } else if (IosgramWrappedEntities.isKnownEntityDisplayName(nm)) {
                             in.entities.add(new IosgramWrappedCore.CountItem(nm, cnt, kd));
                         }
                     }
@@ -1099,6 +1606,95 @@ public final class IosgramWrappedV3Store {
             }
         }
 
+        // Phase 28 deep context (stored in v3_meta)
+        try {
+            final String deepRaw = getMeta("deep_ctx_v28_" + year);
+            if (!TextUtils.isEmpty(deepRaw)) {
+                final org.json.JSONObject o = new org.json.JSONObject(deepRaw);
+                in.genderFemHits = o.optInt("fem", 0);
+                in.genderMascHits = o.optInt("masc", 0);
+                final org.json.JSONArray wa = o.optJSONArray("sig_words");
+                if (wa != null) {
+                    for (int i = 0; i < wa.length(); i++) {
+                        final org.json.JSONArray pair = wa.optJSONArray(i);
+                        if (pair != null && pair.length() >= 2) {
+                            in.signatureWords.add(new IosgramWrappedCore.CountItem(pair.optString(0, ""), pair.optInt(1, 0), ""));
+                        }
+                    }
+                }
+                final org.json.JSONObject eco = o.optJSONObject("ent_ctx");
+                if (eco != null) {
+                    final java.util.Iterator<String> it = eco.keys();
+                    while (it.hasNext()) {
+                        final String k = it.next();
+                        final org.json.JSONArray arr = eco.optJSONArray(k);
+                        if (arr == null || arr.length() == 0) continue;
+                        final List<String> sl = new ArrayList<>();
+                        for (int i = 0; i < arr.length(); i++) {
+                            final String s0 = arr.optString(i, "");
+                            if (!s0.isEmpty()) sl.add(s0);
+                        }
+                        if (!sl.isEmpty()) in.entitySnippets.put(k, sl);
+                    }
+                }
+                final org.json.JSONArray sa = o.optJSONArray("samples");
+                if (sa != null) {
+                    for (int i = 0; i < sa.length(); i++) {
+                        final String s0 = sa.optString(i, "");
+                        if (!s0.isEmpty()) in.personalSamples.add(s0);
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+        in.gender = IosgramWrappedEntities.resolveGender(in.genderFemHits, in.genderMascHits, IosgramWrappedSecrets.getGenderOverride());
+
+        try {
+            final String qRaw = getMeta("quote_pool_v28_" + year);
+            if (!TextUtils.isEmpty(qRaw)) {
+                final org.json.JSONArray qa = new org.json.JSONArray(qRaw);
+                for (int i = 0; i < qa.length(); i++) {
+                    final org.json.JSONObject qo = qa.optJSONObject(i);
+                    if (qo == null) continue;
+                    final String t = qo.optString("t", "");
+                    if (!t.isEmpty()) in.quoteCandidates.add(new IosgramWrappedCore.CountItem(t, i, ""));
+                }
+            }
+        } catch (Throwable ignore) {}
+
+        try {
+            final String chRaw = getMeta("own_ch_v28_" + year);
+            if (!TextUtils.isEmpty(chRaw)) {
+                final org.json.JSONObject co = new org.json.JSONObject(chRaw);
+                final org.json.JSONArray ta = co.optJSONArray("t");
+                if (ta != null) for (int i = 0; i < ta.length(); i++) in.ownChannelTopics.add(ta.optString(i, ""));
+                final org.json.JSONArray wa = co.optJSONArray("w");
+                if (wa != null) {
+                    for (int i = 0; i < wa.length(); i++) {
+                        final org.json.JSONArray p = wa.optJSONArray(i);
+                        if (p != null && p.length() >= 2) {
+                            in.ownChannelWords.add(new IosgramWrappedCore.CountItem(p.optString(0, ""), p.optInt(1, 0), ""));
+                        }
+                    }
+                }
+                final org.json.JSONArray sa = co.optJSONArray("s");
+                if (sa != null) for (int i = 0; i < sa.length(); i++) in.ownChannelSnippets.add(sa.optString(i, ""));
+                in.ownChannelBestPost = co.optString("best", "");
+            }
+        } catch (Throwable ignore) {}
+
+        org.json.JSONObject peerDeepMap = null;
+        try {
+            final String pdRaw = getMeta("peer_deep_v28_" + year);
+            if (!TextUtils.isEmpty(pdRaw)) peerDeepMap = new org.json.JSONObject(pdRaw);
+        } catch (Throwable ignore) {}
+
+        final Map<Long, IosgramWrappedStore.CompatInfo> compatByPeer = new HashMap<>();
+        if (stats != null && stats.compatibility != null) {
+            for (IosgramWrappedStore.CompatInfo ci : stats.compatibility) {
+                if (ci != null && ci.peer != null) compatByPeer.put(ci.peer.dialogId, ci);
+            }
+        }
+
         // Top peers enriched with bidirectional v3 data
         if (stats != null) {
             final long selfId = UserConfig.getInstance(account).getClientUserId();
@@ -1122,6 +1718,23 @@ public final class IosgramWrappedV3Store {
                 final int[] cp = callsByPeer.get(p.dialogId);
                 if (cp != null) { pi.callsCount = cp[0]; pi.callMinutes = cp[1]; }
                 loadPeerV3(year, pi);
+                if (peerDeepMap != null) {
+                    final org.json.JSONObject po = peerDeepMap.optJSONObject(String.valueOf(p.dialogId));
+                    if (po != null) {
+                        final org.json.JSONArray wa = po.optJSONArray("w");
+                        if (wa != null) for (int i = 0; i < wa.length(); i++) pi.topWords.add(wa.optString(i, ""));
+                        final org.json.JSONArray sa = po.optJSONArray("s");
+                        if (sa != null) for (int i = 0; i < sa.length(); i++) pi.sampleSnippets.add(sa.optString(i, ""));
+                    }
+                }
+                final IosgramWrappedStore.CompatInfo ci = compatByPeer.get(p.dialogId);
+                if (ci != null) {
+                    pi.compatScore = ci.score;
+                    pi.compatReciprocity = ci.reciprocity;
+                    pi.compatRhythm = ci.rhythm;
+                    pi.compatConsistency = ci.consistency;
+                    pi.compatEmotion = ci.emotion;
+                }
                 in.topPeers.add(pi);
                 if (in.topPeers.size() >= 10) break;
             }
@@ -1150,8 +1763,11 @@ public final class IosgramWrappedV3Store {
             try (Cursor c = d.rawQuery("SELECT artist, cnt FROM daily_peer_artists WHERE year=? AND dialog_id=? ORDER BY cnt DESC LIMIT 8", args)) {
                 while (c.moveToNext()) pi.artistCounts.put(c.getString(0), c.getInt(1));
             } catch (Throwable ignore) {}
-            try (Cursor c = d.rawQuery("SELECT phrase, cnt FROM daily_peer_phrases WHERE year=? AND dialog_id=? ORDER BY cnt DESC LIMIT 12", args)) {
-                while (c.moveToNext()) pi.phraseCounts.put(c.getString(0), c.getInt(1));
+            try (Cursor c = d.rawQuery("SELECT phrase, cnt FROM daily_peer_phrases WHERE year=? AND dialog_id=? ORDER BY cnt DESC LIMIT 24", args)) {
+                while (c.moveToNext() && pi.phraseCounts.size() < 12) {
+                    final String ph = c.getString(0);
+                    if (!IosgramWrappedEntities.isGenericStopPhrase(ph)) pi.phraseCounts.put(ph, c.getInt(1));
+                }
             } catch (Throwable ignore) {}
         }
     }

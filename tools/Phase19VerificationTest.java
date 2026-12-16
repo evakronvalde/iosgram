@@ -279,8 +279,8 @@ public final class Phase19VerificationTest {
 
         final String artSrc = new String(Files.readAllBytes(
             new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedArtLoader.java").toPath()), StandardCharsets.UTF_8);
-        check(artSrc.contains("\"artist_v2:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
-            "IosgramWrappedArtLoader must bump cache prefix to artist_v2: and score exact artist candidates");
+        check(artSrc.contains("\"artist_v3:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
+            "IosgramWrappedArtLoader must bump cache prefix to artist_v3: and score exact artist candidates");
     }
 
     private static void testPhase22ArtistExactMatchingAndLabels() {
