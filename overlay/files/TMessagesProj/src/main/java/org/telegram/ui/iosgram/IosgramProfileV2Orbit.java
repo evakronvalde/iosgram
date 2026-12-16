@@ -491,8 +491,12 @@ public final class IosgramProfileV2Orbit {
                 double bounce = 0.0;
                 if (s.pop != null) {
                     double t = now - s.pop;
-                    bounce = Math.exp(-6.0 * t) * Math.sin(16.0 * t);
-                    if (t > 1.5) s.pop = null;
+                    if (!Double.isFinite(t) || t < -0.05 || t > 1.5) {
+                        s.pop = null;
+                    } else {
+                        double ct = Math.max(0.0, t);
+                        bounce = Math.exp(-6.0 * ct) * Math.sin(16.0 * ct);
+                    }
                 }
 
                 Moment m = new Moment();

@@ -128,6 +128,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private IosgramProfileV2OrbitController giftOrbits;
     private boolean hasMainTabs;
     private int lastCardsStateHash;
+    private long lastBoundAvatarDialogId = Long.MIN_VALUE;
+    private long lastBoundAvatarPhotoId = Long.MIN_VALUE;
+    private boolean lastBoundAvatarIsUser;
     private IosgramProfileV2Views.GlassNavButton moreNavBtn;
     /** PeerInfoNavigationButtons: own profile — [postStory, "Изм."]; others — swap on pane latch. */
     private IosgramProfileV2Views.GlassNavButton storyNavBtn;
@@ -499,6 +502,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         // Telegram-iOS Common.Edit ("Изм." in RU, "Edit" in EN).
         this.editNavBtn = new IosgramProfileV2Views.GlassNavButton(context, 0, IosgramConfig.t("Изм.", "Edit"));
         this.editNavBtn.setOnClickListener(view2 -> IosgramProfileV2Activity.this.lambda_createView_5(view2));
+        this.editNavBtn.setOnLongClickListener(view2 -> {
+            IosgramProfileV2Activity.this.showMoreMenu(view2);
+            return true;
+        });
         this.rootView.addView(this.editNavBtn, LayoutHelper.createFrame(-2, 44, 8388661));
 
         this.moreNavBtn = new IosgramProfileV2Views.GlassNavButton(context, IosgramProfileV2Views.GlassNavButton.ICON_MORE, null);
@@ -690,27 +697,47 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         int pageBg = Theme.getColor(Theme.key_windowBackgroundGray);
         if (this.currentUser != null) {
             this.avatarDrawable.setInfo(this.currentAccount, this.currentUser);
-            this.avatarReceiver.setRoundRadius(AndroidUtilities.dp(60.0f));
-            if (this.currentUser.photo != null && this.currentUser.photo.photo_big != null) {
-                final ImageLocation bigLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_BIG);
-                final ImageLocation smallLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_SMALL);
-                this.avatarReceiver.setImage(bigLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
-                this.fullPhotoReceiver.setImage(bigLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
-            } else {
-                this.avatarReceiver.setForUserOrChat(this.currentUser, this.avatarDrawable, (Object) null, true, 0, false);
-                this.fullPhotoReceiver.clearImage();
+            final long photoId = this.currentUser.photo != null ? this.currentUser.photo.photo_id : 0L;
+            final boolean unchanged = this.lastBoundAvatarIsUser
+                    && this.lastBoundAvatarDialogId == this.currentUser.id
+                    && this.lastBoundAvatarPhotoId == photoId
+                    && this.avatarReceiver.hasImageSet();
+            if (!unchanged) {
+                this.lastBoundAvatarIsUser = true;
+                this.lastBoundAvatarDialogId = this.currentUser.id;
+                this.lastBoundAvatarPhotoId = photoId;
+                this.avatarReceiver.setRoundRadius(AndroidUtilities.dp(60.0f));
+                if (this.currentUser.photo != null && this.currentUser.photo.photo_big != null) {
+                    final ImageLocation bigLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_BIG);
+                    final ImageLocation smallLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_SMALL);
+                    this.avatarReceiver.setImage(bigLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
+                    this.fullPhotoReceiver.setImage(bigLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
+                } else {
+                    this.avatarReceiver.setForUserOrChat(this.currentUser, this.avatarDrawable, (Object) null, true, 0, false);
+                    this.fullPhotoReceiver.clearImage();
+                }
             }
         } else if (this.currentChat != null) {
             this.avatarDrawable.setInfo(this.currentAccount, this.currentChat);
-            this.avatarReceiver.setRoundRadius(AndroidUtilities.dp(ChatObject.isForum(this.currentChat) ? 30.0f : 60.0f));
-            if (this.currentChat.photo != null && this.currentChat.photo.photo_big != null) {
-                final ImageLocation bigLoc = ImageLocation.getForUserOrChat(this.currentChat, ImageLocation.TYPE_BIG);
-                final ImageLocation smallLoc = ImageLocation.getForUserOrChat(this.currentChat, ImageLocation.TYPE_SMALL);
-                this.avatarReceiver.setImage(bigLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentChat, 0);
-                this.fullPhotoReceiver.setImage(bigLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentChat, 0);
-            } else {
-                this.avatarReceiver.setForUserOrChat(this.currentChat, this.avatarDrawable, (Object) null, true, 0, false);
-                this.fullPhotoReceiver.clearImage();
+            final long photoId = this.currentChat.photo != null ? this.currentChat.photo.photo_id : 0L;
+            final boolean unchanged = !this.lastBoundAvatarIsUser
+                    && this.lastBoundAvatarDialogId == this.currentChat.id
+                    && this.lastBoundAvatarPhotoId == photoId
+                    && this.avatarReceiver.hasImageSet();
+            if (!unchanged) {
+                this.lastBoundAvatarIsUser = false;
+                this.lastBoundAvatarDialogId = this.currentChat.id;
+                this.lastBoundAvatarPhotoId = photoId;
+                this.avatarReceiver.setRoundRadius(AndroidUtilities.dp(ChatObject.isForum(this.currentChat) ? 30.0f : 60.0f));
+                if (this.currentChat.photo != null && this.currentChat.photo.photo_big != null) {
+                    final ImageLocation bigLoc = ImageLocation.getForUserOrChat(this.currentChat, ImageLocation.TYPE_BIG);
+                    final ImageLocation smallLoc = ImageLocation.getForUserOrChat(this.currentChat, ImageLocation.TYPE_SMALL);
+                    this.avatarReceiver.setImage(bigLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentChat, 0);
+                    this.fullPhotoReceiver.setImage(bigLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentChat, 0);
+                } else {
+                    this.avatarReceiver.setForUserOrChat(this.currentChat, this.avatarDrawable, (Object) null, true, 0, false);
+                    this.fullPhotoReceiver.clearImage();
+                }
             }
         }
         // Telegram-iOS 13.5 ProfileSnapshotAdapter.swift:72-91 precedence:
@@ -1394,32 +1421,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  }
               }
 
-              var22 = var4;
-              if (this.currentUser != null) {
-                 var22 = var4;
-                 if (IosgramAccountAge.enabled()) {
-                    String var96 = IosgramAccountAge.value(this.currentUser.id);
-                    var22 = var4;
-                    if (!TextUtils.isEmpty(var96)) {
-                       IosgramProfileV2Views.InfoFieldRowView var73 = new IosgramProfileV2Views.InfoFieldRowView(var13, IosgramConfig.t("Дата регистрации", "Registered"), var96, false, false, 0, null);
-                       var73.setOnLongClickListener(((android.view.View.OnLongClickListener) (p0) -> this.lambda_bindCardsIfNeeded_34(var96, p0)));
-                       var14.addView(var73, LayoutHelper.createLinear(-1, -2));
-                       var22 = var4 + 1;
-                    }
-                 }
-              }
-
-              var3 = var22;
-              if (this.currentUser == null) {
-                 var3 = var22;
-                 if (IosgramAccountAge.enabled()) {
-                    String var74 = String.valueOf(this.dialogId);
-                    IosgramProfileV2Views.InfoFieldRowView var97 = new IosgramProfileV2Views.InfoFieldRowView(var13, "ID", var74, false, false, 0, null);
-                    var97.setOnClickListener(((android.view.View.OnClickListener) (p0) -> this.lambda_bindCardsIfNeeded_35(var74, p0)));
-                    var14.addView(var97, LayoutHelper.createLinear(-1, -2));
-                    var3 = var22 + 1;
-                 }
-              }
+              // Phase 29: ID & approximate registration date moved off the main info card
+              // into the username popup and the ⋯ "More" menu (matches classic ProfileActivity / IosgramAccountAge).
+              var3 = var4;
 
               if (var3 > 0) {
                  this.cardsStack.addView(var14, LayoutHelper.createLinear(-1, -2, 0.0F, 0.0F, 0.0F, 12.0F));
@@ -2045,7 +2049,32 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 IosgramProfileV2Activity.this.lambda_showMoreMenu_51();
             }
         });
+        appendAccountAgeMenuItems(itemOptionsMakeOptions);
         itemOptionsMakeOptions.show();
+    }
+
+    private void appendAccountAgeMenuItems(ItemOptions options) {
+        if (options == null || !IosgramAccountAge.enabled()) return;
+        if (this.currentUser != null && !this.currentUser.bot && this.currentUser.id != 777000L && this.currentUser.id != 42777L) {
+            final String uidStr = String.valueOf(this.currentUser.id);
+            final String info = IosgramAccountAge.value(this.currentUser.id);
+            if (!TextUtils.isEmpty(info)) {
+                options.addGap();
+                options.add(R.drawable.ios_chat_context_menu_copy, IosgramConfig.t("Скопировать ID", "Copy ID"),
+                        () -> copyToClipboardWithNotice(uidStr, IosgramConfig.t("ID скопирован", "ID copied")));
+                options.addText(info, 13);
+            }
+        } else if (this.currentUser == null && this.dialogId != 0L) {
+            final String idStr = String.valueOf(this.dialogId);
+            options.addGap();
+            options.add(R.drawable.ios_chat_context_menu_copy, IosgramConfig.t("Скопировать ID", "Copy ID"),
+                    () -> copyToClipboardWithNotice(idStr, IosgramConfig.t("ID скопирован", "ID copied")));
+            options.addText("ID " + idStr, 13);
+        }
+    }
+
+    private void copyToClipboardWithNotice(String value, String label) {
+        lambda_showPhoneOptionsPopup_54(value);
     }
 
         public void lambda_showMoreMenu_47() {
@@ -2137,6 +2166,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
         });
         itemOptionsMakeOptions.add(R.drawable.ios_settings_qricon, IosgramConfig.t("Показать QR-код", "Show QR Code"), () -> this.openPeerQrSheet());
+        appendAccountAgeMenuItems(itemOptionsMakeOptions);
         itemOptionsMakeOptions.show();
     }
 
@@ -2480,7 +2510,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
             }, matcher.start(), matcher.end(), 33);
         }
-        return spannableStringBuilder;
+        return org.telegram.messenger.Emoji.replaceEmoji(spannableStringBuilder,
+                this.rootView != null ? this.rootView.statusPaint.getFontMetricsInt() : null, false);
     }
 
     private String formatBirthdayString(TL_account.TL_birthday tL_birthday) {
@@ -3088,6 +3119,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         }
 
         @Override
+        protected boolean verifyDrawable(Drawable who) {
+            return who == emojiStatusDrawable || super.verifyDrawable(who);
+        }
+
+        @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
@@ -3406,6 +3442,15 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
             final double restCardTopDp = headerModel.cardFrame != null ? headerModel.cardFrame.y : headerModel.contentBottom;
             restFirstCardTopY = (float) (restCardTopDp * density);
+            final float expandT = (float) IosgramProfileV2Model.clamp01(a.expandProgress);
+            final float layoutShiftPx;
+            if (photoModel.isShown && Math.abs(a.expandProgress) > 0.002f && hasPhoto()) {
+                final float photoBottomPx = (float) ((photoModel.photoRect.y + photoModel.photoRect.height) * density);
+                final float targetCardsTopPx = photoBottomPx + AndroidUtilities.dpf2(14.0f);
+                layoutShiftPx = (targetCardsTopPx + scrollPx - restFirstCardTopY) * expandT;
+            } else {
+                layoutShiftPx = shiftPx;
+            }
             final int cardsHeight = a.cardsStack.getMeasuredHeight();
             maxHeaderCardsScroll = Math.max(0.0f, restFirstCardTopY + cardsHeight - pinnedHeaderBottomY);
             if (a.scrollOffsetY > maxHeaderCardsScroll) a.scrollOffsetY = maxHeaderCardsScroll;
@@ -3423,14 +3468,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
             }
 
-            final int buttonsY = Math.round((float) (headerModel.buttonsTop * density) + shiftPx - scrollPx);
+            final int buttonsY = Math.round((float) (headerModel.buttonsTop * density) + layoutShiftPx - scrollPx);
             a.actionButtonsRow.layout(Math.round(bandLeft), buttonsY,
                     Math.round(bandLeft + bandWidthPx), buttonsY + a.actionButtonsRow.getMeasuredHeight());
             a.actionButtonsRow.applyHeaderLayout(headerModel, density);
             a.actionButtonsRow.setAlpha((float) (1.0 - IosgramProfileV2Model.smooth(
                     IosgramProfileV2Model.ramp(a.expandProgress, 0.72, 0.98))));
 
-            final int cardsY = Math.round(restFirstCardTopY + shiftPx - scrollPx);
+            final int cardsY = Math.round(restFirstCardTopY + layoutShiftPx - scrollPx);
             a.cardsStack.layout(Math.round(bandLeft), cardsY, Math.round(bandLeft + bandWidthPx), cardsY + cardsHeight);
             final int mediaTop = Math.max(Math.round(pinnedHeaderBottomY), cardsY + cardsHeight);
             a.sharedMediaLayout.layout(0, mediaTop, width, mediaTop + a.sharedMediaLayout.getMeasuredHeight());
@@ -3505,7 +3550,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     (float) collapseModel.suction,
                     Math.max(0.0f, -scrollPx), a.expandProgress,
                     headerModel.buttonFrames.length > 0, true, scrollPx,
-                    firstCardScreenY, (float) collapseProgress, shiftPx);
+                    firstCardScreenY, (float) collapseProgress, layoutShiftPx);
 
             final float colorPresence = a.backdropView.currentColorPresence();
             final float overControls = Math.max(a.backdropView.isHeaderColoredLatched() ? colorPresence : 0.0f,
@@ -3620,9 +3665,16 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         private void drawAvatarAndPhoto(Canvas canvas, int width, boolean dark, boolean hasOrbits) {
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
             final float density = AndroidUtilities.density;
-            final float beatScale = a.backdropView.getAvatarBeatScale();
+            if (!expandSpring.running && Math.abs(a.expandProgress) < 0.001f) {
+                a.expandProgress = 0.0f;
+            }
+            if (!stretchSpring.running && !draggingScroll && Math.abs(a.scrollOffsetY) < 0.5f) {
+                a.scrollOffsetY = 0.0f;
+            }
+            final boolean musicActive = musicClubPlaying && a.musicEngineAttached && musicLevel > 0.001;
+            final float beatScale = musicActive ? a.backdropView.getAvatarBeatScale() : 1.0f;
 
-            if (photoModel.isShown && hasPhoto()) {
+            if (photoModel.isShown && Math.abs(a.expandProgress) > 0.002f && hasPhoto()) {
                 final IosgramProfileV2Model.Frame rect = photoModel.photoRect;
                 final float x = (float) (rect.x * density), y = (float) (rect.y * density);
                 final float side = (float) (rect.width * density);
@@ -3637,9 +3689,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
                 final float tail = (float) photoModel.tail;
                 if (tail > 0.005f) {
-                    final float scrimTop = y + side - AndroidUtilities.dpf2(188.0f) * tail;
+                    final float scrimTop = y + side - AndroidUtilities.dpf2(204.0f) * tail;
                     final float scrimBottom = y + side;
-                    final int alpha = (int) (190.0f * tail);
+                    final int alpha = (int) (222.0f * tail);
                     if (alpha != lastScrimAlpha || Math.abs(scrimBottom - lastScrimBottom) > 0.5f) {
                         lastScrimAlpha = alpha;
                         lastScrimBottom = scrimBottom;
@@ -3693,9 +3745,15 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             IosgramProfileV2Effects.drawSuctionNeck(canvas, suctionPath, suctionBlackPaint, modelIslandPx,
                     cx, cy, radius, (float) suction, (float) collapseModel.suctionAlpha);
             final float corner = radius * 2.0f * cornerFraction();
+            final boolean atRest = a.expandProgress == 0.0f && a.scrollOffsetY == 0.0f
+                    && suction < 0.001 && !draggingScroll && !flinging && !expandSpring.running
+                    && !stretchSpring.running && Math.abs(beatScale - 1.0f) < 0.0005f;
+            final float drawLeft = atRest ? Math.round(cx - radius) : (cx - radius);
+            final float drawTop = atRest ? Math.round(cy - radius) : (cy - radius);
+            final float drawSize = atRest ? Math.round(radius * 2.0f) : (radius * 2.0f);
             a.avatarReceiver.setRoundRadius(Math.round(corner));
             a.avatarReceiver.setAlpha(1.0f);
-            a.avatarReceiver.setImageCoords(cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
+            a.avatarReceiver.setImageCoords(drawLeft, drawTop, drawSize, drawSize);
             a.avatarReceiver.draw(canvas);
             if (collapseModel.darkening > 0.01) {
                 suctionBlackPaint.setColor(Color.BLACK);
@@ -3717,17 +3775,27 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final String status = a.resolvePeerStatus(accentOut);
             final float shiftPx = (float) (photoModel.contentShift * density);
             final float overPhoto = (float) photoModel.overPhoto;
-            final float colorPresence = Math.max(a.backdropView.currentColorPresence(), overPhoto);
+            final float expandT = (float) IosgramProfileV2Model.clamp01(a.expandProgress);
+            final boolean photoExpanded = photoModel.isShown && Math.abs(a.expandProgress) > 0.002f && hasPhoto();
+            final float colorPresence = Math.max(a.backdropView.currentColorPresence(), Math.max(overPhoto, expandT));
             final int restInk = ColorUtils.blendARGB(dark ? Color.WHITE : Color.BLACK, Color.WHITE, colorPresence);
 
+            // updateModels already folded photoModel.contentShift into collapseModel via titleScroll;
+            // never add shiftPx a second time. During photo expand, anchor name & status inside the
+            // bottom gradient scrim of the expanded photo (matching Telegram iOS).
             final float nameCx = (float) (collapseModel.nameCenter.x * density);
-            final float nameCy = (float) (collapseModel.nameCenter.y * density) + shiftPx;
+            float nameCy = (float) (collapseModel.nameCenter.y * density);
+            final float photoBottomPx = photoExpanded
+                    ? (float) ((photoModel.photoRect.y + photoModel.photoRect.height) * density) : 0.0f;
             final float nameScale = (float) collapseModel.nameScale;
             final long statusId = resolveEmojiStatusId();
             if (statusId != emojiStatusDocId) {
                 emojiStatusDocId = statusId;
                 if (statusId != 0) emojiStatus().set(statusId, true);
                 else if (emojiStatusDrawable != null) emojiStatusDrawable.set((Drawable) null, false);
+            }
+            if (statusId != 0 && emojiStatusDrawable != null && isAttachedToWindow()) {
+                emojiStatusDrawable.attach();
             }
             final boolean isVerified = (a.currentUser != null && a.currentUser.verified)
                     || (a.currentChat != null && a.currentChat.verified);
@@ -3754,6 +3822,18 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                             .setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build();
                 }
                 final StaticLayout layout = cachedNameLayout;
+                if (photoExpanded) {
+                    final float unshiftedNameCy = Math.abs(photoModel.contentShift) > 0.01 ? (nameCy - shiftPx) : nameCy;
+                    final float extraHalf = layout.getLineCount() > 1 ? AndroidUtilities.dpf2(16.0f) : 0.0f;
+                    final float targetNameCy = photoBottomPx - AndroidUtilities.dpf2(TextUtils.isEmpty(status) ? 28.0f : 48.0f) - extraHalf;
+                    nameCy = unshiftedNameCy + (targetNameCy - unshiftedNameCy) * expandT;
+                }
+                if (expandT > 0.2f || overPhoto > 0.2f) {
+                    namePaint.setShadowLayer(AndroidUtilities.dpf2(4.0f), 0.0f, AndroidUtilities.dpf2(1.0f),
+                            ColorUtils.setAlphaComponent(Color.BLACK, Math.round(140.0f * Math.max(expandT, overPhoto))));
+                } else {
+                    namePaint.clearShadowLayer();
+                }
                 final int save = canvas.save();
                 canvas.translate(nameCx, nameCy);
                 canvas.scale(nameScale, nameScale);
@@ -3805,6 +3885,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     }
                 }
                 canvas.restoreToCount(save);
+                namePaint.clearShadowLayer();
                 namePaint.setAlpha(255);
             }
             if (collapseModel.usesTitleLine && collapseModel.titleLineAlpha > 0.003f) {
@@ -3813,15 +3894,25 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                         ? Color.WHITE : (dark ? Color.WHITE : Color.BLACK);
                 namePaint.setColor(ColorUtils.blendARGB(restInk, dockedInk, (float) collapseModel.titleFraction));
                 namePaint.setAlpha(Math.round(255.0f * (float) collapseModel.titleLineAlpha));
+                final float miniBadge = (hasBadge && statusId != 0 && emojiStatusDrawable != null) ? AndroidUtilities.dpf2(18.0f) : 0.0f;
                 final float maxTitle = (float) (Math.min(IosgramProfileV2Model.TITLE_MAX_WIDTH_LIMIT,
-                        titleRoomWidthDp) * density) / Math.max(0.01f, (float) collapseModel.titleLineScale);
-                final CharSequence line = TextUtils.ellipsize(title, namePaint, maxTitle, TextUtils.TruncateAt.END);
+                        titleRoomWidthDp) * density) / Math.max(0.01f, (float) collapseModel.titleLineScale) - miniBadge;
+                final CharSequence line = TextUtils.ellipsize(title, namePaint, Math.max(AndroidUtilities.dp(40.0f), maxTitle), TextUtils.TruncateAt.END);
+                final float lineW = namePaint.measureText(line, 0, line.length());
+                final float totalTitleW = lineW + miniBadge;
                 final int save = canvas.save();
                 canvas.translate(nameCx, nameCy);
                 final float lineScale = (float) collapseModel.titleLineScale;
                 canvas.scale(lineScale, lineScale);
-                canvas.drawText(line, 0, line.length(), -namePaint.measureText(line, 0, line.length()) * 0.5f,
+                canvas.drawText(line, 0, line.length(), -totalTitleW * 0.5f,
                         -(namePaint.descent() + namePaint.ascent()) * 0.5f, namePaint);
+                if (miniBadge > 0.0f) {
+                    final float bSize = AndroidUtilities.dpf2(15.0f);
+                    final float bx = -totalTitleW * 0.5f + lineW + AndroidUtilities.dpf2(3.0f);
+                    emojiStatusDrawable.setAlpha(Math.round(255.0f * (float) collapseModel.titleLineAlpha));
+                    emojiStatusDrawable.setBounds((int) bx, (int) (-bSize * 0.5f), (int) (bx + bSize), (int) (bSize * 0.5f));
+                    emojiStatusDrawable.draw(canvas);
+                }
                 canvas.restoreToCount(save);
                 namePaint.setAlpha(255);
             }
@@ -3829,16 +3920,29 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             whenChipVisible = false;
             if (TextUtils.isEmpty(status)) return;
             final float statusCx = (float) (collapseModel.statusCenter.x * density);
-            final float statusCy = (float) (collapseModel.statusCenter.y * density) + shiftPx;
+            float statusCy = (float) (collapseModel.statusCenter.y * density);
+            if (photoExpanded) {
+                final float unshiftedStatusCy = Math.abs(photoModel.contentShift) > 0.01 ? (statusCy - shiftPx) : statusCy;
+                final float targetStatusCy = photoBottomPx - AndroidUtilities.dpf2(20.0f);
+                statusCy = unshiftedStatusCy + (targetStatusCy - unshiftedStatusCy) * expandT;
+            }
             final float statusScale = (float) collapseModel.statusScale;
             IosFonts.paintSetTextSize(statusPaint, AndroidUtilities.dpf2(17.0f));
             final int statusInk = a.backdropView.getStatusTextColor(accentOut[0]);
-            final int collapsedInk = (a.backdropView.isHeaderColoredLatched() || overPhoto > 0.5f)
+            final float photoStatusBlend = Math.max(overPhoto, expandT);
+            final int collapsedInk = a.backdropView.isHeaderColoredLatched()
                     ? statusInk
-                    : (accentOut[0] ? IosColors.accent() : (dark ? 0xFF98989F : 0x99000000));
+                    : (photoStatusBlend > 0.5f ? 0xE6FFFFFF
+                    : (accentOut[0] ? IosColors.accent() : (dark ? 0xFF98989F : 0x99000000)));
             statusPaint.setColor(ColorUtils.blendARGB(
-                    ColorUtils.blendARGB(statusInk, 0xCCFFFFFF, overPhoto), collapsedInk,
+                    ColorUtils.blendARGB(statusInk, 0xE6FFFFFF, photoStatusBlend), collapsedInk,
                     (float) collapseModel.titleFraction));
+            if (photoStatusBlend > 0.2f) {
+                statusPaint.setShadowLayer(AndroidUtilities.dpf2(3.0f), 0.0f, AndroidUtilities.dpf2(1.0f),
+                        ColorUtils.setAlphaComponent(Color.BLACK, Math.round(130.0f * photoStatusBlend)));
+            } else {
+                statusPaint.clearShadowLayer();
+            }
 
             final boolean when = isLastSeenHidden() && collapseModel.titleFraction < 0.5 && overPhoto < 0.5;
             final String whenText = IosgramConfig.t("когда?", "when?");
@@ -3857,6 +3961,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final float sx = -totalW * 0.5f;
             final float baseY = -(statusPaint.descent() + statusPaint.ascent()) * 0.5f;
             canvas.drawText(statusLine, 0, statusLine.length(), sx, baseY, statusPaint);
+            statusPaint.clearShadowLayer();
             if (when) {
                 final float cx0 = sx + statusW + AndroidUtilities.dpf2(7.0f);
                 final float ch = AndroidUtilities.dpf2(24.0f);
@@ -4219,6 +4324,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
             if (type == 0 && a.expandProgress > 0.001f && a.expandProgress < 0.999f) {
                 a.animateExpandTo(a.expandProgress >= 0.36f ? 1.0f : 0.0f);
+            } else if (type == 0 && a.scrollOffsetY < -0.5f && a.expandProgress < 0.001f) {
+                stretchSpring.set(a.scrollOffsetY / AndroidUtilities.density);
+                stretchSpring.animateTo(0.0);
+                postInvalidateOnAnimation();
             }
         }
 

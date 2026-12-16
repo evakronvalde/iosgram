@@ -29,10 +29,12 @@ import java.util.ArrayList;
 import java.util.List;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -1226,7 +1228,7 @@ public final class IosgramProfileV2Views {
             textView.setText(str);
             int iAccent = -1;
             linearLayout.addView(textView, LayoutHelper.createLinear(-1, -2));
-            TextView textView2 = new TextView(context);
+            TextView textView2 = new AnimatedEmojiSpan.TextViewEmojis(context);
             this.valueView = textView2;
             IosFonts.textViewSetTypeface(textView2, IosFonts.regular());
             IosFonts.textViewSetTextSize(textView2, 1, 17.0f);
@@ -1411,14 +1413,14 @@ public final class IosgramProfileV2Views {
             backupImageView.setForUserOrChat(chat, avatarDrawable);
             frameLayout.addView(backupImageView, LayoutHelper.createFrame(48, 48.0f, 8388627, 14.0f, 12.0f, 0.0f, 12.0f));
             FrameLayout frameLayout2 = new FrameLayout(context);
-            TextView textView = new TextView(context);
+            TextView textView = new AnimatedEmojiSpan.TextViewEmojis(context);
             this.titleView = textView;
             IosFonts.textViewSetTypeface(textView, IosFonts.semibold());
             IosFonts.textViewSetTextSize(textView, 1, 16.0f);
             textView.setTextColor(zIsCurrentThemeDark ? -1 : -16777216);
             textView.setSingleLine(true);
             textView.setEllipsize(TextUtils.TruncateAt.END);
-            textView.setText(chat.title);
+            textView.setText(Emoji.replaceEmoji(chat.title, textView.getPaint().getFontMetricsInt(), false));
             frameLayout2.addView(textView, LayoutHelper.createFrame(-1, -2.0f, 8388627, 0.0f, 0.0f, 64.0f, 0.0f));
             TextView textView2 = new TextView(context);
             this.dateView = textView2;
@@ -1427,7 +1429,7 @@ public final class IosgramProfileV2Views {
             textView2.setTextColor(zIsCurrentThemeDark ? -1712591883 : -1724105661);
             frameLayout2.addView(textView2, LayoutHelper.createFrame(-2, -2, 8388629));
             frameLayout.addView(frameLayout2, LayoutHelper.createFrame(-1, -2.0f, 48, 74.0f, 13.0f, 16.0f, 0.0f));
-            TextView textView3 = new TextView(context);
+            TextView textView3 = new AnimatedEmojiSpan.TextViewEmojis(context);
             this.previewView = textView3;
             IosFonts.textViewSetTypeface(textView3, IosFonts.regular());
             IosFonts.textViewSetTextSize(textView3, 1, 14.5f);
@@ -1451,7 +1453,7 @@ public final class IosgramProfileV2Views {
             if (chat.participants_count > 0) {
                 this.headerView.setRightSubtitle(LocaleController.formatPluralString("Subscribers", chat.participants_count, new Object[0]));
             }
-            this.titleView.setText(chat.title);
+            this.titleView.setText(Emoji.replaceEmoji(chat.title, this.titleView.getPaint().getFontMetricsInt(), false));
             if (messageObject != null) {
                 CharSequence charSequenceT = messageObject.messageText;
                 if (TextUtils.isEmpty(charSequenceT) && messageObject.caption != null) {
@@ -1459,6 +1461,14 @@ public final class IosgramProfileV2Views {
                 }
                 if (TextUtils.isEmpty(charSequenceT)) {
                     charSequenceT = IosgramConfig.t("Публикация в канале", "Channel post");
+                } else {
+                    boolean hasCustomSpans = charSequenceT instanceof Spanned
+                            && ((Spanned) charSequenceT).getSpans(0, charSequenceT.length(), AnimatedEmojiSpan.class).length > 0;
+                    SpannableStringBuilder sb = new SpannableStringBuilder(charSequenceT);
+                    if (!hasCustomSpans && messageObject.messageOwner != null && messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty()) {
+                        MessageObject.addEntitiesToText(sb, messageObject.messageOwner.entities, false, false, false, false);
+                    }
+                    charSequenceT = Emoji.replaceEmoji(sb, this.previewView.getPaint().getFontMetricsInt(), false);
                 }
                 this.previewView.setText(charSequenceT);
                 if (messageObject.messageOwner != null && messageObject.messageOwner.date > 0) {

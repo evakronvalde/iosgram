@@ -68,7 +68,7 @@ public final class IosgramProfileV2OrbitController {
         public boolean clockRunning = true;
     }
 
-    private static final int REGULAR_GLASS_TINT = 0xFFE9EFF8;
+    private static final int REGULAR_GLASS_TINT = 0xFF98A2B3;
 
     private final View hostView;
     private OnGiftClickListener clickListener;
@@ -107,8 +107,14 @@ public final class IosgramProfileV2OrbitController {
     private boolean touchOnGift;
     private float downX, downY;
     private long downTimeMs;
+    private double downOrbitTime;
     private VelocityTracker velocityTracker;
     private boolean wasDragged;
+
+    /** Maps a MotionEvent uptime timestamp onto the orbit simulation clock so s.pop never diverges. */
+    private double touchClockSec(long eventTimeMs) {
+        return downOrbitTime + Math.max(0.0, (eventTimeMs - downTimeMs) / 1000.0);
+    }
 
     public IosgramProfileV2OrbitController(View view) {
         hostView = view;
@@ -339,9 +345,10 @@ public final class IosgramProfileV2OrbitController {
                 downX = x;
                 downY = y;
                 downTimeMs = nowMs;
+                downOrbitTime = time;
                 wasDragged = false;
                 obtainVelocityTracker(event);
-                orbit.drag(0.0, 0.0, x, y, nowMs / 1000.0);
+                orbit.drag(0.0, 0.0, x, y, downOrbitTime);
                 ViewParent parent = hostView.getParent();
                 if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
                 hostView.invalidate();
@@ -351,7 +358,7 @@ public final class IosgramProfileV2OrbitController {
                 if (!touching) return false;
                 obtainVelocityTracker(event);
                 if (Math.hypot(x - downX, y - downY) > 8.0) wasDragged = true;
-                orbit.drag(x - downX, y - downY, downX, downY, nowMs / 1000.0);
+                orbit.drag(x - downX, y - downY, downX, downY, touchClockSec(nowMs));
                 hostView.invalidate();
                 return true;
             }
@@ -362,7 +369,7 @@ public final class IosgramProfileV2OrbitController {
                 double vx = velocityTracker.getXVelocity() / density;
                 double vy = velocityTracker.getYVelocity() / density;
                 IosgramProfileV2Orbit.TouchEvent result = orbit.release(x - downX, y - downY, vx, vy,
-                        nowMs / 1000.0, wasDragged);
+                        touchClockSec(nowMs), wasDragged);
                 touching = false;
                 recycleVelocityTracker();
                 if (result != null && result.kind == IosgramProfileV2Orbit.TouchEvent.TAPPED) {
@@ -391,11 +398,12 @@ public final class IosgramProfileV2OrbitController {
         downX = event.getX() / density;
         downY = event.getY() / density;
         downTimeMs = event.getEventTime();
+        downOrbitTime = time;
         touching = true;
         touchOnGift = false;
         wasDragged = true;
         obtainVelocityTracker(event);
-        orbit.drag(0.0, 0.0, downX, downY, downTimeMs / 1000.0);
+        orbit.drag(0.0, 0.0, downX, downY, downOrbitTime);
         return true;
     }
 
@@ -476,7 +484,8 @@ public final class IosgramProfileV2OrbitController {
         for (int i = 0; i < ordered.size() && count < 8; i++) {
             Drop drop = ordered.get(i);
             IosgramProfileV2Orbit.Placement p = drop.placement;
-            if (p.alpha <= 0.01 || p.radius <= 0.5 || !p.isFront) continue;
+            if (!Double.isFinite(p.x) || !Double.isFinite(p.y) || !Double.isFinite(p.radius)
+                    || p.alpha <= 0.01 || p.radius <= 0.5 || !p.isFront) continue;
             int k = count * 7;
             lightBuffer[k] = (float) (p.x - cxDp);
             lightBuffer[k + 1] = (float) (p.y - cyDp);
@@ -484,7 +493,8 @@ public final class IosgramProfileV2OrbitController {
             lightBuffer[k + 3] = Color.red(drop.tint) / 255.0f;
             lightBuffer[k + 4] = Color.green(drop.tint) / 255.0f;
             lightBuffer[k + 5] = Color.blue(drop.tint) / 255.0f;
-            lightBuffer[k + 6] = (float) (p.alpha * Math.min(drop.moment.glow + 0.35, 1.4));
+            double rimWeight = drop.isUnique ? 1.0 : 0.24;
+            lightBuffer[k + 6] = (float) (p.alpha * rimWeight * Math.min(drop.moment.glow + 0.35, 1.4));
             count++;
         }
         if (count == 0) return;
@@ -518,15 +528,33 @@ public final class IosgramProfileV2OrbitController {
 
     private void drawDrop(Canvas canvas, Drop drop) {
         IosgramProfileV2Orbit.Placement p = drop.placement;
-        if (p.alpha < 0.01 || p.radius < 0.5 || drop.moment == null) return;
+        if (!Double.isFinite(p.x) || !Double.isFinite(p.y) || !Double.isFinite(p.radius)
+                || !Double.isFinite(p.alpha) || p.alpha < 0.01 || p.radius < 0.5
+                || p.radius > 400.0 || drop.moment == null) return;
         ensureShaders();
         float density = AndroidUtilities.density;
         IosgramProfileV2Orbit.Moment m = drop.moment;
         IosgramProfileV2Orbit.Surface surface = drop.surface;
         double grow = Math.max(0.0, Math.min(m.grow, 1.0));
-        float scale = (float) (p.radius / surface.radius);
+        float visualFactor = drop.isUnique ? 1.0f : 0.88f;
+        float scale = (float) (p.radius / surface.radius) * visualFactor;
         float sidePx = (float) (surface.side * density);
         float half = sidePx * 0.5f;
+
+        // Soften foreground drops when crossing directly over the display name & status band (unless held).
+        double drawAlpha = p.alpha;
+        if (!m.held && p.isFront && lastEnvironment != null) {
+            double nameTop = lastEnvironment.centerY + lastEnvironment.restAvatarRadius * 0.62;
+            double nameBottom = lastEnvironment.centerY + lastEnvironment.restAvatarRadius + 78.0;
+            double dxName = Math.abs(p.x - lastEnvironment.centerX);
+            if (p.y > nameTop && p.y < nameBottom && dxName < 118.0) {
+                double vy = Math.min(1.0, Math.min(p.y - nameTop, nameBottom - p.y) / 26.0);
+                double vx = Math.min(1.0, (118.0 - dxName) / 36.0);
+                drawAlpha *= (1.0 - 0.58 * vy * vx);
+            }
+        }
+        int alphaByte = Math.max(0, Math.min(255, Math.round((float) (drawAlpha * 255.0))));
+        int glassAlphaByte = Math.max(0, Math.min(255, Math.round((float) (drawAlpha * (drop.isUnique ? 1.0 : (0.52 + 0.48 * grow)) * 255.0))));
 
         IosgramProfileV2Orbit.surfacePull(m.pullWidth, m.pullHeight, p.radius, surface.radius, pullScratch);
         int save = canvas.save();
@@ -537,7 +565,7 @@ public final class IosgramProfileV2OrbitController {
                 && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT);
         if (shader) {
             updateDropUniforms(drop, surface, grow);
-            shaderPaint.setAlpha(Math.round((float) (p.alpha * 255.0)));
+            shaderPaint.setAlpha(glassAlphaByte);
             shaderPaint.setShader((Shader) bodyShader);
             canvas.drawRect(-half, -half, half, half, shaderPaint);
             shaderPaint.setShader(null);
@@ -545,19 +573,20 @@ public final class IosgramProfileV2OrbitController {
             float radiusPx = (float) (surface.radius * density);
             if (drop.fallbackGradient == null || Math.abs(drop.fallbackRadiusPx - radiusPx) > 0.5f) {
                 drop.fallbackRadiusPx = radiusPx;
+                int c0 = (drop.tint & 0x00FFFFFF) | (drop.isUnique ? 0x59000000 : 0x26000000);
+                int c1 = (drop.tint & 0x00FFFFFF) | (drop.isUnique ? 0x73000000 : 0x3D000000);
                 drop.fallbackGradient = new RadialGradient(0, 0, Math.max(1.0f, radiusPx),
-                        new int[]{(drop.tint & 0x00FFFFFF) | 0x59000000,
-                                (drop.tint & 0x00FFFFFF) | 0x73000000, 0},
+                        new int[]{c0, c1, 0},
                         new float[]{0.0f, 0.88f, 1.0f}, Shader.TileMode.CLAMP);
             }
             fallbackPaint.setShader(drop.fallbackGradient);
-            fallbackPaint.setAlpha(Math.round((float) (p.alpha * 255.0)));
+            fallbackPaint.setAlpha(glassAlphaByte);
             canvas.drawCircle(0, 0, radiusPx * 1.1f, fallbackPaint);
             fallbackPaint.setShader(null);
         }
 
         // The gift's model floats at 0.45 of the pull, sways +/-5 degrees, and plays only while held.
-        float shown = (float) (surface.radius * 0.95 * (1.0 + 0.2 * grow) * density);
+        float shown = (float) (surface.radius * (drop.isUnique ? 0.95 : 1.04) * (1.0 + 0.2 * grow) * density);
         double angle = Math.toRadians(5.0) * Math.sin(time * 0.5);
         float shiftX = (float) (surface.radius * 0.07 * Math.sin(time * 0.43) * density);
         float shiftY = (float) (surface.radius * (0.06 * Math.sin(time * 0.61 + 1.0)
@@ -565,7 +594,7 @@ public final class IosgramProfileV2OrbitController {
         float stickerCx = (float) (pullScratch.dx * 0.45 * density) + shiftX;
         float stickerCy = (float) (pullScratch.dy * 0.45 * density) + shiftY;
         updateStickerPlayback(drop, m.isPlaying);
-        drop.image.setAlpha((float) p.alpha);
+        drop.image.setAlpha((float) drawAlpha);
         canvas.save();
         canvas.rotate((float) Math.toDegrees(angle), stickerCx, stickerCy);
         drop.image.setImageCoords(stickerCx - shown * 0.5f, stickerCy - shown * 0.5f, shown, shown);
@@ -573,7 +602,7 @@ public final class IosgramProfileV2OrbitController {
         canvas.restore();
 
         if (shader) {
-            shaderPaint.setAlpha(Math.round((float) (p.alpha * 255.0)));
+            shaderPaint.setAlpha(alphaByte);
             shaderPaint.setShader((Shader) frontShader);
             canvas.drawRect(-half, -half, half, half, shaderPaint);
             shaderPaint.setShader(null);
@@ -581,7 +610,7 @@ public final class IosgramProfileV2OrbitController {
             fallbackPaint.setStyle(Paint.Style.STROKE);
             fallbackPaint.setStrokeWidth(Math.max(1.0f, density * 1.4f));
             fallbackPaint.setColor(0x40FFFFFF);
-            fallbackPaint.setAlpha(Math.round((float) (p.alpha * 64.0)));
+            fallbackPaint.setAlpha(Math.round((float) (drawAlpha * 64.0)));
             canvas.drawCircle(0, 0, (float) (surface.radius * density) - fallbackPaint.getStrokeWidth(), fallbackPaint);
             fallbackPaint.setStyle(Paint.Style.FILL);
         }
@@ -607,7 +636,9 @@ public final class IosgramProfileV2OrbitController {
             RLottieDrawable lottie = drop.image.getLottieAnimation();
             if (lottie != null) {
                 lottie.stop();
-                lottie.setCurrentFrame(0);
+                if (lottie.getFramesCount() > 1) {
+                    lottie.setCurrentFrame(0);
+                }
             }
             drop.image.setAllowStartLottieAnimation(false);
         }
@@ -622,7 +653,8 @@ public final class IosgramProfileV2OrbitController {
         System.arraycopy(packed, 0, starBuffer, 0, starFloats);
         float wobble = (float) (1.05 * (1.0 - 0.45 * grow) * m.liquid);
         float dim = (float) (0.08 * Math.max(0.0, Math.min(-m.z / 100.0, 1.0)));
-        float fill = (float) (1.0 + Math.max(0.0, Math.min(m.grow, 1.2)));
+        float baseFill = drop.isUnique ? 1.0f : 0.44f;
+        float fill = (float) (baseFill + Math.max(0.0, Math.min(m.grow, 1.2)));
         float glow = (float) (Math.min(m.glow, 1.4) * (1.0 + 1.3 * night) + 0.25 * night);
         float hasIcon = drop.atlasShader != null ? 1.0f : 0.0f;
         BitmapShader icon = drop.atlasShader != null ? drop.atlasShader : emptyShader();
@@ -679,6 +711,7 @@ public final class IosgramProfileV2OrbitController {
     private final class Drop {
         final String id;
         final TL_stars.SavedStarGift gift;
+        final boolean isUnique;
         final int tint;
         final ImageReceiver image;
         final ImageReceiver symbolImage;
@@ -699,6 +732,7 @@ public final class IosgramProfileV2OrbitController {
         Drop(String id, TL_stars.SavedStarGift gift) {
             this.id = id;
             this.gift = gift;
+            this.isUnique = gift.gift instanceof TL_stars.TL_starGiftUnique;
             this.tint = tintOf(gift.gift);
             TLRPC.Document model = modelDocument(gift.gift);
             TLRPC.Document symbol = symbolDocument(gift.gift);
@@ -749,6 +783,9 @@ public final class IosgramProfileV2OrbitController {
     }
 
     private void bindDocument(ImageReceiver receiver, TLRPC.Document document, Object parent) {
+        receiver.setCurrentAccount(org.telegram.messenger.UserConfig.selectedAccount);
+        receiver.setAspectFit(true);
+        receiver.setInvalidateAll(true);
         receiver.setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
         SvgHelper.SvgDrawable svgThumb = document != null
                 ? DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundGray, 0.3f) : null;

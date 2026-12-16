@@ -1,6 +1,10 @@
 package org.telegram.ui.iosgram;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.text.TextUtils;
+
+import org.telegram.messenger.ApplicationLoader;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -665,5 +669,203 @@ public final class IosgramWrappedLlm {
             return ru ? "Смысловой анализ · бесплатная LLM" : "AI analysis · free tier";
         }
         return ru ? "Собрано локально на устройстве" : "Generated locally on device";
+    }
+
+    // ---- Phase 29: compact, on-demand, cached AI TL;DR for Period Summary & Chat Stats --------
+
+    private static final String TLDR_PREFS = "iosgram_ai_tldr_cache_v1";
+    private static final long TLDR_TTL_MS = 7L * 24L * 3600L * 1000L;
+    private static final int TLDR_MAX_ENTRIES = 40;
+
+    public static final class TldrResult {
+        public final String headline;
+        public final String summary;
+        public final List<String> points;
+        public final String providerId;
+        public final String modelId;
+        public final boolean ok;
+        public final String error;
+        public final long createdAtMs;
+
+        public TldrResult(String headline, String summary, List<String> points,
+                          String providerId, String modelId, boolean ok, String error, long createdAtMs) {
+            this.headline = headline != null ? headline : "";
+            this.summary = summary != null ? summary : "";
+            this.points = points != null ? points : Collections.emptyList();
+            this.providerId = providerId != null ? providerId : "";
+            this.modelId = modelId != null ? modelId : "";
+            this.ok = ok;
+            this.error = error != null ? error : "";
+            this.createdAtMs = createdAtMs;
+        }
+
+        public static TldrResult fail(String error) {
+            return new TldrResult("", "", Collections.emptyList(), "", "", false, error, 0L);
+        }
+    }
+
+    private static SharedPreferences tldrPrefs() {
+        final Context ctx = ApplicationLoader.applicationContext;
+        return ctx != null ? ctx.getSharedPreferences(TLDR_PREFS, Context.MODE_PRIVATE) : null;
+    }
+
+    public static TldrResult loadCachedTldr(String cacheKey) {
+        if (TextUtils.isEmpty(cacheKey)) return null;
+        final SharedPreferences sp = tldrPrefs();
+        if (sp == null) return null;
+        final String raw = sp.getString(cacheKey, null);
+        if (TextUtils.isEmpty(raw)) return null;
+        try {
+            final Map<String, Object> m = IosgramWrappedCore.MiniJson.asMap(IosgramWrappedCore.MiniJson.parse(raw));
+            if (m == null) return null;
+            final long ts = IosgramWrappedCore.MiniJson.numLong(m, "ts", 0L);
+            if (ts <= 0L || System.currentTimeMillis() - ts > TLDR_TTL_MS) {
+                sp.edit().remove(cacheKey).apply();
+                return null;
+            }
+            final String headline = IosgramWrappedCore.MiniJson.str(m, "headline", "").trim();
+            final String summary = IosgramWrappedCore.MiniJson.str(m, "summary", "").trim();
+            final List<String> pts = IosgramWrappedCore.MiniJson.strList(m, "points");
+            final String prov = IosgramWrappedCore.MiniJson.str(m, "provider", "");
+            final String model = IosgramWrappedCore.MiniJson.str(m, "model", "");
+            if (summary.isEmpty() && headline.isEmpty()) return null;
+            return new TldrResult(headline, summary, pts, prov, model, true, "", ts);
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    public static void saveCachedTldr(String cacheKey, TldrResult res) {
+        if (TextUtils.isEmpty(cacheKey) || res == null || !res.ok) return;
+        final SharedPreferences sp = tldrPrefs();
+        if (sp == null) return;
+        final Map<String, Object> m = new LinkedHashMap<>();
+        m.put("headline", res.headline);
+        m.put("summary", res.summary);
+        m.put("points", res.points);
+        m.put("provider", res.providerId);
+        m.put("model", res.modelId);
+        m.put("ts", res.createdAtMs > 0L ? res.createdAtMs : System.currentTimeMillis());
+        final SharedPreferences.Editor ed = sp.edit();
+        ed.putString(cacheKey, IosgramWrappedCore.MiniJson.stringify(m));
+        final Map<String, ?> all = sp.getAll();
+        if (all != null && all.size() >= TLDR_MAX_ENTRIES) {
+            final List<Map.Entry<String, Long>> dated = new ArrayList<>();
+            for (Map.Entry<String, ?> e : all.entrySet()) {
+                long ts = 0L;
+                if (e.getValue() instanceof String) {
+                    try {
+                        final Map<String, Object> em = IosgramWrappedCore.MiniJson.asMap(
+                            IosgramWrappedCore.MiniJson.parse((String) e.getValue()));
+                        if (em != null) ts = IosgramWrappedCore.MiniJson.numLong(em, "ts", 0L);
+                    } catch (Throwable ignore) {}
+                }
+                dated.add(new java.util.AbstractMap.SimpleEntry<>(e.getKey(), ts));
+            }
+            Collections.sort(dated, (a, b) -> Long.compare(a.getValue(), b.getValue()));
+            final int drop = Math.max(1, dated.size() - TLDR_MAX_ENTRIES + 4);
+            for (int i = 0; i < drop && i < dated.size(); i++) {
+                final String k = dated.get(i).getKey();
+                if (!cacheKey.equals(k)) ed.remove(k);
+            }
+        }
+        ed.apply();
+    }
+
+    public static void clearTldrCache() {
+        final SharedPreferences sp = tldrPrefs();
+        if (sp != null) sp.edit().clear().apply();
+    }
+
+    public static String applyTokens(String text, Map<String, String> tokenToName) {
+        if (TextUtils.isEmpty(text) || tokenToName == null || tokenToName.isEmpty()) return text != null ? text : "";
+        String out = text;
+        for (Map.Entry<String, String> e : tokenToName.entrySet()) {
+            if (!TextUtils.isEmpty(e.getKey()) && e.getValue() != null) {
+                out = out.replace(e.getKey(), e.getValue());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Generates a very low-token JSON TL;DR via the shared free-tier provider chain.
+     * Callers must supply already-anonymized, compact numeric payloads (typically 180–320 tokens)
+     * and invoke only on explicit user action.
+     */
+    public static TldrResult generateCompactTldr(String cacheKey, String sysPrompt,
+                                                 String compactDataJson, boolean ru,
+                                                 boolean forceRefresh, AtomicBoolean cancelled) {
+        if (!forceRefresh) {
+            final TldrResult cached = loadCachedTldr(cacheKey);
+            if (cached != null) return cached;
+        }
+        if (!IosgramWrappedSecrets.isAiEnabled() || !IosgramWrappedSecrets.hasAnyLlmKey()) {
+            return TldrResult.fail(ru ? "ИИ не настроен" : "AI is not configured");
+        }
+        // Prefer flash-lite first for tiny TL;DR calls (supports minimal thinking & uses fewest tokens),
+        // falling back across the full DEFAULT_CHAIN in order.
+        final List<IosgramWrappedCore.ProviderSpec> order = new ArrayList<>();
+        for (IosgramWrappedCore.ProviderSpec s : IosgramWrappedCore.FreeTierGuard.DEFAULT_CHAIN) {
+            if (s.modelId != null && s.modelId.contains("flash-lite")) order.add(s);
+        }
+        for (IosgramWrappedCore.ProviderSpec s : IosgramWrappedCore.FreeTierGuard.DEFAULT_CHAIN) {
+            if (!order.contains(s)) order.add(s);
+        }
+
+        final String safeData = compactDataJson != null && compactDataJson.length() > 2600
+            ? compactDataJson.substring(0, 2600) : (compactDataJson != null ? compactDataJson : "{}");
+        final int estIn = IosgramWrappedCore.FreeTierGuard.estimateTokens(sysPrompt + safeData);
+        final int[] runReqs = new int[1];
+        final StringBuilder diag = new StringBuilder();
+
+        for (IosgramWrappedCore.ProviderSpec spec : order) {
+            if (cancelled != null && cancelled.get()) {
+                return TldrResult.fail(ru ? "Отменено" : "Cancelled");
+            }
+            final String mid = spec.modelId != null ? spec.modelId : "";
+            final boolean isGemini3Plus = IosgramWrappedCore.FreeTierGuard.P_GEMINI.equals(spec.providerId)
+                && (mid.startsWith("gemini-3") || mid.startsWith("gemini-4"));
+            final int outBudget = (isGemini3Plus && !mid.contains("flash-lite")) ? 700 : 380;
+            if (!canUseProvider(spec, estIn, outBudget, false, runReqs[0])) continue;
+            final String raw = callProvider(spec, sysPrompt, safeData, outBudget, runReqs, diag, null);
+            final TldrResult parsed = parseTldrJson(raw, spec.providerId, mid);
+            if (parsed != null && parsed.ok) {
+                saveCachedTldr(cacheKey, parsed);
+                return parsed;
+            }
+        }
+        final String tail = diag.length() > 0 ? (" · " + clipErr(diag.toString())) : "";
+        return TldrResult.fail((ru ? "Не удалось получить ответ ИИ" : "Could not reach AI") + tail);
+    }
+
+    private static TldrResult parseTldrJson(String raw, String providerId, String modelId) {
+        if (TextUtils.isEmpty(raw)) return null;
+        try {
+            final String cleaned = IosgramWrappedCore.MiniJson.stripCodeFences(raw);
+            final int s = cleaned.indexOf('{');
+            final int e = cleaned.lastIndexOf('}');
+            final String slice = (s >= 0 && e > s) ? cleaned.substring(s, e + 1) : cleaned;
+            final Map<String, Object> m = IosgramWrappedCore.MiniJson.asMap(IosgramWrappedCore.MiniJson.parse(slice));
+            if (m == null) return null;
+            String headline = IosgramWrappedCore.MiniJson.str(m, "headline", "").trim();
+            String summary = IosgramWrappedCore.MiniJson.str(m, "summary", "").trim();
+            if (summary.isEmpty()) summary = IosgramWrappedCore.MiniJson.str(m, "tldr", "").trim();
+            final List<String> rawPts = IosgramWrappedCore.MiniJson.strList(m, "points");
+            final List<String> pts = new ArrayList<>();
+            for (String p : rawPts) {
+                if (p == null) continue;
+                final String cp = p.trim();
+                if (!cp.isEmpty() && pts.size() < 3) {
+                    pts.add(cp.length() > 140 ? cp.substring(0, 140).trim() + "…" : cp);
+                }
+            }
+            if (summary.isEmpty() && headline.isEmpty()) return null;
+            if (headline.length() > 96) headline = headline.substring(0, 96).trim() + "…";
+            if (summary.length() > 460) summary = summary.substring(0, 460).trim() + "…";
+            return new TldrResult(headline, summary, pts, providerId, modelId, true, "", System.currentTimeMillis());
+        } catch (Throwable ignore) {
+            return null;
+        }
     }
 }

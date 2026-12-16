@@ -118,7 +118,9 @@ public final class IosgramStatsCharts {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(150), MeasureSpec.EXACTLY));
+            final int h = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+                ? MeasureSpec.getSize(heightMeasureSpec) : dp(150);
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
         }
 
         @Override
@@ -166,15 +168,10 @@ public final class IosgramStatsCharts {
                     final float barTop = bottom - Math.max(h, dp(2.5f) * progress);
                     final float r = Math.min(barW / 2, dp(4.5f));
                     if (i == maxIndex) {
-                        // Soft halo glow behind peak bar + vertical luminous gradient
-                        rect.set(cx - barW * 0.72f, barTop - dp(2), cx + barW * 0.72f, bottom);
-                        paint.setShader(null);
-                        paint.setColor(IosColorsCompat.withAlpha(color, IosgramStatsSheet.isDark() ? 0.24f : 0.16f));
-                        drawTopRounded(canvas, rect, r + dp(2), paint);
                         rect.set(cx - barW / 2, barTop, cx + barW / 2, bottom);
-                        paint.setShader(new android.graphics.LinearGradient(0, barTop, 0, bottom, color, IosColorsCompat.withAlpha(color, 0.72f), android.graphics.Shader.TileMode.CLAMP));
-                        drawTopRounded(canvas, rect, r, paint);
                         paint.setShader(null);
+                        paint.setColor(color);
+                        drawTopRounded(canvas, rect, r, paint);
                         if (progress > 0.72f && barTop > top + dp(12)) {
                             labelPaint.setColor(color);
                             canvas.drawText(formatShort(values[i]), cx, barTop - dp(4), labelPaint);
@@ -182,12 +179,9 @@ public final class IosgramStatsCharts {
                         }
                     } else {
                         rect.set(cx - barW / 2, barTop, cx + barW / 2, bottom);
-                        paint.setShader(new android.graphics.LinearGradient(0, barTop, 0, bottom,
-                            IosColorsCompat.withAlpha(color, 0.52f),
-                            IosColorsCompat.withAlpha(color, 0.24f),
-                            android.graphics.Shader.TileMode.CLAMP));
-                        drawTopRounded(canvas, rect, r, paint);
                         paint.setShader(null);
+                        paint.setColor(IosColorsCompat.withAlpha(color, IosgramStatsSheet.isDark() ? 0.36f : 0.30f));
+                        drawTopRounded(canvas, rect, r, paint);
                     }
                 }
                 if (showLabel == null || showLabel[i]) {
@@ -329,7 +323,9 @@ public final class IosgramStatsCharts {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(12), MeasureSpec.EXACTLY));
+            final int h = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+                ? MeasureSpec.getSize(heightMeasureSpec) : dp(10);
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
         }
 
         @Override
@@ -466,17 +462,9 @@ public final class IosgramStatsCharts {
             final float barW = Math.max(dp(6), barMax * value / max) * progress;
             rect.set(0, dp(4), barW, getHeight() - dp(4));
             paint.setStyle(Paint.Style.FILL);
-            final float startA = IosgramStatsSheet.isDark() ? 0.36f : 0.24f;
-            final float endA = IosgramStatsSheet.isDark() ? 0.16f : 0.09f;
-            paint.setShader(new android.graphics.LinearGradient(0, 0, Math.max(1f, barW), 0,
-                IosColorsCompat.withAlpha(color, startA),
-                IosColorsCompat.withAlpha(color, endA),
-                android.graphics.Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rect, dp(9), dp(9), paint);
             paint.setShader(null);
-            // Crisp accent leading pill bar
-            paint.setColor(IosColorsCompat.withAlpha(color, 0.85f));
-            canvas.drawRoundRect(0, dp(7), dp(3), getHeight() - dp(7), dp(1.5f), dp(1.5f), paint);
+            paint.setColor(IosColorsCompat.withAlpha(color, IosgramStatsSheet.isDark() ? 0.24f : 0.14f));
+            canvas.drawRoundRect(rect, dp(8), dp(8), paint);
             textPaint.setColor(IosgramStatsSheet.textColor());
             final CharSequence ell = android.text.TextUtils.ellipsize(label, textPaint, barMax - dp(16), android.text.TextUtils.TruncateAt.END);
             canvas.drawText(ell, 0, ell.length(), dp(10), getHeight() / 2f + dp(5), textPaint);

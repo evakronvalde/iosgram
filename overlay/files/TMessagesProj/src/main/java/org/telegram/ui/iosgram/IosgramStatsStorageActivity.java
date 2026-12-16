@@ -129,6 +129,7 @@ public class IosgramStatsStorageActivity extends UniversalFragment {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, t("Кэш картинок очищен", "Image cache cleared")).show();
         } else if (item.id == ID_WRAPPED_DELETE_AI) {
             IosgramWrappedV3Store.getInstance(currentAccount).deleteAiOnly(0);
+            IosgramWrappedLlm.clearTldrCache();
             listView.adapter.update(true);
             BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, t("Сохранённые ИИ-итоги удалены", "Saved AI recaps deleted")).show();
         } else if (item.id == ID_WRAPPED_DELETE) {
