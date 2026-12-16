@@ -13532,10 +13532,10 @@ index 19494f31..09ea6f59 100644
      }
  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/FeedCategoriesCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/FeedCategoriesCell.java
-index 53b6e0f4..14cf79c6 100644
+index 53b6e0f4..e8bdbeea 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/FeedCategoriesCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/FeedCategoriesCell.java
-@@ -35,16 +35,73 @@ import org.telegram.ui.Components.AnimatedEmojiDrawable;
+@@ -35,16 +35,65 @@ import org.telegram.ui.Components.AnimatedEmojiDrawable;
  import org.telegram.ui.Components.UItem;
  import org.telegram.ui.Components.UniversalAdapter;
  import org.telegram.ui.Components.UniversalRecyclerView;
@@ -13592,14 +13592,6 @@ index 53b6e0f4..14cf79c6 100644
 +        final String ru = RU_TOPICS.get(title.trim().toLowerCase(Locale.ROOT));
 +        return ru != null ? IosgramConfig.t(ru, title) : title;
 +    }
-+
-+    private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-+    private final Paint cardStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-+    private final RectF cardRect = new RectF();
-+
-+    private final Theme.ResourcesProvider resourcesProvider;
-+    private final TextView title;
-+    private final int currentAccount;
  
      public FeedCategoriesCell(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
          super(context, currentAccount, resourcesProvider);
@@ -13609,7 +13601,7 @@ index 53b6e0f4..14cf79c6 100644
      }
  
      private ArrayList<TL_feed.InterestCategory> boundCategories;
-@@ -63,12 +120,12 @@ public class FeedCategoriesCell extends FeedPromptCell {
+@@ -63,12 +112,12 @@ public class FeedCategoriesCell extends FeedPromptCell {
          clearChipsAndButtons();
          for (TL_feed.InterestCategory category : model.categories) {
              Chip chip = new Chip(getContext());
@@ -13626,7 +13618,7 @@ index 53b6e0f4..14cf79c6 100644
              Drawable icon = null;
              if (category.emoji_document_id != 0) {
                  chip.animatedEmoji = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(chip, dp(19));
-@@ -78,7 +135,7 @@ public class FeedCategoriesCell extends FeedPromptCell {
+@@ -78,7 +127,7 @@ public class FeedCategoriesCell extends FeedPromptCell {
              } else if (category.emoji != null) {
                  icon = Emoji.getEmojiDrawable(category.emoji);
                  if (icon == null) icon = Emoji.getEmojiDrawable(category.emoji.replace("\uFE0F", ""));
