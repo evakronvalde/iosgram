@@ -117,12 +117,20 @@ jobs:
             exit 1
           fi
 
-      - name: Cache native arm64 libraries
-        uses: actions/cache@v6
+      - name: Compute native cache key
+        id: native-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          h="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/CMakeLists.txt" "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/voip/CMakeLists.txt" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          echo "key=iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v3-$h" >> "$GITHUB_OUTPUT"
+
+      - name: Restore native arm64 libraries cache
+        id: native-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/iosgram-native
-          save-always: true
-          key: iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v2-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
+          key: ${{ steps.native-key.outputs.key }}
           restore-keys: |
             iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
@@ -177,6 +185,7 @@ jobs:
           PY
 
       - name: Build or verify native arm64 libraries
+        id: native-build
         shell: bash
         run: |
           set -euo pipefail
@@ -201,6 +210,14 @@ jobs:
             bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/01-native.log"
             echo "$proxy_hash" > "$native_dir/proxy_sources.sha256"
           fi
+
+      - name: Save native arm64 libraries cache immediately
+        if: steps.native-cache.outputs.cache-hit != 'true' && steps.native-build.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/iosgram-native
+          key: ${{ steps.native-key.outputs.key }}
 
       - name: Compile Java & Android resources (Javac)
         shell: bash

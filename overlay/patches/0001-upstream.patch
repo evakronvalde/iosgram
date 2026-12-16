@@ -11674,7 +11674,7 @@ index 38e560ae..5ba63e8f 100644
                      botButton.width = (float) (cell.widthForButtons - dp(2)) / cell.widthForButtons;;
                      cell.botButtons.add(botButton);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
-index a96c7d9d..98441a76 100644
+index a96c7d9d..9101dc8f 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
 @@ -1852,6 +1852,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
@@ -11880,7 +11880,7 @@ index a96c7d9d..98441a76 100644
 +                    canvas.drawRoundRect(rect, dp(9), dp(9), getThemedPaint(Theme.key_paint_chatTimeBackground));
 +                    canvas.save();
 +                    canvas.translate(bx + dp(7), by + (dp(18) - videoInfoLayout.getHeight()) / 2f);
-+                    SpoilerEffect.layoutDrawMaybe(videoInfoLayout, canvas);
++                    videoInfoLayout.draw(canvas);
 +                    canvas.restore();
 +                    return;
 +                }
@@ -54493,7 +54493,7 @@ index c454c298..7021e733 100644
              frostedGlassHeight = Math.max(1, Math.round(normalizedPositionFrostedGlassWithOffset.height() / frostedGlassDownsample));
  
 diff --git a/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java b/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java
-index 493e72d7..536d4ee5 100644
+index 493e72d7..b8a0c7cc 100644
 --- a/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java
 +++ b/TMessagesProj/src/main/java/org/telegram/utils/glass/GlassEngine.java
 @@ -75,13 +75,26 @@ public class GlassEngine {
@@ -54544,6 +54544,15 @@ index 493e72d7..536d4ee5 100644
      }
  
      public void invalidate() {
+@@ -299,7 +321,7 @@ public class GlassEngine {
+     /** Whether a drawable of this engine is on {@code view} or on a view inside it (a check for debug builds). */
+     public boolean hasDrawableInside(@NonNull View view) {
+         for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
+-            View current = viewPositionStates.get(a).view;
++            View current = viewPositionStates.get(a).viewRef.get();
+             while (current != null) {
+                 if (current == view) {
+                     return true;
 @@ -355,16 +377,24 @@ public class GlassEngine {
              }
          }
