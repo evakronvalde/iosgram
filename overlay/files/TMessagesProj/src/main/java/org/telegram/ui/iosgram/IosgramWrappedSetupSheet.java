@@ -74,9 +74,9 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
     private static final int ID_AI_ENABLED = 1;
     private static final int ID_INCLUDE_PHRASES = 2;
     private static final int ID_INCLUDE_CHANNELS = 3;
-    private static final int ID_INCLUDE_CHAT_SAMPLES = 9;
-    private static final int ID_INCLUDE_OWN_CHANNEL = 10;
-    private static final int ID_GENDER_OVERRIDE = 11;
+    private static final int ID_INCLUDE_CHAT_SAMPLES = 10;
+    private static final int ID_INCLUDE_OWN_CHANNEL = 11;
+    private static final int ID_GENDER_OVERRIDE = 12;
     private static final int ID_EXCLUDE_CHATS = 4;
     private static final int ID_PREVIEW_JSON = 5;
     private static final int ID_TOGGLE_BACKUP = 6;
