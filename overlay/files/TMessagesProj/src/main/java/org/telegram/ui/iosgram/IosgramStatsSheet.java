@@ -151,8 +151,9 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     static int cardColor() {
-        // iOS 26 opaque insetGrouped surface (#2C2C2E dark / #FFFFFF light)
-        return isDark() ? 0xFF2C2C2E : 0xFFFFFFFF;
+        // Phase 31: match Telegram Settings section surface (native theme key)
+        final int c = Theme.getColor(Theme.key_windowBackgroundWhite);
+        return c != 0 ? c : (isDark() ? 0xFF1C1C1E : 0xFFFFFFFF);
     }
 
     static android.graphics.Typeface roundedBold() {
@@ -164,13 +165,13 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     static int edgeColor() {
-        final int c = sheetOpaque();
-        return (c & 0x00FFFFFF) | 0xF2000000;
+        return sheetOpaque() | 0xFF000000;
     }
 
     static int sheetOpaque() {
-        // Match IosgramExportSheet neutral charcoal (#1C1C1E) / grouped light (#F2F2F7)
-        return isDark() ? 0xFF1C1C1E : 0xFFF2F2F7;
+        // Phase 31: match general Telegram grouped background (true black on AMOLED dark, #F2F2F7 on light)
+        final int c = Theme.getColor(Theme.key_windowBackgroundGray);
+        return c != 0 ? c : (isDark() ? 0xFF000000 : 0xFFF2F2F7);
     }
 
     static int separatorColor() {
@@ -264,7 +265,15 @@ public class IosgramStatsSheet extends BottomSheet {
         textView2.setText(user != null ? UserObject.getUserName(user) : "");
         textView2.setGravity(17);
         linearLayout.addView(textView2, LayoutHelper.createLinear(-2, -2, 1));
-        frameLayout.addView(linearLayout, LayoutHelper.createFrame(-1, -2.0f, 17, 64.0f, 0.0f, 64.0f, 0.0f));
+        // Phase 31: iOS 26 centered liquid-glass title pill
+        linearLayout.setPadding(AndroidUtilities.dp(18.0f), AndroidUtilities.dp(5.0f), AndroidUtilities.dp(18.0f), AndroidUtilities.dp(5.0f));
+        GradientDrawable titlePillBg = new GradientDrawable();
+        titlePillBg.setCornerRadius(AndroidUtilities.dp(22.0f));
+        titlePillBg.setColor(isDark() ? 0xCC1E1E22 : 0xE6FFFFFF);
+        titlePillBg.setStroke(Math.max(1, AndroidUtilities.dp(0.75f)), isDark() ? 0x2EFFFFFF : 0x1A000000);
+        linearLayout.setBackground(titlePillBg);
+        linearLayout.setElevation(AndroidUtilities.dp(4.0f));
+        frameLayout.addView(linearLayout, LayoutHelper.createFrame(-2, -2.0f, 17, 68.0f, 0.0f, 68.0f, 0.0f));
         CloseButton closeButton = new CloseButton(context);
         closeButton.setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda14
             @Override // android.view.View.OnClickListener
@@ -273,7 +282,7 @@ public class IosgramStatsSheet extends BottomSheet {
             }
         });
         closeButton.setContentDescription(IosgramConfig.t("Закрыть", "Close"));
-        frameLayout.addView(closeButton, LayoutHelper.createFrame(44, 44.0f, 19, 14.0f, 0.0f, 0.0f, 0.0f));
+        frameLayout.addView(closeButton, LayoutHelper.createFrame(42, 42.0f, 19, 14.0f, 0.0f, 0.0f, 0.0f));
         frameLayout.setOnTouchListener(new View.OnTouchListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda15
             @Override // android.view.View.OnTouchListener
             public final boolean onTouch(View view, MotionEvent motionEvent) {
@@ -284,21 +293,22 @@ public class IosgramStatsSheet extends BottomSheet {
         this.scroll = nestedScrollView;
         nestedScrollView.setVerticalScrollBarEnabled(false);
         nestedScrollView.setClipToPadding(false);
-        nestedScrollView.setPadding(0, AndroidUtilities.dp(76.0f), 0, AndroidUtilities.dp(28.0f));
+        nestedScrollView.setPadding(0, AndroidUtilities.dp(88.0f), 0, AndroidUtilities.dp(32.0f));
         LinearLayout linearLayout2 = new LinearLayout(context);
         this.content = linearLayout2;
         linearLayout2.setOrientation(1);
         nestedScrollView.addView(this.content, new FrameLayout.LayoutParams(-1, -2));
         sheetView.addView(nestedScrollView, 0, LayoutHelper.createFrame(-1, -1, 48));
 
-        // Match IosgramExportSheet smooth neutral top fade & neutral capsule close button
+        // Phase 31: smooth 6-stop header fade so scrolled numbers never bleed sharply under the title pill
         View topFade = new View(context);
         topFade.setClickable(false);
         final int ec = edgeColor();
+        final int ecRgb = ec & 0x00FFFFFF;
         topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{ec, ec & 0xD0FFFFFF, ec & 0x00FFFFFF}));
+            new int[]{ec, ec, ecRgb | 0xE6000000, ecRgb | 0xA6000000, ecRgb | 0x47000000, ecRgb}));
         closeButton.setRealGlass(null);
-        sheetView.addView(topFade, LayoutHelper.createFrame(-1, 104, 48));
+        sheetView.addView(topFade, LayoutHelper.createFrame(-1, 118, 48));
         View grabber = new View(context);
         GradientDrawable grabBg = new GradientDrawable();
         grabBg.setCornerRadius(AndroidUtilities.dp(2.5f));
@@ -821,9 +831,9 @@ public class IosgramStatsSheet extends BottomSheet {
                 ? (IosgramConfig.t("Кэш · ", "Cached · ") + this.tldrResult.modelId)
                 : IosgramConfig.t("Сохранено локально", "Saved locally"));
         } else if (!configured) {
-            sub.setText(IosgramConfig.t("По желанию · бесплатный ключ в ИИ-настройках", "Optional · free key in AI settings"));
+            sub.setText(IosgramConfig.t("Локальный разбор · темы и слова", "Local recap · topics & words"));
         } else {
-            sub.setText(IosgramConfig.t("По кнопке · только цифры, без текста и имён", "On demand · numbers only, no text or names"));
+            sub.setText(IosgramConfig.t("Личный вывод · темы, слова и динамика", "Personal recap · topics, words & rhythm"));
         }
         tcol.addView(sub, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 0));
         head.addView(tcol, LayoutHelper.createLinear(0, -2, 1f));
@@ -883,22 +893,16 @@ public class IosgramStatsSheet extends BottomSheet {
                 et.setText(this.tldrError);
                 box.addView(et, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
             }
-            TextView btn = text(14.5f, IosFonts.semibold(), configured ? accent() : textColor());
-            btn.setText(configured ? IosgramConfig.t("Сделать краткий вывод", "Generate Summary")
-                : IosgramConfig.t("Настроить ИИ", "Set Up AI"));
+            TextView btn = text(14.5f, IosFonts.semibold(), accent());
+            btn.setText(IosgramConfig.t("Сделать личный вывод", "Generate Personal Summary"));
             btn.setGravity(android.view.Gravity.CENTER);
             GradientDrawable btnBg = new GradientDrawable();
-            btnBg.setCornerRadius(AndroidUtilities.dp(12f));
+            btnBg.setCornerRadius(AndroidUtilities.dp(20f));
             btnBg.setColor(isDark() ? 0x1AFFFFFF : 0x0D000000);
+            btnBg.setStroke(Math.max(1, AndroidUtilities.dp(0.75f)), isDark() ? 0x26FFFFFF : 0x14000000);
             btn.setBackground(new LayerDrawable(new Drawable[]{btnBg,
-                Theme.createRadSelectorDrawable(isDark() ? 0x22FFFFFF : 0x14000000, 12, 12)}));
-            btn.setOnClickListener(v -> {
-                if (!IosgramWrappedSecrets.isAiEnabled() || !IosgramWrappedSecrets.hasAnyLlmKey()) {
-                    new IosgramWrappedSetupSheet(getContext(), this.account, this::rebuild).show();
-                } else {
-                    requestChatTldr(r, cacheKey, false);
-                }
-            });
+                Theme.createRadSelectorDrawable(isDark() ? 0x22FFFFFF : 0x14000000, 20, 20)}));
+            btn.setOnClickListener(v -> requestChatTldr(r, cacheKey, false));
             box.addView(btn, LayoutHelper.createLinear(-1, 40, 0, 12, 0, 0));
         }
         this.content.addView(box, LayoutHelper.createLinear(-1, -2, 16f, 10f, 16f, 0f));
@@ -948,23 +952,48 @@ public class IosgramStatsSheet extends BottomSheet {
         if (r.replyMedianTheirs >= 0) payload.put("reply_med_theirs_s", r.replyMedianTheirs);
         int peakH = 0;
         for (int h = 1; h < 24; h++) if (r.byHour[h] > r.byHour[peakH]) peakH = h;
-        payload.put("peak_hour", peakH);
+        final int finalPeakH = peakH;
+        payload.put("peak_hour", finalPeakH);
         payload.put("photos", r.photos);
         payload.put("videos", r.videos);
         payload.put("voice_round", r.voices + r.rounds);
         payload.put("stickers", r.stickers);
         if (r.calls > 0) payload.put("calls", r.calls);
+        // Phase 31: enrich with real discussed words, phrases & emoji so summaries feel personal (like Wrapped)
+        if (r.topWords != null && !r.topWords.isEmpty()) {
+            final java.util.List<String> tw = new java.util.ArrayList<>();
+            for (int i = 0; i < Math.min(18, r.topWords.size()); i++) {
+                final String w = r.topWords.get(i).getKey();
+                if (!TextUtils.isEmpty(w)) tw.add(w + "(" + r.topWords.get(i).getValue() + ")");
+            }
+            if (!tw.isEmpty()) payload.put("top_words", tw);
+        }
+        if (r.topPhrases != null && !r.topPhrases.isEmpty()) {
+            final java.util.List<String> tp = new java.util.ArrayList<>();
+            for (int i = 0; i < Math.min(8, r.topPhrases.size()); i++) {
+                final String ph = r.topPhrases.get(i).getKey();
+                if (!TextUtils.isEmpty(ph)) tp.add(ph);
+            }
+            if (!tp.isEmpty()) payload.put("top_phrases", tp);
+        }
+        if (r.topEmoji != null && !r.topEmoji.isEmpty()) {
+            final java.util.List<String> te = new java.util.ArrayList<>();
+            for (int i = 0; i < Math.min(6, r.topEmoji.size()); i++) te.add(r.topEmoji.get(i).getKey());
+            if (!te.isEmpty()) payload.put("top_emoji", te);
+        }
         final String gender = IosgramWrappedSecrets.getGenderOverride();
         if (!TextUtils.isEmpty(gender) && !"auto".equals(gender)) payload.put("gender", gender);
 
         final String sysPrompt = ru
-            ? "Ты лаконичный редактор статистики переписки Telegram. По JSON-цифрам опиши динамику общения живо и сдержанно, БЕЗ эмодзи и клише. Если в данных есть токен {{p1}}, используй его дословно. Ответь строго JSON: {\"headline\":\"4-7 слов\",\"summary\":\"2-3 коротких предложения\",\"points\":[\"короткий факт 1\",\"короткий факт 2\",\"короткий факт 3\"]}."
-            : "You are a concise editor of Telegram chat statistics. From the JSON numbers, summarize the chat dynamic warmly and crisply, with NO emojis or clichés. If {{p1}} is present, keep it verbatim. Reply strictly as JSON: {\"headline\":\"4-7 words\",\"summary\":\"2-3 short sentences\",\"points\":[\"short fact 1\",\"short fact 2\",\"short fact 3\"]}.";
+            ? "Ты живой редактор личных итогов Telegram (в духе Spotify/Telegram Wrapped). По JSON-данным (включая top_words, top_phrases, top_emoji и ритм общения) напиши тёплый, личный и конкретный вывод: О ЧЁМ вы чаще всего говорите, какие фирменные словечки/вайб, кто первым пишет и в какое время пик. Без канцелярита и шаблонов. Если есть токен {{p1}}, сохрани его дословно. Ответь строго JSON: {\"headline\":\"4-7 ярких слов\",\"summary\":\"2-3 живых конкретных предложения с отсылками к темам и словам\",\"points\":[\"конкретный факт 1\",\"конкретный факт 2\",\"конкретный факт 3\"]}."
+            : "You are a warm editorial writer for personal Telegram recaps (in the tone of Wrapped). Using the JSON (including top_words, top_phrases, top_emoji, and rhythm), write a vivid, personal, topic-rich summary: what you actually talk about, signature words/vibe, who texts first, and when you peak. No generic fluff. Keep {{p1}} verbatim if present. Reply strictly as JSON: {\"headline\":\"4-7 vivid words\",\"summary\":\"2-3 lively specific sentences referencing topics and words\",\"points\":[\"specific fact 1\",\"specific fact 2\",\"specific fact 3\"]}.";
         final String json = IosgramWrappedCore.MiniJson.stringify(payload);
+        final boolean hasLlm = IosgramWrappedSecrets.isAiEnabled() && IosgramWrappedSecrets.hasAnyLlmKey();
 
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
-            final IosgramWrappedLlm.TldrResult raw = IosgramWrappedLlm.generateCompactTldr(
-                cacheKey, sysPrompt, json, ru, force, this.tldrCancelled);
+            IosgramWrappedLlm.TldrResult raw = hasLlm
+                ? IosgramWrappedLlm.generateCompactTldr(cacheKey + "_v2", sysPrompt, json, ru, force, this.tldrCancelled)
+                : null;
             IosgramWrappedLlm.TldrResult resolved = raw;
             if (raw != null && raw.ok && !tokenMap.isEmpty()) {
                 final String hl = IosgramWrappedLlm.applyTokens(raw.headline, tokenMap);
@@ -973,6 +1002,8 @@ public class IosgramStatsSheet extends BottomSheet {
                 for (String pt : raw.points) pts.add(IosgramWrappedLlm.applyTokens(pt, tokenMap));
                 resolved = new IosgramWrappedLlm.TldrResult(hl, sm, pts, raw.providerId, raw.modelId, true, "", raw.createdAtMs);
                 IosgramWrappedLlm.saveCachedTldr(cacheKey, resolved);
+            } else if (raw == null || !raw.ok) {
+                resolved = buildLocalChatTldr(r, pName, isDm, finalPeakH, ru);
             }
             final IosgramWrappedLlm.TldrResult finalRes = resolved;
             AndroidUtilities.runOnUIThread(() -> {
@@ -987,6 +1018,40 @@ public class IosgramStatsSheet extends BottomSheet {
                 if (isShowing()) rebuild();
             });
         });
+    }
+
+    private static IosgramWrappedLlm.TldrResult buildLocalChatTldr(IosgramDialogStats.Result r, String pName, boolean isDm, int peakH, boolean ru) {
+        final String who = (isDm && !TextUtils.isEmpty(pName)) ? pName : (ru ? "этим чатом" : "this chat");
+        final java.util.List<String> words = new java.util.ArrayList<>();
+        if (r.topWords != null) {
+            for (int i = 0; i < Math.min(5, r.topWords.size()); i++) words.add("«" + r.topWords.get(i).getKey() + "»");
+        }
+        final String wordsStr = TextUtils.join(", ", words);
+        final String headline = ru
+            ? (words.isEmpty() ? ("Живой ритм с " + who) : ("Главная тема — " + words.get(0)))
+            : (words.isEmpty() ? ("Your rhythm with " + who) : ("Signature word: " + r.topWords.get(0).getKey()));
+        final StringBuilder sm = new StringBuilder();
+        if (ru) {
+            sm.append("За ").append(r.activeDays).append(" активных дней накопилось ").append(formatNumber(r.total)).append(" сообщений");
+            if (!wordsStr.isEmpty()) sm.append(", а чаще всего в переписке мелькают слова ").append(wordsStr);
+            sm.append(". Пик общения приходится около ").append(String.format(java.util.Locale.US, "%02d:00", peakH)).append(".");
+        } else {
+            sm.append("Across ").append(r.activeDays).append(" active days you exchanged ").append(formatNumber(r.total)).append(" messages");
+            if (!wordsStr.isEmpty()) sm.append(", frequently returning to ").append(wordsStr);
+            sm.append(". Your peak hour is around ").append(String.format(java.util.Locale.US, "%02d:00", peakH)).append(".");
+        }
+        final java.util.List<String> pts = new java.util.ArrayList<>();
+        final String starter = r.startsMine >= r.startsTheirs
+            ? (ru ? "Чаще разговор начинаете вы (" + r.startsMine + " против " + r.startsTheirs + ")" : "You start most conversations (" + r.startsMine + " vs " + r.startsTheirs + ")")
+            : (ru ? "Чаще первым пишет " + who + " (" + r.startsTheirs + " против " + r.startsMine + ")" : who + " starts most chats (" + r.startsTheirs + " vs " + r.startsMine + ")");
+        if (r.startsMine + r.startsTheirs > 0) pts.add(starter);
+        if (r.topPhrases != null && !r.topPhrases.isEmpty()) {
+            pts.add(ru ? ("Фирменная фраза: «" + r.topPhrases.get(0).getKey() + "»") : ("Signature phrase: “" + r.topPhrases.get(0).getKey() + "”"));
+        }
+        if (r.longestStreak > 1) {
+            pts.add(ru ? ("Лучшая серия подряд: " + r.longestStreak + " дн.") : ("Best streak: " + r.longestStreak + " days"));
+        }
+        return new IosgramWrappedLlm.TldrResult(headline, sm.toString(), pts, "local", "", true, "", System.currentTimeMillis());
     }
 
     private void addShare(final IosgramDialogStats.Result result) {
@@ -1850,8 +1915,11 @@ public class IosgramStatsSheet extends BottomSheet {
         textViewText4.setGravity(17);
         textViewText4.setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(5f), AndroidUtilities.dp(12f), AndroidUtilities.dp(5f));
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(AndroidUtilities.dp(99f));
-        badgeBg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent(), isDark() ? 0x26 : 0x18));
+        badgeBg.setCornerRadius(AndroidUtilities.dp(22f));
+        badgeBg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent(), isDark() ? 0x22 : 0x14));
+        badgeBg.setStroke(Math.max(1, AndroidUtilities.dp(0.75f)),
+            androidx.core.graphics.ColorUtils.setAlphaComponent(accent(), isDark() ? 0x3D : 0x2A));
+        textViewText4.setMinHeight(AndroidUtilities.dp(34f));
         textViewText4.setBackground(badgeBg);
         if (this.loadingServer) {
             this.heroProgressText = textViewText4;
@@ -1958,11 +2026,14 @@ public class IosgramStatsSheet extends BottomSheet {
         textViewText.setMinHeight(AndroidUtilities.dp(44.0f));
         textViewText.setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(10f), AndroidUtilities.dp(18f), AndroidUtilities.dp(10f));
         GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setCornerRadius(AndroidUtilities.dp(14f));
-        btnBg.setColor(destructive ? androidx.core.graphics.ColorUtils.setAlphaComponent(red, dark ? 0x2A : 0x1A) : acc);
+        // Phase 31: unified full-capsule iOS 26 pill shape matching the saved-history status pill above
+        btnBg.setCornerRadius(AndroidUtilities.dp(22f));
+        btnBg.setColor(destructive ? androidx.core.graphics.ColorUtils.setAlphaComponent(red, dark ? 0x26 : 0x16) : acc);
+        btnBg.setStroke(Math.max(1, AndroidUtilities.dp(0.75f)),
+            destructive ? androidx.core.graphics.ColorUtils.setAlphaComponent(red, dark ? 0x44 : 0x33) : (dark ? 0x28FFFFFF : 0x14000000));
         textViewText.setBackground(new LayerDrawable(new Drawable[]{
             btnBg,
-            Theme.createRadSelectorDrawable(dark ? 0x24FFFFFF : 0x18000000, 14, 14)
+            Theme.createRadSelectorDrawable(dark ? 0x24FFFFFF : 0x18000000, 22, 22)
         }));
         textViewText.setText(charSequence);
         LinearLayout.LayoutParams lp = LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 0f);

@@ -41,6 +41,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
     private static final String WEB_REMIX_VERSION = "1.20260707.12.00";
     // Raw Base64 protobuf search filter tokens (never URL-encoded %3D inside JSON body)
     private static final String PARAMS_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+    private static final String PARAMS_VIDEOS = "EgWKAQIQAWoMEA4QChADEAQQCRAF";
     private static final String PARAMS_ALBUMS = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
     private static final String PARAMS_ARTISTS = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
     private static final String PARAMS_PLAYLISTS_COMMUNITY = "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=";
@@ -649,7 +650,10 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 final JSONObject basic = hdr != null ? hdr.optJSONObject("musicCarouselShelfBasicHeaderRenderer") : null;
                 final String shelfTitle = basic != null ? joinRuns(optRuns(basic.optJSONObject("title"))).toLowerCase(Locale.ROOT) : "";
                 final boolean isSinglesShelf = shelfTitle.contains("single") || shelfTitle.contains("сингл") || shelfTitle.contains("ep");
-                final boolean isAlbumsShelf = shelfTitle.contains("album") || shelfTitle.contains("альбом");
+                final boolean isAlbumsShelf = (shelfTitle.contains("album") || shelfTitle.contains("альбом")) && !isSinglesShelf;
+                // Phase 31: ignore non-discography shelves ("Featured on", "Playlists", "Fans might also like", "Videos")
+                // so playlists never leak into an artist's official Albums section.
+                if (!isAlbumsShelf && !isSinglesShelf) continue;
                 if (basic != null && (isAlbumsShelf || isSinglesShelf)) {
                     JSONObject mcb = basic.optJSONObject("moreContentButton");
                     JSONObject br = mcb != null ? mcb.optJSONObject("buttonRenderer") : null;
@@ -720,34 +724,48 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
 
     private static String normalizeReleaseKey(String title, String year) {
         String norm = title == null ? "" : title.toLowerCase(Locale.ROOT)
-            .replaceAll("\\s*[\\(\\[](?:explicit|clean|deluxe|remaster(?:ed)?|standard|edition|version)[\\s\\S]*?[\\)\\]]", "")
+            .replaceAll("\\s*[\\(\\[](?:explicit|clean|deluxe|super deluxe|remaster(?:ed)?|standard|edition|version|single|ep|bonus|expanded|anniversary|feat\\.?|ft\\.?)[\\s\\S]*?[\\)\\]]", "")
+            .replaceAll("\\s*[-–—]\\s*(?:single|ep|remaster(?:ed)?|deluxe|explicit|clean)\\b.*$", "")
             .replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
         return norm + "|" + (year == null ? "" : year.trim());
+    }
+
+    private static String normalizeReleaseTitleOnly(String title) {
+        final String k = normalizeReleaseKey(title, "");
+        final int sep = k.indexOf('|');
+        return sep >= 0 ? k.substring(0, sep) : k;
     }
 
     private static void addArtistReleaseCard(JSONObject card, IosgramMusicArtist stub, boolean isSingleShelf,
                                              HashSet<String> seenBids, HashSet<String> seenAlbumKeys,
                                              HashSet<String> seenSingleKeys) {
         final String bid = extractCardBrowseId(card);
-        if (!bid.startsWith("MPREb_") && !bid.startsWith("VL") && !bid.startsWith("OLAK5uy_")) return;
+        // Phase 31: never accept playlists (VL...) into artist Albums / Singles & EP discography.
+        if (bid.startsWith("VL") || (!bid.startsWith("MPREb_") && !bid.startsWith("OLAK5uy_"))) return;
         if (!seenBids.add(bid)) return;
         final String title = joinRuns(optRuns(card.optJSONObject("title")));
         if (TextUtils.isEmpty(title)) return;
         final String subRaw = joinRuns(optRuns(card.optJSONObject("subtitle")));
         final String sub = subRaw.replace(" • ", ", ").replace(" · ", ", ");
+        final String subLow = sub.toLowerCase(Locale.ROOT);
+        if (subLow.contains("playlist") || subLow.contains("плейлист") || subLow.contains("featured on") || subLow.contains("в плейлистах")) return;
         String year = "";
         final Matcher ym = Pattern.compile("\\b(19|20)\\d{2}\\b").matcher(sub);
         if (ym.find()) year = ym.group();
-        final String subLow = sub.toLowerCase(Locale.ROOT);
-        final boolean isSingle = isSingleShelf || subLow.startsWith("single") || subLow.startsWith("ep");
+        final boolean isSingle = isSingleShelf || subLow.startsWith("single") || subLow.startsWith("ep")
+            || subLow.startsWith("сингл") || subLow.contains("single") || subLow.equals("ep");
         final String dedupKey = normalizeReleaseKey(title, year);
+        final String titleOnly = normalizeReleaseTitleOnly(title);
         final ArrayList<IosgramMusicAlbum> target = isSingle ? stub.singles : stub.albums;
         final HashSet<String> keySet = isSingle ? seenSingleKeys : seenAlbumKeys;
-        if (target.size() >= 60 || !keySet.add(dedupKey)) return;
+        // Deduplicate regional / explicit / clean / missing-year variants with the same normalized title.
+        if (target.size() >= 60 || keySet.contains(dedupKey) || (!titleOnly.isEmpty() && keySet.contains(titleOnly + "|*"))) return;
+        keySet.add(dedupKey);
+        if (!titleOnly.isEmpty()) keySet.add(titleOnly + "|*");
         final String thumb = extractMusicThumbnail(card.optJSONObject("thumbnailRenderer"));
         final IosgramMusicAlbum al = new IosgramMusicAlbum(
             ID, bid,
-            bid.startsWith("VL") ? IosgramMusicAlbum.Kind.PLAYLIST : IosgramMusicAlbum.Kind.ALBUM,
+            IosgramMusicAlbum.Kind.ALBUM,
             title, stub.name, year, thumb, "https://music.youtube.com/browse/" + bid);
         al.subtitle = sub;
         al.artistId = stub.artistId;
@@ -799,11 +817,88 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             } catch (Throwable ignore) {
             }
         }
-        final IosgramMusicStream st = resolveYouTubeAudioStream(targetVideoId, token, ID);
-        if (st != null && st.knownDurationSec > 1 && track.durationSec <= 1) {
+        IosgramMusicStream st = null;
+        IOException primaryErr = null;
+        try {
+            st = resolveYouTubeAudioStream(targetVideoId, token, ID);
+        } catch (IOException e) {
+            primaryErr = e;
+        }
+        // Phase 31: geo-block / region-restriction workaround (e.g. Warner/Reprise Topic tracks blocked in RU):
+        // 1) if we rewrote OMV -> ATV and ATV failed, retry the original videoId;
+        if ((st == null || TextUtils.isEmpty(st.streamUrl)) && !targetVideoId.equals(track.trackId)) {
+            try {
+                st = resolveYouTubeAudioStream(track.trackId, token, ID);
+            } catch (IOException ignore) {
+            }
+        }
+        // 2) try alternate YouTube video/song uploads (official visualizer, lyric video, UGC) matching title & artist.
+        if ((st == null || TextUtils.isEmpty(st.streamUrl)) && !TextUtils.isEmpty(track.title)) {
+            try {
+                final ArrayList<String> alts = findAlternateVideoIds(track.title, track.artist, targetVideoId, track.trackId, token, 2600);
+                for (int i = 0; i < alts.size() && i < 2; i++) {
+                    IosgramMusicNet.checkNotCancelled();
+                    try {
+                        final IosgramMusicStream altSt = resolveYouTubeAudioStream(alts.get(i), token, ID);
+                        if (altSt != null && !TextUtils.isEmpty(altSt.streamUrl)) {
+                            st = altSt;
+                            org.telegram.messenger.FileLog.d("[YTM] geo/unplayable fallback succeeded via alt videoId=" + alts.get(i) + " for " + track.artist + " - " + track.title);
+                            break;
+                        }
+                    } catch (IOException ignore) {
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        if (st == null || TextUtils.isEmpty(st.streamUrl)) {
+            if (primaryErr != null) throw primaryErr;
+            throw new ProviderException(ErrorKind.UNAVAILABLE, 0,
+                IosgramConfig.t("YouTube Music: трек недоступен в текущем регионе", "YouTube Music: track unavailable in this region"));
+        }
+        if (st.knownDurationSec > 1 && track.durationSec <= 1) {
             track.durationSec = st.knownDurationSec;
         }
         return st;
+    }
+
+    private ArrayList<String> findAlternateVideoIds(String title, String artist, String skipId1, String skipId2, String token, int timeoutMs) {
+        final ArrayList<String> out = new ArrayList<>();
+        final String cleanTitle = org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(title);
+        final String cleanT = normalizeMatchKey(cleanTitle);
+        final String cleanA = normalizeMatchKey(artist);
+        if (cleanT.isEmpty()) return out;
+        final String baseQ = TextUtils.isEmpty(artist) ? cleanTitle : (artist + " " + cleanTitle);
+        final String[] paramsList = {PARAMS_VIDEOS, PARAMS_SONGS};
+        for (String params : paramsList) {
+            if (out.size() >= 3) break;
+            try {
+                final JSONObject req = new JSONObject();
+                req.put("context", webRemixContext());
+                req.put("query", PARAMS_VIDEOS.equals(params) ? (baseQ + " audio") : baseQ);
+                req.put("params", params);
+                final IosgramMusicNet.Response resp = IosgramMusicNet.postWithStatus(
+                    YTM_API + "search?prettyPrint=false", "application/json", req.toString(),
+                    webRemixHeaders(token), timeoutMs / 2, 512_000);
+                if (!resp.isSuccess() || TextUtils.isEmpty(resp.body)) continue;
+                final JSONObject root = new JSONObject(resp.body);
+                final ArrayList<JSONObject> renderers = new ArrayList<>();
+                findObjectsByKey(root, "musicResponsiveListItemRenderer", renderers);
+                for (int i = 0; i < renderers.size() && i < 10 && out.size() < 3; i++) {
+                    final IosgramMusicTrack cand = parseResponsiveSong(renderers.get(i), null, null);
+                    if (cand == null || TextUtils.isEmpty(cand.trackId)) continue;
+                    if (cand.trackId.equals(skipId1) || cand.trackId.equals(skipId2) || out.contains(cand.trackId)) continue;
+                    final String ct = normalizeMatchKey(org.telegram.ui.iosgram.IosgramLyrics.cleanTitle(cand.title));
+                    final String ca = normalizeMatchKey(cand.artist);
+                    if (!ct.contains(cleanT) && !cleanT.contains(ct)) continue;
+                    if (cleanA.isEmpty() || ca.contains(cleanA) || cleanA.contains(ca) || ct.contains(cleanA)) {
+                        out.add(cand.trackId);
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return out;
     }
 
     private IosgramMusicTrack findMatchingAtvTrack(String title, String artist, String token, int timeoutMs) {
@@ -1087,19 +1182,39 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             }
         }
 
-        // 3. Short fallback check on public Piped/Invidious ONLY if time budget still remains (max 3.5s)
-        final long fallbackRem = totalDeadline - SystemClock.elapsedRealtime();
+        // 3. Expanded public Piped & Invidious fallback (essential when InnerTube returns UNPLAYABLE due to region geo-block)
+        final long fallbackBudget = unplayableCount > 0 ? 7500L : 4200L;
+        final long fallbackRem = Math.max(totalDeadline - SystemClock.elapsedRealtime(), unplayableCount > 0 ? 6000L : 0L);
         if (fallbackRem >= 1800L && !Thread.currentThread().isInterrupted()) {
-            final long fbDeadline = SystemClock.elapsedRealtime() + Math.min(3500L, fallbackRem);
-            for (int i = 0; i < Math.min(2, PIPED_INSTANCES.length); i++) {
+            final long fbDeadline = SystemClock.elapsedRealtime() + Math.min(fallbackBudget, fallbackRem);
+            for (int i = 0; i < Math.min(4, PIPED_INSTANCES.length); i++) {
                 IosgramMusicNet.checkNotCancelled();
                 final int rem = (int) (fbDeadline - SystemClock.elapsedRealtime());
                 if (rem < 1100) break;
-                final IosgramMusicStream piped = tryPipedStream(PIPED_INSTANCES[i], videoId, providerId, Math.min(1800, rem));
-                if (piped != null && probeStreamUrl(piped.streamUrl, null, false, false, 1800) == 200) {
-                    sLastStreamClient = "PIPED";
-                    sLastStreamTrail = trail + " | PIPED:OK";
-                    return piped;
+                final IosgramMusicStream piped = tryPipedStream(PIPED_INSTANCES[i], videoId, providerId, Math.min(2200, rem));
+                if (piped != null && !TextUtils.isEmpty(piped.streamUrl)) {
+                    final int code = probeStreamUrl(piped.streamUrl, null, false, false, Math.min(1800, rem));
+                    if (code == 200 || code == 206) {
+                        sLastStreamClient = "PIPED";
+                        sLastStreamTrail = trail + " | PIPED[" + i + "]:OK";
+                        return piped;
+                    }
+                    trail.append(" | PIPED[").append(i).append("]:").append(code);
+                }
+            }
+            for (int i = 0; i < Math.min(3, INVIDIOUS_INSTANCES.length); i++) {
+                IosgramMusicNet.checkNotCancelled();
+                final int rem = (int) (fbDeadline - SystemClock.elapsedRealtime());
+                if (rem < 1100) break;
+                final IosgramMusicStream inv = tryInvidiousStream(INVIDIOUS_INSTANCES[i], videoId, providerId, Math.min(2200, rem));
+                if (inv != null && !TextUtils.isEmpty(inv.streamUrl)) {
+                    final int code = probeStreamUrl(inv.streamUrl, null, false, false, Math.min(1800, rem));
+                    if (code == 200 || code == 206) {
+                        sLastStreamClient = "INVIDIOUS";
+                        sLastStreamTrail = trail + " | INV[" + i + "]:OK";
+                        return inv;
+                    }
+                    trail.append(" | INV[").append(i).append("]:").append(code);
                 }
             }
         }

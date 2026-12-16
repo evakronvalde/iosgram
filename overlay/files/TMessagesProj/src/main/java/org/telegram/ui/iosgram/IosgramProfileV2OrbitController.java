@@ -181,6 +181,20 @@ public final class IosgramProfileV2OrbitController {
                 }
             }
         }
+        // Phase 31: give ordinary TL_starGift bubbles a soft luminous glass tint instead of uniform dull grey
+        // so they glow and cast gentle tinted reflections onto the avatar (matching Telegram iOS 13.5).
+        if (gift != null && gift.id != 0) {
+            final int[] palette = new int[]{
+                0xFF64B5F6, // sky blue
+                0xFFF48FB1, // soft rose
+                0xFF4DD0E1, // cyan
+                0xFFFFCC80, // warm amber
+                0xFFB39DDB, // lavender
+                0xFF80CBC4  // mint
+            };
+            int idx = (int) (Math.abs(gift.id ^ (gift.id >>> 17)) % palette.length);
+            return androidx.core.graphics.ColorUtils.blendARGB(REGULAR_GLASS_TINT, palette[idx], 0.68f) | 0xFF000000;
+        }
         return REGULAR_GLASS_TINT;
     }
 
@@ -474,18 +488,17 @@ public final class IosgramProfileV2OrbitController {
         }
     }
 
-    /** Coloured arcs the drops cast on the avatar's glass rim (profileGiftLightFragment). */
+    /** Coloured arcs the drops cast on the avatar's glass rim (profileGiftLightFragment + <API33 fallback). */
     public void drawAvatarLight(Canvas canvas, double cxDp, double cyDp, double radiusDp, double cornerFraction) {
         if (radiusDp <= 0.5 || ordered.isEmpty()) return;
         ensureShaders();
-        if (lightShader == null || Build.VERSION.SDK_INT < 33) return;
         float density = AndroidUtilities.density;
         int count = 0;
         for (int i = 0; i < ordered.size() && count < 8; i++) {
             Drop drop = ordered.get(i);
             IosgramProfileV2Orbit.Placement p = drop.placement;
             if (!Double.isFinite(p.x) || !Double.isFinite(p.y) || !Double.isFinite(p.radius)
-                    || p.alpha <= 0.01 || p.radius <= 0.5 || !p.isFront) continue;
+                    || p.alpha <= 0.01 || p.radius <= 0.5) continue;
             int k = count * 7;
             lightBuffer[k] = (float) (p.x - cxDp);
             lightBuffer[k + 1] = (float) (p.y - cyDp);
@@ -493,37 +506,69 @@ public final class IosgramProfileV2OrbitController {
             lightBuffer[k + 3] = Color.red(drop.tint) / 255.0f;
             lightBuffer[k + 4] = Color.green(drop.tint) / 255.0f;
             lightBuffer[k + 5] = Color.blue(drop.tint) / 255.0f;
-            double rimWeight = drop.isUnique ? 1.0 : 0.24;
-            lightBuffer[k + 6] = (float) (p.alpha * rimWeight * Math.min(drop.moment.glow + 0.35, 1.4));
+            double rimWeight = (drop.isUnique ? 1.25 : 0.78) * (p.isFront ? 1.0 : 0.55);
+            double musicBoost = 0.42 + 0.58 * night;
+            lightBuffer[k + 6] = (float) (p.alpha * rimWeight * Math.min(drop.moment.glow + musicBoost, 1.55));
             count++;
         }
         if (count == 0) return;
+        float cx = (float) (cxDp * density), cy = (float) (cyDp * density), r = (float) (radiusDp * density);
         boolean circle = cornerFraction >= 0.49;
-        try {
-            android.graphics.RuntimeShader shader = (android.graphics.RuntimeShader) lightShader;
-            shader.setFloatUniform("uScale", density);
-            shader.setFloatUniform("uHalfSize", (float) radiusDp, (float) radiusDp);
-            shader.setFloatUniform("uCorner", (float) (radiusDp * 2.0 * cornerFraction));
-            shader.setFloatUniform("uIsCircle", circle ? 1.0f : 0.0f);
-            shader.setIntUniform("uDropCount", count);
-            shader.setFloatUniform("uDrops", lightBuffer);
-            lightPaint.setShader(shader);
-            lightPaint.setBlendMode(BlendMode.PLUS);
-            float cx = (float) (cxDp * density), cy = (float) (cyDp * density), r = (float) (radiusDp * density);
-            int save = canvas.save();
-            canvas.translate(cx, cy);
-            clipPath.reset();
-            clipPath.addRoundRect(-r, -r, r, r,
-                    (float) (r * 2.0 * cornerFraction), (float) (r * 2.0 * cornerFraction), Path.Direction.CW);
-            canvas.clipPath(clipPath);
-            canvas.drawRect(-r - density * 4, -r - density * 4, r + density * 4, r + density * 4, lightPaint);
-            canvas.restoreToCount(save);
-            lightPaint.setShader(null);
-            lightPaint.setBlendMode(null);
-        } catch (Throwable ignore) {
-            lightShader = null;
-            lightPaint.setShader(null);
+        if (lightShader != null && Build.VERSION.SDK_INT >= 33) {
+            try {
+                android.graphics.RuntimeShader shader = (android.graphics.RuntimeShader) lightShader;
+                shader.setFloatUniform("uScale", density);
+                shader.setFloatUniform("uHalfSize", (float) radiusDp, (float) radiusDp);
+                shader.setFloatUniform("uCorner", (float) (radiusDp * 2.0 * cornerFraction));
+                shader.setFloatUniform("uIsCircle", circle ? 1.0f : 0.0f);
+                shader.setIntUniform("uDropCount", count);
+                shader.setFloatUniform("uDrops", lightBuffer);
+                lightPaint.setShader(shader);
+                lightPaint.setBlendMode(BlendMode.PLUS);
+                int save = canvas.save();
+                canvas.translate(cx, cy);
+                clipPath.reset();
+                clipPath.addRoundRect(-r, -r, r, r,
+                        (float) (r * 2.0 * cornerFraction), (float) (r * 2.0 * cornerFraction), Path.Direction.CW);
+                canvas.clipPath(clipPath);
+                canvas.drawRect(-r - density * 4, -r - density * 4, r + density * 4, r + density * 4, lightPaint);
+                canvas.restoreToCount(save);
+                lightPaint.setShader(null);
+                lightPaint.setBlendMode(null);
+                return;
+            } catch (Throwable ignore) {
+                lightShader = null;
+                lightPaint.setShader(null);
+            }
         }
+        // Fallback additive radial rim glow for API < 33 or devices where RuntimeShader failed.
+        int save = canvas.save();
+        canvas.translate(cx, cy);
+        clipPath.reset();
+        clipPath.addRoundRect(-r, -r, r, r,
+                (float) (r * 2.0 * cornerFraction), (float) (r * 2.0 * cornerFraction), Path.Direction.CW);
+        canvas.clipPath(clipPath);
+        lightPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
+        for (int i = 0; i < count; i++) {
+            int k = i * 7;
+            float dx = lightBuffer[k] * density;
+            float dy = lightBuffer[k + 1] * density;
+            float dist = (float) Math.hypot(dx, dy);
+            if (dist < 1f || dist > r * 4.2f) continue;
+            float intensity = Math.max(0f, Math.min(1f, lightBuffer[k + 6] * (1.0f - dist / (r * 4.6f))));
+            if (intensity < 0.03f) continue;
+            float edgeX = (dx / dist) * r;
+            float edgeY = (dy / dist) * r;
+            int rgb = Color.argb(Math.round(intensity * 135f),
+                    Math.round(lightBuffer[k + 3] * 255f),
+                    Math.round(lightBuffer[k + 4] * 255f),
+                    Math.round(lightBuffer[k + 5] * 255f));
+            lightPaint.setShader(new RadialGradient(edgeX, edgeY, r * 0.92f, rgb, 0x00000000, Shader.TileMode.CLAMP));
+            canvas.drawCircle(edgeX, edgeY, r * 0.92f, lightPaint);
+        }
+        lightPaint.setShader(null);
+        lightPaint.setXfermode(null);
+        canvas.restoreToCount(save);
     }
 
     private void drawDrop(Canvas canvas, Drop drop) {
@@ -550,7 +595,7 @@ public final class IosgramProfileV2OrbitController {
             if (p.y > nameTop && p.y < nameBottom && dxName < 118.0) {
                 double vy = Math.min(1.0, Math.min(p.y - nameTop, nameBottom - p.y) / 26.0);
                 double vx = Math.min(1.0, (118.0 - dxName) / 36.0);
-                drawAlpha *= (1.0 - 0.58 * vy * vx);
+                drawAlpha *= (1.0 - 0.86 * vy * vx);
             }
         }
         int alphaByte = Math.max(0, Math.min(255, Math.round((float) (drawAlpha * 255.0))));
@@ -653,7 +698,7 @@ public final class IosgramProfileV2OrbitController {
         System.arraycopy(packed, 0, starBuffer, 0, starFloats);
         float wobble = (float) (1.05 * (1.0 - 0.45 * grow) * m.liquid);
         float dim = (float) (0.08 * Math.max(0.0, Math.min(-m.z / 100.0, 1.0)));
-        float baseFill = drop.isUnique ? 1.0f : 0.44f;
+        float baseFill = drop.isUnique ? 1.0f : 0.64f;
         float fill = (float) (baseFill + Math.max(0.0, Math.min(m.grow, 1.2)));
         float glow = (float) (Math.min(m.glow, 1.4) * (1.0 + 1.3 * night) + 0.25 * night);
         float hasIcon = drop.atlasShader != null ? 1.0f : 0.0f;

@@ -12,7 +12,7 @@ clone() { # dir url branch commit
   echo "$1 @ $(git -C "$R/$1" rev-parse --short HEAD) (expected $4)"
 }
 clone ios          https://github.com/TelegramMessenger/Telegram-iOS.git master 4334a025cf   # release-13.5 == master HEAD
-clone android      https://github.com/DrKLO/Telegram.git                 master 378037ad3c   # 13.4.0 (7371)
+clone android      https://github.com/DrKLO/Telegram.git                 master 4a0740dc2a   # 13.4.6 (7421)
 # clone android-dev2 https://github.com/DrKLO/Telegram.git                 dev2   80aa0d7699   # "Redesign WIP" (12.2.10), исторический
 # сабмодули Android (media3, tgcalls, abseil, libyuv, opus, twidget…) — нужны для сборки APK
 ( cd ~/.cache/repos/android && git submodule update --init --recursive --depth 1 --jobs 4 )

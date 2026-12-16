@@ -690,26 +690,42 @@ public final class IosgramProfileV2Views {
                 boolean isPlaying = isPlayingThisTrack();
                 stepEqBars(isPlaying);
                 boolean barsActive = isPlaying || barsSettled(false);
+                // Phase 31: never artificially chop title at 62% when title + artist both fit; center when shorter than capsule.
+                final float padL = AndroidUtilities.dpf2(14.0f);
+                final float padR = AndroidUtilities.dpf2(14.0f);
+                final float eqGap = AndroidUtilities.dpf2(8.0f);
+                final float barW = AndroidUtilities.dpf2(2.0f);
+                final float eqW = AndroidUtilities.dpf2(8.0f);
+                final float maxTextWidth = Math.max(0.0f, f2 - padL - padR - eqW - eqGap);
+                final float titleNeed = this.titleText.getCurrentWidth();
+                final float artistNeed = this.artistText != null ? this.artistText.getCurrentWidth() : 0.0f;
+                final float titleMaxWidth;
+                if (this.artistText == null) {
+                    titleMaxWidth = maxTextWidth;
+                } else if (titleNeed + artistNeed <= maxTextWidth) {
+                    titleMaxWidth = titleNeed;
+                } else {
+                    float minArtist = Math.min(artistNeed, Math.max(AndroidUtilities.dpf2(42.0f), maxTextWidth * 0.28f));
+                    titleMaxWidth = Math.max(AndroidUtilities.dpf2(40.0f), Math.min(titleNeed, maxTextWidth - minArtist));
+                }
+                final float titleWidth = Math.min(titleNeed, titleMaxWidth);
+                final float remainingWidth = Math.max(0.0f, maxTextWidth - titleWidth);
+                final boolean showArtist = this.artistText != null && remainingWidth > AndroidUtilities.dpf2(12.0f);
+                final float artistWidth = showArtist ? Math.min(artistNeed, remainingWidth) : 0.0f;
+                final float totalContentW = eqW + eqGap + titleWidth + artistWidth;
+                final float startX = Math.max(padL, (f2 - totalContentW) * 0.5f);
                 // ProfileMusicIslandMetrics: inset 14, 2 pt bars at a 3 pt pitch (8 pt wide), vertically centred.
                 this.eqPaint.setColor(iBlendARGB2);
-                final float barW = AndroidUtilities.dpf2(2.0f);
-                final float startX = AndroidUtilities.dpf2(14.0f);
                 for (int b = 0; b < 3; b++) {
                     float bh = AndroidUtilities.dpf2(Math.max(2.0f, Math.min(12.0f, this.eqHeightsDp[b])));
                     float bx = startX + b * AndroidUtilities.dpf2(3.0f);
                     this.eqRect.set(bx, f5 - bh * 0.5f, bx + barW, f5 + bh * 0.5f);
                     canvas2.drawRoundRect(this.eqRect, barW * 0.5f, barW * 0.5f, this.eqPaint);
                 }
-                float textStart = AndroidUtilities.dpf2(30.0f);
-                float maxTextWidth = Math.max(0.0f, f2 - textStart - AndroidUtilities.dpf2(14.0f));
-                float titleMaxWidth = this.artistText != null ? Math.min(this.titleText.getCurrentWidth(), 0.62f * maxTextWidth) : maxTextWidth;
+                final float textStart = startX + eqW + eqGap;
                 this.titleText.ellipsize(titleMaxWidth).draw(canvas2, textStart, f5, iBlendARGB2, 1.0f);
-                if (this.artistText != null) {
-                    float titleWidth = Math.min(this.titleText.getCurrentWidth(), titleMaxWidth);
-                    float remainingWidth = maxTextWidth - titleWidth;
-                    if (remainingWidth > AndroidUtilities.dpf2(14.0f)) {
-                        this.artistText.ellipsize(remainingWidth).draw(canvas2, textStart + titleWidth, f5, ColorUtils.setAlphaComponent(iBlendARGB2, 166), 1.0f);
-                    }
+                if (showArtist) {
+                    this.artistText.ellipsize(remainingWidth).draw(canvas2, textStart + titleWidth, f5, ColorUtils.setAlphaComponent(iBlendARGB2, 166), 1.0f);
                 }
                 canvas.restore();
                 if (barsActive && isAttachedToWindow() && getWindowVisibility() == View.VISIBLE
@@ -1462,13 +1478,23 @@ public final class IosgramProfileV2Views {
                 if (TextUtils.isEmpty(charSequenceT)) {
                     charSequenceT = IosgramConfig.t("Публикация в канале", "Channel post");
                 } else {
-                    boolean hasCustomSpans = charSequenceT instanceof Spanned
-                            && ((Spanned) charSequenceT).getSpans(0, charSequenceT.length(), AnimatedEmojiSpan.class).length > 0;
+                    // Phase 31: always materialize TL_messageEntityCustomEmoji via MessageObject.replaceAnimatedEmoji
+                    // so premium custom emoji render instead of fallback unicode stars.
+                    final android.graphics.Paint.FontMetricsInt fm = this.previewView.getPaint().getFontMetricsInt();
                     SpannableStringBuilder sb = new SpannableStringBuilder(charSequenceT);
-                    if (!hasCustomSpans && messageObject.messageOwner != null && messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty()) {
-                        MessageObject.addEntitiesToText(sb, messageObject.messageOwner.entities, false, false, false, false);
+                    if (messageObject.messageOwner != null && messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty()) {
+                        boolean hasCustomSpans = sb.getSpans(0, sb.length(), AnimatedEmojiSpan.class).length > 0;
+                        if (!hasCustomSpans) {
+                            MessageObject.addEntitiesToText(sb, messageObject.messageOwner.entities, false, false, false, false);
+                            MessageObject.replaceAnimatedEmoji(sb, messageObject.messageOwner.entities, fm);
+                        } else {
+                            charSequenceT = AnimatedEmojiSpan.cloneSpans(sb, -1, fm);
+                            sb = new SpannableStringBuilder(charSequenceT);
+                        }
+                    } else if (sb.getSpans(0, sb.length(), AnimatedEmojiSpan.class).length > 0) {
+                        sb = new SpannableStringBuilder(AnimatedEmojiSpan.cloneSpans(sb, -1, fm));
                     }
-                    charSequenceT = Emoji.replaceEmoji(sb, this.previewView.getPaint().getFontMetricsInt(), false);
+                    charSequenceT = Emoji.replaceEmoji(sb, fm, false);
                 }
                 this.previewView.setText(charSequenceT);
                 if (messageObject.messageOwner != null && messageObject.messageOwner.date > 0) {

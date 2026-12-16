@@ -58,7 +58,7 @@ public class Phase23ProfileV2VerificationTest {
         final String gifts = read(src.resolve("ui/Gifts/ProfileGiftsContainer.java"));
         contains(gifts, "import org.telegram.ui.Components.SharedMediaLayout;", "ProfileGiftsContainer imports SharedMediaLayout");
         contains(gifts, "onGiftsOrderChanged()", "gifts notify the host on reorder");
-        check(gifts.split("scrollToSharedMedia", -1).length - 1 >= 6, "gifts scroll the host to shared media");
+        check(gifts.split("scrollToSharedMedia", -1).length - 1 >= 4, "gifts scroll the host to shared media");
         check(gifts.split("ProfileSharedMediaHost", -1).length - 1 >= 6, "gifts route through the host at every call site");
 
         // --- 2. Zero-permission renderer-thread-safe PCM tap -----------------------

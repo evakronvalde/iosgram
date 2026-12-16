@@ -108,16 +108,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          REPO="$IOSGRAM_ANDROID_DIR" bash tools/perf_audit_check.sh
-          REPO="$IOSGRAM_ANDROID_DIR" bash tools/run_phase18_tests.sh
+          if ! REPO="$IOSGRAM_ANDROID_DIR" bash tools/perf_audit_check.sh 2>&1 | tee "$RUNNER_TEMP/00-perf.log"; then
+            grep -E "✗|FAILED" "$RUNNER_TEMP/00-perf.log" | head -n 30 | while IFS= read -r line; do echo "::error title=PerfAudit::$line"; done || true
+            exit 1
+          fi
+          if ! REPO="$IOSGRAM_ANDROID_DIR" bash tools/run_phase18_tests.sh 2>&1 | tee "$RUNNER_TEMP/00-phase-tests.log"; then
+            grep -E "FAIL:|error:|Exception" -A 2 "$RUNNER_TEMP/00-phase-tests.log" | head -n 40 | while IFS= read -r line; do echo "::error title=Tests::$line"; done || true
+            exit 1
+          fi
 
       - name: Cache native arm64 libraries
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/iosgram-native
-          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v2-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
+          key: iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v2-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
           restore-keys: |
-            iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
+            iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
       - name: Install signing material and API keys from repository secrets
         shell: bash

@@ -291,9 +291,13 @@ public final class IosgramProfileV2Effects {
             return c.toArgb(0.55);
         }
 
+        private float smoothedBeatScale = 1.0f;
+        private long lastBeatScaleMs;
+
         public float getNightFactor() {
-            if (!hasActiveColor) return 0.0f;
-            return getClubFactor() * currentColorPresence();
+            final float factor = getClubFactor();
+            if (!hasActiveColor) return factor * (1.0f - UtilitiesClamp01(collapseProgress * 1.4f));
+            return factor * currentColorPresence();
         }
 
         public boolean isClubActiveOrAnimating() {
@@ -455,8 +459,43 @@ public final class IosgramProfileV2Effects {
         }
 
         public float getAvatarBeatScale() {
-            return (float) IosgramProfileV2Model.avatarPulseScale(clubCenterRipple, getClubFactor(),
-                    !isMotionAllowed());
+            if (!isMotionAllowed()) {
+                smoothedBeatScale = 1.0f;
+                return 1.0f;
+            }
+            final float club = getClubFactor();
+            final long now = SystemClock.uptimeMillis();
+            final float dt = lastBeatScaleMs == 0L ? 1.0f / 60.0f : Math.min(0.05f, Math.max(0.001f, (now - lastBeatScaleMs) / 1000.0f));
+            lastBeatScaleMs = now;
+            final float rawRipple = Math.max(-0.5f, Math.min(1.0f, clubCenterRipple));
+            final float drive = UtilitiesClamp01(clubEnergy * 0.30f + clubBassLevel * 0.52f + clubBeatPulse * 0.42f + Math.max(0.0f, rawRipple) * 0.22f);
+            final float target = 1.0f + club * drive * 0.088f;
+            final float tau = target > smoothedBeatScale ? 0.085f : 0.235f;
+            final float alpha = (float) (1.0 - Math.exp(-dt / tau));
+            smoothedBeatScale += (target - smoothedBeatScale) * alpha;
+            if (Math.abs(smoothedBeatScale - 1.0f) < 0.0004f && club < 0.002f) {
+                smoothedBeatScale = 1.0f;
+            }
+            return smoothedBeatScale;
+        }
+
+        public int getClubAccentColor() {
+            if (clubDropCount > 0) {
+                float r = 0f, g = 0f, b = 0f;
+                for (int i = 0; i < clubDropCount; i++) {
+                    int k = i * 4;
+                    r += clubDropTint[k];
+                    g += clubDropTint[k + 1];
+                    b += clubDropTint[k + 2];
+                }
+                return Color.rgb(
+                        Math.round(UtilitiesClamp01(r / clubDropCount) * 255f),
+                        Math.round(UtilitiesClamp01(g / clubDropCount) * 255f),
+                        Math.round(UtilitiesClamp01(b / clubDropCount) * 255f));
+            }
+            return hasActiveColor
+                    ? ColorUtils.blendARGB(centerColor, Color.WHITE, 0.32f)
+                    : org.telegram.ui.ios.IosColors.accent();
         }
 
         @Override
@@ -548,6 +587,19 @@ public final class IosgramProfileV2Effects {
                     }
                     canvas.restoreToCount(layer);
                 }
+            } else {
+                // Phase 31: on plain/AMOLED profiles (no peerColor), still render the user's custom emoji
+                // wallpaper pattern and the dynamic beat-reactive club glow + gift light pools!
+                final float plainPresence = (1.0f - wallpaperReveal) * (1.0f - UtilitiesClamp01(collapseProgress * 1.4f));
+                if (plainPresence > 0.002f) {
+                    final float night = getClubFactor() * plainPresence;
+                    if (night > 0.002f) {
+                        drawClubLight(canvas, w, h, night);
+                    }
+                    if ((patternDrawable != null || patternGlow) && patternShown) {
+                        drawPattern(canvas);
+                    }
+                }
             }
             scheduleClubFrame();
         }
@@ -576,13 +628,13 @@ public final class IosgramProfileV2Effects {
             float radius = Math.max(dpf2(1), restAvatarRadius);
             int fallback = hasActiveColor
                     ? ColorUtils.blendARGB(centerColor, Color.WHITE, 0.3f)
-                    : Color.WHITE;
+                    : getClubAccentColor();
             float fbR = Color.red(fallback) / 255.0f;
             float fbG = Color.green(fallback) / 255.0f;
             float fbB = Color.blue(fallback) / 255.0f;
             float bass = getClubBass(), beat = getClubBeat();
 
-            if (Build.VERSION.SDK_INT >= 33) {
+            if (hasActiveColor && Build.VERSION.SDK_INT >= 33) {
                 if (!clubShaderTried) {
                     clubShaderTried = true;
                     try (java.io.InputStream input = getResources().openRawResource(org.telegram.messenger.R.raw.ios_profile_club)) {
@@ -620,8 +672,23 @@ public final class IosgramProfileV2Effects {
                 }
             }
 
-            clubDimPaint.setColor(Color.argb(Math.round(night * (0.5f - 0.14f * bass) * 255), 0, 0, 0));
-            canvas.drawRect(0, 0, w, h, clubDimPaint);
+            if (hasActiveColor) {
+                clubDimPaint.setColor(Color.argb(Math.round(night * (0.5f - 0.14f * bass) * 255), 0, 0, 0));
+                canvas.drawRect(0, 0, w, h, clubDimPaint);
+            }
+            // Phase 31: always draw a soft dynamic aura radiating outward from the avatar to the beat
+            final float auraDrive = UtilitiesClamp01(0.32f + 0.38f * bass + 0.30f * beat + 0.18f * clubEnergy);
+            final float auraAlpha = UtilitiesClamp01(night * (hasActiveColor ? 0.34f : 0.44f) * auraDrive);
+            if (auraAlpha > 0.004f) {
+                final float auraR = radius * (2.65f + 1.15f * bass + 0.75f * beat);
+                clubPoolMatrix.setScale(auraR, auraR);
+                clubPoolMatrix.postTranslate(cx, cy);
+                unitPoolGradient.setLocalMatrix(clubPoolMatrix);
+                clubPoolPaint.setShader(unitPoolGradient);
+                clubPoolPaint.setColorFilter(poolFilterFor(8, getClubAccentColor()));
+                clubPoolPaint.setAlpha(Math.round(auraAlpha * 255));
+                canvas.drawCircle(cx, cy, auraR, clubPoolPaint);
+            }
             float sumR = 0, sumG = 0, sumB = 0;
             for (int i = 0; i < clubDropCount; i++) {
                 int k = i * 4;
@@ -721,12 +788,20 @@ public final class IosgramProfileV2Effects {
                         new int[]{0x99FFFFFF, Color.TRANSPARENT}, null, Shader.TileMode.CLAMP);
             }
 
+            final boolean plainDark = !hasActiveColor && AndroidUtilities.computePerceivedBrightness(pageBgColor) < 0.5f;
             patternGroupPaint.setAlpha(Math.round(shown * 255));
-            patternGroupPaint.setXfermode(collectible ? null : overlayXfermode);
+            patternGroupPaint.setXfermode((collectible || !hasActiveColor) ? null : overlayXfermode);
             int layer = canvas.saveLayer(fadeRect, patternGroupPaint);
             canvas.save();
             canvas.translate(fadeRect.left, fadeRect.top);
-            int tint = collectible ? patternColor : Color.BLACK;
+            int tint;
+            if (collectible) {
+                tint = patternColor;
+            } else if (!hasActiveColor) {
+                tint = plainDark ? 0x38FFFFFF : 0x20000000;
+            } else {
+                tint = AndroidUtilities.computePerceivedBrightness(centerColor) < 0.18f ? 0x44FFFFFF : Color.BLACK;
+            }
             if (patternFilter == null || lastPatternTint != tint) {
                 lastPatternTint = tint;
                 patternFilter = new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN);

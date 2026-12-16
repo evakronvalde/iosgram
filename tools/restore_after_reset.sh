@@ -9,7 +9,7 @@ APK=$(ls -t $T/builds/*.apk | head -1)
 bash $T/tools/setup_build_env.sh
 if [ ! -d ~/.cache/repos/android/.git ]; then
   mkdir -p ~/.cache/repos/android && cd ~/.cache/repos/android && git init -q . && git remote add origin https://github.com/DrKLO/Telegram.git
-  git fetch -q --depth 1 origin 378037ad3c81fe838d8e16fbf3af0b4b58e9f0df && git checkout -q FETCH_HEAD
+  git fetch -q --depth 1 origin 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7 && git checkout -q FETCH_HEAD
 fi
 cd ~/.cache/repos/android && git submodule update --init --depth 1 TMessagesProj_Modules/media TMessagesProj_Modules/jlatexmath
 bash $T/tools/apply_overlay.sh

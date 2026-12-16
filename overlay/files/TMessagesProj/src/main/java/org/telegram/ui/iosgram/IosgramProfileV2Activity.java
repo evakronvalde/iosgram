@@ -130,6 +130,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private int lastCardsStateHash;
     private long lastBoundAvatarDialogId = Long.MIN_VALUE;
     private long lastBoundAvatarPhotoId = Long.MIN_VALUE;
+    private long lastBoundFullPhotoId = Long.MIN_VALUE;
+    private boolean lastBoundFullPhotoIsVideo;
     private boolean lastBoundAvatarIsUser;
     private IosgramProfileV2Views.GlassNavButton moreNavBtn;
     /** PeerInfoNavigationButtons: own profile — [postStory, "Изм."]; others — swap on pane latch. */
@@ -698,20 +700,64 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (this.currentUser != null) {
             this.avatarDrawable.setInfo(this.currentAccount, this.currentUser);
             final long photoId = this.currentUser.photo != null ? this.currentUser.photo.photo_id : 0L;
+            // Phase 31: support distinct small circular avatar (currentUser.photo) vs expanded full avatar
+            // (userInfo.personal_photo / profile_photo / fallback_photo, including animated video avatars).
+            TLRPC.Photo fullPhoto = null;
+            if (this.userInfo != null) {
+                if (this.userInfo.personal_photo != null && !(this.userInfo.personal_photo instanceof TLRPC.TL_photoEmpty)) {
+                    fullPhoto = this.userInfo.personal_photo;
+                } else if (this.userInfo.profile_photo != null && !(this.userInfo.profile_photo instanceof TLRPC.TL_photoEmpty)) {
+                    fullPhoto = this.userInfo.profile_photo;
+                } else if (this.userInfo.fallback_photo != null && !(this.userInfo.fallback_photo instanceof TLRPC.TL_photoEmpty)) {
+                    fullPhoto = this.userInfo.fallback_photo;
+                }
+            }
+            TLRPC.VideoSize fullVideoSize = null;
+            if (fullPhoto != null && fullPhoto.video_sizes != null && !fullPhoto.video_sizes.isEmpty()
+                    && org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_ANIMATED_EMOJI_CHAT)) {
+                fullVideoSize = org.telegram.messenger.FileLoader.getClosestVideoSizeWithSize(fullPhoto.video_sizes, 1000);
+                if (fullVideoSize != null && "f".equals(fullVideoSize.type)) {
+                    fullVideoSize = null;
+                }
+            }
+            final long fullPhotoId = fullPhoto != null ? fullPhoto.id : photoId;
+            final boolean fullIsVideo = fullVideoSize != null;
             final boolean unchanged = this.lastBoundAvatarIsUser
                     && this.lastBoundAvatarDialogId == this.currentUser.id
                     && this.lastBoundAvatarPhotoId == photoId
+                    && this.lastBoundFullPhotoId == fullPhotoId
+                    && this.lastBoundFullPhotoIsVideo == fullIsVideo
                     && this.avatarReceiver.hasImageSet();
             if (!unchanged) {
                 this.lastBoundAvatarIsUser = true;
                 this.lastBoundAvatarDialogId = this.currentUser.id;
                 this.lastBoundAvatarPhotoId = photoId;
+                this.lastBoundFullPhotoId = fullPhotoId;
+                this.lastBoundFullPhotoIsVideo = fullIsVideo;
                 this.avatarReceiver.setRoundRadius(AndroidUtilities.dp(60.0f));
-                if (this.currentUser.photo != null && this.currentUser.photo.photo_big != null) {
+                if ((this.currentUser.photo != null && this.currentUser.photo.photo_big != null) || fullPhoto != null) {
                     final ImageLocation bigLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_BIG);
                     final ImageLocation smallLoc = ImageLocation.getForUserOrChat(this.currentUser, ImageLocation.TYPE_SMALL);
-                    this.avatarReceiver.setImage(bigLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
-                    this.fullPhotoReceiver.setImage(bigLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
+                    if (bigLoc != null || smallLoc != null) {
+                        this.avatarReceiver.setImage(bigLoc != null ? bigLoc : smallLoc, "320_320", smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
+                    } else {
+                        final TLRPC.PhotoSize thumb = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(fullPhoto.sizes, 640);
+                        this.avatarReceiver.setImage(ImageLocation.getForPhoto(thumb, fullPhoto), "320_320", null, null, this.avatarDrawable, this.userInfo, 0);
+                    }
+                    if (fullPhoto != null) {
+                        final TLRPC.PhotoSize hi = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(fullPhoto.sizes, 1280);
+                        final ImageLocation hiLoc = hi != null ? ImageLocation.getForPhoto(hi, fullPhoto) : (bigLoc != null ? bigLoc : smallLoc);
+                        if (fullVideoSize != null) {
+                            final ImageLocation vidLoc = ImageLocation.getForPhoto(fullVideoSize, fullPhoto);
+                            this.fullPhotoReceiver.setAllowStartLottieAnimation(true);
+                            this.fullPhotoReceiver.setAutoRepeat(1);
+                            this.fullPhotoReceiver.setImage(vidLoc, "g", hiLoc, null, this.avatarDrawable, 0, null, this.userInfo != null ? this.userInfo : this.currentUser, 0);
+                        } else {
+                            this.fullPhotoReceiver.setImage(hiLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.userInfo != null ? this.userInfo : this.currentUser, 0);
+                        }
+                    } else {
+                        this.fullPhotoReceiver.setImage(bigLoc != null ? bigLoc : smallLoc, (String) null, smallLoc, "100_100", this.avatarDrawable, this.currentUser, 0);
+                    }
                 } else {
                     this.avatarReceiver.setForUserOrChat(this.currentUser, this.avatarDrawable, (Object) null, true, 0, false);
                     this.fullPhotoReceiver.clearImage();
@@ -793,6 +839,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 collectibleLook = false;
                 z = true;
             }
+        }
+        if (!z && onlyProfileEmojiId == 0 && fallbackPatternId != 0) {
+            onlyProfileEmojiId = fallbackPatternId;
         }
         this.backdropView.setLook(z, bgColor2, bgColor1, pageBg, backdropTextColor);
         this.backdropView.setPattern(onlyProfileEmojiId,
@@ -2523,7 +2572,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         calendar.set(5, tL_birthday.day);
         if ((tL_birthday.flags & 1) != 0 && tL_birthday.year > 1900) {
             calendar.set(1, tL_birthday.year);
-            String str = LocaleController.getInstance().getFormatterYearMax().format(calendar.getTime());
+            String str = LocaleController.getInstance().getFormatterDayMonth().format(calendar.getTime()) + " " + tL_birthday.year;
             Calendar calendar2 = Calendar.getInstance();
             int i = calendar2.get(1) - tL_birthday.year;
             if (calendar2.get(2) + 1 < tL_birthday.month || (calendar2.get(2) + 1 == tL_birthday.month && calendar2.get(5) < tL_birthday.day)) {
@@ -3307,14 +3356,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             if (a.musicIslandView != null) a.musicIslandView.setLivePulse(pulse);
             final boolean analysed = playing && (pulse != null || nowMs < musicHoldUntilMs);
-            final double targetLevel = analysed ? 1.0 : 0.0;
+            final double targetLevel = playing ? 1.0 : 0.0;
             if (dt > 0.0) {
                 musicLevel += (targetLevel - musicLevel) * (1.0 - Math.exp(-dt / 0.35));
             }
             if (musicLevel < 0.0005) musicLevel = 0.0;
             else if (musicLevel > 0.9995) musicLevel = 1.0;
 
-            a.backdropView.setMusicClubActive(analysed);
+            a.backdropView.setMusicClubActive(playing);
             a.backdropView.stepClubClock();
             orbitPulse.recent.clear();
             if (pulse != null) {
@@ -3328,6 +3377,18 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     orbitPulse.recent.add(new IosgramProfileV2Orbit.Hit(hit.since, hit.accent));
                 }
                 a.backdropView.setMusicCenterRipple((float) orbitPulse.ripple(0.0));
+            } else if (playing && musicLevel > 0.01) {
+                // Phase 31: smooth breathing glow while waiting for initial PCM analysis (or remote stream).
+                final double t = nowMs / 1000.0;
+                final double softBass = 0.28 + 0.24 * Math.max(0.0, Math.sin(t * 2.1 * Math.PI * 0.5));
+                final double softBeat = Math.pow(Math.max(0.0, Math.sin(t * 2.1 * Math.PI * 0.5)), 4.0) * 0.52;
+                final double softEnergy = 0.36 + 0.16 * Math.sin(t * 1.15);
+                a.backdropView.setMusicPulse((float) softBass, (float) softBeat, (float) softEnergy, (float) (t % 1.0));
+                orbitPulse.on = musicLevel * 0.85;
+                orbitPulse.beat = softBeat;
+                orbitPulse.bass = softBass;
+                orbitPulse.energy = softEnergy;
+                a.backdropView.setMusicCenterRipple((float) (softBeat * 0.65));
             } else {
                 orbitPulse.on = 0.0;
                 orbitPulse.beat = orbitPulse.bass = orbitPulse.energy = 0.0;
@@ -3362,7 +3423,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 if (Math.abs(a.scrollOffsetY) < 0.5f) a.scrollOffsetY = 0.0f;
                 moving = true;
             }
-            if (moving) requestLayout();
+            if (moving && getWidth() > 0 && getHeight() > 0) {
+                applyScrollLayout(getWidth(), getHeight());
+            }
             return moving;
         }
 
@@ -3423,12 +3486,18 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
         @Override
         protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
             final int width = right - left;
             final int height = bottom - top;
+            IosgramProfileV2Activity.this.backdropView.layout(0, 0, width, height);
+            applyScrollLayout(width, height);
+        }
+
+        /** Phase 31: repositions children during interactive scroll/spring without triggering full tree re-measure. */
+        private void applyScrollLayout(int width, int height) {
+            if (width <= 0 || height <= 0) return;
+            final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
             final float density = AndroidUtilities.density;
             updateModels(width);
-            a.backdropView.layout(0, 0, width, height);
 
             final float scrollPx = a.scrollOffsetY;
             final float shiftPx = (float) (photoModel.contentShift * density);
@@ -3644,7 +3713,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 drawChild(canvas, a.undoView, drawingTime);
             }
 
-            final boolean musicNeedsFrames = (musicClubPlaying && a.musicEngineAttached)
+            final boolean musicNeedsFrames = musicClubPlaying
+                    || (a.musicEngineAttached && musicLevel > 0.001)
                     || musicLevel > 0.001
                     || a.backdropView.isClubActiveOrAnimating();
             if ((springMoving || (hasOrbits && a.giftOrbits.isAnimating()) || musicNeedsFrames || flinging)
@@ -3657,6 +3727,13 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
         }
 
+        private int lastScrimColor;
+        private float lastTopScrimH;
+        private int lastTopScrimAlpha;
+        private final Paint avatarAuraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ratingBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint ratingTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
         private void drawAvatarAndPhoto(Canvas canvas, int width, boolean dark, boolean hasOrbits) {
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
             final float density = AndroidUtilities.density;
@@ -3666,8 +3743,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (!stretchSpring.running && !draggingScroll && Math.abs(a.scrollOffsetY) < 0.5f) {
                 a.scrollOffsetY = 0.0f;
             }
-            final boolean musicActive = musicClubPlaying && a.musicEngineAttached && musicLevel > 0.001;
-            final float beatScale = musicActive ? a.backdropView.getAvatarBeatScale() : 1.0f;
+            final boolean musicActive = (musicClubPlaying || musicLevel > 0.001) && a.backdropView.getClubFactor() > 0.001f;
+            final float beatScale = (musicActive || a.backdropView.isClubActiveOrAnimating()) ? a.backdropView.getAvatarBeatScale() : 1.0f;
 
             if (photoModel.isShown && Math.abs(a.expandProgress) > 0.002f && hasPhoto()) {
                 final IosgramProfileV2Model.Frame rect = photoModel.photoRect;
@@ -3676,37 +3753,76 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 final int topR = Math.round((float) (photoModel.topRadius * density));
                 final int bottomR = Math.round((float) (photoModel.bottomRadius * density));
                 photoRadii[0] = topR; photoRadii[1] = topR; photoRadii[2] = bottomR; photoRadii[3] = bottomR;
-                final ImageReceiver receiver = a.fullPhotoReceiver.hasBitmapImage() ? a.fullPhotoReceiver : a.avatarReceiver;
+                final ImageReceiver receiver = (a.fullPhotoReceiver.hasImageLoaded() || a.fullPhotoReceiver.hasBitmapImage())
+                        ? a.fullPhotoReceiver : a.avatarReceiver;
                 receiver.setRoundRadius(photoRadii);
                 receiver.setAlpha(1.0f);
                 receiver.setImageCoords(x, y, side, side);
                 receiver.draw(canvas);
 
-                final float tail = (float) photoModel.tail;
+                // Phase 31: seamless 8-stop eased fade into the profile page/header background (no hard cut at bottom).
+                final float tail = Math.max((float) photoModel.tail, IosgramProfileV2Effects.UtilitiesClamp01(a.expandProgress));
                 if (tail > 0.005f) {
-                    final float scrimTop = y + side - AndroidUtilities.dpf2(204.0f) * tail;
-                    final float scrimBottom = y + side;
-                    final int alpha = (int) (222.0f * tail);
-                    if (alpha != lastScrimAlpha || Math.abs(scrimBottom - lastScrimBottom) > 0.5f) {
+                    final float fadeHeight = Math.max(AndroidUtilities.dpf2(210.0f), side * 0.50f) * tail;
+                    final float scrimTop = y + side - fadeHeight;
+                    final float scrimBottom = y + side + AndroidUtilities.dpf2(10.0f) * tail;
+                    final int pageBg = Theme.getColor(Theme.key_windowBackgroundGray);
+                    final int fadeBase = (dark && !a.backdropView.hasHeaderColor()) ? 0xFF000000
+                            : (a.backdropView.hasHeaderColor()
+                                    ? ColorUtils.blendARGB(pageBg, a.backdropView.getEdgeColor(), 0.28f)
+                                    : pageBg);
+                    final int alpha = Math.round(255.0f * tail);
+                    if (alpha != lastScrimAlpha || fadeBase != lastScrimColor || Math.abs(scrimBottom - lastScrimBottom) > 0.5f) {
                         lastScrimAlpha = alpha;
+                        lastScrimColor = fadeBase;
                         lastScrimBottom = scrimBottom;
+                        final int rgb = fadeBase & 0x00FFFFFF;
                         photoScrimPaint.setShader(new LinearGradient(0.0f, scrimTop, 0.0f, scrimBottom,
-                                0, ColorUtils.setAlphaComponent(0xB8000000, alpha), Shader.TileMode.CLAMP));
+                                new int[]{
+                                    rgb,
+                                    rgb | (Math.round(alpha * 0.05f) << 24),
+                                    rgb | (Math.round(alpha * 0.16f) << 24),
+                                    rgb | (Math.round(alpha * 0.34f) << 24),
+                                    rgb | (Math.round(alpha * 0.58f) << 24),
+                                    rgb | (Math.round(alpha * 0.82f) << 24),
+                                    rgb | (Math.round(alpha * 0.96f) << 24),
+                                    rgb | (alpha << 24)
+                                },
+                                new float[]{0.0f, 0.18f, 0.36f, 0.54f, 0.72f, 0.86f, 0.94f, 1.0f},
+                                Shader.TileMode.CLAMP));
                     }
-                    photoClipRadii[0] = topR; photoClipRadii[1] = topR;
-                    photoClipRadii[2] = topR; photoClipRadii[3] = topR;
-                    photoClipRadii[4] = bottomR; photoClipRadii[5] = bottomR;
-                    photoClipRadii[6] = bottomR; photoClipRadii[7] = bottomR;
-                    photoClipPath.reset();
-                    photoClipPath.addRoundRect(x, y, x + side, y + side, photoClipRadii, Path.Direction.CW);
-                    int save = canvas.save();
-                    canvas.clipPath(photoClipPath);
-                    canvas.drawRect(x, scrimTop, x + side, y + side, photoScrimPaint);
-                    canvas.restoreToCount(save);
+                    if (bottomR > 2) {
+                        photoClipRadii[0] = topR; photoClipRadii[1] = topR;
+                        photoClipRadii[2] = topR; photoClipRadii[3] = topR;
+                        photoClipRadii[4] = bottomR; photoClipRadii[5] = bottomR;
+                        photoClipRadii[6] = bottomR; photoClipRadii[7] = bottomR;
+                        photoClipPath.reset();
+                        photoClipPath.addRoundRect(x, y, x + side, y + side, photoClipRadii, Path.Direction.CW);
+                        int save = canvas.save();
+                        canvas.clipPath(photoClipPath);
+                        canvas.drawRect(x, scrimTop, x + side, y + side, photoScrimPaint);
+                        canvas.restoreToCount(save);
+                    } else {
+                        canvas.drawRect(x, scrimTop, x + side, scrimBottom, photoScrimPaint);
+                    }
                 }
                 if (photoModel.overPhoto > 0.005f) {
-                    topScrimPaint.setColor(Color.argb((int) (90.0f * photoModel.overPhoto), 0, 0, 0));
-                    canvas.drawRect(0, 0, width, pinnedHeaderBottomY, topScrimPaint);
+                    final float topH = pinnedHeaderBottomY + AndroidUtilities.dpf2(30.0f);
+                    final int topA = Math.round(145.0f * (float) photoModel.overPhoto);
+                    if (topA != lastTopScrimAlpha || Math.abs(topH - lastTopScrimH) > 0.5f) {
+                        lastTopScrimAlpha = topA;
+                        lastTopScrimH = topH;
+                        topScrimPaint.setShader(new LinearGradient(0.0f, 0.0f, 0.0f, topH,
+                                new int[]{
+                                    Color.argb(topA, 0, 0, 0),
+                                    Color.argb(Math.round(topA * 0.65f), 0, 0, 0),
+                                    Color.argb(Math.round(topA * 0.25f), 0, 0, 0),
+                                    0
+                                },
+                                new float[]{0.0f, 0.42f, 0.76f, 1.0f},
+                                Shader.TileMode.CLAMP));
+                    }
+                    canvas.drawRect(0, 0, width, topH, topScrimPaint);
                 }
                 return;
             }
@@ -3716,6 +3832,24 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final float cx = (float) (collapseModel.avatarCenter.x * density);
             final float cy = (float) (collapseModel.avatarCenter.y * density);
             final float radius = (float) (collapseModel.avatarRadius * density) * beatScale;
+
+            // Phase 31: dynamic beat-reactive glow radiating right behind the circular avatar during playback.
+            final float club = a.backdropView.getClubFactor() * (float) (1.0 - suction);
+            if (club > 0.005f) {
+                final float pulse = IosgramProfileV2Effects.UtilitiesClamp01(
+                        0.30f + 0.40f * a.backdropView.getClubBass() + 0.35f * a.backdropView.getClubBeat());
+                final float haloR = radius * (1.72f + 0.38f * pulse);
+                final int accent = a.backdropView.getClubAccentColor() & 0x00FFFFFF;
+                final int coreA = Math.round(Math.min(1.0f, club * (0.48f + 0.34f * pulse)) * 185.0f);
+                avatarAuraPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
+                avatarAuraPaint.setShader(new android.graphics.RadialGradient(cx, cy, haloR,
+                        new int[]{accent | (coreA << 24), accent | (Math.round(coreA * 0.42f) << 24), accent},
+                        new float[]{0.35f, 0.72f, 1.0f},
+                        Shader.TileMode.CLAMP));
+                canvas.drawCircle(cx, cy, haloR, avatarAuraPaint);
+                avatarAuraPaint.setShader(null);
+                avatarAuraPaint.setXfermode(null);
+            }
 
             StoriesController stories = a.getMessagesController().getStoriesController();
             if (suction < 0.5 && stories.hasStories(a.dialogId)) {
@@ -3820,7 +3954,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 if (photoExpanded) {
                     final float unshiftedNameCy = Math.abs(photoModel.contentShift) > 0.01 ? (nameCy - shiftPx) : nameCy;
                     final float extraHalf = layout.getLineCount() > 1 ? AndroidUtilities.dpf2(16.0f) : 0.0f;
-                    final float targetNameCy = photoBottomPx - AndroidUtilities.dpf2(TextUtils.isEmpty(status) ? 28.0f : 48.0f) - extraHalf;
+                    final float targetNameCy = photoBottomPx - AndroidUtilities.dpf2(TextUtils.isEmpty(status) ? 34.0f : 56.0f) - extraHalf;
                     nameCy = unshiftedNameCy + (targetNameCy - unshiftedNameCy) * expandT;
                 }
                 if (expandT > 0.2f || overPhoto > 0.2f) {
@@ -3829,11 +3963,15 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 } else {
                     namePaint.clearShadowLayer();
                 }
+                // Phase 31: center the (name + badge) pair horizontally instead of shifting right by half badgeSlot,
+                // and keep horizontally centered when expanded over the photo.
+                final float drawNameCx = photoExpanded ? (nameCx + (width * 0.5f - nameCx) * expandT) : nameCx;
+                final float badgeCenterShift = (hasBadge && layout.getLineCount() == 1) ? badgeSlot * 0.5f : 0.0f;
                 final int save = canvas.save();
-                canvas.translate(nameCx, nameCy);
+                canvas.translate(drawNameCx, nameCy);
                 canvas.scale(nameScale, nameScale);
                 namePaint.setAlpha(Math.round(255.0f * (float) collapseModel.nameBlockAlpha));
-                canvas.translate(-layout.getWidth() * 0.5f, -layout.getHeight() * 0.5f);
+                canvas.translate(-layout.getWidth() * 0.5f - badgeCenterShift, -layout.getHeight() * 0.5f);
                 layout.draw(canvas);
                 if (hasBadge && layout.getLineCount() > 0) {
                     final int lastLine = layout.getLineCount() - 1;
@@ -3940,23 +4078,51 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
 
             final boolean when = isLastSeenHidden() && collapseModel.titleFraction < 0.5 && overPhoto < 0.5;
+            final int ratingLevel = (!when && a.userInfo != null && a.userInfo.stars_rating != null && a.userInfo.stars_rating.level > 0
+                    && collapseModel.titleFraction < 0.5) ? a.userInfo.stars_rating.level : 0;
+            final String ratingLabel = ratingLevel > 0 ? String.valueOf(ratingLevel) : null;
             final String whenText = IosgramConfig.t("когда?", "when?");
             final float chipTextW = when ? statusPaint.measureText(whenText) : 0.0f;
             final float chipW = when ? chipTextW + AndroidUtilities.dpf2(16.0f) : 0.0f;
+            float ratingW = 0.0f;
+            if (ratingLabel != null) {
+                ratingTextPaint.setTypeface(IosFonts.semibold());
+                IosFonts.paintSetTextSize(ratingTextPaint, AndroidUtilities.dpf2(11.5f));
+                ratingW = Math.max(AndroidUtilities.dpf2(19.0f), ratingTextPaint.measureText(ratingLabel) + AndroidUtilities.dpf2(11.0f));
+            }
+            final float extraTail = when ? (chipW + AndroidUtilities.dpf2(7.0f))
+                    : (ratingW > 0.0f ? ratingW + AndroidUtilities.dpf2(6.0f) : 0.0f);
             final float available = (float) (headerModel.nameMaxWidth * density);
             final CharSequence statusLine = TextUtils.ellipsize(status, statusPaint,
-                    Math.max(AndroidUtilities.dp(40.0f), available - (when ? chipW + AndroidUtilities.dpf2(7.0f) : 0.0f)),
+                    Math.max(AndroidUtilities.dp(40.0f), available - extraTail),
                     TextUtils.TruncateAt.END);
             final float statusW = statusPaint.measureText(statusLine, 0, statusLine.length());
-            final float totalW = statusW + (when ? chipW + AndroidUtilities.dpf2(7.0f) : 0.0f);
+            final float totalW = statusW + extraTail;
 
+            final float drawStatusCx = photoExpanded ? (statusCx + (width * 0.5f - statusCx) * expandT) : statusCx;
             final int save = canvas.save();
-            canvas.translate(statusCx, statusCy);
+            canvas.translate(drawStatusCx, statusCy);
             canvas.scale(statusScale, statusScale);
             final float sx = -totalW * 0.5f;
             final float baseY = -(statusPaint.descent() + statusPaint.ascent()) * 0.5f;
             canvas.drawText(statusLine, 0, statusLine.length(), sx, baseY, statusPaint);
             statusPaint.clearShadowLayer();
+            if (ratingLabel != null && ratingW > 0.0f) {
+                final float rx0 = sx + statusW + AndroidUtilities.dpf2(6.0f);
+                final float rh = AndroidUtilities.dpf2(18.0f);
+                final float rAlpha = (float) collapseModel.pillsAlpha;
+                ratingBadgePaint.setColor(ColorUtils.setAlphaComponent(
+                        (photoStatusBlend > 0.4f || colorPresence > 0.4f) ? 0xFFFFFFFF : (dark ? 0xFF8E8E93 : 0xFF8E8E93),
+                        Math.round(215.0f * rAlpha)));
+                whenChipRect.set(rx0, -rh * 0.5f, rx0 + ratingW, rh * 0.5f);
+                canvas.drawRoundRect(whenChipRect, AndroidUtilities.dpf2(6.0f), AndroidUtilities.dpf2(6.0f), ratingBadgePaint);
+                ratingTextPaint.setColor(ColorUtils.setAlphaComponent(
+                        (photoStatusBlend > 0.4f || colorPresence > 0.4f) ? 0xFF000000 : (dark ? 0xFF000000 : 0xFFFFFFFF),
+                        Math.round(255.0f * rAlpha)));
+                final float rtw = ratingTextPaint.measureText(ratingLabel);
+                final float rtBaseY = -(ratingTextPaint.descent() + ratingTextPaint.ascent()) * 0.5f;
+                canvas.drawText(ratingLabel, rx0 + (ratingW - rtw) * 0.5f, rtBaseY, ratingTextPaint);
+            }
             if (when) {
                 final float cx0 = sx + statusW + AndroidUtilities.dpf2(7.0f);
                 final float ch = AndroidUtilities.dpf2(24.0f);
@@ -4149,8 +4315,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 else if (toggle == IosgramProfileV2Model.PhotoToggle.COLLAPSE) a.animateExpandTo(0.0f);
             }
             if (a.expandProgress > 0.001f && a.expandProgress < 0.999f && !expandSpring.running) {
-                final boolean open = pullTranslationDp > 0.0f || fingerVelocityDp > 600.0f
-                        || (Math.abs(fingerVelocityDp) <= 600.0f && a.expandProgress >= 0.36f);
+                final boolean open;
+                if (fingerVelocityDp > 420.0f) open = true;
+                else if (fingerVelocityDp < -420.0f) open = false;
+                else open = a.expandProgress >= (pullTranslationDp >= 0.0 ? 0.28f : 0.62f);
                 a.animateExpandTo(open ? 1.0f : 0.0f);
             } else if (a.scrollOffsetY < -0.5f && a.expandProgress < 0.001f) {
                 stretchSpring.set(a.scrollOffsetY / density);
@@ -4201,8 +4369,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                         a.animateExpandTo(1.0f);
                     }
                 }
-                requestLayout();
-                invalidate();
+                if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                else requestLayout();
+                postInvalidateOnAnimation();
                 return;
             }
             photoPull = null;
@@ -4211,7 +4380,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 final float consumed = Math.min(deltaPx, -a.scrollOffsetY);
                 a.scrollOffsetY += consumed;
                 deltaPx -= consumed;
-                if (deltaPx <= 0.5f) { requestLayout(); invalidate(); return; }
+                if (deltaPx <= 0.5f) {
+                    if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                    else requestLayout();
+                    postInvalidateOnAnimation();
+                    return;
+                }
             }
             if (deltaPx > 0.0f) {
                 final float room = maxHeaderCardsScroll - a.scrollOffsetY;
@@ -4219,8 +4393,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     final float used = Math.min(deltaPx, room);
                     a.scrollOffsetY += used;
                     deltaPx -= used;
-                    requestLayout();
-                    invalidate();
+                    if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                    else requestLayout();
+                    postInvalidateOnAnimation();
                 }
                 if (deltaPx <= 0.5f) return;
                 RecyclerListView inner = a.getCurrentInnerMediaListView();
@@ -4232,8 +4407,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 inner.scrollBy(0, Math.round(deltaPx));
             } else if (a.scrollOffsetY > 0.0f) {
                 a.scrollOffsetY = Math.max(0.0f, a.scrollOffsetY + deltaPx);
-                requestLayout();
-                invalidate();
+                if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                else requestLayout();
+                postInvalidateOnAnimation();
             }
         }
 
@@ -4342,8 +4518,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 final int used = (int) Math.min(dy, Math.ceil(room));
                 a.scrollOffsetY = Math.min(maxHeaderCardsScroll, a.scrollOffsetY + used);
                 consumed[1] = used;
-                requestLayout();
-                invalidate();
+                if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                else requestLayout();
+                postInvalidateOnAnimation();
             }
         }
 
@@ -4356,8 +4533,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     final float used = Math.max(dyUnconsumed, -a.scrollOffsetY);
                     a.scrollOffsetY = Math.max(0.0f, a.scrollOffsetY + used);
                     consumed[1] = Math.round(used);
-                    requestLayout();
-                    invalidate();
+                    if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                    else requestLayout();
+                    postInvalidateOnAnimation();
                     return;
                 }
                 if (type == 0 && hasPhoto()) {

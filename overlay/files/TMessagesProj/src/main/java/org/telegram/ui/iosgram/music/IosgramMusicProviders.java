@@ -1072,6 +1072,18 @@ public final class IosgramMusicProviders {
                 }
             }
             merged.tracks.addAll(dedupTracks.values());
+            // Phase 31: boost tracks whose title / artist+title matches the query closely so exact song queries stay at the top.
+            final String qKey = normKey(query);
+            if (!qKey.isEmpty() && merged.tracks.size() > 1) {
+                final java.util.IdentityHashMap<IosgramMusicTrack, Integer> origIdx = new java.util.IdentityHashMap<>();
+                for (int i = 0; i < merged.tracks.size(); i++) origIdx.put(merged.tracks.get(i), i);
+                java.util.Collections.sort(merged.tracks, (a, b) -> {
+                    final int sa = trackQueryScore(a, qKey);
+                    final int sb = trackQueryScore(b, qKey);
+                    if (sa != sb) return Integer.compare(sb, sa);
+                    return Integer.compare(origIdx.get(a), origIdx.get(b));
+                });
+            }
 
             final LinkedHashMap<String, IosgramMusicAlbum> dedupAlbums = new LinkedHashMap<>();
             for (int row = 0; row < maxAlbums; row++) {
@@ -1326,7 +1338,9 @@ public final class IosgramMusicProviders {
         if (provider == null) {
             throw new IOException("Unknown music provider: " + track.providerId);
         }
-        final IosgramMusicStream resolved;
+        IosgramMusicStream resolved = null;
+        IOException primaryFailure = null;
+        boolean allowGeoFallback = false;
         try {
             resolved = provider.resolveStream(track, getToken(provider.id()));
             clearAuthError(provider.id());
@@ -1335,8 +1349,28 @@ public final class IosgramMusicProviders {
                 recordAuthError(provider.id(), ae.getMessage());
             }
             throw ae;
+        } catch (IosgramMusicProvider.ProviderException pe) {
+            primaryFailure = pe;
+            allowGeoFallback = (pe.kind == IosgramMusicProvider.ErrorKind.UNAVAILABLE
+                || pe.kind == IosgramMusicProvider.ErrorKind.PROXY_BLOCKED
+                || pe.kind == IosgramMusicProvider.ErrorKind.PROVIDER_ERROR
+                || allowCrossProviderFallback());
         } catch (Throwable e) {
-            throw IosgramMusicNet.classifyError(e, provider.displayName());
+            primaryFailure = IosgramMusicNet.classifyError(e, provider.displayName());
+            allowGeoFallback = allowCrossProviderFallback();
+        }
+        // Phase 31: if a track is geo-blocked / unavailable on the primary source (e.g. YouTube Music in RU),
+        // seamlessly search & resolve an unblocked matching stream across fallback providers (SoundCloud, Audius,
+        // Bandcamp, YouTube, plus VK/Yandex if authorized).
+        if ((resolved == null || TextUtils.isEmpty(resolved.streamUrl)) && (allowGeoFallback || allowCrossProviderFallback())) {
+            final IosgramMusicStream fb = resolveCrossProviderFallback(track, provider.id(), true);
+            if (fb != null && !TextUtils.isEmpty(fb.streamUrl)) {
+                resolved = fb;
+                org.telegram.messenger.FileLog.d("[Music] geo-block fallback resolved " + track.artist + " - " + track.title + " via " + fb.resolvedFromProviderId);
+            }
+        }
+        if ((resolved == null || TextUtils.isEmpty(resolved.streamUrl)) && primaryFailure != null) {
+            throw primaryFailure;
         }
         if (resolved != null && !TextUtils.isEmpty(resolved.streamUrl)) {
             track.isHls = resolved.isHls;
@@ -1366,34 +1400,75 @@ public final class IosgramMusicProviders {
             LocaleController.formatString(R.string.IosMusicErrUnavailable, provider.displayName()));
     }
 
-    /** Only invoked when the user explicitly enabled {@link #allowCrossProviderFallback()}. */
+    private static int trackQueryScore(IosgramMusicTrack t, String qKey) {
+        if (t == null || TextUtils.isEmpty(t.title)) return -100;
+        final String tk = normKey(t.title);
+        final String ak = normKey(t.artist);
+        final String both = (ak.isEmpty() ? tk : (ak + " " + tk)).trim();
+        final String bothRev = (ak.isEmpty() ? tk : (tk + " " + ak)).trim();
+        int score = t.isPreview ? -20 : 10;
+        if (tk.equals(qKey) || both.equals(qKey) || bothRev.equals(qKey)) score += 120;
+        else if (qKey.contains(tk) && tk.length() >= 3 && !ak.isEmpty() && qKey.contains(ak)) score += 100;
+        else if (tk.startsWith(qKey) || both.startsWith(qKey)) score += 60;
+        else if (tk.contains(qKey)) score += 45;
+        else if (both.contains(qKey)) score += 30;
+        if (t.isMusicVideo) score -= 5;
+        return score;
+    }
+
+    /** Invoked when explicitly enabled OR when a track is region-blocked/unavailable (forceOnUnavailable). */
     static IosgramMusicStream resolveCrossProviderFallback(IosgramMusicTrack sourceTrack, String skipProviderId) {
-        if (!allowCrossProviderFallback()) return null;
+        return resolveCrossProviderFallback(sourceTrack, skipProviderId, false);
+    }
+
+    static IosgramMusicStream resolveCrossProviderFallback(IosgramMusicTrack sourceTrack, String skipProviderId, boolean forceOnUnavailable) {
+        if (!forceOnUnavailable && !allowCrossProviderFallback()) return null;
         if (sourceTrack == null || TextUtils.isEmpty(sourceTrack.title)) return null;
         final String q = (TextUtils.isEmpty(sourceTrack.artist) ? "" : (sourceTrack.artist + " - ")) + sourceTrack.title;
-        final String[] order = {YouTubeMusicProvider.ID, AudiusProvider.ID, SoundCloudProvider.ID, YouTubeProvider.ID};
+        final String wantTitle = normKey(sourceTrack.title);
+        final String wantArtist = normKey(sourceTrack.artist);
+        final String[] order = {
+            YouTubeProvider.ID,
+            SoundCloudProvider.ID,
+            AudiusProvider.ID,
+            VkMusicProvider.ID,
+            YandexMusicProvider.ID,
+            BandcampProvider.ID,
+            YouTubeMusicProvider.ID
+        };
         for (String pid : order) {
-            if (pid.equals(skipProviderId) || !isProviderEnabled(pid)) continue;
+            if (pid.equals(skipProviderId)) continue;
+            // For auth-only providers (VK/Yandex), only try if the user actually has a token stored.
+            final String tok = getToken(pid);
+            final boolean needsAuth = VkMusicProvider.ID.equals(pid) || YandexMusicProvider.ID.equals(pid);
+            if (needsAuth && TextUtils.isEmpty(tok)) continue;
+            if (!forceOnUnavailable && !isProviderEnabled(pid)) continue;
             final IosgramMusicProvider p = get(pid);
             if (p == null) continue;
             try {
-                final IosgramMusicProvider.SearchPage sp = p.search(q, IosgramMusicProvider.SearchCategory.TRACKS, 5, null, getToken(pid));
+                final IosgramMusicProvider.SearchPage sp = p.search(q, IosgramMusicProvider.SearchCategory.TRACKS, 6, null, tok);
                 if (sp == null || sp.tracks.isEmpty()) continue;
                 IosgramMusicTrack best = null;
-                int bestDiff = Integer.MAX_VALUE;
+                int bestScore = Integer.MIN_VALUE;
                 for (IosgramMusicTrack cand : sp.tracks) {
-                    if (cand == null || cand.isPreview) continue;
+                    if (cand == null || cand.isPreview || TextUtils.isEmpty(cand.title)) continue;
+                    final String ct = normKey(cand.title);
+                    final String ca = normKey(cand.artist);
+                    if (!wantTitle.isEmpty() && !ct.contains(wantTitle) && !wantTitle.contains(ct)) continue;
                     final int diff = sourceTrack.durationSec > 0 && cand.durationSec > 0
                         ? Math.abs(cand.durationSec - sourceTrack.durationSec)
-                        : 0;
-                    if (diff < bestDiff) {
-                        bestDiff = diff;
+                        : 15;
+                    if (sourceTrack.durationSec > 45 && cand.durationSec > 0 && diff > 55) continue;
+                    int sc = 100 - diff;
+                    if (ct.equals(wantTitle)) sc += 40;
+                    if (!wantArtist.isEmpty() && (ca.contains(wantArtist) || wantArtist.contains(ca) || ct.contains(wantArtist))) sc += 50;
+                    if (sc > bestScore) {
+                        bestScore = sc;
                         best = cand;
                     }
                 }
                 if (best == null) continue;
-                if (sourceTrack.durationSec > 45 && best.durationSec > 0 && bestDiff > 45) continue;
-                final IosgramMusicStream s = p.resolveStream(best, getToken(pid));
+                final IosgramMusicStream s = p.resolveStream(best, tok);
                 if (s != null && !TextUtils.isEmpty(s.streamUrl) && !s.isPreview) {
                     s.resolvedFromProviderId = pid;
                     sourceTrack.resolvedFromProviderId = pid;

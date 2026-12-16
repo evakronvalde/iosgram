@@ -189,8 +189,8 @@ public class IosgramHolidayView extends View {
         final int m = cal.get(Calendar.MONTH); // 0-based
         final int d = cal.get(Calendar.DAY_OF_MONTH);
 
-        // Dec 20 .. Jan 10: New Year / Christmas
-        if ((m == Calendar.DECEMBER && d >= 20) || (m == Calendar.JANUARY && d <= 10)) {
+        // Dec 1 .. Jan 20: New Year / Christmas winter season
+        if ((m == Calendar.DECEMBER && d >= 1) || (m == Calendar.JANUARY && d <= 20)) {
             return EFFECT_SNOW;
         }
         // Feb 13 .. Feb 15: Valentine's Day

@@ -688,12 +688,21 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         });
         frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         if (pinnedSearch()) {
-            // Solid top scrim covering action bar + search field + floating scope pills, fading only over bottom ~22dp
+            // Phase 31: smooth soft top scrim that stops right at the list top padding (never overlaps first rows).
             searchHeaderScrim = new View(context);
             final int scrimBg = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            final int rgb = scrimBg & 0x00FFFFFF;
             searchHeaderScrim.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{scrimBg, scrimBg, scrimBg, scrimBg, scrimBg, scrimBg & 0x00FFFFFF}));
+                new int[]{
+                    scrimBg,
+                    scrimBg,
+                    rgb | 0xF0000000,
+                    rgb | 0xCC000000,
+                    rgb | 0x7A000000,
+                    rgb | 0x26000000,
+                    rgb
+                }));
             searchHeaderScrim.setClickable(false);
             searchHeaderScrim.setFocusable(false);
             frame.addView(searchHeaderScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.TOP));
@@ -763,7 +772,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         final int scopeH = (floatingScopeBar != null && floatingScopeBar.getVisibility() == View.VISIBLE) ? lastScopeBarHeightPx : 0;
         if ((tabMode || searchH > 0) && listView != null) {
             final int oldPadTop = listView.getPaddingTop();
-            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH + scopeH, (tabMode ? addition : 0) + dp(76));
+            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(10), (tabMode ? addition : 0) + dp(76));
             if (oldPadTop != listView.getPaddingTop() && layoutManager != null && layoutManager.findFirstVisibleItemPosition() <= 1) {
                 listView.scrollToPosition(0);
             }
@@ -785,7 +794,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             }
             if (searchHeaderScrim != null && searchHeaderScrim.getParent() instanceof FrameLayout) {
                 final ViewGroup.LayoutParams glp = searchHeaderScrim.getLayoutParams();
-                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(26);
+                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(6);
                 if (glp.height != scrimH) {
                     glp.height = scrimH;
                     searchHeaderScrim.setLayoutParams(glp);
@@ -1127,10 +1136,45 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         break;
                     }
 
+                    // Phase 31: smart search ranking — put Songs first for song/title queries (e.g. "deftones cut hands"),
+                    // and only lead with Artists when the query closely matches the top artist's exact name.
                     int found = 0;
+                    final String qNorm = query.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
+                    final boolean exactArtistQuery;
+                    if (!catalogArtists.isEmpty() && !qNorm.isEmpty() && catalogArtists.get(0) != null && catalogArtists.get(0).name != null) {
+                        final String topArtist = catalogArtists.get(0).name.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
+                        exactArtistQuery = topArtist.equals(qNorm) || (topArtist.startsWith(qNorm) && qNorm.length() >= 3 && !qNorm.contains(" "));
+                    } else {
+                        exactArtistQuery = false;
+                    }
+                    final boolean exactAlbumQuery;
+                    if (!exactArtistQuery && !catalogAlbums.isEmpty() && !qNorm.isEmpty() && catalogAlbums.get(0) != null && catalogAlbums.get(0).title != null) {
+                        final String topAlbum = catalogAlbums.get(0).title.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
+                        exactAlbumQuery = topAlbum.equals(qNorm);
+                    } else {
+                        exactAlbumQuery = false;
+                    }
+                    final boolean songsFirst = searchCategory == IosgramMusicProvider.SearchCategory.ALL
+                        && !botTracks.isEmpty() && !exactArtistQuery && !exactAlbumQuery;
+                    final Runnable emitTracks = () -> {
+                        if (botTracks.isEmpty()) return;
+                        addHeader(LocaleController.getString(R.string.IosMusicCatTracks));
+                        final boolean showBadge = IosgramMusicProviders.SCOPE_ALL.equals(activeScope);
+                        for (int i = 0; i < botTracks.size(); i++) {
+                            final Item it = new Item(T_SONG);
+                            it.track = botTracks.get(i);
+                            it.key = showBadge ? "bots_all" : "bots";
+                            it.divider = i < botTracks.size() - 1;
+                            items.add(it);
+                        }
+                    };
+                    if (songsFirst) {
+                        emitTracks.run();
+                        found += botTracks.size();
+                    }
                     if (!catalogArtists.isEmpty()) {
                         addHeader(LocaleController.getString(R.string.IosMusicCatArtists));
-                        final int maxA = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? Math.min(5, catalogArtists.size()) : catalogArtists.size();
+                        final int maxA = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? Math.min(exactArtistQuery ? 3 : 5, catalogArtists.size()) : catalogArtists.size();
                         for (int i = 0; i < maxA; i++) {
                             final IosgramMusicArtist ar = catalogArtists.get(i);
                             final Item it = new Item(T_ARTIST);
@@ -1141,6 +1185,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                             items.add(it);
                         }
                         found += maxA;
+                    }
+                    if (!songsFirst && exactArtistQuery && !botTracks.isEmpty()) {
+                        emitTracks.run();
+                        found += botTracks.size();
                     }
                     if (!catalogAlbums.isEmpty()) {
                         addHeader(LocaleController.getString(R.string.IosMusicCatAlbums));
@@ -1158,6 +1206,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         addTiles(albumTiles);
                         found += albumTiles.size();
                     }
+                    if (!songsFirst && !exactArtistQuery && !botTracks.isEmpty()) {
+                        emitTracks.run();
+                        found += botTracks.size();
+                    }
                     if (!catalogPlaylists.isEmpty()) {
                         addHeader(LocaleController.getString(R.string.IosMusicCatPlaylists));
                         final ArrayList<Item> plTiles = new ArrayList<>();
@@ -1173,18 +1225,6 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         }
                         addTiles(plTiles);
                         found += plTiles.size();
-                    }
-                    if (!botTracks.isEmpty()) {
-                        addHeader(LocaleController.getString(R.string.IosMusicCatTracks));
-                        final boolean showBadge = IosgramMusicProviders.SCOPE_ALL.equals(activeScope);
-                        for (int i = 0; i < botTracks.size(); i++) {
-                            final Item it = new Item(T_SONG);
-                            it.track = botTracks.get(i);
-                            it.key = showBadge ? "bots_all" : "bots";
-                            it.divider = i < botTracks.size() - 1;
-                            items.add(it);
-                        }
-                        found += botTracks.size();
                     }
                     if (found > 0 && catalogHasMore && !TextUtils.isEmpty(catalogNextCursor)) {
                         final Item lm = new Item(T_LOAD_MORE);
