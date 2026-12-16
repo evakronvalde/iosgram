@@ -605,18 +605,9 @@ public final class IosgramProfileV2OrbitController {
         float sidePx = (float) (surface.side * density);
         float half = sidePx * 0.5f;
 
-        // Soften foreground drops when crossing directly over the display name & status band (unless held).
-        double drawAlpha = p.alpha;
-        if (!m.held && p.isFront && lastEnvironment != null) {
-            double nameTop = lastEnvironment.centerY + lastEnvironment.restAvatarRadius * 0.62;
-            double nameBottom = lastEnvironment.centerY + lastEnvironment.restAvatarRadius + 78.0;
-            double dxName = Math.abs(p.x - lastEnvironment.centerX);
-            if (p.y > nameTop && p.y < nameBottom && dxName < 118.0) {
-                double vy = Math.min(1.0, Math.min(p.y - nameTop, nameBottom - p.y) / 26.0);
-                double vx = Math.min(1.0, (118.0 - dxName) / 36.0);
-                drawAlpha *= (1.0 - 0.86 * vy * vx);
-            }
-        }
+        // Keep foreground drops at full visibility in front of the avatar (rear drops are occluded naturally
+        // by drawing front=false before drawAvatarAndPhoto; title & status still render above front=true).
+        final double drawAlpha = p.alpha;
         int alphaByte = Math.max(0, Math.min(255, Math.round((float) (drawAlpha * 255.0))));
         int glassAlphaByte = Math.max(0, Math.min(255, Math.round((float) (drawAlpha * (drop.isUnique ? 1.0 : (0.52 + 0.48 * grow)) * 255.0))));
 

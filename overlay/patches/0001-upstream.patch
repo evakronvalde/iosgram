@@ -31912,7 +31912,7 @@ index 9bd9c1b7..b6b98f0b 100644
              x + AndroidUtilities.dpf2(1) - strokeWidth / 2f,
              y + dp(7) + (-h - strokeWidth / 2f),
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java
-index d5bfb6e4..316d3649 100644
+index d5bfb6e4..7fd7d459 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ShareAlert.java
 @@ -142,10 +142,19 @@ import me.vkryl.core.BitwiseUtils;
@@ -32118,7 +32118,7 @@ index d5bfb6e4..316d3649 100644
 +                    final String count = iosSendCount > 0 ? String.valueOf(iosSendCount) : null;
 +                    final float tw = tp.measureText(title);
 +                    final float bw = count == null ? 0 : Math.max(dp(22), bp.measureText(count) + dp(12));
-+                    final float w = dp(18) + tw + (count == null ? 0 : dp(8) + bw) + dp(18);
++                    final float w = dp(14) + tw + (count == null ? 0 : dp(6) + bw) + dp(14);
 +                    final float h = dp(40);
 +                    final float right = getWidth() - dp(10);
 +                    final float cy = getHeight() / 2f;
@@ -32127,7 +32127,7 @@ index d5bfb6e4..316d3649 100644
 +                    if (iosSendWidth != newSendW) {
 +                        iosSendWidth = newSendW;
 +                        if (commentTextView != null) {
-+                            final int needPad = Math.max(dp(144), newSendW + dp(10));
++                            final int needPad = Math.max(dp(132), newSendW + dp(8));
 +                            if (commentTextView.getPaddingRight() != needPad) {
 +                                post(() -> {
 +                                    if (commentTextView != null && commentTextView.getPaddingRight() != needPad) {
@@ -32139,9 +32139,9 @@ index d5bfb6e4..316d3649 100644
 +                    }
 +                    fill.setColor(getThemedColor(Theme.key_dialogFloatingButton));
 +                    canvas.drawRoundRect(r, h / 2f, h / 2f, fill);
-+                    canvas.drawText(title, r.left + dp(18), cy - (tp.descent() + tp.ascent()) / 2f, tp);
++                    canvas.drawText(title, r.left + dp(14), cy - (tp.descent() + tp.ascent()) / 2f, tp);
 +                    if (count != null) {
-+                        final float bl = r.left + dp(18) + tw + dp(8);
++                        final float bl = r.left + dp(14) + tw + dp(6);
 +                        r.set(bl, cy - dp(11), bl + bw, cy + dp(11));
 +                        fill.setColor(0xFFFFFFFF);
 +                        canvas.drawRoundRect(r, dp(11), dp(11), fill);
@@ -57852,7 +57852,7 @@ index 9782c531..01086f8d 100644
  
              val task = project.tasks.register<GenerateLocalizationUtilsJavaTask>(
 diff --git a/gradle.properties b/gradle.properties
-index bc4d48b3..b81cb3cb 100644
+index bc4d48b3..b410b2e4 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -11,23 +11,25 @@
@@ -57863,7 +57863,7 @@ index bc4d48b3..b81cb3cb 100644
 +# org.gradle.parallel=false
  #Sat Mar 12 05:53:50 MSK 2016
 -APP_VERSION_CODE=7421
-+APP_VERSION_CODE=7425
++APP_VERSION_CODE=7426
  APP_VERSION_NAME=13.4.6
  APP_PACKAGE=org.telegram.messenger
  IS_PRIVATE=false

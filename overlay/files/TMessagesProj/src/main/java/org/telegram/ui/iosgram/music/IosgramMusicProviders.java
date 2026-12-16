@@ -1731,8 +1731,13 @@ public final class IosgramMusicProviders {
         final File cached = getCachedAudioFile(docId);
         if (cached == null || !cached.isFile() || cached.length() <= 16_384L) return null;
         final String[] fmt = detectAudioFormat(cached, null, null);
-        // Stable deterministic filename so Telegram's SENT_FILE_TYPE_AUDIO cache makes repeat forwards instant!
-        final File target = new File(shareCacheDir(), "t_" + Math.abs(docId) + fmt[0]);
+        // Stable deterministic filename (v2 invalidates pre-Ph34 SENT_FILE_TYPE_AUDIO cache entries lacking tags/cover).
+        final File legacy = new File(shareCacheDir(), "t_" + Math.abs(docId) + fmt[0]);
+        if (legacy.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            legacy.delete();
+        }
+        final File target = new File(shareCacheDir(), "t2_" + Math.abs(docId) + fmt[0]);
         if (target.isFile() && target.length() == cached.length()) {
             return target;
         }
@@ -1761,6 +1766,108 @@ public final class IosgramMusicProviders {
      * Phase 33: begins downloading & caching a native-provider track as soon as the user opens the
      * Share sheet or "..." menu so tapping Send transmits the audio file almost instantaneously.
      */
+    private static File getCachedShareCoverFile(long docId) {
+        if (docId == 0L) return null;
+        final File f = new File(shareCacheDir(), "c_" + Math.abs(docId) + ".jpg");
+        return (f.isFile() && f.length() > 512L) ? f : null;
+    }
+
+    private static File ensureCoverCachedForShare(String coverUrl, long docId) {
+        final File existing = getCachedShareCoverFile(docId);
+        if (existing != null) return existing;
+        if (docId == 0L || TextUtils.isEmpty(coverUrl)) return null;
+        final File target = new File(shareCacheDir(), "c_" + Math.abs(docId) + ".jpg");
+        final File tmp = new File(shareCacheDir(), target.getName() + ".tmp");
+        HttpURLConnection conn = null;
+        try {
+            conn = IosgramHttp.open(coverUrl, 6_000, 10_000);
+            final int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            try (InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                final byte[] buf = new byte[16_384];
+                long total = 0L;
+                int r;
+                while ((r = in.read(buf)) != -1) {
+                    total += r;
+                    if (total > 5_000_000L) {
+                        return null;
+                    }
+                    out.write(buf, 0, r);
+                }
+            }
+            if (tmp.length() > 512L) {
+                if (target.exists()) //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                if (tmp.renameTo(target)) return target;
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Throwable ignore) {}
+            }
+            if (tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+        }
+        return null;
+    }
+
+    private static int resolveAudioDurationSec(File file, int fallbackSec) {
+        if (fallbackSec > 0) return fallbackSec;
+        if (file == null || !file.isFile()) return 0;
+        android.media.MediaMetadataRetriever mmr = null;
+        try {
+            mmr = new android.media.MediaMetadataRetriever();
+            mmr.setDataSource(file.getAbsolutePath());
+            final String durStr = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (!TextUtils.isEmpty(durStr)) {
+                final long ms = Long.parseLong(durStr.trim());
+                if (ms > 0L) return Math.max(1, (int) Math.round(ms / 1000.0));
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (mmr != null) {
+                try { mmr.release(); } catch (Throwable ignore) {}
+            }
+        }
+        return 0;
+    }
+
+    private static org.telegram.tgnet.TLRPC.PhotoSize buildShareCoverThumb(File coverFile, File audioFile, boolean isEncrypted) {
+        android.graphics.Bitmap bmp = null;
+        try {
+            if (coverFile != null && coverFile.isFile() && coverFile.length() > 512L) {
+                final android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(coverFile.getAbsolutePath(), opts);
+                int sample = 1;
+                final int maxDim = Math.max(opts.outWidth, opts.outHeight);
+                while (maxDim / sample > 1024) sample *= 2;
+                final android.graphics.BitmapFactory.Options dec = new android.graphics.BitmapFactory.Options();
+                dec.inSampleSize = sample;
+                bmp = android.graphics.BitmapFactory.decodeFile(coverFile.getAbsolutePath(), dec);
+            }
+            if (bmp == null && audioFile != null && audioFile.isFile()) {
+                final org.telegram.messenger.audioinfo.AudioInfo info =
+                        org.telegram.messenger.audioinfo.AudioInfo.getAudioInfo(audioFile);
+                if (info != null) {
+                    bmp = info.getCover();
+                }
+            }
+            if (bmp != null) {
+                return org.telegram.messenger.ImageLoader.scaleAndSaveImage(bmp, 320.0f, 320.0f, 82, isEncrypted);
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (bmp != null && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
+        }
+        return null;
+    }
+
     public static void prefetchTrackForShare(org.telegram.messenger.MessageObject mo) {
         if (mo == null || mo.messageOwner == null) return;
         final String attach = mo.messageOwner.attachPath;
@@ -1768,11 +1875,15 @@ public final class IosgramMusicProviders {
         final IosgramMusicTrack track = findTrackByUri(attach);
         if (track == null) return;
         final long did = track.ensureDocId();
-        if (did == 0L || getCachedAudioFile(did) != null) return;
+        if (did == 0L) return;
+        final boolean needAudio = getCachedAudioFile(did) == null;
+        final boolean needCover = !TextUtils.isEmpty(track.coverUrl) && getCachedShareCoverFile(did) == null;
+        if (!needAudio && !needCover) return;
         if (sharePrefetchInFlight.putIfAbsent(did, Boolean.TRUE) != null) return;
         CACHE_POOL.execute(() -> {
             try {
-                ensureTrackDownloadedForShare(track, did);
+                if (needAudio) ensureTrackDownloadedForShare(track, did);
+                if (needCover) ensureCoverCachedForShare(track.coverUrl, did);
             } catch (Throwable ignore) {
             } finally {
                 sharePrefetchInFlight.remove(did);
@@ -2080,7 +2191,8 @@ public final class IosgramMusicProviders {
         long peer,
         boolean notify,
         int scheduleDate,
-        org.telegram.messenger.MessageObject replyToTopMsg
+        org.telegram.messenger.MessageObject replyToTopMsg,
+        org.telegram.tgnet.TLRPC.PhotoSize coverThumb
     ) {
         final org.telegram.tgnet.TLRPC.TL_document document = new org.telegram.tgnet.TLRPC.TL_document();
         document.id = 0;
@@ -2096,13 +2208,19 @@ public final class IosgramMusicProviders {
         audioAttr.title = title;
         audioAttr.performer = artist;
         audioAttr.duration = Math.max(0, durationSec);
-        audioAttr.flags = 1024 | 2048; // title | performer
+        audioAttr.voice = false;
+        audioAttr.flags = (!TextUtils.isEmpty(title) ? 1 : 0) | (!TextUtils.isEmpty(artist) ? 2 : 0);
         document.attributes.add(audioAttr);
 
         final org.telegram.tgnet.TLRPC.TL_documentAttributeFilename nameAttr =
             new org.telegram.tgnet.TLRPC.TL_documentAttributeFilename();
         nameAttr.file_name = fileDisplayName;
         document.attributes.add(nameAttr);
+
+        if (coverThumb != null) {
+            document.thumbs.add(coverThumb);
+            document.flags |= 1;
+        }
 
         final org.telegram.tgnet.TLRPC.TL_message msg = new org.telegram.tgnet.TLRPC.TL_message();
         msg.attachPath = ready.getAbsolutePath();
@@ -2152,14 +2270,33 @@ public final class IosgramMusicProviders {
         final String webUrl = track != null && !TextUtils.isEmpty(track.webUrl)
             ? track.webUrl : (mo.messageOwner != null && mo.messageOwner.message != null ? mo.messageOwner.message : "");
         final long docId = track != null ? track.ensureDocId() : (mo.getDocument() != null ? mo.getDocument().id : 0L);
+        final String coverUrl = track != null && !TextUtils.isEmpty(track.coverUrl) ? track.coverUrl : null;
+        final boolean isEncrypted = org.telegram.messenger.DialogObject.isEncryptedDialog(peer);
         final String baseName = sanitizeShareBaseName(artist, title);
         final IosgramMusicTrack finalTrack = track;
 
-        // Fast path: if already cached (e.g. currently playing or prefetched while ShareAlert was open), send immediately!
+        // Fast path: if already cached, encode cover thumb & resolve duration off-UI and send immediately.
         final File instantCached = getShareableCachedFile(docId, artist, title);
         if (instantCached != null) {
-            final String[] fmt = detectAudioFormat(instantCached, null, null);
-            dispatchShareableAudioToTelegram(account, instantCached, fmt[1], artist, title, durationSec, baseName + fmt[0], peer, notify, scheduleDate, replyToTopMsg);
+            final boolean needCoverFetch = !TextUtils.isEmpty(coverUrl) && getCachedShareCoverFile(docId) == null;
+            final Runnable prep = () -> {
+                final String[] fmt = detectAudioFormat(instantCached, finalTrack != null ? finalTrack.mimeType : null, null);
+                final File coverFile = ensureCoverCachedForShare(coverUrl, docId);
+                final org.telegram.tgnet.TLRPC.PhotoSize thumb = buildShareCoverThumb(coverFile, instantCached, isEncrypted);
+                final int resolvedDur = resolveAudioDurationSec(instantCached, durationSec);
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        dispatchShareableAudioToTelegram(account, instantCached, fmt[1], artist, title, resolvedDur, baseName + fmt[0], peer, notify, scheduleDate, replyToTopMsg, thumb);
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                });
+            };
+            if (needCoverFetch) {
+                new Thread(prep, "iosgramMusicCover").start();
+            } else {
+                CACHE_POOL.execute(prep);
+            }
             return;
         }
 
@@ -2180,6 +2317,8 @@ public final class IosgramMusicProviders {
             File ready = null;
             String mime = "audio/mpeg";
             String ext = ".mp3";
+            org.telegram.tgnet.TLRPC.PhotoSize coverThumb = null;
+            int resolvedDur = durationSec;
             try {
                 final File cached = ensureTrackDownloadedForShare(finalTrack, docId);
                 if (cached != null && cached.isFile() && cached.length() > 16_384L) {
@@ -2190,6 +2329,9 @@ public final class IosgramMusicProviders {
                     if (ready == null) {
                         ready = cached;
                     }
+                    final File coverFile = ensureCoverCachedForShare(coverUrl, docId);
+                    coverThumb = buildShareCoverThumb(coverFile, ready, isEncrypted);
+                    resolvedDur = resolveAudioDurationSec(ready, durationSec);
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -2200,11 +2342,13 @@ public final class IosgramMusicProviders {
             final File finalReady = ready;
             final String finalMime = mime;
             final String finalName = baseName + ext;
+            final org.telegram.tgnet.TLRPC.PhotoSize finalThumb = coverThumb;
+            final int finalDur = resolvedDur;
             AndroidUtilities.runOnUIThread(() -> {
                 AndroidUtilities.cancelRunOnUIThread(slowToast);
                 try {
                     if (finalReady != null && finalReady.isFile() && finalReady.length() > 0) {
-                        dispatchShareableAudioToTelegram(account, finalReady, finalMime, artist, title, durationSec, finalName, peer, notify, scheduleDate, replyToTopMsg);
+                        dispatchShareableAudioToTelegram(account, finalReady, finalMime, artist, title, finalDur, finalName, peer, notify, scheduleDate, replyToTopMsg, finalThumb);
                     } else if (!TextUtils.isEmpty(webUrl)) {
                         final String label = artist.isEmpty() ? title : (artist + " — " + title);
                         final String body = label + "\n" + webUrl;

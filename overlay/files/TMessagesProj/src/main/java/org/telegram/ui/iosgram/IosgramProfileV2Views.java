@@ -1323,7 +1323,7 @@ public final class IosgramProfileV2Views {
         @Override // android.widget.LinearLayout, android.view.View
         protected void onDraw(Canvas canvas) {
             if (this.overColor) {
-                final int tinted = ColorUtils.blendARGB(0x3D000000, ColorUtils.setAlphaComponent(this.overEdgeColor, 0x6B), 0.30f);
+                final int tinted = ColorUtils.blendARGB(0x52000000, ColorUtils.setAlphaComponent(this.overEdgeColor, 0x6B), 0.28f);
                 this.cardPaint.setColor(tinted);
             } else {
                 this.cardPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));

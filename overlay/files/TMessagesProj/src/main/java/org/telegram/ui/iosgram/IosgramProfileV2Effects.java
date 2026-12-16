@@ -471,9 +471,9 @@ public final class IosgramProfileV2Effects {
             final float dt = lastBeatScaleMs == 0L ? 1.0f / 60.0f : Math.min(0.05f, Math.max(0.001f, (now - lastBeatScaleMs) / 1000.0f));
             lastBeatScaleMs = now;
             final float rawRipple = Math.max(-0.5f, Math.min(1.0f, clubCenterRipple));
-            final float drive = UtilitiesClamp01(clubEnergy * 0.30f + clubBassLevel * 0.52f + clubBeatPulse * 0.42f + Math.max(0.0f, rawRipple) * 0.22f);
-            final float target = 1.0f + club * drive * 0.088f;
-            final float tau = target > smoothedBeatScale ? 0.085f : 0.235f;
+            final float drive = UtilitiesClamp01(clubEnergy * 0.32f + clubBassLevel * 0.58f + clubBeatPulse * 0.52f + Math.max(0.0f, rawRipple) * 0.28f);
+            final float target = 1.0f + club * drive * 0.125f;
+            final float tau = target > smoothedBeatScale ? 0.055f : 0.195f;
             final float alpha = (float) (1.0 - Math.exp(-dt / tau));
             smoothedBeatScale += (target - smoothedBeatScale) * alpha;
             if (Math.abs(smoothedBeatScale - 1.0f) < 0.0004f && club < 0.002f) {
@@ -547,7 +547,7 @@ public final class IosgramProfileV2Effects {
                 paint.setAlpha(255);
             }
 
-            float presence = currentColorPresence() * (1.0f - wallpaperReveal);
+            float presence = hasActiveColor ? (1.0f - wallpaperReveal) : 0.0f;
             if (hasActiveColor && presence > 0.002f) {
                 ensureGradient(w, h);
                 float density = AndroidUtilities.density;
@@ -664,7 +664,7 @@ public final class IosgramProfileV2Effects {
                         shader.setFloatUniform("uSize", w, h);
                         shader.setFloatUniform("uCenter", cx, cy);
                         shader.setFloatUniform("uAvatarR", radius);
-                        shader.setFloatUniform("uClub", night * 0.52f);
+                        shader.setFloatUniform("uClub", night * 0.76f);
                         shader.setFloatUniform("uBass", bass);
                         shader.setFloatUniform("uBeat", beat);
                         shader.setFloatUniform("uFallback", fbR, fbG, fbB);
@@ -688,10 +688,10 @@ public final class IosgramProfileV2Effects {
                 canvas.drawRect(0, 0, w, h, clubDimPaint);
             }
             // Phase 32 #3d: restrained beat-reactive aura so stacked glows never wash out the header
-            final float auraDrive = UtilitiesClamp01(0.28f + 0.36f * bass + 0.28f * beat + 0.14f * clubEnergy);
-            final float auraAlpha = UtilitiesClamp01(night * (hasActiveColor ? 0.11f : 0.14f) * auraDrive);
+            final float auraDrive = UtilitiesClamp01(0.30f + 0.37f * bass + 0.29f * beat + 0.16f * clubEnergy);
+            final float auraAlpha = UtilitiesClamp01(night * (hasActiveColor ? 0.22f : 0.29f) * auraDrive);
             if (auraAlpha > 0.004f) {
-                final float auraR = radius * (1.90f + 0.55f * bass + 0.35f * beat);
+                final float auraR = radius * (2.28f + 0.85f * bass + 0.55f * beat);
                 clubPoolMatrix.setScale(auraR, auraR);
                 clubPoolMatrix.postTranslate(cx, cy);
                 unitPoolGradient.setLocalMatrix(clubPoolMatrix);
@@ -708,7 +708,7 @@ public final class IosgramProfileV2Effects {
                 float tr = clubDropTint[k], tg = clubDropTint[k + 1], tb = clubDropTint[k + 2];
                 sumR += tr; sumG += tg; sumB += tb;
                 float reach = r * 2.6f * 3.0f;
-                float peak = UtilitiesClamp01(night * (0.04f + 0.12f * clubDropPos[k + 3]));
+                float peak = UtilitiesClamp01(night * (0.07f + 0.22f * clubDropPos[k + 3]));
                 if (peak <= 0.002f) continue;
                 int rgb = Color.rgb(Math.round(UtilitiesClamp01(tr) * 255),
                         Math.round(UtilitiesClamp01(tg) * 255), Math.round(UtilitiesClamp01(tb) * 255));
@@ -721,11 +721,11 @@ public final class IosgramProfileV2Effects {
                 canvas.drawCircle(clubDropPos[k], clubDropPos[k + 1], reach, clubPoolPaint);
             }
             if (beat > 0.001f) {
-                float flashAlpha = UtilitiesClamp01(0.06f * beat * night);
+                float flashAlpha = UtilitiesClamp01(0.14f * beat * night);
                 if (flashAlpha > 0.002f) {
                     int flash = clubDropCount > 0 ? Color.rgb(Math.round(sumR / clubDropCount * 255),
                             Math.round(sumG / clubDropCount * 255), Math.round(sumB / clubDropCount * 255)) : fallback;
-                    float flashR = radius * 4.2f;
+                    float flashR = radius * 6.0f;
                     clubPoolMatrix.setScale(flashR, flashR);
                     clubPoolMatrix.postTranslate(cx, cy);
                     unitFlashGradient.setLocalMatrix(clubPoolMatrix);
