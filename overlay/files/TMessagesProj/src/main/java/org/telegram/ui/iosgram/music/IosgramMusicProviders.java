@@ -1359,10 +1359,11 @@ public final class IosgramMusicProviders {
                 || pe.kind == IosgramMusicProvider.ErrorKind.RATE_LIMIT
                 || allowCrossProviderFallback());
         } catch (Throwable e) {
-            primaryFailure = IosgramMusicNet.classifyError(e, provider.displayName());
-            allowGeoFallback = (primaryFailure.kind != IosgramMusicProvider.ErrorKind.OFFLINE
-                && primaryFailure.kind != IosgramMusicProvider.ErrorKind.AUTH_REQUIRED
-                && primaryFailure.kind != IosgramMusicProvider.ErrorKind.AUTH_EXPIRED)
+            final IosgramMusicProvider.ProviderException ce = IosgramMusicNet.classifyError(e, provider.displayName());
+            primaryFailure = ce;
+            allowGeoFallback = (ce.kind != IosgramMusicProvider.ErrorKind.OFFLINE
+                && ce.kind != IosgramMusicProvider.ErrorKind.AUTH_REQUIRED
+                && ce.kind != IosgramMusicProvider.ErrorKind.AUTH_EXPIRED)
                 || allowCrossProviderFallback();
         }
         // Phase 31: if a track is geo-blocked / unavailable on the primary source (e.g. YouTube Music in RU),
