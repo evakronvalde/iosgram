@@ -113,6 +113,7 @@ public final class IosgramWrappedCoordinator {
     private static final int MODE_AI_ONLY = 1;
     private static final int MODE_IMAGES_ONLY = 2;
     private static final int MODE_FULL_REBUILD = 3;
+    private static final int MODE_ADD_TYPOLOGY = 4;
 
     private final int account;
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -185,6 +186,11 @@ public final class IosgramWrappedCoordinator {
         startPrepareInternal(year, MODE_IMAGES_ONLY);
     }
 
+    /** Appends missing New Year vibe & typology cards to an existing saved run without overwriting anything. */
+    public void startAppendTypology(int year) {
+        startPrepareInternal(year, MODE_ADD_TYPOLOGY);
+    }
+
     private void startPrepareInternal(int year, int mode) {
         if (running.get() && activeYear == year && mode == MODE_NORMAL) {
             final ProgressState st = lastProgress;
@@ -212,6 +218,7 @@ public final class IosgramWrappedCoordinator {
         final boolean forceChatResync = mode == MODE_FULL_REBUILD;
         final boolean forceAiRebuild = mode == MODE_AI_ONLY || mode == MODE_FULL_REBUILD;
         final boolean imagesOnly = mode == MODE_IMAGES_ONLY;
+        final boolean addTypology = mode == MODE_ADD_TYPOLOGY;
 
         try {
             final long uid = UserConfig.getInstance(account).getClientUserId();
@@ -221,6 +228,70 @@ public final class IosgramWrappedCoordinator {
             final IosgramWrappedV3Store.CachedRun preRun = v3.loadRun(year);
             final Map<String, List<String>> preservedPaths = preRun != null ? preRun.cardImagePaths : null;
             final Map<String, List<IosgramWrappedCore.ImageCandidate>> preservedCands = preRun != null ? preRun.cardCandidates : null;
+
+            if (addTypology && preRun != null && preRun.narrative != null && !preRun.narrative.cards.isEmpty()) {
+                final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
+                final int msgs = stats != null ? stats.sentMessages : preRun.sentCount;
+                final List<String> missing = IosgramWrappedNarrative.missingTypologyCardIds(preRun.narrative);
+                final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
+                final IosgramWrappedCore.WrappedSummaryV1 summary = IosgramWrappedCore.SummaryBuilder.build(input);
+                if (!missing.isEmpty()) {
+                    emitProgress(new ProgressState(year, STAGE_ANALYZE_LLM, 20,
+                        ru ? "Добавляем новогоднюю типологию…" : "Adding New Year typology…",
+                        ru ? "Существующий анализ останется без изменений" : "Existing summary stays untouched",
+                        msgs, -1L, 0, true, null));
+                    final List<IosgramWrappedNarrative.CardNarrative> added = IosgramWrappedLlm.generateTypologyAddon(
+                        missing, input, summary, ru, cancelled, status -> emitProgress(new ProgressState(
+                            year, STAGE_ANALYZE_LLM, 48,
+                            ru ? "Добавляем новогоднюю типологию…" : "Adding New Year typology…",
+                            status, msgs, -1L, 0, true, null)));
+                    if (cancelled.get()) { finishCancelled(year, ru); return; }
+
+                    final IosgramWrappedNarrative.WrappedNarrativeV1 delta = new IosgramWrappedNarrative.WrappedNarrativeV1();
+                    delta.year = year;
+                    for (IosgramWrappedNarrative.CardNarrative nc : added) {
+                        if (nc != null && preRun.narrative.findCard(nc.id) == null) {
+                            preRun.narrative.cards.add(nc);
+                            delta.cards.add(nc);
+                        }
+                    }
+
+                    final Map<String, List<String>> mergedPaths = new LinkedHashMap<>(preRun.cardImagePaths);
+                    final Map<String, List<IosgramWrappedCore.ImageCandidate>> mergedCands = new LinkedHashMap<>(preRun.cardCandidates);
+                    if (!delta.cards.isEmpty()) {
+                        emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, 68,
+                            ru ? "Подбираем фото для новых карточек…" : "Finding photos for new cards…",
+                            "", msgs, -1L, 0, true, null));
+                        final IosgramWrappedImageResolver.ResolveOutcome imgOut =
+                            IosgramWrappedImageResolver.resolveAll(account, year, delta, cancelled, (done, total, detail) -> {
+                                final int pct = 70 + Math.round(25f * Math.min(1f, (float) done / Math.max(1, total)));
+                                emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, pct,
+                                    ru ? "Подбираем фото для новых карточек…" : "Finding photos for new cards…",
+                                    done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                                    msgs, eta.estimate(pct, 0), 0, true, null));
+                            });
+                        if (cancelled.get()) { finishCancelled(year, ru); return; }
+                        mergedPaths.putAll(imgOut.cardPaths);
+                        mergedCands.putAll(imgOut.cardCandidates);
+                    }
+                    v3.saveRun(year, preRun.summaryHash, preRun.summaryJson, preRun.provider, preRun.model,
+                        preRun.sentCount, preRun.narrative, mergedPaths, mergedCands);
+                    final PreparedYear prepared = new PreparedYear(year, stats, input, summary,
+                        preRun.narrative, mergedPaths, mergedCands);
+                    lastPrepared = prepared;
+                    emitProgress(new ProgressState(year, STAGE_READY, 100,
+                        ru ? "Типология добавлена!" : "Typology added!", "", msgs, 0L, 0, false, null));
+                    emitReady(prepared);
+                    return;
+                }
+                final PreparedYear prepared = new PreparedYear(year, stats, input, summary,
+                    preRun.narrative, preRun.cardImagePaths, preRun.cardCandidates);
+                lastPrepared = prepared;
+                emitProgress(new ProgressState(year, STAGE_READY, 100,
+                    ru ? "Готово!" : "Ready!", "", msgs, 0L, 0, false, null));
+                emitReady(prepared);
+                return;
+            }
 
             if (imagesOnly && preRun != null && preRun.narrative != null && !preRun.narrative.cards.isEmpty()) {
                 final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
@@ -259,8 +330,9 @@ public final class IosgramWrappedCoordinator {
                 return;
             }
 
-            final boolean revChanged = !PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year));
-            if (forceChatResync || forceAiRebuild || revChanged) {
+            // Never wipe an existing AI summary automatically on pipeline revision bump;
+            // only explicit user-triggered AI or full rebuilds replace saved AI runs.
+            if (forceChatResync || forceAiRebuild) {
                 v3.deleteAiOnly(year);
             }
 
@@ -385,7 +457,7 @@ public final class IosgramWrappedCoordinator {
                 ? preservedPaths : null;
             Map<String, List<IosgramWrappedCore.ImageCandidate>> cands = (paths != null) ? preservedCands : null;
 
-            final boolean canReuseRun = !forceChatResync && !forceAiRebuild && !revChanged && existing != null
+            final boolean canReuseRun = !forceChatResync && !forceAiRebuild && existing != null
                 && existing.narrative != null && !existing.narrative.cards.isEmpty()
                 && (summary.summaryHash.equals(existing.summaryHash)
                     || (existing.sentCount > 0 && Math.abs(input.sentMessages - existing.sentCount) * 10 <= existing.sentCount))

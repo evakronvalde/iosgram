@@ -794,6 +794,39 @@ public class IosgramWrappedSheet extends BottomSheet {
         coordinator.startRefreshImagesOnly(year);
     }
 
+    private void openYearAddTypology(int year) {
+        stopTrackPreview();
+        this.targetYear = year;
+        this.prepared = null;
+        this.lastErrorMessage = null;
+        this.slideIds.clear();
+        this.slideIndex = 0;
+        refreshChromeStyles();
+        IosgramWrappedSecrets.clearAllCooldowns();
+        IosgramWrappedImageResolver.resetSessionFlags();
+        renderLoadingScreen();
+        coordinator.startAppendTypology(year);
+    }
+
+    private void showExportSlideDialog(String sid) {
+        if (prepared == null) return;
+        final Context ctx = getContext();
+        final String[] opts = {
+            t("Поделиться · формат 4:5 (пост)", "Share · 4:5 (post)"),
+            t("Поделиться · формат 9:16 (сторис)", "Share · 9:16 (story)"),
+            t("Сохранить в галерею · 4:5", "Save to gallery · 4:5"),
+            t("Сохранить в галерею · 9:16", "Save to gallery · 9:16")
+        };
+        new AlertDialog.Builder(ctx, resourcesProvider)
+            .setTitle(t("Экспорт слайда", "Export Slide"))
+            .setItems(opts, (d, w) -> {
+                final boolean fmt45 = (w == 0 || w == 2);
+                final boolean share = (w == 0 || w == 1);
+                IosgramWrappedCardRenderer.exportSlideAsync(ctx, account, prepared, sid, darkTheme, fmt45, anonymizeExport, share);
+            })
+            .show();
+    }
+
     private void applyPreparedYear(IosgramWrappedCoordinator.PreparedYear p) {
         this.prepared = p;
         this.loadingCard = null;
@@ -1188,8 +1221,12 @@ public class IosgramWrappedSheet extends BottomSheet {
         bottomBar.removeAllViews();
         final Context ctx = getContext();
         if (SLIDE_COVER.equals(sid)) {
+            final ImageView coverShare = makeIconGlassButton(ctx, R.drawable.ios_globalmusicplayer_share, 11, () -> showExportSlideDialog(sid));
+            coverShare.setBackground(buildLiquidCapsuleDrawable(coverShare, 24));
+            coverShare.setContentDescription(t("Экспорт", "Share"));
+            bottomBar.addView(coverShare, LayoutHelper.createLinear(48, 48, 0, 0, 8, 0));
             bottomBar.addView(makePillButton(ctx, t("Начать историю", "Start Story"), true, () -> goSlide(1)),
-                LayoutHelper.createLinear(-1, 48));
+                LayoutHelper.createLinear(0, 48, 1f));
             return;
         }
         final ImageView back = makeIconGlassButton(ctx, R.drawable.ios_navigation_back, 11, () -> goSlide(-1));
@@ -1207,11 +1244,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             factsBtn.setPadding(dp(10), 0, dp(10), 0);
             bottomBar.addView(factsBtn, LayoutHelper.createLinear(0, 46, 1f, 0, 0, 8, 0));
 
-            final ImageView shareBtn = makeIconGlassButton(ctx, R.drawable.ios_globalmusicplayer_share, 11, () -> {
-                if (card != null) {
-                    IosgramWrappedCardRenderer.exportCardAsync(ctx, prepared, card, darkTheme, false, anonymizeExport, true);
-                }
-            });
+            final ImageView shareBtn = makeIconGlassButton(ctx, R.drawable.ios_globalmusicplayer_share, 11, () -> showExportSlideDialog(sid));
             shareBtn.setBackground(buildLiquidCapsuleDrawable(shareBtn, 23));
             shareBtn.setContentDescription(t("Экспорт", "Share"));
             bottomBar.addView(shareBtn, LayoutHelper.createLinear(46, 46, 0, 0, 8, 0));
@@ -1227,15 +1260,24 @@ public class IosgramWrappedSheet extends BottomSheet {
             infoBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
             infoBtn.setPadding(dp(10), 0, dp(10), 0);
             bottomBar.addView(infoBtn, LayoutHelper.createLinear(0, 46, 1f, 0, 0, 8, 0));
+
+            final ImageView shareBtn = makeIconGlassButton(ctx, R.drawable.ios_globalmusicplayer_share, 11, () -> showExportSlideDialog(sid));
+            shareBtn.setBackground(buildLiquidCapsuleDrawable(shareBtn, 23));
+            shareBtn.setContentDescription(t("Экспорт", "Share"));
+            bottomBar.addView(shareBtn, LayoutHelper.createLinear(46, 46, 0, 0, 8, 0));
         } else if (SLIDE_POSTER.equals(sid)) {
-            bottomBar.addView(makePillButton(ctx, t("Сохранить PNG", "Save PNG"), false, () ->
-                IosgramWrappedCardRenderer.exportCardAsync(ctx, prepared, null, darkTheme, false, anonymizeExport, false)),
+            bottomBar.addView(makePillButton(ctx, t("Экспорт PNG", "Export PNG"), false, () -> showExportSlideDialog(sid)),
                 LayoutHelper.createLinear(0, 46, 1.2f, 0, 0, 8, 0));
         } else {
             bottomBar.addView(makePillButton(ctx, t("Пропустить", "Skip"), false, () -> {
                 if (quizSession != null) quizSession.skip();
                 goSlide(1);
             }), LayoutHelper.createLinear(0, 46, 1f, 0, 0, 8, 0));
+
+            final ImageView shareBtn = makeIconGlassButton(ctx, R.drawable.ios_globalmusicplayer_share, 11, () -> showExportSlideDialog(sid));
+            shareBtn.setBackground(buildLiquidCapsuleDrawable(shareBtn, 23));
+            shareBtn.setContentDescription(t("Экспорт", "Share"));
+            bottomBar.addView(shareBtn, LayoutHelper.createLinear(46, 46, 0, 0, 8, 0));
         }
 
         final boolean isLast = slideIndex == slideIds.size() - 1;
@@ -1634,11 +1676,15 @@ public class IosgramWrappedSheet extends BottomSheet {
             box.addView(buildPaletteStrip(ctx, card.palette), LayoutHelper.createLinear(-2, -2, 0, 2, 0, 10));
         }
 
-        // Vibe pill (for person_pK & own_channel)
+        // Vibe pill (for person_pK, own_channel & typology cards — wrap up to 2 lines so it never clips)
         if (!TextUtils.isEmpty(card.vibe)) {
-            final String rv = IosgramWrappedCore.replacePeerPlaceholders(card.vibe, prepared.summary, false);
-            box.addView(makeTagChip(ctx, t("Вайб: ", "Vibe: ") + rv, accent),
-                LayoutHelper.createLinear(-2, -2, 0, 0, 0, 10));
+            final String rv = IosgramWrappedCore.replacePeerPlaceholders(card.vibe, prepared.summary, anonymizeExport);
+            final TextView vibeChip = makeTagChip(ctx, t("Вайб: ", "Vibe: ") + rv, accent);
+            vibeChip.setSingleLine(false);
+            vibeChip.setMaxLines(2);
+            vibeChip.setLineSpacing(dp(1.5f), 1f);
+            vibeChip.setPadding(dp(11), dp(6), dp(11), dp(6));
+            box.addView(vibeChip, LayoutHelper.createLinear(-2, -2, 0, 0, 0, 10));
         }
 
         // Body editorial copy
@@ -1646,6 +1692,52 @@ public class IosgramWrappedSheet extends BottomSheet {
         bodyTv.setLineSpacing(dp(3), 1f);
         bodyTv.setText(Emoji.replaceEmoji(resolvedBody, bodyTv.getPaint().getFontMetricsInt(), false));
         box.addView(bodyTv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 12));
+
+        // Typology / New Year vibe facets (2-column glass tile grid)
+        if (!card.facets.isEmpty()) {
+            final LinearLayout fGrid = new LinearLayout(ctx);
+            fGrid.setOrientation(LinearLayout.VERTICAL);
+            final int nF = card.facets.size();
+            for (int i = 0; i < nF; i += 2) {
+                final LinearLayout row = new LinearLayout(ctx);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setBaselineAligned(false);
+                final boolean singleLast = (i + 1 >= nF);
+                for (int k = 0; k < (singleLast ? 1 : 2); k++) {
+                    final IosgramWrappedNarrative.FacetItem fi = card.facets.get(i + k);
+                    final LinearLayout tile = new LinearLayout(ctx);
+                    tile.setOrientation(LinearLayout.VERTICAL);
+                    tile.setPadding(dp(11), dp(9), dp(11), dp(9));
+                    final GradientDrawable tbg = new GradientDrawable();
+                    tbg.setCornerRadius(dp(15));
+                    tbg.setColor(pal.pillTint);
+                    tbg.setStroke(dp(1), pal.cardSpecularRim);
+                    tile.setBackground(tbg);
+                    final String lbl = (TextUtils.isEmpty(fi.emoji) ? "" : (fi.emoji + " "))
+                        + IosgramWrappedCore.replacePeerPlaceholders(fi.label, prepared.summary, anonymizeExport).toUpperCase(Locale.ROOT);
+                    final TextView ltv = makeTv(ctx, lbl, 9.5f, true, accent);
+                    ltv.setText(Emoji.replaceEmoji(lbl, ltv.getPaint().getFontMetricsInt(), false));
+                    tile.addView(ltv, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 3));
+                    final String val = IosgramWrappedCore.replacePeerPlaceholders(fi.value, prepared.summary, anonymizeExport);
+                    final TextView vtv = makeTv(ctx, val, 13.5f, true, pal.textPrimary);
+                    vtv.setLineSpacing(dp(1.2f), 1f);
+                    vtv.setText(Emoji.replaceEmoji(val, vtv.getPaint().getFontMetricsInt(), false));
+                    tile.addView(vtv, LayoutHelper.createLinear(-1, -2));
+                    if (!TextUtils.isEmpty(fi.detail)) {
+                        final String det = IosgramWrappedCore.replacePeerPlaceholders(fi.detail, prepared.summary, anonymizeExport);
+                        final TextView dtv = makeTv(ctx, det, 11, false, pal.textMuted);
+                        dtv.setLineSpacing(dp(1f), 1f);
+                        dtv.setText(Emoji.replaceEmoji(det, dtv.getPaint().getFontMetricsInt(), false));
+                        tile.addView(dtv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 0));
+                    }
+                    row.addView(tile, singleLast
+                        ? LayoutHelper.createLinear(-1, -2)
+                        : LayoutHelper.createLinear(0, -1, 1f, k == 0 ? 0 : 4, 0, k == 0 ? 4 : 0, 0));
+                }
+                fGrid.addView(row, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+            }
+            box.addView(fGrid, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
+        }
 
         // Concrete discussed topics & local inside jokes (person_pK / own_channel)
         if (!card.specificTopics.isEmpty()) {
@@ -1691,10 +1783,12 @@ public class IosgramWrappedSheet extends BottomSheet {
             jBox.addView(makeTv(ctx, t("ЛОКАЛЬНЫЕ ШУТКИ И МЕМЫ", "INSIDE JOKES & RUNNING GAGS"), 10.5f, true, pal.accentGold),
                 LayoutHelper.createLinear(-1, -2, 0, 0, 0, 6));
             for (String jk : card.insideJokes) {
-                final String rjk = IosgramWrappedCore.replacePeerPlaceholders(jk, prepared.summary, false);
-                final TextView tv = makeTv(ctx, "«" + rjk + "»", 13.5f, false, pal.textPrimary);
+                final String rjk = IosgramWrappedCore.wrapQuotes(
+                    IosgramWrappedCore.replacePeerPlaceholders(jk, prepared.summary, anonymizeExport),
+                    IosgramConfig.isRussian());
+                final TextView tv = makeTv(ctx, rjk, 13.5f, false, pal.textPrimary);
                 tv.setLineSpacing(dp(2), 1f);
-                tv.setText(Emoji.replaceEmoji("«" + rjk + "»", tv.getPaint().getFontMetricsInt(), false));
+                tv.setText(Emoji.replaceEmoji(rjk, tv.getPaint().getFontMetricsInt(), false));
                 jBox.addView(tv, LayoutHelper.createLinear(-1, -2, 0, 2, 0, 4));
             }
             box.addView(jBox, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 10));
@@ -2008,20 +2102,42 @@ public class IosgramWrappedSheet extends BottomSheet {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build());
-                mp.setDataSource(filePath);
+                if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
+                    final java.util.Map<String, String> hdrs = IosgramWrappedArtLoader.getPreviewHeaders(filePath);
+                    if (hdrs != null && !hdrs.isEmpty()) {
+                        mp.setDataSource(getContext(), android.net.Uri.parse(filePath), hdrs);
+                    } else {
+                        mp.setDataSource(filePath);
+                    }
+                } else {
+                    mp.setDataSource(filePath);
+                }
                 mp.setOnCompletionListener(p -> stopTrackPreview());
                 mp.setOnErrorListener((p, w, e) -> {
                     stopTrackPreview();
+                    if (!dismissed) {
+                        Toast.makeText(getContext(), t("Не удалось воспроизвести отрывок", "Could not play preview"), Toast.LENGTH_SHORT).show();
+                    }
                     return true;
                 });
-                mp.prepare();
-                mp.start();
+                mp.setOnPreparedListener(p -> {
+                    if (dismissed || previewPlayer != p) {
+                        try { p.release(); } catch (Throwable ignore) {}
+                        return;
+                    }
+                    try {
+                        p.start();
+                        final ImageView b = previewPlayBtns.get(key);
+                        if (b != null) setTintedVector(b, R.drawable.ios_globalmusicplayer_pause, pal.textPrimary);
+                        if (previewActiveVinyl != null) previewActiveVinyl.setSpinning(true);
+                        AndroidUtilities.runOnUIThread(previewTicker, 200);
+                    } catch (Throwable ignore) {
+                        stopTrackPreview();
+                    }
+                });
                 previewPlayer = mp;
                 previewTrackKey = key;
-                final ImageView b = previewPlayBtns.get(key);
-                if (b != null) setTintedVector(b, R.drawable.ios_globalmusicplayer_pause, pal.textPrimary);
-                if (previewActiveVinyl != null) previewActiveVinyl.setSpinning(true);
-                AndroidUtilities.runOnUIThread(previewTicker, 200);
+                mp.prepareAsync();
             } catch (Throwable t) {
                 stopTrackPreview();
                 Toast.makeText(getContext(), t("Не удалось воспроизвести отрывок", "Could not play preview"), Toast.LENGTH_SHORT).show();
@@ -2143,8 +2259,9 @@ public class IosgramWrappedSheet extends BottomSheet {
                         ? (" · " + q.tag.toUpperCase(Locale.ROOT)) : "");
                 qc.addView(makeTv(ctx, badgeTxt, 9.5f, true, i == 0 ? accent : pal.textMuted),
                     LayoutHelper.createLinear(-1, -2, 0, 0, 0, 3));
-                final TextView qt = makeTv(ctx, "«" + q.text + "»", i == 0 ? 14.5f : 13f, i == 0, pal.textPrimary);
-                qt.setText(Emoji.replaceEmoji("«" + q.text + "»", qt.getPaint().getFontMetricsInt(), false));
+                final String qWrapped = IosgramWrappedCore.wrapQuotes(q.text, IosgramConfig.isRussian());
+                final TextView qt = makeTv(ctx, qWrapped, i == 0 ? 14.5f : 13f, i == 0, pal.textPrimary);
+                qt.setText(Emoji.replaceEmoji(qWrapped, qt.getPaint().getFontMetricsInt(), false));
                 qt.setLineSpacing(dp(2), 1f);
                 qc.addView(qt, LayoutHelper.createLinear(-1, -2));
                 final StringBuilder meta = new StringBuilder();
@@ -2203,7 +2320,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             bp.setBackground(bg);
             bp.addView(makeTv(ctx, t("ЗАМЕТНЫЙ ПОСТ ГОДА", "STANDOUT POST"), 10f, true, accent),
                 LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
-            final String txt = "«" + prepared.input.ownChannelBestPost + "»";
+            final String txt = IosgramWrappedCore.wrapQuotes(prepared.input.ownChannelBestPost, IosgramConfig.isRussian());
             final TextView tv = makeTv(ctx, txt, 13.5f, false, pal.textPrimary);
             tv.setLineSpacing(dp(2), 1f);
             tv.setText(Emoji.replaceEmoji(txt, tv.getPaint().getFontMetricsInt(), false));
@@ -2475,9 +2592,9 @@ public class IosgramWrappedSheet extends BottomSheet {
                 LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
         }
 
-        // Gather up to 3 hero visuals across cards
+        // Gather up to 3 hero visuals across cards (preferring festive & aesthetic visuals)
         final List<String> heroImgs = new ArrayList<>();
-        for (String cid : new String[]{"aesthetic_core", "decade", "culture_shelf", "life_seasons"}) {
+        for (String cid : new String[]{"ny_movie_vibe", "aesthetic_core", "ny_world_culture", "decade", "culture_shelf", "life_seasons"}) {
             final List<String> ips = prepared.cardImagePaths.get(cid);
             if (ips == null) continue;
             for (String ip : ips) {
@@ -2497,17 +2614,75 @@ public class IosgramWrappedSheet extends BottomSheet {
         secRow.setBaselineAligned(false);
         addStackedKeyValue(ctx, secRow, t("Сообщений", "Messages"), shortCountLabel(prepared.input.sentMessages), pal.accentGold);
         addStackedKeyValue(ctx, secRow, t("Слов", "Words"), shortCountLabel((int) Math.min(Integer.MAX_VALUE, prepared.input.wordsWritten)), pal.accentPine);
-        addStackedKeyValue(ctx, secRow, t("Пик", "Peak"), String.format(Locale.US, "%02d:00", prepared.input.peakHour), pal.accentIce);
+        addStackedKeyValue(ctx, secRow, t("Дней", "Days"), prepared.input.activeDays + " · 🔥" + prepared.input.longestStreak, pal.accentIce);
+        addStackedKeyValue(ctx, secRow, t("Пик", "Peak"), String.format(Locale.US, "%02d:00", prepared.input.peakHour), accent);
         box.addView(secRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 12));
 
+        // 2x2 glass highlight tiles (person, artist, NY movie, NY world culture / topic)
+        final IosgramWrappedNarrative.CardNarrative mvCard = prepared.narrative.findCard("ny_movie_vibe");
+        final IosgramWrappedNarrative.CardNarrative cuCard = prepared.narrative.findCard("ny_world_culture");
+        final List<String[]> pTiles = new ArrayList<>();
         if (!prepared.summary.peers.isEmpty()) {
             final String nm = anonymizeExport ? t("Собеседник #1", "Person #1") : prepared.summary.peers.get(0).realName;
-            box.addView(makeTv(ctx, t("Главный диалог: ", "Top person: ") + nm, 14, true, pal.textPrimary),
-                LayoutHelper.createLinear(-1, -2, 0, 2, 0, 2));
+            pTiles.add(new String[]{t("ГЛАВНЫЙ ДИАЛОГ", "TOP PERSON"), nm});
         }
         if (!prepared.input.topArtists.isEmpty()) {
-            box.addView(makeTv(ctx, t("Главный артист: ", "Top artist: ") + prepared.input.topArtists.get(0).label, 14, true, pal.textPrimary),
-                LayoutHelper.createLinear(-1, -2, 0, 2, 0, 2));
+            pTiles.add(new String[]{t("ГЛАВНЫЙ АРТИСТ", "TOP ARTIST"), prepared.input.topArtists.get(0).label});
+        }
+        if (mvCard != null && !TextUtils.isEmpty(mvCard.title)) {
+            pTiles.add(new String[]{t("НОВОГОДНИЙ ФИЛЬМ", "HOLIDAY MOVIE"), mvCard.title});
+        }
+        if (cuCard != null && !TextUtils.isEmpty(cuCard.title)) {
+            pTiles.add(new String[]{t("КУЛЬТУРА НГ", "NY CULTURE"), cuCard.title});
+        }
+        for (int i = 0; i < pTiles.size(); i += 2) {
+            final LinearLayout hRow = new LinearLayout(ctx);
+            hRow.setOrientation(LinearLayout.HORIZONTAL);
+            hRow.setBaselineAligned(false);
+            final boolean single = (i + 1 >= pTiles.size());
+            for (int k = 0; k < (single ? 1 : 2); k++) {
+                final String[] pt = pTiles.get(i + k);
+                final LinearLayout tile = new LinearLayout(ctx);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setPadding(dp(11), dp(8), dp(11), dp(8));
+                final GradientDrawable tbg = new GradientDrawable();
+                tbg.setCornerRadius(dp(14));
+                tbg.setColor(pal.pillTint);
+                tbg.setStroke(dp(1), pal.cardSpecularRim);
+                tile.setBackground(tbg);
+                tile.addView(makeTv(ctx, pt[0], 9.5f, true, (i + k) % 2 == 0 ? accent : pal.accentGold),
+                    LayoutHelper.createLinear(-1, -2, 0, 0, 0, 2));
+                final TextView vtv = makeTv(ctx, pt[1], 13.5f, true, pal.textPrimary);
+                vtv.setMaxLines(2);
+                vtv.setEllipsize(TextUtils.TruncateAt.END);
+                vtv.setText(Emoji.replaceEmoji(pt[1], vtv.getPaint().getFontMetricsInt(), false));
+                tile.addView(vtv, LayoutHelper.createLinear(-1, -2));
+                hRow.addView(tile, single
+                    ? LayoutHelper.createLinear(-1, -2)
+                    : LayoutHelper.createLinear(0, -1, 1f, k == 0 ? 0 : 4, 0, k == 0 ? 4 : 0, 0));
+            }
+            box.addView(hRow, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+        }
+
+        // Additive typology callout if an older AI run doesn't have the 3 new New Year typology cards yet
+        if (!IosgramWrappedNarrative.hasAllTypologyCards(prepared.narrative)) {
+            final LinearLayout promo = new LinearLayout(ctx);
+            promo.setOrientation(LinearLayout.VERTICAL);
+            promo.setPadding(dp(13), dp(10), dp(13), dp(10));
+            final GradientDrawable pbg = new GradientDrawable();
+            pbg.setCornerRadius(dp(16));
+            pbg.setColor(Color.argb(darkTheme ? 44 : 26, Color.red(pal.accentIce), Color.green(pal.accentIce), Color.blue(pal.accentIce)));
+            pbg.setStroke(dp(1), pal.cardSpecularRim);
+            promo.setBackground(pbg);
+            promo.addView(makeTv(ctx, t("НОВЫЙ РАЗДЕЛ · НОВОГОДНЯЯ ТИПОЛОГИЯ", "NEW · NEW YEAR TYPOLOGY"), 9.5f, true, pal.accentIce),
+                LayoutHelper.createLinear(-1, -2, 0, 0, 0, 3));
+            promo.addView(makeTv(ctx, t(
+                "Добавь 3 карточки: новогодний фильм и вещь, культуру Нового года страны и общую типологию года. Текущий анализ не перезапишется.",
+                "Add 3 cards: holiday movie & object, world New Year culture, and full year typology. Your existing summary stays untouched."),
+                12.5f, false, pal.textSecondary), LayoutHelper.createLinear(-1, -2, 0, 0, 0, 8));
+            promo.addView(makePillButton(ctx, t("Добавить типологию", "Add Typology"), true, () -> openYearAddTypology(targetYear)),
+                LayoutHelper.createLinear(-1, 38));
+            box.addView(promo, LayoutHelper.createLinear(-1, -2, 0, 4, 0, 6));
         }
         final List<IosgramWrappedV3Store.UserQuote> posterQuotes = IosgramWrappedV3Store.getInstance(account).loadUserQuotes(targetYear);
         if (!posterQuotes.isEmpty()) {
@@ -2521,8 +2696,9 @@ public class IosgramWrappedSheet extends BottomSheet {
             qBox.setBackground(qbg);
             qBox.addView(makeTv(ctx, t("ФРАЗА ГОДА", "QUOTE OF THE YEAR"), 9.5f, true, accent),
                 LayoutHelper.createLinear(-1, -2, 0, 0, 0, 2));
-            final TextView qtv = makeTv(ctx, "«" + topQ.text + "»", 13.5f, true, pal.textPrimary);
-            qtv.setText(Emoji.replaceEmoji("«" + topQ.text + "»", qtv.getPaint().getFontMetricsInt(), false));
+            final String qWrapped = IosgramWrappedCore.wrapQuotes(topQ.text, IosgramConfig.isRussian());
+            final TextView qtv = makeTv(ctx, qWrapped, 13.5f, true, pal.textPrimary);
+            qtv.setText(Emoji.replaceEmoji(qWrapped, qtv.getPaint().getFontMetricsInt(), false));
             qBox.addView(qtv, LayoutHelper.createLinear(-1, -2));
             if (!anonymizeExport && !topQ.chat.isEmpty()) {
                 final TextView ctv = makeTv(ctx, topQ.chat, 11, false, pal.textMuted);
@@ -2558,11 +2734,11 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         final LinearLayout expRow = new LinearLayout(ctx);
         expRow.setOrientation(LinearLayout.HORIZONTAL);
-        expRow.addView(makePillButton(ctx, t("Поделиться 9:16", "Share 9:16"), true, () ->
-            IosgramWrappedCardRenderer.exportCardAsync(ctx, prepared, null, darkTheme, false, anonymizeExport, true)),
+        expRow.addView(makePillButton(ctx, t("Поделиться 4:5", "Share 4:5"), true, () ->
+            IosgramWrappedCardRenderer.exportSlideAsync(ctx, account, prepared, SLIDE_POSTER, darkTheme, true, anonymizeExport, true)),
             LayoutHelper.createLinear(0, 44, 1f, 0, 0, 6, 0));
-        expRow.addView(makePillButton(ctx, t("Поделиться 4:5", "Share 4:5"), false, () ->
-            IosgramWrappedCardRenderer.exportCardAsync(ctx, prepared, null, darkTheme, true, anonymizeExport, true)),
+        expRow.addView(makePillButton(ctx, t("Поделиться 9:16", "Share 9:16"), false, () ->
+            IosgramWrappedCardRenderer.exportSlideAsync(ctx, account, prepared, SLIDE_POSTER, darkTheme, false, anonymizeExport, true)),
             LayoutHelper.createLinear(0, 44, 1f, 6, 0, 0, 0));
         box.addView(expRow, LayoutHelper.createLinear(-1, -2));
 
@@ -2648,6 +2824,14 @@ public class IosgramWrappedSheet extends BottomSheet {
         final String sid = (prepared != null && slideIndex >= 0 && slideIndex < slideIds.size()) ? slideIds.get(slideIndex) : null;
         final IosgramWrappedNarrative.CardNarrative curCard = (sid != null && prepared != null) ? prepared.narrative.findCard(sid) : null;
 
+        if (prepared != null && !IosgramWrappedNarrative.hasAllTypologyCards(prepared.narrative)) {
+            items.add(t("Добавить новогоднюю типологию (без сброса)", "Add New Year Typology (Keep Existing)"));
+            actions.add(() -> openYearAddTypology(targetYear));
+        }
+        if (prepared != null && sid != null) {
+            items.add(t("Экспортировать этот слайд (4:5 / 9:16)", "Export This Slide (4:5 / 9:16)"));
+            actions.add(() -> showExportSlideDialog(sid));
+        }
         if (curCard != null) {
             items.add(t("Факты и источники", "Evidence & Sources"));
             actions.add(() -> showEvidenceDialog(curCard));
@@ -2661,8 +2845,6 @@ public class IosgramWrappedSheet extends BottomSheet {
                     }
                 });
             });
-            items.add(t("Сохранить карточку 9:16", "Save Card 9:16"));
-            actions.add(() -> IosgramWrappedCardRenderer.exportCardAsync(getContext(), prepared, curCard, darkTheme, false, anonymizeExport, false));
         }
         items.add(t("Обновить только ИИ (сохранить фото)", "Refresh AI Only (Keep Photos)"));
         actions.add(() -> openYearAiOnly(targetYear));
@@ -2869,7 +3051,10 @@ public class IosgramWrappedSheet extends BottomSheet {
         tv.setTextColor(color);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setText(Emoji.replaceEmoji(text != null ? text : "", tv.getPaint().getFontMetricsInt(), false));
+        final String safe = (text != null && prepared != null)
+            ? IosgramWrappedCore.replacePeerPlaceholders(text, prepared.summary, anonymizeExport)
+            : (text != null ? text : "");
+        tv.setText(Emoji.replaceEmoji(safe, tv.getPaint().getFontMetricsInt(), false));
         tv.setPadding(dp(10), dp(4), dp(10), dp(4));
         final GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
@@ -2971,7 +3156,12 @@ public class IosgramWrappedSheet extends BottomSheet {
         final SimpleFlowLayout flow = new SimpleFlowLayout(ctx, dp(6), dp(6));
         for (String tg : tags) {
             if (!TextUtils.isEmpty(tg)) {
-                flow.addView(makeTagChip(ctx, tg, accent));
+                final String resolved = prepared != null
+                    ? IosgramWrappedCore.replacePeerPlaceholders(tg, prepared.summary, anonymizeExport)
+                    : tg;
+                if (!TextUtils.isEmpty(resolved)) {
+                    flow.addView(makeTagChip(ctx, resolved, accent));
+                }
             }
         }
         return flow;
@@ -2981,7 +3171,10 @@ public class IosgramWrappedSheet extends BottomSheet {
         final SimpleFlowLayout flow = new SimpleFlowLayout(ctx, dp(7), dp(7));
         for (int i = 0; i < Math.min(8, phrases.size()); i++) {
             final TextView b = new TextView(ctx);
-            final String txt = "«" + phrases.get(i) + "»";
+            final String raw = prepared != null
+                ? IosgramWrappedCore.replacePeerPlaceholders(phrases.get(i), prepared.summary, anonymizeExport)
+                : phrases.get(i);
+            final String txt = IosgramWrappedCore.wrapQuotes(raw, IosgramConfig.isRussian());
             b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
             b.setTypeface(IosFonts.medium());
             b.setTextColor(pal.textPrimary);
@@ -3209,7 +3402,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     public void dismiss() {
         dismissed = true;
         stopTrackPreview();
-        if (winterBackdrop != null) winterBackdrop.setOnFrameRenderedListener(null);
+        if (winterBackdrop != null) winterBackdrop.release();
         coordinator.removeListener(coordListener);
         NotificationCenter.getGlobalInstance().removeObserver(emojiDelegate, NotificationCenter.emojiLoaded);
         super.dismiss();

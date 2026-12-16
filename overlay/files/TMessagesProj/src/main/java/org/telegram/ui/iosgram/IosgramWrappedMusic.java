@@ -1302,12 +1302,14 @@ public final class IosgramWrappedMusic {
         final String want = normalizeArtistMatchKey(wantArtist);
         final String cand = normalizeArtistMatchKey(candidateName);
         if (want.isEmpty() || cand.isEmpty()) return -1;
-        final int fanBonus = Math.min(900_000, Math.max(0, nbFan));
+        // Continuous monotonic popularity score (no hard 900k ceiling, prevents overflow)
+        final long clampedFans = Math.max(0L, nbFan);
+        final int fanBonus = (int) Math.min(800_000_000L, clampedFans);
         if (cand.equals(want)) {
-            return 1_000_000 + fanBonus;
+            return 1_000_000_000 + fanBonus;
         }
         if (("the " + want).equals(cand) || want.equals("the " + cand)) {
-            return 750_000 + Math.min(500_000, Math.max(0, nbFan));
+            return 500_000_000 + (int) Math.min(400_000_000L, clampedFans);
         }
         return -1;
     }

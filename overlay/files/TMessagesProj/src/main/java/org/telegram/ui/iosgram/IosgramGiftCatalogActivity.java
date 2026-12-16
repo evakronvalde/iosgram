@@ -301,11 +301,8 @@ public class IosgramGiftCatalogActivity extends BaseFragment implements Notifica
 
     private void styleChip(TextView v, String text, boolean active) {
         if (v == null) return;
-        final int accent = IosColors.accent();
-        final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setCornerRadius(dp(17));
-        bg.setColor(active ? accent : IosgramCatalogUi.plateColor());
-        v.setBackground(bg);
+        v.setBackground(IosgramCatalogUi.glassPillDrawable(17f, active));
+        v.setElevation(dp(active ? 3 : 1.5f));
         v.setTextColor(active ? 0xFFFFFFFF : IosgramCatalogUi.text());
         v.setText(Emoji.replaceEmoji(text + "  ▾", v.getPaint().getFontMetricsInt(), false));
     }
@@ -317,10 +314,8 @@ public class IosgramGiftCatalogActivity extends BaseFragment implements Notifica
         if (resetChip != null) {
             final boolean any = sort != SORT_NEW || priceBand != 0 || editionBand != 0;
             resetChip.setVisibility(any ? View.VISIBLE : View.GONE);
-            final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(dp(17));
-            bg.setColor(IosgramCatalogUi.plateColor());
-            resetChip.setBackground(bg);
+            resetChip.setBackground(IosgramCatalogUi.glassPillDrawable(17f, false));
+            resetChip.setElevation(dp(1.5f));
             resetChip.setTextColor(IosColors.accent());
             resetChip.setText(t("Сбросить", "Reset"));
         }

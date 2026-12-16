@@ -50,6 +50,43 @@ public final class IosgramWrappedNarrative {
 
     // ---- Models -------------------------------------------------------------------------------
 
+    public static final List<String> TYPOLOGY_CARD_IDS = Collections.unmodifiableList(
+        Arrays.asList("ny_movie_vibe", "ny_world_culture", "year_typology"));
+
+    public static boolean isTypologyCard(String cardId) {
+        return cardId != null && TYPOLOGY_CARD_IDS.contains(cardId);
+    }
+
+    public static List<String> missingTypologyCardIds(WrappedNarrativeV1 narrative) {
+        final List<String> missing = new ArrayList<>();
+        for (String id : TYPOLOGY_CARD_IDS) {
+            if (narrative == null || narrative.findCard(id) == null) {
+                missing.add(id);
+            }
+        }
+        return missing;
+    }
+
+    public static boolean hasAllTypologyCards(WrappedNarrativeV1 narrative) {
+        return missingTypologyCardIds(narrative).isEmpty();
+    }
+
+    public static final class FacetItem {
+        public String label = "";
+        public String value = "";
+        public String detail = "";
+        public String emoji = "";
+
+        public FacetItem() {}
+
+        public FacetItem(String emoji, String label, String value, String detail) {
+            this.emoji = emoji != null ? emoji : "";
+            this.label = label != null ? label : "";
+            this.value = value != null ? value : "";
+            this.detail = detail != null ? detail : "";
+        }
+    }
+
     public static final class CandidateScore {
         public String label = "";
         public int score;
@@ -85,6 +122,7 @@ public final class IosgramWrappedNarrative {
         public final List<String> insideJokes = new ArrayList<>();
         public final List<String> evidenceIds = new ArrayList<>();
         public final List<CandidateScore> candidates = new ArrayList<>();
+        public final List<FacetItem> facets = new ArrayList<>();
         public final List<String> imageQueries = new ArrayList<>();
         public final CompositionSpec composition = new CompositionSpec();
 
@@ -112,6 +150,18 @@ public final class IosgramWrappedNarrative {
                 cl.add(cm);
             }
             m.put("candidates", cl);
+            if (!facets.isEmpty()) {
+                final List<Object> fl = new ArrayList<>();
+                for (FacetItem fi : facets) {
+                    final Map<String, Object> fm = new LinkedHashMap<>();
+                    if (!fi.emoji.isEmpty()) fm.put("emoji", fi.emoji);
+                    fm.put("label", fi.label);
+                    fm.put("value", fi.value);
+                    if (!fi.detail.isEmpty()) fm.put("detail", fi.detail);
+                    fl.add(fm);
+                }
+                m.put("facets", fl);
+            }
             m.put("image_queries", imageQueries);
             final Map<String, Object> comp = new LinkedHashMap<>();
             comp.put("layout", composition.layout);
@@ -152,7 +202,7 @@ public final class IosgramWrappedNarrative {
                 if (!cl.isEmpty() && c.specificTopics.size() < 5) c.specificTopics.add(cl);
             }
             for (String t : IosgramWrappedCore.MiniJson.strList(m, "inside_jokes")) {
-                final String cl = clip(cleanBullet(t), 160);
+                final String cl = IosgramWrappedCore.stripOuterQuotes(clip(cleanBullet(t), 160));
                 if (!cl.isEmpty() && c.insideJokes.size() < 4) c.insideJokes.add(cl);
             }
             c.evidenceIds.addAll(IosgramWrappedCore.MiniJson.strList(m, "evidence_ids"));
@@ -164,6 +214,21 @@ public final class IosgramWrappedNarrative {
                         final String lbl = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(cm, "label", "")), 42);
                         final int sc = Math.max(1, Math.min(100, IosgramWrappedCore.MiniJson.numInt(cm, "score", 50)));
                         if (!lbl.isEmpty()) c.candidates.add(new CandidateScore(lbl, sc));
+                    }
+                }
+            }
+            final List<Object> rawFacets = IosgramWrappedCore.MiniJson.asList(m.get("facets"));
+            if (rawFacets != null) {
+                for (Object o : rawFacets) {
+                    final Map<String, Object> fm = IosgramWrappedCore.MiniJson.asMap(o);
+                    if (fm != null && c.facets.size() < 10) {
+                        final String em = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(fm, "emoji", "")), 8);
+                        final String lbl = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(fm, "label", "")), 44);
+                        final String val = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(fm, "value", "")), 84);
+                        final String det = clip(cleanBullet(IosgramWrappedCore.MiniJson.str(fm, "detail", "")), 140);
+                        if (!lbl.isEmpty() && !val.isEmpty()) {
+                            c.facets.add(new FacetItem(em, lbl, val, det));
+                        }
                     }
                 }
             }
@@ -460,7 +525,8 @@ public final class IosgramWrappedNarrative {
                 while (nm.find()) {
                     try {
                         final long v = Long.parseLong(nm.group(1));
-                        if (v > 100L && v != summary.year && !ALLOWED_COMMON_NUMS.contains(v)
+                        final boolean allowYearNum = isTypologyCard(c.id) && v >= 1940L && v <= 2035L;
+                        if (v > 100L && v != summary.year && !allowYearNum && !ALLOWED_COMMON_NUMS.contains(v)
                                 && !summary.knownNumbers.contains(v)
                                 && !summary.knownNumbers.contains(v - 1L)
                                 && !summary.knownNumbers.contains(v + 1L)
@@ -552,8 +618,13 @@ public final class IosgramWrappedNarrative {
                 + "12. RICH COVER & POSTER: Fill `cover_title`, `cover_subtitle`, `cover_tagline` (short punchy vibe label), `cover_highlights` (3-4 vivid one-liners previewing the best moments/interests of the year), `cover_mood_words` (4-6 iconic words of the year), `poster_headline`, `poster_quote`, `poster_outro`.\n"
                 + "13. `image_queries`: Write 2-3 SHORT, concrete modern ENGLISH photography queries (3-5 words max, e.g. 'white monster energy can desk', 'electric guitar bedroom dark', 'deftones concert stage lights', 'silver compact camera flash'). NO vague words like 'abstract', 'moodboard', 'aesthetic', 'collage', NO museum art, NO logos, NO coats of arms.\n"
                 + "14. READABLE `accent_hex`: Pick vibrant, cohesive, high-contrast hex colors (#RRGGBB) — avoid near-black (<#444444) or near-white (>#EFEFEF)! Every card MUST include 1-4 valid `evidence_ids` from `ev` and NEVER invent numbers/facts/songs. Format numbers without spaces (e.g. 27197). When `call_min` is 0, say brief/unanswered instead of '~0 min'. Zero bullet character '•'.\n"
-                + "15. Generate ONLY cards listed in `eligible_cards`. Vary `composition.layout` across `HERO_STRIP`, `ASYM_MASONRY`, `COLLAGE_FLOAT`, `EDITORIAL_SPLIT`, `QUAD_GRID` and `composition.scene` across `HERO_FOREST`, `AIRY_CLOUDS`, `FROST_CANVAS`, `AURORA_NIGHT`, `LIGHT_FESTIVE`.\n"
-                + "16. JSON shape:\n"
+                + "15. FESTIVE NEW YEAR VIBE & TYPOLOGY CARDS (when present in `eligible_cards` — rich, playful, witty, deeply grounded in the user's real vibe!):\n"
+                + "    - `ny_movie_vibe`: Which iconic New Year / winter movie you are this year (plus 4 `facets`: \"Фильм\"/\"Movie\", \"Новогодняя вещь\"/\"New Year object\" e.g. retro glass bauble / garland / sparkler / thermos / cassette, \"Напиток\"/\"Drink\", \"Ритуал\"/\"Ritual\", each with `emoji`, `label`, `value`, `detail`), warm `vibe`, and 3 `candidates` (alternative films with % match). Use scene `HERO_FOREST` or `LIGHT_FESTIVE`.\n"
+                + "    - `ny_world_culture`: Which country's New Year / winter holiday culture mirrors your year (e.g. Japan Omisoka & temple bells, Denmark Hygge Jul, Italy Capodanno, Finland Jouluaatto & sauna, South Korea Seollal, Spain Nochevieja, Austria Vienna New Year, Scotland Hogmanay, classic snowy post-Soviet warmth, etc. — explain WHY from real topics/music/rhythm!). Include 4 `facets` (`Страна и традиция`/`Country & tradition`, `Город ночи`/`City for midnight`, `Аромат и стол`/`Scent & table`, `Главный символ`/`Key symbol`) and 3 `candidates` (countries with %).\n"
+                + "    - `year_typology`: A full pop-culture & personality typology matrix (NOT just dry psychology!). Put 6-8 crisp `facets` covering: series of the year, game or hobby of the year, artist/soundtrack of the year, book/media/anime vibe, New Year talisman/object, fictional archetype/character, weather/element, and temperament/MBTI vibe (marked as vibe, never diagnosis!).\n"
+                + "    - In `inside_jokes`, NEVER wrap text in extra quotes (`«...»` or `\"...\"`) — the UI adds a single pair automatically. In `mood_tags`, prefer crisp 1-3 word labels; if referencing a peer always use valid `{{p1}}`/`{{p2}}` from `peers`.\n"
+                + "16. Generate ONLY cards listed in `eligible_cards`. Vary `composition.layout` across `HERO_STRIP`, `ASYM_MASONRY`, `COLLAGE_FLOAT`, `EDITORIAL_SPLIT`, `QUAD_GRID` and `composition.scene` across `HERO_FOREST`, `AIRY_CLOUDS`, `FROST_CANVAS`, `AURORA_NIGHT`, `LIGHT_FESTIVE`.\n"
+                + "17. JSON shape:\n"
                 + "{\"schema\":\"wrapped_narrative_v1\",\"year\":2026,\"detected_gender\":\"f|m|n\","
                 + "\"cover_title\":\"...\",\"cover_subtitle\":\"...\",\"cover_tagline\":\"...\",\"cover_highlights\":[\"...\"],\"cover_mood_words\":[\"...\"],"
                 + "\"compat_title\":\"...\",\"compat_subtitle\":\"...\",\"compat_verdicts\":{\"p1\":\"...\"},"
@@ -564,7 +635,7 @@ public final class IosgramWrappedNarrative {
                 + "\"cards\":[{\"id\":\"person_p1\",\"eyebrow\":\"...\",\"title\":\"{{p1}}\",\"subtitle\":\"...\",\"vibe\":\"...\",\"body\":\"...\","
                 + "\"specific_topics\":[\"...\"],\"inside_jokes\":[\"...\"],\"accent_hex\":\"#82C6FF\",\"confidence\":\"high|medium|low\","
                 + "\"palette\":[\"#...\",\"#...\",\"#...\",\"#...\"],\"takeaways\":[\"...\"],\"mood_tags\":[\"...\"],\"evidence_ids\":[\"e01\"],"
-                + "\"candidates\":[{\"label\":\"...\",\"score\":82}],\"image_queries\":[\"...\"],"
+                + "\"candidates\":[{\"label\":\"...\",\"score\":82}],\"facets\":[{\"emoji\":\"🎬\",\"label\":\"Фильм\",\"value\":\"...\",\"detail\":\"...\"}],\"image_queries\":[\"...\"],"
                 + "\"composition\":{\"layout\":\"ASYM_MASONRY\",\"scene\":\"AIRY_CLOUDS\",\"image_count\":3,\"aspects\":[\"portrait\",\"square\",\"landscape\"]}}]}";
         }
 
@@ -584,6 +655,15 @@ public final class IosgramWrappedNarrative {
                 + "`detected_gender`, `cover_tagline`, `cover_highlights` (3-4), `cover_mood_words` (5), "
                 + "`compat_title`, `compat_subtitle`, `compat_verdicts`, `poster_headline`, `poster_outro`, "
                 + "`top_quotes` (3 best from `quote_candidates`), `quiz` (6 fun hyper-personalized 4-option questions), `quiz_verdicts` (3 endings).\nDossier:\n" + summary.json;
+        }
+
+        public static String userPromptTypologyAddon(IosgramWrappedCore.WrappedSummaryV1 summary, List<String> cardIds) {
+            return "ADDITIVE EXTENSION — generate ONLY these missing New Year vibe & typology card IDs: "
+                + IosgramWrappedCore.MiniJson.stringify(cardIds)
+                + ". Do NOT omit `facets` (4 facets for `ny_movie_vibe`, 4 for `ny_world_culture`, 6-8 for `year_typology`), "
+                + "`vibe`, `candidates` (3 items), `mood_tags`, `image_queries`, and valid `evidence_ids` from `ev`.\n"
+                + "Return JSON `{\"cards\":[...]}` matching the `wrapped_narrative_v1` card schema (same `detected_gender` as the user).\n"
+                + "Dossier:\n" + summary.json;
         }
 
         public static String userPromptRepair(IosgramWrappedCore.WrappedSummaryV1 summary, List<String> cardIds, List<String> warnings) {
@@ -1248,6 +1328,193 @@ public final class IosgramWrappedNarrative {
                 c.composition.imageCount = 2;
                 c.composition.aspects.addAll(Arrays.asList("landscape", "square"));
                 c.confidence = in.prevYearMessages > 0 ? "high" : "medium";
+                return c;
+            }
+
+            if ("ny_movie_vibe".equals(cid)) {
+                final boolean nightOwl = nightPct >= 22;
+                final boolean techy = "tech_code".equals(leadTopicId) || "gaming".equals(leadTopicId);
+                final boolean romantic = "relationships".equals(leadTopicId) || "movies_series".equals(leadTopicId) || "books_art".equals(leadTopicId);
+                final boolean cozy = !nightOwl && !techy;
+                final String movieTitle;
+                final String objectVal;
+                final String drinkVal;
+                final String ritualVal;
+                final String movieQuery;
+                if (techy && nightOwl) {
+                    movieTitle = ru ? "Гремлины / Кошмар перед Рождеством" : "The Nightmare Before Christmas";
+                    objectVal = ru ? "Тёплая гирлянда-нить над монитором" : "Warm string lights over a desk";
+                    drinkVal = ru ? "Крепкий латте или энергетик со льдом" : "Late-night latte or iced cola";
+                    ritualVal = ru ? "Закрыть задачи и залипнуть в ночной плейлист" : "Wrap up projects with a midnight playlist";
+                    movieQuery = "cozy desk fairy lights snow window night";
+                } else if (romantic) {
+                    movieTitle = ru ? "Вечное сияние чистого разума / Отпуск по обмену" : "The Holiday";
+                    objectVal = ru ? "Винтажный стеклянный шар и свеча с хвоей" : "Vintage glass bauble and pine candle";
+                    drinkVal = ru ? "Какао с маршмеллоу или глинтвейн" : "Hot cocoa or spiced mulled wine";
+                    ritualVal = ru ? "Долгая переписка под снег за окном" : "Long heartfelt chats while snow falls";
+                    movieQuery = "vintage christmas glass ornament warm candle";
+                } else if (cozy) {
+                    movieTitle = ru ? "Один дома / Клаус" : "Klaus";
+                    objectVal = ru ? "Коробка с мандаринами и бенгальские огни" : "Tangerines and bright sparklers";
+                    drinkVal = ru ? "Чай с апельсином и корицей" : "Spiced orange cinnamon tea";
+                    ritualVal = ru ? "Завернуть подарки и пересмотреть классику" : "Wrap gifts and rewatch a comfort classic";
+                    movieQuery = "sparkler christmas tree cozy living room";
+                } else {
+                    movieTitle = ru ? "Гарри Поттер и философский камень" : "Harry Potter and the Sorcerer's Stone";
+                    objectVal = ru ? "Плёночный фотоаппарат и шерстяной шарф" : "Film camera and wool scarf";
+                    drinkVal = ru ? "Пряный раф или сливочный эгг-ног" : "Spiced latte or warm eggnog";
+                    ritualVal = ru ? "Полночная прогулка по пустым огням города" : "Midnight walk under glowing city lights";
+                    movieQuery = "snowy street christmas lights night glowing";
+                }
+                c.eyebrow = ru ? "Новогодний киновайб" : "New Year Movie Vibe";
+                c.title = movieTitle;
+                c.subtitle = ru ? "Твой праздничный фильм, вещь-талисман и зимний ритуал" : "Your holiday film, signature object, and winter ritual";
+                c.vibe = ru ? ("Снег, гирлянды и " + aes[0]) : ("Snowfall, fairy lights & " + aes[0]);
+                c.body = ru
+                    ? ("Если снять твой " + in.year + "-й как новогоднее кино, это был бы именно этот сюжет: "
+                        + "немного магии «" + aes[0] + "», " + (nightOwl ? "поздние огни" : "тёплый домашний свет")
+                        + " и любимые разговоры вокруг темы «" + leadTopic + "».")
+                    : ("If your " + in.year + " were a holiday movie, it would carry this exact warmth: "
+                        + aes[0] + " energy, " + (nightOwl ? "midnight glow" : "cozy indoor light")
+                        + ", and endless chats about " + leadTopic + ".");
+                c.facets.add(new FacetItem("🎬", ru ? "Новогодний фильм" : "Holiday movie", movieTitle,
+                    ru ? "Совпадает по темпу, эстетике и настроению" : "Matches your pacing and aesthetic"));
+                c.facets.add(new FacetItem("🎄", ru ? "Новогодняя вещь" : "New Year object", objectVal,
+                    ru ? "Предмет-символ твоей зимы" : "Signature talisman of your winter"));
+                c.facets.add(new FacetItem("☕", ru ? "Зимний напиток" : "Winter drink", drinkVal, ""));
+                c.facets.add(new FacetItem("✨", ru ? "Ритуал вечера" : "Evening ritual", ritualVal, ""));
+                c.candidates.add(new CandidateScore(movieTitle, 89));
+                c.candidates.add(new CandidateScore(ru ? "Клаус" : "Klaus", cozy ? 81 : 74));
+                c.candidates.add(new CandidateScore(ru ? "Интуиция" : "Serendipity", romantic ? 78 : 66));
+                c.accentHex = "#F5C26B";
+                c.palette.addAll(Arrays.asList("#F5C26B", "#1E3A52", "#D95D4E", "#F7E7C4"));
+                c.moodTags.addAll(Arrays.asList(ru ? "Новый год" : "New Year", ru ? "киновайб" : "cinema vibe", ru ? "гирлянды" : "fairy lights"));
+                addEvMatching(c, s, "Отправлено", "Sent", "Пик", "Peak", "Тема", "Topic", "Артист", "Artist");
+                c.imageQueries.add(movieQuery);
+                c.imageQueries.add("christmas tree bokeh lights warm gold");
+                c.imageQueries.add("hot cocoa winter window snow");
+                c.composition.layout = "HERO_STRIP";
+                c.composition.scene = "LIGHT_FESTIVE";
+                c.composition.imageCount = 3;
+                c.composition.aspects.addAll(Arrays.asList("landscape", "square", "square"));
+                c.confidence = "medium";
+                return c;
+            }
+
+            if ("ny_world_culture".equals(cid)) {
+                final boolean nightOwl = nightPct >= 22;
+                final boolean animeOrTech = "anime_manga".equals(leadTopicId) || "gaming".equals(leadTopicId) || "tech_code".equals(leadTopicId);
+                final boolean social = in.totalDialogs >= 35 || in.sentMessages >= 8000;
+                final String country;
+                final String city;
+                final String tradition;
+                final String scent;
+                final String query;
+                if (animeOrTech) {
+                    country = ru ? "Япония — Омисока" : "Japan — Omisoka";
+                    city = ru ? "Киото или ночной Токио" : "Kyoto or Tokyo at midnight";
+                    tradition = ru ? "Удары храмового колокола, соба и тихий первый рассвет" : "Temple bells, toshikoshi soba, and first sunrise";
+                    scent = ru ? "Юдзу, зелёный чай матча и свежий зимний воздух" : "Yuzu, matcha, and crisp winter air";
+                    query = "kyoto temple winter snow lanterns night";
+                } else if (social && !nightOwl) {
+                    country = ru ? "Италия — Каподанно" : "Italy — Capodanno";
+                    city = ru ? "Болонья или Рим" : "Bologna or Rome";
+                    tradition = ru ? "Шумный ужин с близкими, салюты и громкие тосты" : "Lively dinner with friends, fireworks, and toasts";
+                    scent = ru ? "Панеттоне, цитрусы и бенгальские огни" : "Panettone, citrus, and sparklers";
+                    query = "italy christmas lights street evening warm";
+                } else if (nightOwl) {
+                    country = ru ? "Финляндия — Йоулуатто" : "Finland — Jouluaatto";
+                    city = ru ? "Хельсинки или Лапландия" : "Helsinki or Lapland";
+                    tradition = ru ? "Северное сияние, свечи на окнах и неспешная тишина" : "Northern lights, window candles, and quiet calm";
+                    scent = ru ? "Хвоя, глёг с кардамоном и морозный снег" : "Pine needles, glogg with cardamom, and frost";
+                    query = "helsinki winter snow candle lights northern lights";
+                } else {
+                    country = ru ? "Дания — Хюгге-Юль" : "Denmark — Hygge Jul";
+                    city = ru ? "Копенгаген" : "Copenhagen";
+                    tradition = ru ? "Много свечей, мягкие пледы и тёплый круг своих" : "Candlelight, soft blankets, and your closest circle";
+                    scent = ru ? "Имбирное печенье, корица и сосновая ветка" : "Gingerbread, cinnamon, and pine branch";
+                    query = "copenhagen nyhavn winter christmas lights";
+                }
+                c.eyebrow = ru ? "Новогодняя культура мира" : "World New Year Culture";
+                c.title = country;
+                c.subtitle = ru ? "Праздничная традиция страны, чей вайб ближе всего к твоему году" : "The country whose New Year spirit mirrors your year";
+                c.vibe = tradition;
+                c.body = ru
+                    ? ("По ритму сообщений и твоему настроению «" + aes[0] + "» тебе идеально подходит " + country + ". "
+                        + "Это про баланс между " + (nightOwl ? "ночным созерцанием и внутренним огнём" : "уютом и живым теплом")
+                        + ", когда праздник ощущается без суеты.")
+                    : ("Given your messaging rhythm and " + aes[0] + " vibe, " + country + " fits your year best — "
+                        + "celebrating with " + (nightOwl ? "midnight reflection and quiet magic" : "warmth, comfort, and close company") + ".");
+                c.facets.add(new FacetItem("🌍", ru ? "Страна и традиция" : "Country & tradition", country, ""));
+                c.facets.add(new FacetItem("🏙️", ru ? "Город на полночь" : "Midnight city", city, ""));
+                c.facets.add(new FacetItem("🕯️", ru ? "Аромат и стол" : "Scent & table", scent, ""));
+                c.facets.add(new FacetItem("🔔", ru ? "Главный символ" : "Key symbol", tradition, ""));
+                c.candidates.add(new CandidateScore(country, 86));
+                c.candidates.add(new CandidateScore(ru ? "Австрия — Венский бал" : "Austria — Vienna", 72));
+                c.candidates.add(new CandidateScore(ru ? "Шотландия — Хогманай" : "Scotland — Hogmanay", 64));
+                c.accentHex = "#6FD3E6";
+                c.palette.addAll(Arrays.asList("#6FD3E6", "#162C46", "#F3C97A", "#E9F4FA"));
+                c.moodTags.addAll(Arrays.asList(ru ? "традиции" : "traditions", ru ? "зима мира" : "world winter", city));
+                addEvMatching(c, s, "Отправлено", "Sent", "Пик", "Peak", "Тема", "Topic", "Диалогов", "Dialogs");
+                c.imageQueries.add(query);
+                c.imageQueries.add("winter festive market lanterns snow");
+                c.composition.layout = "ASYM_MASONRY";
+                c.composition.scene = "AURORA_NIGHT";
+                c.composition.imageCount = 2;
+                c.composition.aspects.addAll(Arrays.asList("portrait", "landscape"));
+                c.confidence = "medium";
+                return c;
+            }
+
+            if ("year_typology".equals(cid)) {
+                String topGame = "";
+                String topScreen = "";
+                for (IosgramWrappedCore.CountItem ei : in.entities) {
+                    if (topGame.isEmpty() && IosgramWrappedEntities.KIND_GAME.equals(ei.extra)) topGame = ei.label;
+                    if (topScreen.isEmpty() && (IosgramWrappedEntities.KIND_FILM.equals(ei.extra)
+                            || IosgramWrappedEntities.KIND_ANIME.equals(ei.extra))) topScreen = ei.label;
+                }
+                final String seriesVal = !topScreen.isEmpty() ? topScreen
+                    : (nightPct >= 22 ? (ru ? "Загадочный ночной сериал" : "Late-night mystery drama")
+                        : (ru ? "Тёплая комедия-комфорт" : "Warm comfort sitcom"));
+                final String gameVal = !topGame.isEmpty() ? topGame
+                    : ("gaming".equals(leadTopicId) ? (ru ? "Атмосферный инди-квест" : "Atmospheric indie adventure")
+                        : (ru ? "Спокойная песочница / головоломка" : "Cozy sandbox / puzzle"));
+                final String artistVal = !leadArtist.isEmpty() ? leadArtist : (ru ? "Свой секретный плейлист" : "Your own curated playlist");
+                final String elementVal = nightPct >= 22 ? (ru ? "Лёд и полярное сияние" : "Frost & aurora")
+                    : ("sport_health".equals(leadTopicId) || "travel".equals(leadTopicId) ? (ru ? "Ветер и свежий снег" : "Wind & fresh snow")
+                        : (ru ? "Тёплый огонь камина" : "Warm fireplace ember"));
+                final String mbtiVibe = (in.totalDialogs >= 40 ? "E" : "I")
+                    + ("tech_code".equals(leadTopicId) || "books_art".equals(leadTopicId) || "music_audio".equals(leadTopicId) ? "N" : "S")
+                    + ("tech_code".equals(leadTopicId) || "work_study".equals(leadTopicId) ? "T" : "F")
+                    + (in.longestStreak >= 40 ? "J" : "P");
+                c.eyebrow = ru ? "Типология года" : "Year Typology";
+                c.title = ru ? ("Если бы " + in.year + "-й был анкетой") : ("If " + in.year + " were a character sheet");
+                c.subtitle = ru ? "Сериал, игра, артист, предмет, стихия и вайб характера — в одной сетке" : "Series, game, artist, talisman, element & vibe in one sheet";
+                c.vibe = aes[0] + " · " + mbtiVibe + (ru ? "-вайб" : " vibe");
+                c.body = ru
+                    ? ("Кроме сухих цифр, у каждого года есть свой поп-культурный код. Вот твоя новогодняя карточка-типология по реальным интересам, музыке и ритму " + in.year + "-го.")
+                    : ("Beyond raw numbers, every year has a pop-culture code. Here is your playful typology sheet built from your real music, topics, and rhythm.");
+                c.facets.add(new FacetItem("📺", ru ? "Сериал / экран" : "Series / screen", seriesVal, ""));
+                c.facets.add(new FacetItem("🎮", ru ? "Игра / занятие" : "Game / hobby", gameVal, ""));
+                c.facets.add(new FacetItem("🎧", ru ? "Артист года" : "Artist of the year", artistVal, leadGenre));
+                c.facets.add(new FacetItem("🎁", ru ? "Новогодняя вещь" : "Holiday talisman",
+                    nightPct >= 22 ? (ru ? "Снежный шар со звёздами" : "Starry snow globe") : (ru ? "Винтажная ёлочная звезда" : "Vintage tree topper"), ""));
+                c.facets.add(new FacetItem("❄️", ru ? "Стихия зимы" : "Winter element", elementVal, ""));
+                c.facets.add(new FacetItem("🕰️", ru ? "Эпоха" : "Era", era, ""));
+                c.facets.add(new FacetItem("🧭", ru ? "Вайб-код (не тест)" : "Vibe code (playful)", mbtiVibe,
+                    ru ? "По ритму общения и темам" : "From chat rhythm & themes"));
+                c.accentHex = "#B39DFF";
+                c.palette.addAll(Arrays.asList("#B39DFF", "#7CE0F9", "#F5C26B", "#1A2340"));
+                c.moodTags.addAll(Arrays.asList(ru ? "типология" : "typology", mbtiVibe, era));
+                addEvMatching(c, s, "Отправлено", "Sent", "Артист", "Artist", "Тема", "Topic", "Серия", "Streak");
+                c.imageQueries.add("snow globe fairy lights aesthetic winter");
+                c.imageQueries.add("cozy winter desk headphones candle");
+                c.composition.layout = "EDITORIAL_SPLIT";
+                c.composition.scene = "HERO_FOREST";
+                c.composition.imageCount = 2;
+                c.composition.aspects.addAll(Arrays.asList("square", "square"));
+                c.confidence = "medium";
                 return c;
             }
             return null;

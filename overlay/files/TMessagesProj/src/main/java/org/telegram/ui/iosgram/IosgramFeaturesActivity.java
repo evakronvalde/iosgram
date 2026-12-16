@@ -653,16 +653,11 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asHeader(IosgramConfig.t("Загрузка", "Downloads")));
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
-        arrayList.add(UItem.asHeader(IosgramConfig.t("Статистика", "Statistics")));
-        final int wrappedDefaultYear = IosgramWrappedSheet.defaultWrappedYear();
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Настройки статистики", "Statistics Settings")));
         final IosgramWrappedStore wrappedStore = IosgramWrappedStore.getInstance(this.currentAccount);
         final IosgramWrappedStore.SyncState wrappedSync = wrappedStore.getSyncState();
         final long wrappedBytes = wrappedStore.getStorageSizeBytes();
         final int wrappedDays = wrappedStore.getTotalTrackedDays();
-        arrayList.add(UItem.asButton(ID_WRAPPED_DAY, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка дня", "Daily Summary")));
-        arrayList.add(UItem.asButton(ID_WRAPPED_WEEK, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка недели", "Weekly Summary")));
-        arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка месяца", "Monthly Summary")));
-        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Итоги года", "Year in Review"), String.valueOf(wrappedDefaultYear)));
         final int aiKeys = IosgramWrappedSecrets.configuredLlmCount();
         arrayList.add(UItem.asButton(ID_WRAPPED_AI_SETUP, R.drawable.ios_item_list_icons_aitools,
             IosgramConfig.t("ИИ-итоги и приватность", "AI Wrapped & Privacy"),

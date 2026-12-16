@@ -1235,6 +1235,14 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
                 }
             });
         } else if (isIosMusic) {
+            o.add(R.drawable.msg_share, t("Поделиться в чат", "Share to Chat"), () -> {
+                try {
+                    final ShareAlert alert = ShareAlert.createShareAlert(getContext(), mo, null, false, null, false);
+                    alert.show();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
             final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
                 org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attach);
             if (mtr != null && !org.telegram.ui.iosgram.music.IosgramMusicProviders.isTrackSaved(mtr.ensureDocId())) {
@@ -1531,11 +1539,14 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             final TextView tv = new TextView(parent.getContext());
             if (viewType == TYPE_LINE) {
-                tv.setTypeface(IosFonts.bold());
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 27);
-                tv.setLetterSpacing(-0.025f);
-                tv.setLineSpacing(0, 1.05f);
-                tv.setPadding(dp(30), dp(9), dp(30), dp(9));
+                // Match iPhone Apple Music / iOS lyrics typography: SF Pro Display Bold, open tracking & airy line height
+                tv.setTypeface(IosFonts.get(IosFonts.Design.DISPLAY, IosFonts.Weight.BOLD, false));
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28);
+                tv.setTextScaleX(1.0f);
+                tv.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.DISPLAY, 28f));
+                tv.setLineSpacing(dp(3), 1.18f);
+                tv.setIncludeFontPadding(false);
+                tv.setPadding(dp(26), dp(12), dp(26), dp(12));
             } else {
                 tv.setTypeface(IosFonts.regular());
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);

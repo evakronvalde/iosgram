@@ -133,9 +133,10 @@ public final class IosgramCatalogUi {
             final FrameLayout box = new FrameLayout(context);
             final GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(22));
-            final int glassFill = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark(), 0);
-            bg.setColor(plateColor());
-            bg.setStroke(Math.max(1, dp(0.8f)), org.telegram.ui.ios.IosGlass.legacyRim(glassFill, dark()));
+            final boolean isDark = dark();
+            final int glassFill = isDark ? 0x6B2C2C30 : 0xB8FFFFFF;
+            bg.setColor(glassFill);
+            bg.setStroke(Math.max(1, dp(0.8f)), org.telegram.ui.ios.IosGlass.legacyRim(glassFill, isDark));
             box.setBackground(bg);
             box.setElevation(dp(2));
             box.setOutlineProvider(new ViewOutlineProvider() {
@@ -305,8 +306,8 @@ public final class IosgramCatalogUi {
             final boolean dark = dark();
             // Authentic iOS 26 Liquid Glass segmented track & lens thumb using IosGlass + IosGlassForeground.drawRim
             final int panelFill = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark, 0);
-            final int trackFill = dark ? 0x42262628 : 0x1A767680;
-            final int thumbFill = dark ? 0x62FFFFFF : 0xF5FFFFFF;
+            final int trackFill = dark ? 0x52303036 : 0x8CFFFFFF;
+            final int thumbFill = dark ? 0x4DFFFFFF : 0xF5FFFFFF;
             track.setColor(trackFill);
             thumb.setColor(thumbFill);
             textPaint.setColor(dark ? 0xB8FFFFFF : 0x99000000);
@@ -393,17 +394,30 @@ public final class IosgramCatalogUi {
         }
 
         private void apply() {
-            final GradientDrawable d = new GradientDrawable();
-            d.setCornerRadius(dp(15));
-            if (filled) {
-                d.setColor(IosColors.accent());
-                setTextColor(0xFFFFFFFF);
-            } else {
-                d.setColor(dark() ? 0x29767680 : 0x14767680);
-                setTextColor(IosColors.accent());
-            }
-            setBackground(d);
+            setBackground(glassPillDrawable(15f, filled));
+            setTextColor(filled ? 0xFFFFFFFF : IosColors.accent());
         }
+    }
+
+    /** Frosted iOS 26 glass pill drawable used for catalog chips, filter pills, and action buttons. */
+    public static android.graphics.drawable.Drawable glassPillDrawable(float radiusDp, boolean active) {
+        final boolean isDark = dark();
+        final GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(radiusDp));
+        if (active) {
+            final int accent = IosColors.accent();
+            d.setColor(android.graphics.Color.argb(isDark ? 228 : 240,
+                android.graphics.Color.red(accent),
+                android.graphics.Color.green(accent),
+                android.graphics.Color.blue(accent)));
+            d.setStroke(Math.max(1, dp(0.75f)), 0x48FFFFFF);
+        } else {
+            final int fill = isDark ? 0x5C34343A : 0xA8FFFFFF;
+            d.setColor(fill);
+            d.setStroke(Math.max(1, dp(0.8f)), org.telegram.ui.ios.IosGlass.legacyRim(
+                org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, isDark, 0), isDark));
+        }
+        return d;
     }
 
     public static TextView sectionHeader(Context context) {

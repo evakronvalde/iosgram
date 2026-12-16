@@ -1574,4 +1574,172 @@ public final class IosgramMusicProviders {
             }
         }
     }
+
+    /**
+     * Intercepts synthetic native-provider music messages ({@code iosmusic://}) during forwarding/sharing
+     * so Telegram never tries to call {@code messages.forwardMessages} on a fake local message ID
+     * (which produces a red "!" failed bubble). Sends the cached or freshly downloaded audio file as a
+     * real Telegram audio upload, falling back to a clean text message with the track's web link.
+     */
+    public static boolean interceptAndSendNativeMusicForwards(
+        int account,
+        ArrayList<org.telegram.messenger.MessageObject> messages,
+        long peer,
+        boolean notify,
+        int scheduleDate,
+        org.telegram.messenger.MessageObject replyToTopMsg,
+        long monoForumPeerId
+    ) {
+        if (messages == null || messages.isEmpty()) return false;
+        final ArrayList<org.telegram.messenger.MessageObject> intercepted = new ArrayList<>();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            final org.telegram.messenger.MessageObject mo = messages.get(i);
+            final String attach = (mo != null && mo.messageOwner != null) ? mo.messageOwner.attachPath : null;
+            if (IosgramMusicTrack.isMusicUri(attach)) {
+                intercepted.add(0, mo);
+                messages.remove(i);
+            }
+        }
+        if (intercepted.isEmpty()) return false;
+        for (int i = 0; i < intercepted.size(); i++) {
+            sendNativeTrackToPeerAsync(account, intercepted.get(i), peer, notify, scheduleDate, replyToTopMsg, monoForumPeerId);
+        }
+        return true;
+    }
+
+    private static void sendNativeTrackToPeerAsync(
+        int account,
+        org.telegram.messenger.MessageObject mo,
+        long peer,
+        boolean notify,
+        int scheduleDate,
+        org.telegram.messenger.MessageObject replyToTopMsg,
+        long monoForumPeerId
+    ) {
+        final String attach = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        final IosgramMusicTrack track = findTrackByUri(attach);
+        final String artist = track != null && !android.text.TextUtils.isEmpty(track.artist)
+            ? track.artist : (mo.getMusicAuthor() != null ? mo.getMusicAuthor() : "");
+        final String title = track != null && !android.text.TextUtils.isEmpty(track.title)
+            ? track.title : (mo.getMusicTitle() != null ? mo.getMusicTitle() : "Track");
+        final String webUrl = track != null && !android.text.TextUtils.isEmpty(track.webUrl)
+            ? track.webUrl : (mo.messageOwner != null && mo.messageOwner.message != null ? mo.messageOwner.message : "");
+        final long docId = track != null ? track.ensureDocId() : (mo.getDocument() != null ? mo.getDocument().id : 0L);
+
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            File outFile = null;
+            String mime = "audio/mp4";
+            try {
+                final File dir = new File(org.telegram.messenger.ApplicationLoader.applicationContext.getCacheDir(), "iosgram_music_share");
+                if (!dir.exists()) //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                final String rawName = (artist.isEmpty() ? title : (artist + " - " + title))
+                    .replaceAll("[\\\\/:*?\"<>|\\r\\n]+", " ").trim();
+                final String baseName = rawName.isEmpty() ? "track" : (rawName.length() > 80 ? rawName.substring(0, 80).trim() : rawName);
+
+                final File cached = docId != 0L ? getCachedAudioFile(docId) : null;
+                if (cached != null && cached.isFile() && cached.length() > 16_384L) {
+                    final String cname = cached.getName().toLowerCase(java.util.Locale.US);
+                    final String ext;
+                    if (cname.endsWith(".mp3")) { ext = ".mp3"; mime = "audio/mpeg"; }
+                    else if (cname.endsWith(".ogg") || cname.endsWith(".opus")) { ext = ".ogg"; mime = "audio/ogg"; }
+                    else if (cname.endsWith(".flac")) { ext = ".flac"; mime = "audio/flac"; }
+                    else { ext = ".m4a"; mime = "audio/mp4"; }
+                    final File copy = new File(dir, baseName + "_" + (System.currentTimeMillis() & 0xFFFF) + ext);
+                    try (java.io.InputStream in = new java.io.FileInputStream(cached);
+                         java.io.OutputStream out = new java.io.FileOutputStream(copy)) {
+                        final byte[] buf = new byte[16_384];
+                        int r;
+                        while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+                    }
+                    if (copy.length() > 16_384L) outFile = copy;
+                }
+
+                if (outFile == null && track != null) {
+                    final IosgramMusicStream st = resolveStreamBlocking(track);
+                    if (st != null && !st.isHls && !android.text.TextUtils.isEmpty(st.streamUrl)) {
+                        final String sm = st.mimeType != null ? st.mimeType.toLowerCase(java.util.Locale.US) : "";
+                        final String ext;
+                        if (sm.contains("mpeg") || sm.contains("mp3") || st.streamUrl.contains(".mp3")) { ext = ".mp3"; mime = "audio/mpeg"; }
+                        else if (sm.contains("ogg") || sm.contains("opus")) { ext = ".ogg"; mime = "audio/ogg"; }
+                        else if (sm.contains("flac")) { ext = ".flac"; mime = "audio/flac"; }
+                        else if (sm.contains("webm")) { ext = ".webm"; mime = "audio/webm"; }
+                        else { ext = ".m4a"; mime = "audio/mp4"; }
+                        final File dl = new File(dir, baseName + "_" + (System.currentTimeMillis() & 0xFFFF) + ext);
+                        final File tmp = new File(dir, dl.getName() + ".part");
+                        java.net.HttpURLConnection conn = null;
+                        try {
+                            conn = (java.net.HttpURLConnection) new java.net.URL(st.streamUrl).openConnection();
+                            conn.setConnectTimeout(12_000);
+                            conn.setReadTimeout(25_000);
+                            conn.setInstanceFollowRedirects(true);
+                            for (java.util.Map.Entry<String, String> h : st.headers.entrySet()) {
+                                if (h.getKey() != null && h.getValue() != null) {
+                                    conn.setRequestProperty(h.getKey(), h.getValue());
+                                }
+                            }
+                            final int code = conn.getResponseCode();
+                            if (code >= 200 && code < 300) {
+                                long written = 0L;
+                                final long maxBytes = 45L * 1024L * 1024L;
+                                try (java.io.InputStream in = conn.getInputStream();
+                                     java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+                                    final byte[] buf = new byte[16_384];
+                                    int r;
+                                    while ((r = in.read(buf)) != -1) {
+                                        written += r;
+                                        if (written > maxBytes) { written = -1L; break; }
+                                        out.write(buf, 0, r);
+                                    }
+                                }
+                                if (written > 16_384L && tmp.renameTo(dl)) {
+                                    outFile = dl;
+                                } else {
+                                    //noinspection ResultOfMethodCallIgnored
+                                    tmp.delete();
+                                }
+                            }
+                        } catch (Throwable ignore) {
+                            //noinspection ResultOfMethodCallIgnored
+                            tmp.delete();
+                        } finally {
+                            if (conn != null) conn.disconnect();
+                        }
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+
+            final File ready = outFile;
+            final String finalMime = mime;
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    if (ready != null && ready.isFile() && ready.length() > 0) {
+                        final ArrayList<String> paths = new ArrayList<>();
+                        paths.add(ready.getAbsolutePath());
+                        org.telegram.messenger.SendMessagesHelper.prepareSendingDocuments(
+                            org.telegram.messenger.AccountInstance.getInstance(account),
+                            paths, paths, null, null, null, finalMime,
+                            peer, null, replyToTopMsg, null, null, null,
+                            notify, scheduleDate, 0, null, null, 0, false, 0, 0, null);
+                    } else if (!android.text.TextUtils.isEmpty(webUrl)) {
+                        final String label = artist.isEmpty() ? title : (artist + " — " + title);
+                        final String body = label + "\n" + webUrl;
+                        final org.telegram.messenger.SendMessagesHelper.SendMessageParams params =
+                            org.telegram.messenger.SendMessagesHelper.SendMessageParams.of(
+                                body, peer, null, replyToTopMsg, null, true, null, null, null, notify, scheduleDate, 0, null, false);
+                        params.monoForumPeer = monoForumPeerId;
+                        org.telegram.messenger.SendMessagesHelper.getInstance(account).sendMessage(params);
+                    } else {
+                        android.widget.Toast.makeText(
+                            org.telegram.messenger.ApplicationLoader.applicationContext,
+                            org.telegram.ui.iosgram.IosgramConfig.t("Не удалось загрузить трек для отправки", "Could not fetch track to share"),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                } catch (Throwable e) {
+                    org.telegram.messenger.FileLog.e(e);
+                }
+            });
+        });
+    }
 }

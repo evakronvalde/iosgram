@@ -2116,15 +2116,9 @@ public final class IosgramWrappedV3Store {
 
         @Override
         public void onDowngrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-            // Companion v3 tables hold purely derived/cached data; rebuild cleanly on schema downgrade.
-            final String[] tables = {
-                "daily_totals_ext", "daily_phrases", "daily_entities", "day_night_topics",
-                "daily_peer_topics", "daily_peer_artists", "daily_peer_phrases", "daily_peer_meta",
-                "call_records", "ai_runs", "ai_cards", "image_query_cache", "v3_meta"
-            };
-            for (String t : tables) {
-                try { db.execSQL("DROP TABLE IF EXISTS " + t); } catch (Throwable ignore) {}
-            }
+            // Preserve created AI summaries, cards, and user quotes (ai_runs, ai_cards, v3_meta);
+            // only drop ephemeral query cache and ensure all tables exist.
+            try { db.execSQL("DROP TABLE IF EXISTS image_query_cache"); } catch (Throwable ignore) {}
             onCreate(db);
         }
     }

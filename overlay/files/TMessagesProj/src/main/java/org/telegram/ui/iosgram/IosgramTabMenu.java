@@ -80,7 +80,7 @@ public final class IosgramTabMenu {
                     openBot(f, Long.parseLong(e.key));
                     break;
                 case IosgramChatMenu.KIND_LINK:
-                    org.telegram.messenger.browser.Browser.openUrl(f.getParentActivity(), IosgramChatMenu.fillLink(e.key, 0, null));
+                    openLinkOfflineAware(f, IosgramChatMenu.fillLink(e.key, 0, null));
                     break;
                 case IosgramChatMenu.KIND_TAB:
                     openTabAction(f, e.key);
@@ -98,13 +98,174 @@ public final class IosgramTabMenu {
             bot = f.getMessagesStorage().getUserSync(botId);
             if (bot != null) mc.putUser(bot, true);
         }
-        if (bot != null && bot.bot_has_main_app) {
+        if (bot != null && bot.bot_has_main_app && org.telegram.messenger.ApplicationLoader.isNetworkOnline()) {
             mc.openApp(f, bot, null, f.getClassGuid(), null);
         } else {
             final Bundle b = new Bundle();
             b.putLong("user_id", botId);
             if (mc.checkCanOpenChat(b, f)) f.presentFragment(new org.telegram.ui.ChatActivity(b));
         }
+    }
+
+    /**
+     * Resolves pinned Telegram chat/channel links from local {@link MessagesController} /
+     * {@link org.telegram.messenger.MessagesStorage} cache first so pinned chats in the Chats
+     * tab hold menu open reliably offline without a network {@code contacts.resolveUsername} call.
+     */
+    private static void openLinkOfflineAware(BaseFragment f, String rawUrl) {
+        if (TextUtils.isEmpty(rawUrl)) return;
+        final String trimmed = rawUrl.trim();
+        final MessagesController mc = f.getMessagesController();
+        final org.telegram.messenger.MessagesStorage ms = f.getMessagesStorage();
+        try {
+            String username = null;
+            long channelId = 0L;
+            long userId = 0L;
+            int msgId = 0;
+
+            if (trimmed.startsWith("@") && trimmed.length() > 1 && trimmed.indexOf('/') < 0) {
+                username = trimmed.substring(1);
+            } else {
+                final android.net.Uri uri = android.net.Uri.parse(trimmed.contains("://") ? trimmed : ("https://" + trimmed));
+                final String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.US) : "";
+                final String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.US) : "";
+                if ("tg".equals(scheme)) {
+                    if ("resolve".equals(host)) {
+                        username = uri.getQueryParameter("domain");
+                        final String p = uri.getQueryParameter("post");
+                        if (!TextUtils.isEmpty(p)) {
+                            try { msgId = Integer.parseInt(p); } catch (NumberFormatException ignore) {}
+                        }
+                    } else if ("openmessage".equals(host) || "user".equals(host)) {
+                        final String uid = uri.getQueryParameter("user_id");
+                        final String cid = uri.getQueryParameter("chat_id");
+                        final String mid = uri.getQueryParameter("message_id");
+                        if (!TextUtils.isEmpty(uid)) {
+                            try { userId = Long.parseLong(uid); } catch (NumberFormatException ignore) {}
+                        }
+                        if (!TextUtils.isEmpty(cid)) {
+                            try { channelId = Long.parseLong(cid); } catch (NumberFormatException ignore) {}
+                        }
+                        if (!TextUtils.isEmpty(mid)) {
+                            try { msgId = Integer.parseInt(mid); } catch (NumberFormatException ignore) {}
+                        }
+                    } else if ("privatepost".equals(host)) {
+                        final String ch = uri.getQueryParameter("channel");
+                        final String p = uri.getQueryParameter("post");
+                        if (!TextUtils.isEmpty(ch)) {
+                            try { channelId = Long.parseLong(ch); } catch (NumberFormatException ignore) {}
+                        }
+                        if (!TextUtils.isEmpty(p)) {
+                            try { msgId = Integer.parseInt(p); } catch (NumberFormatException ignore) {}
+                        }
+                    }
+                } else if ("t.me".equals(host) || "telegram.me".equals(host) || "telegram.dog".equals(host) || "www.t.me".equals(host)) {
+                    final List<String> segs = uri.getPathSegments();
+                    if (segs != null && !segs.isEmpty()) {
+                        final String s0 = segs.get(0);
+                        if ("c".equals(s0) && segs.size() >= 2) {
+                            try { channelId = Long.parseLong(segs.get(1)); } catch (NumberFormatException ignore) {}
+                            if (segs.size() >= 3) {
+                                try { msgId = Integer.parseInt(segs.get(2)); } catch (NumberFormatException ignore) {}
+                            }
+                        } else if (!TextUtils.isEmpty(s0) && !s0.startsWith("+") && !"joinchat".equals(s0)
+                                && !"addstickers".equals(s0) && !"addemoji".equals(s0) && !"addlist".equals(s0)
+                                && !"proxy".equals(s0) && !"socks".equals(s0) && !"share".equals(s0) && !"s".equals(s0)) {
+                            username = s0;
+                            if (segs.size() >= 2) {
+                                try { msgId = Integer.parseInt(segs.get(1)); } catch (NumberFormatException ignore) {}
+                            }
+                        } else if ("s".equals(s0) && segs.size() >= 2) {
+                            username = segs.get(1);
+                            if (segs.size() >= 3) {
+                                try { msgId = Integer.parseInt(segs.get(2)); } catch (NumberFormatException ignore) {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (channelId > 0L) {
+                TLRPC.Chat chat = mc.getChat(channelId);
+                if (chat == null) {
+                    chat = ms.getChatSync(channelId);
+                    if (chat != null) mc.putChat(chat, true);
+                }
+                if (chat != null) {
+                    final Bundle b = new Bundle();
+                    b.putLong("chat_id", channelId);
+                    if (msgId > 0) b.putInt("message_id", msgId);
+                    f.presentFragment(new org.telegram.ui.ChatActivity(b));
+                    return;
+                }
+            }
+            if (userId > 0L) {
+                TLRPC.User user = mc.getUser(userId);
+                if (user == null) {
+                    user = ms.getUserSync(userId);
+                    if (user != null) mc.putUser(user, true);
+                }
+                if (user != null) {
+                    final Bundle b = new Bundle();
+                    b.putLong("user_id", userId);
+                    if (msgId > 0) b.putInt("message_id", msgId);
+                    f.presentFragment(new org.telegram.ui.ChatActivity(b));
+                    return;
+                }
+            }
+            if (!TextUtils.isEmpty(username)) {
+                final String target = username.trim().toLowerCase(java.util.Locale.US);
+                org.telegram.tgnet.TLObject cached = mc.getUserOrChat(username.trim());
+                if (cached == null) {
+                    final ArrayList<TLRPC.Dialog> dialogs = mc.getAllDialogs();
+                    if (dialogs != null) {
+                        for (int i = 0; i < dialogs.size(); i++) {
+                            final TLRPC.Dialog d = dialogs.get(i);
+                            if (d == null) continue;
+                            if (d.id > 0) {
+                                final TLRPC.User u = mc.getUser(d.id);
+                                if (u != null && target.equalsIgnoreCase(UserObject.getPublicUsername(u))) {
+                                    cached = u;
+                                    break;
+                                }
+                            } else if (d.id < 0) {
+                                final TLRPC.Chat c = mc.getChat(-d.id);
+                                if (c != null && target.equalsIgnoreCase(org.telegram.messenger.ChatObject.getPublicUsername(c))) {
+                                    cached = c;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (cached instanceof TLRPC.User) {
+                    final TLRPC.User u = (TLRPC.User) cached;
+                    if (u.bot && u.bot_has_main_app && org.telegram.messenger.ApplicationLoader.isNetworkOnline()) {
+                        mc.openApp(f, u, null, f.getClassGuid(), null);
+                    } else {
+                        final Bundle b = new Bundle();
+                        b.putLong("user_id", u.id);
+                        if (msgId > 0) b.putInt("message_id", msgId);
+                        f.presentFragment(new org.telegram.ui.ChatActivity(b));
+                    }
+                    return;
+                } else if (cached instanceof TLRPC.Chat) {
+                    final TLRPC.Chat c = (TLRPC.Chat) cached;
+                    final Bundle b = new Bundle();
+                    b.putLong("chat_id", c.id);
+                    if (msgId > 0) b.putInt("message_id", msgId);
+                    f.presentFragment(new org.telegram.ui.ChatActivity(b));
+                    return;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        if (!org.telegram.messenger.ApplicationLoader.isNetworkOnline()) {
+            BulletinFactory.of(f).createSimpleBulletin(R.raw.info,
+                t("Нет сети, а этот чат ещё не сохранён в кэше.", "Offline — this chat isn't cached locally yet.")).show();
+            return;
+        }
+        org.telegram.messenger.browser.Browser.openUrl(f.getParentActivity(), trimmed);
     }
 
     private static BaseFragment saved(BaseFragment f) {

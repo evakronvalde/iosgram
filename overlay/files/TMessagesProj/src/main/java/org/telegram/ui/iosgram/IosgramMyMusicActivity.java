@@ -1682,13 +1682,18 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             o.add(R.drawable.msg_shareout, t("Поделиться песней…", "Share Song…"), () -> {
                 if (getParentActivity() != null && tmo != null) showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
             });
-        } else if (t.nativeProvider && tmo != null && tmo.messageOwner != null && !TextUtils.isEmpty(tmo.messageOwner.message)) {
-            final String shareUrl = tmo.messageOwner.message;
-            o.add(R.drawable.msg_link, t("Скопировать ссылку", "Copy Track Link"), () -> {
-                if (AndroidUtilities.addToClipboard(shareUrl)) {
-                    BulletinFactory.of(this).createCopyBulletin(t("Ссылка скопирована", "Link copied")).show();
-                }
+        } else if (t.nativeProvider) {
+            o.add(R.drawable.msg_shareout, t("Поделиться песней…", "Share Song…"), () -> {
+                if (getParentActivity() != null && tmo != null) showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
             });
+            if (tmo != null && tmo.messageOwner != null && !TextUtils.isEmpty(tmo.messageOwner.message)) {
+                final String shareUrl = tmo.messageOwner.message;
+                o.add(R.drawable.msg_link, t("Скопировать ссылку", "Copy Track Link"), () -> {
+                    if (AndroidUtilities.addToClipboard(shareUrl)) {
+                        BulletinFactory.of(this).createCopyBulletin(t("Ссылка скопирована", "Link copied")).show();
+                    }
+                });
+            }
         }
         if (mode == MODE_PLAYLIST && playlistId > 0) {
             final IosgramMusicLibrary.Playlist p = lib().playlist(playlistId);

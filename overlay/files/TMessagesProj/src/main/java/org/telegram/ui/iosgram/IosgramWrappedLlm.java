@@ -244,6 +244,61 @@ public final class IosgramWrappedLlm {
         return local;
     }
 
+    /**
+     * Additive generation of missing New Year vibe & typology cards without touching any
+     * previously created cards, cover, quiz, or poster copy.
+     */
+    public static List<IosgramWrappedNarrative.CardNarrative> generateTypologyAddon(
+            List<String> missingIds,
+            IosgramWrappedCore.SummaryInput input,
+            IosgramWrappedCore.WrappedSummaryV1 summary,
+            boolean ru,
+            AtomicBoolean cancelled,
+            StatusCallback cb) {
+        final List<IosgramWrappedNarrative.CardNarrative> result = new ArrayList<>();
+        if (missingIds == null || missingIds.isEmpty()) return result;
+
+        final Map<String, IosgramWrappedNarrative.CardNarrative> byId = new LinkedHashMap<>();
+        if (IosgramWrappedSecrets.isAiEnabled() && IosgramWrappedSecrets.hasAnyLlmKey()) {
+            final int[] runReqs = new int[1];
+            final String sysPrompt = IosgramWrappedNarrative.PromptBuilder.systemPrompt(ru);
+            final String userPrompt = IosgramWrappedNarrative.PromptBuilder.userPromptTypologyAddon(summary, missingIds);
+            for (IosgramWrappedCore.ProviderSpec spec : IosgramWrappedCore.FreeTierGuard.DEFAULT_CHAIN) {
+                if (cancelled != null && cancelled.get()) break;
+                if (!canUseProvider(spec, summary.estimatedTokens, 3600, true, runReqs[0])) continue;
+                if (cb != null) {
+                    cb.onStatus(ru ? ("Подбираем типологию (" + spec.displayLabel + ")…")
+                        : ("Generating typology (" + spec.displayLabel + ")…"));
+                }
+                final String raw = callProvider(spec, sysPrompt, userPrompt, 8192, runReqs, null, null);
+                final IosgramWrappedNarrative.WrappedNarrativeV1 parsed =
+                    raw != null ? IosgramWrappedNarrative.WrappedNarrativeV1.fromJson(raw) : null;
+                if (parsed != null && !parsed.cards.isEmpty()) {
+                    IosgramWrappedNarrative.NarrativeValidator.validate(parsed, summary);
+                    for (String id : missingIds) {
+                        if (byId.containsKey(id)) continue;
+                        final IosgramWrappedNarrative.CardNarrative found = parsed.findCard(id);
+                        if (found != null && !found.title.trim().isEmpty() && found.body.trim().length() >= 12) {
+                            byId.put(id, found);
+                        }
+                    }
+                    if (byId.size() >= missingIds.size()) break;
+                }
+            }
+        }
+        // Fill any still-missing card with the deterministic local fallback so the user always gets all 3
+        for (String id : missingIds) {
+            IosgramWrappedNarrative.CardNarrative card = byId.get(id);
+            if (card == null) {
+                card = IosgramWrappedNarrative.LocalNarrativeFallback.buildSingleCard(id, input, summary);
+            }
+            if (card != null) {
+                result.add(card);
+            }
+        }
+        return result;
+    }
+
     private static IosgramWrappedNarrative.WrappedNarrativeV1 runTwoHalves(
             IosgramWrappedCore.ProviderSpec spec, String sysPrompt,
             IosgramWrappedCore.WrappedSummaryV1 summary,

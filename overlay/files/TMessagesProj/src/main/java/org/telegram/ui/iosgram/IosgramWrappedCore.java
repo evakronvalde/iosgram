@@ -1338,6 +1338,10 @@ public final class IosgramWrappedCore {
             if (in.prevYearMessages > 0 || !out.topicRising.isEmpty() || !out.topicFading.isEmpty()) {
                 c.add("year_evolution");
             }
+            // Festive New Year vibe & extended typology cards (additive for existing AI runs)
+            c.add("ny_movie_vibe");
+            c.add("ny_world_culture");
+            c.add("year_typology");
         }
 
         private static Map<String, Object> assembleJsonMap(SummaryInput in, WrappedSummaryV1 out,
@@ -1839,17 +1843,99 @@ public final class IosgramWrappedCore {
         }
     }
 
+    private static final java.util.regex.Pattern PEER_TOKEN_RE =
+        java.util.regex.Pattern.compile("\\{\\{\\s*[pP](\\d{1,2})\\s*\\}\\}|\\[\\[\\s*[pP](\\d{1,2})\\s*\\]\\]|(?<![\\w{])\\{\\s*[pP](\\d{1,2})\\s*\\}(?![\\w}])");
+
     public static String replacePeerPlaceholders(String text, WrappedSummaryV1 summary, boolean anonymize) {
-        if (text == null || text.isEmpty() || summary == null) return text != null ? text : "";
+        if (text == null || text.isEmpty()) return "";
+        if (text.indexOf('{') < 0 && text.indexOf('[') < 0) return text;
+        final boolean ru = summary == null || !"en".equals(summary.lang);
         String out = text;
-        for (int i = 0; i < summary.peers.size(); i++) {
-            final PeerSummary ps = summary.peers.get(i);
-            final String label = anonymize
-                ? ("ru".equals(summary.lang) ? ("Собеседник #" + (i + 1)) : ("Person #" + (i + 1)))
-                : (ps.realName != null && !ps.realName.trim().isEmpty() ? ps.realName.trim() : ps.pseudoId);
-            out = out.replace("{{" + ps.pseudoId + "}}", label);
+        if (summary != null) {
+            for (int i = 0; i < summary.peers.size(); i++) {
+                final PeerSummary ps = summary.peers.get(i);
+                final String label = peerDisplayLabel(ps, i, ru, anonymize);
+                out = out.replace("{{" + ps.pseudoId + "}}", label);
+            }
         }
-        return out;
+        if (out.indexOf('{') < 0 && out.indexOf('[') < 0) return out;
+        final java.util.regex.Matcher m = PEER_TOKEN_RE.matcher(out);
+        final StringBuffer sb = new StringBuffer(out.length());
+        boolean changed = false;
+        while (m.find()) {
+            final String numStr = m.group(1) != null ? m.group(1) : (m.group(2) != null ? m.group(2) : m.group(3));
+            final int idx;
+            try {
+                idx = Integer.parseInt(numStr) - 1;
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            String repl = null;
+            if (summary != null) {
+                final PeerSummary byId = summary.peerById.get("p" + (idx + 1));
+                if (byId != null) {
+                    final int pos = summary.peers.indexOf(byId);
+                    repl = peerDisplayLabel(byId, pos >= 0 ? pos : idx, ru, anonymize);
+                } else if (idx >= 0 && idx < summary.peers.size()) {
+                    repl = peerDisplayLabel(summary.peers.get(idx), idx, ru, anonymize);
+                }
+            }
+            if (repl == null) {
+                repl = ru ? ("Собеседник #" + (idx + 1)) : ("Person #" + (idx + 1));
+            }
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(repl));
+            changed = true;
+        }
+        if (!changed) return out;
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String peerDisplayLabel(PeerSummary ps, int idx, boolean ru, boolean anonymize) {
+        if (anonymize) {
+            return ru ? ("Собеседник #" + (idx + 1)) : ("Person #" + (idx + 1));
+        }
+        if (ps != null && ps.realName != null && !ps.realName.trim().isEmpty()) {
+            return ps.realName.trim();
+        }
+        return ru ? ("Собеседник #" + (idx + 1)) : ("Person #" + (idx + 1));
+    }
+
+    /** Strips any redundant paired outer quotes («», "", “”, „“, '', ‘’) and trims whitespace. */
+    public static String stripOuterQuotes(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        while (s.length() >= 2) {
+            final char first = s.charAt(0);
+            final char last = s.charAt(s.length() - 1);
+            final boolean paired =
+                (first == '«' && last == '»')
+                || (first == '"' && last == '"')
+                || (first == '\u201C' && last == '\u201D')
+                || (first == '\u201E' && (last == '\u201C' || last == '\u201D'))
+                || (first == '\'' && last == '\'')
+                || (first == '\u2018' && last == '\u2019');
+            if (!paired) break;
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        // Also collapse leading/trailing repeated stray guillemets
+        while (s.startsWith("««")) s = s.substring(1).trim();
+        while (s.endsWith("»»")) s = s.substring(0, s.length() - 1).trim();
+        return s;
+    }
+
+    /** Wraps {@code raw} cleanly in a single pair of quotes, never doubling existing ones. */
+    public static String wrapQuotes(String raw, boolean ru) {
+        final String clean = stripOuterQuotes(raw);
+        if (clean.isEmpty()) return "";
+        // If text starts with an already-quoted phrase followed by context (e.g. «mem» — about X), keep it as-is.
+        final char first = clean.charAt(0);
+        if ((first == '«' && clean.indexOf('»') > 0)
+                || (first == '"' && clean.indexOf('"', 1) > 0)
+                || (first == '\u201C' && clean.indexOf('\u201D') > 0)) {
+            return clean;
+        }
+        return ru ? ("«" + clean + "»") : ("\u201C" + clean + "\u201D");
     }
 
     // ---- MiniJson (pure-Java recursive-descent parser & serializer) ---------------------------
