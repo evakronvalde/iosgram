@@ -77,6 +77,9 @@ public final class IosgramProfileV2Views {
         private final TextPaint textPaint;
 
         public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (this.glassDrawable != null) {
+                this.glassDrawable.setCallback(null);
+            }
             if (factory == null || provider == null) {
                 this.glassDrawable = null;
                 invalidate();
@@ -84,6 +87,9 @@ public final class IosgramProfileV2Views {
             }
             try {
                 this.glassDrawable = factory.create(this, provider);
+                if (this.glassDrawable != null) {
+                    this.glassDrawable.setCallback(this);
+                }
             } catch (Throwable ignore) {
                 this.glassDrawable = null;
             }
@@ -211,7 +217,7 @@ public final class IosgramProfileV2Views {
             float fDpf2 = AndroidUtilities.dpf2(0.6f);
             this.rect.set(fDpf2, fDpf2, f - fDpf2, f3 - fDpf2);
             float f5 = (f3 - (fDpf2 * 2.0f)) * 0.5f;
-            if (this.glassDrawable != null) {
+            if (this.glassDrawable != null && isAttachedToWindow()) {
                 this.glassDrawable.setRadius(f5);
                 this.glassDrawable.setPadding(0);
                 this.glassDrawable.setBounds(0, 0, width, height);
@@ -432,6 +438,9 @@ public final class IosgramProfileV2Views {
         }
 
         public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (this.glassDrawable != null) {
+                this.glassDrawable.setCallback(null);
+            }
             if (factory == null || provider == null) {
                 this.glassDrawable = null;
                 invalidate();
@@ -439,6 +448,9 @@ public final class IosgramProfileV2Views {
             }
             try {
                 this.glassDrawable = factory.create(this, provider);
+                if (this.glassDrawable != null) {
+                    this.glassDrawable.setCallback(this);
+                }
             } catch (Throwable ignore) {
                 this.glassDrawable = null;
             }
@@ -739,7 +751,7 @@ public final class IosgramProfileV2Views {
                 this.rect.set(0.0f, 0.0f, f2, f4);
                 this.clipPath.reset();
                 this.clipPath.addRoundRect(this.rect, f5, f5, Path.Direction.CW);
-                if (this.glassDrawable != null) {
+                if (this.glassDrawable != null && isAttachedToWindow()) {
                     this.glassDrawable.setRadius(f5);
                     this.glassDrawable.setPadding(0);
                     this.glassDrawable.setBounds(0, 0, width, height);
@@ -825,6 +837,9 @@ public final class IosgramProfileV2Views {
         private BlurredBackgroundDrawable glassDrawable;
 
         public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (this.glassDrawable != null) {
+                this.glassDrawable.setCallback(null);
+            }
             if (factory == null || provider == null) {
                 this.glassDrawable = null;
                 invalidate();
@@ -832,6 +847,9 @@ public final class IosgramProfileV2Views {
             }
             try {
                 this.glassDrawable = factory.create(this, provider);
+                if (this.glassDrawable != null) {
+                    this.glassDrawable.setCallback(this);
+                }
             } catch (Throwable ignore) {
                 this.glassDrawable = null;
             }
@@ -919,7 +937,7 @@ public final class IosgramProfileV2Views {
                 float f3 = f2 * 0.5f;
                 canvas.scale(scale, scale, f * 0.5f, f3);
                 this.rect.set(0.0f, 0.0f, f, f2);
-                if (this.glassDrawable != null) {
+                if (this.glassDrawable != null && isAttachedToWindow()) {
                     this.glassDrawable.setRadius(f3);
                     this.glassDrawable.setPadding(0);
                     this.glassDrawable.setBounds(0, 0, width, height);
@@ -972,6 +990,9 @@ public final class IosgramProfileV2Views {
         private int lastIconFilterColor;
 
         public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (this.glassDrawable != null) {
+                this.glassDrawable.setCallback(null);
+            }
             if (factory == null || provider == null) {
                 this.glassDrawable = null;
                 invalidate();
@@ -979,6 +1000,9 @@ public final class IosgramProfileV2Views {
             }
             try {
                 this.glassDrawable = factory.create(this, provider);
+                if (this.glassDrawable != null) {
+                    this.glassDrawable.setCallback(this);
+                }
             } catch (Throwable ignore) {
                 this.glassDrawable = null;
             }
@@ -1097,7 +1121,7 @@ public final class IosgramProfileV2Views {
                 canvas.save();
                 canvas.scale(scale, scale, f2, cy);
                 this.tileRect.set(f2 - r, cy - r, f2 + r, cy + r);
-                if (this.glassDrawable != null && (this.overColorAmount > 0.01f || zIsCurrentThemeDark)) {
+                if (this.glassDrawable != null && isAttachedToWindow() && (this.overColorAmount > 0.01f || zIsCurrentThemeDark)) {
                     this.glassDrawable.setRadius(r);
                     this.glassDrawable.setPadding(0);
                     this.glassDrawable.setBounds(Math.round(f2 - r), Math.round(cy - r), Math.round(f2 + r), Math.round(cy + r));
@@ -1117,9 +1141,13 @@ public final class IosgramProfileV2Views {
                         this.iconFilter = new PorterDuffColorFilter(iBlendARGB3, PorterDuff.Mode.SRC_IN);
                     }
                     drawable.setColorFilter(this.iconFilter);
-                    int iDp = AndroidUtilities.dp(26.0f);
-                    int ix = Math.round(f2 - (iDp * 0.5f));
-                    int iy = Math.round(cy - (iDp * 0.5f));
+                    // Phase 33: Telegram-iOS 40pt action PDFs (call/mute/search/more/message/voicechat) draw a 20pt glyph
+                    // inside a 40pt viewport (50%), while 30pt ones (video/stop) draw a 25pt glyph inside 30pt (83%).
+                    // Match visual glyph size (~21.5dp) across all action circles.
+                    final int iw = drawable.getIntrinsicWidth();
+                    final int iDp = iw >= AndroidUtilities.dp(36.0f) ? AndroidUtilities.dp(42.0f) : AndroidUtilities.dp(26.0f);
+                    final int ix = Math.round(f2 - (iDp * 0.5f));
+                    final int iy = Math.round(cy - (iDp * 0.5f));
                     this.iconDrawable.setBounds(ix, iy, ix + iDp, iy + iDp);
                     this.iconDrawable.draw(canvas);
                 }
@@ -1253,6 +1281,23 @@ public final class IosgramProfileV2Views {
         private final Paint cardPaint;
         private final RectF cardRect;
         private final Paint dividerPaint;
+        private boolean overColor;
+        private int overEdgeColor;
+
+        public void setOverColor(boolean overColor, int edgeColor) {
+            if (this.overColor == overColor && this.overEdgeColor == edgeColor) return;
+            this.overColor = overColor;
+            this.overEdgeColor = edgeColor;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child instanceof InfoFieldRowView) {
+                    ((InfoFieldRowView) child).setOverColor(overColor);
+                } else if (child instanceof ActionCellRowView) {
+                    ((ActionCellRowView) child).setOverColor(overColor);
+                }
+            }
+            invalidate();
+        }
 
         public RoundedSectionCard(Context context) {
             super(context);
@@ -1277,7 +1322,12 @@ public final class IosgramProfileV2Views {
 
         @Override // android.widget.LinearLayout, android.view.View
         protected void onDraw(Canvas canvas) {
-            this.cardPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+            if (this.overColor) {
+                final int tinted = ColorUtils.blendARGB(0x3D000000, ColorUtils.setAlphaComponent(this.overEdgeColor, 0x6B), 0.30f);
+                this.cardPaint.setColor(tinted);
+            } else {
+                this.cardPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+            }
             this.cardRect.set(0.0f, 0.0f, getWidth(), getHeight());
             canvas.drawRoundRect(this.cardRect, AndroidUtilities.dpf2(26.0f), AndroidUtilities.dpf2(26.0f), this.cardPaint);
         }
@@ -1285,7 +1335,7 @@ public final class IosgramProfileV2Views {
         @Override // android.view.ViewGroup, android.view.View
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
-            this.dividerPaint.setColor(Theme.getColor(Theme.key_divider));
+            this.dividerPaint.setColor(this.overColor ? 0x26FFFFFF : Theme.getColor(Theme.key_divider));
             int childCount = getChildCount();
             for (int i = 0; i < childCount - 1; i++) {
                 View childAt = getChildAt(i);
@@ -1359,11 +1409,25 @@ public final class IosgramProfileV2Views {
         private final TextView labelView;
         private ImageView trailingIconView;
         private final TextView valueView;
+        private final boolean accentValue;
+
+        public void setOverColor(boolean overColor) {
+            final boolean dark = Theme.isCurrentThemeDark();
+            this.labelView.setTextColor(overColor ? 0xB8FFFFFF : (dark ? -1712591883 : -1724105661));
+            this.valueView.setTextColor(overColor ? 0xFFFFFFFF : (this.accentValue ? IosColors.accent() : (dark ? -1 : -16777216)));
+            this.valueView.setLinkTextColor(overColor ? 0xFFFFFFFF : IosColors.accent());
+            if (this.trailingIconView != null) {
+                final int ic = overColor ? 0xFFFFFFFF : IosColors.accent();
+                this.trailingIconView.setColorFilter(new PorterDuffColorFilter(ic, PorterDuff.Mode.SRC_IN));
+                this.trailingIconView.setBackground(Theme.createSelectorDrawable(ColorUtils.setAlphaComponent(ic, overColor ? 36 : 28), 1, AndroidUtilities.dp(18.0f)));
+            }
+        }
 
         public InfoFieldRowView(Context context, String str, CharSequence charSequence, boolean z, boolean z2, int i, final Runnable runnable) {
             super(context);
             this.fullValue = charSequence;
             this.collapsible = z2;
+            this.accentValue = z;
             boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
             setBackground(Theme.getSelectorDrawable(false));
             setMinimumHeight(AndroidUtilities.dp(64.0f));
@@ -1466,11 +1530,39 @@ public final class IosgramProfileV2Views {
 
     public static class ActionCellRowView extends FrameLayout {
         private final boolean hasIcon;
+        private final boolean accent;
+        private final boolean destructive;
+        private ImageView iconView;
+        private TextView titleView;
+        private TextView subtitleView;
+        private ImageView chevronView;
+
+        public void setOverColor(boolean overColor) {
+            final boolean dark = Theme.isCurrentThemeDark();
+            if (this.titleView != null) {
+                final int tc = overColor ? 0xFFFFFFFF
+                        : (this.destructive ? -50384 : (this.accent ? IosColors.accent() : (dark ? -1 : -16777216)));
+                this.titleView.setTextColor(tc);
+            }
+            if (this.iconView != null) {
+                final int ic = overColor ? 0xFFFFFFFF : (this.destructive ? -50384 : IosColors.accent());
+                this.iconView.setColorFilter(new PorterDuffColorFilter(ic, PorterDuff.Mode.SRC_IN));
+            }
+            if (this.subtitleView != null) {
+                this.subtitleView.setTextColor(overColor ? 0xB8FFFFFF : (dark ? -1712591883 : -1724105661));
+            }
+            if (this.chevronView != null) {
+                final int cc = overColor ? 0x99FFFFFF : (dark ? 1508633589 : 1295793219);
+                this.chevronView.setColorFilter(new PorterDuffColorFilter(cc, PorterDuff.Mode.SRC_IN));
+            }
+        }
 
         public ActionCellRowView(Context context, int i, String str, String str2, boolean z, boolean z2, boolean z3, final Runnable runnable) {
             super(context);
             int iAccent;
             this.hasIcon = i != 0;
+            this.accent = z;
+            this.destructive = z2;
             boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
             setBackground(Theme.getSelectorDrawable(false));
             setMinimumHeight(AndroidUtilities.dp(56.0f));
@@ -1489,12 +1581,14 @@ public final class IosgramProfileV2Views {
             }
             if (i != 0) {
                 ImageView imageView = new ImageView(context);
+                this.iconView = imageView;
                 imageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
                 imageView.setImageResource(i);
                 imageView.setColorFilter(new PorterDuffColorFilter(z2 ? -50384 : IosColors.accent(), PorterDuff.Mode.SRC_IN));
                 addView(imageView, LayoutHelper.createFrame(24, 24.0f, 8388627, 16.0f, 0.0f, 0.0f, 0.0f));
             }
             TextView textView = new TextView(context);
+            this.titleView = textView;
             IosFonts.textViewSetTypeface(textView, IosFonts.regular());
             IosFonts.textViewSetTextSize(textView, 1, 17.0f);
             textView.setTextColor(iAccent);
@@ -1508,6 +1602,7 @@ public final class IosgramProfileV2Views {
                 linearLayout.setGravity(16);
                 if (!TextUtils.isEmpty(str2)) {
                     TextView textView2 = new TextView(context);
+                    this.subtitleView = textView2;
                     IosFonts.textViewSetTypeface(textView2, IosFonts.regular());
                     IosFonts.textViewSetTextSize(textView2, 1, 16.0f);
                     textView2.setTextColor(zIsCurrentThemeDark ? -1712591883 : -1724105661);
@@ -1516,6 +1611,7 @@ public final class IosgramProfileV2Views {
                 }
                 if (z3) {
                     ImageView imageView2 = new ImageView(context);
+                    this.chevronView = imageView2;
                     imageView2.setImageResource(R.drawable.ios_item_list_disclosurearrow);
                     imageView2.setColorFilter(new PorterDuffColorFilter(zIsCurrentThemeDark ? 1508633589 : 1295793219, PorterDuff.Mode.SRC_IN));
                     linearLayout.addView(imageView2, LayoutHelper.createLinear(16, 16));
@@ -1536,6 +1632,7 @@ public final class IosgramProfileV2Views {
         private final SectionHeaderLabelView headerView;
         private final TextView previewView;
         private final TextView titleView;
+        private final RoundedSectionCard cardView;
 
         public PersonalChannelSectionView(Context context, int i, TLRPC.Chat chat, MessageObject messageObject, final Runnable runnable) {
             super(context);
@@ -1547,6 +1644,7 @@ public final class IosgramProfileV2Views {
             this.headerView = sectionHeaderLabelView;
             addView(sectionHeaderLabelView, LayoutHelper.createLinear(-1, -2));
             RoundedSectionCard roundedSectionCard = new RoundedSectionCard(context);
+            this.cardView = roundedSectionCard;
             FrameLayout frameLayout = new FrameLayout(context);
             frameLayout.setBackground(Theme.getSelectorDrawable(false));
             frameLayout.setMinimumHeight(AndroidUtilities.dp(72.0f));
@@ -1593,8 +1691,25 @@ public final class IosgramProfileV2Views {
         }
 
         public void setHeaderOverColor(boolean overColor) {
+            setOverColor(overColor, 0);
+        }
+
+        public void setOverColor(boolean overColor, int edgeColor) {
             if (this.headerView != null) {
                 this.headerView.setOverColor(overColor);
+            }
+            if (this.cardView != null) {
+                this.cardView.setOverColor(overColor, edgeColor);
+            }
+            final boolean dark = Theme.isCurrentThemeDark();
+            if (this.titleView != null) {
+                this.titleView.setTextColor(overColor ? 0xFFFFFFFF : (dark ? -1 : -16777216));
+            }
+            if (this.dateView != null) {
+                this.dateView.setTextColor(overColor ? 0xB8FFFFFF : (dark ? -1712591883 : -1724105661));
+            }
+            if (this.previewView != null) {
+                this.previewView.setTextColor(overColor ? 0xCCFFFFFF : (dark ? -1276384267 : -1287898045));
             }
         }
 

@@ -368,6 +368,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (imageReceiver2 != null) {
             imageReceiver2.onDetachedFromWindow();
         }
+        try {
+            if (this.backNavBtn != null) this.backNavBtn.setGlassFactory(null, null);
+            if (this.editNavBtn != null) this.editNavBtn.setGlassFactory(null, null);
+            if (this.moreNavBtn != null) this.moreNavBtn.setGlassFactory(null, null);
+            if (this.storyNavBtn != null) this.storyNavBtn.setGlassFactory(null, null);
+            if (this.searchNavBtn != null) this.searchNavBtn.setGlassFactory(null, null);
+            if (this.musicIslandView != null) this.musicIslandView.setGlassFactory(null, null);
+            if (this.balanceCapsuleView != null) this.balanceCapsuleView.setGlassFactory(null, null);
+            if (this.actionButtonsRow != null) this.actionButtonsRow.setGlassFactory(null, null);
+            if (this.headerBlurView != null) this.headerBlurView.setBackground(null);
+            org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+            if (sg != null) sg.setCapture((c, b) -> {});
+        } catch (Throwable ignore) {
+        }
     }
 
     public ActionBar createActionBar(Context context) {
@@ -572,7 +586,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 this.glassEngine.setRoot(this.rootView);
                 simpleGlass.setViews(this.rootView, (View) null, this.resourceProvider);
                 simpleGlass.setCapture((canvas, bounds) -> {
-                    if (this.rootView != null) this.rootView.drawGlassBackdrop(canvas);
+                    if (this.rootView != null) this.rootView.drawGlassBackdrop(canvas, bounds);
                 });
                 if (this.headerBlurView != null) {
                     this.headerBlurView.setBackground(simpleGlass.createActionBarFadeDrawable(this.headerBlurView));
@@ -3158,28 +3172,46 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
         }
 
-        void drawGlassBackdrop(Canvas canvas) {
-            if (capturingGlass) return;
+        private final RectF captureBoundsScratch = new RectF();
+        private final RectF captureChildScratch = new RectF();
+        private boolean glassScrollDirty;
+
+        void drawGlassBackdrop(Canvas canvas, RectF bounds) {
+            if (capturingGlass || !isAttachedToWindow()) return;
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
+            if (a.isFinishing() || a.fragmentView == null || a.backdropView == null) return;
             final int width = getWidth();
             final int height = getHeight();
-            if (width <= 0 || height <= 0 || a.backdropView == null) return;
+            if (width <= 0 || height <= 0) return;
             capturingGlass = true;
             try {
                 final boolean dark = Theme.isCurrentThemeDark();
                 canvas.drawColor(dark ? 0xFF000000 : 0xFFF2F2F7);
                 a.backdropView.draw(canvas);
+                final RectF clip = bounds;
                 if (a.cardsStack != null && a.cardsStack.getVisibility() == VISIBLE && a.cardsStack.getAlpha() > 0.01f) {
-                    int sc = canvas.save();
-                    canvas.translate(a.cardsStack.getX(), a.cardsStack.getY());
-                    a.cardsStack.draw(canvas);
-                    canvas.restoreToCount(sc);
+                    final float cx = a.cardsStack.getX();
+                    final float cy = a.cardsStack.getY();
+                    captureChildScratch.set(cx, cy, cx + a.cardsStack.getWidth(), cy + a.cardsStack.getHeight());
+                    if (clip == null || RectF.intersects(clip, captureChildScratch)) {
+                        int sc = canvas.save();
+                        canvas.translate(cx, cy);
+                        a.cardsStack.draw(canvas);
+                        canvas.restoreToCount(sc);
+                    }
                 }
                 if (a.sharedMediaLayout != null && a.sharedMediaLayout.getVisibility() == VISIBLE) {
-                    int sc = canvas.save();
-                    canvas.translate(a.sharedMediaLayout.getX(), a.sharedMediaLayout.getY());
-                    a.sharedMediaLayout.draw(canvas);
-                    canvas.restoreToCount(sc);
+                    // Phase 33: NEVER call sharedMediaLayout.draw(canvas) inside a GlassEngine capture callback —
+                    // its glass tab strip samples the same RenderNode and causes HWUI RenderNode recursion / SIGSEGV.
+                    // Match ProfileActivity by using capturePages(canvas, bounds, root).
+                    try {
+                        final RectF pageBounds = clip != null ? clip : captureBoundsScratch;
+                        if (clip == null) {
+                            pageBounds.set(0.0f, 0.0f, width, height);
+                        }
+                        a.sharedMediaLayout.capturePages(canvas, pageBounds, this);
+                    } catch (Throwable ignore) {
+                    }
                 }
                 if (headerModel != null && collapseModel != null && photoModel != null) {
                     drawAvatarAndPhoto(canvas, width, dark, false);
@@ -3735,7 +3767,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             a.sharedMediaLayout.setTranslationX(0.0f);
             a.sharedMediaLayout.setTranslationY(mediaTopF);
             if (a.headerBlurView != null) {
-                layoutChildAtOriginIfNeeded(a.headerBlurView, width, Math.round(pinnedHeaderBottomY + AndroidUtilities.dpf2(18.0f)));
+                layoutChildAtOriginIfNeeded(a.headerBlurView, width, Math.round(pinnedHeaderBottomY));
             }
             final boolean tabsPinned = mediaTop <= Math.round(pinnedHeaderBottomY) + 1;
             a.sharedMediaLayout.setPinnedToTop(tabsPinned);
@@ -3799,8 +3831,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                         width - AndroidUtilities.dp(8.0f), ub);
             }
 
-            final float firstCardScreenY = a.expandProgress > 0.01f ? -1.0f
-                    : (cardsHeight > 0 ? cardsY : mediaTop);
+            // Phase 33: keep colored profile backdrop seamless across the entire screen behind cards and tabs.
+            final float firstCardScreenY = a.backdropView.hasHeaderColor() ? -1.0f
+                    : (a.expandProgress > 0.01f ? -1.0f : (cardsHeight > 0 ? cardsY : mediaTop));
             a.backdropView.updateHeaderGeometry(AndroidUtilities.dpf2(60.0f),
                     (float) (collapseModel.avatarCenter.x * density),
                     (float) (collapseModel.avatarCenter.y * density),
@@ -3827,7 +3860,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
             final float capsuleMidY = a.capsulesRow.getVisibility() == VISIBLE
                     ? (a.capsulesRow.getY() + a.capsulesRow.getHeight() * 0.5f) : rowCenterY;
-            if (a.glassEngine != null) a.glassEngine.invalidateScroll();
+            glassScrollDirty = true;
             a.musicIslandView.setGlassTintColor(a.backdropView.getHeaderColorAtY(capsuleMidY));
             a.musicIslandView.setOverColorAmount(colorPresence);
             a.balanceCapsuleView.setOverColorAmount(colorPresence);
@@ -3836,10 +3869,17 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             a.actionButtonsRow.setGlassTintColor(a.backdropView.getHeaderColorAtY(buttonsMidY));
             a.actionButtonsRow.setOverColorAmount(colorPresence);
 
-            if (a.cardsStack.getChildCount() > 0
-                    && a.cardsStack.getChildAt(0) instanceof IosgramProfileV2Views.PersonalChannelSectionView) {
-                ((IosgramProfileV2Views.PersonalChannelSectionView) a.cardsStack.getChildAt(0))
-                        .setHeaderOverColor(a.backdropView.isHeaderColoredLatched() && a.expandProgress < 0.3f);
+            final boolean coloredCards = a.backdropView.isHeaderColoredLatched() && a.backdropView.hasHeaderColor();
+            final int cardEdgeColor = a.backdropView.getEdgeColor();
+            for (int ci = 0; ci < a.cardsStack.getChildCount(); ci++) {
+                final View child = a.cardsStack.getChildAt(ci);
+                if (child instanceof IosgramProfileV2Views.PersonalChannelSectionView) {
+                    ((IosgramProfileV2Views.PersonalChannelSectionView) child).setOverColor(coloredCards, cardEdgeColor);
+                } else if (child instanceof IosgramProfileV2Views.RoundedSectionCard) {
+                    ((IosgramProfileV2Views.RoundedSectionCard) child).setOverColor(coloredCards, cardEdgeColor);
+                } else if (child instanceof IosgramProfileV2Views.SectionHeaderLabelView) {
+                    ((IosgramProfileV2Views.SectionHeaderLabelView) child).setOverColor(coloredCards);
+                }
             }
         }
 
@@ -3892,8 +3932,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                         ? ColorUtils.blendARGB(pageBg, a.backdropView.getEdgeColor(), a.backdropView.currentColorPresence() * 0.90f)
                         : (dark ? 0xFF000000 : pageBg);
                 final int baseRgb = base & 0x00FFFFFF;
-                final int topA = Math.round(248.0f * pocket);
-                final float fadeBottom = pinnedHeaderBottomY + AndroidUtilities.dpf2(16.0f);
+                final int topA = Math.round(255.0f * pocket);
+                final float fadeBottom = pinnedHeaderBottomY + AndroidUtilities.dpf2(4.0f);
                 if (baseRgb != lastPinnedBarBase || topA != lastPinnedBarAlpha || Math.abs(fadeBottom - lastPinnedBarBottom) > 0.5f) {
                     lastPinnedBarBase = baseRgb;
                     lastPinnedBarAlpha = topA;
@@ -3925,6 +3965,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             if (a.undoView != null && a.undoView.getVisibility() == VISIBLE) {
                 drawChild(canvas, a.undoView, drawingTime);
+            }
+
+            if (glassScrollDirty && a.glassEngine != null && isAttachedToWindow() && !capturingGlass) {
+                glassScrollDirty = false;
+                a.glassEngine.invalidateScroll();
             }
 
             final boolean musicNeedsFrames = musicClubPlaying
@@ -3998,7 +4043,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     final int pageBg = Theme.getColor(Theme.key_windowBackgroundGray);
                     final int fadeBase = (dark && !a.backdropView.hasHeaderColor()) ? 0xFF000000
                             : (a.backdropView.hasHeaderColor()
-                                    ? ColorUtils.blendARGB(pageBg, a.backdropView.getEdgeColor(), 0.28f)
+                                    ? a.backdropView.getEdgeColor()
                                     : pageBg);
                     final int alpha = Math.round(255.0f * tail);
                     if (alpha != lastScrimAlpha || fadeBase != lastScrimColor || Math.abs(scrimBottom - lastScrimBottom) > 0.5f) {
@@ -4112,24 +4157,33 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
             }
 
-            IosgramProfileV2Effects.drawSuctionNeck(canvas, suctionPath, suctionBlackPaint, modelIslandPx,
-                    cx, cy, radius, (float) suction, (float) collapseModel.suctionAlpha);
-            final float corner = radius * 2.0f * cornerFraction();
-            final boolean atRest = a.expandProgress == 0.0f && a.scrollOffsetY == 0.0f
-                    && suction < 0.001 && !draggingScroll && !flinging && !expandSpring.running
-                    && !stretchSpring.running && Math.abs(beatScale - 1.0f) < 0.0005f;
-            final float drawLeft = atRest ? Math.round(cx - radius) : (cx - radius);
-            final float drawTop = atRest ? Math.round(cy - radius) : (cy - radius);
-            final float drawSize = atRest ? Math.round(radius * 2.0f) : (radius * 2.0f);
-            a.avatarReceiver.setRoundRadius(Math.round(corner));
-            a.avatarReceiver.setAlpha(1.0f);
-            a.avatarReceiver.setImageCoords(drawLeft, drawTop, drawSize, drawSize);
-            a.avatarReceiver.draw(canvas);
-            if (collapseModel.darkening > 0.01) {
-                suctionBlackPaint.setColor(Color.BLACK);
-                suctionBlackPaint.setAlpha((int) (collapseModel.darkening * 255.0));
-                avatarDrawRect.set(cx - radius, cy - radius, cx + radius, cy + radius);
-                canvas.drawRoundRect(avatarDrawRect, corner, corner, suctionBlackPaint);
+            // Phase 33: only draw the black Dynamic Island suction neck/mask on wide pill cutouts (>= 64dp).
+            // On standard punch-hole cameras it produced a squished black vertical oval floating over scrolled content.
+            final boolean hasWideIsland = modelIslandPx.width() >= AndroidUtilities.dpf2(64.0f) && modelIslandPx.top >= 0.0f;
+            final float avatarFade = hasWideIsland ? 1.0f
+                    : (1.0f - (float) IosgramProfileV2Model.smooth(IosgramProfileV2Model.ramp(suction, 0.20, 0.88)));
+            if (hasWideIsland) {
+                IosgramProfileV2Effects.drawSuctionNeck(canvas, suctionPath, suctionBlackPaint, modelIslandPx,
+                        cx, cy, radius, (float) suction, (float) collapseModel.suctionAlpha);
+            }
+            if (avatarFade > 0.01f && radius > 0.5f && suction < 0.96) {
+                final float corner = radius * 2.0f * cornerFraction();
+                final boolean atRest = a.expandProgress == 0.0f && a.scrollOffsetY == 0.0f
+                        && suction < 0.001 && !draggingScroll && !flinging && !expandSpring.running
+                        && !stretchSpring.running && Math.abs(beatScale - 1.0f) < 0.0005f;
+                final float drawLeft = atRest ? Math.round(cx - radius) : (cx - radius);
+                final float drawTop = atRest ? Math.round(cy - radius) : (cy - radius);
+                final float drawSize = atRest ? Math.round(radius * 2.0f) : (radius * 2.0f);
+                a.avatarReceiver.setRoundRadius(Math.round(corner));
+                a.avatarReceiver.setAlpha(avatarFade);
+                a.avatarReceiver.setImageCoords(drawLeft, drawTop, drawSize, drawSize);
+                a.avatarReceiver.draw(canvas);
+                if (hasWideIsland && collapseModel.darkening > 0.01) {
+                    suctionBlackPaint.setColor(Color.BLACK);
+                    suctionBlackPaint.setAlpha((int) (collapseModel.darkening * 255.0));
+                    avatarDrawRect.set(cx - radius, cy - radius, cx + radius, cy + radius);
+                    canvas.drawRoundRect(avatarDrawRect, corner, corner, suctionBlackPaint);
+                }
             }
             if (hasOrbits) {
                 a.giftOrbits.drawAvatarLight(canvas, collapseModel.avatarCenter.x, collapseModel.avatarCenter.y,
@@ -4196,7 +4250,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     final float unshiftedNameCy = Math.abs(photoModel.contentShift) > 0.01 ? (nameCy - shiftPx) : nameCy;
                     final float extraHalf = layout.getLineCount() > 1 ? AndroidUtilities.dpf2(16.0f) : 0.0f;
                     final float targetNameCy = photoBottomPx - AndroidUtilities.dpf2(TextUtils.isEmpty(status) ? 34.0f : 56.0f) - extraHalf;
-                    nameCy = unshiftedNameCy + (targetNameCy - unshiftedNameCy) * expandT;
+                    final float dockKeep = 1.0f - (float) collapseModel.titleFraction;
+                    nameCy = unshiftedNameCy + (targetNameCy - unshiftedNameCy) * expandT * dockKeep;
                 }
                 if (expandT > 0.2f || overPhoto > 0.2f) {
                     namePaint.setShadowLayer(AndroidUtilities.dpf2(4.0f), 0.0f, AndroidUtilities.dpf2(1.0f),
@@ -4320,7 +4375,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
 
             final boolean when = isLastSeenHidden() && collapseModel.titleFraction < 0.5 && overPhoto < 0.5;
-            final int ratingLevel = (!when && a.userInfo != null && a.userInfo.stars_rating != null && a.userInfo.stars_rating.level > 0
+            // Phase 33: rating shield sits on the LEFT and "when?" on the RIGHT — show both consistently so the badge doesn't jump on expand.
+            final int ratingLevel = (a.userInfo != null && a.userInfo.stars_rating != null && a.userInfo.stars_rating.level > 0
                     && collapseModel.titleFraction < 0.5) ? a.userInfo.stars_rating.level : 0;
             final String ratingLabel = ratingLevel > 0 ? String.valueOf(ratingLevel) : null;
             final String whenText = IosgramConfig.t("когда?", "when?");

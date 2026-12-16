@@ -286,11 +286,12 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         titleBlock = new LinearLayout(context);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
         titleView = text(context, 24, IosFonts.semibold(), P);
-        titleView.setLetterSpacing(-0.02f);
+        // Phase 33: SF Pro Display is already optically narrower than Text; -0.02f visibly squeezed track titles.
+        titleView.setLetterSpacing(Math.max(0.004f, IosFonts.trackingEm(IosFonts.Design.DISPLAY, 24f)));
         // #72 M3: the author one step heavier than Regular — but with Bold Text Medium and Semibold both become Bold,
         // so the title and the author looked the same (#80): there the author stays one step under the title
         artistView = text(context, 19, IosFonts.boldText() ? IosFonts.regular() : IosFonts.medium(), S);
-        artistView.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.TEXT, 19f));
+        artistView.setLetterSpacing(0f);
         // #69: centred under the big artwork (OverlayAudioPlayerControlsNode: expanded → title centred)
         titleView.setGravity(Gravity.CENTER_HORIZONTAL);
         artistView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -303,7 +304,9 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         compactBlock.setOrientation(LinearLayout.VERTICAL);
         compactBlock.setGravity(Gravity.CENTER_VERTICAL);
         compactTitle = text(context, 17, IosFonts.semibold(), P);
+        compactTitle.setLetterSpacing(0f);
         compactArtist = text(context, 17, IosFonts.regular(), S);
+        compactArtist.setLetterSpacing(0f);
         compactBlock.addView(compactTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         compactBlock.addView(compactArtist, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         compactBlock.setAlpha(0f);
@@ -1235,8 +1238,10 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
                 }
             });
         } else if (isIosMusic) {
+            org.telegram.ui.iosgram.music.IosgramMusicProviders.prefetchTrackForShare(mo);
             o.add(R.drawable.msg_share, t("Поделиться в чат", "Share to Chat"), () -> {
                 try {
+                    org.telegram.ui.iosgram.music.IosgramMusicProviders.prefetchTrackForShare(mo);
                     final ShareAlert alert = ShareAlert.createShareAlert(getContext(), mo, null, false, null, false);
                     alert.show();
                 } catch (Throwable e) {

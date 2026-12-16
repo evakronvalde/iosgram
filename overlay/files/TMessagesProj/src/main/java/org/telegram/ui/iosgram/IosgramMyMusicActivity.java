@@ -1723,8 +1723,12 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 if (getParentActivity() != null && tmo != null) showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
             });
         } else if (t.nativeProvider) {
+            if (tmo != null) IosgramMusicProviders.prefetchTrackForShare(tmo);
             o.add(R.drawable.msg_shareout, t("Поделиться песней…", "Share Song…"), () -> {
-                if (getParentActivity() != null && tmo != null) showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
+                if (getParentActivity() != null && tmo != null) {
+                    IosgramMusicProviders.prefetchTrackForShare(tmo);
+                    showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
+                }
             });
             if (tmo != null && tmo.messageOwner != null && !TextUtils.isEmpty(tmo.messageOwner.message)) {
                 final String shareUrl = tmo.messageOwner.message;

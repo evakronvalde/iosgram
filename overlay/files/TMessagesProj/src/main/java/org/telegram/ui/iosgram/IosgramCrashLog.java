@@ -303,8 +303,8 @@ public final class IosgramCrashLog {
             long pid = -1;
             String abortMsg = null;
             String sigSummary = null;
-            final java.util.ArrayList<String> threadDumps = new java.util.ArrayList<>();
-            String crashThreadDump = null;
+            // Phase 33: store thread byte ranges first because field 16 (threads map) often precedes field 6 (crash tid).
+            final java.util.LinkedHashMap<Long, int[]> threadRanges = new java.util.LinkedHashMap<>();
             int[] pos = new int[]{0};
             while (pos[0] < data.length) {
                 long tag = readVarint(data, pos);
@@ -345,13 +345,8 @@ public final class IosgramCrashLog {
                                 if (!skipWire(data, mp, mw, start + len)) break;
                             }
                         }
-                        if (vStart >= 0) {
-                            String td = decodeThreadProto(data, vStart, vEnd, keyTid);
-                            if (keyTid == crashTid && crashTid >= 0) {
-                                crashThreadDump = td;
-                            } else if (threadDumps.size() < 4) {
-                                threadDumps.add(td);
-                            }
+                        if (vStart >= 0 && keyTid >= 0) {
+                            threadRanges.put(keyTid, new int[]{vStart, vEnd});
                         }
                     }
                 } else {
@@ -361,11 +356,15 @@ public final class IosgramCrashLog {
             if (pid >= 0 || crashTid >= 0) out.append("pid: ").append(pid).append(", tid: ").append(crashTid).append('\n');
             if (!TextUtils.isEmpty(sigSummary)) out.append(sigSummary).append('\n');
             if (!TextUtils.isEmpty(abortMsg)) out.append("Abort message: ").append(abortMsg).append('\n');
-            if (crashThreadDump != null) {
-                out.append("\nCrashing thread:\n").append(crashThreadDump);
+            final int[] crashRange = crashTid >= 0 ? threadRanges.get(crashTid) : null;
+            if (crashRange != null) {
+                out.append("\nCrashing thread:\n").append(decodeThreadProto(data, crashRange[0], crashRange[1], crashTid));
             } else {
-                for (String td : threadDumps) {
-                    out.append('\n').append(td);
+                int dumped = 0;
+                for (java.util.Map.Entry<Long, int[]> e : threadRanges.entrySet()) {
+                    if (dumped >= 4) break;
+                    out.append('\n').append(decodeThreadProto(data, e.getValue()[0], e.getValue()[1], e.getKey()));
+                    dumped++;
                 }
             }
         } catch (Throwable t) {

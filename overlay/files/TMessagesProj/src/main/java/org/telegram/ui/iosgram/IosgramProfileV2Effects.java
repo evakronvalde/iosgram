@@ -551,16 +551,22 @@ public final class IosgramProfileV2Effects {
             if (hasActiveColor && presence > 0.002f) {
                 ensureGradient(w, h);
                 float density = AndroidUtilities.density;
-                boolean hasFade = firstCardTopY > 1.0f;
+                // Phase 33: colored profiles tint the entire backdrop behind cards and tabs (Telegram-iOS colored profile design).
+                boolean hasFade = false && firstCardTopY > 1.0f;
                 float middleY = firstCardTopY + (float) IosgramProfileV2Model.HEADER_COLOR_FADE_MIDDLE_BELOW * density;
                 float halfBand = (float) (3.0 * IosgramProfileV2Model.HEADER_COLOR_FADE_SIGMA) * density;
                 float fadeStart = middleY - halfBand;
                 float fadeEnd = middleY + halfBand;
                 float clipBottom = hasFade ? Math.min(h, Math.max(0.0f, fadeEnd + 1.0f)) : h;
                 if (clipBottom > 0.5f) {
-                    headerLayerRect.set(0.0f, 0.0f, w, clipBottom);
-                    headerLayerPaint.setAlpha(Math.round(255.0f * UtilitiesClamp01(presence)));
-                    int layer = canvas.saveLayer(headerLayerRect, headerLayerPaint);
+                    final float clampedPresence = UtilitiesClamp01(presence);
+                    final boolean needsLayer = hasFade || clampedPresence < 0.998f;
+                    int layer = -1;
+                    if (needsLayer) {
+                        headerLayerRect.set(0.0f, 0.0f, w, clipBottom);
+                        headerLayerPaint.setAlpha(Math.round(255.0f * clampedPresence));
+                        layer = canvas.saveLayer(headerLayerRect, headerLayerPaint);
+                    }
                     canvas.save();
                     canvas.translate(0.0f, headerScrollOffsetPx);
                     paint.setShader(backdropGradient);
@@ -588,7 +594,9 @@ public final class IosgramProfileV2Effects {
                         canvas.drawRect(0.0f, Math.max(0.0f, fadeStart), w, clipBottom, headerFadeMaskPaint);
                         headerFadeMaskPaint.setShader(null);
                     }
-                    canvas.restoreToCount(layer);
+                    if (layer >= 0) {
+                        canvas.restoreToCount(layer);
+                    }
                 }
             } else {
                 // Phase 31: on plain/AMOLED profiles (no peerColor), still render the user's custom emoji

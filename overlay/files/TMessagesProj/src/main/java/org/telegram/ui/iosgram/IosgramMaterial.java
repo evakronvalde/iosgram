@@ -123,7 +123,7 @@ public final class IosgramMaterial {
 
     /** The tint while the backdrop isn't ready / can't be taken: dense enough to read on anything. */
     public static int fallbackTint(boolean dark) {
-        return dark ? 0xEB1C1C1E : 0xEBF2F2F7;
+        return dark ? 0xF01C1C1E : 0xF0F2F2F7;
     }
 
     public static int solid(boolean dark) {
@@ -146,7 +146,8 @@ public final class IosgramMaterial {
             this.originX = originX;
             this.originY = originY;
             final ColorMatrix m = new ColorMatrix();
-            m.setSaturation(1.9f); // iOS menus: the colours under the menu glow through
+            // Phase 33: 1.35f preserves rich frosted depth without blowing up a green avatar/tile into a neon patch (NowPlaying).
+            m.setSaturation(1.35f);
             paint.setColorFilter(new ColorMatrixColorFilter(m));
         }
 
@@ -255,7 +256,7 @@ public final class IosgramMaterial {
 
     /** #77 R3 + 32a (PERF-17/48): skips PixelCopy in SOLID/BatterySaver and blurs off the UI thread. */
     public static void capture(Activity activity, float strength, Callback callback) {
-        if (activity == null || activity.getWindow() == null || isSolid() || isPowerSaverActive(activity)) {
+        if (activity == null || activity.getWindow() == null || isSolid()) {
             callback.onBackdrop(null);
             return;
         }
@@ -326,71 +327,20 @@ public final class IosgramMaterial {
         }
     }
 
-    /** 32d UXP-05: GPU HardwareRenderer + RenderEffect blur on Android 12+ (API 31+) with CPU stackBlurBitmap fallback. */
+    /**
+     * Phase 33: fast native C++ stackBlurBitmap on the downscaled snapshot (~180x390, ~2ms).
+     * Avoids creating off-thread HardwareRenderer + ImageReader instances, which intermittently returned
+     * unblurred/blank frames on Android 14-17 (Samsung) and caused missing blur in AudioPlayerAlert / NowPlaying.
+     */
     public static Bitmap blurBitmapGpuOrCpu(Bitmap src, int radius) {
         if (src == null || src.isRecycled() || radius <= 0) {
             return src;
         }
-        if (Build.VERSION.SDK_INT >= 31) {
-            android.media.ImageReader imageReader = null;
-            android.graphics.HardwareRenderer renderer = null;
-            try {
-                final int w = src.getWidth();
-                final int h = src.getHeight();
-                if (w > 0 && h > 0) {
-                    imageReader = android.media.ImageReader.newInstance(
-                            w, h, android.graphics.PixelFormat.RGBA_8888, 1,
-                            android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE | android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT);
-                    final android.graphics.RenderNode node = new android.graphics.RenderNode("IosgramBlur");
-                    node.setPosition(0, 0, w, h);
-                    final float sigma = Math.max(1f, Math.min(80f, radius));
-                    node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
-                            sigma, sigma, android.graphics.Shader.TileMode.CLAMP));
-                    final android.graphics.RecordingCanvas rc = node.beginRecording(w, h);
-                    rc.drawBitmap(src, 0f, 0f, null);
-                    node.endRecording();
-
-                    renderer = new android.graphics.HardwareRenderer();
-                    renderer.setSurface(imageReader.getSurface());
-                    renderer.setContentRoot(node);
-                    final int sync = renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw();
-                    if ((sync & (android.graphics.HardwareRenderer.SYNC_CONTEXT_IS_STOPPED | android.graphics.HardwareRenderer.SYNC_LOST_SURFACE_REWARD_IF_FOUND)) == 0) {
-                        final android.media.Image img = imageReader.acquireNextImage();
-                        if (img != null) {
-                            try {
-                                final android.hardware.HardwareBuffer hb = img.getHardwareBuffer();
-                                if (hb != null) {
-                                    try {
-                                        final Bitmap hw = Bitmap.wrapHardwareBuffer(hb, null);
-                                        if (hw != null) {
-                                            final Bitmap sw = hw.copy(Bitmap.Config.ARGB_8888, true);
-                                            hw.recycle();
-                                            if (sw != null) {
-                                                src.recycle();
-                                                return sw;
-                                            }
-                                        }
-                                    } finally {
-                                        hb.close();
-                                    }
-                                }
-                            } finally {
-                                img.close();
-                            }
-                        }
-                    }
-                }
-            } catch (Throwable ignore) {
-            } finally {
-                if (renderer != null) {
-                    try { renderer.destroy(); } catch (Throwable ignore) {}
-                }
-                if (imageReader != null) {
-                    try { imageReader.close(); } catch (Throwable ignore) {}
-                }
-            }
+        final int r = Math.max(2, Math.min(28, radius));
+        Utilities.stackBlurBitmap(src, r);
+        if (radius > 14) {
+            Utilities.stackBlurBitmap(src, Math.max(4, Math.min(22, radius - 8)));
         }
-        Utilities.stackBlurBitmap(src, radius);
         return src;
     }
 }
