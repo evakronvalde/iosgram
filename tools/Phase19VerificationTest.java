@@ -279,13 +279,16 @@ public final class Phase19VerificationTest {
 
         final String artSrc = new String(Files.readAllBytes(
             new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedArtLoader.java").toPath()), StandardCharsets.UTF_8);
-        check(artSrc.contains("\"artist_v3:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
-            "IosgramWrappedArtLoader must bump cache prefix to artist_v3: and score exact artist candidates");
+        check(artSrc.contains("\"artist_v4:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
+            "IosgramWrappedArtLoader must bump cache prefix to artist_v4: and score exact artist candidates");
     }
 
     private static void testPhase22ArtistExactMatchingAndLabels() {
         check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn", 3_600_000) > 1_500_000,
             "Exact high-fan 'Korn' must score > 1,500,000");
+        check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn", 3_600_000)
+                > IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn", 950_000),
+            "Exact artist scoring must stay strictly monotonic above 900k fans");
         check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn & Pond", 300) == -1,
             "Non-exact 'Korn & Pond' must be rejected (-1)");
         check(!IosgramWrappedMusic.isExactArtistMatch("Korn", "Pond Naravit & Kornchid"),
