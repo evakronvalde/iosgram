@@ -1301,7 +1301,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
     private void buildCoverSlide(Context ctx) {
         final LinearLayout hero = makeGlassCard(ctx, 28, 22, 22);
-        final TextView ey = makeTv(ctx, ("iOSgram   " + dateRangeLabel(targetYear)).toUpperCase(Locale.ROOT), 11, true, pal.accentGold);
+        final TextView ey = makeTv(ctx, (t("Итоги года", "Year in Review") + "   " + dateRangeLabel(targetYear)).toUpperCase(Locale.ROOT), 11, true, pal.accentGold);
         ey.setLetterSpacing(0.08f);
         hero.addView(ey, LayoutHelper.createLinear(-1, -2, 0, 0, 0, 2));
 
@@ -2575,7 +2575,7 @@ public class IosgramWrappedSheet extends BottomSheet {
 
         final String pHead = !TextUtils.isEmpty(prepared.narrative.posterHeadline)
             ? prepared.narrative.posterHeadline.toUpperCase(Locale.ROOT)
-            : ("iOSgram   " + t("ДОСЬЕ ГОДА", "YEAR DOSSIER")).toUpperCase(Locale.ROOT);
+            : (t("ИТОГИ ГОДА ", "YEAR IN REVIEW ") + targetYear).toUpperCase(Locale.ROOT);
         box.addView(makeTv(ctx, pHead, 11, true, accent),
             LayoutHelper.createLinear(-1, -2, 0, 0, 0, 4));
         final TextView yr = makeTv(ctx, String.valueOf(targetYear), 54, true, pal.textPrimary);

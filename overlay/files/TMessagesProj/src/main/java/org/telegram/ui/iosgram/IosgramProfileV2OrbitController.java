@@ -96,6 +96,11 @@ public final class IosgramProfileV2OrbitController {
     private final Paint shaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fallbackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.PorterDuffXfermode addXfermode = new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD);
+    private final android.graphics.Matrix rimMatrix = new android.graphics.Matrix();
+    private final RadialGradient unitRimGradient = new RadialGradient(0f, 0f, 1f, 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+    private final int[] rimFilterColors = new int[8];
+    private final android.graphics.PorterDuffColorFilter[] rimFilters = new android.graphics.PorterDuffColorFilter[8];
     private final Path clipPath = new Path();
     private final float[] starBuffer = new float[128];
     private final float[] lightBuffer = new float[56];
@@ -524,6 +529,7 @@ public final class IosgramProfileV2OrbitController {
                 shader.setIntUniform("uDropCount", count);
                 shader.setFloatUniform("uDrops", lightBuffer);
                 lightPaint.setShader(shader);
+                lightPaint.setAlpha(135);
                 lightPaint.setBlendMode(BlendMode.PLUS);
                 int save = canvas.save();
                 canvas.translate(cx, cy);
@@ -533,6 +539,7 @@ public final class IosgramProfileV2OrbitController {
                 canvas.clipPath(clipPath);
                 canvas.drawRect(-r - density * 4, -r - density * 4, r + density * 4, r + density * 4, lightPaint);
                 canvas.restoreToCount(save);
+                lightPaint.setAlpha(255);
                 lightPaint.setShader(null);
                 lightPaint.setBlendMode(null);
                 return;
@@ -548,24 +555,36 @@ public final class IosgramProfileV2OrbitController {
         clipPath.addRoundRect(-r, -r, r, r,
                 (float) (r * 2.0 * cornerFraction), (float) (r * 2.0 * cornerFraction), Path.Direction.CW);
         canvas.clipPath(clipPath);
-        lightPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
-        for (int i = 0; i < count; i++) {
+        lightPaint.setXfermode(addXfermode);
+        lightPaint.setShader(unitRimGradient);
+        final float rimR = r * 0.85f;
+        for (int i = 0; i < count && i < 8; i++) {
             int k = i * 7;
             float dx = lightBuffer[k] * density;
             float dy = lightBuffer[k + 1] * density;
             float dist = (float) Math.hypot(dx, dy);
-            if (dist < 1f || dist > r * 4.2f) continue;
-            float intensity = Math.max(0f, Math.min(1f, lightBuffer[k + 6] * (1.0f - dist / (r * 4.6f))));
+            if (dist < 1f || dist > r * 4.0f) continue;
+            float intensity = Math.max(0f, Math.min(1f, lightBuffer[k + 6] * (1.0f - dist / (r * 4.4f))));
             if (intensity < 0.03f) continue;
             float edgeX = (dx / dist) * r;
             float edgeY = (dy / dist) * r;
-            int rgb = Color.argb(Math.round(intensity * 135f),
-                    Math.round(lightBuffer[k + 3] * 255f),
-                    Math.round(lightBuffer[k + 4] * 255f),
-                    Math.round(lightBuffer[k + 5] * 255f));
-            lightPaint.setShader(new RadialGradient(edgeX, edgeY, r * 0.92f, rgb, 0x00000000, Shader.TileMode.CLAMP));
-            canvas.drawCircle(edgeX, edgeY, r * 0.92f, lightPaint);
+            int rgb = Color.rgb(
+                    Math.round(Math.max(0f, Math.min(1f, lightBuffer[k + 3])) * 255f),
+                    Math.round(Math.max(0f, Math.min(1f, lightBuffer[k + 4])) * 255f),
+                    Math.round(Math.max(0f, Math.min(1f, lightBuffer[k + 5])) * 255f));
+            if (rimFilters[i] == null || rimFilterColors[i] != rgb) {
+                rimFilterColors[i] = rgb;
+                rimFilters[i] = new android.graphics.PorterDuffColorFilter(rgb, android.graphics.PorterDuff.Mode.SRC_IN);
+            }
+            rimMatrix.setScale(rimR, rimR);
+            rimMatrix.postTranslate(edgeX, edgeY);
+            unitRimGradient.setLocalMatrix(rimMatrix);
+            lightPaint.setColorFilter(rimFilters[i]);
+            lightPaint.setAlpha(Math.round(intensity * 52f));
+            canvas.drawCircle(edgeX, edgeY, rimR, lightPaint);
         }
+        lightPaint.setAlpha(255);
+        lightPaint.setColorFilter(null);
         lightPaint.setShader(null);
         lightPaint.setXfermode(null);
         canvas.restoreToCount(save);

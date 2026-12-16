@@ -2,6 +2,7 @@ package org.telegram.ui.iosgram;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -42,6 +43,9 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Text;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 import org.telegram.ui.ios.IosColorTokens;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
@@ -66,10 +70,25 @@ public final class IosgramProfileV2Views {
         private String labelText;
         private float overColorAmount;
         private int glassTintColor;
+        private BlurredBackgroundDrawable glassDrawable;
         private int lastGlyphFilterColor;
         private PorterDuffColorFilter glyphFilter;
         private final RectF rect;
         private final TextPaint textPaint;
+
+        public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (factory == null || provider == null) {
+                this.glassDrawable = null;
+                invalidate();
+                return;
+            }
+            try {
+                this.glassDrawable = factory.create(this, provider);
+            } catch (Throwable ignore) {
+                this.glassDrawable = null;
+            }
+            invalidate();
+        }
 
         public GlassNavButton(Context context, int i, String str) {
             super(context);
@@ -192,10 +211,19 @@ public final class IosgramProfileV2Views {
             float fDpf2 = AndroidUtilities.dpf2(0.6f);
             this.rect.set(fDpf2, fDpf2, f - fDpf2, f3 - fDpf2);
             float f5 = (f3 - (fDpf2 * 2.0f)) * 0.5f;
-            this.fillPaint.setColor(iBlendARGB);
-            canvas.drawRoundRect(this.rect, f5, f5, this.fillPaint);
-            this.borderPaint.setColor(iBlendARGB2);
-            canvas.drawRoundRect(this.rect, f5, f5, this.borderPaint);
+            if (this.glassDrawable != null) {
+                this.glassDrawable.setRadius(f5);
+                this.glassDrawable.setPadding(0);
+                this.glassDrawable.setBounds(0, 0, width, height);
+                this.glassDrawable.draw(canvas);
+                this.borderPaint.setColor(ColorUtils.setAlphaComponent(iBlendARGB2, Math.min(95, Color.alpha(iBlendARGB2))));
+                canvas.drawRoundRect(this.rect, f5, f5, this.borderPaint);
+            } else {
+                this.fillPaint.setColor(iBlendARGB);
+                canvas.drawRoundRect(this.rect, f5, f5, this.fillPaint);
+                this.borderPaint.setColor(iBlendARGB2);
+                canvas.drawRoundRect(this.rect, f5, f5, this.borderPaint);
+            }
             if (!TextUtils.isEmpty(this.labelText)) {
                 this.textPaint.setColor(iBlendARGB3);
                 canvas.drawText(this.labelText, (f - this.textPaint.measureText(this.labelText)) * 0.5f, f4 - ((this.textPaint.descent() + this.textPaint.ascent()) * 0.5f), this.textPaint);
@@ -380,6 +408,43 @@ public final class IosgramProfileV2Views {
             return true;
         }
 
+        private BlurredBackgroundDrawable glassDrawable;
+        private int preferredAccount = -1;
+
+        public void setAccount(int account) {
+            if (this.preferredAccount != account) {
+                this.preferredAccount = account;
+                if (isAttachedToWindow() && this.observedAccount >= 0 && this.observedAccount != account) {
+                    final org.telegram.messenger.NotificationCenter oldNc = org.telegram.messenger.NotificationCenter.getInstance(this.observedAccount);
+                    oldNc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
+                    oldNc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
+                    oldNc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
+                    oldNc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged);
+                    this.observedAccount = account;
+                    final org.telegram.messenger.NotificationCenter newNc = org.telegram.messenger.NotificationCenter.getInstance(account);
+                    newNc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
+                    newNc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
+                    newNc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
+                    newNc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingProgressDidChanged);
+                    invalidate();
+                }
+            }
+        }
+
+        public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (factory == null || provider == null) {
+                this.glassDrawable = null;
+                invalidate();
+                return;
+            }
+            try {
+                this.glassDrawable = factory.create(this, provider);
+            } catch (Throwable ignore) {
+                this.glassDrawable = null;
+            }
+            invalidate();
+        }
+
         public void setPeerDialogId(long dialogId) {
             this.peerDialogId = dialogId;
         }
@@ -395,8 +460,8 @@ public final class IosgramProfileV2Views {
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             if (this.observedAccount < 0) {
-                this.observedAccount = org.telegram.messenger.UserConfig.selectedAccount;
-                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getGlobalInstance();
+                this.observedAccount = this.preferredAccount >= 0 ? this.preferredAccount : org.telegram.messenger.UserConfig.selectedAccount;
+                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getInstance(this.observedAccount);
                 nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
                 nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
                 nc.addObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
@@ -410,7 +475,7 @@ public final class IosgramProfileV2Views {
             super.onDetachedFromWindow();
             removeCallbacks(this.longPressRunnable);
             if (this.observedAccount >= 0) {
-                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getGlobalInstance();
+                final org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getInstance(this.observedAccount);
                 nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingPlayStateChanged);
                 nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidStart);
                 nc.removeObserver(this.playbackObserver, org.telegram.messenger.NotificationCenter.messagePlayingDidReset);
@@ -674,10 +739,18 @@ public final class IosgramProfileV2Views {
                 this.rect.set(0.0f, 0.0f, f2, f4);
                 this.clipPath.reset();
                 this.clipPath.addRoundRect(this.rect, f5, f5, Path.Direction.CW);
+                if (this.glassDrawable != null) {
+                    this.glassDrawable.setRadius(f5);
+                    this.glassDrawable.setPadding(0);
+                    this.glassDrawable.setBounds(0, 0, width, height);
+                    this.glassDrawable.draw(canvas2);
+                }
                 canvas2.save();
                 canvas2.clipPath(this.clipPath);
-                this.fillPaint.setColor(iBlendARGB);
-                canvas2.drawRect(this.rect, this.fillPaint);
+                if (this.glassDrawable == null) {
+                    this.fillPaint.setColor(iBlendARGB);
+                    canvas2.drawRect(this.rect, this.fillPaint);
+                }
                 float fCurrentPlaybackProgress = currentPlaybackProgress();
                 if (fCurrentPlaybackProgress > 0.002f) {
                     this.progressPaint.setColor(ColorUtils.setAlphaComponent(iBlendARGB2, this.overColorAmount > 0.5f ? 46 : 28));
@@ -748,6 +821,22 @@ public final class IosgramProfileV2Views {
         private float overColorAmount;
         private final RectF rect;
         private Drawable starDrawable;
+
+        private BlurredBackgroundDrawable glassDrawable;
+
+        public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (factory == null || provider == null) {
+                this.glassDrawable = null;
+                invalidate();
+                return;
+            }
+            try {
+                this.glassDrawable = factory.create(this, provider);
+            } catch (Throwable ignore) {
+                this.glassDrawable = null;
+            }
+            invalidate();
+        }
 
         public BalanceCapsuleView(Context context) {
             super(context);
@@ -830,10 +919,19 @@ public final class IosgramProfileV2Views {
                 float f3 = f2 * 0.5f;
                 canvas.scale(scale, scale, f * 0.5f, f3);
                 this.rect.set(0.0f, 0.0f, f, f2);
-                this.fillPaint.setColor(iBlendARGB);
-                canvas.drawRoundRect(this.rect, f3, f3, this.fillPaint);
-                this.borderPaint.setColor(iBlendARGB3);
-                canvas.drawRoundRect(this.rect, f3, f3, this.borderPaint);
+                if (this.glassDrawable != null) {
+                    this.glassDrawable.setRadius(f3);
+                    this.glassDrawable.setPadding(0);
+                    this.glassDrawable.setBounds(0, 0, width, height);
+                    this.glassDrawable.draw(canvas);
+                    this.borderPaint.setColor(ColorUtils.setAlphaComponent(iBlendARGB3, Math.min(85, Color.alpha(iBlendARGB3))));
+                    canvas.drawRoundRect(this.rect, f3, f3, this.borderPaint);
+                } else {
+                    this.fillPaint.setColor(iBlendARGB);
+                    canvas.drawRoundRect(this.rect, f3, f3, this.fillPaint);
+                    this.borderPaint.setColor(iBlendARGB3);
+                    canvas.drawRoundRect(this.rect, f3, f3, this.borderPaint);
+                }
                 if (this.starDrawable != null) {
                     int iDp = AndroidUtilities.dp(14.0f);
                     int iDp2 = AndroidUtilities.dp(9.0f);
@@ -870,7 +968,22 @@ public final class IosgramProfileV2Views {
         private final TextPaint labelPaint;
         private float overColorAmount;
         private int glassTintColor;
+        private BlurredBackgroundDrawable glassDrawable;
         private int lastIconFilterColor;
+
+        public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            if (factory == null || provider == null) {
+                this.glassDrawable = null;
+                invalidate();
+                return;
+            }
+            try {
+                this.glassDrawable = factory.create(this, provider);
+            } catch (Throwable ignore) {
+                this.glassDrawable = null;
+            }
+            invalidate();
+        }
         private PorterDuffColorFilter iconFilter;
         private ActionSpec spec;
         private final Paint tilePaint;
@@ -984,8 +1097,15 @@ public final class IosgramProfileV2Views {
                 canvas.save();
                 canvas.scale(scale, scale, f2, cy);
                 this.tileRect.set(f2 - r, cy - r, f2 + r, cy + r);
-                this.tilePaint.setColor(iBlendARGB);
-                canvas.drawOval(this.tileRect, this.tilePaint);
+                if (this.glassDrawable != null && (this.overColorAmount > 0.01f || zIsCurrentThemeDark)) {
+                    this.glassDrawable.setRadius(r);
+                    this.glassDrawable.setPadding(0);
+                    this.glassDrawable.setBounds(Math.round(f2 - r), Math.round(cy - r), Math.round(f2 + r), Math.round(cy + r));
+                    this.glassDrawable.draw(canvas);
+                } else {
+                    this.tilePaint.setColor(iBlendARGB);
+                    canvas.drawOval(this.tileRect, this.tilePaint);
+                }
                 this.borderPaint.setColor(iBlendARGB2);
                 final float inset = this.borderPaint.getStrokeWidth() * 0.5f;
                 this.tileRect.inset(inset, inset);
@@ -1057,6 +1177,9 @@ public final class IosgramProfileV2Views {
                 actionCircleColumnView.bind(list.get(i));
                 actionCircleColumnView.setOverColorAmount(this.overColorAmount);
                 actionCircleColumnView.setGlassTintColor(this.glassTintColor);
+                if (this.glassFactory != null && this.glassProvider != null) {
+                    actionCircleColumnView.setGlassFactory(this.glassFactory, this.glassProvider);
+                }
                 LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(74.0f), 1.0f);
                 if (i > 0) {
                     layoutParams.leftMargin = AndroidUtilities.dp(8.0f);
@@ -1070,6 +1193,17 @@ public final class IosgramProfileV2Views {
             this.overColorAmount = IosgramProfileV2Effects.UtilitiesClamp01(f);
             for (int i = 0; i < this.columns.size(); i++) {
                 this.columns.get(i).setOverColorAmount(this.overColorAmount);
+            }
+        }
+
+        private BlurredBackgroundDrawableViewFactory glassFactory;
+        private BlurredBackgroundColorProvider glassProvider;
+
+        public void setGlassFactory(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider provider) {
+            this.glassFactory = factory;
+            this.glassProvider = provider;
+            for (int i = 0; i < this.columns.size(); i++) {
+                this.columns.get(i).setGlassFactory(factory, provider);
             }
         }
 

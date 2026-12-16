@@ -549,10 +549,20 @@ public final class IosgramMusicCatalogSheets {
             applyInsets();
         }
 
+        private org.telegram.ui.iosgram.IosgramMyMusicActivity.FloatingMiniPlayer miniPlayer;
+
         private void applyInsets() {
+            if (miniPlayer != null) miniPlayer.applyBottomInset(lastBottomInset);
+            final int extra = (miniPlayer != null && miniPlayer.isPlayerVisible()) ? dp(78) : 0;
             if (root != null) {
-                root.setPadding(0, lastTopInset + ActionBar.getCurrentActionBarHeight() + dp(6), 0, lastBottomInset + dp(36));
+                root.setPadding(0, lastTopInset + ActionBar.getCurrentActionBarHeight() + dp(6), 0, lastBottomInset + dp(36) + extra);
             }
+        }
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            if (miniPlayer != null) miniPlayer.update();
         }
 
         private void saveToLibrary() {
@@ -669,6 +679,10 @@ public final class IosgramMusicCatalogSheets {
 
             scroll.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             frame.addView(scroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            final org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+            miniPlayer = org.telegram.ui.iosgram.IosgramMyMusicActivity.FloatingMiniPlayer.attach(
+                this, frame, sg != null ? sg.factory : null, this::applyInsets);
+            applyInsets();
 
             final Runnable[] reload = new Runnable[1];
             final Utilities.Callback<IosgramMusicProviders.AlbumFetchResult>[] render = new Utilities.Callback[1];
@@ -838,10 +852,20 @@ public final class IosgramMusicCatalogSheets {
             applyInsets();
         }
 
+        private org.telegram.ui.iosgram.IosgramMyMusicActivity.FloatingMiniPlayer miniPlayer;
+
         private void applyInsets() {
+            if (miniPlayer != null) miniPlayer.applyBottomInset(lastBottomInset);
+            final int extra = (miniPlayer != null && miniPlayer.isPlayerVisible()) ? dp(78) : 0;
             if (root != null) {
-                root.setPadding(0, lastTopInset + ActionBar.getCurrentActionBarHeight() + dp(8), 0, lastBottomInset + dp(36));
+                root.setPadding(0, lastTopInset + ActionBar.getCurrentActionBarHeight() + dp(8), 0, lastBottomInset + dp(36) + extra);
             }
+        }
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            if (miniPlayer != null) miniPlayer.update();
         }
 
         private void addReleaseShelf(Context ctx, LinearLayout body, String heading, List<IosgramMusicAlbum> list) {
@@ -969,6 +993,10 @@ public final class IosgramMusicCatalogSheets {
 
             scroll.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             frame.addView(scroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            final org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+            miniPlayer = org.telegram.ui.iosgram.IosgramMyMusicActivity.FloatingMiniPlayer.attach(
+                this, frame, sg != null ? sg.factory : null, this::applyInsets);
+            applyInsets();
 
             final Runnable[] load = new Runnable[1];
             load[0] = () -> {

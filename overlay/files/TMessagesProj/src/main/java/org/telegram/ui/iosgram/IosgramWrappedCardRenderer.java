@@ -230,6 +230,7 @@ public final class IosgramWrappedCardRenderer {
         final float gapX = 12f, gapY = 12f;
         final int bg = Color.argb(dark ? 48 : 30, Color.red(accent), Color.green(accent), Color.blue(accent));
         float cx = x, cy = y;
+        if (cy + rowH > maxY) return 0;
         for (String raw : tags) {
             if (TextUtils.isEmpty(raw)) continue;
             final String s = raw.trim();
@@ -259,75 +260,87 @@ public final class IosgramWrappedCardRenderer {
         final int fg2 = dark ? 0xFFD4E0EC : 0xFF3A5065;
         final int muted = dark ? 0xFF98ADC0 : 0xFF667C91;
         final int left = 108, contentW = w - 216;
-        final int bottomLimit = h - (compact ? 140 : 185);
-        int y = compact ? 118 : 165;
+        final int bottomLimit = h - (compact ? 148 : 192);
+        int y = compact ? 104 : 165;
 
-        drawPill(c, "iOSgram · " + (ru ? "ИТОГИ ГОДА" : "YEAR IN REVIEW") + " " + prepared.year,
-            left, y, contentW, 25f, accent,
+        drawPill(c, (ru ? "ИТОГИ ГОДА " : "YEAR IN REVIEW ") + prepared.year,
+            left, y, contentW, compact ? 23f : 25f, accent,
             Color.argb(dark ? 52 : 34, Color.red(accent), Color.green(accent), Color.blue(accent)), 22f, 10f);
-        y += 74;
+        y += compact ? 64 : 74;
 
         final Paint yp = new Paint(Paint.ANTI_ALIAS_FLAG);
         yp.setColor(fg);
         yp.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.HEAVY, false));
-        yp.setTextSize(compact ? 136f : 178f);
+        yp.setTextSize(compact ? 118f : 178f);
         final String yrStr = String.valueOf(prepared.year);
         c.drawText(yrStr, left, y - yp.getFontMetrics().ascent * 0.85f, yp);
-        y += compact ? 148 : 196;
+        y += compact ? 124 : 196;
 
         final String title = IosgramWrappedCore.replacePeerPlaceholders(nar != null ? nar.coverTitle : "", prepared.summary, anonymize);
         if (!title.isEmpty()) {
-            y += drawWrapped(c, title, left, y, contentW, compact ? 48 : 58, accent,
-                IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false), 1.12f) + 14;
+            y += drawWrapped(c, title, left, y, contentW, compact ? 42 : 58, accent,
+                IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.BOLD, false), 1.10f, compact ? 2 : 3) + (compact ? 10 : 14);
         }
         final String sub = IosgramWrappedCore.replacePeerPlaceholders(nar != null ? nar.coverSubtitle : "", prepared.summary, anonymize);
         if (!sub.isEmpty()) {
-            y += drawWrapped(c, sub, left, y, contentW, compact ? 30 : 34, fg2, IosFonts.medium(), 1.24f) + 28;
+            y += drawWrapped(c, sub, left, y, contentW, compact ? 26 : 34, fg2, IosFonts.medium(), 1.20f, compact ? 3 : 4) + (compact ? 18 : 28);
         }
 
         final List<Bitmap> photos = collectHeroPhotos(prepared, 3);
+        final boolean hasHighlights = nar != null && !nar.coverHighlights.isEmpty();
+        final boolean hasMood = nar != null && !nar.coverMoodWords.isEmpty();
         if (!photos.isEmpty()) {
-            final int ph = compact ? 250 : 380;
-            drawPhotoStrip(c, photos, left, y, contentW, ph, 16, 28f);
-            y += ph + 30;
+            final int reserve = compact ? ((hasHighlights ? 210 : 0) + (hasMood ? 64 : 0)) : 0;
+            final int ph = Math.min(compact ? 216 : 380, Math.max(0, bottomLimit - y - reserve - 20));
+            if (ph >= 120) {
+                drawPhotoStrip(c, photos, left, y, contentW, ph, 14, 26f);
+                y += ph + (compact ? 20 : 30);
+            }
         }
 
-        if (nar != null && !nar.coverHighlights.isEmpty()) {
+        if (hasHighlights) {
             final int tileBg = dark ? 0x1DFFFFFF : 0x7AFFFFFF;
             final int tileStroke = dark ? 0x24FFFFFF : 0x55FFFFFF;
             final int boxTop = y;
             final Paint dp = new Paint(Paint.ANTI_ALIAS_FLAG);
             dp.setColor(accent);
-            int ty = y + 24;
-            final List<String> lines = new ArrayList<>();
+            final float hlSize = compact ? 24f : 31f;
+            final int hlGap = compact ? 12 : 16;
+            final int maxAvail = bottomLimit - boxTop - (hasMood ? (compact ? 64 : 72) : 8);
+            final List<String> fitLines = new ArrayList<>();
+            int contentH = compact ? 20 : 26;
             for (int i = 0; i < Math.min(4, nar.coverHighlights.size()); i++) {
-                lines.add(IosgramWrappedCore.replacePeerPlaceholders(nar.coverHighlights.get(i), prepared.summary, anonymize));
+                final String ln = IosgramWrappedCore.replacePeerPlaceholders(nar.coverHighlights.get(i), prepared.summary, anonymize);
+                final int lh = measureWrapped(ln, contentW - 84, hlSize, IosFonts.medium(), 1.18f, compact ? 2 : 3);
+                if (contentH + lh + (compact ? 18 : 24) > maxAvail) break;
+                fitLines.add(ln);
+                contentH += lh + hlGap;
             }
-            for (String ln : lines) {
-                ty += measureWrapped(ln, contentW - 84, compact ? 27 : 31, IosFonts.medium(), 1.22f) + 18;
-            }
-            final int boxH = Math.min(bottomLimit - boxTop - 60, (ty - boxTop) + 12);
-            if (boxH > 90) {
-                drawGlassBox(c, new RectF(left, boxTop, left + contentW, boxTop + boxH), 32f, tileBg, tileStroke, 1.5f);
-                int iy = boxTop + 26;
-                for (String ln : lines) {
-                    if (iy > boxTop + boxH - 36) break;
-                    c.drawCircle(left + 32, iy + 18, 6.5f, dp);
-                    iy += drawWrapped(c, ln, left + 56, iy, contentW - 84, compact ? 27 : 31, fg, IosFonts.medium(), 1.22f) + 16;
+            if (!fitLines.isEmpty()) {
+                final int boxH = contentH - hlGap + (compact ? 20 : 26);
+                final RectF boxR = new RectF(left, boxTop, left + contentW, boxTop + boxH);
+                drawGlassBox(c, boxR, 28f, tileBg, tileStroke, 1.5f);
+                final int sv = c.save();
+                c.clipRect(boxR);
+                int iy = boxTop + (compact ? 20 : 26);
+                for (String ln : fitLines) {
+                    c.drawCircle(left + 30, iy + (compact ? 15 : 18), compact ? 5.5f : 6.5f, dp);
+                    iy += drawWrapped(c, ln, left + 52, iy, contentW - 80, hlSize, fg, IosFonts.medium(), 1.18f, compact ? 2 : 3) + hlGap;
                 }
-                y = boxTop + boxH + 24;
+                c.restoreToCount(sv);
+                y = boxTop + boxH + (compact ? 16 : 24);
             }
         }
 
-        if (nar != null && !nar.coverMoodWords.isEmpty() && y < bottomLimit - 40) {
+        if (hasMood && y < bottomLimit - 44) {
             final List<String> resolved = new ArrayList<>();
             for (String w0 : nar.coverMoodWords) {
                 resolved.add(IosgramWrappedCore.replacePeerPlaceholders(w0, prepared.summary, anonymize));
             }
-            drawChipWrap(c, resolved, left, y, contentW, bottomLimit, accent, dark, compact ? 23f : 26f);
+            drawChipWrap(c, resolved, left, y, contentW, bottomLimit, accent, dark, compact ? 21f : 26f);
         }
 
-        drawFooter(c, w, h, prepared.year, null, muted, compact);
+        drawFooter(c, w, h, prepared.year, null, muted, compact, ru);
     }
 
     // ---- Compatibility & Quiz Slide Exports ---------------------------------------------------
@@ -365,23 +378,28 @@ public final class IosgramWrappedCardRenderer {
             final String verdictRaw = (prepared.narrative != null && prepared.narrative.compatVerdicts != null)
                 ? prepared.narrative.compatVerdicts.get(ps.pseudoId) : "";
             final String verdict = IosgramWrappedCore.replacePeerPlaceholders(verdictRaw, prepared.summary, anonymize);
-            final int vh = TextUtils.isEmpty(verdict) ? 0 : measureWrapped(verdict, contentW - 60, compact ? 24 : 26, IosFonts.regular(), 1.2f);
-            final int rowH = (compact ? 116 : 134) + Math.min(72, vh);
-            drawGlassBox(c, new RectF(left, y, left + contentW, y + rowH), 28f, tileBg, tileStroke, 1.5f);
-            drawWrapped(c, "#" + (i + 1) + "  " + nm, left + 28, y + 22, contentW - 190, compact ? 31 : 35, fg, IosFonts.bold(), 1.1f);
+            final int vh = TextUtils.isEmpty(verdict) ? 0 : measureWrapped(verdict, contentW - 56, compact ? 22 : 25, IosFonts.regular(), 1.18f, 2);
+            final int rowH = (compact ? 104 : 126) + vh;
+            if (y + rowH > bottomLimit - 8) break;
+            final RectF rowR = new RectF(left, y, left + contentW, y + rowH);
+            drawGlassBox(c, rowR, 26f, tileBg, tileStroke, 1.5f);
+            final int sv = c.save();
+            c.clipRect(rowR);
+            drawWrapped(c, "#" + (i + 1) + "  " + nm, left + 28, y + 20, contentW - 190, compact ? 29 : 35, fg, IosFonts.bold(), 1.1f, 1);
             final Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
             sp.setColor(accent);
             sp.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.HEAVY, false));
-            sp.setTextSize(compact ? 36 : 42);
+            sp.setTextSize(compact ? 34 : 42);
             final String scStr = score + "%";
-            c.drawText(scStr, left + contentW - 28 - sp.measureText(scStr), y + 58, sp);
-            drawProgressBar(c, left + 28, y + (compact ? 74 : 84), contentW - 56, 12, score / 100f, accent, dark);
+            c.drawText(scStr, left + contentW - 28 - sp.measureText(scStr), y + 54, sp);
+            drawProgressBar(c, left + 28, y + (compact ? 68 : 80), contentW - 56, 11, score / 100f, accent, dark);
             if (!TextUtils.isEmpty(verdict)) {
-                drawWrapped(c, verdict, left + 28, y + (compact ? 96 : 108), contentW - 56, compact ? 23 : 25, fg2, IosFonts.regular(), 1.18f, 2);
+                drawWrapped(c, verdict, left + 28, y + (compact ? 88 : 102), contentW - 56, compact ? 22 : 25, fg2, IosFonts.regular(), 1.18f, 2);
             }
-            y += rowH + 18;
+            c.restoreToCount(sv);
+            y += rowH + (compact ? 14 : 18);
         }
-        drawFooter(c, w, h, prepared.year, null, muted, compact);
+        drawFooter(c, w, h, prepared.year, null, muted, compact, ru);
     }
 
     private static void drawQuiz(Canvas c, int w, int h, IosgramWrappedCoordinator.PreparedYear prepared,
@@ -411,18 +429,28 @@ public final class IosgramWrappedCardRenderer {
                 final String prompt = IosgramWrappedCore.replacePeerPlaceholders(q.prompt, prepared.summary, anonymize);
                 final String ans = (q.correctIndex >= 0 && q.correctIndex < q.options.size())
                     ? IosgramWrappedCore.replacePeerPlaceholders(q.options.get(q.correctIndex), prepared.summary, anonymize) : "";
-                final int ph = Math.min(72, measureWrapped(prompt, contentW - 56, compact ? 25 : 28, IosFonts.semibold(), 1.18f));
-                final int boxH = ph + 78;
-                drawGlassBox(c, new RectF(left, y, left + contentW, y + boxH), 26f, tileBg, tileStroke, 1.5f);
-                drawWrapped(c, (i + 1) + ". " + prompt, left + 28, y + 20, contentW - 56, compact ? 25 : 28, fg, IosFonts.semibold(), 1.18f, 2);
-                drawWrapped(c, (ru ? "Ответ: " : "Answer: ") + ans, left + 28, y + ph + 32, contentW - 56, compact ? 23 : 26, accent, IosFonts.bold(), 1.15f, 1);
-                y += boxH + 16;
+                final String qStr = (i + 1) + ". " + prompt;
+                final float qSz = compact ? 24f : 28f;
+                final float aSz = compact ? 22f : 26f;
+                final int ph = measureWrapped(qStr, contentW - 56, qSz, IosFonts.semibold(), 1.18f, 2);
+                final String aStr = (ru ? "Ответ: " : "Answer: ") + ans;
+                final int ah = measureWrapped(aStr, contentW - 56, aSz, IosFonts.bold(), 1.15f, 1);
+                final int boxH = 20 + ph + 12 + ah + 20;
+                if (y + boxH > bottomLimit - 8) break;
+                final RectF qR = new RectF(left, y, left + contentW, y + boxH);
+                drawGlassBox(c, qR, 24f, tileBg, tileStroke, 1.5f);
+                final int sv = c.save();
+                c.clipRect(qR);
+                drawWrapped(c, qStr, left + 28, y + 20, contentW - 56, qSz, fg, IosFonts.semibold(), 1.18f, 2);
+                drawWrapped(c, aStr, left + 28, y + 20 + ph + 12, contentW - 56, aSz, accent, IosFonts.bold(), 1.15f, 1);
+                c.restoreToCount(sv);
+                y += boxH + (compact ? 14 : 16);
             }
         } else {
-            drawWrapped(c, ru ? "Открой итоги года в iOSgram, чтобы пройти викторину." : "Open iOSgram Wrapped to play the quiz.",
+            drawWrapped(c, ru ? "Открой итоги года, чтобы пройти викторину." : "Open Year in Review to play the quiz.",
                 left, y, contentW, 30, fg2, IosFonts.regular(), 1.25f);
         }
-        drawFooter(c, w, h, prepared.year, null, muted, compact);
+        drawFooter(c, w, h, prepared.year, null, muted, compact, ru);
     }
 
     // ---- Semantic / Typology / Music / Person Card Export (Reflowed into 4:5 or 9:16) ---------
@@ -443,8 +471,8 @@ public final class IosgramWrappedCardRenderer {
         final int tileBg = dark ? 0x1DFFFFFF : 0x82FFFFFF;
         final int tileStroke = dark ? 0x22FFFFFF : 0x62FFFFFF;
         final int left = 104, contentW = w - 208;
-        final int bottomLimit = h - (compact ? 140 : 185);
-        int y = compact ? 112 : 158;
+        final int bottomLimit = h - (compact ? 148 : 192);
+        int y = compact ? 98 : 158;
 
         drawEyebrow(c, card.eyebrow.isEmpty() ? (ru ? "ИТОГИ ГОДА" : "YEAR IN REVIEW") : card.eyebrow, left, y, accent);
         y += compact ? 36 : 42;
@@ -484,39 +512,53 @@ public final class IosgramWrappedCardRenderer {
             }
         }
         if (!loaded.isEmpty()) {
-            final int gridH = compact ? (hasDense ? 190 : 300) : (hasDense ? 310 : 470);
-            drawPhotoStrip(c, loaded, left, y, contentW, gridH, 16, 28f);
-            y += gridH + 22;
+            final int wantH = compact ? (hasDense ? 168 : 270) : (hasDense ? 310 : 470);
+            final int reserve = compact ? (hasDense ? 300 : 180) : 220;
+            final int gridH = Math.min(wantH, Math.max(0, bottomLimit - y - reserve));
+            if (gridH >= 100) {
+                drawPhotoStrip(c, loaded, left, y, contentW, gridH, 14, 24f);
+                y += gridH + (compact ? 16 : 22);
+            }
         }
 
         // Music persona 2-column reflow (Top artists | Top tracks)
         if ("music_persona".equals(card.id) && (!prepared.input.topArtists.isEmpty() || !prepared.input.topTracks.isEmpty())) {
-            final int gap = 18;
+            final int gap = 16;
             final int colW = (contentW - gap) / 2;
-            final int maxRows = compact ? 4 : 5;
-            final int boxH = 56 + maxRows * (compact ? 46 : 54);
-            // Left: artists
-            drawGlassBox(c, new RectF(left, y, left + colW, y + boxH), 26f, tileBg, tileStroke, 1.5f);
-            drawEyebrow(c, ru ? "ТОП АРТИСТОВ" : "TOP ARTISTS", left + 22, y + 36, accent);
-            int ly = y + 54;
-            for (int i = 0; i < Math.min(maxRows, prepared.input.topArtists.size()); i++) {
-                final IosgramWrappedCore.CountItem a = prepared.input.topArtists.get(i);
-                drawWrapped(c, "#" + (i + 1) + "  " + a.label, left + 22, ly, colW - 44, compact ? 24 : 27,
-                    i == 0 ? accent : fg, i == 0 ? IosFonts.bold() : IosFonts.medium(), 1.15f, 1);
-                ly += compact ? 46 : 54;
+            final int rowStep = compact ? 40 : 54;
+            final int availForMusic = bottomLimit - y - (compact ? 120 : 160);
+            final int maxRows = Math.max(0, Math.min(compact ? 4 : 5, (availForMusic - 54) / rowStep));
+            final int boxH = 54 + maxRows * rowStep;
+            if (maxRows >= 2 && y + boxH <= bottomLimit - 8) {
+                final RectF lR = new RectF(left, y, left + colW, y + boxH);
+                drawGlassBox(c, lR, 24f, tileBg, tileStroke, 1.5f);
+                int sv = c.save();
+                c.clipRect(lR);
+                drawEyebrow(c, ru ? "ТОП АРТИСТОВ" : "TOP ARTISTS", left + 20, y + 34, accent);
+                int ly = y + 50;
+                for (int i = 0; i < Math.min(maxRows, prepared.input.topArtists.size()); i++) {
+                    final IosgramWrappedCore.CountItem a = prepared.input.topArtists.get(i);
+                    drawWrapped(c, "#" + (i + 1) + "  " + a.label, left + 20, ly, colW - 40, compact ? 22 : 27,
+                        i == 0 ? accent : fg, i == 0 ? IosFonts.bold() : IosFonts.medium(), 1.12f, 1);
+                    ly += rowStep;
+                }
+                c.restoreToCount(sv);
+                final RectF rR = new RectF(left + colW + gap, y, left + contentW, y + boxH);
+                drawGlassBox(c, rR, 24f, tileBg, tileStroke, 1.5f);
+                sv = c.save();
+                c.clipRect(rR);
+                drawEyebrow(c, ru ? "ТОП ТРЕКОВ" : "TOP TRACKS", left + colW + gap + 20, y + 34, gold);
+                int ry = y + 50;
+                for (int i = 0; i < Math.min(maxRows, prepared.input.topTracks.size()); i++) {
+                    final IosgramWrappedCore.CountItem t = prepared.input.topTracks.get(i);
+                    final String tLbl = !TextUtils.isEmpty(t.extra) ? (t.label + " — " + t.extra) : t.label;
+                    drawWrapped(c, (i + 1) + ". " + tLbl, left + colW + gap + 20, ry, colW - 40, compact ? 20 : 25,
+                        fg, IosFonts.medium(), 1.12f, 1);
+                    ry += rowStep;
+                }
+                c.restoreToCount(sv);
+                y += boxH + (compact ? 14 : 20);
             }
-            // Right: tracks
-            drawGlassBox(c, new RectF(left + colW + gap, y, left + contentW, y + boxH), 26f, tileBg, tileStroke, 1.5f);
-            drawEyebrow(c, ru ? "ТОП ТРЕКОВ" : "TOP TRACKS", left + colW + gap + 22, y + 36, gold);
-            int ry = y + 54;
-            for (int i = 0; i < Math.min(maxRows, prepared.input.topTracks.size()); i++) {
-                final IosgramWrappedCore.CountItem t = prepared.input.topTracks.get(i);
-                final String tLbl = !TextUtils.isEmpty(t.extra) ? (t.label + " — " + t.extra) : t.label;
-                drawWrapped(c, (i + 1) + ". " + tLbl, left + colW + gap + 22, ry, colW - 44, compact ? 22 : 25,
-                    fg, IosFonts.medium(), 1.15f, 1);
-                ry += compact ? 46 : 54;
-            }
-            y += boxH + 20;
         }
 
         // 24-hour rhythm mini-bars for rhythm_chronotype
@@ -538,12 +580,19 @@ public final class IosgramWrappedCardRenderer {
             y += ch + 20;
         }
 
-        // Body editorial copy
+        // Body editorial copy (line count clamped to remaining height so it never clips into footer)
         final String body = IosgramWrappedCore.replacePeerPlaceholders(card.body, prepared.summary, anonymize);
-        if (!body.isEmpty() && y < bottomLimit - 140) {
-            final float bSize = hasDense ? (compact ? 25f : 29f) : (compact ? 30f : 34f);
-            final int bMaxLines = hasDense ? (compact ? 5 : 8) : (compact ? 8 : 12);
-            y += drawWrapped(c, body, left, y, contentW, bSize, fg2, IosFonts.regular(), 1.24f, bMaxLines) + 18;
+        if (!body.isEmpty() && y < bottomLimit - 90) {
+            final float bSize = hasDense ? (compact ? 23f : 29f) : (compact ? 28f : 34f);
+            final int lineH = Math.max(24, Math.round(bSize * 1.26f));
+            final boolean hasMoreBlocks = !card.facets.isEmpty() || !card.specificTopics.isEmpty() || !card.insideJokes.isEmpty();
+            final int reserveAfter = (compact && hasMoreBlocks) ? 140 : 24;
+            final int maxFitLines = Math.max(1, (bottomLimit - y - reserveAfter) / lineH);
+            final int bMaxLines = Math.min(hasDense ? (compact ? 4 : 8) : (compact ? 8 : 12), maxFitLines);
+            final int bh = measureWrapped(body, contentW, bSize, IosFonts.regular(), 1.22f, bMaxLines);
+            if (y + bh <= bottomLimit - 8) {
+                y += drawWrapped(c, body, left, y, contentW, bSize, fg2, IosFonts.regular(), 1.22f, bMaxLines) + (compact ? 14 : 18);
+            }
         }
 
         // Typology facets (2-column compact glass grid!)
@@ -577,54 +626,74 @@ public final class IosgramWrappedCardRenderer {
             if (hasTopics && hasJokes) {
                 final int gap = 16;
                 final int colW = (contentW - gap) / 2;
-                final int availH = Math.min(compact ? 250 : 380, bottomLimit - y - 70);
-                if (availH >= 110) {
-                    drawGlassBox(c, new RectF(left, y, left + colW, y + availH), 24f, tileBg, tileStroke, 1.5f);
-                    drawEyebrow(c, ru ? "ОБСУЖДАЛИ ЧАЩЕ ВСЕГО" : "TOP TOPICS", left + 20, y + 34, accent);
-                    int ty = y + 50;
+                final int availH = Math.min(compact ? 220 : 380, bottomLimit - y - (compact ? 20 : 70));
+                if (availH >= 100) {
+                    final RectF lR = new RectF(left, y, left + colW, y + availH);
+                    drawGlassBox(c, lR, 24f, tileBg, tileStroke, 1.5f);
+                    int sv = c.save();
+                    c.clipRect(lR);
+                    drawEyebrow(c, ru ? "ОБСУЖДАЛИ ЧАЩЕ ВСЕГО" : "TOP TOPICS", left + 20, y + 32, accent);
+                    int ty = y + 48;
                     for (String st : card.specificTopics) {
-                        if (ty > y + availH - 30) break;
                         final String rst = IosgramWrappedCore.replacePeerPlaceholders(st, prepared.summary, anonymize);
-                        ty += drawWrapped(c, rst, left + 20, ty, colW - 40, compact ? 20 : 23, fg, IosFonts.medium(), 1.18f, 2) + 8;
+                        final int lh = measureWrapped(rst, colW - 40, compact ? 19 : 23, IosFonts.medium(), 1.16f, 2);
+                        if (ty + lh > y + availH - 14) break;
+                        ty += drawWrapped(c, rst, left + 20, ty, colW - 40, compact ? 19 : 23, fg, IosFonts.medium(), 1.16f, 2) + 8;
                     }
+                    c.restoreToCount(sv);
                     final int rx = left + colW + gap;
-                    drawGlassBox(c, new RectF(rx, y, rx + colW, y + availH), 24f, jokeBg, 0, 0f);
-                    drawEyebrow(c, ru ? "ЛОКАЛЬНЫЕ ШУТКИ" : "INSIDE JOKES", rx + 20, y + 34, gold);
-                    int jy = y + 50;
+                    final RectF rR = new RectF(rx, y, rx + colW, y + availH);
+                    drawGlassBox(c, rR, 24f, jokeBg, 0, 0f);
+                    sv = c.save();
+                    c.clipRect(rR);
+                    drawEyebrow(c, ru ? "ЛОКАЛЬНЫЕ ШУТКИ" : "INSIDE JOKES", rx + 20, y + 32, gold);
+                    int jy = y + 48;
                     for (String jk : card.insideJokes) {
-                        if (jy > y + availH - 30) break;
                         final String rjk = IosgramWrappedCore.wrapQuotes(
                             IosgramWrappedCore.replacePeerPlaceholders(jk, prepared.summary, anonymize), ru);
-                        jy += drawWrapped(c, rjk, rx + 20, jy, colW - 40, compact ? 20 : 23, fg, IosFonts.medium(), 1.18f, 3) + 10;
+                        final int lh = measureWrapped(rjk, colW - 40, compact ? 19 : 23, IosFonts.medium(), 1.16f, 2);
+                        if (jy + lh > y + availH - 14) break;
+                        jy += drawWrapped(c, rjk, rx + 20, jy, colW - 40, compact ? 19 : 23, fg, IosFonts.medium(), 1.16f, 2) + 8;
                     }
-                    y += availH + 18;
+                    c.restoreToCount(sv);
+                    y += availH + (compact ? 14 : 18);
                 }
             } else if (hasTopics) {
-                final int availH = Math.min(compact ? 200 : 280, bottomLimit - y - 70);
-                if (availH >= 100) {
-                    drawGlassBox(c, new RectF(left, y, left + contentW, y + availH), 24f, tileBg, tileStroke, 1.5f);
-                    drawEyebrow(c, "own_channel".equals(card.id) ? (ru ? "ТЕМЫ ПОСТОВ" : "POST TOPICS") : (ru ? "ТЕМЫ" : "TOPICS"), left + 24, y + 34, accent);
-                    int ty = y + 50;
+                final int availH = Math.min(compact ? 185 : 280, bottomLimit - y - (compact ? 20 : 70));
+                if (availH >= 96) {
+                    final RectF bR = new RectF(left, y, left + contentW, y + availH);
+                    drawGlassBox(c, bR, 24f, tileBg, tileStroke, 1.5f);
+                    final int sv = c.save();
+                    c.clipRect(bR);
+                    drawEyebrow(c, "own_channel".equals(card.id) ? (ru ? "ТЕМЫ ПОСТОВ" : "POST TOPICS") : (ru ? "ТЕМЫ" : "TOPICS"), left + 24, y + 32, accent);
+                    int ty = y + 48;
                     for (String st : card.specificTopics) {
-                        if (ty > y + availH - 28) break;
                         final String rst = IosgramWrappedCore.replacePeerPlaceholders(st, prepared.summary, anonymize);
-                        ty += drawWrapped(c, rst, left + 24, ty, contentW - 48, compact ? 22 : 25, fg, IosFonts.medium(), 1.18f, 2) + 8;
+                        final int lh = measureWrapped(rst, contentW - 48, compact ? 20 : 25, IosFonts.medium(), 1.16f, 2);
+                        if (ty + lh > y + availH - 14) break;
+                        ty += drawWrapped(c, rst, left + 24, ty, contentW - 48, compact ? 20 : 25, fg, IosFonts.medium(), 1.16f, 2) + 8;
                     }
-                    y += availH + 18;
+                    c.restoreToCount(sv);
+                    y += availH + (compact ? 14 : 18);
                 }
             } else {
-                final int availH = Math.min(compact ? 200 : 280, bottomLimit - y - 70);
-                if (availH >= 100) {
-                    drawGlassBox(c, new RectF(left, y, left + contentW, y + availH), 24f, jokeBg, 0, 0f);
-                    drawEyebrow(c, ru ? "ЛОКАЛЬНЫЕ ШУТКИ И МЕМЫ" : "INSIDE JOKES", left + 24, y + 34, gold);
-                    int jy = y + 50;
+                final int availH = Math.min(compact ? 185 : 280, bottomLimit - y - (compact ? 20 : 70));
+                if (availH >= 96) {
+                    final RectF bR = new RectF(left, y, left + contentW, y + availH);
+                    drawGlassBox(c, bR, 24f, jokeBg, 0, 0f);
+                    final int sv = c.save();
+                    c.clipRect(bR);
+                    drawEyebrow(c, ru ? "ЛОКАЛЬНЫЕ ШУТКИ И МЕМЫ" : "INSIDE JOKES", left + 24, y + 32, gold);
+                    int jy = y + 48;
                     for (String jk : card.insideJokes) {
-                        if (jy > y + availH - 28) break;
                         final String rjk = IosgramWrappedCore.wrapQuotes(
                             IosgramWrappedCore.replacePeerPlaceholders(jk, prepared.summary, anonymize), ru);
-                        jy += drawWrapped(c, rjk, left + 24, jy, contentW - 48, compact ? 22 : 25, fg, IosFonts.medium(), 1.18f, 2) + 8;
+                        final int lh = measureWrapped(rjk, contentW - 48, compact ? 20 : 25, IosFonts.medium(), 1.16f, 2);
+                        if (jy + lh > y + availH - 14) break;
+                        jy += drawWrapped(c, rjk, left + 24, jy, contentW - 48, compact ? 20 : 25, fg, IosFonts.medium(), 1.16f, 2) + 8;
                     }
-                    y += availH + 18;
+                    c.restoreToCount(sv);
+                    y += availH + (compact ? 14 : 18);
                 }
             }
         }
@@ -650,23 +719,25 @@ public final class IosgramWrappedCardRenderer {
         // Takeaways
         final Paint dotP = new Paint(Paint.ANTI_ALIAS_FLAG);
         dotP.setColor(accent);
-        for (int i = 0; i < Math.min(compact ? 2 : 3, card.takeaways.size()) && y < bottomLimit - 90; i++) {
+        for (int i = 0; i < Math.min(compact ? 2 : 3, card.takeaways.size()); i++) {
             final String tk = IosgramWrappedCore.replacePeerPlaceholders(card.takeaways.get(i), prepared.summary, anonymize);
-            c.drawCircle(left + 10, y + 16, 6f, dotP);
-            y += drawWrapped(c, tk, left + 30, y, contentW - 30, compact ? 23 : 26, fg, IosFonts.medium(), 1.2f, 2) + 12;
+            final int lh = measureWrapped(tk, contentW - 30, compact ? 22 : 26, IosFonts.medium(), 1.18f, 2);
+            if (y + lh > bottomLimit - 12) break;
+            c.drawCircle(left + 10, y + 15, 5.5f, dotP);
+            y += drawWrapped(c, tk, left + 30, y, contentW - 30, compact ? 22 : 26, fg, IosFonts.medium(), 1.18f, 2) + 10;
         }
 
         // Mood tags (resolved peer tokens, never {{p2}})
-        if (!card.moodTags.isEmpty() && y < bottomLimit - 40) {
+        if (!card.moodTags.isEmpty() && y < bottomLimit - 44) {
             final List<String> resolvedTags = new ArrayList<>();
             for (String tg : card.moodTags) {
                 final String r = IosgramWrappedCore.replacePeerPlaceholders(tg, prepared.summary, anonymize);
                 if (!r.isEmpty()) resolvedTags.add(r);
             }
-            drawChipWrap(c, resolvedTags, left, y + 4, contentW, bottomLimit, accent, dark, compact ? 21f : 24f);
+            drawChipWrap(c, resolvedTags, left, y + 4, contentW, bottomLimit, accent, dark, compact ? 20f : 24f);
         }
 
-        drawFooter(c, w, h, prepared.year, card.palette, muted, compact);
+        drawFooter(c, w, h, prepared.year, card.palette, muted, compact, ru);
     }
 
     // ---- Redesigned Final Poster Slide (Wrapped Aesthetic) ------------------------------------
@@ -695,51 +766,51 @@ public final class IosgramWrappedCardRenderer {
         final int tileBg = dark ? 0x1EFFFFFF : 0x86FFFFFF;
         final int tileStroke = dark ? 0x26FFFFFF : 0x66FFFFFF;
         final int left = 104, contentW = w - 208;
-        final int bottomLimit = h - (compact ? 132 : 172);
+        final int bottomLimit = h - (compact ? 142 : 184);
         final NumberFormat nf = NumberFormat.getIntegerInstance(ru ? new Locale("ru") : Locale.US);
         final IosgramWrappedCore.SummaryInput in = prepared.input;
-        int y = compact ? 104 : 146;
+        int y = compact ? 92 : 146;
 
         // Top eyebrow + year badge header
         final String headline = (nar != null && !TextUtils.isEmpty(nar.posterHeadline))
             ? nar.posterHeadline.toUpperCase(Locale.ROOT)
-            : ("iOSgram · " + (ru ? "ДОСЬЕ ГОДА" : "YEAR DOSSIER"));
+            : ((ru ? "ИТОГИ ГОДА " : "YEAR IN REVIEW ") + prepared.year);
         drawEyebrow(c, headline, left, y + 12, accent);
-        y += compact ? 28 : 36;
+        y += compact ? 24 : 36;
 
         // Big rounded year + right-side aesthetic/era tag block
         final Paint yp = new Paint(Paint.ANTI_ALIAS_FLAG);
         yp.setColor(fg);
         yp.setTypeface(IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.HEAVY, false));
-        yp.setTextSize(compact ? 116f : 148f);
+        yp.setTextSize(compact ? 102f : 148f);
         final String yrStr = String.valueOf(prepared.year);
         final float yrW = yp.measureText(yrStr);
         c.drawText(yrStr, left, y - yp.getFontMetrics().ascent * 0.86f, yp);
 
-        final int rx = left + Math.round(yrW) + 28;
-        final int rw = Math.max(200, left + contentW - rx);
-        int ry = y + (compact ? 14 : 24);
+        final int rx = left + Math.round(yrW) + 24;
+        final int rw = Math.max(160, left + contentW - rx);
+        int ry = y + (compact ? 8 : 24);
         final String aesTitle = aesCard != null ? aesCard.title : (nar != null ? nar.coverTagline : "");
         if (!TextUtils.isEmpty(aesTitle)) {
-            ry += drawWrapped(c, aesTitle, rx, ry, rw, compact ? 30 : 36, accent, IosFonts.bold(), 1.12f, 2) + 6;
+            ry += drawWrapped(c, aesTitle, rx, ry, rw, compact ? 26 : 36, accent, IosFonts.bold(), 1.10f, 2) + 4;
         }
         if (decCard != null && !TextUtils.isEmpty(decCard.title)) {
-            drawWrapped(c, (ru ? "Эпоха: " : "Era: ") + decCard.title, rx, ry, rw, compact ? 22 : 26, fg2, IosFonts.medium(), 1.15f, 1);
+            ry += drawWrapped(c, (ru ? "Эпоха: " : "Era: ") + decCard.title, rx, ry, rw, compact ? 20 : 26, fg2, IosFonts.medium(), 1.14f, 1);
         }
-        y += compact ? 122 : 162;
+        y = Math.max(y + (compact ? 106 : 162), ry + (compact ? 12 : 16));
 
         // 3-photo festive hero strip
         final List<Bitmap> photos = collectHeroPhotos(prepared, 3);
         if (!photos.isEmpty()) {
-            final int ph = compact ? 210 : 310;
-            drawPhotoStrip(c, photos, left, y, contentW, ph, 14, 28f);
-            y += ph + (compact ? 22 : 28);
+            final int ph = compact ? 176 : 310;
+            drawPhotoStrip(c, photos, left, y, contentW, ph, 14, 24f);
+            y += ph + (compact ? 16 : 28);
         }
 
         // 4 KPI glass tiles in 1 row (Messages | Words | Days | Peak)
         final int kGap = 14;
         final int kW = (contentW - kGap * 3) / 4;
-        final int kH = compact ? 114 : 138;
+        final int kH = compact ? 102 : 138;
         final String[][] kpis = {
             {shortNum(in.sentMessages), ru ? "Сообщений" : "Messages", String.valueOf(gold)},
             {shortNum(in.wordsWritten), ru ? "Слов" : "Words", String.valueOf(mint)},
@@ -750,10 +821,10 @@ public final class IosgramWrappedCardRenderer {
             final float kx = left + i * (kW + kGap);
             drawGlassBox(c, new RectF(kx, y, kx + kW, y + kH), 26f, tileBg, tileStroke, 1.5f);
             final int kc = Integer.parseInt(kpis[i][2]);
-            drawCenteredText(c, kpis[i][0], kx + kW * 0.5f, y + (compact ? 60 : 72), kW - 16,
-                compact ? 40 : 48, kc, IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.HEAVY, false));
-            drawCenteredText(c, kpis[i][1], kx + kW * 0.5f, y + (compact ? 94 : 112), kW - 12,
-                compact ? 18 : 20, fg2, IosFonts.semibold());
+            drawCenteredText(c, kpis[i][0], kx + kW * 0.5f, y + (compact ? 52 : 72), kW - 16,
+                compact ? 36 : 48, kc, IosFonts.get(IosFonts.Design.ROUNDED, IosFonts.Weight.HEAVY, false));
+            drawCenteredText(c, kpis[i][1], kx + kW * 0.5f, y + (compact ? 82 : 112), kW - 12,
+                compact ? 16 : 20, fg2, IosFonts.semibold());
         }
         y += kH + (compact ? 18 : 24);
 
@@ -787,22 +858,27 @@ public final class IosgramWrappedCardRenderer {
 
         final int hGap = 14;
         final int hW = (contentW - hGap) / 2;
-        final int hH = compact ? 114 : 142;
+        final int hH = compact ? 104 : 142;
         for (int i = 0; i < Math.min(4, highlights.size()); i += 2) {
+            if (y + hH > bottomLimit - 8) break;
             for (int k = 0; k < 2 && (i + k) < highlights.size(); k++) {
                 final String[] hi = highlights.get(i + k);
                 final float hx = left + k * (hW + hGap);
-                drawGlassBox(c, new RectF(hx, y, hx + hW, y + hH), 26f, tileBg, tileStroke, 1.5f);
+                final RectF hR = new RectF(hx, y, hx + hW, y + hH);
+                drawGlassBox(c, hR, 24f, tileBg, tileStroke, 1.5f);
+                final int sv = c.save();
+                c.clipRect(hR);
                 final int hc = Integer.parseInt(hi[3]);
-                drawWrapped(c, hi[0], Math.round(hx) + 22, y + 18, hW - 44, compact ? 17 : 19, hc, IosFonts.bold(), 1.1f, 1);
-                drawWrapped(c, hi[1], Math.round(hx) + 22, y + (compact ? 44 : 50), hW - 44, compact ? 27 : 31, fg, IosFonts.bold(), 1.12f, hi[2].isEmpty() ? 2 : 1);
+                drawWrapped(c, hi[0], Math.round(hx) + 20, y + (compact ? 14 : 18), hW - 40, compact ? 16 : 19, hc, IosFonts.bold(), 1.1f, 1);
+                drawWrapped(c, hi[1], Math.round(hx) + 20, y + (compact ? 38 : 50), hW - 40, compact ? 23 : 31, fg, IosFonts.bold(), 1.10f, hi[2].isEmpty() ? 2 : 1);
                 if (!hi[2].isEmpty()) {
-                    drawWrapped(c, hi[2], Math.round(hx) + 22, y + (compact ? 80 : 94), hW - 44, compact ? 20 : 23, muted, IosFonts.medium(), 1.1f, 1);
+                    drawWrapped(c, hi[2], Math.round(hx) + 20, y + (compact ? 70 : 94), hW - 40, compact ? 18 : 23, muted, IosFonts.medium(), 1.1f, 1);
                 }
+                c.restoreToCount(sv);
             }
             y += hH + hGap;
         }
-        y += 4;
+        y += 2;
 
         // Quote of the year (or posterQuote) in tinted glass card
         String quoteText = "";
@@ -818,34 +894,42 @@ public final class IosgramWrappedCardRenderer {
             quoteText = IosgramWrappedCore.wrapQuotes(
                 IosgramWrappedCore.replacePeerPlaceholders(nar.posterQuote, prepared.summary, anonymize), ru);
         }
-        if (!quoteText.isEmpty() && y < bottomLimit - 120) {
-            final int qSize = compact ? 25 : 30;
-            final int qTextH = measureWrapped(quoteText, contentW - 56, qSize, IosFonts.bold(), 1.2f, compact ? 2 : 3);
-            final int qH = qTextH + (compact ? 64 : 78);
-            final int qBg = Color.argb(dark ? 48 : 28, Color.red(accent), Color.green(accent), Color.blue(accent));
-            drawGlassBox(c, new RectF(left, y, left + contentW, y + qH), 28f, qBg,
-                Color.argb(dark ? 70 : 48, Color.red(accent), Color.green(accent), Color.blue(accent)), 1.5f);
-            drawEyebrow(c, quoteLabel, left + 28, y + (compact ? 36 : 42), accent);
-            drawWrapped(c, quoteText, left + 28, y + (compact ? 48 : 56), contentW - 56, qSize, fg, IosFonts.bold(), 1.2f, compact ? 2 : 3);
-            y += qH + (compact ? 16 : 22);
+        if (!quoteText.isEmpty()) {
+            final int qSize = compact ? 23 : 30;
+            final int qTextH = measureWrapped(quoteText, contentW - 56, qSize, IosFonts.bold(), 1.18f, compact ? 2 : 3);
+            final int qH = qTextH + (compact ? 56 : 78);
+            if (y + qH <= bottomLimit - 8) {
+                final int qBg = Color.argb(dark ? 48 : 28, Color.red(accent), Color.green(accent), Color.blue(accent));
+                final RectF qR = new RectF(left, y, left + contentW, y + qH);
+                drawGlassBox(c, qR, 26f, qBg,
+                    Color.argb(dark ? 70 : 48, Color.red(accent), Color.green(accent), Color.blue(accent)), 1.5f);
+                final int sv = c.save();
+                c.clipRect(qR);
+                drawEyebrow(c, quoteLabel, left + 26, y + (compact ? 32 : 42), accent);
+                drawWrapped(c, quoteText, left + 26, y + (compact ? 42 : 56), contentW - 52, qSize, fg, IosFonts.bold(), 1.18f, compact ? 2 : 3);
+                c.restoreToCount(sv);
+                y += qH + (compact ? 14 : 22);
+            }
         }
 
         // Top emoji medallions row (on 9:16 or when space remains)
-        if (!in.topEmoji.isEmpty() && y < bottomLimit - 90) {
-            final int cnt = Math.min(5, in.topEmoji.size());
-            final int eGap = 14;
-            final int eW = (contentW - eGap * (cnt - 1)) / cnt;
-            final int eH = compact ? 74 : 96;
-            for (int i = 0; i < cnt; i++) {
-                final IosgramWrappedCore.CountItem em = in.topEmoji.get(i);
-                final float ex = left + i * (eW + eGap);
-                drawGlassBox(c, new RectF(ex, y, ex + eW, y + eH), 22f, tileBg, tileStroke, 1.5f);
-                drawCenteredText(c, em.label, ex + eW * 0.5f, y + (compact ? 40 : 52), eW - 10,
-                    compact ? 30 : 38, fg, IosFonts.regular());
-                drawCenteredText(c, "×" + shortNum(em.count), ex + eW * 0.5f, y + (compact ? 64 : 80), eW - 10,
-                    compact ? 17 : 20, muted, IosFonts.semibold());
+        if (!in.topEmoji.isEmpty()) {
+            final int eH = compact ? 70 : 96;
+            if (y + eH <= bottomLimit - 8) {
+                final int cnt = Math.min(5, in.topEmoji.size());
+                final int eGap = 14;
+                final int eW = (contentW - eGap * (cnt - 1)) / cnt;
+                for (int i = 0; i < cnt; i++) {
+                    final IosgramWrappedCore.CountItem em = in.topEmoji.get(i);
+                    final float ex = left + i * (eW + eGap);
+                    drawGlassBox(c, new RectF(ex, y, ex + eW, y + eH), 22f, tileBg, tileStroke, 1.5f);
+                    drawCenteredText(c, em.label, ex + eW * 0.5f, y + (compact ? 38 : 52), eW - 10,
+                        compact ? 28 : 38, fg, IosFonts.regular());
+                    drawCenteredText(c, "×" + shortNum(em.count), ex + eW * 0.5f, y + (compact ? 60 : 80), eW - 10,
+                        compact ? 16 : 20, muted, IosFonts.semibold());
+                }
+                y += eH + 14;
             }
-            y += eH + 16;
         }
 
         // Outro + mood words (9:16)
@@ -853,7 +937,7 @@ public final class IosgramWrappedCardRenderer {
             final String outro = IosgramWrappedCore.replacePeerPlaceholders(nar.posterOutro, prepared.summary, anonymize);
             y += drawWrapped(c, outro, left, y, contentW, 26, fg2, IosFonts.regular(), 1.24f, 3) + 16;
         }
-        if (!compact && nar != null && !nar.coverMoodWords.isEmpty() && y < bottomLimit - 40) {
+        if (!compact && nar != null && !nar.coverMoodWords.isEmpty() && y < bottomLimit - 44) {
             final List<String> resolved = new ArrayList<>();
             for (String mw : nar.coverMoodWords) {
                 resolved.add(IosgramWrappedCore.replacePeerPlaceholders(mw, prepared.summary, anonymize));
@@ -861,7 +945,7 @@ public final class IosgramWrappedCardRenderer {
             drawChipWrap(c, resolved, left, y, contentW, bottomLimit, accent, dark, 23f);
         }
 
-        drawFooter(c, w, h, prepared.year, aesCard != null ? aesCard.palette : null, muted, compact);
+        drawFooter(c, w, h, prepared.year, aesCard != null ? aesCard.palette : null, muted, compact, ru);
     }
 
     // ---- Drawing Utilities --------------------------------------------------------------------
@@ -924,21 +1008,21 @@ public final class IosgramWrappedCardRenderer {
         c.drawText(ell, cx - tp.measureText(ell) * 0.5f, baselineY, tp);
     }
 
-    private static void drawFooter(Canvas c, int w, int h, int year, List<String> palette, int muted, boolean compact) {
+    private static void drawFooter(Canvas c, int w, int h, int year, List<String> palette, int muted, boolean compact, boolean ru) {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final float cy = h - (compact ? 94f : 126f);
+        final float cy = h - (compact ? 84f : 122f);
         if (palette != null && !palette.isEmpty()) {
             float dx = 118;
             for (int i = 0; i < Math.min(5, palette.size()); i++) {
                 p.setColor(IosgramWrappedCore.ImageRanker.parseHexColor(palette.get(i), 0xFF82C6FF));
-                c.drawCircle(dx, cy, 12f, p);
-                dx += 34f;
+                c.drawCircle(dx, cy, 11f, p);
+                dx += 32f;
             }
         }
         p.setColor(muted);
         p.setTypeface(IosFonts.semibold());
         p.setTextSize(23f);
-        final String label = "iOSgram   " + year;
+        final String label = (ru ? "Итоги года " : "Year in Review ") + year;
         c.drawText(label, w - 104 - p.measureText(label), cy + 8f, p);
     }
 
@@ -1043,14 +1127,15 @@ public final class IosgramWrappedCardRenderer {
     private static String buildShareText(IosgramWrappedCoordinator.PreparedYear prepared,
                                          IosgramWrappedNarrative.CardNarrative card,
                                          boolean anonymize, boolean ru) {
+        final String prefix = (ru ? "Итоги года " : "Year in Review ") + prepared.year;
         if (card != null) {
-            return "iOSgram " + prepared.year + " — "
+            return prefix + " — "
                 + IosgramWrappedCore.replacePeerPlaceholders(card.title, prepared.summary, anonymize)
                 + "\n" + IosgramWrappedCore.replacePeerPlaceholders(card.subtitle, prepared.summary, anonymize);
         }
         final String pq = prepared.narrative != null
             ? IosgramWrappedCore.replacePeerPlaceholders(prepared.narrative.posterQuote, prepared.summary, anonymize) : "";
-        return "iOSgram " + (ru ? "Итоги " : "Wrapped ") + prepared.year + (pq.isEmpty() ? "" : (" — " + pq));
+        return prefix + (pq.isEmpty() ? "" : (" — " + pq));
     }
 
     private static int blend(int a, int b, float t) {

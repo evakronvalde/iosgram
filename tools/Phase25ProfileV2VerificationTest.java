@@ -87,7 +87,7 @@ public class Phase25ProfileV2VerificationTest {
         notContains(activity, "R.drawable.msg_", "Activity has zero legacy msg_* drawables");
         notContains(activity, "GlassRim.LIGHT_TOP", "Activity has zero jadx GlassRim.LIGHT_TOP artifacts");
 
-        contains(views, "NotificationCenter.getGlobalInstance()", "MusicIsland listens on global NotificationCenter");
+        contains(views, "NotificationCenter.getInstance(this.observedAccount)", "MusicIsland listens on per-account NotificationCenter (matches MediaController)");
         contains(views, "ProfileMusicIslandView.swift:280-285", "MusicIsland animates placeholder wave before first FFT pulse");
         contains(views, "drawRoundRect(this.eqRect, barW * 0.5f, barW * 0.5f", "MusicIsland bars are rounded");
         contains(views, "modelFrames[i].midX() - layout.bandMinX", "ActionButtonsRowView subtracts bandMinX on wide screens");

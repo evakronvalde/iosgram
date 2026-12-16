@@ -94,12 +94,12 @@ public final class IosgramDpiBypass {
             "Универсальная (6 групп, авто)", "Universal RF (6-group auto)",
             "Автоперебор 6 проверенных стратегий при сбросе, таймауте, редиректе или TLS-ошибке",
             "Auto-rotates 6 proven strategies on timeout, RST, redirect, or TLS error",
-            "-T 3 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -q1+s -s25+s -o5+s -At,r,s -d1 -s1+s -r1+s -At,r,s -s1 -q1 -Y -r1+s -At,r,s -Ku -a1 -An -o1 -d1"),
+            "-T 1 -r1+s -o1 -d1 -s0 -At,r,s -o1 -r-5+se -At,r,s -d1+s -r1+s -At,r,s -q1+s -s25+s -o5+s -At,r,s -s1 -q1 -Y -r1+s -At,r,s -Ku -a1 -An -o1 -d1"),
         new Preset("classic_t2_big4",
             "Т2 / Мегафон / Билайн / МТС / Yota", "T2 / Megafon / Beeline / MTS / Yota",
             "Самая популярная мобильная стратегия (ByeDPIAndroid #267): split+oob+disorder",
             "Most popular mobile strategy (ByeDPIAndroid #267): split+oob+disorder",
-            "-s0 -o1 -d1 -r1+s -Ar -o1 -At -d1 -s1+s -r1+s -As"),
+            "-T 1 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -d1 -s1+s -r1+s -As"),
         new Preset("byebyedpi_default",
             "ByeByeDPI (по умолчанию)", "ByeByeDPI Default",
             "Стандартная стратегия romanvht/ByeByeDPI: OOB + disorder при любых сбоях",
@@ -114,12 +114,12 @@ public final class IosgramDpiBypass {
             "Ростелеком (TLS rec end)", "Rostelecom (TLS rec end)",
             "Домашний Ростелеком (byedpi #155): OOB + разрыв конца SNI (-r-5+se)",
             "Home Rostelecom (byedpi #155): OOB + tail-SNI TLS record split",
-            "-o1 -r-5+se -T3 -At -r1+s"),
+            "-o1 -r-5+se -T 1 -At,r,s -r1+s"),
         new Preset("rostelecom_oob25",
             "Ростелеком (OOB 25+s)", "Rostelecom (OOB 25+s)",
             "Альтернатива для Ростелекома и региональных провайдеров",
             "Alternative for Rostelecom and regional home ISPs",
-            "-o1 -o25+s -T3 -At -r1+s"),
+            "-o1 -o25+s -T 1 -At,r,s -r1+s"),
         new Preset("megafon_2026",
             "Мегафон 2026 (disoob + split)", "Megafon 2026 (disoob + split)",
             "Свежая стратегия для YouTube / YT Music (ByeDPIAndroid #441)",
@@ -159,7 +159,17 @@ public final class IosgramDpiBypass {
             "OOB 1 + TLS + HTTP Host mix", "OOB 1 + TLS + HTTP Host mix",
             "Классический OOB + изменение регистра HTTP Host (-M h,d)",
             "Classic OOB + HTTP Host case randomization (-M h,d)",
-            "-o1 -r1+s -M h,d -At,r,s -d1+s -r1+s")
+            "-T 1 -o1 -r1+s -M h,d -At,r,s -d1+s -r1+s"),
+        new Preset("tlsrec_auto_2026",
+            "TLS Record + Fake (авто 2026)", "TLS Record + Fake (Auto 2026)",
+            "Быстрая ротация (-T 1): разрыв TLS-записи + disorder + fake ClientHello",
+            "Fast rotation (-T 1): TLS record split + disorder + fake ClientHello",
+            "-T 1 -r1+s -d1+s -At,r,s -o2 -r1+s -d1 -At,r,s -f-1 -t3 -n www.google.com -r1+s -At,r,s -d1 -s1+s -r1+s"),
+        new Preset("disorder_sni_fast",
+            "Disorder SNI + TLS (быстрый)", "Disorder SNI + TLS (Fast)",
+            "Минимальная стратегия: разрыв прямо по SNI + разрыв TLS без OOB",
+            "Minimal strategy: split right across SNI + TLS record split without OOB",
+            "-T 1 -d1+s -r1+s -At,r,s -s1+s -r1+s -At,r,s -d2 -r2")
     };
 
     public static Preset[] presets() {
@@ -291,11 +301,12 @@ public final class IosgramDpiBypass {
     private static final long HOST_TTL_MS = 30 * 60_000L;
 
     private static final String[] AUTO_DPI_SUFFIXES = {
-        "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com", "youtubei.googleapis.com",
+        "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com", "youtubei.googleapis.com", "googleapis.com",
         "soundcloud.com", "sndcdn.com", "soundcloud.cloud",
         "bandcamp.com", "bcbits.com",
         "audius.co",
-        "kavin.rocks", "nadeko.net", "perennialte.ch", "yewtu.be", "pipedapi",
+        "kavin.rocks", "nadeko.net", "perennialte.ch", "yewtu.be", "pipedapi", "piped.video",
+        "adminforge.de", "private.coffee", "leptons.xyz", "nerdvpn.de",
         "spotify.com", "scdn.co", "deezer.com", "dzcdn.net"
     };
 
@@ -689,38 +700,85 @@ public final class IosgramDpiBypass {
 
     /** Probes one HTTPS URL directly through a running local ByeDPI HTTP CONNECT port (with DoH retry). */
     public static ProbeResult probeUrlViaPort(String urlStr, int byePort, int timeoutMs) {
+        return probeUrlViaPort(urlStr, byePort, timeoutMs, 3);
+    }
+
+    /**
+     * Phase 32 #1: Probes a URL through the given ciadpi port using {@code Connection: close} and up to
+     * {@code maxAttempts} sequential fresh TCP connections against the SAME host key so ciadpi's
+     * {@code -At,r,s} auto-group rotation can advance past a blocked first group instead of returning 0/2.
+     */
+    public static ProbeResult probeUrlViaPort(String urlStr, int byePort, int timeoutMs, int maxAttempts) {
         final long t0 = System.currentTimeMillis();
         String host = urlStr;
+        final int attempts = Math.max(1, Math.min(6, maxAttempts));
+        final int perAttemptMs = attempts > 1 ? Math.max(1600, Math.min(2800, timeoutMs)) : timeoutMs;
+        final long deadline = t0 + Math.max(timeoutMs, (long) perAttemptMs * attempts);
+        Throwable lastErr = null;
+        int lastCode = 0;
+        final URL u;
         try {
-            final URL u = new URL(urlStr);
+            u = new URL(urlStr);
             host = u.getHost();
-            final HttpURLConnection c = IosgramHttp.openDirectlyViaByeDpi(u, byePort, timeoutMs, timeoutMs, null);
-            c.setRequestMethod("HEAD");
-            c.setInstanceFollowRedirects(false);
-            c.setRequestProperty("User-Agent", SAFARI_UA);
+        } catch (Throwable badUrl) {
+            return new ProbeResult(host, false, 0, 0, badUrl.getMessage(), false);
+        }
+
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            final int rem = (int) (deadline - System.currentTimeMillis());
+            if (attempt > 0 && rem < 700) break;
+            final int to = Math.min(perAttemptMs, Math.max(700, rem));
             try {
-                final int code = c.getResponseCode();
-                final long dt = System.currentTimeMillis() - t0;
-                if (code > 0 && code < 500) {
-                    clearDohIpv4(host);
-                    return new ProbeResult(host, true, code, dt, null, false);
-                }
-            } finally {
-                try { c.disconnect(); } catch (Throwable ignore) {}
-            }
-        } catch (Throwable firstErr) {
-            // If system DNS inside ciadpi returned a sinkhole/error, retry via DoH IPv4 through the SAME ciadpi port
-            if (IosgramConfig.byeDpiDohEnabled()) {
-                final String dohIp = resolveCleanDohIpv4(host, Math.min(3000, timeoutMs));
-                if (!TextUtils.isEmpty(dohIp)) {
+                final HttpURLConnection c = IosgramHttp.openDirectlyViaByeDpi(u, byePort, to, to, null);
+                c.setRequestMethod("HEAD");
+                c.setInstanceFollowRedirects(false);
+                c.setUseCaches(false);
+                c.setRequestProperty("User-Agent", SAFARI_UA);
+                c.setRequestProperty("Connection", "close");
+                try {
+                    final int code = c.getResponseCode();
+                    lastCode = code;
                     try {
-                        final URL u = new URL(urlStr);
-                        final HttpURLConnection c2 = IosgramHttp.openDirectlyViaByeDpi(u, byePort, timeoutMs, timeoutMs, dohIp);
+                        java.io.InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                        if (is != null) is.close();
+                    } catch (Throwable ignore) {}
+                    final long dt = System.currentTimeMillis() - t0;
+                    if (code > 0 && code < 500) {
+                        clearDohIpv4(host);
+                        return new ProbeResult(host, true, code, dt, null, false);
+                    }
+                } finally {
+                    try { c.disconnect(); } catch (Throwable ignore) {}
+                }
+            } catch (Throwable err) {
+                lastErr = err;
+                if (attempt + 1 < attempts) {
+                    try { Thread.sleep(60L); } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (IosgramConfig.byeDpiDohEnabled()) {
+            final String dohIp = resolveCleanDohIpv4(host, Math.min(2200, perAttemptMs));
+            if (!TextUtils.isEmpty(dohIp)) {
+                final int dohAttempts = Math.min(2, attempts);
+                for (int a = 0; a < dohAttempts; a++) {
+                    try {
+                        final HttpURLConnection c2 = IosgramHttp.openDirectlyViaByeDpi(u, byePort, perAttemptMs, perAttemptMs, dohIp);
                         c2.setRequestMethod("HEAD");
                         c2.setInstanceFollowRedirects(false);
+                        c2.setUseCaches(false);
                         c2.setRequestProperty("User-Agent", SAFARI_UA);
+                        c2.setRequestProperty("Connection", "close");
                         try {
                             final int code2 = c2.getResponseCode();
+                            try {
+                                java.io.InputStream is = code2 >= 400 ? c2.getErrorStream() : c2.getInputStream();
+                                if (is != null) is.close();
+                            } catch (Throwable ignore) {}
                             final long dt2 = System.currentTimeMillis() - t0;
                             if (code2 > 0 && code2 < 500) {
                                 cacheVerifiedDohIpv4(host, dohIp);
@@ -730,16 +788,16 @@ public final class IosgramDpiBypass {
                             try { c2.disconnect(); } catch (Throwable ignore) {}
                         }
                     } catch (Throwable secondErr) {
-                        clearDohIpv4(host);
-                        final long dt = System.currentTimeMillis() - t0;
-                        return new ProbeResult(host, false, 0, dt, secondErr.getMessage(), true);
+                        lastErr = secondErr;
                     }
                 }
+                clearDohIpv4(host);
+                final long dt = System.currentTimeMillis() - t0;
+                return new ProbeResult(host, false, lastCode, dt, lastErr != null ? lastErr.getMessage() : "DoH probe failed", true);
             }
-            final long dt = System.currentTimeMillis() - t0;
-            return new ProbeResult(host, false, 0, dt, firstErr.getMessage(), false);
         }
-        return new ProbeResult(host, false, 0, System.currentTimeMillis() - t0, "HTTP 5xx", false);
+        final long dt = System.currentTimeMillis() - t0;
+        return new ProbeResult(host, false, lastCode, dt, lastErr != null ? lastErr.getMessage() : (lastCode > 0 ? ("HTTP " + lastCode) : "HTTP 5xx"), false);
     }
 
     /** Returns true if this host should be routed through our embedded ByeDPI proxy. */

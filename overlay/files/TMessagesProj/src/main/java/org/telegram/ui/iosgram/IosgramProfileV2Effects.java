@@ -28,6 +28,8 @@ import org.telegram.messenger.LiteMode;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.PeerColorActivity;
+import org.telegram.ui.Stars.StarGiftPatterns;
 import org.telegram.ui.ios.IosFonts;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -187,6 +189,7 @@ public final class IosgramProfileV2Effects {
                 new int[]{0xFFFFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
         private final RectF fadeRect = new RectF();
         private final RectF headerLayerRect = new RectF();
+        private final RectF patternAvatarRect = new RectF();
         private final float[] iconScales = IosgramProfileV2Model.patternIconScales();
         private final float[] clubDropPos = new float[32];
         private final float[] clubDropTint = new float[32];
@@ -653,7 +656,7 @@ public final class IosgramProfileV2Effects {
                         shader.setFloatUniform("uSize", w, h);
                         shader.setFloatUniform("uCenter", cx, cy);
                         shader.setFloatUniform("uAvatarR", radius);
-                        shader.setFloatUniform("uClub", night);
+                        shader.setFloatUniform("uClub", night * 0.52f);
                         shader.setFloatUniform("uBass", bass);
                         shader.setFloatUniform("uBeat", beat);
                         shader.setFloatUniform("uFallback", fbR, fbG, fbB);
@@ -676,11 +679,11 @@ public final class IosgramProfileV2Effects {
                 clubDimPaint.setColor(Color.argb(Math.round(night * (0.5f - 0.14f * bass) * 255), 0, 0, 0));
                 canvas.drawRect(0, 0, w, h, clubDimPaint);
             }
-            // Phase 31: always draw a soft dynamic aura radiating outward from the avatar to the beat
-            final float auraDrive = UtilitiesClamp01(0.32f + 0.38f * bass + 0.30f * beat + 0.18f * clubEnergy);
-            final float auraAlpha = UtilitiesClamp01(night * (hasActiveColor ? 0.34f : 0.44f) * auraDrive);
+            // Phase 32 #3d: restrained beat-reactive aura so stacked glows never wash out the header
+            final float auraDrive = UtilitiesClamp01(0.28f + 0.36f * bass + 0.28f * beat + 0.14f * clubEnergy);
+            final float auraAlpha = UtilitiesClamp01(night * (hasActiveColor ? 0.11f : 0.14f) * auraDrive);
             if (auraAlpha > 0.004f) {
-                final float auraR = radius * (2.65f + 1.15f * bass + 0.75f * beat);
+                final float auraR = radius * (1.90f + 0.55f * bass + 0.35f * beat);
                 clubPoolMatrix.setScale(auraR, auraR);
                 clubPoolMatrix.postTranslate(cx, cy);
                 unitPoolGradient.setLocalMatrix(clubPoolMatrix);
@@ -697,7 +700,7 @@ public final class IosgramProfileV2Effects {
                 float tr = clubDropTint[k], tg = clubDropTint[k + 1], tb = clubDropTint[k + 2];
                 sumR += tr; sumG += tg; sumB += tb;
                 float reach = r * 2.6f * 3.0f;
-                float peak = UtilitiesClamp01(night * (0.1f + 0.32f * clubDropPos[k + 3]));
+                float peak = UtilitiesClamp01(night * (0.04f + 0.12f * clubDropPos[k + 3]));
                 if (peak <= 0.002f) continue;
                 int rgb = Color.rgb(Math.round(UtilitiesClamp01(tr) * 255),
                         Math.round(UtilitiesClamp01(tg) * 255), Math.round(UtilitiesClamp01(tb) * 255));
@@ -710,11 +713,11 @@ public final class IosgramProfileV2Effects {
                 canvas.drawCircle(clubDropPos[k], clubDropPos[k + 1], reach, clubPoolPaint);
             }
             if (beat > 0.001f) {
-                float flashAlpha = UtilitiesClamp01(0.22f * beat * night);
+                float flashAlpha = UtilitiesClamp01(0.06f * beat * night);
                 if (flashAlpha > 0.002f) {
                     int flash = clubDropCount > 0 ? Color.rgb(Math.round(sumR / clubDropCount * 255),
                             Math.round(sumG / clubDropCount * 255), Math.round(sumB / clubDropCount * 255)) : fallback;
-                    float flashR = radius * 8.0f;
+                    float flashR = radius * 4.2f;
                     clubPoolMatrix.setScale(flashR, flashR);
                     clubPoolMatrix.postTranslate(cx, cy);
                     unitFlashGradient.setLocalMatrix(clubPoolMatrix);
@@ -774,33 +777,23 @@ public final class IosgramProfileV2Effects {
                 }
             }
             if (patternDrawable == null) return;
+            final int viewW = getWidth();
+            final int viewH = getHeight();
+            if (viewW <= 0 || viewH <= 0) return;
 
-            boolean collectible = collectiblePattern;
-            float fadeWidth = dpf2(380);
-            float fadeHeight = dpf2(collectible && hasButtons ? 327 : 254);
-            fadeRect.set(cx - fadeWidth * 0.5f, cy - fadeHeight * 0.5f,
-                    cx + fadeWidth * 0.5f, cy + fadeHeight * 0.5f);
-            if (cachedPatternMask == null || cachedMaskWidth != fadeWidth || cachedMaskHeight != fadeHeight) {
-                cachedMaskWidth = fadeWidth;
-                cachedMaskHeight = fadeHeight;
-                // RadialGradient is circular in an untransformed canvas; scale Y to today's elliptical fade.
-                cachedPatternMask = new RadialGradient(0, 0, fadeWidth * 0.5f,
-                        new int[]{0x99FFFFFF, Color.TRANSPARENT}, null, Shader.TileMode.CLAMP);
-            }
-
-            final boolean plainDark = !hasActiveColor && AndroidUtilities.computePerceivedBrightness(pageBgColor) < 0.5f;
-            patternGroupPaint.setAlpha(Math.round(shown * 255));
-            patternGroupPaint.setXfermode((collectible || !hasActiveColor) ? null : overlayXfermode);
-            int layer = canvas.saveLayer(fadeRect, patternGroupPaint);
-            canvas.save();
-            canvas.translate(fadeRect.left, fadeRect.top);
-            int tint;
-            if (collectible) {
-                tint = patternColor;
+            // Phase 32 #3i: use Telegram's native StarGiftPatterns.drawProfileAnimatedPattern
+            // (18 balanced radial icons with smooth bottom fade & suction, strictly clipped to header bounds)
+            // and match ProfileActivity's exact emoji tint & visibility on dark, light, and colored headers.
+            final boolean plainDark = !hasActiveColor && (Theme.isCurrentThemeDark()
+                    || AndroidUtilities.computePerceivedBrightness(pageBgColor) < 0.5f);
+            final int tint;
+            if (collectiblePattern && patternColor != 0) {
+                tint = patternColor | 0xFF000000;
             } else if (!hasActiveColor) {
-                tint = plainDark ? 0x38FFFFFF : 0x20000000;
+                final int gray = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+                tint = Theme.multAlpha(gray, plainDark ? 0.95f : 0.90f);
             } else {
-                tint = AndroidUtilities.computePerceivedBrightness(centerColor) < 0.18f ? 0x44FFFFFF : Color.BLACK;
+                tint = PeerColorActivity.adaptProfileEmojiColor(centerColor);
             }
             if (patternFilter == null || lastPatternTint != tint) {
                 lastPatternTint = tint;
@@ -808,43 +801,24 @@ public final class IosgramProfileV2Effects {
             }
             patternDrawable.setColorFilter(patternFilter);
 
-            float restRadiusDp = restAvatarRadius / density;
-            float radiusDp = avatarRadius / density;
-            float stretchDp = stretch / density;
-            float grow = Math.max(radiusDp - restRadiusDp, 0.0f);
-            float scatter = (float) IosgramProfileV2Model.smooth(
-                    IosgramProfileV2Model.ramp(expandProgress, 0.0, 0.5));
-            float firstDistance = restRadiusDp + 22.0f;
-            float span = (float) (Math.PI * 2.0 / 6.0);
-            int index = 0;
-            for (int ring = 0; ring < 5; ring++) {
-                float e = (float) IosgramProfileV2Model.smooth(
-                        IosgramProfileV2Model.ramp(suction, 0.07 * ring, 0.55 + 0.07 * ring));
-                float ringAlpha = (float) (1.0 - IosgramProfileV2Model.smooth(
-                        IosgramProfileV2Model.ramp(e, 0.55, 1.0)));
-                for (int icon = 0; icon < 6; icon++, index++) {
-                    float angle = (float) (-Math.PI * 0.5 + icon * span + (ring % 2 != 0 ? span * 0.5 : 0.0));
-                    angle += 1.2f * e * e * (Math.cos(angle) < 0.0 ? -1.0f : 1.0f);
-                    float distance = firstDistance + ring * 28.0f + grow
-                            + stretchDp * (0.25f + 0.1f * ring) + scatter * (90.0f + 30.0f * ring);
-                    distance *= 1.0f - e;
-                    float x = fadeWidth * 0.5f + (float) Math.cos(angle) * distance * density;
-                    float y = fadeHeight * 0.5f + (float) Math.sin(angle) * distance * density;
-                    float side = (float) Math.floor(26.0f * iconScales[index]) * density * (1.0f - 0.5f * e);
-                    patternDrawable.setAlpha(Math.round(0.8f * ringAlpha * 255));
-                    patternDrawable.setBounds(Math.round(x - side * 0.5f), Math.round(y - side * 0.5f),
-                            Math.round(x + side * 0.5f), Math.round(y + side * 0.5f));
-                    patternDrawable.draw(canvas);
-                }
-            }
-            canvas.translate(fadeWidth * 0.5f, fadeHeight * 0.5f);
-            canvas.scale(1.0f, fadeHeight / fadeWidth);
-            maskPaint.setShader(cachedPatternMask);
-            maskPaint.setAlpha(255);
-            canvas.drawCircle(0.0f, 0.0f, fadeWidth * 0.5f, maskPaint);
-            maskPaint.setShader(null);
-            canvas.restore();
-            canvas.restoreToCount(layer);
+            final float r = Math.max(dpf2(20), avatarRadius > 0 ? avatarRadius : restAvatarRadius);
+            final float clipTop = Math.max(0.0f, AndroidUtilities.statusBarHeight * 0.85f);
+            final float clipBottom = firstCardTopY > 1.0f
+                    ? Math.min(viewH, Math.min(firstCardTopY, cy + r + dpf2(78)))
+                    : Math.min(viewH, cy + r + dpf2(78));
+            if (clipBottom <= clipTop + 1.0f) return;
+
+            final float diff = UtilitiesClamp01(1.0f - (float) suction)
+                    * UtilitiesClamp01(1.0f - collapseProgress * 1.15f);
+            if (diff <= 0.002f) return;
+
+            patternAvatarRect.set(cx - r, cy - r, cx + r, cy + r);
+            final float alpha = UtilitiesClamp01(shown * (hasActiveColor ? 1.0f : 1.0f));
+            final float maxExpandY = cy * 2.0f;
+            final int save = canvas.save();
+            canvas.clipRect(0.0f, clipTop, viewW, clipBottom);
+            StarGiftPatterns.drawProfileAnimatedPattern(canvas, patternDrawable, viewW, maxExpandY, diff, patternAvatarRect, alpha);
+            canvas.restoreToCount(save);
         }
     }
 }

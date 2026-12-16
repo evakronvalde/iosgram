@@ -360,7 +360,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         Throwable lastError = null;
         int lastHttp = 0;
 
-        for (String apiBase : new String[]{YTM_API, YTM_ALT_API}) {
+        for (String apiBase : new String[]{YTM_API, YTM_API, YTM_ALT_API, YTM_API}) {
             try {
                 final JSONObject req = new JSONObject();
                 req.put("context", webRemixContext());
@@ -1183,8 +1183,9 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         }
 
         // 3. Expanded public Piped & Invidious fallback (essential when InnerTube returns UNPLAYABLE due to region geo-block)
-        final long fallbackBudget = unplayableCount > 0 ? 7500L : 4200L;
-        final long fallbackRem = Math.max(totalDeadline - SystemClock.elapsedRealtime(), unplayableCount > 0 ? 6000L : 0L);
+        final boolean likelyGeoOrBlocked = unplayableCount > 0 || media403Count > 0 || loginRequiredCount > 0;
+        final long fallbackBudget = likelyGeoOrBlocked ? 9500L : 5200L;
+        final long fallbackRem = Math.max(totalDeadline - SystemClock.elapsedRealtime(), likelyGeoOrBlocked ? 8000L : 2600L);
         if (fallbackRem >= 1800L && !Thread.currentThread().isInterrupted()) {
             final long fbDeadline = SystemClock.elapsedRealtime() + Math.min(fallbackBudget, fallbackRem);
             for (int i = 0; i < Math.min(4, PIPED_INSTANCES.length); i++) {
@@ -1357,10 +1358,21 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             IosgramMusicNet.checkNotCancelled();
             final String cpn = generateCpn();
             final JSONObject req = buildPlayerRequest(videoId, prof, visitorData, cpn);
-            final String endpoint = (prof.useMusicEndpoint ? YTM_API : YT_API) + "player?prettyPrint=false";
+            final String primaryBase = prof.useMusicEndpoint ? YTM_API : YT_API;
+            final String endpoint = primaryBase + "player?prettyPrint=false";
             final Map<String, String> h = buildProfileHeaders(prof, visitorData);
-            final IosgramMusicNet.Response resp = IosgramMusicNet.postWithStatus(
-                endpoint, "application/json", req.toString(), h, timeoutMs, 1_500_000);
+            IosgramMusicNet.Response resp;
+            try {
+                resp = IosgramMusicNet.postWithStatus(
+                    endpoint, "application/json", req.toString(), h, timeoutMs, 1_500_000);
+            } catch (IOException netEx) {
+                if (!prof.useMusicEndpoint) {
+                    resp = IosgramMusicNet.postWithStatus(
+                        YTM_API + "player?prettyPrint=false", "application/json", req.toString(), h, Math.min(timeoutMs, 3200), 1_500_000);
+                } else {
+                    throw netEx;
+                }
+            }
             if (!resp.isSuccess() || TextUtils.isEmpty(resp.body)) {
                 if (outcome != null) outcome[0] = "HTTP_" + resp.code;
                 return null;
@@ -1883,7 +1895,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         try {
             final String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
             final String raw = IosgramMusicNet.get(
-                base + "/api/v1/videos/" + IosgramMusicNet.enc(videoId) + "?fields=adaptiveFormats,hlsUrl,lengthSeconds",
+                base + "/api/v1/videos/" + IosgramMusicNet.enc(videoId) + "?local=true&fields=adaptiveFormats,hlsUrl,lengthSeconds",
                 null, timeoutMs, 768_000);
             if (TextUtils.isEmpty(raw)) return null;
             final JSONObject root = new JSONObject(raw);
@@ -1898,8 +1910,9 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                     final JSONObject f = formats.optJSONObject(i);
                     if (f == null) continue;
                     final String type = f.optString("type", "");
-                    final String u = f.optString("url", "");
+                    String u = f.optString("url", "");
                     if (TextUtils.isEmpty(u) || !type.startsWith("audio/")) continue;
+                    if (u.startsWith("/")) u = base + u;
                     final int br = YouTubeProvider.parseFirstInt(f.optString("bitrate", "0"));
                     final int score = br + (type.contains("mp4") ? 30_000 : 0);
                     if (score > bestScore) {
@@ -1915,8 +1928,9 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 s.resolvedFromProviderId = providerId;
                 return s;
             }
-            final String hls = root.optString("hlsUrl", "");
+            String hls = root.optString("hlsUrl", "");
             if (!TextUtils.isEmpty(hls)) {
+                if (hls.startsWith("/")) hls = base + hls;
                 final IosgramMusicStream s = new IosgramMusicStream(hls, "application/x-mpegURL", true, 20 * 60_000L, false, 128, dur);
                 s.resolvedFromProviderId = providerId;
                 return s;

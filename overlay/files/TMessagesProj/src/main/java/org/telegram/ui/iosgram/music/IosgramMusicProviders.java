@@ -1354,10 +1354,16 @@ public final class IosgramMusicProviders {
             allowGeoFallback = (pe.kind == IosgramMusicProvider.ErrorKind.UNAVAILABLE
                 || pe.kind == IosgramMusicProvider.ErrorKind.PROXY_BLOCKED
                 || pe.kind == IosgramMusicProvider.ErrorKind.PROVIDER_ERROR
+                || pe.kind == IosgramMusicProvider.ErrorKind.TIMEOUT
+                || pe.kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET
+                || pe.kind == IosgramMusicProvider.ErrorKind.RATE_LIMIT
                 || allowCrossProviderFallback());
         } catch (Throwable e) {
             primaryFailure = IosgramMusicNet.classifyError(e, provider.displayName());
-            allowGeoFallback = allowCrossProviderFallback();
+            allowGeoFallback = (primaryFailure.kind != IosgramMusicProvider.ErrorKind.OFFLINE
+                && primaryFailure.kind != IosgramMusicProvider.ErrorKind.AUTH_REQUIRED
+                && primaryFailure.kind != IosgramMusicProvider.ErrorKind.AUTH_EXPIRED)
+                || allowCrossProviderFallback();
         }
         // Phase 31: if a track is geo-blocked / unavailable on the primary source (e.g. YouTube Music in RU),
         // seamlessly search & resolve an unblocked matching stream across fallback providers (SoundCloud, Audius,

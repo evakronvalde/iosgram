@@ -73,6 +73,7 @@ public class IosgramByeDpiActivity extends UniversalFragment {
 
     private static final String[] AUTO_PICK_URLS = {
         "https://music.youtube.com/generate_204",
+        "https://youtubei.googleapis.com/generate_204",
         "https://soundcloud.com/robots.txt"
     };
 
@@ -417,7 +418,7 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             sb.append(t("Результат проверки (порт ", "Probe result (port ")).append(port).append("):\n");
             int okCount = 0;
             for (String u : TEST_URLS) {
-                final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 4500);
+                final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2600, 4);
                 if (r.ok) {
                     okCount++;
                     sb.append("✓ ").append(r.host).append(" — HTTP ").append(r.httpCode)
@@ -493,7 +494,8 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                 long sumMs = 0L;
                 for (String u : AUTO_PICK_URLS) {
                     if (autoPickCancel.get()) break;
-                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 3200);
+                    final int attempts = p.args != null && (p.args.contains("-A") || p.args.contains("--auto")) ? 4 : 2;
+                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2200, attempts);
                     if (r.ok) {
                         ok++;
                         sumMs += r.elapsedMs;
