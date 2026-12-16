@@ -4240,7 +4240,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
             }
             if (a.headerFadeView != null) {
-                final ViewGroup.LayoutParams flp = a.headerFadeView.getLayoutParams();
+                final android.view.ViewGroup.LayoutParams flp = a.headerFadeView.getLayoutParams();
                 if (flp != null && flp.height != totalBlurH) {
                     flp.height = totalBlurH;
                     a.headerFadeView.setLayoutParams(flp);
