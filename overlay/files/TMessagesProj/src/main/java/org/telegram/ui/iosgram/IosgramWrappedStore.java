@@ -72,8 +72,7 @@ public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
     // v6: purges stale limit=1 artist_genre_cache entries and enforces exact artistName verification.
-    // v7: drops stale profile_music_cache rows for past years so current profile taste never leaks into prior years.
-    private static final int DB_VERSION = 7;
+    private static final int DB_VERSION = 6;
     private final AtomicBoolean genreLookupInFlight = new AtomicBoolean(false);
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
@@ -4285,13 +4284,24 @@ public final class IosgramWrappedStore {
             if (oldVersion < 6) {
                 try { db.execSQL("DELETE FROM artist_genre_cache"); } catch (Throwable ignore) {}
             }
-            if (oldVersion < 7) {
-                try {
+            onCreate(db);
+        }
+
+        @Override
+        public void onOpen(SQLiteDatabase db) {
+            super.onOpen(db);
+            if (db == null || db.isReadOnly()) return;
+            try {
+                boolean done = false;
+                try (Cursor c = db.rawQuery("SELECT v FROM sync_meta WHERE k = 'pm_year_scoped_v1'", null)) {
+                    done = c.moveToFirst();
+                }
+                if (!done) {
                     final int curYear = Calendar.getInstance().get(Calendar.YEAR);
                     db.execSQL("DELETE FROM profile_music_cache WHERE year < ?", new Object[]{curYear});
-                } catch (Throwable ignore) {}
-            }
-            onCreate(db);
+                    db.execSQL("INSERT OR REPLACE INTO sync_meta(k, v) VALUES('pm_year_scoped_v1', '1')");
+                }
+            } catch (Throwable ignore) {}
         }
 
         @Override
