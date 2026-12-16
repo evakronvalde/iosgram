@@ -104,7 +104,7 @@ import org.telegram.ui.ios.IosListIcons;
 import org.telegram.ui.ios.tabbar.IosTabBarMetrics;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
-public class IosgramProfileV2Activity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, SharedMediaLayout.Delegate, SharedMediaLayout.ProfileSharedMediaHost, MainTabsActivity.TabFragmentDelegate {
+public class IosgramProfileV2Activity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, SharedMediaLayout.SharedMediaPreloaderDelegate, SharedMediaLayout.Delegate, SharedMediaLayout.ProfileSharedMediaHost, MainTabsActivity.TabFragmentDelegate {
     private static final Pattern ENTITY_PATTERN = Pattern.compile("(@[A-Za-z0-9_]{3,32}|#[\\p{L}0-9_]{2,64}|https?://[^\\s<>\"']+)");
     public static final String EXTRA_FORCE_PROFILE_V1 = "force_profile_v1";
     private IosgramProfileV2Views.ActionButtonsRowView actionButtonsRow;
@@ -138,6 +138,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private long lastBoundAvatarDialogId = Long.MIN_VALUE;
     private long lastBoundAvatarPhotoId = Long.MIN_VALUE;
     private long lastBoundFullPhotoId = Long.MIN_VALUE;
+    private long expandedPhotosAvatarPhotoId = Long.MIN_VALUE;
     private boolean lastBoundFullPhotoIsVideo;
     private boolean lastBoundAvatarIsUser;
     private double lastBoundFullPhotoVideoTs;
@@ -212,7 +213,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
     public static IosgramProfileV2Activity fromProfileActivity(ProfileActivity profileActivity) {
         Bundle arguments = profileActivity.getArguments();
-        return new IosgramProfileV2Activity(arguments != null ? new Bundle(arguments) : new Bundle());
+        IosgramProfileV2Activity v2 = new IosgramProfileV2Activity(arguments != null ? new Bundle(arguments) : new Bundle());
+        v2.sharedMediaPreloader = profileActivity.getSharedMediaPreloader();
+        v2.chatInfo = profileActivity.getChatInfo();
+        v2.userInfo = profileActivity.getUserInfo();
+        return v2;
     }
 
     public IosgramProfileV2Activity(Bundle bundle) {
@@ -287,7 +292,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
                 return false;
             }
-            this.userInfo = getMessagesController().getUserFull(this.userId);
+            TLRPC.UserFull cachedUserFull = getMessagesController().getUserFull(this.userId);
+            if (cachedUserFull != null) {
+                this.userInfo = cachedUserFull;
+            }
             getMessagesController().loadFullUser(this.currentUser, this.classGuid, true);
         } else {
             long j2 = this.chatId;
@@ -306,14 +314,24 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
                     return false;
                 }
-                this.chatInfo = getMessagesController().getChatFull(this.chatId);
+                TLRPC.ChatFull cachedChatFull = getMessagesController().getChatFull(this.chatId);
+                if (cachedChatFull != null) {
+                    this.chatInfo = cachedChatFull;
+                }
                 getMessagesController().loadFullChat(this.chatId, this.classGuid, true);
             } else {
                 this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
                 return false;
             }
         }
-        this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
+        if (this.sharedMediaPreloader != null && this.sharedMediaPreloader.getTopicId() != this.topicId) {
+            this.sharedMediaPreloader.onDestroy(this);
+            this.sharedMediaPreloader = null;
+        }
+        if (this.sharedMediaPreloader == null) {
+            this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
+        }
+        this.sharedMediaPreloader.addDelegate(this);
         try {
             StarsController.GiftsList profileGiftsList = StarsController.getInstance(this.currentAccount).getProfileGiftsList(this.dialogId);
             this.profileGiftsList = profileGiftsList;
@@ -331,6 +349,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         notificationCenter.addObserver(this, NotificationCenter.starBalanceUpdated);
         notificationCenter.addObserver(this, NotificationCenter.storiesUpdated);
         notificationCenter.addObserver(this, NotificationCenter.didReceiveNewMessages);
+        notificationCenter.addObserver(this, NotificationCenter.mainUserInfoChanged);
+        notificationCenter.addObserver(this, NotificationCenter.dialogPhotosUpdate);
+        notificationCenter.addObserver(this, NotificationCenter.channelRecommendationsLoaded);
         // Phase 32 #3h: MediaController posts playback events on per-account NotificationCenter, not global.
         notificationCenter.addObserver(this, NotificationCenter.messagePlayingDidStart);
         notificationCenter.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
@@ -359,6 +380,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         notificationCenter.removeObserver(this, NotificationCenter.starBalanceUpdated);
         notificationCenter.removeObserver(this, NotificationCenter.storiesUpdated);
         notificationCenter.removeObserver(this, NotificationCenter.didReceiveNewMessages);
+        notificationCenter.removeObserver(this, NotificationCenter.mainUserInfoChanged);
+        notificationCenter.removeObserver(this, NotificationCenter.dialogPhotosUpdate);
+        notificationCenter.removeObserver(this, NotificationCenter.channelRecommendationsLoaded);
         notificationCenter.removeObserver(this, NotificationCenter.messagePlayingDidStart);
         notificationCenter.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         notificationCenter.removeObserver(this, NotificationCenter.messagePlayingDidReset);
@@ -366,6 +390,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         SharedMediaLayout.SharedMediaPreloader sharedMediaPreloader = this.sharedMediaPreloader;
         if (sharedMediaPreloader != null) {
             sharedMediaPreloader.onDestroy(this);
+            sharedMediaPreloader.removeDelegate(this);
         }
         SharedMediaLayout sharedMediaLayout = this.sharedMediaLayout;
         if (sharedMediaLayout != null) {
@@ -555,6 +580,18 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
         };
         this.sharedMediaLayout = mediaView;
+        if (this.sharedMediaPreloader != null && this.sharedMediaPreloader.isMediaWasLoaded()) {
+            final int[] counts = this.sharedMediaPreloader.getLastMediaCount();
+            if (counts != null) {
+                mediaView.setNewMediaCounts(counts);
+            }
+        }
+        mediaView.setOnTopPanelShiftChanged(() -> {
+            if (this.rootView != null) {
+                this.rootView.requestLayout();
+                this.rootView.invalidate();
+            }
+        });
         this.rootView.addView(mediaView, LayoutHelper.createFrame(-1, -1, 48));
 
         // Phase 35: progressive blur header matching Profile 1 (headerBlurView over cards, headerFadeView over media pages below tabs)
@@ -816,6 +853,16 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     }
 
     private TLRPC.Photo pickProfileFullPhoto() {
+        if (this.currentUser != null && this.expandedPhotosDialogId == this.dialogId && !this.expandedPhotos.isEmpty()) {
+            final int idx = Math.max(0, Math.min(this.expandedPhotoIndex, this.expandedPhotos.size() - 1));
+            final TLRPC.Photo ep = this.expandedPhotos.get(idx);
+            if (ep instanceof TLRPC.TL_photo) {
+                final boolean isPersonal = this.currentUser.photo != null && this.currentUser.photo.personal;
+                if (!isPersonal || (this.userInfo != null && this.userInfo.personal_photo != null && ep.id == this.userInfo.personal_photo.id)) {
+                    return ep;
+                }
+            }
+        }
         if (this.currentUser != null && this.userInfo != null) {
             final long photoId = this.currentUser.photo != null ? this.currentUser.photo.photo_id : 0L;
             final boolean isPersonal = this.currentUser.photo != null && this.currentUser.photo.personal;
@@ -879,6 +926,15 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             this.avatarDrawable.setInfo(this.currentAccount, this.currentUser);
             final long photoId = this.currentUser.photo != null ? this.currentUser.photo.photo_id : 0L;
             final boolean isPersonal = this.currentUser.photo != null && this.currentUser.photo.personal;
+            if (this.expandedPhotosDialogId != this.dialogId
+                    || (photoId != 0L && this.expandedPhotosAvatarPhotoId != Long.MIN_VALUE && this.expandedPhotosAvatarPhotoId != photoId)) {
+                this.expandedPhotosDialogId = Long.MIN_VALUE;
+                this.expandedPhotosPrimaryId = Long.MIN_VALUE;
+                this.expandedPhotosAvatarPhotoId = Long.MIN_VALUE;
+                this.expandedPhotoIndex = 0;
+                this.expandedPhotos.clear();
+                this.expandedPhotosLoading = false;
+            }
             final TLRPC.Photo fullPhoto = pickProfileFullPhoto();
             final boolean hasFullPhoto = fullPhoto != null;
             final TLRPC.VideoSize fullVideoSize = pickLargestNonFrameVideoSize(fullPhoto);
@@ -903,13 +959,6 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 getMessagesController().loadFullUser(this.currentUser, this.classGuid, true);
             }
             if (!unchanged) {
-                if (this.expandedPhotosDialogId != this.dialogId || this.expandedPhotosPrimaryId != fullPhotoId) {
-                    this.expandedPhotosDialogId = Long.MIN_VALUE;
-                    this.expandedPhotosPrimaryId = Long.MIN_VALUE;
-                    this.expandedPhotoIndex = 0;
-                    this.expandedPhotos.clear();
-                    this.expandedPhotosLoading = false;
-                }
                 this.lastBoundAvatarIsUser = true;
                 this.lastBoundAvatarDialogId = this.currentUser.id;
                 this.lastBoundAvatarPhotoId = photoId;
@@ -950,6 +999,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     this.fullPhotoReceiver.setAutoRepeat(1);
                     if (fullPhoto != null) {
                         final TLRPC.PhotoSize hi = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(fullPhoto.sizes, 1280);
+                        if (hi != null && hi.location != null && fullPhoto.dc_id != 0) {
+                            hi.location.dc_id = fullPhoto.dc_id;
+                            hi.location.file_reference = fullPhoto.file_reference;
+                        }
                         final ImageLocation hiLoc = hi != null ? ImageLocation.getForPhoto(hi, fullPhoto) : (bigLoc != null ? bigLoc : smallLoc);
                         final boolean samePhoto = fullPhoto.id != 0L && fullPhoto.id == photoId;
                         final TLRPC.PhotoSize ownThumb = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(fullPhoto.sizes, 160);
@@ -981,6 +1034,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     this.avatarReceiver.setForUserOrChat(this.currentUser, this.avatarDrawable, (Object) null, true, 0, false);
                     this.fullPhotoReceiver.clearImage();
                 }
+            }
+            if (this.currentUser.photo != null && !(this.currentUser.photo instanceof TLRPC.TL_userProfilePhotoEmpty)) {
+                ensureExpandedPhotosLoaded();
             }
         } else if (this.currentChat != null) {
             this.avatarDrawable.setInfo(this.currentAccount, this.currentChat);
@@ -2979,7 +3035,53 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             return;
         }
+        if (i == NotificationCenter.mainUserInfoChanged) {
+            if (this.myProfile) {
+                this.expandedPhotosDialogId = Long.MIN_VALUE;
+                this.expandedPhotosPrimaryId = Long.MIN_VALUE;
+                this.expandedPhotosAvatarPhotoId = Long.MIN_VALUE;
+                this.expandedPhotoIndex = 0;
+                this.expandedPhotos.clear();
+                this.expandedPhotosLoading = false;
+                this.lastBoundAvatarPhotoId = Long.MIN_VALUE;
+                this.lastBoundFullPhotoId = Long.MIN_VALUE;
+                refreshAll(false);
+            }
+            return;
+        }
+        if (i == NotificationCenter.dialogPhotosUpdate) {
+            if (objArr != null && objArr.length > 0 && objArr[0] instanceof MessagesController.DialogPhotos) {
+                final MessagesController.DialogPhotos dp = (MessagesController.DialogPhotos) objArr[0];
+                if (dp.dialogId == this.dialogId && !dp.fromCache) {
+                    this.expandedPhotosDialogId = Long.MIN_VALUE;
+                    this.expandedPhotosPrimaryId = Long.MIN_VALUE;
+                    this.expandedPhotosAvatarPhotoId = Long.MIN_VALUE;
+                    this.expandedPhotosLoading = false;
+                    ensureExpandedPhotosLoaded();
+                }
+            }
+            return;
+        }
+        if (i == NotificationCenter.channelRecommendationsLoaded) {
+            if (objArr != null && objArr.length > 0 && objArr[0] instanceof Long && ((Long) objArr[0]).longValue() == this.dialogId) {
+                updateSelectedMediaTabText();
+                if (this.rootView != null) {
+                    this.rootView.requestLayout();
+                    this.rootView.invalidate();
+                }
+            }
+            return;
+        }
         if (i == NotificationCenter.updateInterfaces || i == NotificationCenter.storiesUpdated) {
+            if (i == NotificationCenter.updateInterfaces && objArr != null && objArr.length > 0 && objArr[0] instanceof Integer) {
+                final int mask = ((Integer) objArr[0]).intValue();
+                if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0) {
+                    this.expandedPhotosDialogId = Long.MIN_VALUE;
+                    this.expandedPhotosPrimaryId = Long.MIN_VALUE;
+                    this.expandedPhotosAvatarPhotoId = Long.MIN_VALUE;
+                    this.expandedPhotosLoading = false;
+                }
+            }
             refreshAll(false);
             return;
         }
@@ -3004,6 +3106,24 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 if (isPlayingThisPeerMusic()) {
                     this.rootView.postInvalidateOnAnimation();
                 }
+            }
+        }
+    }
+
+    @Override
+    public void mediaCountUpdated() {
+        if (this.sharedMediaLayout != null && this.sharedMediaPreloader != null) {
+            final int[] counts = this.sharedMediaPreloader.getLastMediaCount();
+            if (counts != null) {
+                this.sharedMediaLayout.setNewMediaCounts(counts);
+            }
+        }
+        updateSelectedMediaTabText();
+        if (this.rootView != null) {
+            this.rootView.requestLayout();
+            this.rootView.invalidate();
+            if (this.glassEngine != null && this.rootView.isAttachedToWindow()) {
+                this.glassEngine.invalidate();
             }
         }
     }
@@ -3223,12 +3343,16 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 this.expandedPhotosLoading = false;
                 if (isFinishing() || this.dialogId != reqDialogId) return;
                 final ArrayList<TLRPC.Photo> list = new ArrayList<>();
-                final TLRPC.Photo curPrimary = pickProfileFullPhoto();
-                final long curPrimaryId = curPrimary != null ? curPrimary.id
-                        : (this.currentUser != null && this.currentUser.photo != null ? this.currentUser.photo.photo_id : 0L);
-                if (curPrimary != null) list.add(curPrimary);
+                final TLRPC.UserFull uf = this.userInfo != null ? this.userInfo : getMessagesController().getUserFull(reqDialogId);
+                if (uf != null && uf.personal_photo instanceof TLRPC.TL_photo) {
+                    list.add(uf.personal_photo);
+                }
                 if (response instanceof TLRPC.photos_Photos) {
                     final TLRPC.photos_Photos res = (TLRPC.photos_Photos) response;
+                    if (res.users != null && !res.users.isEmpty()) {
+                        getMessagesStorage().putUsersAndChats(res.users, null, true, true);
+                        getMessagesController().putUsers(res.users, false);
+                    }
                     if (res.photos != null) {
                         for (int i = 0; i < res.photos.size(); i++) {
                             final TLRPC.Photo p = res.photos.get(i);
@@ -3241,19 +3365,28 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                         }
                     }
                 }
-                if (curPrimary == null && curPrimaryId != 0L) {
-                    for (int i = 1; i < list.size(); i++) {
-                        if (list.get(i).id == curPrimaryId) {
-                            list.add(0, list.remove(i));
-                            break;
-                        }
+                if (this.myProfile && UserObject.hasFallbackPhoto(uf) && uf.fallback_photo instanceof TLRPC.TL_photo) {
+                    boolean dup = false;
+                    for (int j = 0; j < list.size(); j++) {
+                        if (list.get(j).id == uf.fallback_photo.id && uf.fallback_photo.id != 0L) { dup = true; break; }
                     }
+                    if (!dup) list.add(uf.fallback_photo);
                 }
+                if (list.isEmpty()) {
+                    final TLRPC.Photo curPrimary = pickProfileFullPhoto();
+                    if (curPrimary != null) list.add(curPrimary);
+                }
+                final long avatarIdNow = (this.currentUser != null && this.currentUser.photo != null) ? this.currentUser.photo.photo_id : 0L;
+                final long firstId = !list.isEmpty() ? list.get(0).id : avatarIdNow;
                 this.expandedPhotos.clear();
                 this.expandedPhotos.addAll(list);
                 this.expandedPhotosDialogId = reqDialogId;
-                this.expandedPhotosPrimaryId = curPrimaryId;
+                this.expandedPhotosPrimaryId = firstId;
+                this.expandedPhotosAvatarPhotoId = avatarIdNow;
                 this.expandedPhotoIndex = Math.max(0, Math.min(this.expandedPhotoIndex, Math.max(0, list.size() - 1)));
+                if (this.expandedPhotoIndex == 0 && !list.isEmpty() && list.get(0).id != 0L && list.get(0).id != this.lastBoundFullPhotoId) {
+                    bindPhotoToFullReceiver(this.fullPhotoReceiver, list.get(0), true);
+                }
                 if (this.rootView != null) this.rootView.invalidate();
             }));
         } else if (this.currentChat != null) {
@@ -3300,6 +3433,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         final String parent = "avatar_" + this.dialogId + "_" + photo.id;
         final TLRPC.PhotoSize hi = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 1280);
         final TLRPC.PhotoSize thumb = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 160);
+        if (hi != null && hi.location != null && photo.dc_id != 0) {
+            hi.location.dc_id = photo.dc_id;
+            hi.location.file_reference = photo.file_reference;
+        }
         final ImageLocation hiLoc = hi != null ? ImageLocation.getForPhoto(hi, photo) : null;
         final ImageLocation thumbLoc = thumb != null ? ImageLocation.getForPhoto(thumb, photo) : null;
         final String thumbFilter = (thumb instanceof TLRPC.TL_photoStrippedSize) ? "b" : "100_100";
@@ -3440,14 +3577,26 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final org.telegram.ui.ActionBar.BottomSheet bs = new org.telegram.ui.ActionBar.BottomSheet(act, false);
             bs.setCustomView(sheet);
 
+            final long currentMainId = (this.currentUser != null && this.currentUser.photo != null && this.currentUser.photo.photo_id != 0L)
+                    ? this.currentUser.photo.photo_id
+                    : (this.userInfo != null && this.userInfo.profile_photo instanceof TLRPC.TL_photo ? this.userInfo.profile_photo.id : 0L);
+            if (currentMainId != 0L) {
+                for (int mi = 1; mi < photos.size(); mi++) {
+                    if (photos.get(mi).id == currentMainId) {
+                        photos.add(0, photos.remove(mi));
+                        break;
+                    }
+                }
+            }
             for (int i = 0; i < photos.size(); i++) {
                 final TLRPC.Photo photo = photos.get(i);
                 final int idx = i;
+                final boolean isMain = currentMainId != 0L ? (photo.id == currentMainId) : (idx == 0);
                 final android.widget.LinearLayout col = new android.widget.LinearLayout(act);
                 col.setOrientation(android.widget.LinearLayout.VERTICAL);
                 col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
                 final org.telegram.ui.Components.BackupImageView biv = new org.telegram.ui.Components.BackupImageView(act);
-                biv.setRoundRadius(AndroidUtilities.dp(idx == 0 ? 64 : 18));
+                biv.setRoundRadius(AndroidUtilities.dp(isMain ? 64 : 18));
                 final TLRPC.PhotoSize big = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 640);
                 final TLRPC.PhotoSize small = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 160);
                 biv.setImage(ImageLocation.getForPhoto(big, photo), "240_240", ImageLocation.getForPhoto(small, photo), "100_100", this.avatarDrawable, null, null, 0, photo);
@@ -3466,7 +3615,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     btn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
                     btn.setGravity(android.view.Gravity.CENTER);
                     btn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-                    if (idx == 0) {
+                    if (isMain) {
                         btn.setText(IosgramConfig.t("Основная", "Main"));
                         btn.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
                     } else {
@@ -3483,16 +3632,65 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                             getConnectionsManager().sendRequest(upd, (r2, e2) -> AndroidUtilities.runOnUIThread(() -> {
                                 if (e2 == null) {
                                     bs.dismiss();
+                                    TLRPC.Photo newPhoto = photo;
+                                    if (r2 instanceof TLRPC.TL_photos_photo) {
+                                        final TLRPC.TL_photos_photo pp = (TLRPC.TL_photos_photo) r2;
+                                        if (pp.users != null && !pp.users.isEmpty()) {
+                                            getMessagesController().putUsers(pp.users, false);
+                                        }
+                                        if (pp.photo instanceof TLRPC.TL_photo) {
+                                            newPhoto = pp.photo;
+                                        }
+                                    }
+                                    TLRPC.User user = getMessagesController().getUser(getUserConfig().getClientUserId());
+                                    if (user == null) user = this.currentUser;
+                                    if (user != null) {
+                                        final TLRPC.PhotoSize bigSize = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(newPhoto.sizes, 800);
+                                        final TLRPC.PhotoSize smallSize = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(newPhoto.sizes, 90);
+                                        if (user.photo == null || user.photo instanceof TLRPC.TL_userProfilePhotoEmpty) {
+                                            user.photo = new TLRPC.TL_userProfilePhoto();
+                                        }
+                                        user.photo.photo_id = newPhoto.id;
+                                        if (newPhoto.dc_id != 0) user.photo.dc_id = newPhoto.dc_id;
+                                        user.photo.has_video = newPhoto.video_sizes != null && !newPhoto.video_sizes.isEmpty();
+                                        if (smallSize != null && smallSize.location != null) user.photo.photo_small = smallSize.location;
+                                        if (bigSize != null && bigSize.location != null) user.photo.photo_big = bigSize.location;
+                                        user.flags |= 32;
+                                        getUserConfig().setCurrentUser(user);
+                                        getUserConfig().saveConfig(true);
+                                        final ArrayList<TLRPC.User> users = new ArrayList<>(1);
+                                        users.add(user);
+                                        getMessagesStorage().putUsersAndChats(users, null, false, true);
+                                        final TLRPC.UserFull uf = getMessagesController().getUserFull(user.id);
+                                        if (uf != null) {
+                                            uf.profile_photo = newPhoto;
+                                            getMessagesStorage().updateUserInfo(uf, false);
+                                            this.userInfo = uf;
+                                        }
+                                        getMessagesController().getDialogPhotos(user.id).reset();
+                                        getMessagesController().getDialogPhotos(user.id).load(0, MessagesController.DialogPhotos.STEP);
+                                        this.currentUser = user;
+                                        getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+                                        getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_AVATAR);
+                                    }
                                     this.expandedPhotosDialogId = Long.MIN_VALUE;
                                     this.expandedPhotosPrimaryId = Long.MIN_VALUE;
+                                    this.expandedPhotosAvatarPhotoId = Long.MIN_VALUE;
                                     this.expandedPhotoIndex = 0;
                                     this.expandedPhotos.clear();
+                                    this.expandedPhotosLoading = false;
                                     this.lastBoundAvatarPhotoId = Long.MIN_VALUE;
+                                    this.lastBoundFullPhotoId = Long.MIN_VALUE;
                                     this.lastRequestedFullUserPhotoId = Long.MIN_VALUE;
-                                    getMessagesController().reloadUser(this.currentUser.id);
-                                    getMessagesController().loadFullUser(this.currentUser, this.classGuid, true);
+                                    if (this.currentUser != null) {
+                                        getMessagesController().loadFullUser(this.currentUser, this.classGuid, true);
+                                    }
+                                    bindAvatarAndBackdrop();
                                     BulletinFactory.of(IosgramProfileV2Activity.this).createSimpleBulletin(R.raw.contact_check,
                                         IosgramConfig.t("Главная аватарка обновлена", "Main photo updated")).show();
+                                } else {
+                                    BulletinFactory.of(IosgramProfileV2Activity.this).createErrorBulletin(
+                                        IosgramConfig.t("Не удалось обновить аватарку", "Failed to update photo")).show();
                                 }
                             }));
                         });
@@ -4243,13 +4441,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 final android.view.ViewGroup.LayoutParams flp = a.headerFadeView.getLayoutParams();
                 if (flp != null && flp.height != totalBlurH) {
                     flp.height = totalBlurH;
-                    a.headerFadeView.setLayoutParams(flp);
+                    if (a.headerFadeView.isLaidOut() && a.headerFadeView.getWidth() == width) {
+                        a.headerFadeView.setBottom(a.headerFadeView.getTop() + totalBlurH);
+                    } else {
+                        a.headerFadeView.requestLayout();
+                    }
                 }
                 a.headerFadeView.setTranslationY(-mediaTopF);
             }
             lastMediaTopForBlur = mediaTopF;
             final boolean tabsPinned = mediaTop <= Math.round(pinnedHeaderBottomY) + 1;
             a.sharedMediaLayout.setPinnedToTop(tabsPinned);
+            if (a.sharedMediaLayout.scrollSlidingTextTabStrip != null) {
+                a.sharedMediaLayout.scrollSlidingTextTabStrip.setOpen(tabsPinned);
+            }
 
             final double collapseProgress = maxHeaderCardsScroll > 0.5f
                     ? IosgramProfileV2Model.clamp01((scrollPx - shiftPx) / Math.max(1.0f, restFirstCardTopY - pinnedHeaderBottomY))
@@ -4428,7 +4633,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             if (a.headerBlurView != null) {
                 a.headerBlurView.setAlpha(pocket);
-                if (pocket > 0.005f && a.headerBlurView.getVisibility() == VISIBLE) {
+                a.headerBlurView.setVisibility(pocket > 0.005f ? VISIBLE : GONE);
+                if (pocket > 0.005f) {
                     if (hasMediaTabsDraw && !Float.isNaN(lastMediaTopForBlur)) {
                         final int sv = canvas.save();
                         canvas.clipRect(0.0f, 0.0f, width, lastMediaTopForBlur);
@@ -4673,8 +4879,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             if (a.expandedPhotoIndex != 0 && !expandDragActive && !expandSpring.running && a.expandProgress <= 0.002f) {
                 a.expandedPhotoIndex = 0;
-                a.lastBoundAvatarPhotoId = Long.MIN_VALUE;
-                a.bindAvatarAndBackdrop();
+                if (!a.expandedPhotos.isEmpty()) {
+                    a.bindPhotoToFullReceiver(a.fullPhotoReceiver, a.expandedPhotos.get(0), true);
+                } else {
+                    a.lastBoundAvatarPhotoId = Long.MIN_VALUE;
+                    a.bindAvatarAndBackdrop();
+                }
             }
 
             final double suction = collapseModel.suction;
