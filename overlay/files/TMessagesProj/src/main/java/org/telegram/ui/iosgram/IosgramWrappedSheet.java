@@ -2930,7 +2930,7 @@ public class IosgramWrappedSheet extends BottomSheet {
     }
 
     /** Transparent specular rim + subtle diagonal sheen overlay for iOS 26 Liquid Glass controls. */
-    private static final class GlassSpecularRimDrawable extends Drawable {
+    static final class GlassSpecularRimDrawable extends Drawable {
         private final float radiusPx;
         private final boolean dark;
         private final boolean capsule;

@@ -72,7 +72,8 @@ public final class IosgramWrappedStore {
 
     public static final String KEY_AUTO_DAILY_SYNC = "wrapped_auto_daily_sync";
     // v6: purges stale limit=1 artist_genre_cache entries and enforces exact artistName verification.
-    private static final int DB_VERSION = 6;
+    // v7: drops stale profile_music_cache rows for past years so current profile taste never leaks into prior years.
+    private static final int DB_VERSION = 7;
     private final AtomicBoolean genreLookupInFlight = new AtomicBoolean(false);
     private static final long AUTO_SYNC_INTERVAL_MS = 6L * 3600L * 1000L;
     private static final long BALANCE_TTL_SEC = 12L * 3600L;
@@ -1110,23 +1111,25 @@ public final class IosgramWrappedStore {
                     }
                 } catch (Throwable ignore) {}
 
-                // 2: User's own Telegram profile saved music cache
-                try (Cursor c = d.rawQuery(
-                    "SELECT doc_id, title, artist, genre, duration_sec, date_sec "
-                        + "FROM profile_music_cache WHERE year = ? ORDER BY idx ASC",
-                    new String[]{String.valueOf(targetYear)})) {
-                    while (c.moveToNext()) {
-                        final long docId = c.getLong(0);
-                        final String title = c.getString(1);
-                        final String artist = c.getString(2);
-                        final String genre = c.getString(3);
-                        final int dur = c.getInt(4);
-                        final int dateSec = c.getInt(5);
-                        final int mo = IosgramWrappedMusic.monthForUnixInYear(dateSec, targetYear);
-                        events.add(new IosgramWrappedMusic.RawMusicEvent(
-                            docId, title, artist, genre, dur, IosgramWrappedMusic.SOURCE_PROFILE_MUSIC, 1, mo));
-                    }
-                } catch (Throwable ignore) {}
+                // 2: User's own Telegram profile saved music cache (only for the current year)
+                if (targetYear == currentYear()) {
+                    try (Cursor c = d.rawQuery(
+                        "SELECT doc_id, title, artist, genre, duration_sec, date_sec "
+                            + "FROM profile_music_cache WHERE year = ? ORDER BY idx ASC",
+                        new String[]{String.valueOf(targetYear)})) {
+                        while (c.moveToNext()) {
+                            final long docId = c.getLong(0);
+                            final String title = c.getString(1);
+                            final String artist = c.getString(2);
+                            final String genre = c.getString(3);
+                            final int dur = c.getInt(4);
+                            final int dateSec = c.getInt(5);
+                            final int mo = IosgramWrappedMusic.monthForUnixInYear(dateSec, targetYear);
+                            events.add(new IosgramWrappedMusic.RawMusicEvent(
+                                docId, title, artist, genre, dur, IosgramWrappedMusic.SOURCE_PROFILE_MUSIC, 1, mo));
+                        }
+                    } catch (Throwable ignore) {}
+                }
 
                 // 2b: Explicit band/artist mentions captured from message text
                 try (Cursor c = d.rawQuery(
@@ -1247,7 +1250,7 @@ public final class IosgramWrappedStore {
         } catch (Throwable ignore) {}
 
         // Build map of user's own music library artists for mention matching + async iTunes API genre backfill
-        final HashMap<String, String> userKnownArtists = collectUserKnownArtists(events);
+        final HashMap<String, String> userKnownArtists = collectUserKnownArtists(events, targetYear == currentYear());
         IosgramWrappedMusic.mergeArtistMentionsFromWordTable(periodWords, userKnownArtists, mentionCounts);
 
         final boolean ru = IosgramConfig.isRussian();
@@ -1259,7 +1262,7 @@ public final class IosgramWrappedStore {
         return summary;
     }
 
-    private HashMap<String, String> collectUserKnownArtists(List<IosgramWrappedMusic.RawMusicEvent> events) {
+    private HashMap<String, String> collectUserKnownArtists(List<IosgramWrappedMusic.RawMusicEvent> events, boolean includeLiveLibrary) {
         final HashMap<String, String> map = new HashMap<>();
         if (events != null) {
             for (IosgramWrappedMusic.RawMusicEvent ev : events) {
@@ -1270,18 +1273,20 @@ public final class IosgramWrappedStore {
                 }
             }
         }
-        try {
-            final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
-            if (lib != null) {
-                for (IosgramMusicLibrary.Track tr : lib.songs()) {
-                    if (tr == null || TextUtils.isEmpty(tr.artist) || IosgramWrappedMusic.isUnknownArtist(tr.artist)) continue;
-                    final String k = IosgramWrappedMusic.normalizeArtistKey(tr.artist);
-                    if (k.length() >= 4 && !map.containsKey(k)) {
-                        map.put(k, tr.artist.trim());
+        if (includeLiveLibrary) {
+            try {
+                final IosgramMusicLibrary lib = IosgramMusicLibrary.get(account);
+                if (lib != null) {
+                    for (IosgramMusicLibrary.Track tr : lib.songs()) {
+                        if (tr == null || TextUtils.isEmpty(tr.artist) || IosgramWrappedMusic.isUnknownArtist(tr.artist)) continue;
+                        final String k = IosgramWrappedMusic.normalizeArtistKey(tr.artist);
+                        if (k.length() >= 4 && !map.containsKey(k)) {
+                            map.put(k, tr.artist.trim());
+                        }
                     }
                 }
-            }
-        } catch (Throwable ignore) {}
+            } catch (Throwable ignore) {}
+        }
         return map;
     }
 
@@ -1355,7 +1360,7 @@ public final class IosgramWrappedStore {
         });
     }
 
-    private static String stripCustomEmojiSpans(String txt, ArrayList<TLRPC.MessageEntity> entities) {
+    static String stripCustomEmojiSpans(String txt, ArrayList<TLRPC.MessageEntity> entities) {
         if (txt == null || txt.isEmpty() || entities == null || entities.isEmpty()) return txt;
         char[] buf = null;
         final int n = txt.length();
@@ -1363,8 +1368,20 @@ public final class IosgramWrappedStore {
             final TLRPC.MessageEntity e = entities.get(i);
             if (!(e instanceof TLRPC.TL_messageEntityCustomEmoji)) continue;
             final int start = Math.max(0, Math.min(n, e.offset));
-            final int end = Math.max(start, Math.min(n, e.offset + e.length));
+            int end = Math.max(start, Math.min(n, e.offset + e.length));
             if (start >= end) continue;
+            while (end < n) {
+                final int cp = txt.codePointAt(end);
+                final int cc = Character.charCount(cp);
+                if (cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3) {
+                    end += cc;
+                } else if (cp == 0x200D && end + cc < n) {
+                    end += cc;
+                    end += Character.charCount(txt.codePointAt(end));
+                } else {
+                    break;
+                }
+            }
             if (buf == null) buf = txt.toCharArray();
             for (int k = start; k < end; k++) buf[k] = ' ';
         }
@@ -2152,7 +2169,7 @@ public final class IosgramWrappedStore {
     }
 
     private void syncOwnProfileMusic(int year) {
-        if (year <= 0) return;
+        if (year <= 0 || year != currentYear()) return;
         try {
             final long nowSec = System.currentTimeMillis() / 1000L;
             final String lastStr = getMeta("profile_music_ts_" + year);
@@ -3644,11 +3661,13 @@ public final class IosgramWrappedStore {
                     hl.longestText = snippet(txt, 140);
                 }
 
-                // Full grapheme emoji extraction (skip TL_messageEntityCustomEmoji alt Unicode chars
-                // so custom emoji packs never pollute the user's real Unicode emoji counts)
-                HashMap<String, Integer> em = emojis.get(dk);
-                if (em == null) emojis.put(dk, em = new HashMap<>());
-                collectEmojis(stripCustomEmojiSpans(txt, m.entities), em);
+                // Full grapheme emoji extraction (skip TL_messageEntityCustomEmoji alt chars,
+                // inline-bot outputs, and bot messages with inline keyboards)
+                if (m.via_bot_id == 0L && !(m.reply_markup instanceof TLRPC.TL_replyInlineMarkup)) {
+                    HashMap<String, Integer> em = emojis.get(dk);
+                    if (em == null) emojis.put(dk, em = new HashMap<>());
+                    collectEmojis(stripCustomEmojiSpans(txt, m.entities), em);
+                }
 
                 // Significant words
                 HashMap<String, Integer> wm = words.get(dk);
@@ -4265,6 +4284,12 @@ public final class IosgramWrappedStore {
             }
             if (oldVersion < 6) {
                 try { db.execSQL("DELETE FROM artist_genre_cache"); } catch (Throwable ignore) {}
+            }
+            if (oldVersion < 7) {
+                try {
+                    final int curYear = Calendar.getInstance().get(Calendar.YEAR);
+                    db.execSQL("DELETE FROM profile_music_cache WHERE year < ?", new Object[]{curYear});
+                } catch (Throwable ignore) {}
             }
             onCreate(db);
         }

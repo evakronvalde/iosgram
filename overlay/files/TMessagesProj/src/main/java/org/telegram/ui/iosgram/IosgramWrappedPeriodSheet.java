@@ -48,8 +48,20 @@ import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RadialProgressView;
+import android.os.Build;
+import org.telegram.messenger.LiteMode;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosGlass;
+import org.telegram.ui.ios.IosLiquidPillDrawable;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.glass.GlassCaptureSourceCanvas;
+import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -112,6 +124,10 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
     private final Map<String, IosgramWrappedLlm.TldrResult> tldrMemory = new HashMap<>();
     private final Map<String, String> tldrErrors = new HashMap<>();
     private final AtomicBoolean tldrCancelled = new AtomicBoolean(false);
+    private BaseFragmentSimpleGlass periodSimpleGlass;
+    private BlurredBackgroundDrawableViewFactory periodLiquidFactory;
+    private boolean periodCapturingGlass;
+    private boolean periodDismissed;
 
     private final IosgramWrappedStore.SyncListener syncListener =
         new IosgramWrappedStore.SyncListener() {
@@ -196,20 +212,26 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
-        scroll.setPadding(0, dp(176), 0, dp(28) + AndroidUtilities.navigationBarHeight);
+        scroll.setPadding(0, dp(180), 0, dp(28) + AndroidUtilities.navigationBarHeight);
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        // Phase 31: smooth 6-stop header fade matching iOS 26 sheet style (no sharp bleed of numbers)
+        initPeriodLiquidGlass();
+
+        // Phase 35: real progressive blur fade under the header so scrolled charts never collide with controls
         final View topFade = new View(context);
-        final int ec = edgeColor();
-        final int ecRgb = ec & 0x00FFFFFF;
-        topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{ec, ec, ec, ecRgb | 0xDE000000, ecRgb | 0x7A000000, ecRgb}));
+        if (this.periodSimpleGlass != null) {
+            topFade.setBackground(this.periodSimpleGlass.createActionBarFadeDrawable(topFade));
+        } else {
+            final int ec = edgeColor();
+            final int ecRgb = ec & 0x00FFFFFF;
+            topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{ec, ec, ec, ecRgb | 0xE8000000, ecRgb | 0x8C000000, ecRgb}));
+        }
         topFade.setClickable(false);
-        root.addView(topFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 192, Gravity.TOP));
+        root.addView(topFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 198, Gravity.TOP));
 
         // Grabber
         final View grab = new View(context);
@@ -236,12 +258,8 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleBox.setGravity(Gravity.CENTER_HORIZONTAL);
         titleBox.setPadding(dp(16), dp(5), dp(16), dp(5));
-        final GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setCornerRadius(dp(22));
-        pillBg.setColor(isDark() ? 0xCC1E1E22 : 0xE6FFFFFF);
-        pillBg.setStroke(Math.max(1, dp(0.75f)), isDark() ? 0x2EFFFFFF : 0x1A000000);
-        titleBox.setBackground(pillBg);
-        titleBox.setElevation(dp(4));
+        titleBox.setBackground(buildPeriodLiquidCapsule(titleBox, 22));
+        titleBox.setElevation(dp(2));
         titleTv = txt(context, 15.5f, IosFonts.semibold(), textColor());
         titleTv.setSingleLine(true);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -277,10 +295,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         segmentTrack.setOrientation(LinearLayout.HORIZONTAL);
         segmentTrack.setGravity(Gravity.CENTER_VERTICAL);
         segmentTrack.setPadding(dp(2.5f), dp(2.5f), dp(2.5f), dp(2.5f));
-        final GradientDrawable trBg = new GradientDrawable();
-        trBg.setCornerRadius(dp(20));
-        trBg.setColor(isDark() ? 0x3D767680 : 0x1F767680);
-        segmentTrack.setBackground(trBg);
+        segmentTrack.setBackground(buildPeriodLiquidCapsule(segmentTrack, 20));
         headerWrap.addView(segmentTrack, LayoutHelper.createLinear(-1, 38, 0, 10, 0, 0));
 
         // Period navigator: <  Декабрь 2026  >
@@ -311,6 +326,10 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
                 loadAndRender();
             }
         });
+        prevBtn.setBackground(new LayerDrawable(new Drawable[]{buildPeriodLiquidCapsule(prevBtn, 17),
+            Theme.createCircleSelectorDrawable(isDark() ? 0x28FFFFFF : 0x16000000, 0, 0)}));
+        nextBtn.setBackground(new LayerDrawable(new Drawable[]{buildPeriodLiquidCapsule(nextBtn, 17),
+            Theme.createCircleSelectorDrawable(isDark() ? 0x28FFFFFF : 0x16000000, 0, 0)}));
         navRow.addView(prevBtn, LayoutHelper.createLinear(34, 34));
         navRow.addView(periodLabel, LayoutHelper.createLinear(0, -2, 1f, 8, 0, 8, 0));
         navRow.addView(nextBtn, LayoutHelper.createLinear(34, 34));
@@ -323,10 +342,88 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         updateRecalcLabel(store.getSyncState());
         rebuildSegments();
         switchMode(this.mode);
+        if (root != null) {
+            root.post(() -> {
+                if (!periodDismissed && glassEngine != null) glassEngine.invalidate();
+            });
+        }
+    }
+
+    private void initPeriodLiquidGlass() {
+        final boolean allowBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            && !IosgramMaterial.isSolid()
+            && LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR);
+        if (!allowBlur || root == null) return;
+        try {
+            this.periodSimpleGlass = new BaseFragmentSimpleGlass(this.glassEngine, IosgramWrappedPeriodSheet::bgColor);
+            final GlassCaptureSourceCanvas cap = this.periodSimpleGlass.getCaptureSourceCanvas();
+            if (cap != null) {
+                final GlassSourceColor fallback = new GlassSourceColor();
+                fallback.setColor(bgColor());
+                final GlassSourceRenderNode frostedNode = new GlassSourceRenderNode(fallback);
+                frostedNode.setUnderSource(fallback);
+                frostedNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.FROSTED_GLASS);
+                final GlassSourceRenderNode liquidNode = new GlassSourceRenderNode(fallback);
+                liquidNode.setUnderSource(fallback);
+                liquidNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.GLASS);
+                this.periodLiquidFactory = new BlurredBackgroundDrawableViewFactory(liquidNode, frostedNode, frostedNode);
+                this.periodLiquidFactory.setGlassEngine(this.glassEngine);
+                this.periodLiquidFactory.setLiquidGlassEffectAllowed(IosgramMaterial.isGlass());
+            }
+            this.glassEngine.setRoot(root);
+            this.periodSimpleGlass.setViews(root, null, resourcesProvider);
+            this.periodSimpleGlass.setCapture((canvas, bounds) -> {
+                if (this.periodCapturingGlass || this.periodDismissed || scroll == null) return;
+                this.periodCapturingGlass = true;
+                try {
+                    canvas.drawColor(bgColor());
+                    scroll.draw(canvas);
+                } finally {
+                    this.periodCapturingGlass = false;
+                }
+            });
+            scroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
+                if (!this.periodDismissed && this.glassEngine != null) {
+                    this.glassEngine.invalidateScroll();
+                }
+            });
+            this.glassEngine.invalidate();
+        } catch (Throwable ignore) {
+            this.periodSimpleGlass = null;
+            this.periodLiquidFactory = null;
+        }
+    }
+
+    private Drawable buildPeriodLiquidCapsule(View targetView, int radiusDp) {
+        final boolean dark = isDark();
+        final float rPx = dp(radiusDp);
+        final BlurredBackgroundDrawableViewFactory fac = this.periodLiquidFactory != null
+            ? this.periodLiquidFactory
+            : (this.periodSimpleGlass != null ? this.periodSimpleGlass.factory : null);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && fac != null && targetView != null && !IosgramMaterial.isSolid()) {
+            try {
+                final int tint = dark ? 0x3D1C1C1E : 0x6EFFFFFF;
+                final BlurredBackgroundProvider prov = new BlurredBackgroundProviderBuilder(resourcesProvider)
+                    .setBackgroundColor((r, d) -> tint)
+                    .setStrokeColorTop(0, 0)
+                    .setStrokeColorBottom(0, 0)
+                    .setStrokeWidth(0, 0)
+                    .setShadowColor(dark ? 0x2E000000 : 0x18000000, dark ? 0x2E000000 : 0x18000000)
+                    .setShadowLayer(IosGlass.cgBlurToAndroidRadiusPx(14f), 0, dp(2))
+                    .build();
+                final BlurredBackgroundDrawable liquid = fac.create(targetView).setColorProvider(prov).setRadius(rPx);
+                return new LayerDrawable(new Drawable[]{liquid, new IosgramWrappedSheet.GlassSpecularRimDrawable(rPx, dark, true)});
+            } catch (Throwable ignore) {}
+        }
+        return new IosLiquidPillDrawable(false, dark, dark ? 0xCC1E1E22 : 0xE6FFFFFF, radiusDp);
     }
 
     @Override
     public void dismiss() {
+        periodDismissed = true;
+        if (periodSimpleGlass != null) {
+            try { periodSimpleGlass.setCapture((c, b) -> {}); } catch (Throwable ignore) {}
+        }
         tldrCancelled.set(true);
         store.removeListener(syncListener);
         NotificationCenter.getGlobalInstance().removeObserver(emojiDelegate, NotificationCenter.emojiLoaded);
@@ -1422,13 +1519,10 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         iv.setImageResource(resId);
         iv.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
         iv.setContentDescription(desc);
-        final GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(19));
-        bg.setColor(isDark() ? 0xCC1E1E22 : 0xE6FFFFFF);
-        bg.setStroke(Math.max(1, dp(0.75f)), isDark() ? 0x2EFFFFFF : 0x1A000000);
+        final Drawable bg = buildPeriodLiquidCapsule(iv, 19);
         iv.setBackground(new LayerDrawable(new Drawable[]{bg, Theme.createCircleSelectorDrawable(
             isDark() ? 0x28FFFFFF : 0x16000000, 0, 0)}));
-        iv.setElevation(dp(3));
+        iv.setElevation(dp(2));
         return iv;
     }
 
@@ -1814,19 +1908,17 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
             }
             @Override
             protected void onDraw(@NonNull Canvas c) {
+                super.onDraw(c);
                 final float cx = getWidth() / 2f, cy = getHeight() / 2f;
-                final float r = Math.min(cx, cy) - dp(0.5f);
-                fill.setColor(isDark() ? 0xCC1E1E22 : 0xE6FFFFFF);
-                c.drawCircle(cx, cy, r, fill);
-                rim.setColor(isDark() ? 0x2EFFFFFF : 0x1A000000);
-                c.drawCircle(cx, cy, r, rim);
                 stroke.setColor(isDark() ? 0xFFEBEBF5 : 0xFF3C3C43);
                 final float a = dp(5.4f);
                 c.drawLine(cx - a, cy - a, cx + a, cy + a, stroke);
                 c.drawLine(cx + a, cy - a, cx - a, cy + a, stroke);
             }
         };
-        v.setElevation(dp(3));
+        v.setBackground(new LayerDrawable(new Drawable[]{buildPeriodLiquidCapsule(v, 20),
+            Theme.createCircleSelectorDrawable(isDark() ? 0x28FFFFFF : 0x16000000, 0, 0)}));
+        v.setElevation(dp(2));
         return v;
     }
 

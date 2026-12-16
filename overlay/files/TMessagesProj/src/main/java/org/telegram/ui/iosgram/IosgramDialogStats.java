@@ -716,18 +716,21 @@ public class IosgramDialogStats {
                 r.textTheirs++;
                 r.charsTheirs += text.length();
             }
-            try {
-                final ArrayList<Emoji.EmojiSpanRange> ranges = Emoji.parseEmojis(text);
-                for (Emoji.EmojiSpanRange range : ranges) {
-                    if (range.code == null) continue;
-                    final String code = range.code.toString();
-                    if (isTextSymbol(code)) continue;
-                    int[] c = emoji.get(code);
-                    if (c == null) emoji.put(code, c = new int[3]);
-                    c[0]++;
-                    c[out ? 1 : 2]++;
+            if (m.via_bot_id == 0L && !(m.reply_markup instanceof TLRPC.TL_replyInlineMarkup)) {
+                try {
+                    final String cleanEmojiText = IosgramWrappedStore.stripCustomEmojiSpans(text, m.entities);
+                    final ArrayList<Emoji.EmojiSpanRange> ranges = Emoji.parseEmojis(cleanEmojiText);
+                    for (Emoji.EmojiSpanRange range : ranges) {
+                        if (range.code == null) continue;
+                        final String code = range.code.toString();
+                        if (isTextSymbol(code)) continue;
+                        int[] c = emoji.get(code);
+                        if (c == null) emoji.put(code, c = new int[3]);
+                        c[0]++;
+                        c[out ? 1 : 2]++;
+                    }
+                } catch (Throwable ignore) {
                 }
-            } catch (Throwable ignore) {
             }
             final int wordCount = countWords(text);
             if (out) r.wordsMine += wordCount; else r.wordsTheirs += wordCount;

@@ -3,6 +3,8 @@ package org.telegram.ui.iosgram;
 import android.os.SystemClock;
 import android.text.TextUtils;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
@@ -163,6 +165,7 @@ public final class IosgramWrappedCoordinator {
         if (base.getPendingDialogsCount(year) > 0) return null;
         final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
         if (stats == null || stats.sentMessages == 0) return null;
+        applyFrozenMusicSnapshot(v3, year, stats);
         final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
         final IosgramWrappedCore.WrappedSummaryV1 summary = IosgramWrappedCore.SummaryBuilder.build(input);
         final PreparedYear p = new PreparedYear(year, stats, input, summary, run.narrative,
@@ -231,6 +234,7 @@ public final class IosgramWrappedCoordinator {
 
             if (addTypology && preRun != null && preRun.narrative != null && !preRun.narrative.cards.isEmpty()) {
                 final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
+                applyFrozenMusicSnapshot(v3, year, stats);
                 final int msgs = stats != null ? stats.sentMessages : preRun.sentCount;
                 final List<String> missing = IosgramWrappedNarrative.missingTypologyCardIds(preRun.narrative);
                 final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
@@ -295,6 +299,7 @@ public final class IosgramWrappedCoordinator {
 
             if (imagesOnly && preRun != null && preRun.narrative != null && !preRun.narrative.cards.isEmpty()) {
                 final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
+                applyFrozenMusicSnapshot(v3, year, stats);
                 final int msgs = stats != null ? stats.sentMessages : preRun.sentCount;
                 emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, 12,
                     ru ? "Обновляем фото и обложки…" : "Refreshing photos & artwork…",
@@ -332,6 +337,9 @@ public final class IosgramWrappedCoordinator {
 
             // Never wipe an existing AI summary automatically on pipeline revision bump;
             // only explicit user-triggered AI or full rebuilds replace saved AI runs.
+            if (forceChatResync) {
+                v3.setMeta("music_snapshot_" + year, "");
+            }
             if (forceChatResync || forceAiRebuild) {
                 v3.deleteAiOnly(year);
             }
@@ -446,6 +454,9 @@ public final class IosgramWrappedCoordinator {
                 ru ? "Строим персонализированное досье" : "Compiling personalized summary & evidence",
                 liveMsgs[0], eta.estimate(73, 0), 0, true, null));
 
+            if (!forceChatResync && preRun != null && preRun.narrative != null && !preRun.narrative.cards.isEmpty()) {
+                applyFrozenMusicSnapshot(v3, year, stats);
+            }
             final IosgramWrappedCore.SummaryInput input = v3.buildSummaryInput(year, stats);
             final IosgramWrappedCore.WrappedSummaryV1 summary = IosgramWrappedCore.SummaryBuilder.build(input);
 
@@ -512,6 +523,15 @@ public final class IosgramWrappedCoordinator {
             if (cands == null) cands = new java.util.LinkedHashMap<>();
             // Persist atomically for instant offline opens
             v3.saveRun(year, summary.summaryHash, summary.json, provider, model, input.sentMessages, narrative, paths, cands);
+            if (stats != null && stats.musicSummary != null) {
+                final String existingSnap = v3.getMeta("music_snapshot_" + year);
+                if (forceChatResync || TextUtils.isEmpty(existingSnap)) {
+                    final String snapJson = serializeMusicSummary(stats.musicSummary);
+                    if (!TextUtils.isEmpty(snapJson)) {
+                        v3.setMeta("music_snapshot_" + year, snapJson);
+                    }
+                }
+            }
             v3.setMeta("pipeline_rev_" + year, PIPELINE_REV);
 
             final PreparedYear prepared = new PreparedYear(year, stats, input, summary, narrative, paths, cands);
@@ -644,6 +664,182 @@ public final class IosgramWrappedCoordinator {
                 return Math.max(0L, Math.round(avg * (100 - pct)) + floodWaitSec);
             }
             return Math.max(0L, Math.round(emaSecPerPct * (100 - pct)) + floodWaitSec);
+        }
+    }
+
+    private static void applyFrozenMusicSnapshot(IosgramWrappedV3Store v3, int year, IosgramWrappedStore.PeriodStats stats) {
+        if (v3 == null || stats == null) return;
+        try {
+            final String snap = v3.getMeta("music_snapshot_" + year);
+            if (TextUtils.isEmpty(snap)) return;
+            final IosgramWrappedMusic.MusicYearSummary parsed = deserializeMusicSummary(snap);
+            if (parsed != null) {
+                stats.musicSummary = parsed;
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static JSONArray serializeTracks(List<IosgramWrappedMusic.TrackRank> list) throws Exception {
+        final JSONArray a = new JSONArray();
+        if (list == null) return a;
+        for (IosgramWrappedMusic.TrackRank tr : list) {
+            if (tr == null) continue;
+            final JSONObject o = new JSONObject();
+            o.put("k", tr.key);
+            o.put("t", tr.title);
+            o.put("a", tr.artist);
+            o.put("g", tr.genre);
+            o.put("d", tr.durationSec);
+            o.put("ps", tr.primarySource);
+            o.put("pc", tr.playCount);
+            o.put("cc", tr.chatCount);
+            o.put("l", tr.liked);
+            o.put("ip", tr.inProfile);
+            o.put("sc", tr.score);
+            a.put(o);
+        }
+        return a;
+    }
+
+    private static List<IosgramWrappedMusic.TrackRank> deserializeTracks(JSONArray a) {
+        final List<IosgramWrappedMusic.TrackRank> out = new ArrayList<>();
+        if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) {
+            final JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            out.add(new IosgramWrappedMusic.TrackRank(
+                o.optString("k", ""), o.optString("t", ""), o.optString("a", ""),
+                o.optString("g", ""), o.optInt("d", 0), o.optInt("ps", 0),
+                o.optInt("pc", 0), o.optInt("cc", 0), o.optBoolean("l", false),
+                o.optBoolean("ip", false), o.optInt("sc", 0)));
+        }
+        return out;
+    }
+
+    private static String serializeMusicSummary(IosgramWrappedMusic.MusicYearSummary m) {
+        if (m == null) return "";
+        try {
+            final JSONObject o = new JSONObject();
+            o.put("v", 1);
+            o.put("ppc", m.playerPlaysCount);
+            o.put("put", m.playerUniqueTracks);
+            o.put("ltc", m.likedTracksCount);
+            o.put("ptc", m.profileTracksCount);
+            o.put("cas", m.chatAudioSentCount);
+            o.put("slt", m.safLocalTracksCount);
+            o.put("tem", m.totalEstimatedMinutes);
+            o.put("pcs", m.playerCountsAreCumulativeSnapshot);
+            o.put("hdm", m.hasDatedMonthlyHistory);
+            final JSONArray mo = new JSONArray();
+            if (m.datedEventsByMonth != null) {
+                for (int i = 0; i < 12; i++) mo.put(i < m.datedEventsByMonth.length ? m.datedEventsByMonth[i] : 0);
+            }
+            o.put("mo", mo);
+            o.put("tt", serializeTracks(m.topTracks));
+            o.put("pl", serializeTracks(m.profileAndLikedTracks));
+            o.put("sc", serializeTracks(m.sharedChatTracks));
+            o.put("pt", serializeTracks(m.playerTracks));
+            final JSONArray ta = new JSONArray();
+            if (m.topArtists != null) {
+                for (IosgramWrappedMusic.ArtistRank ar : m.topArtists) {
+                    if (ar == null) continue;
+                    ta.put(new JSONObject().put("a", ar.artist).put("u", ar.uniqueTracks)
+                        .put("ti", ar.totalInteractions).put("ps", ar.primarySource));
+                }
+            }
+            o.put("ta", ta);
+            final JSONArray ma = new JSONArray();
+            if (m.mentionedArtists != null) {
+                for (IosgramWrappedMusic.MentionedArtist x : m.mentionedArtists) {
+                    if (x == null) continue;
+                    ma.put(new JSONObject().put("a", x.artist).put("c", x.mentionCount).put("g", x.genre));
+                }
+            }
+            o.put("ma", ma);
+            final JSONArray tg = new JSONArray();
+            if (m.topGenres != null) {
+                for (IosgramWrappedMusic.GenreRank g : m.topGenres) {
+                    if (g == null) continue;
+                    tg.put(new JSONObject().put("g", g.genre).put("c", g.count).put("sp", g.sharePercent));
+                }
+            }
+            o.put("tg", tg);
+            final JSONArray ts = new JSONArray();
+            if (m.tasteShifts != null) {
+                for (IosgramWrappedMusic.MusicPeriodShift s : m.tasteShifts) {
+                    if (s == null) continue;
+                    ts.put(new JSONObject().put("q", s.quarterIndex).put("ru", s.periodLabelRu)
+                        .put("en", s.periodLabelEn).put("top", s.topArtistOrTrack)
+                        .put("g", s.topGenre).put("ec", s.eventCount).put("ps", s.primarySource));
+                }
+            }
+            o.put("ts", ts);
+            return o.toString();
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    private static IosgramWrappedMusic.MusicYearSummary deserializeMusicSummary(String json) {
+        if (TextUtils.isEmpty(json)) return null;
+        try {
+            final JSONObject o = new JSONObject(json);
+            if (o.optInt("v", 0) != 1) return null;
+            final int[] mo = new int[12];
+            final JSONArray maArr = o.optJSONArray("mo");
+            if (maArr != null) {
+                for (int i = 0; i < Math.min(12, maArr.length()); i++) mo[i] = maArr.optInt(i, 0);
+            }
+            final List<IosgramWrappedMusic.ArtistRank> ta = new ArrayList<>();
+            final JSONArray taArr = o.optJSONArray("ta");
+            if (taArr != null) {
+                for (int i = 0; i < taArr.length(); i++) {
+                    final JSONObject x = taArr.optJSONObject(i);
+                    if (x != null) ta.add(new IosgramWrappedMusic.ArtistRank(
+                        x.optString("a", ""), x.optInt("u", 0), x.optInt("ti", 0), x.optInt("ps", 0)));
+                }
+            }
+            final List<IosgramWrappedMusic.MentionedArtist> ma = new ArrayList<>();
+            final JSONArray mentArr = o.optJSONArray("ma");
+            if (mentArr != null) {
+                for (int i = 0; i < mentArr.length(); i++) {
+                    final JSONObject x = mentArr.optJSONObject(i);
+                    if (x != null) ma.add(new IosgramWrappedMusic.MentionedArtist(
+                        x.optString("a", ""), x.optInt("c", 0), x.optString("g", "")));
+                }
+            }
+            final List<IosgramWrappedMusic.GenreRank> tg = new ArrayList<>();
+            final JSONArray tgArr = o.optJSONArray("tg");
+            if (tgArr != null) {
+                for (int i = 0; i < tgArr.length(); i++) {
+                    final JSONObject x = tgArr.optJSONObject(i);
+                    if (x != null) tg.add(new IosgramWrappedMusic.GenreRank(
+                        x.optString("g", ""), x.optInt("c", 0), x.optInt("sp", 0)));
+                }
+            }
+            final List<IosgramWrappedMusic.MusicPeriodShift> ts = new ArrayList<>();
+            final JSONArray tsArr = o.optJSONArray("ts");
+            if (tsArr != null) {
+                for (int i = 0; i < tsArr.length(); i++) {
+                    final JSONObject x = tsArr.optJSONObject(i);
+                    if (x != null) ts.add(new IosgramWrappedMusic.MusicPeriodShift(
+                        x.optInt("q", 0), x.optString("ru", ""), x.optString("en", ""),
+                        x.optString("top", ""), x.optString("g", ""), x.optInt("ec", 0), x.optInt("ps", 0)));
+                }
+            }
+            return new IosgramWrappedMusic.MusicYearSummary(
+                o.optInt("ppc", 0), o.optInt("put", 0), o.optInt("ltc", 0),
+                o.optInt("ptc", 0), o.optInt("cas", 0), o.optInt("slt", 0),
+                o.optInt("tem", 0), o.optBoolean("pcs", false), o.optBoolean("hdm", false),
+                mo,
+                deserializeTracks(o.optJSONArray("tt")),
+                deserializeTracks(o.optJSONArray("pl")),
+                deserializeTracks(o.optJSONArray("sc")),
+                deserializeTracks(o.optJSONArray("pt")),
+                ta, ma, tg, ts);
+        } catch (Throwable ignore) {
+            return null;
         }
     }
 }

@@ -220,6 +220,7 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSavedTabFragment.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramScreenshotSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSearchTags.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSegmented.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSentAnonGifts.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSettingsBackup.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSharedMediaFilters.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramSheet.java

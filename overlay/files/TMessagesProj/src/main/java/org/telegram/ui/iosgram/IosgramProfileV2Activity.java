@@ -125,6 +125,13 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private boolean expandPhotoInitially;
     private float expandProgress;
     private ImageReceiver fullPhotoReceiver;
+    private ImageReceiver prevPhotoReceiver;
+    private final ArrayList<TLRPC.Photo> expandedPhotos = new ArrayList<>();
+    private int expandedPhotoIndex;
+    private long expandedPhotosDialogId = Long.MIN_VALUE;
+    private long expandedPhotosPrimaryId = Long.MIN_VALUE;
+    private boolean expandedPhotosLoading;
+    private long lastRequestedFullUserPhotoId = Long.MIN_VALUE;
     private IosgramProfileV2OrbitController giftOrbits;
     private boolean hasMainTabs;
     private int lastCardsStateHash;
@@ -139,7 +146,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private TLRPC.FileLocation lastBoundFullVideoFileLocation;
     private boolean lastBoundFullVideoStreamForced;
     private long lastBoundMusicDocId;
+    private final org.telegram.utils.glass.source.GlassSourceColor headerFadeColor = new org.telegram.utils.glass.source.GlassSourceColor();
     private View headerBlurView;
+    private View headerFadeView;
+    private org.telegram.utils.glass.fade.GlassFadeBlurredDrawable headerBlurDrawable;
+    private org.telegram.utils.glass.fade.GlassFadeBlurredDrawable headerFadeDrawable;
     private IosgramProfileV2Views.GlassNavButton moreNavBtn;
     /** PeerInfoNavigationButtons: own profile — [postStory, "Изм."]; others — swap on pane latch. */
     private IosgramProfileV2Views.GlassNavButton storyNavBtn;
@@ -372,6 +383,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (imageReceiver2 != null) {
             imageReceiver2.onDetachedFromWindow();
         }
+        if (this.prevPhotoReceiver != null) {
+            this.prevPhotoReceiver.onDetachedFromWindow();
+        }
         try {
             if (this.backNavBtn != null) this.backNavBtn.setGlassFactory(null, null);
             if (this.editNavBtn != null) this.editNavBtn.setGlassFactory(null, null);
@@ -382,6 +396,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (this.balanceCapsuleView != null) this.balanceCapsuleView.setGlassFactory(null, null);
             if (this.actionButtonsRow != null) this.actionButtonsRow.setGlassFactory(null, null);
             if (this.headerBlurView != null) this.headerBlurView.setBackground(null);
+            if (this.headerFadeView != null) this.headerFadeView.setBackground(null);
+            this.headerBlurDrawable = null;
+            this.headerFadeDrawable = null;
             org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
             if (sg != null) sg.setCapture((c, b) -> {});
         } catch (Throwable ignore) {
@@ -442,6 +459,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         this.fullPhotoReceiver = new ImageReceiver(this.rootView);
         this.fullPhotoReceiver.setCurrentAccount(this.currentAccount);
         this.fullPhotoReceiver.setAllowStartAnimation(true);
+        this.prevPhotoReceiver = new ImageReceiver(this.rootView);
+        this.prevPhotoReceiver.setCurrentAccount(this.currentAccount);
+        this.prevPhotoReceiver.setAllowStartAnimation(true);
         LinearLayout linearLayout = new LinearLayout(context);
         this.capsulesRow = linearLayout;
         linearLayout.setOrientation(0);
@@ -537,7 +557,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         this.sharedMediaLayout = mediaView;
         this.rootView.addView(mediaView, LayoutHelper.createFrame(-1, -1, 48));
 
-        // Phase 32 #3e: collapsed header blur/fade view matching Profile 1
+        // Phase 35: progressive blur header matching Profile 1 (headerBlurView over cards, headerFadeView over media pages below tabs)
+        this.headerFadeView = new View(context);
+        this.headerFadeView.setClickable(false);
+        this.headerFadeView.setFocusable(false);
+        this.headerFadeView.setAlpha(0.0f);
+        this.sharedMediaLayout.addPagesOverlay(this.headerFadeView, 0);
         this.headerBlurView = new View(context);
         this.headerBlurView.setClickable(false);
         this.headerBlurView.setFocusable(false);
@@ -592,8 +617,22 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 simpleGlass.setCapture((canvas, bounds) -> {
                     if (this.rootView != null) this.rootView.drawGlassBackdrop(canvas, bounds);
                 });
+                this.headerFadeColor.setColor(Theme.getColor(Theme.key_windowBackgroundGray));
                 if (this.headerBlurView != null) {
-                    this.headerBlurView.setBackground(simpleGlass.createActionBarFadeDrawable(this.headerBlurView));
+                    final android.graphics.drawable.Drawable blurD = simpleGlass.createActionBarFadeDrawable(this.headerBlurView);
+                    if (blurD instanceof org.telegram.utils.glass.fade.GlassFadeBlurredDrawable) {
+                        this.headerBlurDrawable = (org.telegram.utils.glass.fade.GlassFadeBlurredDrawable) blurD;
+                        this.headerBlurDrawable.setOverlayColorSource(this.headerFadeColor);
+                    }
+                    this.headerBlurView.setBackground(blurD);
+                }
+                if (this.headerFadeView != null) {
+                    final android.graphics.drawable.Drawable fadeD = simpleGlass.createActionBarFadeDrawable(this.headerFadeView);
+                    if (fadeD instanceof org.telegram.utils.glass.fade.GlassFadeBlurredDrawable) {
+                        this.headerFadeDrawable = (org.telegram.utils.glass.fade.GlassFadeBlurredDrawable) fadeD;
+                        this.headerFadeDrawable.setOverlayColorSource(this.headerFadeColor);
+                    }
+                    this.headerFadeView.setBackground(fadeD);
                 }
                 final org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider navProvider =
                         org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(this.resourceProvider);
@@ -791,14 +830,16 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     && photoId != 0L && this.userInfo.fallback_photo.id == photoId) {
                 return this.userInfo.fallback_photo;
             }
-            if (this.userInfo.profile_photo instanceof TLRPC.TL_photo) {
-                return this.userInfo.profile_photo;
-            }
-            if (this.userInfo.personal_photo instanceof TLRPC.TL_photo) {
-                return this.userInfo.personal_photo;
-            }
-            if (this.userInfo.fallback_photo instanceof TLRPC.TL_photo) {
-                return this.userInfo.fallback_photo;
+            if (photoId == 0L) {
+                if (this.userInfo.profile_photo instanceof TLRPC.TL_photo) {
+                    return this.userInfo.profile_photo;
+                }
+                if (this.userInfo.personal_photo instanceof TLRPC.TL_photo) {
+                    return this.userInfo.personal_photo;
+                }
+                if (this.userInfo.fallback_photo instanceof TLRPC.TL_photo) {
+                    return this.userInfo.fallback_photo;
+                }
             }
         } else if (this.currentChat != null && this.chatInfo != null
                 && this.chatInfo.chat_photo instanceof TLRPC.TL_photo) {
@@ -854,7 +895,21 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     && this.lastBoundFullPhotoIsVideo == fullIsVideo
                     && Double.compare(this.lastBoundFullPhotoVideoTs, fullVideoTs) == 0
                     && this.avatarReceiver.hasImageSet();
+            if (photoId != 0L && this.userInfo != null && !isPersonal
+                    && this.userInfo.profile_photo instanceof TLRPC.TL_photo
+                    && this.userInfo.profile_photo.id != photoId
+                    && this.lastRequestedFullUserPhotoId != photoId) {
+                this.lastRequestedFullUserPhotoId = photoId;
+                getMessagesController().loadFullUser(this.currentUser, this.classGuid, true);
+            }
             if (!unchanged) {
+                if (this.expandedPhotosDialogId != this.dialogId || this.expandedPhotosPrimaryId != fullPhotoId) {
+                    this.expandedPhotosDialogId = Long.MIN_VALUE;
+                    this.expandedPhotosPrimaryId = Long.MIN_VALUE;
+                    this.expandedPhotoIndex = 0;
+                    this.expandedPhotos.clear();
+                    this.expandedPhotosLoading = false;
+                }
                 this.lastBoundAvatarIsUser = true;
                 this.lastBoundAvatarDialogId = this.currentUser.id;
                 this.lastBoundAvatarPhotoId = photoId;
@@ -1112,23 +1167,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             this.musicIslandView.bindDocument(null);
         }
         this.musicIslandView.setVisibility(zBindDocument ? 0 : 8);
-        boolean z = false;
-        if (this.myProfile) {
-            try {
-                StarsController starsController = StarsController.getInstance(this.currentAccount);
-                TL_stars.StarsAmount balance = (starsController == null || !starsController.balanceAvailable()) ? null : starsController.getBalance();
-                if (balance != null && balance.amount > 0) {
-                    this.balanceCapsuleView.setBalanceLabel(LocaleController.formatNumber(balance.amount, ' '));
-                    z = true;
-                } else {
-                    this.balanceCapsuleView.setBalanceLabel(null);
-                }
-            } catch (Throwable unused) {
-                this.balanceCapsuleView.setBalanceLabel(null);
-            }
-        } else {
-            this.balanceCapsuleView.setBalanceLabel(null);
-        }
+        // Phase 35: Telegram iOS does not show the Stars balance capsule beside profile music (Stars live in Settings).
+        final boolean z = false;
+        this.balanceCapsuleView.setBalanceLabel(null);
         this.balanceCapsuleView.setVisibility(z ? 0 : 8);
         LinearLayout.LayoutParams layoutParams = (LinearLayout.LayoutParams) this.balanceCapsuleView.getLayoutParams();
         layoutParams.leftMargin = (zBindDocument && z) ? AndroidUtilities.dp(8.0f) : 0;
@@ -2466,25 +2507,24 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     }
 
         public void openPeerQrSheet() {
-        String publicUsername;
-        TLRPC.User user = this.currentUser;
-        if (user != null) {
-            publicUsername = UserObject.getPublicUsername(user);
-        } else {
-            TLRPC.Chat chat = this.currentChat;
-            publicUsername = chat != null ? ChatObject.getPublicUsername(chat) : null;
-        }
-        if (!TextUtils.isEmpty(publicUsername)) {
-            TLRPC.User user2 = this.currentUser;
-            showQrForLink(user2 != null ? UserObject.getUserName(user2) : this.currentChat.title, "https://" + getMessagesController().linkPrefix + "/" + publicUsername);
+        if (this.currentUser != null) {
+            final Bundle args = new Bundle();
+            args.putLong("user_id", this.currentUser.id);
+            presentFragment(new org.telegram.ui.QrShare.QrShareActivity(args));
             return;
         }
-        TLRPC.ChatFull chatFull = this.chatInfo;
-        if (chatFull == null || chatFull.exported_invite == null || TextUtils.isEmpty(this.chatInfo.exported_invite.link)) {
-            return;
+        if (this.currentChat != null) {
+            if (!TextUtils.isEmpty(ChatObject.getPublicUsername(this.currentChat))) {
+                final Bundle args = new Bundle();
+                args.putLong("chat_id", this.currentChat.id);
+                presentFragment(new org.telegram.ui.QrShare.QrShareActivity(args));
+                return;
+            }
+            TLRPC.ChatFull chatFull = this.chatInfo;
+            if (chatFull != null && chatFull.exported_invite != null && !TextUtils.isEmpty(chatFull.exported_invite.link)) {
+                showQrForLink(this.currentChat.title, chatFull.exported_invite.link);
+            }
         }
-        TLRPC.Chat chat2 = this.currentChat;
-        showQrForLink(chat2 != null ? chat2.title : "", this.chatInfo.exported_invite.link);
     }
 
     private void showQrForLink(String str, String str2) {
@@ -3125,7 +3165,187 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             return;
         }
         if (getParentActivity() != null) {
-            openAvatarGallery();
+            if (this.myProfile) {
+                openAvatarGallery();
+            } else if (this.expandedPhotoIndex >= 0 && this.expandedPhotoIndex < this.expandedPhotos.size()) {
+                openPhotoInViewer(this.expandedPhotos.get(this.expandedPhotoIndex), null, null);
+            } else {
+                openAvatarGallery();
+            }
+        }
+    }
+
+    private void onExpandedAvatarTappedAt(float tapX, float viewWidth) {
+        if (this.expandProgress < 0.5f) {
+            onAvatarTapped();
+            return;
+        }
+        ensureExpandedPhotosLoaded();
+        if (this.expandedPhotos.size() > 1 && viewWidth > 0.0f) {
+            if (tapX < viewWidth * 0.28f) {
+                if (this.expandedPhotoIndex > 0) {
+                    stepExpandedPhoto(-1);
+                } else if (this.rootView != null) {
+                    this.rootView.triggerAvatarEdgeBounce(+1);
+                }
+                return;
+            }
+            if (tapX > viewWidth * 0.72f) {
+                if (this.expandedPhotoIndex + 1 < this.expandedPhotos.size()) {
+                    stepExpandedPhoto(+1);
+                } else if (this.rootView != null) {
+                    this.rootView.triggerAvatarEdgeBounce(-1);
+                }
+                return;
+            }
+        }
+        onAvatarTapped();
+    }
+
+    private void ensureExpandedPhotosLoaded() {
+        final TLRPC.Photo primary = pickProfileFullPhoto();
+        final long primaryId = primary != null ? primary.id
+                : (this.currentUser != null && this.currentUser.photo != null ? this.currentUser.photo.photo_id
+                : (this.currentChat != null && this.currentChat.photo != null ? this.currentChat.photo.photo_id : 0L));
+        if (this.expandedPhotosLoading) return;
+        if (this.expandedPhotosDialogId == this.dialogId && this.expandedPhotosPrimaryId == primaryId && !this.expandedPhotos.isEmpty()) {
+            return;
+        }
+        final long reqDialogId = this.dialogId;
+        this.expandedPhotosLoading = true;
+        if (this.currentUser != null) {
+            final TLRPC.TL_photos_getUserPhotos req = new TLRPC.TL_photos_getUserPhotos();
+            req.user_id = getMessagesController().getInputUser(this.currentUser);
+            req.offset = 0;
+            req.max_id = 0;
+            req.limit = 40;
+            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                this.expandedPhotosLoading = false;
+                if (isFinishing() || this.dialogId != reqDialogId) return;
+                final ArrayList<TLRPC.Photo> list = new ArrayList<>();
+                final TLRPC.Photo curPrimary = pickProfileFullPhoto();
+                final long curPrimaryId = curPrimary != null ? curPrimary.id
+                        : (this.currentUser != null && this.currentUser.photo != null ? this.currentUser.photo.photo_id : 0L);
+                if (curPrimary != null) list.add(curPrimary);
+                if (response instanceof TLRPC.photos_Photos) {
+                    final TLRPC.photos_Photos res = (TLRPC.photos_Photos) response;
+                    if (res.photos != null) {
+                        for (int i = 0; i < res.photos.size(); i++) {
+                            final TLRPC.Photo p = res.photos.get(i);
+                            if (p == null || p instanceof TLRPC.TL_photoEmpty) continue;
+                            boolean dup = false;
+                            for (int j = 0; j < list.size(); j++) {
+                                if (list.get(j).id == p.id && p.id != 0L) { dup = true; break; }
+                            }
+                            if (!dup) list.add(p);
+                        }
+                    }
+                }
+                if (curPrimary == null && curPrimaryId != 0L) {
+                    for (int i = 1; i < list.size(); i++) {
+                        if (list.get(i).id == curPrimaryId) {
+                            list.add(0, list.remove(i));
+                            break;
+                        }
+                    }
+                }
+                this.expandedPhotos.clear();
+                this.expandedPhotos.addAll(list);
+                this.expandedPhotosDialogId = reqDialogId;
+                this.expandedPhotosPrimaryId = curPrimaryId;
+                this.expandedPhotoIndex = Math.max(0, Math.min(this.expandedPhotoIndex, Math.max(0, list.size() - 1)));
+                if (this.rootView != null) this.rootView.invalidate();
+            }));
+        } else if (this.currentChat != null) {
+            final ArrayList<TLRPC.Photo> list = new ArrayList<>();
+            if (primary != null) list.add(primary);
+            final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+            req.peer = getMessagesController().getInputPeer(-this.currentChat.id);
+            req.filter = new TLRPC.TL_inputMessagesFilterChatPhotos();
+            req.q = "";
+            req.limit = 30;
+            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                this.expandedPhotosLoading = false;
+                if (isFinishing() || this.dialogId != reqDialogId) return;
+                if (response instanceof TLRPC.messages_Messages) {
+                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                    if (res.messages != null) {
+                        for (int i = 0; i < res.messages.size(); i++) {
+                            final TLRPC.Message m = res.messages.get(i);
+                            if (m != null && m.action instanceof TLRPC.TL_messageActionChatEditPhoto && m.action.photo instanceof TLRPC.TL_photo) {
+                                final TLRPC.Photo p = m.action.photo;
+                                boolean dup = false;
+                                for (int j = 0; j < list.size(); j++) {
+                                    if (list.get(j).id == p.id && p.id != 0L) { dup = true; break; }
+                                }
+                                if (!dup) list.add(p);
+                            }
+                        }
+                    }
+                }
+                this.expandedPhotos.clear();
+                this.expandedPhotos.addAll(list);
+                this.expandedPhotosDialogId = reqDialogId;
+                this.expandedPhotosPrimaryId = primaryId;
+                this.expandedPhotoIndex = 0;
+                if (this.rootView != null) this.rootView.invalidate();
+            }));
+        } else {
+            this.expandedPhotosLoading = false;
+        }
+    }
+
+    private void bindPhotoToFullReceiver(ImageReceiver rx, TLRPC.Photo photo, boolean updateVideoState) {
+        if (rx == null || photo == null) return;
+        final String parent = "avatar_" + this.dialogId + "_" + photo.id;
+        final TLRPC.PhotoSize hi = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 1280);
+        final TLRPC.PhotoSize thumb = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 160);
+        final ImageLocation hiLoc = hi != null ? ImageLocation.getForPhoto(hi, photo) : null;
+        final ImageLocation thumbLoc = thumb != null ? ImageLocation.getForPhoto(thumb, photo) : null;
+        final String thumbFilter = (thumb instanceof TLRPC.TL_photoStrippedSize) ? "b" : "100_100";
+        final TLRPC.VideoSize vs = pickLargestNonFrameVideoSize(photo);
+        rx.setAllowStartAnimation(true);
+        rx.setAllowStartLottieAnimation(true);
+        rx.setAutoRepeat(1);
+        if (vs != null) {
+            final ImageLocation vidLoc = ImageLocation.getForPhoto(vs, photo);
+            if (updateVideoState) {
+                this.lastBoundFullPhotoIsVideo = true;
+                this.lastBoundFullVideoFileLocation = vidLoc != null ? vidLoc.location : null;
+                this.lastBoundFullVideoStreamForced = false;
+            }
+            rx.setImage(vidLoc, org.telegram.messenger.ImageLoader.AUTOPLAY_FILTER,
+                    hiLoc, null, thumbLoc, thumbFilter, this.avatarDrawable,
+                    Math.max(0, vs.size), "mp4", parent, 1);
+        } else {
+            if (updateVideoState) {
+                this.lastBoundFullPhotoIsVideo = false;
+                this.lastBoundFullVideoFileLocation = null;
+                this.lastBoundFullVideoStreamForced = false;
+            }
+            rx.setImage(null, null, hiLoc, null, thumbLoc, thumbFilter, this.avatarDrawable,
+                    hi != null ? Math.max(0, hi.size) : 0, null, parent, 0);
+        }
+        if (updateVideoState) {
+            this.lastBoundFullPhotoId = photo.id;
+            if (this.rootView != null) this.rootView.resetExpandedPhotoAnim();
+        }
+    }
+
+    private void stepExpandedPhoto(int delta) {
+        final int next = this.expandedPhotoIndex + delta;
+        if (next < 0 || next >= this.expandedPhotos.size() || next == this.expandedPhotoIndex) return;
+        final TLRPC.Photo oldPhoto = this.expandedPhotoIndex < this.expandedPhotos.size()
+                ? this.expandedPhotos.get(this.expandedPhotoIndex) : null;
+        final TLRPC.Photo newPhoto = this.expandedPhotos.get(next);
+        this.expandedPhotoIndex = next;
+        if (oldPhoto != null && this.prevPhotoReceiver != null) {
+            bindPhotoToFullReceiver(this.prevPhotoReceiver, oldPhoto, false);
+        }
+        bindPhotoToFullReceiver(this.fullPhotoReceiver, newPhoto, true);
+        if (this.rootView != null) {
+            this.rootView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            this.rootView.startAvatarSlide(delta > 0 ? +1 : -1);
         }
     }
 
@@ -3263,7 +3483,14 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                             getConnectionsManager().sendRequest(upd, (r2, e2) -> AndroidUtilities.runOnUIThread(() -> {
                                 if (e2 == null) {
                                     bs.dismiss();
+                                    this.expandedPhotosDialogId = Long.MIN_VALUE;
+                                    this.expandedPhotosPrimaryId = Long.MIN_VALUE;
+                                    this.expandedPhotoIndex = 0;
+                                    this.expandedPhotos.clear();
+                                    this.lastBoundAvatarPhotoId = Long.MIN_VALUE;
+                                    this.lastRequestedFullUserPhotoId = Long.MIN_VALUE;
                                     getMessagesController().reloadUser(this.currentUser.id);
+                                    getMessagesController().loadFullUser(this.currentUser, this.classGuid, true);
                                     BulletinFactory.of(IosgramProfileV2Activity.this).createSimpleBulletin(R.raw.contact_check,
                                         IosgramConfig.t("Главная аватарка обновлена", "Main photo updated")).show();
                                 }
@@ -3303,6 +3530,16 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         private boolean tapCandidateOnRating;
         private boolean capturingGlass;
         private boolean fullPhotoAnimStarted;
+        private boolean expandDragActive;
+        private float expandDragStart;
+        private float expandDragDyDp;
+        private boolean draggingAvatarPager;
+        private float avatarSlideOffsetPx;
+        private int avatarSlideDir;
+        private int lastHeaderBlurH = -1;
+        private float lastMediaTopForBlur = Float.NaN;
+        private final Paint photoBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF photoBarRect = new RectF();
         private int lastPinnedBarBase;
         private int lastPinnedBarAlpha;
         private float lastPinnedBarBottom;
@@ -3321,6 +3558,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
         void resetExpandedPhotoAnim() {
             fullPhotoAnimStarted = false;
+        }
+
+        void startAvatarSlide(int dir) {
+            final float w = Math.max(1.0f, getWidth());
+            avatarSlideDir = dir;
+            avatarSlideOffsetPx = dir * w * 0.85f;
+            postInvalidateOnAnimation();
+        }
+
+        void triggerAvatarEdgeBounce(int dir) {
+            avatarSlideDir = 0;
+            avatarSlideOffsetPx = dir * AndroidUtilities.dpf2(22.0f);
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            postInvalidateOnAnimation();
         }
 
         private void layoutChildAtOriginIfNeeded(View child, int w, int h, boolean force) {
@@ -3534,6 +3785,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
             if (a.avatarReceiver != null) a.avatarReceiver.onAttachedToWindow();
             if (a.fullPhotoReceiver != null) a.fullPhotoReceiver.onAttachedToWindow();
+            if (a.prevPhotoReceiver != null) a.prevPhotoReceiver.onAttachedToWindow();
             if (a.giftOrbits != null) a.giftOrbits.onAttached();
             if (emojiStatusDrawable != null) emojiStatusDrawable.attach();
             lastFrameMs = 0L;
@@ -3545,6 +3797,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
             if (a.avatarReceiver != null) a.avatarReceiver.onDetachedFromWindow();
             if (a.fullPhotoReceiver != null) a.fullPhotoReceiver.onDetachedFromWindow();
+            if (a.prevPhotoReceiver != null) a.prevPhotoReceiver.onDetachedFromWindow();
             if (a.giftOrbits != null) a.giftOrbits.onDetached();
             if (emojiStatusDrawable != null) emojiStatusDrawable.detach();
         }
@@ -3781,13 +4034,27 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             frameDt = dt;
             lastFrameMs = now;
             boolean moving = false;
-            if (!expandSpringSync) {
+            if (expandDragActive) {
                 expandSpring.set(a.expandProgress);
                 expandSpringSync = true;
+            } else {
+                if (!expandSpringSync) {
+                    expandSpring.set(a.expandProgress);
+                    expandSpringSync = true;
+                }
+                if (expandSpring.running) {
+                    expandSpring.step(dt, 0.0005, reduceMotion());
+                    a.expandProgress = (float) expandSpring.value;
+                    moving = true;
+                }
             }
-            if (expandSpring.running) {
-                expandSpring.step(dt, 0.0005, reduceMotion());
-                a.expandProgress = (float) expandSpring.value;
+            if (!draggingAvatarPager && Math.abs(avatarSlideOffsetPx) > 0.5f) {
+                final float decay = (float) Math.exp(-dt * 18.0);
+                avatarSlideOffsetPx *= decay;
+                if (Math.abs(avatarSlideOffsetPx) <= 0.5f) {
+                    avatarSlideOffsetPx = 0.0f;
+                    avatarSlideDir = 0;
+                }
                 moving = true;
             }
             if (stretchSpring.running && !draggingScroll) {
@@ -3955,9 +4222,32 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             layoutChildAtOriginIfNeeded(a.sharedMediaLayout, width, a.sharedMediaLayout.getMeasuredHeight(), force);
             a.sharedMediaLayout.setTranslationX(0.0f);
             a.sharedMediaLayout.setTranslationY(mediaTopF);
+            final boolean hasMediaTabs = a.sharedMediaLayout != null
+                    && a.sharedMediaLayout.scrollSlidingTextTabStrip != null
+                    && a.sharedMediaLayout.scrollSlidingTextTabStrip.getTabsCount() > 0;
+            final int blurBaseH = Math.round(pinnedHeaderBottomY);
+            final int fullExtra = hasMediaTabs
+                    ? AndroidUtilities.dp(44.0f) + Math.max(0, a.sharedMediaLayout.getTopPanelShift())
+                    : 0;
+            final int extraBlur = hasMediaTabs ? Math.max(0, fullExtra - Math.max(0, mediaTop - blurBaseH)) : 0;
+            final int totalBlurH = blurBaseH + extraBlur;
             if (a.headerBlurView != null) {
-                layoutChildAtOriginIfNeeded(a.headerBlurView, width, Math.round(pinnedHeaderBottomY), force);
+                if (force || lastHeaderBlurH != totalBlurH || a.headerBlurView.getWidth() != width || a.headerBlurView.getHeight() != totalBlurH) {
+                    a.headerBlurView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(totalBlurH, MeasureSpec.EXACTLY));
+                    a.headerBlurView.layout(0, 0, width, totalBlurH);
+                    lastHeaderBlurH = totalBlurH;
+                }
             }
+            if (a.headerFadeView != null) {
+                final ViewGroup.LayoutParams flp = a.headerFadeView.getLayoutParams();
+                if (flp != null && flp.height != totalBlurH) {
+                    flp.height = totalBlurH;
+                    a.headerFadeView.setLayoutParams(flp);
+                }
+                a.headerFadeView.setTranslationY(-mediaTopF);
+            }
+            lastMediaTopForBlur = mediaTopF;
             final boolean tabsPinned = mediaTop <= Math.round(pinnedHeaderBottomY) + 1;
             a.sharedMediaLayout.setPinnedToTop(tabsPinned);
 
@@ -4108,16 +4398,48 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             drawChild(canvas, a.cardsStack, drawingTime);
             drawChild(canvas, a.sharedMediaLayout, drawingTime);
 
-            // Phase 32 #3e: collapsed header matching Profile 1 (blur fade view + opaque-top soft gradient scrim
-            // so scrolled content never bleeds unreadably through the title or nav controls).
+            // Phase 35: true progressive blur header matching Profile 1 (no opaque gradient covering the blur).
             final float pocket = (float) (collapseModel.pocketAlpha * (1.0 - photoModel.overPhoto));
+            if (pocket > 0.005f && (a.headerBlurDrawable != null || a.headerFadeDrawable != null)) {
+                int fadeCol = Theme.getColor(Theme.key_windowBackgroundGray);
+                if (a.backdropView.hasHeaderColor()) {
+                    fadeCol = a.backdropView.getEdgeColor();
+                } else if (a.backdropView.isHeaderColoredLatched()) {
+                    fadeCol = ColorUtils.blendARGB(fadeCol, a.backdropView.getEdgeColor(), a.backdropView.currentColorPresence());
+                }
+                if (a.headerFadeColor.getColor() != fadeCol) {
+                    a.headerFadeColor.setColor(fadeCol);
+                    if (a.headerBlurDrawable != null) {
+                        a.headerBlurDrawable.updateColors();
+                        a.headerBlurDrawable.invalidateSelf();
+                    }
+                    if (a.headerFadeDrawable != null) {
+                        a.headerFadeDrawable.updateColors();
+                        a.headerFadeDrawable.invalidateSelf();
+                    }
+                }
+            }
+            final boolean hasMediaTabsDraw = a.sharedMediaLayout != null
+                    && a.sharedMediaLayout.scrollSlidingTextTabStrip != null
+                    && a.sharedMediaLayout.scrollSlidingTextTabStrip.getTabsCount() > 0;
+            if (a.headerFadeView != null) {
+                a.headerFadeView.setAlpha(hasMediaTabsDraw ? pocket : 0.0f);
+                a.headerFadeView.setVisibility(hasMediaTabsDraw && pocket > 0.005f ? VISIBLE : GONE);
+            }
             if (a.headerBlurView != null) {
                 a.headerBlurView.setAlpha(pocket);
                 if (pocket > 0.005f && a.headerBlurView.getVisibility() == VISIBLE) {
-                    drawChild(canvas, a.headerBlurView, drawingTime);
+                    if (hasMediaTabsDraw && !Float.isNaN(lastMediaTopForBlur)) {
+                        final int sv = canvas.save();
+                        canvas.clipRect(0.0f, 0.0f, width, lastMediaTopForBlur);
+                        drawChild(canvas, a.headerBlurView, drawingTime);
+                        canvas.restoreToCount(sv);
+                    } else {
+                        drawChild(canvas, a.headerBlurView, drawingTime);
+                    }
                 }
             }
-            if (pocket > 0.005f) {
+            if (a.headerBlurDrawable == null && pocket > 0.005f) {
                 final int pageBg = Theme.getColor(Theme.key_windowBackgroundGray);
                 final int base = a.backdropView.hasHeaderColor()
                         ? ColorUtils.blendARGB(pageBg, a.backdropView.getEdgeColor(), 0.96f)
@@ -4126,20 +4448,19 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                                 : (dark ? 0xFF000000 : pageBg));
                 final int baseRgb = base & 0x00FFFFFF;
                 final int topA = Math.round(255.0f * pocket);
-                final float fadeBottom = pinnedHeaderBottomY + AndroidUtilities.dpf2(4.0f);
+                final float fadeBottom = pinnedHeaderBottomY + AndroidUtilities.dpf2(16.0f);
                 if (baseRgb != lastPinnedBarBase || topA != lastPinnedBarAlpha || Math.abs(fadeBottom - lastPinnedBarBottom) > 0.5f) {
                     lastPinnedBarBase = baseRgb;
                     lastPinnedBarAlpha = topA;
                     lastPinnedBarBottom = fadeBottom;
-                    final float edgeStop = Math.max(0.55f, Math.min(0.92f, pinnedHeaderBottomY / Math.max(1.0f, fadeBottom)));
                     pinnedBarPaint.setShader(new LinearGradient(0.0f, 0.0f, 0.0f, fadeBottom,
                             new int[]{
                                 baseRgb | (topA << 24),
-                                baseRgb | (Math.round(topA * 0.96f) << 24),
-                                baseRgb | (Math.round(topA * 0.65f) << 24),
+                                baseRgb | (Math.round(topA * 0.88f) << 24),
+                                baseRgb | (Math.round(topA * 0.45f) << 24),
                                 baseRgb
                             },
-                            new float[]{0.0f, edgeStop * 0.88f, edgeStop, 1.0f},
+                            new float[]{0.0f, 0.52f, 0.82f, 1.0f},
                             Shader.TileMode.CLAMP));
                 }
                 canvas.drawRect(0.0f, 0.0f, width, fadeBottom, pinnedBarPaint);
@@ -4169,7 +4490,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     || (a.musicEngineAttached && musicLevel > 0.001)
                     || musicLevel > 0.001
                     || a.backdropView.isClubActiveOrAnimating();
-            if ((springMoving || (hasOrbits && a.giftOrbits.isAnimating()) || musicNeedsFrames || flinging)
+            if ((springMoving || (hasOrbits && a.giftOrbits.isAnimating()) || musicNeedsFrames || flinging || Math.abs(avatarSlideOffsetPx) > 0.5f)
                     && isAttachedToWindow() && getVisibility() == VISIBLE && getWindowVisibility() == VISIBLE
                     && org.telegram.messenger.ApplicationLoader.isScreenOn
                     && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
@@ -4199,6 +4520,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             final float beatScale = (musicActive || a.backdropView.isClubActiveOrAnimating()) ? a.backdropView.getAvatarBeatScale() : 1.0f;
 
             if (photoModel.isShown && Math.abs(a.expandProgress) > 0.002f && hasPhoto()) {
+                if (a.expandProgress > 0.12f) {
+                    a.ensureExpandedPhotosLoaded();
+                }
                 final IosgramProfileV2Model.Frame rect = photoModel.photoRect;
                 final float x = (float) (rect.x * density), y = (float) (rect.y * density);
                 final float side = (float) (rect.width * density);
@@ -4235,10 +4559,33 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     a.avatarReceiver.draw(canvas);
                 }
                 if (hasFull) {
-                    a.fullPhotoReceiver.setRoundRadius(photoRadii);
-                    a.fullPhotoReceiver.setAlpha(a.avatarReceiver.hasBitmapImage() ? crossT : 1.0f);
-                    a.fullPhotoReceiver.setImageCoords(x, y, side, side);
-                    a.fullPhotoReceiver.draw(canvas);
+                    final float slideX = (a.expandedPhotos.size() > 1) ? avatarSlideOffsetPx : 0.0f;
+                    if (Math.abs(slideX) > 0.5f) {
+                        photoClipRadii[0] = topR; photoClipRadii[1] = topR;
+                        photoClipRadii[2] = topR; photoClipRadii[3] = topR;
+                        photoClipRadii[4] = bottomR; photoClipRadii[5] = bottomR;
+                        photoClipRadii[6] = bottomR; photoClipRadii[7] = bottomR;
+                        photoClipPath.reset();
+                        photoClipPath.addRoundRect(x, y, x + side, y + side, photoClipRadii, Path.Direction.CW);
+                        final int sv = canvas.save();
+                        canvas.clipPath(photoClipPath);
+                        if (avatarSlideDir != 0 && a.prevPhotoReceiver != null && (a.prevPhotoReceiver.hasImageLoaded() || a.prevPhotoReceiver.hasBitmapImage())) {
+                            a.prevPhotoReceiver.setRoundRadius(0);
+                            a.prevPhotoReceiver.setAlpha(1.0f);
+                            a.prevPhotoReceiver.setImageCoords(x + slideX - avatarSlideDir * side, y, side, side);
+                            a.prevPhotoReceiver.draw(canvas);
+                        }
+                        a.fullPhotoReceiver.setRoundRadius(0);
+                        a.fullPhotoReceiver.setAlpha(a.avatarReceiver.hasBitmapImage() ? crossT : 1.0f);
+                        a.fullPhotoReceiver.setImageCoords(x + slideX, y, side, side);
+                        a.fullPhotoReceiver.draw(canvas);
+                        canvas.restoreToCount(sv);
+                    } else {
+                        a.fullPhotoReceiver.setRoundRadius(photoRadii);
+                        a.fullPhotoReceiver.setAlpha(a.avatarReceiver.hasBitmapImage() ? crossT : 1.0f);
+                        a.fullPhotoReceiver.setImageCoords(x, y, side, side);
+                        a.fullPhotoReceiver.draw(canvas);
+                    }
                 }
 
                 // Phase 31: seamless 8-stop eased fade into the profile page/header background (no hard cut at bottom).
@@ -4304,8 +4651,30 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                                 Shader.TileMode.CLAMP));
                     }
                     canvas.drawRect(0, 0, width, topH, topScrimPaint);
+                    final int photoCount = a.expandedPhotos.size();
+                    if (photoCount > 1) {
+                        final float barMargin = AndroidUtilities.dpf2(10.0f);
+                        final float barGap = AndroidUtilities.dpf2(photoCount > 18 ? 2.0f : 3.5f);
+                        final float barH = AndroidUtilities.dpf2(2.4f);
+                        final float barY = AndroidUtilities.statusBarHeight + AndroidUtilities.dpf2(4.0f);
+                        final float barW = Math.max(AndroidUtilities.dpf2(2.0f), (width - barMargin * 2.0f - barGap * (photoCount - 1)) / photoCount);
+                        final float barR = barH * 0.5f;
+                        final float op = (float) photoModel.overPhoto;
+                        for (int bi = 0; bi < photoCount; bi++) {
+                            final float bx = barMargin + bi * (barW + barGap);
+                            photoBarRect.set(bx, barY, bx + barW, barY + barH);
+                            final boolean active = bi == a.expandedPhotoIndex;
+                            photoBarPaint.setColor(Color.argb(Math.round((active ? 245 : 96) * op), 255, 255, 255));
+                            canvas.drawRoundRect(photoBarRect, barR, barR, photoBarPaint);
+                        }
+                    }
                 }
                 return;
+            }
+            if (a.expandedPhotoIndex != 0 && !expandDragActive && !expandSpring.running && a.expandProgress <= 0.002f) {
+                a.expandedPhotoIndex = 0;
+                a.lastBoundAvatarPhotoId = Long.MIN_VALUE;
+                a.bindAvatarAndBackdrop();
             }
 
             final double suction = collapseModel.suction;
@@ -4556,7 +4925,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             whenChipVisible = false;
             ratingBadgeVisible = false;
             if (TextUtils.isEmpty(status)) return;
-            final float statusCx = (float) (collapseModel.statusCenter.x * density);
+            // Center the full [rating + status + when?] row on the name/avatar axis instead of statusCenter.x
+            // (which already shifts left by half of statusBadgeSize.width, causing double-shifting).
+            final float statusCx = (float) (collapseModel.nameCenter.x * density);
             float statusCy = (float) (collapseModel.statusCenter.y * density);
             if (photoExpanded) {
                 final float unshiftedStatusCy = Math.abs(photoModel.contentShift) > 0.01 ? (statusCy - shiftPx) : statusCy;
@@ -4712,6 +5083,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 lastTouchX = downTouchX = event.getX();
                 lastTouchY = downTouchY = event.getY();
                 draggingScroll = false;
+                draggingAvatarPager = false;
+                expandDragActive = false;
+                expandDragStart = a.expandProgress;
+                expandDragDyDp = 0.0f;
+                expandSpring.set(a.expandProgress);
                 photoPull = null;
                 pullTranslationDp = 0.0;
                 if (downEvent != null) downEvent.recycle();
@@ -4780,6 +5156,19 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             if (action == MotionEvent.ACTION_MOVE && !isTouchInsideSharedMedia(downTouchY)) {
                 final float dx = x - downTouchX, dy = y - downTouchY;
+                if (a.expandProgress > 0.55f && isTouchInsideAvatar(downTouchX, downTouchY)
+                        && a.expandedPhotos.size() > 1
+                        && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                    draggingAvatarPager = true;
+                    tapCandidateOnAvatar = false;
+                    avatarSlideDir = 0;
+                    lastTouchX = x;
+                    lastTouchY = y;
+                    final android.view.ViewParent parent = getParent();
+                    if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                    initOrTrackVelocity(event);
+                    return true;
+                }
                 if (a.giftOrbits != null && a.giftOrbits.isInteractive() && downEvent != null
                         && !isInsideVisibleView(a.capsulesRow, downTouchX, downTouchY)
                         && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.3f) {
@@ -4790,6 +5179,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
                 if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
                     draggingScroll = true;
+                    expandDragActive = false;
+                    expandDragStart = a.expandProgress;
+                    expandDragDyDp = 0.0f;
+                    expandSpring.set(a.expandProgress);
+                    expandSpringSync = false;
                     tapCandidateOnAvatar = false;
                     lastTouchX = x;
                     lastTouchY = y;
@@ -4818,16 +5212,52 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 lastTouchY = y;
                 return true;
             }
+            if (draggingAvatarPager) {
+                if (action == MotionEvent.ACTION_MOVE) {
+                    float rawDx = x - downTouchX;
+                    if ((rawDx > 0.0f && a.expandedPhotoIndex == 0)
+                            || (rawDx < 0.0f && a.expandedPhotoIndex + 1 >= a.expandedPhotos.size())) {
+                        rawDx *= 0.25f;
+                    }
+                    avatarSlideOffsetPx = rawDx;
+                    avatarSlideDir = 0;
+                    lastTouchX = x;
+                    lastTouchY = y;
+                    postInvalidateOnAnimation();
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    draggingAvatarPager = false;
+                    float vxDp = 0.0f;
+                    if (velocityTracker != null) {
+                        velocityTracker.computeCurrentVelocity(1000, maxFlingVel);
+                        vxDp = velocityTracker.getXVelocity() / AndroidUtilities.density;
+                    }
+                    final float thresh = Math.max(AndroidUtilities.dpf2(48.0f), getWidth() * 0.20f);
+                    if (action == MotionEvent.ACTION_UP && (avatarSlideOffsetPx < -thresh || vxDp < -520.0f)
+                            && a.expandedPhotoIndex + 1 < a.expandedPhotos.size()) {
+                        a.stepExpandedPhoto(+1);
+                    } else if (action == MotionEvent.ACTION_UP && (avatarSlideOffsetPx > thresh || vxDp > 520.0f)
+                            && a.expandedPhotoIndex > 0) {
+                        a.stepExpandedPhoto(-1);
+                    } else {
+                        postInvalidateOnAnimation();
+                    }
+                    recycleVelocity();
+                    return true;
+                }
+            }
             if (action == MotionEvent.ACTION_UP) {
                 if (!draggingScroll && tapCandidateOnAvatar && isTouchInsideAvatar(x, y)) {
                     recycleVelocity();
-                    a.onAvatarTapped();
+                    a.onExpandedAvatarTappedAt(x, getWidth());
                     return true;
                 }
                 finishVerticalGesture();
                 return true;
             }
             if (action == MotionEvent.ACTION_CANCEL) {
+                expandDragActive = false;
                 if (a.expandProgress > 0.0f && a.expandProgress < 1.0f) {
                     a.animateExpandTo(a.expandProgress < 0.5f ? 0.0f : 1.0f);
                 }
@@ -4836,13 +5266,26 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             if (action != MotionEvent.ACTION_MOVE) return super.onTouchEvent(event);
 
+            if (!draggingScroll && a.expandProgress > 0.55f && isTouchInsideAvatar(downTouchX, downTouchY)
+                    && a.expandedPhotos.size() > 1
+                    && Math.abs(x - downTouchX) > touchSlop && Math.abs(x - downTouchX) > Math.abs(y - downTouchY) * 1.15f) {
+                draggingAvatarPager = true;
+                tapCandidateOnAvatar = false;
+                final android.view.ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+
             final float dy = lastTouchY - y;
             if (!draggingScroll && Math.abs(y - downTouchY) > touchSlop
                     && Math.abs(y - downTouchY) > Math.abs(x - downTouchX)) {
                 draggingScroll = true;
+                expandDragActive = false;
+                expandDragStart = a.expandProgress;
+                expandDragDyDp = 0.0f;
                 tapCandidateOnAvatar = false;
                 expandSpring.set(a.expandProgress);
-                expandSpringSync = true;
+                expandSpringSync = false;
             }
             if (draggingScroll) applyScrollDelta(dy);
             lastTouchX = x;
@@ -4856,26 +5299,24 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             float fingerVelocityDp = 0.0f;
             if (velocityTracker != null) {
                 velocityTracker.computeCurrentVelocity(1000, maxFlingVel);
-                // ProfilePull.end expects positive velocity downward (matches Android VelocityTracker.getYVelocity).
                 fingerVelocityDp = velocityTracker.getYVelocity() / density;
             }
-            if (photoPull != null) {
-                final IosgramProfileV2Model.PhotoToggle toggle = photoPull.end(pullTranslationDp, fingerVelocityDp,
-                        a.scrollOffsetY / density, a.expandProgress > 0.5f);
-                if (toggle == IosgramProfileV2Model.PhotoToggle.EXPAND) a.animateExpandTo(1.0f);
-                else if (toggle == IosgramProfileV2Model.PhotoToggle.COLLAPSE) a.animateExpandTo(0.0f);
-            }
-            if (a.expandProgress > 0.001f && a.expandProgress < 0.999f && !expandSpring.running) {
+            final boolean wasExpandDrag = expandDragActive;
+            final float startExp = expandDragStart;
+            expandDragActive = false;
+            expandDragDyDp = 0.0f;
+            if (a.expandProgress > 0.001f && a.expandProgress < 0.999f) {
                 final boolean open;
-                if (fingerVelocityDp > 420.0f) open = true;
-                else if (fingerVelocityDp < -420.0f) open = false;
-                else open = a.expandProgress >= (pullTranslationDp >= 0.0 ? 0.28f : 0.62f);
+                if (fingerVelocityDp > 360.0f) open = true;
+                else if (fingerVelocityDp < -360.0f) open = false;
+                else if (startExp < 0.5f) open = a.expandProgress >= 0.25f;
+                else open = a.expandProgress >= 0.72f;
                 a.animateExpandTo(open ? 1.0f : 0.0f);
-            } else if (a.scrollOffsetY < -0.5f && a.expandProgress < 0.001f) {
+            } else if (a.scrollOffsetY < -0.5f) {
                 stretchSpring.set(a.scrollOffsetY / density);
                 stretchSpring.animateTo(0.0);
                 postInvalidateOnAnimation();
-            } else if (draggingScroll && velocityTracker != null && a.expandProgress < 0.001f) {
+            } else if (!wasExpandDrag && draggingScroll && velocityTracker != null && a.expandProgress < 0.001f) {
                 final float fling = -velocityTracker.getYVelocity();
                 if (Math.abs(fling) > minFlingVel && a.scrollOffsetY >= 0.0f) {
                     startCoordinatedFling((int) fling);
@@ -4893,37 +5334,49 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (deltaPx == 0.0f) return;
             final float density = AndroidUtilities.density;
             final boolean photo = hasPhoto();
-            final boolean expanded = a.expandProgress > 0.001f;
 
-            if (photo && (expanded || (deltaPx < 0.0f && a.scrollOffsetY <= 0.5f))) {
-                if (photoPull == null) {
-                    photoPull = new IosgramProfileV2Model.Pull(a.scrollOffsetY / density,
-                            maxHeaderCardsScroll / density, true);
-                    pullTranslationDp = 0.0;
-                }
-                pullTranslationDp -= deltaPx / density;
-                if (expanded) {
-                    // Interactive dismiss of the opened photo; ProfilePull decides the velocity/threshold release.
-                    final double distanceDp = Math.max(160.0, getWidth() / density * 0.55);
-                    a.expandProgress = (float) IosgramProfileV2Model.clamp01(1.0 + pullTranslationDp / distanceDp);
+            // Phase 35: direct 1:1 tracking of expandProgress during drag (no mid-drag animateExpandTo / photoPull reset jitter).
+            if (photo && (expandDragActive || a.expandProgress > 0.001f || (deltaPx < 0.0f && a.scrollOffsetY <= 0.5f))) {
+                if (!expandDragActive) {
+                    expandDragActive = true;
+                    expandDragStart = a.expandProgress;
+                    expandDragDyDp = 0.0f;
+                    expandSpring.set(a.expandProgress);
                     expandSpringSync = false;
-                    final IosgramProfileV2Model.PullStep step = photoPull.moveTranslation(pullTranslationDp, true);
-                    if (step.toggle == IosgramProfileV2Model.PhotoToggle.COLLAPSE) {
-                        a.animateExpandTo(0.0f);
-                        photoPull = null;
-                    }
-                } else {
-                    final IosgramProfileV2Model.PullStep step = photoPull.moveTranslation(pullTranslationDp, false);
-                    a.scrollOffsetY = (float) (step.offset * density);
-                    if (step.toggle == IosgramProfileV2Model.PhotoToggle.EXPAND) {
-                        a.scrollOffsetY = 0.0f;
-                        a.animateExpandTo(1.0f);
-                    }
                 }
-                if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
-                else requestLayout();
-                postInvalidateOnAnimation();
-                return;
+                expandDragDyDp -= deltaPx / density;
+                final float rangeDp = Math.max(180.0f, getWidth() / density * 0.60f);
+                final float rawTarget = expandDragStart + expandDragDyDp / rangeDp;
+                if (rawTarget <= 0.0f) {
+                    final float prevExp = a.expandProgress;
+                    a.expandProgress = 0.0f;
+                    expandDragActive = false;
+                    expandDragDyDp = 0.0f;
+                    a.scrollOffsetY = 0.0f;
+                    if (prevExp <= 0.001f && deltaPx > 0.0f) {
+                        // Fall through smoothly into regular header/card scroll
+                    } else {
+                        if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                        else requestLayout();
+                        postInvalidateOnAnimation();
+                        return;
+                    }
+                } else if (rawTarget >= 1.0f) {
+                    a.expandProgress = 1.0f;
+                    final double overshootDp = (rawTarget - 1.0f) * rangeDp * 0.45;
+                    a.scrollOffsetY = (float) (-IosgramProfileV2Model.pullResistance(overshootDp) * density);
+                    if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                    else requestLayout();
+                    postInvalidateOnAnimation();
+                    return;
+                } else {
+                    a.expandProgress = rawTarget;
+                    a.scrollOffsetY = 0.0f;
+                    if (getWidth() > 0 && getHeight() > 0) applyScrollLayout(getWidth(), getHeight());
+                    else requestLayout();
+                    postInvalidateOnAnimation();
+                    return;
+                }
             }
             photoPull = null;
             pullTranslationDp = 0.0;
@@ -5038,15 +5491,28 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             nestedHelper.onNestedScrollAccepted(child, target, axes, type);
             if (!scroller.isFinished()) scroller.abortAnimation();
             flinging = false;
+            if (type == 0) {
+                expandDragActive = false;
+                expandDragStart = IosgramProfileV2Activity.this.expandProgress;
+                expandDragDyDp = 0.0f;
+                expandSpring.set(IosgramProfileV2Activity.this.expandProgress);
+                expandSpringSync = false;
+            }
         }
 
         @Override
         public void onStopNestedScroll(View target, int type) {
             nestedHelper.onStopNestedScroll(target, type);
             final IosgramProfileV2Activity a = IosgramProfileV2Activity.this;
+            final float startExp = expandDragStart;
+            if (type == 0) {
+                expandDragActive = false;
+                expandDragDyDp = 0.0f;
+            }
             if (type == 0 && a.expandProgress > 0.001f && a.expandProgress < 0.999f) {
-                a.animateExpandTo(a.expandProgress >= 0.36f ? 1.0f : 0.0f);
-            } else if (type == 0 && a.scrollOffsetY < -0.5f && a.expandProgress < 0.001f) {
+                final boolean open = startExp < 0.5f ? (a.expandProgress >= 0.25f) : (a.expandProgress >= 0.72f);
+                a.animateExpandTo(open ? 1.0f : 0.0f);
+            } else if (type == 0 && a.scrollOffsetY < -0.5f) {
                 stretchSpring.set(a.scrollOffsetY / AndroidUtilities.density);
                 stretchSpring.animateTo(0.0);
                 postInvalidateOnAnimation();

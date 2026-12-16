@@ -126,7 +126,7 @@ public final class IosgramWrappedArtLoader {
             accentRingColor != 0 ? 2f : 0f));
 
         if (!cleanArtist.isEmpty()) {
-            final String key = "artist_v4:" + cleanArtist.toLowerCase(Locale.ROOT);
+            final String key = "artist_v5:" + cleanArtist.toLowerCase(Locale.ROOT);
             bindOrFetch(iv, key, true, account, cleanArtist, "", Math.max(200, AndroidUtilities.dp(sizeDp * 2f)));
         }
         return wrap;
@@ -141,7 +141,7 @@ public final class IosgramWrappedArtLoader {
             AndroidUtilities.runOnUIThread(() -> cb.run(null));
             return;
         }
-        final String key = "artist_v4:" + clean.toLowerCase(Locale.ROOT);
+        final String key = "artist_v5:" + clean.toLowerCase(Locale.ROOT);
         synchronized (MEM_CACHE) {
             final Bitmap hit = MEM_CACHE.get(key);
             if (hit != null && !hit.isRecycled()) {
@@ -511,6 +511,11 @@ public final class IosgramWrappedArtLoader {
                         }
                     }
                     if (bestCand != null) {
+                        final int fans = bestCand.optInt("nb_fan", 0);
+                        if (fans < 100_000 && (!hasCyrillicChars(artist) || exacts.size() > 1)) {
+                            final String wikiEarly = lookupWikipediaArtistImageUrl(artist);
+                            if (!TextUtils.isEmpty(wikiEarly)) return wikiEarly;
+                        }
                         final String pic = pickDeezerArtistPic(bestCand);
                         if (!TextUtils.isEmpty(pic)) return pic;
                     }
@@ -540,8 +545,8 @@ public final class IosgramWrappedArtLoader {
         if (TextUtils.isEmpty(artist) || artist.length() < 2) return null;
         final boolean cyr = hasCyrillicChars(artist);
         final String[] langs = cyr ? new String[]{"ru", "en"} : new String[]{"en", "ru"};
-        final String[] suffixes = new String[]{"", " (band)", " (musician)", " (singer)"};
-        final String musicDescRe = "(?i).*(band|singer|rapper|musician|group|duo|trio|dj|producer|composer|rock|metal|pop|hip.?hop|electronic|punk|indie|artist|songwriter|певец|певица|группа|музыкант|рэпер|исполнител|диджей|композитор).*";
+        final String[] suffixes = new String[]{" (band)", "", " (musician)", " (singer)"};
+        final String musicDescRe = "(?is).*(band|singer|rapper|musician|group|duo|trio|dj|producer|composer|rock|metal|pop|hip.?hop|electronic|punk|indie|artist|songwriter|певец|певица|группа|музыкант|рэпер|исполнител|диджей|композитор).*";
         for (String lang : langs) {
             final int maxSuf = "en".equals(lang) ? suffixes.length : 1;
             for (int si = 0; si < maxSuf; si++) {
@@ -659,21 +664,26 @@ public final class IosgramWrappedArtLoader {
                 final JSONObject it = arr.optJSONObject(i);
                 if (it == null) continue;
                 final String candArtist = it.optString("artistName", "");
+                if ((candArtist.contains("&") || candArtist.toLowerCase(Locale.ROOT).contains("feat"))
+                        && !requiredArtist.contains("&") && !requiredArtist.toLowerCase(Locale.ROOT).contains("feat")) {
+                    continue;
+                }
                 if (!isExactArtistMatch(requiredArtist, candArtist)) continue;
                 final long aid = it.optLong("artistId", -1L);
                 if (aid <= 0L) continue;
                 final String art = it.optString("artworkUrl100", "");
-                if (!TextUtils.isEmpty(art) && !artById.containsKey(aid)) {
+                final int trackCount = it.optInt("trackCount", 0);
+                if (!TextUtils.isEmpty(art) && (!artById.containsKey(aid) || (!isSong && trackCount >= 8))) {
                     artById.put(aid, art.replace("100x100bb", "300x300bb"));
                 }
-                int delta = isSong ? 2 : 3;
+                int delta = isSong ? 2 : (trackCount <= 1 ? 1 : 3);
                 if (isSong && userTitles != null && !userTitles.isEmpty()) {
                     final String nt = normalizeTrackTitleForMatch(it.optString("trackName", ""));
                     if (userTitles.contains(nt)) delta += 25;
                 }
                 if (!isSong) {
-                    // Full LP albums outweigh tiny 1-track singles from obscure homonyms
-                    if (it.optInt("trackCount", 0) >= 8) delta += 5;
+                    if (trackCount >= 12) delta += 14;
+                    else if (trackCount >= 8) delta += 9;
                 }
                 final Integer prev = scores.get(aid);
                 scores.put(aid, (prev != null ? prev : 0) + delta);

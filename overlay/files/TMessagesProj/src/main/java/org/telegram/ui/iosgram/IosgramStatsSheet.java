@@ -73,10 +73,22 @@ import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.LaunchActivity;
+import android.os.Build;
+import org.telegram.messenger.LiteMode;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 import org.telegram.ui.ios.IosColorTokens;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosGlass;
+import org.telegram.ui.ios.IosLiquidPillDrawable;
 import org.telegram.ui.ios.IosListIcons;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.glass.GlassCaptureSourceCanvas;
+import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 public class IosgramStatsSheet extends BottomSheet {
     private static final int BACKDROP_SCALE = 10;
@@ -183,7 +195,10 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private org.telegram.utils.glass.GlassEngine statsGlassEngine;
-    private org.telegram.utils.glass.BaseFragmentSimpleGlass statsSimpleGlass;
+    private BaseFragmentSimpleGlass statsSimpleGlass;
+    private BlurredBackgroundDrawableViewFactory statsLiquidFactory;
+    private boolean statsCapturingGlass;
+    private boolean statsDismissed;
 
     static int partnerColor() {
         final int purple = isDark() ? 0xFFBF5AF2 : IosListIcons.PURPLE;
@@ -265,30 +280,6 @@ public class IosgramStatsSheet extends BottomSheet {
         textView2.setText(user != null ? UserObject.getUserName(user) : "");
         textView2.setGravity(17);
         linearLayout.addView(textView2, LayoutHelper.createLinear(-2, -2, 1));
-        // Phase 31: iOS 26 centered liquid-glass title pill
-        linearLayout.setPadding(AndroidUtilities.dp(18.0f), AndroidUtilities.dp(5.0f), AndroidUtilities.dp(18.0f), AndroidUtilities.dp(5.0f));
-        GradientDrawable titlePillBg = new GradientDrawable();
-        titlePillBg.setCornerRadius(AndroidUtilities.dp(22.0f));
-        titlePillBg.setColor(isDark() ? 0xCC1E1E22 : 0xE6FFFFFF);
-        titlePillBg.setStroke(Math.max(1, AndroidUtilities.dp(0.75f)), isDark() ? 0x2EFFFFFF : 0x1A000000);
-        linearLayout.setBackground(titlePillBg);
-        linearLayout.setElevation(AndroidUtilities.dp(4.0f));
-        frameLayout.addView(linearLayout, LayoutHelper.createFrame(-2, -2.0f, 17, 68.0f, 0.0f, 68.0f, 0.0f));
-        CloseButton closeButton = new CloseButton(context);
-        closeButton.setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda14
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                IosgramStatsSheet.this.lambda_new_0(view);
-            }
-        });
-        closeButton.setContentDescription(IosgramConfig.t("Закрыть", "Close"));
-        frameLayout.addView(closeButton, LayoutHelper.createFrame(42, 42.0f, 19, 14.0f, 0.0f, 0.0f, 0.0f));
-        frameLayout.setOnTouchListener(new View.OnTouchListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda15
-            @Override // android.view.View.OnTouchListener
-            public final boolean onTouch(View view, MotionEvent motionEvent) {
-                return IosgramStatsSheet.lambda_new_1(view, motionEvent);
-            }
-        });
         NestedScrollView nestedScrollView = new NestedScrollView(context);
         this.scroll = nestedScrollView;
         nestedScrollView.setVerticalScrollBarEnabled(false);
@@ -300,15 +291,41 @@ public class IosgramStatsSheet extends BottomSheet {
         nestedScrollView.addView(this.content, new FrameLayout.LayoutParams(-1, -2));
         sheetView.addView(nestedScrollView, 0, LayoutHelper.createFrame(-1, -1, 48));
 
-        // Phase 31: smooth 6-stop header fade so scrolled numbers never bleed sharply under the title pill
+        initStatsLiquidGlass(sheetView, nestedScrollView);
+
+        // Phase 35: real iOS 26 Liquid Glass title pill & close button + progressive blur top fade
+        linearLayout.setPadding(AndroidUtilities.dp(18.0f), AndroidUtilities.dp(5.0f), AndroidUtilities.dp(18.0f), AndroidUtilities.dp(5.0f));
+        linearLayout.setBackground(buildStatsLiquidCapsule(linearLayout, 22));
+        linearLayout.setElevation(AndroidUtilities.dp(2.0f));
+        frameLayout.addView(linearLayout, LayoutHelper.createFrame(-2, -2.0f, 17, 68.0f, 0.0f, 68.0f, 0.0f));
+        CloseButton closeButton = new CloseButton(context);
+        closeButton.setOnClickListener(new View.OnClickListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda14
+            @Override // android.view.View.OnClickListener
+            public final void onClick(View view) {
+                IosgramStatsSheet.this.lambda_new_0(view);
+            }
+        });
+        closeButton.setContentDescription(IosgramConfig.t("Закрыть", "Close"));
+        closeButton.setRealGlass(buildStatsLiquidCapsule(closeButton, 21));
+        frameLayout.addView(closeButton, LayoutHelper.createFrame(42, 42.0f, 19, 14.0f, 0.0f, 0.0f, 0.0f));
+        frameLayout.setOnTouchListener(new View.OnTouchListener() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda15
+            @Override // android.view.View.OnTouchListener
+            public final boolean onTouch(View view, MotionEvent motionEvent) {
+                return IosgramStatsSheet.lambda_new_1(view, motionEvent);
+            }
+        });
+
         View topFade = new View(context);
         topFade.setClickable(false);
-        final int ec = edgeColor();
-        final int ecRgb = ec & 0x00FFFFFF;
-        topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{ec, ec, ecRgb | 0xE6000000, ecRgb | 0xA6000000, ecRgb | 0x47000000, ecRgb}));
-        closeButton.setRealGlass(null);
-        sheetView.addView(topFade, LayoutHelper.createFrame(-1, 118, 48));
+        if (this.statsSimpleGlass != null) {
+            topFade.setBackground(this.statsSimpleGlass.createActionBarFadeDrawable(topFade));
+        } else {
+            final int ec = edgeColor();
+            final int ecRgb = ec & 0x00FFFFFF;
+            topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{ec, ec, ecRgb | 0xE6000000, ecRgb | 0xA6000000, ecRgb | 0x47000000, ecRgb}));
+        }
+        sheetView.addView(topFade, LayoutHelper.createFrame(-1, 108, 48));
         View grabber = new View(context);
         GradientDrawable grabBg = new GradientDrawable();
         grabBg.setCornerRadius(AndroidUtilities.dp(2.5f));
@@ -347,7 +364,81 @@ public class IosgramStatsSheet extends BottomSheet {
         dismiss();
     }
 
+    private void initStatsLiquidGlass(FrameLayout root, NestedScrollView scroller) {
+        final boolean allowBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            && !IosgramMaterial.isSolid()
+            && LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR);
+        if (!allowBlur || root == null) return;
+        try {
+            this.statsGlassEngine = this.glassEngine;
+            this.statsSimpleGlass = new BaseFragmentSimpleGlass(this.statsGlassEngine, IosgramStatsSheet::sheetOpaque);
+            final GlassCaptureSourceCanvas cap = this.statsSimpleGlass.getCaptureSourceCanvas();
+            if (cap != null) {
+                final GlassSourceColor fallback = new GlassSourceColor();
+                fallback.setColor(sheetOpaque());
+                final GlassSourceRenderNode frostedNode = new GlassSourceRenderNode(fallback);
+                frostedNode.setUnderSource(fallback);
+                frostedNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.FROSTED_GLASS);
+                final GlassSourceRenderNode liquidNode = new GlassSourceRenderNode(fallback);
+                liquidNode.setUnderSource(fallback);
+                liquidNode.setGlassCaptureSourceCanvas(cap, GlassCaptureSourceCanvas.SourceIndex.GLASS);
+                this.statsLiquidFactory = new BlurredBackgroundDrawableViewFactory(liquidNode, frostedNode, frostedNode);
+                this.statsLiquidFactory.setGlassEngine(this.statsGlassEngine);
+                this.statsLiquidFactory.setLiquidGlassEffectAllowed(IosgramMaterial.isGlass());
+            }
+            this.statsGlassEngine.setRoot(root);
+            this.statsSimpleGlass.setViews(root, null, resourcesProvider);
+            this.statsSimpleGlass.setCapture((canvas, bounds) -> {
+                if (this.statsCapturingGlass || this.statsDismissed || scroller == null) return;
+                this.statsCapturingGlass = true;
+                try {
+                    canvas.drawColor(sheetOpaque());
+                    scroller.draw(canvas);
+                } finally {
+                    this.statsCapturingGlass = false;
+                }
+            });
+            scroller.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener) (v, sx, sy, osx, osy) -> {
+                if (!this.statsDismissed && this.statsGlassEngine != null) {
+                    this.statsGlassEngine.invalidateScroll();
+                }
+            });
+            this.statsGlassEngine.invalidate();
+        } catch (Throwable ignore) {
+            this.statsSimpleGlass = null;
+            this.statsLiquidFactory = null;
+        }
+    }
+
+    private Drawable buildStatsLiquidCapsule(View targetView, int radiusDp) {
+        final boolean dark = isDark();
+        final float rPx = AndroidUtilities.dp(radiusDp);
+        final BlurredBackgroundDrawableViewFactory fac = this.statsLiquidFactory != null
+            ? this.statsLiquidFactory
+            : (this.statsSimpleGlass != null ? this.statsSimpleGlass.factory : null);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && fac != null && targetView != null && !IosgramMaterial.isSolid()) {
+            try {
+                final int tint = dark ? 0x3D1C1C1E : 0x6EFFFFFF;
+                final BlurredBackgroundProvider prov = new BlurredBackgroundProviderBuilder(resourcesProvider)
+                    .setBackgroundColor((r, d) -> tint)
+                    .setStrokeColorTop(0, 0)
+                    .setStrokeColorBottom(0, 0)
+                    .setStrokeWidth(0, 0)
+                    .setShadowColor(dark ? 0x2E000000 : 0x18000000, dark ? 0x2E000000 : 0x18000000)
+                    .setShadowLayer(IosGlass.cgBlurToAndroidRadiusPx(14f), 0, AndroidUtilities.dp(2))
+                    .build();
+                final BlurredBackgroundDrawable liquid = fac.create(targetView).setColorProvider(prov).setRadius(rPx);
+                return new LayerDrawable(new Drawable[]{liquid, new IosgramWrappedSheet.GlassSpecularRimDrawable(rPx, dark, true)});
+            } catch (Throwable ignore) {}
+        }
+        return new IosLiquidPillDrawable(false, dark, dark ? 0xCC1E1E22 : 0xE6FFFFFF, radiusDp);
+    }
+
     public void dismiss() {
+        this.statsDismissed = true;
+        if (this.statsSimpleGlass != null) {
+            try { this.statsSimpleGlass.setCapture((c, b) -> {}); } catch (Throwable ignore) {}
+        }
         this.tldrCancelled.set(true);
         Job job = JOBS.get(jobKey());
         if (job != null && job.collector == this.collector && !job.done) {

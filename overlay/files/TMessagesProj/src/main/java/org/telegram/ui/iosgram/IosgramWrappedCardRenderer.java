@@ -153,36 +153,94 @@ public final class IosgramWrappedCardRenderer {
             c.drawCircle(d[0] * w, d[1] * h, d[2], p);
         }
 
-        // Delicate faceted fir silhouettes peeking along the bottom edge
         if (showTrees) {
-            final float[][] trees = {
-                {0.05f, 1.00f, 0.16f, 0.15f}, {0.19f, 1.00f, 0.13f, 0.12f}, {0.35f, 1.01f, 0.10f, 0.10f},
-                {0.66f, 1.01f, 0.11f, 0.11f}, {0.81f, 1.00f, 0.14f, 0.13f}, {0.95f, 1.00f, 0.17f, 0.15f}
-            };
-            for (float[] tr : trees) {
-                final float cx = tr[0] * w, by = tr[1] * h, th = tr[2] * h, tw = tr[3] * w;
-                final Path left = new Path();
-                left.moveTo(cx, by - th);
-                left.lineTo(cx - tw, by);
-                left.lineTo(cx, by);
-                left.close();
-                p.setColor(dark ? 0x6617344E : 0x558EB5DC);
-                c.drawPath(left, p);
-                final Path right = new Path();
-                right.moveTo(cx, by - th);
-                right.lineTo(cx, by);
-                right.lineTo(cx + tw, by);
-                right.close();
-                p.setColor(dark ? 0x660D2134 : 0x556F9BC7);
-                c.drawPath(right, p);
-            }
+            drawFirForestLayer(c, w, h, dark, false);
         }
 
         // Outer frosted iOS 26 glass sheet
         final int padX = 52;
         final int padY = h >= 1800 ? 68 : 50;
         final RectF frame = new RectF(padX, padY, w - padX, h - padY);
-        drawGlassBox(c, frame, 58f, dark ? 0xC80F1E30 : 0xDEFFFFFF, dark ? 0x42FFFFFF : 0xAAFFFFFF, 2.5f);
+        drawGlassBox(c, frame, 58f, dark ? 0xBA0F1E30 : 0xD8FFFFFF, dark ? 0x42FFFFFF : 0xAAFFFFFF, 2.5f);
+
+        // Soft faceted 3-tier fir forest with snow caps & fairy lights inside the lower edge of the glass frame
+        if (showTrees) {
+            final int sv = c.save();
+            final Path fp = new Path();
+            fp.addRoundRect(frame, 58f, 58f, Path.Direction.CW);
+            c.clipPath(fp);
+            drawFirForestLayer(c, w, h - padY, dark, true);
+            c.restoreToCount(sv);
+        }
+    }
+
+    private static void drawFirForestLayer(Canvas c, int w, int baseH, boolean dark, boolean inner) {
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final float[][] trees = inner ? new float[][]{
+            {0.07f, 1.00f, 0.145f, 0.088f}, {0.17f, 1.00f, 0.110f, 0.070f},
+            {0.28f, 1.01f, 0.082f, 0.056f}, {0.72f, 1.01f, 0.086f, 0.058f},
+            {0.83f, 1.00f, 0.115f, 0.072f}, {0.93f, 1.00f, 0.150f, 0.090f},
+            {0.50f, 1.02f, 0.064f, 0.048f}
+        } : new float[][]{
+            {0.03f, 1.00f, 0.22f, 0.12f}, {0.14f, 1.00f, 0.17f, 0.10f},
+            {0.29f, 1.01f, 0.12f, 0.08f}, {0.71f, 1.01f, 0.13f, 0.08f},
+            {0.86f, 1.00f, 0.18f, 0.10f}, {0.97f, 1.00f, 0.23f, 0.12f}
+        };
+        final int leftCol = dark ? (inner ? 0x5C1B4363 : 0xAA17344E) : (inner ? 0x4A7FA9D0 : 0x998EB5DC);
+        final int rightCol = dark ? (inner ? 0x5C10293E : 0xAA0D2134) : (inner ? 0x4A5E89B4 : 0x996F9BC7);
+        final int snowCol = dark ? (inner ? 0x52DDF0FF : 0x70DDF0FF) : (inner ? 0x8CFFFFFF : 0xB8FFFFFF);
+        final int lightGold = dark ? 0xB0FFD87A : 0x99F5A623;
+        final int lightIce = dark ? 0x998BE0FF : 0x883DA5FF;
+        final float refH = inner ? Math.max(baseH, w * 1.15f) : baseH;
+        final Path path = new Path();
+        for (int ti = 0; ti < trees.length; ti++) {
+            final float[] tr = trees[ti];
+            final float cx = tr[0] * w;
+            final float by = tr[1] * baseH;
+            final float th = tr[2] * refH;
+            final float tw = tr[3] * w;
+            final int tiers = 3;
+            for (int k = 0; k < tiers; k++) {
+                final float tTop = k / (float) tiers * 0.72f;
+                final float tBot = (k + 1) / (float) tiers;
+                final float yTop = by - th * (1.0f - tTop);
+                final float yBot = by - th * (1.0f - tBot);
+                final float halfW = tw * (0.50f + 0.50f * (k + 1) / tiers);
+
+                path.reset();
+                path.moveTo(cx, yTop);
+                path.lineTo(cx - halfW, yBot);
+                path.lineTo(cx, yBot);
+                path.close();
+                p.setColor(leftCol);
+                c.drawPath(path, p);
+
+                path.reset();
+                path.moveTo(cx, yTop);
+                path.lineTo(cx, yBot);
+                path.lineTo(cx + halfW, yBot);
+                path.close();
+                p.setColor(rightCol);
+                c.drawPath(path, p);
+
+                final float capH = (yBot - yTop) * 0.28f;
+                final float capW = halfW * 0.30f;
+                path.reset();
+                path.moveTo(cx, yTop);
+                path.lineTo(cx - capW, yTop + capH);
+                path.lineTo(cx, yTop + capH * 0.72f);
+                path.lineTo(cx + capW * 0.85f, yTop + capH);
+                path.close();
+                p.setColor(snowCol);
+                c.drawPath(path, p);
+            }
+            if (inner && th > 95f) {
+                p.setColor((ti % 2 == 0) ? lightGold : lightIce);
+                c.drawCircle(cx - tw * 0.24f, by - th * 0.54f, 4.2f, p);
+                p.setColor((ti % 2 == 0) ? lightIce : lightGold);
+                c.drawCircle(cx + tw * 0.28f, by - th * 0.32f, 4.5f, p);
+            }
+        }
     }
 
     private static void drawGlassBox(Canvas c, RectF r, float radius, int fillColor, int strokeColor, float strokeW) {
@@ -462,7 +520,7 @@ public final class IosgramWrappedCardRenderer {
         final boolean compact = h < 1600;
         final int accent = IosgramWrappedCore.ImageRanker.ensureReadableAccent(
             IosgramWrappedCore.ImageRanker.parseHexColor(card.accentHex, 0xFF82C6FF), dark);
-        drawWinterBackdrop(c, w, h, accent, dark, "HERO_FOREST".equalsIgnoreCase(card.composition.scene) || IosgramWrappedNarrative.isTypologyCard(card.id));
+        drawWinterBackdrop(c, w, h, accent, dark, true);
 
         final int fg = dark ? 0xFFF8FAFC : 0xFF0F1E2C;
         final int fg2 = dark ? 0xFFD4E0EC : 0xFF3A5065;
@@ -765,8 +823,8 @@ public final class IosgramWrappedCardRenderer {
         final int muted = dark ? 0xFF98ADC0 : 0xFF667C91;
         final int tileBg = dark ? 0x1EFFFFFF : 0x86FFFFFF;
         final int tileStroke = dark ? 0x26FFFFFF : 0x66FFFFFF;
-        final int left = 104, contentW = w - 208;
-        final int bottomLimit = h - (compact ? 142 : 184);
+        final int left = compact ? 88 : 104, contentW = w - left * 2;
+        final int bottomLimit = h - (compact ? 132 : 184);
         final NumberFormat nf = NumberFormat.getIntegerInstance(ru ? new Locale("ru") : Locale.US);
         final IosgramWrappedCore.SummaryInput in = prepared.input;
         int y = compact ? 92 : 146;
@@ -802,15 +860,15 @@ public final class IosgramWrappedCardRenderer {
         // 3-photo festive hero strip
         final List<Bitmap> photos = collectHeroPhotos(prepared, 3);
         if (!photos.isEmpty()) {
-            final int ph = compact ? 176 : 310;
+            final int ph = compact ? 220 : 310;
             drawPhotoStrip(c, photos, left, y, contentW, ph, 14, 24f);
-            y += ph + (compact ? 16 : 28);
+            y += ph + (compact ? 20 : 28);
         }
 
         // 4 KPI glass tiles in 1 row (Messages | Words | Days | Peak)
         final int kGap = 14;
         final int kW = (contentW - kGap * 3) / 4;
-        final int kH = compact ? 102 : 138;
+        final int kH = compact ? 116 : 138;
         final String[][] kpis = {
             {shortNum(in.sentMessages), ru ? "Сообщений" : "Messages", String.valueOf(gold)},
             {shortNum(in.wordsWritten), ru ? "Слов" : "Words", String.valueOf(mint)},
@@ -856,9 +914,9 @@ public final class IosgramWrappedCardRenderer {
             highlights.add(new String[]{ru ? "ДИАЛОГОВ" : "DIALOGS", nf.format(in.totalDialogs), "", String.valueOf(mint)});
         }
 
-        final int hGap = 14;
+        final int hGap = 16;
         final int hW = (contentW - hGap) / 2;
-        final int hH = compact ? 104 : 142;
+        final int hH = compact ? 120 : 142;
         for (int i = 0; i < Math.min(4, highlights.size()); i += 2) {
             if (y + hH > bottomLimit - 8) break;
             for (int k = 0; k < 2 && (i + k) < highlights.size(); k++) {
@@ -895,9 +953,9 @@ public final class IosgramWrappedCardRenderer {
                 IosgramWrappedCore.replacePeerPlaceholders(nar.posterQuote, prepared.summary, anonymize), ru);
         }
         if (!quoteText.isEmpty()) {
-            final int qSize = compact ? 23 : 30;
+            final int qSize = compact ? 25 : 30;
             final int qTextH = measureWrapped(quoteText, contentW - 56, qSize, IosFonts.bold(), 1.18f, compact ? 2 : 3);
-            final int qH = qTextH + (compact ? 56 : 78);
+            final int qH = qTextH + (compact ? 64 : 78);
             if (y + qH <= bottomLimit - 8) {
                 final int qBg = Color.argb(dark ? 48 : 28, Color.red(accent), Color.green(accent), Color.blue(accent));
                 final RectF qR = new RectF(left, y, left + contentW, y + qH);
@@ -912,9 +970,9 @@ public final class IosgramWrappedCardRenderer {
             }
         }
 
-        // Top emoji medallions row (on 9:16 or when space remains)
+        // Top emoji medallions row (when space remains)
         if (!in.topEmoji.isEmpty()) {
-            final int eH = compact ? 70 : 96;
+            final int eH = compact ? 84 : 96;
             if (y + eH <= bottomLimit - 8) {
                 final int cnt = Math.min(5, in.topEmoji.size());
                 final int eGap = 14;
@@ -923,26 +981,26 @@ public final class IosgramWrappedCardRenderer {
                     final IosgramWrappedCore.CountItem em = in.topEmoji.get(i);
                     final float ex = left + i * (eW + eGap);
                     drawGlassBox(c, new RectF(ex, y, ex + eW, y + eH), 22f, tileBg, tileStroke, 1.5f);
-                    drawCenteredText(c, em.label, ex + eW * 0.5f, y + (compact ? 38 : 52), eW - 10,
-                        compact ? 28 : 38, fg, IosFonts.regular());
-                    drawCenteredText(c, "×" + shortNum(em.count), ex + eW * 0.5f, y + (compact ? 60 : 80), eW - 10,
-                        compact ? 16 : 20, muted, IosFonts.semibold());
+                    drawCenteredText(c, em.label, ex + eW * 0.5f, y + (compact ? 45 : 52), eW - 10,
+                        compact ? 32 : 38, fg, IosFonts.regular());
+                    drawCenteredText(c, "×" + shortNum(em.count), ex + eW * 0.5f, y + (compact ? 70 : 80), eW - 10,
+                        compact ? 17 : 20, muted, IosFonts.semibold());
                 }
-                y += eH + 14;
+                y += eH + (compact ? 18 : 14);
             }
         }
 
-        // Outro + mood words (9:16)
-        if (!compact && nar != null && !TextUtils.isEmpty(nar.posterOutro) && y < bottomLimit - 90) {
+        // Outro + mood words (also shown on 4:5 when space fits)
+        if (nar != null && !TextUtils.isEmpty(nar.posterOutro) && y < bottomLimit - (compact ? 58 : 90)) {
             final String outro = IosgramWrappedCore.replacePeerPlaceholders(nar.posterOutro, prepared.summary, anonymize);
-            y += drawWrapped(c, outro, left, y, contentW, 26, fg2, IosFonts.regular(), 1.24f, 3) + 16;
+            y += drawWrapped(c, outro, left, y, contentW, compact ? 22 : 26, fg2, IosFonts.regular(), 1.22f, compact ? 2 : 3) + (compact ? 14 : 16);
         }
-        if (!compact && nar != null && !nar.coverMoodWords.isEmpty() && y < bottomLimit - 44) {
+        if (nar != null && !nar.coverMoodWords.isEmpty() && y < bottomLimit - 38) {
             final List<String> resolved = new ArrayList<>();
             for (String mw : nar.coverMoodWords) {
                 resolved.add(IosgramWrappedCore.replacePeerPlaceholders(mw, prepared.summary, anonymize));
             }
-            drawChipWrap(c, resolved, left, y, contentW, bottomLimit, accent, dark, 23f);
+            drawChipWrap(c, resolved, left, y, contentW, bottomLimit, accent, dark, compact ? 21f : 23f);
         }
 
         drawFooter(c, w, h, prepared.year, aesCard != null ? aesCard.palette : null, muted, compact, ru);
