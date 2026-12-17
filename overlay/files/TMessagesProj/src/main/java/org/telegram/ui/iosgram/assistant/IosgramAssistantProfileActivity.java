@@ -68,6 +68,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     private TextView cacheSizeValueView;
     private TextView aiReqsValueView;
     private ImageView avatarView;
+    private IosgramAssistantMascotView footerMascotView;
 
     public IosgramAssistantProfileActivity() {
         this(null, null, null);
@@ -115,7 +116,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     public static GradientDrawable makeBannerPlaceholder() {
         return new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFF9EB4F2, 0xFFB8D4FA}
+            new int[]{0xFFD4CCF9, 0xFF9EA4F0}
         );
     }
 
@@ -192,16 +193,22 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         final View bannerFade = new View(context);
         bannerFade.setBackground(new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x00000000, ColorUtils.setAlphaComponent(bgColor, dark ? 140 : 75)}
+            new int[]{0x00000000, ColorUtils.setAlphaComponent(bgColor, dark ? 110 : 52)}
         ));
-        bannerWrap.addView(bannerFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 64, Gravity.BOTTOM));
+        bannerWrap.addView(bannerFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM));
 
         loadBannerAsync(context, bmp -> {
             if (bmp != null && !bmp.isRecycled()) {
                 bannerImg.setImageBitmap(bmp);
             }
         });
-        heroMedia.addView(bannerWrap, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 152, Gravity.TOP, 0, 0, 0, 40));
+        final int availW = Math.max(dp(260), context.getResources().getDisplayMetrics().widthPixels - dp(32));
+        final int bannerH = Math.max(dp(168), Math.min(dp(236), Math.round(availW * (640f / 1024f))));
+        final FrameLayout.LayoutParams bannerLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, bannerH, Gravity.TOP
+        );
+        bannerLp.bottomMargin = dp(34);
+        heroMedia.addView(bannerWrap, bannerLp);
 
         final FrameLayout avatarRing = new FrameLayout(context);
         final GradientDrawable ringBg = new GradientDrawable();
@@ -430,6 +437,10 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         privacyNote.setPadding(dp(12), dp(2), dp(12), dp(8));
         content.addView(privacyNote);
 
+        // Cozy animated mascot footer (sleeps when offline, hugs a heart when AI is active)
+        footerMascotView = new IosgramAssistantMascotView(context, IosgramAssistantMascotView.MODE_LOVE);
+        content.addView(footerMascotView, LayoutHelper.createLinear(92, 74, Gravity.CENTER_HORIZONTAL, 0, 10, 0, 4));
+
         scroll.addView(content, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
 
@@ -448,6 +459,13 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     public void onResume() {
         super.onResume();
         refreshDynamicInfo();
+        if (footerMascotView != null) footerMascotView.resume();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (footerMascotView != null) footerMascotView.pause();
     }
 
     private void refreshDynamicInfo() {
@@ -456,11 +474,19 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             ? IosgramAssistantConfig.resolveAutoProvider()
             : provider;
         final String model = IosgramAssistantConfig.shortModelLabel();
+        final boolean aiReady = !IosgramAssistantConfig.P_OFFLINE.equals(provider)
+            && resolved != null && IosgramAssistantConfig.isProviderReady(resolved);
         final String providerLabel = IosgramAssistantConfig.P_OFFLINE.equals(provider)
             ? IosgramConfig.t("Только офлайн", "Offline only")
-            : (resolved != null && IosgramAssistantConfig.isProviderReady(resolved)
+            : (aiReady
                 ? IosgramAssistantConfig.providerTitle(resolved) + ", " + model
                 : IosgramConfig.t("Локальный режим (ключ не задан)", "Local mode (no API key)"));
+
+        if (footerMascotView != null) {
+            footerMascotView.setMode(aiReady
+                ? IosgramAssistantMascotView.MODE_LOVE
+                : IosgramAssistantMascotView.MODE_SLEEP);
+        }
 
         if (heroModelView != null) {
             heroModelView.setText(IosgramConfig.t("бот, локальный", "bot, local") + "\n" + providerLabel);

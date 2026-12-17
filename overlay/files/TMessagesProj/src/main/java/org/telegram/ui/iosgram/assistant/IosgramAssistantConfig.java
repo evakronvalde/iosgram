@@ -530,6 +530,7 @@ public final class IosgramAssistantConfig {
 
     public static final String BOT_USERNAME = "@iosgram_local";
     public static final String BANNER_ASSET = "assistant_banner.webp";
+    public static final String CAT_SHEET_ASSET = "assistant_cat_sheet.webp";
 
     public static String headerSubtitle() {
         final String model = shortModelLabel();

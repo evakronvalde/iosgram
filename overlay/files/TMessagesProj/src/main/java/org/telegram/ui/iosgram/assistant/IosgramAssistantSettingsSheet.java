@@ -79,6 +79,46 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         final Context ctx = getContext();
         body.removeAllViews();
 
+        // Compact mascot status card (sleeps when offline / no key, cozy with phone when AI is ready)
+        final String resolved = IosgramAssistantConfig.P_AUTO.equals(selectedProvider)
+            ? IosgramAssistantConfig.resolveAutoProvider()
+            : selectedProvider;
+        final boolean isOffline = IosgramAssistantConfig.P_OFFLINE.equals(selectedProvider);
+        final boolean aiReady = !isOffline && resolved != null && IosgramAssistantConfig.isProviderReady(resolved);
+        final LinearLayout statusCard = new LinearLayout(ctx);
+        statusCard.setOrientation(LinearLayout.HORIZONTAL);
+        statusCard.setGravity(Gravity.CENTER_VERTICAL);
+        statusCard.setPadding(dp(12), dp(8), dp(14), dp(8));
+        final GradientDrawable scBg = new GradientDrawable();
+        scBg.setCornerRadius(dp(14));
+        scBg.setColor(cardBg);
+        statusCard.setBackground(scBg);
+        final IosgramAssistantMascotView cat = new IosgramAssistantMascotView(
+            ctx, aiReady ? IosgramAssistantMascotView.MODE_COZY : IosgramAssistantMascotView.MODE_SLEEP
+        );
+        statusCard.addView(cat, LayoutHelper.createLinear(56, 45, 0, 0, 12, 0));
+        final LinearLayout scCol = new LinearLayout(ctx);
+        scCol.setOrientation(LinearLayout.VERTICAL);
+        final TextView scTitle = new TextView(ctx);
+        scTitle.setText(isOffline
+            ? IosgramConfig.t("Офлайн-режим", "Offline mode")
+            : (aiReady
+                ? IosgramConfig.t("ИИ на связи: ", "AI ready: ") + IosgramAssistantConfig.providerTitle(resolved)
+                : IosgramConfig.t("Локальный режим", "Local mode")));
+        scTitle.setTextColor(fg);
+        scTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        scTitle.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
+        final TextView scSub = new TextView(ctx);
+        scSub.setText(aiReady
+            ? IosgramAssistantConfig.shortModelLabel()
+            : IosgramConfig.t("Все локальные инструменты работают без ключа", "All local tools work without an API key"));
+        scSub.setTextColor(sub);
+        scSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        scCol.addView(scTitle);
+        scCol.addView(scSub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
+        statusCard.addView(scCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        body.addView(statusCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 10));
+
         addSectionHeader(IosgramConfig.t("ПРОВАЙДЕР ИИ ДЛЯ ЧАТА", "ASSISTANT AI PROVIDER"));
         final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
         hsv.setHorizontalScrollBarEnabled(false);

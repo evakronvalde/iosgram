@@ -38,13 +38,22 @@ public final class IosgramAssistantQuickSheet {
 
         final IosgramSheet sheet = new IosgramSheet(context, IosgramConfig.t("Помощник iOSgram", "iOSgram Assistant")) {
             {
+                final LinearLayout headerRow = new LinearLayout(context);
+                headerRow.setOrientation(LinearLayout.HORIZONTAL);
+                headerRow.setGravity(Gravity.CENTER_VERTICAL);
+                final int catMode = !IosgramAssistantConfig.hasAnyAiConfigured()
+                    ? IosgramAssistantMascotView.MODE_SLEEP
+                    : (draft.isEmpty() ? IosgramAssistantMascotView.MODE_LOVE : IosgramAssistantMascotView.MODE_TYPING);
+                final IosgramAssistantMascotView cat = new IosgramAssistantMascotView(context, catMode);
+                headerRow.addView(cat, LayoutHelper.createLinear(44, 35, 0, 0, 10, 0));
                 final TextView sub = new TextView(context);
                 sub.setTextSize(13);
                 sub.setTextColor(secondaryText());
                 sub.setText(draft.isEmpty()
                     ? IosgramConfig.t("Подготовить вариант ответа (вставит только в черновик):", "Draft a reply (never auto-sends):")
                     : IosgramConfig.t("Изменить черновик (вставит обратно, не отправляя):", "Transform draft (never auto-sends):"));
-                content.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 2, 18, 10));
+                headerRow.addView(sub, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+                content.addView(headerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 18, 10));
 
                 final String[][] presets = draft.isEmpty()
                     ? new String[][]{

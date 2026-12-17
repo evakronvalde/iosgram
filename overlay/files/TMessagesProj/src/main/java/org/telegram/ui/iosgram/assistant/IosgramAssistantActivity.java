@@ -139,6 +139,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     private LinearLayout composerGroup;
     private View startBotBtn;
     private View emptyBotView;
+    private IosgramAssistantMascotView emptyMascotView;
     private AnimatorSet emptyBannerAnim;
     private boolean isResumed;
     private TextView headerTitleView;
@@ -638,14 +639,17 @@ public final class IosgramAssistantActivity extends BaseFragment
             });
         }
 
-        // Cute animated mascot banner (Telegram bot description_photo style)
+        final int cardWidthPx = Math.min(dp(316), Math.max(dp(248), ctx.getResources().getDisplayMetrics().widthPixels - dp(40)));
+        final int bannerHeightPx = Math.max(dp(148), Math.round(cardWidthPx * (640f / 1024f)));
+
+        // Cute animated mascot banner (exact 1024:640 ratio so art & logo stay uncropped)
         final FrameLayout bannerWrap = new FrameLayout(ctx);
         bannerWrap.setBackground(IosgramAssistantProfileActivity.makeBannerPlaceholder());
         final ImageView bannerImg = new ImageView(ctx);
         bannerImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         bannerWrap.addView(bannerImg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         bannerWrap.setOnClickListener(v -> openProfile());
-        card.addView(bannerWrap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 186));
+        card.addView(bannerWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerHeightPx));
 
         IosgramAssistantProfileActivity.loadBannerAsync(ctx, bmp -> {
             if (bmp != null && !bmp.isRecycled()) {
@@ -653,11 +657,11 @@ public final class IosgramAssistantActivity extends BaseFragment
             }
         });
 
-        final ObjectAnimator sx = ObjectAnimator.ofFloat(bannerImg, View.SCALE_X, 1.0f, 1.055f);
-        final ObjectAnimator sy = ObjectAnimator.ofFloat(bannerImg, View.SCALE_Y, 1.0f, 1.055f);
-        final ObjectAnimator ty = ObjectAnimator.ofFloat(bannerImg, View.TRANSLATION_Y, dp(2), -dp(3));
+        final ObjectAnimator sx = ObjectAnimator.ofFloat(bannerImg, View.SCALE_X, 1.0f, 1.028f);
+        final ObjectAnimator sy = ObjectAnimator.ofFloat(bannerImg, View.SCALE_Y, 1.0f, 1.028f);
+        final ObjectAnimator ty = ObjectAnimator.ofFloat(bannerImg, View.TRANSLATION_Y, 0f, -dp(1.5f));
         for (ObjectAnimator a : new ObjectAnimator[]{sx, sy, ty}) {
-            a.setDuration(3200L);
+            a.setDuration(3600L);
             a.setRepeatCount(ValueAnimator.INFINITE);
             a.setRepeatMode(ValueAnimator.REVERSE);
             a.setInterpolator(new AccelerateDecelerateInterpolator());
@@ -668,7 +672,7 @@ public final class IosgramAssistantActivity extends BaseFragment
         // Bot description text block ("What can this bot do?")
         final LinearLayout body = new LinearLayout(ctx);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(18), dp(16), dp(18), dp(16));
+        body.setPadding(dp(18), dp(15), dp(18), dp(12));
 
         final TextView titleTv = new TextView(ctx);
         titleTv.setText(IosgramConfig.t("Что умеет этот бот?", "What can this bot do?"));
@@ -697,17 +701,23 @@ public final class IosgramAssistantActivity extends BaseFragment
         descTv.setLineSpacing(dp(2.5f), 1.0f);
         body.addView(descTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
 
+        final LinearLayout footerRow = new LinearLayout(ctx);
+        footerRow.setOrientation(LinearLayout.HORIZONTAL);
+        footerRow.setGravity(Gravity.CENTER_VERTICAL);
         final TextView aboutLink = new TextView(ctx);
         aboutLink.setText(IosgramConfig.t("Подробнее о боте", "About this bot"));
         aboutLink.setTextColor(accent);
         aboutLink.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
         aboutLink.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
-        aboutLink.setPadding(0, dp(10), 0, dp(2));
+        aboutLink.setPadding(0, dp(8), 0, dp(4));
         aboutLink.setOnClickListener(v -> openProfile());
-        body.addView(aboutLink);
+        footerRow.addView(aboutLink, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+        emptyMascotView = new IosgramAssistantMascotView(ctx, IosgramAssistantMascotView.MODE_COZY);
+        footerRow.addView(emptyMascotView, LayoutHelper.createLinear(58, 46, 8, 0, 0, 0));
+        body.addView(footerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 
         card.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        final int cardWidthPx = Math.min(dp(312), Math.max(dp(240), ctx.getResources().getDisplayMetrics().widthPixels - dp(40)));
         centerWrap.addView(card, new FrameLayout.LayoutParams(cardWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         scroll.addView(centerWrap, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return scroll;
@@ -734,9 +744,13 @@ public final class IosgramAssistantActivity extends BaseFragment
     }
 
     private void syncEmptyBannerAnimation() {
-        if (emptyBannerAnim == null) return;
         final boolean shouldRun = isResumed && messages.isEmpty()
             && emptyBotView != null && emptyBotView.getVisibility() == View.VISIBLE;
+        if (emptyMascotView != null) {
+            if (shouldRun) emptyMascotView.resume();
+            else emptyMascotView.pause();
+        }
+        if (emptyBannerAnim == null) return;
         if (shouldRun) {
             if (Build.VERSION.SDK_INT >= 19 && emptyBannerAnim.isPaused()) {
                 emptyBannerAnim.resume();
@@ -749,6 +763,10 @@ public final class IosgramAssistantActivity extends BaseFragment
     }
 
     private void stopEmptyBannerAnimation(boolean destroy) {
+        if (emptyMascotView != null) {
+            emptyMascotView.pause();
+            if (destroy) emptyMascotView = null;
+        }
         if (emptyBannerAnim == null) return;
         if (destroy) {
             emptyBannerAnim.cancel();
@@ -1890,7 +1908,7 @@ public final class IosgramAssistantActivity extends BaseFragment
                 bubble.addView(buildGenericMediaRow(m, fg, sub, accent, isUser));
             }
 
-            // Text (Markdown)
+            // Text (Markdown) — with animated cat mascot while the bot is working
             if (!TextUtils.isEmpty(m.text)) {
                 final TextView tv = new TextView(ctx);
                 tv.setText(IosgramAssistantMarkdown.render(m.text, fg, isUser ? Color.WHITE : accent, codeBg));
@@ -1904,9 +1922,26 @@ public final class IosgramAssistantActivity extends BaseFragment
                     return true;
                 });
                 final int topMargin = m.mediaType != IosgramAssistantModels.MEDIA_NONE ? dp(7) : 0;
-                final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
-                lp.topMargin = topMargin;
-                bubble.addView(tv, lp);
+                if (!isUser && m.isPending) {
+                    final LinearLayout pendRow = new LinearLayout(ctx);
+                    pendRow.setOrientation(LinearLayout.HORIZONTAL);
+                    pendRow.setGravity(Gravity.CENTER_VERTICAL);
+                    final String low = m.text.toLowerCase(Locale.ROOT);
+                    final int catMode = (low.contains("ищу") || low.contains("поиск") || low.contains("search"))
+                        ? IosgramAssistantMascotView.MODE_THINK
+                        : IosgramAssistantMascotView.MODE_TYPING;
+                    final IosgramAssistantMascotView cat = new IosgramAssistantMascotView(ctx, catMode);
+                    pendRow.addView(cat, LayoutHelper.createLinear(44, 35, 0, 0, 8, 0));
+                    tv.setMaxWidth(Math.max(dp(120), maxBubbleW - dp(80)));
+                    pendRow.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+                    final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+                    lp.topMargin = topMargin;
+                    bubble.addView(pendRow, lp);
+                } else {
+                    final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+                    lp.topMargin = topMargin;
+                    bubble.addView(tv, lp);
+                }
             }
 
             // Footer: provider badge + time
