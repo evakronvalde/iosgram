@@ -1,3 +1,4 @@
+TMessagesProj/src/main/assets/assistant_banner.webp
 TMessagesProj/src/main/assets/fonts/meme/amatic_bold.ttf
 TMessagesProj/src/main/assets/fonts/meme/balsamiq_bold.ttf
 TMessagesProj/src/main/assets/fonts/meme/impact_alt.ttf
@@ -293,6 +294,7 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantMa
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantMedia.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantModels.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantPostSheet.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantProfileActivity.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantQuickSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantReminders.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantSettingsCatalog.java

@@ -2,6 +2,9 @@ package org.telegram.ui.iosgram.assistant;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
@@ -9,6 +12,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
@@ -31,13 +35,16 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -126,8 +133,14 @@ public final class IosgramAssistantActivity extends BaseFragment
     private ImageView sendBtn;
     private LinearLayout attachStrip;
     private HorizontalScrollView attachScroll;
-    private LinearLayout slashPopup;
+    private ScrollView slashPopup;
+    private LinearLayout slashList;
     private LinearLayout bottomContainer;
+    private LinearLayout composerGroup;
+    private View startBotBtn;
+    private View emptyBotView;
+    private AnimatorSet emptyBannerAnim;
+    private boolean isResumed;
     private TextView headerTitleView;
     private TextView headerSubView;
     private int prevSoftInputMode = -1;
@@ -218,7 +231,6 @@ public final class IosgramAssistantActivity extends BaseFragment
         IosgramAssistantBridge.registerActive(this);
 
         IosgramAssistantStore.get().cleanupStalePending(currentAccount);
-        IosgramAssistantStore.get().ensureWelcome(currentAccount);
         messages.clear();
         messages.addAll(IosgramAssistantStore.get().loadRecent(currentAccount, 200));
         Utilities.globalQueue.postRunnable(IosgramAssistantConfig::pruneMediaDirIfNeeded);
@@ -228,6 +240,8 @@ public final class IosgramAssistantActivity extends BaseFragment
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        isResumed = false;
+        stopEmptyBannerAnimation(true);
         IosgramAssistantBridge.unregisterActive(this);
         if (engine != null) engine.cancelActiveAi();
         getNotificationCenter().removeObserver(this, NotificationCenter.fileLoaded);
@@ -243,6 +257,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     @Override
     public void onResume() {
         super.onResume();
+        isResumed = true;
         if (Build.VERSION.SDK_INT < 30 && getParentActivity() != null && getParentActivity().getWindow() != null) {
             if (prevSoftInputMode == -1) {
                 prevSoftInputMode = getParentActivity().getWindow().getAttributes().softInputMode;
@@ -250,11 +265,14 @@ public final class IosgramAssistantActivity extends BaseFragment
             getParentActivity().getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         refreshHeader();
+        syncEmptyBannerAnimation();
     }
 
     @Override
     public void onPause() {
         super.onPause();
+        isResumed = false;
+        stopEmptyBannerAnimation(false);
         stopAudio();
     }
 
@@ -300,7 +318,7 @@ public final class IosgramAssistantActivity extends BaseFragment
         titleCol.addView(headerTitleView);
         titleCol.addView(headerSubView);
         titleBox.addView(titleCol, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-        titleBox.setOnClickListener(v -> openSettings());
+        titleBox.setOnClickListener(v -> openProfile());
         actionBar.addView(titleBox, LayoutHelper.createFrame(
             LayoutHelper.MATCH_PARENT, 56,
             Gravity.LEFT | Gravity.BOTTOM, 58, 0, 100, 0
@@ -341,7 +359,18 @@ public final class IosgramAssistantActivity extends BaseFragment
         listView.setLayoutManager(layoutManager);
         adapter = new ChatAdapter(context);
         listView.setAdapter(adapter);
+        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING && slashPopup != null && slashPopup.getVisibility() == View.VISIBLE) {
+                    slashPopup.setVisibility(View.GONE);
+                }
+            }
+        });
         listFrame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        emptyBotView = buildEmptyBotView(context, dark, accent, fgColor, subColor);
+        listFrame.addView(emptyBotView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         slashPopup = buildSlashPopup(context, dark, accent, fgColor, subColor);
         slashPopup.setVisibility(View.GONE);
@@ -360,8 +389,11 @@ public final class IosgramAssistantActivity extends BaseFragment
         botDiv.setBackgroundColor(dark ? 0x22FFFFFF : 0x18000000);
         bottomContainer.addView(botDiv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
 
+        composerGroup = new LinearLayout(context);
+        composerGroup.setOrientation(LinearLayout.VERTICAL);
+
         // Preset prompt chips
-        bottomContainer.addView(buildPresetChips(context, dark, fgColor, accent));
+        composerGroup.addView(buildPresetChips(context, dark, fgColor, accent));
 
         // Pending attachment strip
         attachScroll = new HorizontalScrollView(context);
@@ -371,13 +403,37 @@ public final class IosgramAssistantActivity extends BaseFragment
         attachStrip.setOrientation(LinearLayout.HORIZONTAL);
         attachStrip.setPadding(dp(12), dp(6), dp(12), dp(2));
         attachScroll.addView(attachStrip);
-        bottomContainer.addView(attachScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        composerGroup.addView(attachScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         // Input bar
         final LinearLayout inputRow = new LinearLayout(context);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
         inputRow.setGravity(Gravity.BOTTOM);
         inputRow.setPadding(dp(8), dp(6), dp(8), dp(8));
+
+        // Bot-style "Menu" pill button toggling the slash command list
+        final LinearLayout menuPill = new LinearLayout(context);
+        menuPill.setOrientation(LinearLayout.HORIZONTAL);
+        menuPill.setGravity(Gravity.CENTER);
+        menuPill.setPadding(dp(10), 0, dp(10), 0);
+        final GradientDrawable menuPillBg = new GradientDrawable();
+        menuPillBg.setCornerRadius(dp(18));
+        menuPillBg.setColor(accent);
+        menuPill.setBackground(menuPillBg);
+        final int menuFg = IosgramAssistantAvatarDrawable.contrastForeground(accent);
+        final ImageView menuIcon = new ImageView(context);
+        menuIcon.setImageResource(R.drawable.bot_lines);
+        menuIcon.setColorFilter(new PorterDuffColorFilter(menuFg, PorterDuff.Mode.MULTIPLY));
+        menuIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        menuPill.addView(menuIcon, LayoutHelper.createLinear(18, 18));
+        final TextView menuLabel = new TextView(context);
+        menuLabel.setText(IosgramConfig.t("Меню", "Menu"));
+        menuLabel.setTextColor(menuFg);
+        menuLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        menuLabel.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
+        menuPill.addView(menuLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 4, 0, 0, 0));
+        menuPill.setOnClickListener(v -> toggleSlashMenu());
+        inputRow.addView(menuPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 2, 2));
 
         final ImageView attachBtn = new ImageView(context);
         attachBtn.setImageResource(R.drawable.msg_input_attach2);
@@ -420,7 +476,28 @@ public final class IosgramAssistantActivity extends BaseFragment
         inputRow.addView(sendBtn, LayoutHelper.createLinear(40, 40));
         updateSendButtonState(accent, dark);
 
-        bottomContainer.addView(inputRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        composerGroup.addView(inputRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        bottomContainer.addView(composerGroup, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        // Telegram-bot-style bottom START CTA shown while the chat has no messages
+        final FrameLayout startWrap = new FrameLayout(context);
+        startWrap.setPadding(dp(14), dp(8), dp(14), dp(10));
+        final TextView startTv = new TextView(context);
+        startTv.setText(IosgramConfig.t("НАЧАТЬ", "START"));
+        startTv.setGravity(Gravity.CENTER);
+        startTv.setTextColor(accent);
+        startTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        startTv.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
+        startTv.setLetterSpacing(0.06f);
+        final GradientDrawable startBg = new GradientDrawable();
+        startBg.setCornerRadius(dp(14));
+        startBg.setColor(ColorUtils.setAlphaComponent(accent, dark ? 34 : 22));
+        startTv.setBackground(startBg);
+        startTv.setOnClickListener(v -> startBot());
+        startWrap.addView(startTv, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 46));
+        startBotBtn = startWrap;
+        bottomContainer.addView(startBotBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
         root.addView(bottomContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         // Handle navigation bar & IME insets cleanly on edge-to-edge devices
@@ -434,10 +511,11 @@ public final class IosgramAssistantActivity extends BaseFragment
         });
 
         fragmentView = root;
+        updateEmptyState();
 
         // Consume any forwarded payload or prompt delivered via IosgramAssistantBridge
         consumePendingFromBridge();
-        if (engine != null) {
+        if (engine != null && !messages.isEmpty()) {
             AndroidUtilities.runOnUIThread(() -> engine.maybePostMorningCard(), 160);
         }
         if (!messages.isEmpty()) {
@@ -461,6 +539,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     private void showHeaderMenu() {
         final View anchor = actionBar.createMenu().getItem(MENU_MORE);
         final ItemOptions opts = ItemOptions.makeOptions(this, anchor != null ? anchor : actionBar);
+        opts.add(R.drawable.msg_bot, IosgramConfig.t("О боте", "Bot Info"), this::openProfile);
         opts.add(R.drawable.msg_settings, IosgramConfig.t("Настройки ИИ", "AI Settings"), this::openSettings);
         opts.add(R.drawable.msg_search, IosgramConfig.t("Поиск по истории", "Search history"), () -> engine.handleAction("send_cmd", "/search"));
         opts.add(R.drawable.msg_add, IosgramConfig.t("Новый контекст ИИ", "New AI context"), () -> engine.handleAction("send_cmd", "/new"));
@@ -532,16 +611,202 @@ public final class IosgramAssistantActivity extends BaseFragment
         return hsv;
     }
 
-    private LinearLayout buildSlashPopup(Context ctx, boolean dark, int accent, int fg, int sub) {
-        final LinearLayout box = new LinearLayout(ctx);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(8), dp(6), dp(8), dp(6));
+    private View buildEmptyBotView(Context ctx, boolean dark, int accent, int fg, int sub) {
+        stopEmptyBannerAnimation(true);
+        final ScrollView scroll = new ScrollView(ctx);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+
+        final FrameLayout centerWrap = new FrameLayout(ctx);
+        centerWrap.setPadding(dp(24), dp(24), dp(24), dp(24));
+
+        final LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        final GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setCornerRadius(dp(20));
+        cardBg.setColor(dark ? 0xFF1C1C1E : 0xFFFFFFFF);
+        cardBg.setStroke(dp(1), dark ? 0x1EFFFFFF : 0x12000000);
+        card.setBackground(cardBg);
+        if (Build.VERSION.SDK_INT >= 21) {
+            card.setElevation(dp(4));
+            card.setClipToOutline(true);
+            card.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(20));
+                }
+            });
+        }
+
+        // Cute animated mascot banner (Telegram bot description_photo style)
+        final FrameLayout bannerWrap = new FrameLayout(ctx);
+        bannerWrap.setBackground(IosgramAssistantProfileActivity.makeBannerPlaceholder());
+        final ImageView bannerImg = new ImageView(ctx);
+        bannerImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bannerWrap.addView(bannerImg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        bannerWrap.setOnClickListener(v -> openProfile());
+        card.addView(bannerWrap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 186));
+
+        IosgramAssistantProfileActivity.loadBannerAsync(ctx, bmp -> {
+            if (bmp != null && !bmp.isRecycled()) {
+                bannerImg.setImageBitmap(bmp);
+            }
+        });
+
+        final ObjectAnimator sx = ObjectAnimator.ofFloat(bannerImg, View.SCALE_X, 1.0f, 1.055f);
+        final ObjectAnimator sy = ObjectAnimator.ofFloat(bannerImg, View.SCALE_Y, 1.0f, 1.055f);
+        final ObjectAnimator ty = ObjectAnimator.ofFloat(bannerImg, View.TRANSLATION_Y, dp(2), -dp(3));
+        for (ObjectAnimator a : new ObjectAnimator[]{sx, sy, ty}) {
+            a.setDuration(3200L);
+            a.setRepeatCount(ValueAnimator.INFINITE);
+            a.setRepeatMode(ValueAnimator.REVERSE);
+            a.setInterpolator(new AccelerateDecelerateInterpolator());
+        }
+        emptyBannerAnim = new AnimatorSet();
+        emptyBannerAnim.playTogether(sx, sy, ty);
+
+        // Bot description text block ("What can this bot do?")
+        final LinearLayout body = new LinearLayout(ctx);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(18), dp(16), dp(18), dp(16));
+
+        final TextView titleTv = new TextView(ctx);
+        titleTv.setText(IosgramConfig.t("Что умеет этот бот?", "What can this bot do?"));
+        titleTv.setTextColor(fg);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        titleTv.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
+        body.addView(titleTv);
+
+        final TextView descTv = new TextView(ctx);
+        descTv.setText(IosgramConfig.t(
+            "Встроенный локальный ассистент iOSgram. Всё, что можно сделать без облака, "
+                + "работает прямо на устройстве и без траты токенов.\n\n"
+                + "Создаёт стикеры и эмодзипаки, полные темы .attheme, редактирует язык "
+                + "и все ~10 000+ строк приложения, режет баннеры историй, помогает с треками, "
+                + "цитатами, мемами, HTML-виджетами, постами и диагностикой.\n\n"
+                + "Перешли сюда сообщение через «В ассистента» или нажми «НАЧАТЬ» ниже.",
+            "Built-in local iOSgram assistant. Everything deterministic runs directly on "
+                + "your device with zero AI tokens.\n\n"
+                + "Creates sticker and emoji packs, full .attheme themes, edits language "
+                + "across all ~10,000+ app strings, slices story banners, and helps with tracks, "
+                + "quotes, memes, HTML widgets, posts, and diagnostics.\n\n"
+                + "Forward any message via \"Send to Assistant\" or tap START below."
+        ));
+        descTv.setTextColor(sub);
+        descTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.8f);
+        descTv.setLineSpacing(dp(2.5f), 1.0f);
+        body.addView(descTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+
+        final TextView aboutLink = new TextView(ctx);
+        aboutLink.setText(IosgramConfig.t("Подробнее о боте", "About this bot"));
+        aboutLink.setTextColor(accent);
+        aboutLink.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        aboutLink.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
+        aboutLink.setPadding(0, dp(10), 0, dp(2));
+        aboutLink.setOnClickListener(v -> openProfile());
+        body.addView(aboutLink);
+
+        card.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        final int cardWidthPx = Math.min(dp(312), Math.max(dp(240), ctx.getResources().getDisplayMetrics().widthPixels - dp(40)));
+        centerWrap.addView(card, new FrameLayout.LayoutParams(cardWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        scroll.addView(centerWrap, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private void updateEmptyState() {
+        final boolean empty = messages.isEmpty();
+        if (emptyBotView != null) {
+            emptyBotView.setVisibility(empty ? View.VISIBLE : View.GONE);
+        }
+        if (listView != null) {
+            listView.setVisibility(empty ? View.GONE : View.VISIBLE);
+        }
+        if (startBotBtn != null) {
+            startBotBtn.setVisibility(empty ? View.VISIBLE : View.GONE);
+        }
+        if (composerGroup != null) {
+            composerGroup.setVisibility(empty ? View.GONE : View.VISIBLE);
+        }
+        if (empty && slashPopup != null) {
+            slashPopup.setVisibility(View.GONE);
+        }
+        syncEmptyBannerAnimation();
+    }
+
+    private void syncEmptyBannerAnimation() {
+        if (emptyBannerAnim == null) return;
+        final boolean shouldRun = isResumed && messages.isEmpty()
+            && emptyBotView != null && emptyBotView.getVisibility() == View.VISIBLE;
+        if (shouldRun) {
+            if (Build.VERSION.SDK_INT >= 19 && emptyBannerAnim.isPaused()) {
+                emptyBannerAnim.resume();
+            } else if (!emptyBannerAnim.isStarted()) {
+                emptyBannerAnim.start();
+            }
+        } else {
+            stopEmptyBannerAnimation(false);
+        }
+    }
+
+    private void stopEmptyBannerAnimation(boolean destroy) {
+        if (emptyBannerAnim == null) return;
+        if (destroy) {
+            emptyBannerAnim.cancel();
+            emptyBannerAnim = null;
+        } else if (Build.VERSION.SDK_INT >= 19 && emptyBannerAnim.isRunning()) {
+            emptyBannerAnim.pause();
+        } else if (emptyBannerAnim.isStarted()) {
+            emptyBannerAnim.cancel();
+        }
+    }
+
+    private void startBot() {
+        IosgramAssistantStore.get().ensureWelcome(currentAccount);
+        messages.clear();
+        messages.addAll(IosgramAssistantStore.get().loadRecent(currentAccount, 50));
+        if (adapter != null) adapter.notifyDataSetChanged();
+        updateEmptyState();
+        scrollToBottom();
+    }
+
+    private void openProfile() {
+        if (getParentActivity() == null) return;
+        presentFragment(new IosgramAssistantProfileActivity(
+            this::refreshHeader,
+            this::clearMessages,
+            this::runCommandFromProfile
+        ));
+    }
+
+    private void runCommandFromProfile(String cmd) {
+        if (engine == null || TextUtils.isEmpty(cmd)) return;
+        engine.handleAction("send_cmd", cmd);
+    }
+
+    private ScrollView buildSlashPopup(Context ctx, boolean dark, int accent, int fg, int sub) {
+        final ScrollView scroll = new ScrollView(ctx) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                final int maxH = dp(296);
+                final int spec = MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST);
+                super.onMeasure(widthMeasureSpec, spec);
+            }
+        };
+        scroll.setVerticalScrollBarEnabled(true);
         final GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(dp(16));
         gd.setColor(dark ? 0xF2242426 : 0xF8FFFFFF);
         gd.setStroke(dp(1), dark ? 0x26FFFFFF : 0x1A000000);
-        box.setBackground(gd);
-        if (Build.VERSION.SDK_INT >= 21) box.setElevation(dp(8));
+        scroll.setBackground(gd);
+        if (Build.VERSION.SDK_INT >= 21) {
+            scroll.setElevation(dp(8));
+            scroll.setClipToOutline(true);
+        }
+
+        final LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(8), dp(6), dp(8), dp(6));
+        slashList = box;
 
         final String[][] cmds = {
             {"/lang", IosgramConfig.t("Редактировать язык и все строки", "Edit language & all strings")},
@@ -593,19 +858,33 @@ public final class IosgramAssistantActivity extends BaseFragment
             });
             box.addView(row);
         }
-        return box;
+        scroll.addView(box, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private void toggleSlashMenu() {
+        if (slashPopup == null || slashList == null) return;
+        if (slashPopup.getVisibility() == View.VISIBLE) {
+            slashPopup.setVisibility(View.GONE);
+            return;
+        }
+        for (int i = 0; i < slashList.getChildCount(); i++) {
+            slashList.getChildAt(i).setVisibility(View.VISIBLE);
+        }
+        slashPopup.scrollTo(0, 0);
+        slashPopup.setVisibility(View.VISIBLE);
     }
 
     private void updateSlashPopup(String text) {
-        if (slashPopup == null) return;
+        if (slashPopup == null || slashList == null) return;
         if (text == null || !text.startsWith("/") || text.contains(" ")) {
             slashPopup.setVisibility(View.GONE);
             return;
         }
         final String low = text.toLowerCase(Locale.US);
         int visible = 0;
-        for (int i = 0; i < slashPopup.getChildCount(); i++) {
-            final View child = slashPopup.getChildAt(i);
+        for (int i = 0; i < slashList.getChildCount(); i++) {
+            final View child = slashList.getChildAt(i);
             final String tag = child.getTag() instanceof String ? (String) child.getTag() : "";
             final boolean show = tag.startsWith(low);
             child.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -916,9 +1195,11 @@ public final class IosgramAssistantActivity extends BaseFragment
     @Override
     public void addMessage(Message m) {
         if (m == null) return;
+        final boolean wasEmpty = messages.isEmpty();
         IosgramAssistantStore.get().insert(currentAccount, m);
         messages.add(m);
         if (adapter != null) adapter.notifyItemInserted(messages.size() - 1);
+        if (wasEmpty) updateEmptyState();
         scrollToBottom();
     }
 
@@ -947,17 +1228,16 @@ public final class IosgramAssistantActivity extends BaseFragment
                 break;
             }
         }
+        if (messages.isEmpty()) updateEmptyState();
     }
 
     @Override
     public void clearMessages() {
         stopAudio();
         IosgramAssistantStore.get().clear(currentAccount);
-        IosgramAssistantStore.get().ensureWelcome(currentAccount);
         messages.clear();
-        messages.addAll(IosgramAssistantStore.get().loadRecent(currentAccount, 50));
         if (adapter != null) adapter.notifyDataSetChanged();
-        scrollToBottom();
+        updateEmptyState();
     }
 
     @Override

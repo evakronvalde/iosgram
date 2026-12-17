@@ -528,8 +528,15 @@ public final class IosgramAssistantConfig {
         return clean;
     }
 
+    public static final String BOT_USERNAME = "@iosgram_local";
+    public static final String BANNER_ASSET = "assistant_banner.webp";
+
     public static String headerSubtitle() {
-        return IosgramConfig.t("ассистент, ", "assistant, ") + shortModelLabel();
+        final String model = shortModelLabel();
+        if (TextUtils.isEmpty(model)) {
+            return IosgramConfig.t("бот", "bot");
+        }
+        return IosgramConfig.t("бот, ", "bot, ") + model;
     }
 
     public static String maskKey(String key) {
