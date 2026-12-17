@@ -2526,4 +2526,335 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             }
         }
     }
+
+    // ---- Public local download helpers (used by IosgramAssistantDownloader, zero external server) ----
+
+    /** Extracts the 11-char YouTube video ID from watch/youtu.be/shorts/embed/live URLs, or null. */
+    public static String extractVideoId(String url) {
+        if (TextUtils.isEmpty(url)) return null;
+        final Matcher m = VIDEO_ID_RE.matcher(url);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** Resolved YouTube download streams (progressive muxed and/or adaptive video + audio for local MediaMuxer). */
+    public static final class YouTubeMedia {
+        public String videoUrl = "";
+        public String audioUrl = "";
+        public String muxedUrl = "";
+        public String audioMime = "audio/mp4";
+        public String title = "";
+        public String author = "";
+        public int height;
+        public int durationSec;
+        public final Map<String, String> headers = new HashMap<>();
+        public boolean omitDefaultUserAgent;
+        public String clientId = "";
+        public String trail = "";
+        public String error = "";
+        public boolean hasNetworkError;
+
+        public boolean hasPlayable(boolean audioOnly) {
+            if (audioOnly) return !audioUrl.isEmpty() || !muxedUrl.isEmpty();
+            return (!videoUrl.isEmpty() && !audioUrl.isEmpty()) || !muxedUrl.isEmpty();
+        }
+    }
+
+    /**
+     * Resolves direct YouTube audio and/or video download URLs locally using the same multi-profile
+     * InnerTube chain as music playback (plus optional Piped/Invidious fallback).
+     */
+    public static YouTubeMedia resolveYouTubeMediaForDownload(String videoId, String token, boolean audioOnly) {
+        final YouTubeMedia out = new YouTubeMedia();
+        if (TextUtils.isEmpty(videoId)) {
+            out.error = "Invalid YouTube video ID";
+            return out;
+        }
+        final String tok = !TextUtils.isEmpty(token) ? token : IosgramMusicProviders.getToken(ID);
+
+        // Fast path for audio-only: reuse the proven audio stream resolver (skip HLS-only results below)
+        if (audioOnly) {
+            try {
+                final IosgramMusicTrack meta = fetchSingleVideoTrack(YouTubeProvider.ID, videoId, tok);
+                if (meta != null) {
+                    out.title = meta.title == null ? "" : meta.title;
+                    out.author = meta.artist == null ? "" : meta.artist;
+                    out.durationSec = meta.durationSec;
+                }
+            } catch (Throwable ignore) {}
+            try {
+                final IosgramMusicStream st = resolveYouTubeAudioStream(videoId, tok, YouTubeProvider.ID);
+                out.trail = sLastStreamTrail == null ? "" : sLastStreamTrail;
+                if (st != null && !TextUtils.isEmpty(st.streamUrl) && !st.isHls) {
+                    if (st.isMuxedVideoAudio) out.muxedUrl = st.streamUrl;
+                    else out.audioUrl = st.streamUrl;
+                    out.audioMime = TextUtils.isEmpty(st.mimeType) ? "audio/mp4" : st.mimeType;
+                    out.omitDefaultUserAgent = st.omitDefaultUserAgent;
+                    out.clientId = st.resolvedClientProfile == null ? "" : st.resolvedClientProfile;
+                    if (st.headers != null) out.headers.putAll(st.headers);
+                    if (st.knownDurationSec > 0 && out.durationSec <= 0) out.durationSec = st.knownDurationSec;
+                    return out;
+                }
+            } catch (Throwable e) {
+                out.error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                out.trail = sLastStreamTrail == null ? "" : sLastStreamTrail;
+                if (out.trail.contains("NET_") || out.trail.contains("PROBE_0") || out.error.toLowerCase(Locale.US).contains("timeout")) {
+                    out.hasNetworkError = true;
+                }
+            }
+            if (out.hasPlayable(true)) return out;
+            if (out.error.toLowerCase(Locale.US).contains("blocked external http")) return out;
+            // Fall through to InnerTube scan if audio resolver only returned HLS
+        }
+
+        final long startMs = SystemClock.elapsedRealtime();
+        final long deadline = startMs + 24_000L;
+        final StringBuilder trail = new StringBuilder();
+        String visitorData = ensureVisitorData(false, 2800);
+        trail.append(TextUtils.isEmpty(visitorData) ? "vd=none" : "vd=ok");
+
+        // Try each InnerTube client profile directly for video (adaptive H.264 + AAC and/or muxed MP4)
+        for (PlayerProfile prof : ALL_PROFILES) {
+            final long rem = deadline - SystemClock.elapsedRealtime();
+            if (rem < 1500L) {
+                trail.append(" | BUDGET_END");
+                break;
+            }
+            if (prof.requireVisitorData && TextUtils.isEmpty(visitorData)) {
+                trail.append(" | ").append(prof.id).append(":skip(no_vd)");
+                continue;
+            }
+            final int callTimeout = (int) Math.min(4500L, Math.max(1800L, rem - 400L));
+            try {
+                final String cpn = generateCpn();
+                final JSONObject req = buildPlayerRequest(videoId, prof, visitorData, cpn);
+                final Map<String, String> h = buildProfileHeaders(prof, visitorData);
+                final String primaryBase = prof.useMusicEndpoint ? YTM_API : YT_API;
+                IosgramMusicNet.Response resp;
+                try {
+                    resp = IosgramMusicNet.postWithStatus(
+                        primaryBase + "player?prettyPrint=false", "application/json", req.toString(), h, callTimeout, 1_800_000);
+                } catch (IOException netEx) {
+                    if (!prof.useMusicEndpoint) {
+                        resp = IosgramMusicNet.postWithStatus(
+                            YTM_API + "player?prettyPrint=false", "application/json", req.toString(), h, Math.min(callTimeout, 3500), 1_800_000);
+                    } else {
+                        throw netEx;
+                    }
+                }
+                if (!resp.isSuccess() || TextUtils.isEmpty(resp.body)) {
+                    trail.append(" | ").append(prof.id).append(":HTTP_").append(resp.code);
+                    continue;
+                }
+                final JSONObject root = new JSONObject(resp.body);
+                captureVisitorDataFromJson(root);
+                final JSONObject vd = root.optJSONObject("videoDetails");
+                if (vd != null) {
+                    final String t = vd.optString("title", "").trim();
+                    if (!t.isEmpty() && out.title.isEmpty()) out.title = t;
+                    String a = vd.optString("author", "").trim();
+                    if (a.endsWith(" - Topic")) a = a.substring(0, a.length() - 8).trim();
+                    if (!a.isEmpty() && out.author.isEmpty()) out.author = a;
+                    final int d = YouTubeProvider.parseFirstInt(vd.optString("lengthSeconds", "0"));
+                    if (d > 0 && out.durationSec <= 0) out.durationSec = d;
+                }
+                final JSONObject sd = root.optJSONObject("streamingData");
+                if (sd == null) {
+                    final JSONObject ps = root.optJSONObject("playabilityStatus");
+                    final String st = ps != null ? ps.optString("status", "NO_STREAM") : "NO_STREAM";
+                    trail.append(" | ").append(prof.id).append(':').append(st);
+                    if (out.error.isEmpty() && ps != null) out.error = ps.optString("reason", st);
+                    continue;
+                }
+
+                // 1) Pick best adaptive H.264 MP4 video (prefer 720p, up to 1080p if <= 62 MB) & AAC MP4 audio (<= 20 MB)
+                String bestVid = "";
+                int bestVidH = 0;
+                int bestVidScore = -1;
+                String bestAud = "";
+                int bestAudScore = -1;
+                String bestAudMime = "audio/mp4";
+                final JSONArray adaptive = sd.optJSONArray("adaptiveFormats");
+                if (adaptive != null) {
+                    for (int i = 0; i < adaptive.length(); i++) {
+                        final JSONObject f = adaptive.optJSONObject(i);
+                        if (f == null) continue;
+                        final String u = f.optString("url", "");
+                        final String mime = f.optString("mimeType", "").toLowerCase(Locale.US);
+                        if (TextUtils.isEmpty(u)) continue;
+                        if (prof.allowMuxedProgressive && N_PARAM_RE.matcher(u).find()) continue;
+                        long cl = -1L;
+                        try { cl = Long.parseLong(f.optString("contentLength", "-1")); } catch (Throwable ignore) {}
+                        if (mime.startsWith("video/mp4") && mime.contains("avc1")) {
+                            final int height = f.optInt("height", 0);
+                            if (height <= 0 || height > 1080) continue;
+                            if (cl > 62L * 1024L * 1024L) continue;
+                            if (height > 720 && cl > 48L * 1024L * 1024L) continue;
+                            final int score = (height == 720 ? 1000 : (height == 1080 ? 900 : (height == 480 ? 700 : height)));
+                            if (score > bestVidScore) {
+                                bestVidScore = score;
+                                bestVid = u;
+                                bestVidH = height;
+                            }
+                        } else if (mime.startsWith("audio/mp4") || (audioOnly && mime.startsWith("audio/"))) {
+                            if (cl > 20L * 1024L * 1024L) continue;
+                            final int kbps = Math.max(f.optInt("averageBitrate", 0), f.optInt("bitrate", 0)) / 1000;
+                            final int score = kbps + (mime.contains("mp4") ? 80 : 0);
+                            if (score > bestAudScore) {
+                                bestAudScore = score;
+                                bestAud = u;
+                                bestAudMime = mime.contains("webm") ? "audio/webm" : "audio/mp4";
+                            }
+                        }
+                    }
+                }
+
+                // 2) Pick best progressive muxed MP4 with audio (itag 22 = 720p, itag 18 = 360p)
+                String bestMux = "";
+                int bestMuxH = 0;
+                int bestMuxScore = -1;
+                final JSONArray formats = sd.optJSONArray("formats");
+                if (formats != null) {
+                    for (int i = 0; i < formats.length(); i++) {
+                        final JSONObject f = formats.optJSONObject(i);
+                        if (f == null) continue;
+                        final String u = f.optString("url", "");
+                        final String mime = f.optString("mimeType", "").toLowerCase(Locale.US);
+                        if (TextUtils.isEmpty(u) || !mime.contains("mp4") || N_PARAM_RE.matcher(u).find()) continue;
+                        final boolean hasAudio = f.has("audioSampleRate") || f.has("audioQuality")
+                            || f.optInt("audioChannels", 0) > 0 || mime.contains("mp4a");
+                        if (!hasAudio) continue;
+                        long cl = -1L;
+                        try { cl = Long.parseLong(f.optString("contentLength", "-1")); } catch (Throwable ignore) {}
+                        if (cl > 82L * 1024L * 1024L) continue;
+                        final int height = f.optInt("height", 360);
+                        final int itag = f.optInt("itag", 0);
+                        final int score = (itag == 22 ? 1200 : (itag == 18 ? 600 : height));
+                        if (score > bestMuxScore) {
+                            bestMuxScore = score;
+                            bestMux = u;
+                            bestMuxH = height;
+                        }
+                    }
+                }
+
+                final String mediaUa = prof.omitMediaUa ? null : prof.userAgent;
+                boolean ok = false;
+                if (!audioOnly && !bestVid.isEmpty() && !bestAud.isEmpty() && bestMuxH < bestVidH) {
+                    final String vu = appendCpn(bestVid, cpn);
+                    final String au = appendCpn(bestAud, cpn);
+                    final int pv = probeStreamUrl(vu, mediaUa, prof.omitMediaUa, prof.verifySecondRange, 2600);
+                    final int pa = pv == 200 ? probeStreamUrl(au, mediaUa, prof.omitMediaUa, false, 2200) : 0;
+                    if (pv == 200 && pa == 200) {
+                        out.videoUrl = vu;
+                        out.audioUrl = au;
+                        out.audioMime = bestAudMime;
+                        out.height = bestVidH;
+                        if (!bestMux.isEmpty()) out.muxedUrl = appendCpn(bestMux, cpn);
+                        ok = true;
+                        trail.append(" | ").append(prof.id).append(":OK_DASH_").append(bestVidH).append('p');
+                    } else {
+                        trail.append(" | ").append(prof.id).append(":DASH_P").append(pv).append('/').append(pa);
+                    }
+                }
+                if (!ok && !bestMux.isEmpty()) {
+                    final String mu = appendCpn(bestMux, cpn);
+                    final int pm = probeStreamUrl(mu, mediaUa, prof.omitMediaUa, prof.verifySecondRange, 2600);
+                    if (pm == 200) {
+                        out.muxedUrl = mu;
+                        out.height = bestMuxH;
+                        ok = true;
+                        trail.append(" | ").append(prof.id).append(":OK_MUX_").append(bestMuxH).append('p');
+                    } else {
+                        trail.append(" | ").append(prof.id).append(":MUX_P").append(pm);
+                    }
+                }
+                if (!ok && audioOnly && !bestAud.isEmpty()) {
+                    final String au = appendCpn(bestAud, cpn);
+                    final int pa = probeStreamUrl(au, mediaUa, prof.omitMediaUa, prof.verifySecondRange, 2400);
+                    if (pa == 200) {
+                        out.audioUrl = au;
+                        out.audioMime = bestAudMime;
+                        ok = true;
+                        trail.append(" | ").append(prof.id).append(":OK_AUD");
+                    }
+                }
+                if (ok) {
+                    out.omitDefaultUserAgent = prof.omitMediaUa;
+                    out.clientId = prof.id;
+                    if (!prof.omitMediaUa) {
+                        out.headers.put("User-Agent", prof.userAgent);
+                        out.headers.put("Accept", "*/*");
+                    }
+                    out.trail = trail.toString();
+                    return out;
+                }
+            } catch (IOException ioe) {
+                out.hasNetworkError = true;
+                trail.append(" | ").append(prof.id).append(":NET_").append(ioe.getClass().getSimpleName());
+                if (out.error.isEmpty()) out.error = ioe.getClass().getSimpleName();
+            } catch (Throwable t) {
+                trail.append(" | ").append(prof.id).append(":ERR_").append(t.getClass().getSimpleName());
+            }
+        }
+
+        // Piped fallback (custom URL first if configured, then public instances)
+        final ArrayList<String> pipedBases = new ArrayList<>();
+        if (!TextUtils.isEmpty(tok) && (tok.trim().startsWith("https://") || tok.trim().startsWith("http://"))) {
+            pipedBases.add(tok.trim());
+        }
+        for (int i = 0; i < Math.min(4, PIPED_INSTANCES.length); i++) pipedBases.add(PIPED_INSTANCES[i]);
+        for (String base : pipedBases) {
+            try {
+                final String b = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+                final String raw = IosgramMusicNet.get(b + "/streams/" + IosgramMusicNet.enc(videoId), null, 3000, 1_000_000);
+                if (TextUtils.isEmpty(raw)) continue;
+                final JSONObject root = new JSONObject(raw);
+                if (out.title.isEmpty()) out.title = root.optString("title", "").trim();
+                if (out.author.isEmpty()) out.author = root.optString("uploader", "").trim();
+                if (out.durationSec <= 0) out.durationSec = Math.max(0, root.optInt("duration", 0));
+                final JSONArray vArr = root.optJSONArray("videoStreams");
+                final JSONArray aArr = root.optJSONArray("audioStreams");
+                String pMux = "", pVid = "", pAud = "";
+                int pMuxH = 0, pVidH = 0;
+                if (vArr != null) {
+                    for (int i = 0; i < vArr.length(); i++) {
+                        final JSONObject vs = vArr.optJSONObject(i);
+                        if (vs == null) continue;
+                        final String u = vs.optString("url", "");
+                        final String mime = vs.optString("mimeType", "").toLowerCase(Locale.US);
+                        final String codec = vs.optString("codec", "").toLowerCase(Locale.US);
+                        final int h = vs.optInt("height", 0);
+                        final boolean vOnly = vs.optBoolean("videoOnly", false);
+                        if (TextUtils.isEmpty(u) || !mime.contains("mp4") || h <= 0 || h > 1080) continue;
+                        if (!vOnly && h > pMuxH) { pMuxH = h; pMux = u; }
+                        else if (vOnly && (codec.isEmpty() || codec.contains("avc")) && h <= 720 && h > pVidH) { pVidH = h; pVid = u; }
+                    }
+                }
+                if (aArr != null) {
+                    int bestBr = -1;
+                    for (int i = 0; i < aArr.length(); i++) {
+                        final JSONObject as = aArr.optJSONObject(i);
+                        if (as == null) continue;
+                        final String u = as.optString("url", "");
+                        final String mime = as.optString("mimeType", "").toLowerCase(Locale.US);
+                        final int br = as.optInt("bitrate", 0) + (mime.contains("mp4") ? 30_000 : 0);
+                        if (!TextUtils.isEmpty(u) && mime.contains("mp4") && br > bestBr) {
+                            bestBr = br; pAud = u;
+                        }
+                    }
+                }
+                if (!pMux.isEmpty()) { out.muxedUrl = pMux; out.height = pMuxH; }
+                if (!pVid.isEmpty() && !pAud.isEmpty()) { out.videoUrl = pVid; out.audioUrl = pAud; if (pVidH > out.height) out.height = pVidH; }
+                else if (audioOnly && !pAud.isEmpty()) { out.audioUrl = pAud; }
+                if (out.hasPlayable(audioOnly)) {
+                    out.clientId = "PIPED";
+                    out.trail = trail + " | PIPED:OK";
+                    return out;
+                }
+            } catch (Throwable ignore) {}
+        }
+
+        out.trail = trail.toString();
+        return out;
+    }
 }

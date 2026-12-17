@@ -350,10 +350,10 @@ final class IosgramAssistantV2Actions {
             handleQrCommand(text.substring(text.indexOf(' ') + 1).trim());
             return true;
         }
-        if (low.startsWith("скачай ") || low.startsWith("download ")) {
+        if (!conversational && (low.contains("скачай") || low.contains("загрузи") || low.contains("выгрузи") || low.contains("download"))) {
             final String u = IosgramAssistantFonts.extractFirstUrl(text);
             if (!TextUtils.isEmpty(u)) {
-                handleDownload(u, low.contains("аудио") || low.contains("mp3") || low.contains("музык"));
+                handleDownload(u, low.contains("аудио") || low.contains("mp3") || low.contains("музык") || low.contains("audio"));
                 return true;
             }
         }
@@ -841,7 +841,7 @@ final class IosgramAssistantV2Actions {
                 + "- `/theme` — темы `.attheme` (ЧБ, AMOLED, сепия или по описанию через ИИ)\n"
                 + "- `/lang` — редактор языка и **всех ~10 000+ строк** (поиск, правка, замена везде, пресеты, стиль через ИИ, экспорт/импорт XML и JSON)\n\n"
                 + "**Медиа, ссылки и файлы**\n"
-                + "- `/dl <ссылка>` — скачать видео/аудио (7 муз-сервисов + Cobalt)\n"
+                + "- `/dl <ссылка>` — скачать видео/аудио/фото (YouTube, t.me, VK, SoundCloud, Яндекс, X, TikTok, Reddit, Instagram, Pinterest, прямые ссылки + опц. Cobalt)\n"
                 + "- `/songlink <ссылка>` — найти трек на всех платформах\n"
                 + "- `/round` — превратить видео в кружок\n"
                 + "- `/trim 0:15-0:45` и `/speed 0.85` — обрезка и скорость (slowed/nightcore)\n"
@@ -2095,7 +2095,7 @@ final class IosgramAssistantV2Actions {
         host.updateMessage(pending);
     }
 
-    private void handleDownload(String arg, boolean audioOnly) {
+    void handleDownload(String arg, boolean audioOnly) {
         final String url = IosgramAssistantFonts.extractFirstUrl(arg);
         if (TextUtils.isEmpty(url)) {
             host.promptTextInput(IosgramConfig.t("Скачать по ссылке", "Download from URL"), "https://...", u -> {
@@ -2103,29 +2103,67 @@ final class IosgramAssistantV2Actions {
             });
             return;
         }
-        final Message pending = pendingMsg(IosgramConfig.t("Загружаю медиа...", "Downloading media..."));
+        if (IosgramAssistantDownloader.isTelegramPostUrl(url)) {
+            engine.runDownloadTelegramLink(url);
+            return;
+        }
+        final Message pending = pendingMsg(IosgramConfig.t(
+            audioOnly ? "Ищу и загружаю аудио..." : "Ищу и загружаю медиа...",
+            audioOnly ? "Resolving & downloading audio..." : "Resolving & downloading media..."
+        ));
         IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantDownloader.DownloadResult dr = IosgramAssistantDownloader.download(url, audioOnly);
+            String imgMeta = "";
+            if (dr.file != null && dr.mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
+                final IosgramAssistantMedia.ImageInfo ii = IosgramAssistantMedia.probeImage(dr.file.getAbsolutePath());
+                imgMeta = IosgramAssistantModels.jstr("w", ii.width, "h", ii.height, "size", dr.file.length(), "name", dr.file.getName());
+            }
+            final String finalImgMeta = imgMeta;
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
+                pending.buttons.clear();
                 if (dr.file == null) {
                     pending.text = dr.error;
-                    pending.addRow(ActionButton.of(IosgramConfig.t("Настроить Cobalt URL", "Configure Cobalt"), "open_settings", ""));
+                    if ("byedpi".equals(dr.actionHint)) {
+                        pending.addRow(
+                            ActionButton.primary(IosgramConfig.t("Открыть: ByeDPI", "Open: ByeDPI"), "open_setting", "screen_byedpi"),
+                            ActionButton.of(IosgramConfig.t("Источники музыки", "Music sources"), "open_setting", "screen_music_sources")
+                        );
+                    } else if ("music_sources".equals(dr.actionHint)) {
+                        pending.addRow(ActionButton.primary(IosgramConfig.t("Источники музыки", "Music sources"), "open_setting", "screen_music_sources"));
+                    } else if ("cobalt".equals(dr.actionHint)) {
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Настроить Cobalt URL", "Configure Cobalt"), "open_settings", ""));
+                    }
                     host.updateMessage(pending);
                     return;
                 }
-                pending.text = IosgramConfig.t("Скачано: **" + (dr.title.isEmpty() ? dr.file.getName() : dr.title) + "** (" + IosgramAssistantConfig.formatBytes(dr.file.length()) + ").", "Downloaded!");
-                pending.mediaType = dr.isAudio ? IosgramAssistantModels.MEDIA_AUDIO : IosgramAssistantModels.MEDIA_VIDEO;
+                final String label = dr.title.isEmpty() ? dr.file.getName() : dr.title;
+                pending.text = IosgramConfig.t("Скачано: **", "Downloaded: **") + label + "** ("
+                    + IosgramAssistantConfig.formatBytes(dr.file.length()) + ")"
+                    + (dr.note.isEmpty() ? "." : (" — *" + dr.note + "*."));
+                pending.mediaType = dr.mediaType;
                 pending.mediaPath = dr.file.getAbsolutePath();
-                if (dr.isAudio) {
-                    pending.mediaMetaJson = IosgramAssistantEngine.buildTrackMetaJson(dr.title, dr.artist, "", 0, "", 0L, false, IosgramAssistantMedia.extensionOf(dr.file.getName()));
+                if (dr.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                    pending.mediaMetaJson = IosgramAssistantEngine.buildTrackMetaJson(
+                        dr.title, dr.artist, "", 0, "", 0L, false, IosgramAssistantMedia.extensionOf(dr.file.getName()));
+                } else if (dr.mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
+                    pending.mediaMetaJson = finalImgMeta;
+                } else {
+                    pending.mediaMetaJson = IosgramAssistantModels.jstr("name", dr.file.getName(), "size", dr.file.length());
                 }
+                final String idJson = IosgramAssistantModels.jstr("id", pending.id);
                 pending.addRow(
-                    ActionButton.primary(IosgramConfig.t("Отправить", "Send"), "share_media", dr.file.getAbsolutePath()),
-                    ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", dr.file.getAbsolutePath())
+                    ActionButton.primary(IosgramConfig.t("Отправить", "Send"), "share_media", idJson),
+                    ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", idJson)
                 );
-                if (!dr.isAudio) {
+                if (dr.mediaType == IosgramAssistantModels.MEDIA_VIDEO) {
                     pending.addRow(ActionButton.of(IosgramConfig.t("В кружок", "To round"), "video_to_round", ""));
+                } else if (dr.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                    pending.addRow(
+                        ActionButton.of(IosgramConfig.t("лапслок", "lowercase"), "track_case", IosgramAssistantModels.jstr("id", pending.id, "m", IosgramAssistantFonts.CASE_LOWER)),
+                        ActionButton.of(IosgramConfig.t("Шрифты", "Fonts"), "track_font_picker", idJson),
+                        ActionButton.of(IosgramConfig.t("Обложка", "Cover"), "pick_cover", IosgramAssistantModels.jstr("a", pending.id))
+                    );
                 }
                 host.updateMessage(pending);
             });

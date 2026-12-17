@@ -795,10 +795,12 @@ public final class IosgramAssistantEngine {
         if (url != null && text.trim().equals(url.trim())) {
             final Message m = Message.bot(IosgramConfig.t("Ссылка получена: `" + url + "`\nЧто сделать?", "Link received. Choose an action:"));
             m.providerTag = IosgramConfig.t("Локально", "Local");
-            if (IosgramAssistantDownloader.looksLikeMediaUrl(url)) {
+            if (IosgramAssistantDownloader.isTelegramPostUrl(url)) {
+                m.addRow(ActionButton.primary(IosgramConfig.t("Скачать из Telegram", "Download from Telegram"), "dl_url", IosgramAssistantModels.jstr("url", url, "audio", false)));
+            } else if (IosgramAssistantDownloader.looksLikeMediaUrl(url)) {
                 m.addRow(
-                    ActionButton.primary(IosgramConfig.t("Скачать аудио", "Download audio"), "dl_url", IosgramAssistantModels.jstr("url", url, "audio", true)),
-                    ActionButton.of(IosgramConfig.t("Скачать видео", "Download video"), "dl_url", IosgramAssistantModels.jstr("url", url, "audio", false))
+                    ActionButton.primary(IosgramConfig.t("Скачать видео", "Download video"), "dl_url", IosgramAssistantModels.jstr("url", url, "audio", false)),
+                    ActionButton.of(IosgramConfig.t("Скачать аудио", "Download audio"), "dl_url", IosgramAssistantModels.jstr("url", url, "audio", true))
                 );
             }
             if (IosgramAssistantDownloader.isMusicPlatformUrl(url)) {
@@ -2540,14 +2542,25 @@ public final class IosgramAssistantEngine {
                 tm.appendTail(sb);
                 final String clean = FAKE_MEDIA_PAT.matcher(sb.toString()).replaceAll("")
                     .replace("``", "").replace(" .", ".").replaceAll("\\n{3,}", "\n\n").trim();
-                pending.text = clean.isEmpty() ? IosgramConfig.t("Готово!", "Done!") : clean;
+                boolean hasAsyncTool = false;
+                for (String[] tg : tags) {
+                    if ("DOWNLOAD_URL".equals(tg[0]) || "DOWNLOAD_AUDIO".equals(tg[0])
+                        || "CHECK_URL".equals(tg[0]) || "FETCH_URL".equals(tg[0])) {
+                        hasAsyncTool = true;
+                        break;
+                    }
+                }
+                pending.text = clean.isEmpty()
+                    ? (hasAsyncTool ? IosgramConfig.t("Запускаю...", "Running...") : IosgramConfig.t("Готово!", "Done!"))
+                    : clean;
                 pending.providerTag = resp.providerLabel;
 
                 if (!untrustedForwarded) {
                     boolean ranUrlTool = false;
                     for (String[] tg : tags) {
                         if (promptIsQuestion && isMutatingToolTag(tg[0])) continue;
-                        if ("CHECK_URL".equals(tg[0]) || "FETCH_URL".equals(tg[0])) {
+                        if ("CHECK_URL".equals(tg[0]) || "FETCH_URL".equals(tg[0])
+                            || "DOWNLOAD_URL".equals(tg[0]) || "DOWNLOAD_AUDIO".equals(tg[0])) {
                             if (ranUrlTool) continue;
                             ranUrlTool = true;
                         }
@@ -2625,9 +2638,206 @@ public final class IosgramAssistantEngine {
             case "FETCH_URL":
                 runFetchUrlForAi(arg, "");
                 return;
+            case "DOWNLOAD_URL":
+                v2.handleDownload(arg, false);
+                return;
+            case "DOWNLOAD_AUDIO":
+                v2.handleDownload(arg, true);
+                return;
             default:
                 return;
         }
+    }
+
+    /** Downloads media (or extracts text) from a Telegram post URL ({@code t.me/user/id} or {@code t.me/c/chan/id}) natively over MTProto. */
+    void runDownloadTelegramLink(String rawUrl) {
+        final String[] parts = IosgramAssistantDownloader.parseTelegramPostUrl(rawUrl);
+        if (parts == null) return;
+        final String chanIdStr = parts[0];
+        final String username = parts[1];
+        final int msgId;
+        try { msgId = Integer.parseInt(parts[2]); } catch (Throwable e) { return; }
+
+        final int acc = host.getAccount();
+        final Message pending = Message.pending(IosgramConfig.t("Загружаю сообщение из Telegram...", "Fetching Telegram message..."));
+        pending.providerTag = "Telegram";
+        host.addMessage(pending);
+
+        final Utilities.Callback<String> fail = reason -> AndroidUtilities.runOnUIThread(() -> {
+            pending.isPending = false;
+            pending.text = reason;
+            pending.buttons.clear();
+            host.updateMessage(pending);
+        });
+
+        final Utilities.Callback<TLRPC.Chat> fetchFromChat = chat -> {
+            if (chat == null) {
+                fail.run(IosgramConfig.t("Не удалось найти этот канал или чат (для `t.me/c/...` нужно быть его участником).",
+                    "Could not find that channel or chat (for `t.me/c/...` you must be a member)."));
+                return;
+            }
+            if (chat.noforwards) {
+                fail.run(IosgramConfig.t("В этом канале/чате запрещено копирование и сохранение контента.",
+                    "Saving and copying content is restricted in this channel/chat."));
+                return;
+            }
+            final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(acc);
+            final org.telegram.tgnet.TLObject req;
+            if (chat instanceof TLRPC.TL_channel || chat instanceof TLRPC.TL_channelForbidden) {
+                final TLRPC.TL_channels_getMessages r = new TLRPC.TL_channels_getMessages();
+                r.channel = mc.getInputChannel(chat);
+                r.id.add(msgId);
+                req = r;
+            } else {
+                final TLRPC.TL_messages_getMessages r = new TLRPC.TL_messages_getMessages();
+                r.id.add(msgId);
+                req = r;
+            }
+            org.telegram.tgnet.ConnectionsManager.getInstance(acc).sendRequest(req, (resp, err) -> {
+                if (err != null || !(resp instanceof TLRPC.messages_Messages)) {
+                    fail.run(IosgramConfig.t("Не удалось получить сообщение #" + msgId
+                        + (err != null && !TextUtils.isEmpty(err.text) ? " (`" + err.text + "`)" : "") + ".",
+                        "Failed to fetch message #" + msgId + "."));
+                    return;
+                }
+                final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+                TLRPC.Message found = null;
+                if (mm.messages != null) {
+                    for (TLRPC.Message cand : mm.messages) {
+                        if (cand != null && !(cand instanceof TLRPC.TL_messageEmpty) && cand.id == msgId) {
+                            found = cand;
+                            break;
+                        }
+                    }
+                    if (found == null && !mm.messages.isEmpty() && !(mm.messages.get(0) instanceof TLRPC.TL_messageEmpty)) {
+                        found = mm.messages.get(0);
+                    }
+                }
+                if (found == null) {
+                    fail.run(IosgramConfig.t("Сообщение не найдено (возможно, оно удалено или недоступно).",
+                        "Message not found (it may be deleted or inaccessible)."));
+                    return;
+                }
+                if (found.noforwards) {
+                    fail.run(IosgramConfig.t("Для этого сообщения запрещено копирование и сохранение.",
+                        "Saving and copying is restricted for this message."));
+                    return;
+                }
+                final TLRPC.Message targetMsg = found;
+                final MessageObject mo = new MessageObject(acc, targetMsg, false, false);
+                final boolean hasMedia = mo.isPhoto() || mo.isVideo() || mo.isRoundVideo() || mo.isMusic()
+                    || mo.isVoice() || mo.isSticker() || mo.getDocument() != null;
+                if (!hasMedia) {
+                    final String body = targetMsg.message == null ? "" : targetMsg.message.trim();
+                    fail.run(body.isEmpty()
+                        ? IosgramConfig.t("В этом сообщении нет медиафайла и текста.", "This message has no media or text.")
+                        : body);
+                    return;
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    pending.text = IosgramConfig.t("Скачиваю файл из Telegram...", "Downloading file from Telegram...");
+                    host.updateMessage(pending);
+                    host.requestDownloadMessage(mo, downloaded -> {
+                        if (downloaded == null || !downloaded.exists() || downloaded.length() <= 0L) {
+                            fail.run(IosgramConfig.t("Не удалось скачать медиа из этого поста.", "Failed to download media from this post."));
+                            return;
+                        }
+                        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                            final boolean isAud = mo.isMusic();
+                            final boolean isImg = mo.isPhoto() || mo.isSticker();
+                            final boolean isVid = mo.isVideo() || mo.isRoundVideo();
+                            final File local = IosgramAssistantMedia.ensureLocalCopy(downloaded, isAud ? "trk" : "tg");
+                            if (local == null || !local.exists()) {
+                                fail.run(IosgramConfig.t("Не удалось сохранить локальную копию файла.", "Failed to save local copy."));
+                                return;
+                            }
+                            final int mt = isAud ? IosgramAssistantModels.MEDIA_AUDIO
+                                : (isImg ? IosgramAssistantModels.MEDIA_IMAGE
+                                : (isVid ? IosgramAssistantModels.MEDIA_VIDEO : IosgramAssistantModels.MEDIA_FILE));
+                            String metaJson = "";
+                            String label = local.getName();
+                            if (isAud) {
+                                final IosgramAssistantAudio.TrackMeta tm = IosgramAssistantAudio.readMeta(
+                                    local.getAbsolutePath(), mo.getMusicTitle(), mo.getMusicAuthor(), (int) Math.max(0, Math.round(mo.getDuration())));
+                                if (!TextUtils.isEmpty(tm.coverPath)) IosgramAssistantDialog.prewarmAudioThumb(tm.coverPath);
+                                metaJson = buildTrackMetaJson(tm.title, tm.artist, tm.album, tm.durationSec, tm.coverPath,
+                                    mo.getDocument() != null ? mo.getDocument().id : 0L, false, tm.ext);
+                                label = TextUtils.isEmpty(tm.artist) ? tm.title : (tm.artist + " — " + tm.title);
+                            } else if (isImg) {
+                                final IosgramAssistantMedia.ImageInfo ii = IosgramAssistantMedia.probeImage(local.getAbsolutePath());
+                                metaJson = IosgramAssistantModels.jstr("w", ii.width, "h", ii.height, "size", local.length(), "name", local.getName());
+                            } else {
+                                final String dn = mo.getDocumentName();
+                                label = TextUtils.isEmpty(dn) ? local.getName() : dn;
+                                metaJson = IosgramAssistantModels.jstr("name", label, "size", local.length(),
+                                    "duration", (int) Math.max(0, Math.round(mo.getDuration())), "isRound", mo.isRoundVideo());
+                            }
+                            final String finalMeta = metaJson;
+                            final String finalLabel = label;
+                            final String caption = targetMsg.message == null ? "" : targetMsg.message.trim();
+                            AndroidUtilities.runOnUIThread(() -> {
+                                pending.isPending = false;
+                                pending.mediaType = mt;
+                                pending.mediaPath = local.getAbsolutePath();
+                                pending.mediaMetaJson = finalMeta;
+                                final String src = !TextUtils.isEmpty(chat.title) ? chat.title : ("@" + username);
+                                pending.text = IosgramConfig.t("Скачано из **", "Downloaded from **") + src + "**: `" + finalLabel + "` ("
+                                    + IosgramAssistantConfig.formatBytes(local.length()) + ")"
+                                    + (caption.isEmpty() ? "" : ("\n\n" + (caption.length() > 300 ? caption.substring(0, 300) + "..." : caption)));
+                                pending.buttons.clear();
+                                final String idJson = IosgramAssistantModels.jstr("id", pending.id);
+                                pending.addRow(
+                                    ActionButton.primary(IosgramConfig.t("Отправить", "Send"), "share_media", idJson),
+                                    ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", idJson)
+                                );
+                                if (isVid && !mo.isRoundVideo()) {
+                                    pending.addRow(ActionButton.of(IosgramConfig.t("В кружок", "To round"), "video_to_round", ""));
+                                } else if (isAud) {
+                                    pending.addRow(
+                                        ActionButton.of(IosgramConfig.t("лапслок", "lowercase"), "track_case", IosgramAssistantModels.jstr("id", pending.id, "m", IosgramAssistantFonts.CASE_LOWER)),
+                                        ActionButton.of(IosgramConfig.t("Шрифты", "Fonts"), "track_font_picker", idJson),
+                                        ActionButton.of(IosgramConfig.t("Обложка", "Cover"), "pick_cover", IosgramAssistantModels.jstr("a", pending.id))
+                                    );
+                                }
+                                host.updateMessage(pending);
+                            });
+                        });
+                    });
+                });
+            });
+        };
+
+        final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(acc);
+        if (!chanIdStr.isEmpty()) {
+            try {
+                final long cid = Long.parseLong(chanIdStr);
+                fetchFromChat.run(mc.getChat(cid));
+            } catch (Throwable e) {
+                fail.run(IosgramConfig.t("Некорректный ID канала в ссылке.", "Invalid channel ID in URL."));
+            }
+            return;
+        }
+        final org.telegram.tgnet.TLObject cached = mc.getUserOrChat(username);
+        if (cached instanceof TLRPC.Chat) {
+            fetchFromChat.run((TLRPC.Chat) cached);
+            return;
+        }
+        final TLRPC.TL_contacts_resolveUsername resReq = new TLRPC.TL_contacts_resolveUsername();
+        resReq.username = username;
+        org.telegram.tgnet.ConnectionsManager.getInstance(acc).sendRequest(resReq, (resp, err) -> {
+            if (err != null || !(resp instanceof TLRPC.TL_contacts_resolvedPeer)) {
+                fail.run(IosgramConfig.t("Не удалось найти `@" + username + "`.", "Could not resolve `@" + username + "`."));
+                return;
+            }
+            final TLRPC.TL_contacts_resolvedPeer rp = (TLRPC.TL_contacts_resolvedPeer) resp;
+            if (rp.chats != null && !rp.chats.isEmpty()) {
+                mc.putChats(rp.chats, false);
+                if (rp.users != null) mc.putUsers(rp.users, false);
+                fetchFromChat.run(rp.chats.get(0));
+            } else {
+                fail.run(IosgramConfig.t("`@" + username + "` — это не канал/группа.", "`@" + username + "` is not a channel or group."));
+            }
+        });
     }
 
     /** Safely fetches read-only metadata/text of a user-requested URL and asks AI to evaluate it as untrusted data. */
