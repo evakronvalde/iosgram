@@ -53,9 +53,9 @@ package main
 import "runtime/debug"
 
 func init() {
-	// Balanced GC headroom (48 MiB / GOGC=50) so short parallel AWG/WARP probes (up to 5 gVisor
+	// Balanced GC headroom (56 MiB / GOGC=50) so short parallel AWG/WARP probes (up to 6 gVisor
 	// netstack instances) avoid GC thrashing; probes call debug.FreeOSMemory() right after finishing.
-	debug.SetMemoryLimit(48 << 20)
+	debug.SetMemoryLimit(56 << 20)
 	debug.SetGCPercent(50)
 }
 EOF
@@ -85,10 +85,11 @@ import (
 const (
 	awgWarpPromotedTTL          = 45 * time.Second
 	awgWarpColoTimeout          = 1500 * time.Millisecond
+	awgWarpStepTimeout          = 3200 * time.Millisecond
 	awgWarpBatchMaxSize         = 8
-	awgWarpBatchConcurrency     = 5
+	awgWarpBatchConcurrency     = 6
 	awgWarpBatchReuseDelay      = 1500 * time.Millisecond
-	awgWarpBatchDefaultFast     = 3500 * time.Millisecond
+	awgWarpBatchDefaultFast     = 3200 * time.Millisecond
 	awgWarpBatchDefaultExtra    = 6 * time.Second
 )
 
@@ -314,7 +315,19 @@ func probeAwgWarpSingleForBatch(
 		if batchCtx.Err() != nil {
 			return awgWarpBatchResult{Index: -1, Code: "canceled"}, nil, ""
 		}
-		return awgWarpBatchResult{Index: -1, Code: "connect_failed"}, nil, ""
+		failRes := awgWarpBatchResult{Index: -1, Code: "connect_failed"}
+		if diag, dErr := dialer.Diagnostics(); dErr == nil {
+			failRes.Endpoint = diag.Endpoint
+			failRes.TunnelTxBytes = diag.TunnelTxBytes
+			failRes.TunnelRxBytes = diag.TunnelRxBytes
+			if !diag.LastHandshakeAt.IsZero() {
+				failRes.LastHandshakeUnix = diag.LastHandshakeAt.Unix()
+				failRes.Code = "handshake_ok_no_tcp"
+			} else if diag.TunnelRxBytes == 0 {
+				failRes.Code = "no_handshake"
+			}
+		}
+		return failRes, nil, ""
 	}
 	rttMs := time.Since(started).Milliseconds()
 	defer firstConn.Close()
@@ -322,17 +335,22 @@ func probeAwgWarpSingleForBatch(
 	// Reject Russian Cloudflare anycast colos whose egress to Telegram is filtered.
 	colo := probeAwgWarpColo(batchCtx, dialer.DialContext)
 	if isBlockedRuWarpColo(colo) {
-		return awgWarpBatchResult{Index: -1, Code: "blocked_ru_colo_" + strings.ToLower(colo), Colo: colo, RttMs: rttMs}, nil, ""
+		return awgWarpBatchResult{Index: -1, Code: "blocked_ru_colo_" + strings.ToLower(colo), Endpoint: cfg.peer.endpoint, Colo: colo, RttMs: rttMs}, nil, ""
 	}
 
-	secondConn, err := dialer.DialContext(batchCtx, "tcp", target)
+	step2Ctx, cancelStep2 := context.WithTimeout(batchCtx, awgWarpStepTimeout)
+	secondConn, err := dialer.DialContext(step2Ctx, "tcp", target)
+	cancelStep2()
 	if err != nil {
-		return awgWarpBatchResult{Index: -1, Code: "parallel_connect_failed", Colo: colo, RttMs: rttMs}, nil, ""
+		return awgWarpBatchResult{Index: -1, Code: "parallel_connect_failed", Endpoint: cfg.peer.endpoint, Colo: colo, RttMs: rttMs}, nil, ""
 	}
 	_ = secondConn.Close()
 
-	if err := probeAwgWarpTelegramRoundTrip(batchCtx, dialer.DialContext, target); err != nil {
-		return awgWarpBatchResult{Index: -1, Code: "telegram_roundtrip_failed", Colo: colo, RttMs: rttMs}, nil, ""
+	rt1Ctx, cancelRt1 := context.WithTimeout(batchCtx, awgWarpStepTimeout)
+	err = probeAwgWarpTelegramRoundTrip(rt1Ctx, dialer.DialContext, target)
+	cancelRt1()
+	if err != nil {
+		return awgWarpBatchResult{Index: -1, Code: "telegram_roundtrip_failed", Endpoint: cfg.peer.endpoint, Colo: colo, RttMs: rttMs}, nil, ""
 	}
 
 	if requireReuse {
@@ -340,23 +358,31 @@ func probeAwgWarpSingleForBatch(
 		select {
 		case <-batchCtx.Done():
 			reuseTimer.Stop()
-			return awgWarpBatchResult{Index: -1, Code: "reuse_wait_timeout", Colo: colo, RttMs: rttMs}, nil, ""
+			return awgWarpBatchResult{Index: -1, Code: "reuse_wait_timeout", Endpoint: cfg.peer.endpoint, Colo: colo, RttMs: rttMs}, nil, ""
 		case <-reuseTimer.C:
 		}
 		if confirmTarget != "" {
-			if err := probeAwgWarpTelegramRoundTrip(batchCtx, dialer.DialContext, confirmTarget); err != nil {
-				return awgWarpBatchResult{Index: -1, Code: "confirm_roundtrip_failed", Colo: colo, RttMs: rttMs}, nil, ""
+			rt2Ctx, cancelRt2 := context.WithTimeout(batchCtx, awgWarpStepTimeout)
+			err = probeAwgWarpTelegramRoundTrip(rt2Ctx, dialer.DialContext, confirmTarget)
+			cancelRt2()
+			if err != nil {
+				return awgWarpBatchResult{Index: -1, Code: "confirm_roundtrip_failed", Endpoint: cfg.peer.endpoint, Colo: colo, RttMs: rttMs}, nil, ""
 			}
 		} else {
-			thirdConn, err := dialer.DialContext(batchCtx, "tcp", target)
+			step3Ctx, cancelStep3 := context.WithTimeout(batchCtx, awgWarpStepTimeout)
+			thirdConn, err := dialer.DialContext(step3Ctx, "tcp", target)
+			cancelStep3()
 			if err != nil {
-				return awgWarpBatchResult{Index: -1, Code: "delayed_reuse_failed", Colo: colo, RttMs: rttMs}, nil, ""
+				return awgWarpBatchResult{Index: -1, Code: "delayed_reuse_failed", Endpoint: cfg.peer.endpoint, Colo: colo, RttMs: rttMs}, nil, ""
 			}
 			_ = thirdConn.Close()
 		}
 	} else if confirmTarget != "" {
-		if err := probeAwgWarpTelegramRoundTrip(batchCtx, dialer.DialContext, confirmTarget); err != nil {
-			return awgWarpBatchResult{Index: -1, Code: "confirm_roundtrip_failed", Colo: colo, RttMs: rttMs}, nil, ""
+		rt2Ctx, cancelRt2 := context.WithTimeout(batchCtx, awgWarpStepTimeout)
+		err = probeAwgWarpTelegramRoundTrip(rt2Ctx, dialer.DialContext, confirmTarget)
+		cancelRt2()
+		if err != nil {
+			return awgWarpBatchResult{Index: -1, Code: "confirm_roundtrip_failed", Endpoint: cfg.peer.endpoint, Colo: colo, RttMs: rttMs}, nil, ""
 		}
 	}
 
@@ -391,6 +417,39 @@ func probeAwgWarpSingleForBatch(
 	res.Code = "ok"
 	keep = true
 	return res, dialer, cfgHash
+}
+
+func awgWarpCodeRank(code string) int {
+	switch {
+	case code == "ok":
+		return 100
+	case code == "no_application_downstream":
+		return 95
+	case code == "confirm_roundtrip_failed":
+		return 90
+	case code == "delayed_reuse_failed" || code == "reuse_wait_timeout":
+		return 80
+	case code == "telegram_roundtrip_failed":
+		return 70
+	case strings.HasPrefix(code, "blocked_ru_colo_"):
+		return 60
+	case code == "parallel_connect_failed":
+		return 50
+	case code == "handshake_ok_no_tcp":
+		return 40
+	case code == "no_tunnel_traffic":
+		return 35
+	case code == "no_handshake":
+		return 20
+	case code == "connect_failed":
+		return 15
+	case code == "tunnel_init_failed":
+		return 10
+	case code == "config_invalid":
+		return 5
+	default:
+		return 0
+	}
 }
 
 func probeAwgWarpBatch(
@@ -429,10 +488,12 @@ func probeAwgWarpBatch(
 	sem := make(chan struct{}, conc)
 	codes := make([]string, len(paths))
 	var (
-		mu        sync.Mutex
-		wg        sync.WaitGroup
-		hasWinner bool
-		winner    awgWarpBatchResult
+		mu          sync.Mutex
+		wg          sync.WaitGroup
+		hasWinner   bool
+		winner      awgWarpBatchResult
+		hasBestFail bool
+		bestFail    awgWarpBatchResult
 	)
 
 	for i, p := range paths {
@@ -460,6 +521,9 @@ func probeAwgWarpBatch(
 				storePromotedAwgWarp(cfgHash, dialer, res.Colo)
 				dialer = nil
 				cancelBatch()
+			} else if !res.OK && (!hasBestFail || awgWarpCodeRank(res.Code) > awgWarpCodeRank(bestFail.Code)) {
+				hasBestFail = true
+				bestFail = res
 			}
 			mu.Unlock()
 			if dialer != nil {
@@ -476,15 +540,15 @@ func probeAwgWarpBatch(
 		winner.Codes = codes
 		return winner
 	}
-	lastCode := "connect_failed"
-	for _, c := range codes {
-		if c != "" && c != "canceled" {
-			lastCode = c
-		}
+	if hasBestFail && bestFail.Code != "" && bestFail.Code != "canceled" {
+		bestFail.Index = -1
+		bestFail.Checked = len(paths)
+		bestFail.Codes = codes
+		return bestFail
 	}
 	return awgWarpBatchResult{
 		Index:   -1,
-		Code:    lastCode,
+		Code:    "no_handshake",
 		Checked: len(paths),
 		Codes:   codes,
 	}

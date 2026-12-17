@@ -141,6 +141,12 @@ public final class IosgramWsProxyLog {
         return c;
     }
 
+    /** Records an important lifecycle event regardless of capture window (e.g. WARP retune start/ok). */
+    public static void recordEvent(String code, String detail) {
+        if (TextUtils.isEmpty(detail)) return;
+        addLocked("INFO", TextUtils.isEmpty(code) ? "INFO" : code, detail);
+    }
+
     /** Records a warning (failover, watchdog thaw, VPN pause). */
     public static void recordWarn(String code, String detail) {
         if (TextUtils.isEmpty(detail)) return;
@@ -367,7 +373,19 @@ public final class IosgramWsProxyLog {
                 "AmneziaWG core could not initialize the profile (usually ISP failed to resolve engage.cloudflareclient.com or a .conf field is invalid). Tap «Check & Auto-Tune» to switch to a direct IPv4 endpoint, or recreate the profile."
             );
         }
+        if (s.contains("blocked_ru_colo_")) {
+            return new Cause(
+                "WARP_RU_COLO_BLOCKED", "WARN",
+                "WARP направлен через российский узел Cloudflare (DME/LED/KJA)",
+                "WARP routed through a Russian Cloudflare PoP (DME/LED/KJA)",
+                "Провайдер маршрутизирует этот IP WARP в локальный узел Cloudflare в РФ, откуда доступ к Telegram ограничен. Повторите автоподбор или выберите адрес из подсетей 8.x / 162.159.193.x, либо переключитесь на CF Worker.",
+                "ISP routes this WARP IP to a local Russian Cloudflare PoP where Telegram access is restricted. Retry auto-tune, try an 8.x / 162.159.193.x endpoint, or switch to CF Worker."
+            );
+        }
         if (s.contains("awg_warp_duplex_cooldown") || s.contains("zero-downlink")
+                || s.contains("handshake_ok_no_tcp")
+                || s.contains("telegram_roundtrip_failed")
+                || s.contains("confirm_roundtrip_failed")
                 || (s.contains("bytes_down=0") && parseLogLong(s, "bytes_up=") >= 1024L
                     && (s.contains("actual_backend=awg_warp") || s.contains("selected_backend=awg_warp")
                         || s.contains("mtproto_duplex_verified=false")))
