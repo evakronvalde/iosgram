@@ -1,10 +1,22 @@
 package org.telegram.ui.iosgram.assistant;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -21,12 +33,15 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.ios.IosColors;
+import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.iosgram.IosgramConfig;
 import org.telegram.ui.iosgram.IosgramDeleted;
 import org.telegram.ui.iosgram.IosgramEditHistory;
 import org.telegram.ui.iosgram.IosgramLangCustomizer;
 import org.telegram.ui.iosgram.IosgramLangCustomizerActivity;
+import org.telegram.ui.iosgram.IosgramSheet;
 import org.telegram.ui.iosgram.IosgramStatsSheet;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantEngine.Host;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.ActionButton;
@@ -506,7 +521,7 @@ final class IosgramAssistantV2Actions {
             }
             case "lang_undo": {
                 final Message pend = pendingMsg(IosgramConfig.t("Откатываю изменения языка...", "Restoring previous language..."));
-                Utilities.globalQueue.postRunnable(() -> {
+                IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
                     final int n = IosgramLangCustomizer.restoreUndoSnapshot();
                     AndroidUtilities.runOnUIThread(() -> {
                         pend.isPending = false;
@@ -603,14 +618,32 @@ final class IosgramAssistantV2Actions {
                     if (!TextUtils.isEmpty(txt)) postTextStickerOptions(txt.trim());
                 });
                 return true;
-            case "meme_prompt":
-                host.promptTextInput(IosgramConfig.t("Подпись для мема", "Meme caption"), IosgramConfig.t("Верх | Низ (через |)", "Top | Bottom"), txt -> {
-                    if (!TextUtils.isEmpty(txt)) runMemeCommand(txt, TextUtils.isEmpty(p) ? "classic" : p);
-                });
+            case "meme_prompt": {
+                final Message img = engine.findLastMediaPublic(IosgramAssistantModels.MEDIA_IMAGE);
+                if (img == null || TextUtils.isEmpty(img.mediaPath)) {
+                    host.addMessage(Message.bot(IosgramConfig.t("Сначала прикрепи или перешли картинку, затем нажми «Мем» или напиши `/meme`.", "Send an image first, then tap Meme or type `/meme`.")));
+                } else {
+                    openMemeSheet(img.mediaPath, TextUtils.isEmpty(p) ? "classic" : p, "", "", null);
+                }
                 return true;
+            }
+            case "meme_edit": {
+                final JSONObject jo = parseJson(p);
+                openMemeSheet(jo.optString("path"), jo.optString("tpl", "classic"), jo.optString("top"), jo.optString("bot"), jo.optString("font"));
+                return true;
+            }
+            case "meme_font_import": {
+                final String slot = "times".equalsIgnoreCase(p) ? "times" : "impact";
+                host.openFilePicker("*/*", "meme_font_pick", slot);
+                return true;
+            }
             case "meme_tpl": {
                 final JSONObject jo = parseJson(p);
-                renderMemeWith(jo.optString("path"), jo.optString("top"), jo.optString("bot"), jo.optString("tpl"), jo.optString("font", "impact"));
+                final String newTpl = jo.optString("tpl", "classic");
+                String curFont = jo.optString("font", "impact");
+                if ("demotivator".equals(newTpl) && "impact".equals(curFont)) curFont = "times";
+                else if (!"demotivator".equals(newTpl) && "times".equals(curFont)) curFont = "impact";
+                renderMemeWith(jo.optString("path"), jo.optString("top"), jo.optString("bot"), newTpl, curFont);
                 return true;
             }
             case "meme_font": {
@@ -688,7 +721,7 @@ final class IosgramAssistantV2Actions {
             case "cd_card": {
                 final IosgramAssistantReminders.Countdown cd = IosgramAssistantReminders.getCountdown(p);
                 if (cd != null) {
-                    Utilities.globalQueue.postRunnable(() -> {
+                    IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
                         final File f = IosgramAssistantCreative.renderCountdownCard(cd);
                         AndroidUtilities.runOnUIThread(() -> {
                             if (f != null) postImageResult(f.getAbsolutePath(), "**" + cd.title + "**", false);
@@ -814,7 +847,7 @@ final class IosgramAssistantV2Actions {
                 + "- `/styles` — свои сохранённые стили переписывания ИИ\n"
                 + "- `/imagine <описание>` — генерация картинки (Cloudflare Flux)",
             "**iOSgram Commands** *(deterministic tools use 0 AI tokens)*\n\n"
-                + "- `/keys`, `/wrapped`, `/crash`, `/diag`, `/usage`, `/new`, `/search`, `/export`\n"
+                + "- `/keys`, `/wrapped`, `/crash`, `/diag`, `/proxy`, `/usage`, `/new`, `/search`, `/export`\n"
                 + "- `/sticker`, `/emoji`, `/quote`, `/meme`, `/cutout`\n"
                 + "- `/post` (post / poll / quiz / todo / table), `/widget`, `/theme`, `/lang`\n"
                 + "- `/dl`, `/songlink`, `/round`, `/trim`, `/speed`, `/banner`, `/collage`, `/pdf`, `/watermark`, `/qr`, `/check`\n"
@@ -930,7 +963,7 @@ final class IosgramAssistantV2Actions {
     }
 
     private void exportHistory() {
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             try {
                 final String md = IosgramAssistantStore.get().exportMarkdown(host.getAccount());
                 final File out = new File(IosgramAssistantConfig.mediaDir(), "iosgram_chat_" + System.currentTimeMillis() + ".md");
@@ -998,7 +1031,7 @@ final class IosgramAssistantV2Actions {
     }
 
     private void postTextStickerOptions(String text) {
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File webp = IosgramAssistantCreative.renderTextSticker(text, "impact", Color.WHITE, 0, true);
             AndroidUtilities.runOnUIThread(() -> {
                 if (webp == null) return;
@@ -1022,7 +1055,7 @@ final class IosgramAssistantV2Actions {
 
     private void makeStaticSticker(String path, boolean isEmoji, boolean cutout, boolean outline, boolean round) {
         final Message pending = pendingMsg(IosgramConfig.t(cutout ? "Вырезаю фон (ML Kit)..." : "Готовлю стикер...", "Preparing sticker..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantStickers.prepareStatic(path, isEmoji, cutout, outline, round);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -1050,7 +1083,7 @@ final class IosgramAssistantV2Actions {
 
     private void makeAnimatedTextSticker(String text, String font, String effect, boolean isEmoji) {
         final Message pending = pendingMsg(IosgramConfig.t("Рендерю анимированный WebM...", "Rendering animated WebM..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantStickers.textToAnimatedWebm(text, font, IosColors.accent(), effect, isEmoji);
             finishWebmSticker(pending, out, isEmoji);
         });
@@ -1058,7 +1091,7 @@ final class IosgramAssistantV2Actions {
 
     private void makeAnimatedPhotoSticker(String path, String effect, boolean isEmoji) {
         final Message pending = pendingMsg(IosgramConfig.t("Кодирую анимированный WebM...", "Encoding animated WebM..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantStickers.photoToAnimatedWebm(path, effect, isEmoji);
             finishWebmSticker(pending, out, isEmoji);
         });
@@ -1066,7 +1099,7 @@ final class IosgramAssistantV2Actions {
 
     private void makeAnimatedVideoSticker(String path, boolean isEmoji, boolean circle) {
         final Message pending = pendingMsg(IosgramConfig.t("Конвертирую видео в WebM (до 3 сек)...", "Converting video to WebM..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantStickers.videoToWebm(path, isEmoji, circle);
             finishWebmSticker(pending, out, isEmoji);
         });
@@ -1110,7 +1143,8 @@ final class IosgramAssistantV2Actions {
                 labels.add(sc.set.title + " (" + sc.set.count + ")");
                 shortNames.add(sc.set.short_name);
             }
-            new AlertDialog.Builder(ctx)
+            final BaseFragment pf = host.getFragment();
+            new AlertDialog.Builder(ctx, pf != null ? pf.getResourceProvider() : null)
                 .setTitle(IosgramConfig.t(isEmoji ? "Выбери эмодзипак" : "Выбери стикерпак", "Choose pack"))
                 .setItems(labels.toArray(new CharSequence[0]), (d, which) -> {
                     final String sn = shortNames.get(which);
@@ -1148,8 +1182,12 @@ final class IosgramAssistantV2Actions {
             final Message fwd = IosgramAssistantStore.get().findLastForwardedText(host.getAccount());
             if (fwd != null) {
                 final JSONObject meta = fwd.meta();
+                String author = meta.optString("fromName", "");
+                if (TextUtils.isEmpty(author)) author = fwd.quoteTitle == null ? "" : fwd.quoteTitle;
+                if (author.startsWith("Из: ")) author = author.substring(4).trim();
+                else if (author.startsWith("From: ")) author = author.substring(6).trim();
                 items.add(new IosgramAssistantCreative.QuoteItem(
-                    meta.optString("fromName", fwd.quoteTitle),
+                    author,
                     !TextUtils.isEmpty(fwd.quoteText) ? fwd.quoteText : fwd.text,
                     meta.optString("fromTime", ""),
                     meta.optString("replyAuthor", ""),
@@ -1172,7 +1210,7 @@ final class IosgramAssistantV2Actions {
             return;
         }
         final String rawForBtns = srcText.length() > 280 ? srcText.substring(0, 280) : srcText;
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File f = IosgramAssistantCreative.renderQuote(items, style);
             AndroidUtilities.runOnUIThread(() -> {
                 if (f == null) return;
@@ -1188,7 +1226,7 @@ final class IosgramAssistantV2Actions {
                     ActionButton.of(IosgramConfig.t("Постер", "Poster"), "quote_style", IosgramAssistantModels.jstr("style", "poster", "text", textArg))
                 );
                 m.addRow(
-                    ActionButton.primary(IosgramConfig.t(isWebp ? "Отправить стикером" : "Отправить", "Send"), isWebp ? "share_sticker" : "share_media", f.getAbsolutePath()),
+                    ActionButton.primary(IosgramConfig.t("Отправить", "Send"), isWebp ? "share_sticker" : "share_media", f.getAbsolutePath()),
                     ActionButton.of(IosgramConfig.t("В пак", "To pack"), "sticker_publish", IosgramAssistantModels.jstr("path", f.getAbsolutePath(), "emoji", false)),
                     ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", f.getAbsolutePath())
                 );
@@ -1197,46 +1235,324 @@ final class IosgramAssistantV2Actions {
         });
     }
 
+    private static java.lang.ref.WeakReference<Runnable> activeMemeFontRefresh = new java.lang.ref.WeakReference<>(null);
+
+    static void notifyCustomFontImported(String slotId) {
+        final Runnable r = activeMemeFontRefresh.get();
+        if (r != null) AndroidUtilities.runOnUIThread(r);
+    }
+
     private void runMemeCommand(String arg, String tpl) {
         final Message img = engine.findLastMediaPublic(IosgramAssistantModels.MEDIA_IMAGE);
-        if (img == null) {
-            host.addMessage(Message.bot(IosgramConfig.t("Сначала прикрепи или перешли картинку, затем напиши `/meme Верх | Низ`.", "Send an image first, then type `/meme Top | Bottom`.")));
+        if (img == null || TextUtils.isEmpty(img.mediaPath)) {
+            host.addMessage(Message.bot(IosgramConfig.t("Сначала прикрепи или перешли картинку, затем напиши `/meme`.", "Send an image first, then type `/meme`.")));
             return;
         }
-        if (TextUtils.isEmpty(arg)) {
-            host.promptTextInput(IosgramConfig.t("Подпись для мема", "Meme caption"), IosgramConfig.t("Верх | Низ (или одна строка)", "Top | Bottom"), t -> {
-                if (!TextUtils.isEmpty(t)) runMemeCommand(t, tpl);
-            });
+        final String normTpl = TextUtils.isEmpty(tpl) ? "classic" : tpl;
+        final String trimmed = arg == null ? "" : arg.trim();
+        if (trimmed.isEmpty()) {
+            openMemeSheet(img.mediaPath, normTpl, "", "", null);
             return;
         }
-        final String[] parts = arg.split("\\|", 2);
-        final String top = parts[0].trim();
-        final String bot = parts.length > 1 ? parts[1].trim() : "";
-        renderMemeWith(img.mediaPath, top, bot, tpl, "impact");
+        final String norm = trimmed.replace("\r\n", "\n");
+        final String top;
+        final String bot;
+        if (norm.contains("\n\n")) {
+            final String[] parts = norm.split("\n\\s*\n", 2);
+            top = parts[0].trim();
+            bot = parts.length > 1 ? parts[1].trim() : "";
+        } else if (norm.contains("\n")) {
+            final String[] parts = norm.split("\n", 2);
+            top = parts[0].trim();
+            bot = parts.length > 1 ? parts[1].trim() : "";
+        } else if (norm.contains("|")) {
+            final String[] parts = norm.split("\\|", 2);
+            top = parts[0].trim();
+            bot = parts.length > 1 ? parts[1].trim() : "";
+        } else {
+            top = norm;
+            bot = "";
+        }
+        renderMemeWith(img.mediaPath, top, bot, normTpl, "demotivator".equals(normTpl) ? "times" : "impact");
+    }
+
+    private void openMemeSheet(String imagePath, String initialTpl, String initialTop, String initialBot, String initialFont) {
+        final BaseFragment frag = host.getFragment();
+        final Context ctx = frag != null ? frag.getParentActivity() : null;
+        if (ctx == null || TextUtils.isEmpty(imagePath)) return;
+        final Theme.ResourcesProvider rp = frag.getResourceProvider();
+        final String[] tpl = {TextUtils.isEmpty(initialTpl) ? "classic" : initialTpl};
+        final String[] font = {TextUtils.isEmpty(initialFont) ? ("demotivator".equals(tpl[0]) ? "times" : "impact") : initialFont};
+
+        final IosgramSheet sheet = new IosgramSheet(ctx, IosgramConfig.t("Мем / Демотиватор", "Meme / Demotivator")) {
+            {
+                final boolean isDark = dark();
+                final int fg = textColor();
+                final int sub = secondaryText();
+                final int card = cardColor();
+                final int sep = isDark ? 0x1FFFFFFF : 0x16000000;
+                final int accent = IosColors.accent();
+                final int accentFg = IosgramAssistantAvatarDrawable.contrastForeground(accent);
+                final Typeface reg = IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT;
+                final Typeface med = IosFonts.medium() != null ? IosFonts.medium() : Typeface.DEFAULT;
+                final Typeface semi = IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD;
+
+                final ScrollView sv = new ScrollView(ctx);
+                sv.setVerticalScrollBarEnabled(false);
+                final LinearLayout body = new LinearLayout(ctx);
+                body.setOrientation(LinearLayout.VERTICAL);
+                body.setPadding(dp(16), dp(4), dp(16), dp(14));
+                sv.addView(body, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                content.addView(sv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+                // Template segmented control
+                final LinearLayout seg = new LinearLayout(ctx);
+                seg.setOrientation(LinearLayout.HORIZONTAL);
+                seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+                final GradientDrawable segBg = new GradientDrawable();
+                segBg.setCornerRadius(dp(11));
+                segBg.setColor(isDark ? 0x1FFFFFFF : 0x12000000);
+                seg.setBackground(segBg);
+                final String[][] tpls = {
+                    {"classic", IosgramConfig.t("Классика", "Classic")},
+                    {"demotivator", IosgramConfig.t("Демотиватор", "Demotivator")},
+                    {"whitebar", IosgramConfig.t("Полоса", "White bar")}
+                };
+                final TextView[] tplBtns = new TextView[tpls.length];
+                body.addView(seg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38, 0, 0, 0, 12));
+
+                final TextView topLabel = new TextView(ctx);
+                topLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+                topLabel.setTypeface(med);
+                topLabel.setTextColor(sub);
+                body.addView(topLabel, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 2, 0, 0, 5));
+
+                final EditText etTop = IosgramAssistantDialog.styleEditText(ctx, new EditText(ctx), "", true, rp);
+                etTop.setMinLines(2);
+                etTop.setMaxLines(4);
+                etTop.setText(initialTop == null ? "" : initialTop);
+                body.addView(etTop, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+                final TextView botLabel = new TextView(ctx);
+                botLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+                botLabel.setTypeface(med);
+                botLabel.setTextColor(sub);
+                body.addView(botLabel, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 2, 0, 0, 5));
+
+                final EditText etBot = IosgramAssistantDialog.styleEditText(ctx, new EditText(ctx), "", true, rp);
+                etBot.setMinLines(2);
+                etBot.setMaxLines(4);
+                etBot.setText(initialBot == null ? "" : initialBot);
+                body.addView(etBot, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+                final TextView fontLabel = new TextView(ctx);
+                fontLabel.setText(IosgramConfig.t("Шрифт", "Font"));
+                fontLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+                fontLabel.setTypeface(med);
+                fontLabel.setTextColor(sub);
+                body.addView(fontLabel, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 2, 0, 0, 6));
+
+                final HorizontalScrollView fScroll = new HorizontalScrollView(ctx);
+                fScroll.setHorizontalScrollBarEnabled(false);
+                final LinearLayout fRow = new LinearLayout(ctx);
+                fRow.setOrientation(LinearLayout.HORIZONTAL);
+                fScroll.addView(fRow);
+                body.addView(fScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+                final String[] quickFonts = {"impact", "times", "russo", "lobster", "pixel", "rubik_mono", "balsamiq", "sf_bold"};
+                final TextView[] fChips = new TextView[quickFonts.length];
+
+                // Custom TTF import status row
+                final LinearLayout importCard = new LinearLayout(ctx);
+                importCard.setOrientation(LinearLayout.VERTICAL);
+                importCard.setPadding(dp(12), dp(9), dp(12), dp(9));
+                final GradientDrawable icBg = new GradientDrawable();
+                icBg.setCornerRadius(dp(12));
+                icBg.setColor(card);
+                icBg.setStroke(Math.max(1, dp(0.5f)), sep);
+                importCard.setBackground(icBg);
+                final TextView importInfo = new TextView(ctx);
+                importInfo.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+                importInfo.setTypeface(reg);
+                importInfo.setTextColor(sub);
+                importCard.addView(importInfo);
+                final LinearLayout importBtns = new LinearLayout(ctx);
+                importBtns.setOrientation(LinearLayout.HORIZONTAL);
+                final TextView btnImpImpact = new TextView(ctx);
+                final TextView btnImpTimes = new TextView(ctx);
+                for (TextView b : new TextView[]{btnImpImpact, btnImpTimes}) {
+                    b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+                    b.setTypeface(med);
+                    b.setTextColor(accent);
+                    b.setPadding(dp(0), dp(6), dp(14), dp(2));
+                }
+                btnImpImpact.setOnClickListener(v -> host.openFilePicker("*/*", "meme_font_pick", "impact"));
+                btnImpTimes.setOnClickListener(v -> host.openFilePicker("*/*", "meme_font_pick", "times"));
+                importBtns.addView(btnImpImpact);
+                importBtns.addView(btnImpTimes);
+                importCard.addView(importBtns);
+                body.addView(importCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+                final Runnable refreshFonts = () -> {
+                    final boolean hasImp = IosgramAssistantCreative.hasInstalledFont("impact");
+                    final boolean hasTnr = IosgramAssistantCreative.hasInstalledFont("times");
+                    for (int i = 0; i < quickFonts.length; i++) {
+                        final String id = quickFonts[i];
+                        String label = id;
+                        for (IosgramAssistantCreative.FontOption fo : IosgramAssistantCreative.FONTS) {
+                            if (fo.id.equals(id)) { label = fo.label; break; }
+                        }
+                        if ("impact".equals(id) && !hasImp) label = "Impact (+ .ttf)";
+                        if ("times".equals(id) && !hasTnr) label = "Times (+ .ttf)";
+                        final boolean sel = id.equals(font[0]);
+                        fChips[i].setText(label);
+                        final GradientDrawable d = new GradientDrawable();
+                        d.setCornerRadius(dp(9));
+                        d.setColor(sel ? accent : card);
+                        fChips[i].setBackground(d);
+                        fChips[i].setTextColor(sel ? accentFg : fg);
+                    }
+                    if (hasImp && hasTnr) {
+                        importCard.setVisibility(View.GONE);
+                    } else {
+                        importCard.setVisibility(View.VISIBLE);
+                        importInfo.setText(IosgramConfig.t(
+                            "Оригинальные Impact и Times New Roman загрузи один раз (из C:\\Windows\\Fonts — impact.ttf и times.ttf):",
+                            "Import original impact.ttf / times.ttf once (persists across updates):"
+                        ));
+                        btnImpImpact.setText(IosgramConfig.t("Выбрать impact.ttf", "Pick impact.ttf"));
+                        btnImpTimes.setText(IosgramConfig.t("Выбрать times.ttf", "Pick times.ttf"));
+                        btnImpImpact.setVisibility(hasImp ? View.GONE : View.VISIBLE);
+                        btnImpTimes.setVisibility(hasTnr ? View.GONE : View.VISIBLE);
+                    }
+                };
+
+                for (int i = 0; i < quickFonts.length; i++) {
+                    final String id = quickFonts[i];
+                    final TextView chip = new TextView(ctx);
+                    chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+                    chip.setTypeface(med);
+                    chip.setGravity(Gravity.CENTER);
+                    chip.setPadding(dp(12), dp(7), dp(12), dp(7));
+                    chip.setOnClickListener(v -> {
+                        font[0] = id;
+                        refreshFonts.run();
+                    });
+                    fChips[i] = chip;
+                    fRow.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+                }
+
+                final Runnable refreshTpl = () -> {
+                    for (int i = 0; i < tpls.length; i++) {
+                        final boolean sel = tpls[i][0].equals(tpl[0]);
+                        final GradientDrawable d = new GradientDrawable();
+                        d.setCornerRadius(dp(8.5f));
+                        d.setColor(sel ? accent : 0x00000000);
+                        tplBtns[i].setBackground(d);
+                        tplBtns[i].setTextColor(sel ? accentFg : sub);
+                        tplBtns[i].setTypeface(sel ? semi : med);
+                    }
+                    final boolean isDemot = "demotivator".equals(tpl[0]);
+                    final boolean isBar = "whitebar".equals(tpl[0]);
+                    topLabel.setText(isDemot ? IosgramConfig.t("Заголовок (Enter — перенос)", "Title (Enter for newline)")
+                        : (isBar ? IosgramConfig.t("Подпись сверху (Enter — перенос)", "Caption (Enter for newline)")
+                        : IosgramConfig.t("Верхняя подпись (Enter — перенос)", "Top text (Enter for newline)")));
+                    etTop.setHint(isDemot ? IosgramConfig.t("Например: Когда починил баг", "e.g. When you fixed a bug")
+                        : IosgramConfig.t("Введите текст...", "Enter text..."));
+                    botLabel.setVisibility(isBar ? View.GONE : View.VISIBLE);
+                    etBot.setVisibility(isBar ? View.GONE : View.VISIBLE);
+                    botLabel.setText(isDemot ? IosgramConfig.t("Подзаголовок (необязательно)", "Subtitle (optional)")
+                        : IosgramConfig.t("Нижняя подпись (необязательно)", "Bottom text (optional)"));
+                    etBot.setHint(isDemot ? IosgramConfig.t("в пятницу вечером", "on Friday night")
+                        : IosgramConfig.t("Введите текст...", "Enter text..."));
+                };
+
+                for (int i = 0; i < tpls.length; i++) {
+                    final String id = tpls[i][0];
+                    final TextView tv = new TextView(ctx);
+                    tv.setText(tpls[i][1]);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+                    tv.setGravity(Gravity.CENTER);
+                    tv.setSingleLine(true);
+                    tv.setOnClickListener(v -> {
+                        final String prev = tpl[0];
+                        tpl[0] = id;
+                        if ("demotivator".equals(id) && "impact".equals(font[0])) font[0] = "times";
+                        else if (!"demotivator".equals(id) && "demotivator".equals(prev) && "times".equals(font[0])) font[0] = "impact";
+                        refreshTpl.run();
+                        refreshFonts.run();
+                    });
+                    tplBtns[i] = tv;
+                    seg.addView(tv, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
+                }
+
+                final TextView createBtn = new TextView(ctx);
+                createBtn.setText(IosgramConfig.t("Создать", "Create"));
+                createBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+                createBtn.setTypeface(semi);
+                createBtn.setTextColor(accentFg);
+                createBtn.setGravity(Gravity.CENTER);
+                final GradientDrawable cbBg = new GradientDrawable();
+                cbBg.setCornerRadius(dp(13));
+                cbBg.setColor(accent);
+                createBtn.setBackground(cbBg);
+                createBtn.setOnClickListener(v -> {
+                    final String t = etTop.getText() == null ? "" : etTop.getText().toString().trim();
+                    final String b = etBot.getText() == null ? "" : etBot.getText().toString().trim();
+                    if (t.isEmpty() && b.isEmpty()) {
+                        host.showToast(IosgramConfig.t("Введите хотя бы одну подпись", "Enter a caption"));
+                        return;
+                    }
+                    dismiss();
+                    renderMemeWith(imagePath, t, "whitebar".equals(tpl[0]) ? "" : b, tpl[0], font[0]);
+                });
+                body.addView(createBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+
+                activeMemeFontRefresh = new java.lang.ref.WeakReference<>(refreshFonts);
+                setOnDismissListener(d -> activeMemeFontRefresh.clear());
+                refreshTpl.run();
+                refreshFonts.run();
+            }
+        };
+        sheet.show();
     }
 
     private void renderMemeWith(String path, String top, String bot, String tpl, String font) {
-        Utilities.globalQueue.postRunnable(() -> {
-            final File f = IosgramAssistantCreative.renderMeme(path, top, bot, tpl, font);
+        final String useFont = TextUtils.isEmpty(font) ? ("demotivator".equals(tpl) ? "times" : "impact") : font;
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            final File f = IosgramAssistantCreative.renderMeme(path, top, bot, tpl, useFont);
+            final boolean missingCustom = IosgramAssistantCreative.requiresUserFont(useFont) && !IosgramAssistantCreative.hasInstalledFont(useFont);
             AndroidUtilities.runOnUIThread(() -> {
                 if (f == null) return;
-                final Message m = Message.bot(IosgramConfig.t("Мем готов! Можно сменить шаблон или шрифт:", "Meme ready!"));
+                String note = IosgramConfig.t("Мем готов! Можно сменить шаблон, шрифт или текст:", "Meme ready!");
+                if (missingCustom) {
+                    final String fname = IosgramAssistantCreative.customFontFileName(useFont);
+                    note += "\n*" + IosgramConfig.t(
+                        "Использован запасной шрифт — загрузи `" + fname + "` (или просто пришли файл в этот чат).",
+                        "Fallback font used — pick `" + fname + "` (or send the file here)."
+                    ) + "*";
+                }
+                final Message m = Message.bot(note);
                 m.mediaType = IosgramAssistantModels.MEDIA_IMAGE;
                 m.mediaPath = f.getAbsolutePath();
                 m.providerTag = IosgramConfig.t("Локально", "Local");
                 m.addRow(
-                    ActionButton.of(IosgramConfig.t("Классика", "Classic"), "meme_tpl", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", "classic", "font", font)),
-                    ActionButton.of(IosgramConfig.t("Демотиватор", "Demotivator"), "meme_tpl", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", "demotivator", "font", font)),
-                    ActionButton.of(IosgramConfig.t("Полоса", "White bar"), "meme_tpl", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", "whitebar", "font", font))
+                    ActionButton.of(IosgramConfig.t("Классика", "Classic"), "meme_tpl", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", "classic", "font", useFont)),
+                    ActionButton.of(IosgramConfig.t("Демотиватор", "Demotivator"), "meme_tpl", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", "demotivator", "font", useFont)),
+                    ActionButton.of(IosgramConfig.t("Полоса", "White bar"), "meme_tpl", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", "whitebar", "font", useFont))
                 );
                 m.addRow(
                     ActionButton.of("Impact", "meme_font", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", tpl, "font", "impact")),
+                    ActionButton.of("Times", "meme_font", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", tpl, "font", "times")),
                     ActionButton.of("Russo", "meme_font", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", tpl, "font", "russo")),
-                    ActionButton.of("Lobster", "meme_font", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", tpl, "font", "lobster")),
-                    ActionButton.of("8-bit", "meme_font", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", tpl, "font", "pixel"))
+                    ActionButton.of("Lobster", "meme_font", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", tpl, "font", "lobster"))
                 );
+                if (missingCustom) {
+                    m.addRow(ActionButton.of(IosgramConfig.t("Загрузить " + IosgramAssistantCreative.customFontFileName(useFont), "Import " + IosgramAssistantCreative.customFontFileName(useFont)), "meme_font_import", useFont));
+                }
                 m.addRow(
                     ActionButton.primary(IosgramConfig.t("Отправить", "Send"), "share_media", f.getAbsolutePath()),
+                    ActionButton.of(IosgramConfig.t("Изменить", "Edit"), "meme_edit", IosgramAssistantModels.jstr("path", path, "top", top, "bot", bot, "tpl", tpl, "font", useFont)),
                     ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", f.getAbsolutePath())
                 );
                 host.addMessage(m);
@@ -1271,6 +1587,11 @@ final class IosgramAssistantV2Actions {
                 @Override
                 public void onTableImageCreated(String pngPath) {
                     postImageResult(pngPath, IosgramConfig.t("HD PNG-таблица готова.", "HD PNG table ready."), false);
+                }
+
+                @Override
+                public void onPickPhoto() {
+                    host.openFilePicker("image/*", "post_photo_pick", "");
                 }
             });
     }
@@ -1347,7 +1668,7 @@ final class IosgramAssistantV2Actions {
     private void sendWidgetViaBot(String token, String html) {
         final Message pending = pendingMsg(IosgramConfig.t("Отправляю `sendWidget` в Telegram Bot API...", "Calling sendWidget..."));
         final long selfId = UserConfig.getInstance(host.getAccount()).getClientUserId();
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final String res = IosgramAssistantWidgets.sendViaBotApi(token, selfId, html, "iOSgram Widget");
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -1411,7 +1732,7 @@ final class IosgramAssistantV2Actions {
 
     private void buildAndPostTheme(IosgramAssistantThemeGen.ThemeSpec spec) {
         final Message pending = pendingMsg(IosgramConfig.t("Собираю полную тему `.attheme`...", "Building .attheme..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantThemeGen.GeneratedTheme gt = IosgramAssistantThemeGen.generate(spec);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -1535,7 +1856,7 @@ final class IosgramAssistantV2Actions {
             host.promptTextInput(IosgramConfig.t("Создать QR-код", "Create QR code"), IosgramConfig.t("Ссылка, текст или WIFI:T:WPA;S:Name;P:Pass;;", "URL or text"), this::handleQrCommand);
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File f = IosgramAssistantCreative.generateQr(arg, true);
             AndroidUtilities.runOnUIThread(() -> {
                 if (f != null) postImageResult(f.getAbsolutePath(), IosgramConfig.t("QR-код создан (акцентный стиль).", "QR code created."), false);
@@ -1546,7 +1867,7 @@ final class IosgramAssistantV2Actions {
     private void runQrScan(String path) {
         final String target = !TextUtils.isEmpty(path) ? path : (engine.findLastMediaPublic(IosgramAssistantModels.MEDIA_IMAGE) != null ? engine.findLastMediaPublic(IosgramAssistantModels.MEDIA_IMAGE).mediaPath : "");
         if (target.isEmpty()) return;
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final String decoded = IosgramAssistantCreative.scanQr(target);
             AndroidUtilities.runOnUIThread(() -> {
                 if (TextUtils.isEmpty(decoded)) {
@@ -1574,7 +1895,7 @@ final class IosgramAssistantV2Actions {
             return;
         }
         final Message pending = pendingMsg(IosgramConfig.t("Вырезаю фон (ML Kit)...", "Removing background..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final Bitmap src = IosgramAssistantCreative.decodeSampled(target, 1280);
             final Bitmap fg = src != null ? IosgramAssistantStickers.removeBackground(src) : null;
             if (src != null) src.recycle();
@@ -1618,7 +1939,7 @@ final class IosgramAssistantV2Actions {
             host.addMessage(Message.bot(IosgramConfig.t("Отправь минимум 2 фото, затем напиши `/collage`.", "Send at least 2 photos first.")));
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantCreative.renderCollage(paths, layout);
             AndroidUtilities.runOnUIThread(() -> {
                 if (out == null) return;
@@ -1649,7 +1970,7 @@ final class IosgramAssistantV2Actions {
             return;
         }
         final Message pending = pendingMsg(IosgramConfig.t("Собираю PDF (" + paths.size() + " стр.)...", "Building PDF..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File pdf = IosgramAssistantCreative.imagesToPdf(paths);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -1683,7 +2004,7 @@ final class IosgramAssistantV2Actions {
             });
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantCreative.applyWatermark(img.mediaPath, text, corner);
             AndroidUtilities.runOnUIThread(() -> {
                 if (out != null) postImageResult(out.getAbsolutePath(), IosgramConfig.t("Водяной знак нанесён.", "Watermark applied."), false);
@@ -1721,7 +2042,7 @@ final class IosgramAssistantV2Actions {
         final int e = IosgramAssistantAudio.parseTimeToSec(parts[1]);
         if (s < 0 || e <= s) return;
         final Message pending = pendingMsg(IosgramConfig.t("Обрезаю аудио (" + parts[0] + " - " + parts[1] + ")...", "Trimming audio..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantAudio.trimAudio(aud.mediaPath, s, e);
             AndroidUtilities.runOnUIThread(() -> finishAudioFile(pending, out, aud.meta().optString("title", "Trimmed"), aud.meta().optString("artist", "")));
         });
@@ -1742,7 +2063,7 @@ final class IosgramAssistantV2Actions {
         }
         final float speed = Math.max(0.55f, Math.min(1.65f, sp));
         final Message pending = pendingMsg(IosgramConfig.t("Меняю скорость аудио (" + speed + "x)...", "Changing audio speed..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantAudio.changeSpeedAudio(aud.mediaPath, speed);
             final String suffix = speed < 0.98f ? " (slowed)" : (speed > 1.02f ? " (nightcore)" : "");
             AndroidUtilities.runOnUIThread(() -> finishAudioFile(pending, out, aud.meta().optString("title", "Track") + suffix, aud.meta().optString("artist", "")));
@@ -1776,7 +2097,7 @@ final class IosgramAssistantV2Actions {
             return;
         }
         final Message pending = pendingMsg(IosgramConfig.t("Загружаю медиа...", "Downloading media..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantDownloader.DownloadResult dr = IosgramAssistantDownloader.download(url, audioOnly);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -1811,7 +2132,7 @@ final class IosgramAssistantV2Actions {
             return;
         }
         final Message pending = pendingMsg(IosgramConfig.t("Ищу трек на платформах...", "Looking up song.link..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final String card = IosgramAssistantDownloader.lookupSongLink(url);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -2104,7 +2425,7 @@ final class IosgramAssistantV2Actions {
 
     private void postLangHub() {
         final Message pending = pendingMsg(IosgramConfig.t("Индексирую все строки языка...", "Indexing all language strings..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final int total = IosgramLangCustomizer.loadFullDictionary().size();
             final int edited = IosgramLangCustomizer.customCount();
             final boolean on = IosgramLangCustomizer.isEnabled();
@@ -2193,7 +2514,7 @@ final class IosgramAssistantV2Actions {
     private void runLangFind(String query) {
         if (TextUtils.isEmpty(query)) return;
         final Message pending = pendingMsg(IosgramConfig.t("Ищу «" + query + "»...", "Searching \"" + query + "\"..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final List<String[]> hits = IosgramAssistantLangGen.find(query, 18);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -2247,7 +2568,7 @@ final class IosgramAssistantV2Actions {
 
     private void runLangSet(String keyOrText, String newVal) {
         final Message pending = pendingMsg(IosgramConfig.t("Обновляю строку...", "Updating string..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantLangGen.SetResult res = IosgramAssistantLangGen.setSingle(keyOrText, newVal);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -2281,7 +2602,7 @@ final class IosgramAssistantV2Actions {
             "Заменяю «" + find + "» -> «" + replace + "» по всем строкам...",
             "Replacing \"" + find + "\" -> \"" + replace + "\" across all strings..."
         ));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantLangGen.ApplyReport rep = IosgramAssistantLangGen.replaceAll(find, replace, ignoreCase);
             AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, IosgramConfig.t(
                 "Замена **«" + find + "» -> «" + replace + "»** завершена.",
@@ -2292,7 +2613,7 @@ final class IosgramAssistantV2Actions {
 
     private void runLangPreset(String preset) {
         final Message pending = pendingMsg(IosgramConfig.t("Применяю пресет ко всем строкам...", "Applying preset to all strings..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantLangGen.ApplyReport rep = IosgramAssistantLangGen.applyStylePreset(preset);
             AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, IosgramConfig.t(
                 "Пресет `" + preset + "` применён.", "Preset `" + preset + "` applied."
@@ -2309,7 +2630,7 @@ final class IosgramAssistantV2Actions {
             return;
         }
         final Message pending = pendingMsg(IosgramConfig.t("Готовлю пакет строк для ИИ...", "Preparing string batch for AI..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantLangGen.StringSlice slice = IosgramAssistantLangGen.pickStringsForAi(scope, offset, 70);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -2358,7 +2679,7 @@ final class IosgramAssistantV2Actions {
     private void handleAiEditLang(String arg, String fullReply) {
         final String src = !TextUtils.isEmpty(arg) ? arg : fullReply;
         final Message pending = pendingMsg(IosgramConfig.t("Применяю правки языка...", "Applying language edits..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final LinkedHashMap<String, String> map = IosgramAssistantLangGen.parseJsonMap(src);
             final IosgramAssistantLangGen.ApplyReport rep;
             final String title;
@@ -2380,7 +2701,7 @@ final class IosgramAssistantV2Actions {
         final boolean isJson = "json".equals(mode);
         final boolean isFull = "xml_full".equals(mode) || "full".equals(mode);
         final Message pending = pendingMsg(IosgramConfig.t("Собираю файл локализации...", "Exporting localization file..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final File f = isJson ? IosgramAssistantLangGen.exportJson() : IosgramAssistantLangGen.exportXml("", "", isFull);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -2417,7 +2738,7 @@ final class IosgramAssistantV2Actions {
 
     private void runLangImport(File file) {
         final Message pending = pendingMsg(IosgramConfig.t("Импортирую файл локализации...", "Importing localization file..."));
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantLangGen.ApplyReport rep = IosgramAssistantLangGen.importFile(file);
             AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, IosgramConfig.t(
                 "Импорт **" + (file != null ? file.getName() : "") + "** завершён.",

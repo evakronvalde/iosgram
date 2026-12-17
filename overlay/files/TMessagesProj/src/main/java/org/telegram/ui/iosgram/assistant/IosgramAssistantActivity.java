@@ -234,7 +234,7 @@ public final class IosgramAssistantActivity extends BaseFragment
         IosgramAssistantStore.get().cleanupStalePending(currentAccount);
         messages.clear();
         messages.addAll(IosgramAssistantStore.get().loadRecent(currentAccount, 200));
-        Utilities.globalQueue.postRunnable(IosgramAssistantConfig::pruneMediaDirIfNeeded);
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(IosgramAssistantConfig::pruneMediaDirIfNeeded);
         return true;
     }
 
@@ -556,7 +556,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     private void confirmClear() {
         final Context ctx = getParentActivity();
         if (ctx == null) return;
-        new AlertDialog.Builder(ctx)
+        new AlertDialog.Builder(ctx, getResourceProvider())
             .setTitle(IosgramConfig.t("Очистить историю?", "Clear chat history?"))
             .setMessage(IosgramConfig.t("Сообщения в локальном чате iOSgram будут удалены.", "Messages in the local iOSgram chat will be deleted."))
             .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
@@ -1165,7 +1165,7 @@ public final class IosgramAssistantActivity extends BaseFragment
         pendingPickAction = "";
         pendingPickPayload = "";
 
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final ArrayList<AttachmentDraft> imported = new ArrayList<>();
             for (Uri u : uris) {
                 final IosgramAssistantMedia.CopiedUri cu = IosgramAssistantMedia.copyFromUri(ctx, u);
@@ -1627,22 +1627,17 @@ public final class IosgramAssistantActivity extends BaseFragment
         final LinearLayout wrap = new LinearLayout(ctx);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(20), dp(10), dp(20), dp(4));
-        final EditText etTitle = new EditText(ctx);
-        etTitle.setHint(IosgramConfig.t("Название трека", "Track title"));
+        final EditText etTitle = IosgramAssistantDialog.styleEditText(ctx, new EditText(ctx), IosgramConfig.t("Название трека", "Track title"), false, getResourceProvider());
         etTitle.setText(curTitle == null ? "" : curTitle);
-        etTitle.setSingleLine(true);
-        final EditText etArtist = new EditText(ctx);
-        etArtist.setHint(IosgramConfig.t("Исполнитель", "Artist"));
+        etTitle.setSelection(etTitle.getText().length());
+        final EditText etArtist = IosgramAssistantDialog.styleEditText(ctx, new EditText(ctx), IosgramConfig.t("Исполнитель", "Artist"), false, getResourceProvider());
         etArtist.setText(curArtist == null ? "" : curArtist);
-        etArtist.setSingleLine(true);
-        final EditText etAlbum = new EditText(ctx);
-        etAlbum.setHint(IosgramConfig.t("Альбом (необязательно)", "Album (optional)"));
+        final EditText etAlbum = IosgramAssistantDialog.styleEditText(ctx, new EditText(ctx), IosgramConfig.t("Альбом (необязательно)", "Album (optional)"), false, getResourceProvider());
         etAlbum.setText(curAlbum == null ? "" : curAlbum);
-        etAlbum.setSingleLine(true);
-        wrap.addView(etTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
-        wrap.addView(etArtist, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+        wrap.addView(etTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+        wrap.addView(etArtist, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
         wrap.addView(etAlbum, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        new AlertDialog.Builder(ctx)
+        new AlertDialog.Builder(ctx, getResourceProvider())
             .setTitle(IosgramConfig.t("Редактировать теги", "Edit track tags"))
             .setView(wrap)
             .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
@@ -1662,11 +1657,11 @@ public final class IosgramAssistantActivity extends BaseFragment
         final LinearLayout wrap = new LinearLayout(ctx);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(20), dp(10), dp(20), dp(4));
-        final EditText et = new EditText(ctx);
-        et.setHint(hint == null ? "" : hint);
-        et.setMaxLines(4);
+        final EditText et = IosgramAssistantDialog.styleEditText(ctx, new EditText(ctx), hint, true, getResourceProvider());
+        et.setMinLines(1);
+        et.setMaxLines(5);
         wrap.addView(et, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        new AlertDialog.Builder(ctx)
+        new AlertDialog.Builder(ctx, getResourceProvider())
             .setTitle(title)
             .setView(wrap)
             .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
@@ -1752,7 +1747,7 @@ public final class IosgramAssistantActivity extends BaseFragment
             return;
         }
         iv.setImageDrawable(null);
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final Bitmap bmp = IosgramAssistantMedia.decodeScaled(path, maxSide);
             if (bmp != null && thumbCache != null) thumbCache.put(key, bmp);
             AndroidUtilities.runOnUIThread(() -> {

@@ -605,6 +605,23 @@ public final class IosgramAssistantConfig {
         return dir;
     }
 
+    /** Persistent directory for user-imported TTF/OTF fonts (never pruned with media cache). */
+    public static File fontsDir() {
+        File dir = null;
+        try {
+            dir = ApplicationLoader.applicationContext.getExternalFilesDir("iosgram_assistant_fonts");
+        } catch (Throwable ignore) {
+        }
+        if (dir == null && ApplicationLoader.applicationContext != null) {
+            dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "iosgram_assistant_fonts");
+        }
+        if (dir == null) {
+            dir = new File(mediaDir(), "fonts");
+        }
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
     public static long mediaDirSizeBytes() {
         final File dir = mediaDir();
         if (!dir.exists()) return 0L;

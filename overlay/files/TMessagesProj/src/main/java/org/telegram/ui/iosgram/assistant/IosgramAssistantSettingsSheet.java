@@ -535,14 +535,14 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             false,
             () -> {
                 final java.util.concurrent.atomic.AtomicBoolean cancelFlag = new java.util.concurrent.atomic.AtomicBoolean(false);
-                final AlertDialog prog = new AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER);
+                final AlertDialog prog = new AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
                 prog.setCanCancel(true);
                 prog.setOnCancelListener(d -> cancelFlag.set(true));
                 prog.show();
                 IosgramAssistantLlm.testConnectionAsync(provider, cancelFlag, resp -> AndroidUtilities.runOnUIThread(() -> {
                     try { prog.dismiss(); } catch (Throwable ignore) {}
                     if (cancelFlag.get() || (resp != null && resp.cancelled)) return;
-                    final AlertDialog.Builder b = new AlertDialog.Builder(ctx);
+                    final AlertDialog.Builder b = new AlertDialog.Builder(ctx, resourcesProvider);
                     if (resp != null && resp.ok) {
                         b.setTitle(IosgramConfig.t("Соединение работает", "Connection OK"));
                         b.setMessage(resp.providerLabel + ": " + resp.text);
@@ -710,18 +710,9 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             h.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             wrap.addView(h, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
         }
-        final EditText et = new EditText(ctx);
+        final EditText et = IosgramAssistantDialog.styleEditText(ctx, new EditText(ctx), "", false, resourcesProvider);
         et.setText(initial == null ? "" : initial);
         et.setSelection(et.getText().length());
-        et.setSingleLine(true);
-        et.setTextColor(fg);
-        et.setHintTextColor(sub);
-        et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
-        et.setPadding(dp(12), dp(10), dp(12), dp(10));
-        final GradientDrawable etBg = new GradientDrawable();
-        etBg.setCornerRadius(dp(12));
-        etBg.setColor(dark ? 0x1FFFFFFF : 0x12000000);
-        et.setBackground(etBg);
         if (secret) {
             et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         } else {
@@ -729,7 +720,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         }
         wrap.addView(et, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        new AlertDialog.Builder(ctx)
+        new AlertDialog.Builder(ctx, resourcesProvider)
             .setTitle(title)
             .setView(wrap)
             .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)

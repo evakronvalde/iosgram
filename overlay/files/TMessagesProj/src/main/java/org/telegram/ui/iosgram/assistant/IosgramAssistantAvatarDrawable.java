@@ -40,7 +40,7 @@ public final class IosgramAssistantAvatarDrawable extends Drawable {
 
     public static int contrastForeground(int bgColor) {
         final int opaque = bgColor | 0xFF000000;
-        return ColorUtils.calculateLuminance(opaque) > 0.56 ? 0xFF1C1C1E : Color.WHITE;
+        return ColorUtils.calculateLuminance(opaque) > 0.38 ? 0xFF1C1C1E : Color.WHITE;
     }
 
     @Override

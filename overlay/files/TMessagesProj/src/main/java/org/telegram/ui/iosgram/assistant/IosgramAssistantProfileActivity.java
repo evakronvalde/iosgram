@@ -143,7 +143,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         }
         final Context appCtx = context != null ? context.getApplicationContext() : ApplicationLoader.applicationContext;
         if (appCtx == null) return;
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             Bitmap bmp = null;
             try (InputStream is = appCtx.getAssets().open(IosgramAssistantConfig.BANNER_ASSET)) {
                 final BitmapFactory.Options opts = new BitmapFactory.Options();
@@ -447,6 +447,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             R.drawable.msg_msgbubble,
             R.drawable.msg_info,
             R.drawable.msg_link,
+            R.drawable.msg_link,
             R.drawable.msg_help
         };
         final String[][] cmds = {
@@ -458,6 +459,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             {"/banner", IosgramConfig.t("Нарезать баннер историй", "Slice story banner")},
             {"/quote", IosgramConfig.t("Карточка-цитата из сообщения", "Quote card from a message")},
             {"/meme", IosgramConfig.t("Мем или демотиватор со шрифтами", "Meme or demotivator with fonts")},
+            {"/proxy", IosgramConfig.t("Подбор стратегии прокси и разбор логов", "Proxy strategy advisor and log analysis")},
             {"/keys", IosgramConfig.t("Гайд по бесплатным API-ключам ИИ", "Free AI API key guide")},
             {"/help", IosgramConfig.t("Полный список команд", "Full command list")}
         };
@@ -804,7 +806,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         if (avatarView != null) {
             avatarView.invalidate();
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final long bytes = IosgramAssistantConfig.mediaDirSizeBytes();
             final String formatted = AndroidUtilities.formatFileSize(bytes);
             AndroidUtilities.runOnUIThread(() -> {

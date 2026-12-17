@@ -695,6 +695,52 @@ public final class IosgramAssistantDialog {
         loadBotKeyboard(account, MessagesStorage.TopicKey.of(BOT_USER_ID, 0L));
     }
 
+    /** Styles an EditText inside assistant AlertDialogs/sheets so text, hint, cursor and border stay readable on both dark and light glass. */
+    static EditText styleEditText(Context ctx, EditText et, String hint, boolean multiline, Theme.ResourcesProvider rp) {
+        final boolean dark = rp != null ? rp.isDark() : IosColors.isDark();
+        final int fg = dark ? 0xFFFFFFFF : 0xFF111114;
+        final int hintColor = dark ? 0x8CEBEBF5 : 0x733C3C43;
+        final int fill = dark ? 0x24FFFFFF : 0x10000000;
+        final int stroke = dark ? 0x26FFFFFF : 0x18000000;
+        final int accent = IosColors.accent();
+        et.setHint(hint == null ? "" : hint);
+        et.setTextColor(fg);
+        et.setHintTextColor(hintColor);
+        et.setHighlightColor(Theme.multAlpha(accent, 0.30f));
+        et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        final android.graphics.Typeface reg = org.telegram.ui.ios.IosFonts.regular();
+        if (reg != null) et.setTypeface(reg);
+        et.setPadding(dp(12), dp(10), dp(12), dp(10));
+        final GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(fill);
+        bg.setStroke(Math.max(1, dp(0.5f)), stroke);
+        et.setBackground(bg);
+        if (multiline) {
+            et.setSingleLine(false);
+            et.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            et.setGravity(Gravity.TOP | Gravity.START);
+        } else {
+            et.setSingleLine(true);
+            et.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            et.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                final GradientDrawable cursor = new GradientDrawable();
+                cursor.setSize(Math.max(2, dp(2)), dp(18));
+                cursor.setCornerRadius(dp(1));
+                cursor.setColor(accent);
+                et.setTextCursorDrawable(cursor);
+            } catch (Throwable ignore) {
+            }
+        }
+        return et;
+    }
+
     private static TL_keyboard.TL_keyboardButton makeReplyBtn(String text, boolean primary) {
         final TL_keyboard.TL_keyboardButton btn = new TL_keyboard.TL_keyboardButton();
         btn.text = text;
@@ -711,9 +757,9 @@ public final class IosgramAssistantDialog {
     private static TLRPC.TL_message buildKeyboardMessage() {
         final TLRPC.TL_replyKeyboardMarkup markup = new TLRPC.TL_replyKeyboardMarkup();
         markup.resize = true;
-        markup.is_persistent = true;
+        markup.is_persistent = false;
         markup.single_use = false;
-        markup.flags = TLObject.FLAG_0 | TLObject.FLAG_4;
+        markup.flags = TLObject.FLAG_0;
 
         final boolean needAi = !IosgramAssistantConfig.hasAnyAiConfigured();
 
@@ -2129,25 +2175,21 @@ public final class IosgramAssistantDialog {
             final ChatActivity chat = activeChat.get();
             final Context ctx = chat != null ? chat.getParentActivity() : null;
             if (ctx == null) return;
+            final Theme.ResourcesProvider rp = chat.getResourceProvider();
             final LinearLayout wrap = new LinearLayout(ctx);
             wrap.setOrientation(LinearLayout.VERTICAL);
             wrap.setPadding(dp(20), dp(10), dp(20), dp(4));
-            final EditText etTitle = new EditText(ctx);
-            etTitle.setHint(IosgramConfig.t("Название трека", "Track title"));
+            final EditText etTitle = styleEditText(ctx, new EditText(ctx), IosgramConfig.t("Название трека", "Track title"), false, rp);
             etTitle.setText(curTitle == null ? "" : curTitle);
-            etTitle.setSingleLine(true);
-            final EditText etArtist = new EditText(ctx);
-            etArtist.setHint(IosgramConfig.t("Исполнитель", "Artist"));
+            etTitle.setSelection(etTitle.getText().length());
+            final EditText etArtist = styleEditText(ctx, new EditText(ctx), IosgramConfig.t("Исполнитель", "Artist"), false, rp);
             etArtist.setText(curArtist == null ? "" : curArtist);
-            etArtist.setSingleLine(true);
-            final EditText etAlbum = new EditText(ctx);
-            etAlbum.setHint(IosgramConfig.t("Альбом (необязательно)", "Album (optional)"));
+            final EditText etAlbum = styleEditText(ctx, new EditText(ctx), IosgramConfig.t("Альбом (необязательно)", "Album (optional)"), false, rp);
             etAlbum.setText(curAlbum == null ? "" : curAlbum);
-            etAlbum.setSingleLine(true);
-            wrap.addView(etTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
-            wrap.addView(etArtist, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+            wrap.addView(etTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+            wrap.addView(etArtist, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
             wrap.addView(etAlbum, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            new AlertDialog.Builder(ctx)
+            new AlertDialog.Builder(ctx, rp)
                 .setTitle(IosgramConfig.t("Редактировать теги", "Edit track tags"))
                 .setView(wrap)
                 .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
@@ -2165,14 +2207,15 @@ public final class IosgramAssistantDialog {
             final ChatActivity chat = activeChat.get();
             final Context ctx = chat != null ? chat.getParentActivity() : null;
             if (ctx == null) return;
+            final Theme.ResourcesProvider rp = chat.getResourceProvider();
             final LinearLayout wrap = new LinearLayout(ctx);
             wrap.setOrientation(LinearLayout.VERTICAL);
             wrap.setPadding(dp(20), dp(10), dp(20), dp(4));
-            final EditText et = new EditText(ctx);
-            et.setHint(hint == null ? "" : hint);
-            et.setMaxLines(4);
+            final EditText et = styleEditText(ctx, new EditText(ctx), hint, true, rp);
+            et.setMinLines(1);
+            et.setMaxLines(5);
             wrap.addView(et, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            new AlertDialog.Builder(ctx)
+            new AlertDialog.Builder(ctx, rp)
                 .setTitle(title)
                 .setView(wrap)
                 .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)

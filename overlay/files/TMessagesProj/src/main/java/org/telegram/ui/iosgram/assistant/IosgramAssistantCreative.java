@@ -76,7 +76,9 @@ public final class IosgramAssistantCreative {
     }
 
     public static final FontOption[] FONTS = new FontOption[]{
-        new FontOption("impact", "Impact / Мем", "fonts/meme/impact_alt.ttf"),
+        new FontOption("impact", "Impact", "fonts/meme/impact.ttf"),
+        new FontOption("times", "Times New Roman", "fonts/meme/times.ttf"),
+        new FontOption("fira_cond", "Fira Condensed", "fonts/meme/impact_alt.ttf"),
         new FontOption("russo", "Russo One", "fonts/meme/russo_one.ttf"),
         new FontOption("rubik_mono", "Rubik Mono", "fonts/meme/rubik_mono.ttf"),
         new FontOption("lobster", "Lobster", "fonts/meme/lobster.ttf"),
@@ -97,10 +99,94 @@ public final class IosgramAssistantCreative {
     private IosgramAssistantCreative() {
     }
 
+    public static String customFontFileName(String slotId) {
+        if ("impact".equals(slotId)) return "impact.ttf";
+        if ("times".equals(slotId)) return "times.ttf";
+        return null;
+    }
+
+    public static File customFontFile(String slotId) {
+        final String name = customFontFileName(slotId);
+        if (name == null) return null;
+        return new File(IosgramAssistantConfig.fontsDir(), name);
+    }
+
+    public static boolean requiresUserFont(String slotId) {
+        return "impact".equals(slotId) || "times".equals(slotId);
+    }
+
+    public static boolean hasInstalledFont(String id) {
+        final String key = TextUtils.isEmpty(id) ? "impact" : id.toLowerCase(Locale.US).trim();
+        if (!requiresUserFont(key)) return true;
+        final File local = customFontFile(key);
+        if (local != null && local.isFile() && local.length() > 4096) return true;
+        final String asset = "times".equals(key) ? "fonts/meme/times.ttf" : "fonts/meme/impact.ttf";
+        try {
+            final Context ctx = ApplicationLoader.applicationContext;
+            if (ctx != null) {
+                try (java.io.InputStream is = ctx.getAssets().open(asset)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
+    public static synchronized boolean importCustomFont(String slotId, File src) {
+        final String key = TextUtils.isEmpty(slotId) ? "" : slotId.toLowerCase(Locale.US).trim();
+        final File dst = customFontFile(key);
+        if (dst == null || src == null || !src.isFile()) return false;
+        final long len = src.length();
+        if (len < 4096 || len > 30L * 1024L * 1024L) return false;
+        try {
+            final byte[] hdr = new byte[4];
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(src)) {
+                if (fis.read(hdr) != 4) return false;
+            }
+            final boolean isTtf = (hdr[0] == 0 && hdr[1] == 1 && hdr[2] == 0 && hdr[3] == 0)
+                || (hdr[0] == 't' && hdr[1] == 'r' && hdr[2] == 'u' && hdr[3] == 'e')
+                || (hdr[0] == 'O' && hdr[1] == 'T' && hdr[2] == 'T' && hdr[3] == 'O')
+                || (hdr[0] == 't' && hdr[1] == 't' && hdr[2] == 'c' && hdr[3] == 'f');
+            if (!isTtf) return false;
+            final Typeface probe = Typeface.createFromFile(src);
+            if (probe == null) return false;
+            final File parent = dst.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            final File tmp = new File(dst.getParentFile(), dst.getName() + ".tmp");
+            try (java.io.InputStream in = new java.io.FileInputStream(src);
+                 java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+                final byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            if (dst.exists()) dst.delete();
+            if (!tmp.renameTo(dst)) return false;
+            FONT_CACHE.remove(key);
+            final Typeface loaded = Typeface.createFromFile(dst);
+            if (loaded != null) FONT_CACHE.put(key, loaded);
+            return loaded != null;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
     public static synchronized Typeface loadFont(String id) {
         final String key = TextUtils.isEmpty(id) ? "impact" : id.toLowerCase(Locale.US).trim();
         final Typeface cached = FONT_CACHE.get(key);
         if (cached != null) return cached;
+        final File local = customFontFile(key);
+        if (local != null && local.isFile() && local.length() > 4096) {
+            try {
+                final Typeface tf = Typeface.createFromFile(local);
+                if (tf != null) {
+                    FONT_CACHE.put(key, tf);
+                    return tf;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
         String asset = "fonts/meme/impact_alt.ttf";
         for (FontOption fo : FONTS) {
             if (fo.id.equals(key)) {
@@ -108,16 +194,26 @@ public final class IosgramAssistantCreative {
                 break;
             }
         }
-        try {
-            final Context ctx = ApplicationLoader.applicationContext;
-            if (ctx != null) {
+        final Context ctx = ApplicationLoader.applicationContext;
+        if (ctx != null) {
+            try {
                 final Typeface tf = Typeface.createFromAsset(ctx.getAssets(), asset);
                 if (tf != null) {
                     FONT_CACHE.put(key, tf);
                     return tf;
                 }
+            } catch (Throwable ignore) {
             }
-        } catch (Throwable ignore) {
+            if ("impact".equals(key)) {
+                try {
+                    final Typeface fb = Typeface.createFromAsset(ctx.getAssets(), "fonts/meme/impact_alt.ttf");
+                    if (fb != null) return fb;
+                } catch (Throwable ignore) {
+                }
+            }
+        }
+        if ("times".equals(key)) {
+            return Typeface.SERIF;
         }
         return IosFonts.bold() != null ? IosFonts.bold() : Typeface.DEFAULT_BOLD;
     }
@@ -405,7 +501,7 @@ public final class IosgramAssistantCreative {
         final String tpl = TextUtils.isEmpty(template) ? "classic" : template.toLowerCase(Locale.US);
         final String top = topText == null ? "" : topText.trim();
         final String bot = bottomText == null ? "" : bottomText.trim();
-        final Typeface tf = loadFont(TextUtils.isEmpty(fontId) ? ("demotivator".equals(tpl) ? "serif" : "impact") : fontId);
+        final Typeface tf = loadFont(TextUtils.isEmpty(fontId) ? ("demotivator".equals(tpl) ? "times" : "impact") : fontId);
         try {
             final Bitmap out;
             if ("demotivator".equals(tpl)) {
@@ -414,10 +510,10 @@ public final class IosgramAssistantCreative {
                 final TextPaint tp1 = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 tp1.setTypeface(tf);
                 tp1.setColor(Color.WHITE);
-                tp1.setTextSize(Math.max(44f, w * 0.062f));
+                tp1.setTextSize(Math.max(44f, w * 0.064f));
                 final StaticLayout l1 = top.isEmpty() ? null : makeLayout(top, tp1, w - pad * 2, Layout.Alignment.ALIGN_CENTER);
                 final TextPaint tp2 = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                tp2.setTypeface(Typeface.SERIF);
+                tp2.setTypeface(tf);
                 tp2.setColor(0xFFDCDCDC);
                 tp2.setTextSize(Math.max(28f, w * 0.036f));
                 final StaticLayout l2 = bot.isEmpty() ? null : makeLayout(bot, tp2, w - pad * 2, Layout.Alignment.ALIGN_CENTER);
@@ -565,8 +661,15 @@ public final class IosgramAssistantCreative {
             c.drawText(left <= 0 ? IosgramConfig.t("ДЕНЬ НАСТАЛ!", "IT'S TIME!") : unit, w * 0.5f, 688f, tp);
 
             tp.setColor(Color.WHITE);
-            tp.setTextSize(54f);
-            c.drawText(cd.title, w * 0.5f, 820f, tp);
+            float titleSize = 54f;
+            tp.setTextSize(titleSize);
+            final String titleTxt = cd.title == null ? "" : cd.title;
+            final float maxTitleW = w - 160f;
+            while (titleSize > 26f && tp.measureText(titleTxt) > maxTitleW) {
+                titleSize -= 3f;
+                tp.setTextSize(titleSize);
+            }
+            c.drawText(TextUtils.ellipsize(titleTxt, tp, maxTitleW, TextUtils.TruncateAt.END).toString(), w * 0.5f, 820f, tp);
 
             tp.setColor(0x99FFFFFF);
             tp.setTextSize(32f);
@@ -627,10 +730,13 @@ public final class IosgramAssistantCreative {
             int y = pad;
             for (int r = 0; r < rows.size(); r++) {
                 if (y + rowH[r] > bmp.getHeight()) break;
-                if (r == 0) {
-                    p.setColor(dark ? 0xFF2C2C2E : 0xFFE9E9EE);
-                    c.drawRoundRect(new RectF(pad, y, w - pad, y + rowH[r]), 28f, 28f, p);
-                } else {
+            if (r == 0) {
+                p.setColor(dark ? 0xFF2C2C2E : 0xFFE9E9EE);
+                c.drawRoundRect(new RectF(pad, y, w - pad, y + rowH[r]), 28f, 28f, p);
+                if (rows.size() > 1) {
+                    c.drawRect(pad, y + Math.max(0, rowH[r] - 28f), w - pad, y + rowH[r], p);
+                }
+            } else {
                     p.setColor(dark ? 0xFF323236 : 0xFFE0E0E5);
                     c.drawRect(pad + 16, y, w - pad - 16, y + 1.5f, p);
                 }

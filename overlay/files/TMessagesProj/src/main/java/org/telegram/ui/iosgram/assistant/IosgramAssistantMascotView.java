@@ -186,7 +186,7 @@ public final class IosgramAssistantMascotView extends View {
             ? context.getApplicationContext()
             : ApplicationLoader.applicationContext;
         if (appCtx == null) return;
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             Bitmap bmp = sheetCache.get();
             if (bmp == null || bmp.isRecycled()) {
                 try (InputStream is = appCtx.getAssets().open(IosgramAssistantConfig.CAT_SHEET_ASSET)) {
