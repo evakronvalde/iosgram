@@ -223,6 +223,58 @@ public final class IosgramVoiceSpeech {
         runRecognitionAsync(messageObject, strPreferredLang, callback);
     }
 
+    /** Transcribes an arbitrary local audio/video file (used by the built-in iOSgram assistant). */
+    public static void transcribeFile(final File file, final Utilities.Callback<String> callback) {
+        if (callback == null) {
+            return;
+        }
+        if (file == null || !file.exists() || file.length() <= 0) {
+            AndroidUtilities.runOnUIThread(() -> callback.run(""));
+            return;
+        }
+        String lang = preferredLang();
+        if (!isModelInstalled(lang)) {
+            final String alt = LANG_RU.equals(lang) ? LANG_EN : LANG_RU;
+            if (!isModelInstalled(alt)) {
+                final String reqLang = lang;
+                AndroidUtilities.runOnUIThread(() -> promptDownloadAndRun(reqLang, ok -> {
+                    if (Boolean.TRUE.equals(ok)) {
+                        runFileRecognitionAsync(file, reqLang, callback);
+                    } else {
+                        callback.run("");
+                    }
+                }));
+                return;
+            }
+            lang = alt;
+        }
+        runFileRecognitionAsync(file, lang, callback);
+    }
+
+    private static void runFileRecognitionAsync(final File file, final String lang, final Utilities.Callback<String> callback) {
+        QUEUE.postRunnable(() -> {
+            String result = "";
+            Model model = null;
+            try {
+                model = acquireModel(lang);
+                if (model != null) {
+                    final String decoded = decodeAndRecognize(null, file, model);
+                    if (decoded != null) {
+                        result = decoded.trim();
+                    }
+                }
+            } catch (Throwable th) {
+                FileLog.e(th);
+            } finally {
+                if (model != null) {
+                    releaseModel();
+                }
+            }
+            final String out = result;
+            AndroidUtilities.runOnUIThread(() -> callback.run(out));
+        });
+    }
+
     static void lambda_transcribeMessage_0(MessageObject messageObject, String str, Utilities.Callback callback, Boolean bool) {
         if (bool.booleanValue()) {
             runRecognitionAsync(messageObject, str, callback);

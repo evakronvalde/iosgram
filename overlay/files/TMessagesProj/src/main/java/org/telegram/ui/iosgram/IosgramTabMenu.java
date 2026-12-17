@@ -286,6 +286,7 @@ public final class IosgramTabMenu {
             case IosgramChatMenu.S_POWER: return new org.telegram.ui.LiteModeSettingsActivity();
             case IosgramChatMenu.S_STICKERS: return new org.telegram.ui.StickersActivity(MediaDataController.TYPE_IMAGE, null);
             case IosgramChatMenu.S_MY_MUSIC: return new IosgramMyMusicActivity();
+            case IosgramChatMenu.S_ASSISTANT: return new org.telegram.ui.iosgram.assistant.IosgramAssistantActivity();
             case IosgramChatMenu.S_IOSGRAM: return new IosgramFeaturesActivity();
             case IosgramChatMenu.S_SAVED: return saved(f);
         }

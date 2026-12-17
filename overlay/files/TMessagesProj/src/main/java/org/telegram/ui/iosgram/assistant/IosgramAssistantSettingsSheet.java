@@ -1,0 +1,475 @@
+package org.telegram.ui.iosgram.assistant;
+
+import static org.telegram.messenger.AndroidUtilities.dp;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.Switch;
+import org.telegram.ui.ios.IosColors;
+import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.iosgram.IosgramConfig;
+import org.telegram.ui.iosgram.IosgramSheet;
+
+/**
+ * Dedicated settings sheet for the {@code iOSgram} assistant: independent AI provider/model/key
+ * selection, connection test, banner slicing defaults, and local storage controls.
+ */
+public final class IosgramAssistantSettingsSheet extends IosgramSheet {
+
+    private final Runnable onChanged;
+    private final Runnable onClearHistory;
+    private final LinearLayout body;
+    private final boolean dark;
+    private final int accent;
+    private final int cardBg;
+    private final int fg;
+    private final int sub;
+    private String selectedProvider;
+
+    public static void show(Context context, Runnable onChanged, Runnable onClearHistory) {
+        if (context == null) return;
+        new IosgramAssistantSettingsSheet(context, onChanged, onClearHistory).show();
+    }
+
+    private IosgramAssistantSettingsSheet(Context context, Runnable onChanged, Runnable onClearHistory) {
+        super(context, IosgramConfig.t("Настройки iOSgram", "iOSgram Settings"));
+        this.onChanged = onChanged;
+        this.onClearHistory = onClearHistory;
+        this.dark = Theme.isCurrentThemeDark();
+        this.accent = IosColors.accent();
+        this.cardBg = dark ? 0xFF2C2C2E : 0xFFFFFFFF;
+        this.fg = dark ? 0xFFFFFFFF : 0xFF111114;
+        this.sub = dark ? 0xFF98989F : 0xFF6E6E73;
+        this.selectedProvider = IosgramAssistantConfig.getProvider();
+
+        final ScrollView scroll = new ScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(2), dp(16), dp(20));
+        scroll.addView(body, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        final int maxH = (int) (Math.min(dp(640), AndroidUtilities.displaySize.y * 0.78f) / AndroidUtilities.density);
+        content.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, maxH));
+        rebuild();
+    }
+
+    private void notifyChanged() {
+        if (onChanged != null) onChanged.run();
+    }
+
+    private void rebuild() {
+        final Context ctx = getContext();
+        body.removeAllViews();
+
+        addSectionHeader(IosgramConfig.t("ПРОВАЙДЕР ИИ ДЛЯ ЧАТА", "ASSISTANT AI PROVIDER"));
+        final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
+        hsv.setHorizontalScrollBarEnabled(false);
+        final LinearLayout chipRow = new LinearLayout(ctx);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (String p : IosgramAssistantConfig.ALL_PROVIDERS) {
+            final boolean sel = p.equals(selectedProvider);
+            final boolean ready = IosgramAssistantConfig.isProviderReady(p);
+            String label = IosgramAssistantConfig.providerTitle(p);
+            if (!sel && !ready && !IosgramAssistantConfig.P_AUTO.equals(p) && !IosgramAssistantConfig.P_OFFLINE.equals(p)) {
+                label = label + " *";
+            }
+            chipRow.addView(makeChip(label, sel, () -> {
+                selectedProvider = p;
+                IosgramAssistantConfig.setProvider(p);
+                notifyChanged();
+                rebuild();
+            }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
+        }
+        hsv.addView(chipRow);
+        body.addView(hsv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+        if (!IosgramAssistantConfig.P_AUTO.equals(selectedProvider) && !IosgramAssistantConfig.P_OFFLINE.equals(selectedProvider)) {
+            buildProviderCard(selectedProvider);
+        } else {
+            final LinearLayout infoCard = makeCard();
+            final String info = IosgramAssistantConfig.P_AUTO.equals(selectedProvider)
+                ? IosgramConfig.t(
+                    "Автовыбор берёт первый доступный провайдер (с приоритетом на собственные ключи ассистента) и сам выбирает vision-модель для фото. Выбери любого провайдера выше, чтобы задать ему отдельный ключ или модель.",
+                    "Auto picks the first configured provider (preferring dedicated assistant keys) and chooses a vision-capable model for images. Select any provider above to configure its own key or model."
+                )
+                : IosgramConfig.t(
+                    "Облачный ИИ отключён. Все офлайн-инструменты работают полностью локально: треки, обложки, шрифты, баннеры, фильтры, Vosk, настройки и диагностика.",
+                    "Cloud AI is disabled. All offline tools remain available: tracks, covers, fonts, banners, filters, Vosk, settings, and diagnostics."
+                );
+            infoCard.addView(makeBodyText(info), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 14, 12, 14, 12));
+            body.addView(infoCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+        }
+
+        addSectionHeader(IosgramConfig.t("ПОВЕДЕНИЕ И КЛЮЧИ", "ROUTING & KEYS"));
+        final LinearLayout behaviorCard = makeCard();
+        behaviorCard.addView(makeSwitchRow(
+            IosgramConfig.t("Ключи из Итогов года как резерв", "Reuse Wrapped keys as fallback"),
+            IosgramConfig.t("Если у ассистента не задан свой ключ", "Used only when no own key is set"),
+            IosgramAssistantConfig.reuseWrappedKeys(),
+            v -> {
+                IosgramAssistantConfig.setReuseWrappedKeys(v);
+                notifyChanged();
+                rebuild();
+            }
+        ));
+        behaviorCard.addView(makeDivider());
+        behaviorCard.addView(makeSwitchRow(
+            IosgramConfig.t("Авто-переход при ошибке", "Auto fallback on error"),
+            IosgramConfig.t("Переключаться на другой ключ при лимите", "Try another key on rate limit or error"),
+            IosgramAssistantConfig.autoFallback(),
+            IosgramAssistantConfig::setAutoFallback
+        ));
+        behaviorCard.addView(makeDivider());
+        behaviorCard.addView(makeSwitchRow(
+            IosgramConfig.t("Помнить контекст диалога", "Keep conversation context"),
+            IosgramConfig.t("Передавать последние 10 реплик", "Send the last 10 turns for follow-ups"),
+            IosgramAssistantConfig.keepContext(),
+            IosgramAssistantConfig::setKeepContext
+        ));
+        body.addView(behaviorCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+        addSectionHeader(IosgramConfig.t("БАННЕРЫ ИСТОРИЙ", "STORY BANNERS"));
+        final LinearLayout bannerCard = makeCard();
+        bannerCard.addView(makeSwitchRow(
+            IosgramConfig.t("Учитывать зазор сетки (~2 dp)", "Compensate grid gap (~2 dp)"),
+            IosgramConfig.t("Стыки в профиле выглядят ровнее", "Keeps seams aligned across profile tiles"),
+            IosgramAssistantConfig.bannerCompensateGap(),
+            IosgramAssistantConfig::setBannerCompensateGap
+        ));
+        bannerCard.addView(makeDivider());
+        bannerCard.addView(makeSwitchRow(
+            IosgramConfig.t("Порядок справа налево (3 -> 2 -> 1)", "Right-to-left order (3 -> 2 -> 1)"),
+            IosgramConfig.t("Telegram ставит новую историю слева", "Telegram places the newest story on the left"),
+            IosgramAssistantConfig.bannerRightFirst(),
+            IosgramAssistantConfig::setBannerRightFirst
+        ));
+        body.addView(bannerCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+        addSectionHeader(IosgramConfig.t("ДАННЫЕ АССИСТЕНТА", "STORAGE"));
+        final LinearLayout dataCard = makeCard();
+        final String mediaSize = IosgramAssistantConfig.formatBytes(IosgramAssistantConfig.mediaDirSizeBytes());
+        dataCard.addView(makeActionRow(
+            IosgramConfig.t("Очистить временные файлы", "Clear generated media"),
+            mediaSize,
+            false,
+            () -> {
+                IosgramAssistantConfig.clearMediaDir();
+                rebuild();
+            }
+        ));
+        dataCard.addView(makeDivider());
+        dataCard.addView(makeActionRow(
+            IosgramConfig.t("Очистить историю чата", "Clear chat history"),
+            "",
+            true,
+            () -> {
+                if (onClearHistory != null) onClearHistory.run();
+                dismiss();
+            }
+        ));
+        body.addView(dataCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+    }
+
+    private void buildProviderCard(String provider) {
+        final Context ctx = getContext();
+        final LinearLayout card = makeCard();
+        final String currentModel = IosgramAssistantConfig.getModel(provider);
+        final String ownKey = IosgramAssistantConfig.getOwnKey(provider);
+        final String effKey = IosgramAssistantConfig.getEffectiveKey(provider);
+        final boolean fromWrapped = IosgramAssistantConfig.isUsingWrappedKey(provider);
+
+        final String keySubtitle;
+        if (!ownKey.isEmpty()) {
+            keySubtitle = IosgramConfig.t("Свой ключ: ", "Own key: ") + IosgramAssistantConfig.maskKey(ownKey);
+        } else if (fromWrapped) {
+            keySubtitle = IosgramConfig.t("Из Итогов года: ", "From Wrapped: ") + IosgramAssistantConfig.maskKey(effKey);
+        } else {
+            keySubtitle = IosgramConfig.t("Не задан", "Not set");
+        }
+
+        card.addView(makeActionRow(
+            "API-ключ " + IosgramAssistantConfig.providerTitle(provider),
+            keySubtitle,
+            false,
+            () -> promptText(
+                IosgramConfig.t("Свой API-ключ", "Own API key"),
+                IosgramConfig.t("Хранится отдельно и не попадает в резервные копии. Оставь пустым, чтобы сбросить.",
+                    "Stored separately and excluded from backups. Leave blank to clear."),
+                ownKey,
+                true,
+                val -> {
+                    IosgramAssistantConfig.setOwnKey(provider, val);
+                    notifyChanged();
+                    rebuild();
+                }
+            )
+        ));
+
+        if (IosgramAssistantConfig.P_CLOUDFLARE.equals(provider)) {
+            card.addView(makeDivider());
+            final String acc = IosgramAssistantConfig.getEffectiveCloudflareAccount();
+            card.addView(makeActionRow(
+                "Cloudflare Account ID",
+                acc.isEmpty() ? IosgramConfig.t("Не задан", "Not set") : IosgramAssistantConfig.maskKey(acc),
+                false,
+                () -> promptText(
+                    "Cloudflare Account ID",
+                    "",
+                    IosgramAssistantConfig.getOwnCloudflareAccount(),
+                    false,
+                    val -> {
+                        IosgramAssistantConfig.setOwnCloudflareAccount(val);
+                        notifyChanged();
+                        rebuild();
+                    }
+                )
+            ));
+        }
+
+        if (IosgramAssistantConfig.P_CUSTOM.equals(provider)) {
+            card.addView(makeDivider());
+            final String url = IosgramAssistantConfig.getCustomUrl();
+            card.addView(makeActionRow(
+                "Base URL (OpenAI-compat)",
+                url.isEmpty() ? "https://api.example.com/v1" : url,
+                false,
+                () -> promptText(
+                    "Base URL",
+                    IosgramConfig.t("Например: https://api.openai.com/v1", "Example: https://api.openai.com/v1"),
+                    url,
+                    false,
+                    val -> {
+                        IosgramAssistantConfig.setCustomUrl(val);
+                        notifyChanged();
+                        rebuild();
+                    }
+                )
+            ));
+        }
+
+        card.addView(makeDivider());
+        final String[] presets = IosgramAssistantConfig.presetModels(provider);
+        card.addView(makeActionRow(
+            IosgramConfig.t("Модель", "Model"),
+            TextUtils.isEmpty(currentModel) ? IosgramConfig.t("Указать", "Set") : currentModel,
+            false,
+            () -> promptText(
+                IosgramConfig.t("ID модели", "Model ID"),
+                IosgramConfig.t("Можно ввести любой поддерживаемый ID модели.", "Enter any supported model identifier."),
+                currentModel,
+                false,
+                val -> {
+                    IosgramAssistantConfig.setModel(provider, val);
+                    notifyChanged();
+                    rebuild();
+                }
+            )
+        ));
+
+        if (presets.length > 0) {
+            final HorizontalScrollView mh = new HorizontalScrollView(ctx);
+            mh.setHorizontalScrollBarEnabled(false);
+            mh.setPadding(dp(12), dp(2), dp(12), dp(10));
+            mh.setClipToPadding(false);
+            final LinearLayout mrow = new LinearLayout(ctx);
+            mrow.setOrientation(LinearLayout.HORIZONTAL);
+            for (String m : presets) {
+                String shortName = m.contains("/") ? m.substring(m.lastIndexOf('/') + 1) : m;
+                if (shortName.endsWith(":free")) shortName = shortName.substring(0, shortName.length() - 5);
+                mrow.addView(makeChip(shortName, m.equals(currentModel), () -> {
+                    IosgramAssistantConfig.setModel(provider, m);
+                    notifyChanged();
+                    rebuild();
+                }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+            }
+            mh.addView(mrow);
+            card.addView(mh);
+        }
+
+        card.addView(makeDivider());
+        final TextView testBtn = makeActionRow(
+            IosgramConfig.t("Проверить соединение", "Test connection"),
+            IosgramAssistantConfig.supportsVision(provider, currentModel)
+                ? IosgramConfig.t("текст + фото", "text + vision")
+                : IosgramConfig.t("только текст", "text only"),
+            false,
+            () -> {
+                final AlertDialog prog = new AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER);
+                prog.setCanCancel(true);
+                prog.show();
+                IosgramAssistantLlm.testProviderAsync(provider, currentModel, resp -> AndroidUtilities.runOnUIThread(() -> {
+                    try { prog.dismiss(); } catch (Throwable ignore) {}
+                    final AlertDialog.Builder b = new AlertDialog.Builder(ctx);
+                    if (resp != null && resp.ok) {
+                        b.setTitle(IosgramConfig.t("Соединение работает", "Connection OK"));
+                        b.setMessage(IosgramAssistantConfig.providerTitle(provider) + " (" + resp.model + "): " + resp.text);
+                    } else {
+                        b.setTitle(IosgramConfig.t("Ошибка подключения", "Connection failed"));
+                        b.setMessage(resp != null ? resp.error : "Unknown error");
+                    }
+                    b.setPositiveButton("OK", null);
+                    b.show();
+                }));
+            }
+        );
+        card.addView(testBtn);
+        body.addView(card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+    }
+
+    private void addSectionHeader(String text) {
+        final TextView tv = new TextView(getContext());
+        tv.setText(text);
+        tv.setTextColor(sub);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        tv.setTypeface(IosFonts.medium() != null ? IosFonts.medium() : Typeface.DEFAULT_BOLD);
+        body.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 4, 12, 6));
+    }
+
+    private LinearLayout makeCard() {
+        final LinearLayout ll = new LinearLayout(getContext());
+        ll.setOrientation(LinearLayout.VERTICAL);
+        final GradientDrawable gd = new GradientDrawable();
+        gd.setColor(cardBg);
+        gd.setCornerRadius(dp(16));
+        ll.setBackground(gd);
+        return ll;
+    }
+
+    private View makeDivider() {
+        final View v = new View(getContext());
+        v.setBackgroundColor(dark ? 0x22FFFFFF : 0x16000000);
+        v.setLayoutParams(LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1, 14, 0, 0, 0));
+        return v;
+    }
+
+    private TextView makeBodyText(String text) {
+        final TextView tv = new TextView(getContext());
+        tv.setText(text);
+        tv.setTextColor(sub);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        tv.setLineSpacing(dp(2), 1f);
+        return tv;
+    }
+
+    private TextView makeChip(String label, boolean selected, Runnable onClick) {
+        final TextView tv = new TextView(getContext());
+        tv.setText(label);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        tv.setTypeface(IosFonts.medium() != null ? IosFonts.medium() : Typeface.DEFAULT);
+        tv.setTextColor(selected ? Color.WHITE : fg);
+        tv.setPadding(dp(12), dp(7), dp(12), dp(7));
+        final GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(16));
+        gd.setColor(selected ? accent : (dark ? 0xFF3A3A3C : 0xFFE5E5EA));
+        tv.setBackground(gd);
+        tv.setOnClickListener(v -> onClick.run());
+        return tv;
+    }
+
+    private TextView makeActionRow(String title, String subtitle, boolean danger, Runnable onClick) {
+        final TextView tv = new TextView(getContext());
+        final String full = TextUtils.isEmpty(subtitle) ? title : title + "\n" + subtitle;
+        final android.text.SpannableString ss = new android.text.SpannableString(full);
+        if (!TextUtils.isEmpty(subtitle)) {
+            final int idx = title.length() + 1;
+            ss.setSpan(new android.text.style.ForegroundColorSpan(sub), idx, full.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ss.setSpan(new android.text.style.RelativeSizeSpan(0.82f), idx, full.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        tv.setText(ss);
+        final boolean isAccent = subtitle != null && (subtitle.contains("text") || subtitle.contains("текст"));
+        tv.setTextColor(danger ? 0xFFFF3B30 : (isAccent ? accent : fg));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        tv.setPadding(dp(14), dp(12), dp(14), dp(12));
+        tv.setOnClickListener(v -> onClick.run());
+        return tv;
+    }
+
+    private LinearLayout makeSwitchRow(String title, String subtitle, boolean checked,
+                                       org.telegram.messenger.Utilities.Callback<Boolean> onToggle) {
+        final Context ctx = getContext();
+        final LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+        final LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final TextView t = new TextView(ctx);
+        t.setText(title);
+        t.setTextColor(fg);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        col.addView(t);
+        if (!TextUtils.isEmpty(subtitle)) {
+            final TextView s = new TextView(ctx);
+            s.setText(subtitle);
+            s.setTextColor(sub);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            col.addView(s);
+        }
+        row.addView(col, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0));
+
+        final Switch sw = new Switch(ctx);
+        sw.setChecked(checked, false);
+        row.addView(sw, LayoutHelper.createLinear(37, 20));
+        row.setOnClickListener(v -> {
+            final boolean nv = !sw.isChecked();
+            sw.setChecked(nv, true);
+            onToggle.run(nv);
+        });
+        return row;
+    }
+
+    private void promptText(String title, String hint, String initial, boolean secret,
+                            org.telegram.messenger.Utilities.Callback<String> onSave) {
+        final Context ctx = getContext();
+        final LinearLayout wrap = new LinearLayout(ctx);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(20), dp(8), dp(20), dp(4));
+        if (!TextUtils.isEmpty(hint)) {
+            final TextView h = new TextView(ctx);
+            h.setText(hint);
+            h.setTextColor(sub);
+            h.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            wrap.addView(h, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+        }
+        final EditText et = new EditText(ctx);
+        et.setText(initial == null ? "" : initial);
+        et.setSelection(et.getText().length());
+        et.setSingleLine(true);
+        et.setTextColor(fg);
+        et.setHintTextColor(sub);
+        if (secret) {
+            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        } else {
+            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        }
+        wrap.addView(et, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        new AlertDialog.Builder(ctx)
+            .setTitle(title)
+            .setView(wrap)
+            .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+            .setPositiveButton(IosgramConfig.t("Сохранить", "Save"), (d, w) -> {
+                onSave.run(et.getText() == null ? "" : et.getText().toString().trim());
+            })
+            .show();
+    }
+}
