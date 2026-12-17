@@ -1278,17 +1278,34 @@ public final class IosgramAssistantActivity extends BaseFragment
     public void openFilePicker(String mime, String pendingAction, String pendingPayload) {
         pendingPickAction = pendingAction == null ? "" : pendingAction;
         pendingPickPayload = pendingPayload == null ? "" : pendingPayload;
-        final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        final String effMime = TextUtils.isEmpty(mime) ? "*/*" : mime;
+        final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType(TextUtils.isEmpty(mime) ? "*/*" : mime);
+        intent.setType(effMime);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (TextUtils.isEmpty(pendingAction)) {
             intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         }
+        final String title = effMime.startsWith("image/")
+            ? IosgramConfig.t("Выбрать изображение", "Choose image")
+            : (effMime.startsWith("audio/")
+                ? IosgramConfig.t("Выбрать аудио", "Choose audio")
+                : IosgramConfig.t("Выбрать файл", "Choose file"));
         try {
-            startActivityForResult(intent, REQ_PICK_FILES);
+            startActivityForResult(Intent.createChooser(intent, title), REQ_PICK_FILES);
         } catch (Throwable e) {
-            FileLog.e(e);
-            showToast(IosgramConfig.t("Не удалось открыть выбор файла", "Could not open file picker"));
+            try {
+                final Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                fallback.setType(effMime);
+                if (TextUtils.isEmpty(pendingAction)) {
+                    fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
+                startActivityForResult(fallback, REQ_PICK_FILES);
+            } catch (Throwable e2) {
+                FileLog.e(e2);
+                showToast(IosgramConfig.t("Не удалось открыть выбор файла", "Could not open file picker"));
+            }
         }
     }
 

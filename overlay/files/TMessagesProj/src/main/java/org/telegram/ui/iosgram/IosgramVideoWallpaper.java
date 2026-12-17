@@ -198,17 +198,27 @@ public final class IosgramVideoWallpaper {
 
     public static void launchPicker(BaseFragment fragment) {
         try {
-            final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
+            intent.setType("video/*");
             intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
                 "video/mp4", "video/webm", "video/quicktime", "video/x-matroska", "video/*", "image/gif"
             });
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            fragment.startActivityForResult(intent, REQ_PICK_VIDEO_WALLPAPER);
+            fragment.startActivityForResult(Intent.createChooser(intent,
+                t("Выбрать видео или GIF", "Choose video or GIF")), REQ_PICK_VIDEO_WALLPAPER);
         } catch (Throwable e) {
-            FileLog.e(e);
-            toast(t("Не удалось открыть выбор файла", "Could not open file picker"));
+            try {
+                final Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                fallback.setType("*/*");
+                fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                fragment.startActivityForResult(Intent.createChooser(fallback,
+                    t("Выбрать видео или GIF", "Choose video or GIF")), REQ_PICK_VIDEO_WALLPAPER);
+            } catch (Throwable e2) {
+                FileLog.e(e2);
+                toast(t("Не удалось открыть выбор файла", "Could not open file picker"));
+            }
         }
     }
 

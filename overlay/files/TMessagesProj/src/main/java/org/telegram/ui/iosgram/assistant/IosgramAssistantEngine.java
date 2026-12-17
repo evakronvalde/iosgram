@@ -1,11 +1,13 @@
 package org.telegram.ui.iosgram.assistant;
 
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.text.TextUtils;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLocation;
@@ -14,6 +16,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.iosgram.IosgramConfig;
+import org.telegram.ui.iosgram.IosgramDpiBypass;
 import org.telegram.ui.iosgram.IosgramInlineCalc;
 import org.telegram.ui.iosgram.IosgramLyrics;
 import org.telegram.ui.iosgram.IosgramMusicEdits;
@@ -23,6 +26,8 @@ import org.telegram.ui.iosgram.IosgramQuickLook;
 import org.telegram.ui.iosgram.IosgramStatsSheet;
 import org.telegram.ui.iosgram.IosgramThemeFromImage;
 import org.telegram.ui.iosgram.IosgramVoiceSpeech;
+import org.telegram.ui.iosgram.IosgramWsProxy;
+import org.telegram.ui.iosgram.IosgramWsProxyLog;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.ActionButton;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.AttachmentDraft;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.IncomingPayload;
@@ -30,7 +35,9 @@ import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.Message;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantSettingsCatalog.Entry;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -76,6 +83,8 @@ public final class IosgramAssistantEngine {
     private final IosgramAssistantV2Actions v2;
     private volatile AtomicBoolean activeCancel;
     private volatile long lastUserMsgId;
+    private volatile String pendingTrackFont;
+    private volatile String pendingTrackCase;
 
     public IosgramAssistantEngine(Host host) {
         this.host = host;
@@ -261,7 +270,16 @@ public final class IosgramAssistantEngine {
                 );
                 host.addMessage(m);
             } else if (!importedAudios.isEmpty()) {
-                postTrackMenu(importedAudios.get(importedAudios.size() - 1), false);
+                final Message audio = importedAudios.get(importedAudios.size() - 1);
+                final String pFont = pendingTrackFont;
+                final String pCase = pendingTrackCase;
+                pendingTrackFont = null;
+                pendingTrackCase = null;
+                if (!TextUtils.isEmpty(pFont) || !TextUtils.isEmpty(pCase)) {
+                    applyTrackTransform(audio, TextUtils.isEmpty(pFont) ? null : pFont, TextUtils.isEmpty(pCase) ? null : pCase, false, null, null, null, null);
+                } else {
+                    postTrackMenu(audio, false);
+                }
             } else if (!importedImages.isEmpty()) {
                 postImageMenu(importedImages.get(importedImages.size() - 1));
             } else if (!importedOthers.isEmpty()) {
@@ -390,7 +408,22 @@ public final class IosgramAssistantEngine {
                         } else {
                             AndroidUtilities.runOnUIThread(() -> {
                                 pendingDownloads[0] = Math.max(0, pendingDownloads[0] - 1);
-                                um.text = IosgramConfig.t("Не удалось скачать файл из Telegram.", "Could not download file from Telegram.");
+                                pendingTrackFont = null;
+                                pendingTrackCase = null;
+                                final String label = (!TextUtils.isEmpty(origArtist) && !TextUtils.isEmpty(origTitle))
+                                    ? (origArtist + " — " + origTitle)
+                                    : (!TextUtils.isEmpty(origTitle) ? origTitle : IosgramConfig.t("файл", "file"));
+                                um.mediaMetaJson = IosgramAssistantModels.jstr(
+                                    "title", origTitle,
+                                    "artist", origArtist,
+                                    "name", TextUtils.isEmpty(origTitle) ? "media" : origTitle,
+                                    "loading", false,
+                                    "error", true
+                                );
+                                um.text = IosgramConfig.t(
+                                    "Не удалось скачать «" + label + "» из Telegram. Откройте его в исходном чате, дождитесь загрузки и перешлите снова.",
+                                    "Could not download \"" + label + "\" from Telegram. Open it in the source chat, wait until it finishes loading, and forward it again."
+                                );
                                 host.updateMessage(um);
                                 onAllReady.run();
                             });
@@ -483,10 +516,6 @@ public final class IosgramAssistantEngine {
                     + "- `/clear` — clear assistant history"
             ));
             m.providerTag = IosgramConfig.t("Справка", "Help");
-            m.addRow(
-                ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""),
-                ActionButton.of(IosgramConfig.t("Прикрепить файл", "Attach file"), "pick_any", "")
-            );
             host.addMessage(m);
             return;
         }
@@ -496,6 +525,12 @@ public final class IosgramAssistantEngine {
         }
         if ("/diag".equals(cmd) || "/status".equals(cmd)) {
             postDiagnostics();
+            return;
+        }
+        if ("/proxy".equals(cmd) || "/warp".equals(cmd) || "/byedpi".equals(cmd)) {
+            final String al = arg.toLowerCase(Locale.ROOT);
+            final boolean wantsAi = al.contains("ai") || al.contains("ии") || al.contains("лог") || al.contains("log");
+            runProxyAdvisor(wantsAi, arg);
             return;
         }
         if ("/banner".equals(cmd)) {
@@ -661,9 +696,26 @@ public final class IosgramAssistantEngine {
             return;
         }
 
-        // 3. Explicit diagnostics
+        // 3. Explicit diagnostics & proxy/WARP strategy tuning
         if (low.contains("диагностик") || low.equals("статус") || low.equals("diag") || low.equals("версия")) {
             postDiagnostics();
+            return;
+        }
+        if (looksLikeProxyIntent(low)) {
+            if ((low.contains("скинь") || low.contains("отправ") || low.contains("пришли") || low.contains("файл") || low.contains("экспорт") || low.contains("send"))
+                && (low.contains("лог") || low.contains("log"))) {
+                runSendProxyLog();
+                return;
+            }
+            final boolean wantsAi = (low.contains("ии") || low.contains("ai") || low.contains("лог") || low.contains("log")
+                || low.contains("анализ") || low.contains("провер") || low.contains("разбер") || low.contains("рабоч")
+                || low.contains("конфиг") || low.contains("стратег"))
+                && IosgramAssistantConfig.hasAnyAiConfigured();
+            if (wantsAi) {
+                runProxyAiAnalysis(text);
+            } else {
+                runProxyAdvisor(false, text);
+            }
             return;
         }
 
@@ -1054,10 +1106,12 @@ public final class IosgramAssistantEngine {
             }
             case "save_media": {
                 final Message m = p.has("id") ? getMsg(p.optLong("id")) : null;
-                final String path = m != null ? m.mediaPath : payload;
+                final String path = m != null ? m.mediaPath : (p.has("path") ? jStr(p, "path") : payload);
                 final int mt = m != null ? m.mediaType : guessMediaType(path);
                 if (!TextUtils.isEmpty(path)) {
-                    host.saveFileToDevice(path, mt, new File(path).getName());
+                    final String nm = p.has("name") ? jStr(p, "name") : "";
+                    final String fallbackName = m != null ? m.meta().optString("name", new File(path).getName()) : new File(path).getName();
+                    host.saveFileToDevice(path, mt, !nm.isEmpty() ? nm : fallbackName);
                 }
                 return;
             }
@@ -1144,6 +1198,30 @@ public final class IosgramAssistantEngine {
             case "open_vosk": {
                 if (host.getFragment() != null && host.getFragment().getParentActivity() != null) {
                     IosgramVoiceSpeech.showSettingsSheet(host.getFragment().getParentActivity(), null);
+                }
+                return;
+            }
+            case "proxy_refresh":
+                runProxyAdvisor(false, "");
+                return;
+            case "proxy_ai":
+                runProxyAiAnalysis(payload);
+                return;
+            case "proxy_apply":
+                runApplyProxyPreset(p);
+                return;
+            case "proxy_retune":
+                runRetuneWarp();
+                return;
+            case "proxy_send_log":
+                runSendProxyLog();
+                return;
+            case "pick_lib_track": {
+                final long docId = p.optLong("docId", 0L);
+                final String font = p.optString("font", "");
+                final String caseMode = p.optString("case", "");
+                if (docId != 0L) {
+                    importTrackByDocId(docId, font, caseMode);
                 }
                 return;
             }
@@ -1630,9 +1708,15 @@ public final class IosgramAssistantEngine {
                 sb.append("- ").append(IosgramConfig.t("Режим", "Mode")).append(": ").append(IosgramAssistantMedia.modeTitle(res.mode)).append("\n");
                 sb.append("- ").append(IosgramConfig.t("Общая полоса", "Master strip")).append(": `").append(res.canvasW).append("x").append(res.canvasH).append("`");
                 if (res.gapCompensated) sb.append(IosgramConfig.t(" (с учётом зазора ~2 dp)", " (2 dp gap compensated)"));
+                final String firstLabel = res.publishLabels.isEmpty() ? "" : res.publishLabels.get(0);
+                final String firstLabelRuGen;
+                if ("правая".equals(firstLabel)) firstLabelRuGen = "правой";
+                else if ("левая".equals(firstLabel)) firstLabelRuGen = "левой";
+                else if ("центр".equals(firstLabel)) firstLabelRuGen = "центра";
+                else firstLabelRuGen = firstLabel;
                 sb.append("\n- ").append(IosgramConfig.t(
-                    "**Порядок публикации:** Telegram ставит новую историю слева, поэтому выкладывай строго по номерам **1 -> " + total + "** (справа налево, начиная с " + res.publishLabels.get(0) + ").",
-                    "**Posting order:** Telegram puts the newest story on the left, so publish strictly **1 -> " + total + "** (right to left, starting with " + res.publishLabels.get(0) + ")."
+                    "**Порядок публикации:** Telegram ставит новую историю слева, поэтому выкладывай строго по номерам **1 -> " + total + "** (справа налево, начиная с " + firstLabelRuGen + ").",
+                    "**Posting order:** Telegram puts the newest story on the left, so publish strictly **1 -> " + total + "** (right to left, starting with " + firstLabel + ")."
                 ));
                 if (!IosgramAssistantMedia.MODE_SQUARE_1_1.equals(res.mode)) {
                     sb.append(IosgramConfig.t(
@@ -2093,12 +2177,11 @@ public final class IosgramAssistantEngine {
         final Message m = Message.bot(report);
         m.providerTag = IosgramConfig.t("Диагностика", "Diagnostics");
         m.addRow(
-            ActionButton.primary(IosgramConfig.t("Копировать отчёт", "Copy report"), "copy_text", report.replace("**", "").replace("`", "")),
-            ActionButton.of(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", "")
+            ActionButton.primary(IosgramConfig.t("Подобрать прокси", "Tune proxy"), "proxy_refresh", ""),
+            ActionButton.of(IosgramConfig.t("Открыть: WS-Proxy", "Open: WS-Proxy"), "open_setting", "screen_wsproxy")
         );
         m.addRow(
-            ActionButton.of("WS-Proxy", "open_setting", "screen_wsproxy"),
-            ActionButton.of(IosgramConfig.t("Обновления", "Updates"), "open_setting", "screen_updates")
+            ActionButton.of(IosgramConfig.t("Открыть: Обновления", "Open: Updates"), "open_setting", "screen_updates")
         );
         host.addMessage(m);
     }
@@ -2145,14 +2228,10 @@ public final class IosgramAssistantEngine {
     private void askAi(String prompt, String imagePath, String extraContext, boolean untrustedForwarded) {
         if (!IosgramAssistantConfig.hasAnyAiConfigured()) {
             final Message m = Message.bot(IosgramConfig.t(
-                "Для этого запроса нужен API-ключ ИИ (все локальные инструменты вроде стикеров, мемов, тем-пресетов, баннеров, тегов, QR и напоминаний работают **без ключа**).\n\nНажми **«Гайд по ключам»** — покажу, как получить бесплатный ключ за 1 минуту!",
-                "This request needs an AI API key (all local tools work without a key). Tap **API Key Guide** for free setup instructions."
+                "Для этого запроса нужен API-ключ ИИ (локальные инструменты — подбор прокси, стикеры, темы, баннеры, теги, QR и напоминания — работают **без ключа**).\n\nОткрой **«Настроить ИИ»** или **«API-ключи»** на панели кнопок внизу.",
+                "This request needs an AI API key (local tools — proxy tuning, stickers, themes, banners, tags, QR, reminders — work **without a key**).\n\nUse **AI Settings** or **API Keys** on the bottom keyboard panel."
             ));
             m.providerTag = IosgramConfig.t("Локально", "Local");
-            m.addRow(
-                ActionButton.primary(IosgramConfig.t("Гайд по ключам", "API Key Guide"), "send_cmd", "/keys"),
-                ActionButton.of(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", "")
-            );
             host.addMessage(m);
             return;
         }
@@ -2193,8 +2272,7 @@ public final class IosgramAssistantEngine {
                         : IosgramConfig.t("Не удалось получить ответ от ИИ.", "Failed to get a response from AI.");
                     pending.providerTag = IosgramConfig.t("Ошибка ИИ", "AI Error");
                     pending.addRow(
-                        ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""),
-                        ActionButton.of(IosgramConfig.t("Гайд по ключам", "API Key Guide"), "send_cmd", "/keys")
+                        ActionButton.primary(IosgramConfig.t("Открыть: Настройки ИИ", "Open: AI Settings"), "open_settings", "")
                     );
                     host.updateMessage(pending);
                     return;
@@ -2212,14 +2290,6 @@ public final class IosgramAssistantEngine {
                 pending.text = clean.isEmpty() ? IosgramConfig.t("Готово!", "Done!") : clean;
                 pending.providerTag = resp.providerLabel;
 
-                if (clean.length() > 160 || clean.contains("```") || clean.contains("|")) {
-                    pending.addRow(
-                        ActionButton.of(IosgramConfig.t("Копировать", "Copy"), "copy_text", clean),
-                        ActionButton.of(IosgramConfig.t("Как пост", "As post"), "open_post", clean),
-                        ActionButton.of(IosgramConfig.t("Статья", "Reader"), "show_html_msg", IosgramAssistantModels.jstr("id", pending.id))
-                    );
-                }
-
                 if (!untrustedForwarded) {
                     for (String[] tg : tags) {
                         executeAiTag(tg[0], tg[1], clean, pending);
@@ -2234,7 +2304,7 @@ public final class IosgramAssistantEngine {
         if (v2.handleAiToolTag(name, arg, cleanReply, targetMsg)) return;
         switch (name) {
             case "OPEN_AI_SETTINGS":
-                targetMsg.addRow(ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""));
+                targetMsg.addRow(ActionButton.primary(IosgramConfig.t("Открыть: Настройки ИИ", "Open: AI Settings"), "open_settings", ""));
                 return;
             case "OPEN_SETTINGS":
             case "OPEN_SETTING": {
@@ -2252,9 +2322,791 @@ public final class IosgramAssistantEngine {
             case "SEND_AS_DRAFT":
                 targetMsg.addRow(ActionButton.primary(IosgramConfig.t("В черновик чата", "Save as draft"), "open_post", cleanReply));
                 return;
+            case "ANALYZE_PROXY":
+                runProxyAdvisor(false, arg);
+                return;
+            case "RETUNE_WARP":
+                targetMsg.addRow(ActionButton.primary(IosgramConfig.t("Автоподбор WARP", "Auto-retune WARP"), "proxy_retune", ""));
+                return;
+            case "SEND_PROXY_LOG":
+                runSendProxyLog();
+                return;
+            case "APPLY_PROXY": {
+                try {
+                    final JSONObject cfg = new JSONObject(arg == null ? "" : arg.trim());
+                    final String label = jStr(cfg, "label");
+                    final String title = !label.isEmpty() ? label : describeProxyPreset(cfg);
+                    targetMsg.addRow(ActionButton.primary(IosgramConfig.t("Применить: ", "Apply: ") + title, "proxy_apply", cfg.toString()));
+                } catch (Throwable ignore) {}
+                return;
+            }
+            case "CREATE_FILE":
+                runCreateFileTool(arg, cleanReply);
+                return;
+            case "FIND_TRACK":
+                runFindTrackTool(arg);
+                return;
+            case "EDIT_LAST_TRACK":
+                runEditLastTrackTool(arg);
+                return;
+            case "SEND_LAST_FILE":
+                runSendLastFileTool();
+                return;
             default:
                 return;
         }
+    }
+
+    // ---- Proxy / WARP strategy advisor (local + AI) ----
+
+    private static boolean looksLikeProxyIntent(String low) {
+        if (TextUtils.isEmpty(low)) return false;
+        final boolean hasNetTopic = low.contains("прокси") || low.contains("proxy")
+            || low.contains("warp") || low.contains("варп")
+            || low.contains("byedpi") || low.contains("ws-proxy") || low.contains("wsproxy")
+            || low.contains("amnezia") || low.contains("амнези") || low.contains("awg")
+            || low.contains("worker") || low.contains("воркер")
+            || low.contains("стратег") || low.contains("strategy")
+            || (low.contains("конфиг") && (low.contains("сет") || low.contains("подключ") || low.contains("телеграм") || low.contains("обход") || low.contains("рабоч") || low.contains("лог")))
+            || (low.contains("лог") && (low.contains("сет") || low.contains("подключ") || low.contains("соединен")));
+        if (!hasNetTopic) return false;
+        if (low.contains("как ") || low.contains("что такое") || low.contains("объясни")) {
+            return low.contains("подбер") || low.contains("провер") || low.contains("лог") || low.contains("настро") || low.contains("не работа") || low.contains("почин") || low.contains("конфиг") || low.contains("стратег");
+        }
+        return true;
+    }
+
+    private void runProxyAdvisor(boolean useAi, String userNote) {
+        if (useAi) {
+            runProxyAiAnalysis(userNote);
+            return;
+        }
+        final Message status = Message.pending(IosgramConfig.t("Собираю статус и логи WS-Proxy / WARP...", "Collecting WS-Proxy / WARP status and logs..."));
+        status.providerTag = IosgramConfig.t("Прокси", "Proxy");
+        host.addMessage(status);
+
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            final String curMode = IosgramWsProxy.mode();
+            final boolean running = IosgramWsProxy.isRunning();
+            final boolean hasWarp = IosgramWsProxy.hasWarpProfile();
+            final SharedPreferences sp = ApplicationLoader.applicationContext.getSharedPreferences(IosgramWsProxy.PREFS, 0);
+            final String transport = sp.getString("worker_transport", "chunk_relay");
+            final boolean workerByeDpi = sp.getBoolean("worker_use_byedpi", false);
+            final boolean cfNoTls = sp.getBoolean("cf_no_tls", false);
+            final String obf = sp.getString(IosgramWsProxy.KEY_WARP_OBF_MODE, "auto");
+            final int mtu = sp.getInt("warp_mtu", 1280);
+            final String byeLabel = IosgramDpiBypass.shortStatusLabel();
+
+            String rawReport = "";
+            try {
+                rawReport = IosgramWsProxyLog.buildReport(true);
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            final String report = IosgramWsProxy.maskSensitiveReport(rawReport == null ? "" : rawReport);
+            final List<IosgramWsProxyLog.Cause> causes = IosgramWsProxyLog.detectCausesInText(report);
+
+            final ArrayList<JSONObject> presets = buildLocalProxyPresets(curMode, hasWarp, transport, workerByeDpi, cfNoTls, causes);
+
+            final StringBuilder sb = new StringBuilder();
+            sb.append("**").append(IosgramConfig.t("Локальный подбор прокси", "Local proxy advisor")).append("**\n\n");
+            sb.append("- ").append(IosgramConfig.t("Состояние", "Status")).append(": ")
+                .append(running ? IosgramConfig.t("запущен", "running") : IosgramConfig.t("остановлен", "stopped")).append("\n");
+            sb.append("- ").append(IosgramConfig.t("Режим", "Mode")).append(": `").append(curMode).append("`\n");
+            sb.append("- WARP: ").append(hasWarp
+                ? IosgramConfig.t("профиль есть", "profile ready") + " (`" + obf + "`, MTU " + mtu + ")"
+                : IosgramConfig.t("профиль не создан", "no profile yet")).append("\n");
+            sb.append("- Worker: `").append(transport).append("`, ByeDPI: ")
+                .append(workerByeDpi ? IosgramConfig.t("вкл", "on") : IosgramConfig.t("выкл", "off"))
+                .append(TextUtils.isEmpty(byeLabel) ? "" : " (" + byeLabel + ")").append("\n");
+
+            if (!causes.isEmpty()) {
+                sb.append("\n**").append(IosgramConfig.t("Найдено в логах:", "Detected in logs:")).append("**\n");
+                final int limit = Math.min(4, causes.size());
+                for (int i = 0; i < limit; i++) {
+                    final IosgramWsProxyLog.Cause c = causes.get(i);
+                    sb.append("- `").append(c.code).append("` — ").append(c.title());
+                    final String hint = c.hint();
+                    if (!TextUtils.isEmpty(hint)) {
+                        sb.append(" (").append(hint).append(")");
+                    }
+                    sb.append("\n");
+                }
+            } else {
+                sb.append("\n").append(IosgramConfig.t(
+                    "Явных ошибок в свежих логах не обнаружено. Ниже — рекомендуемые стратегии с быстрым переключением.",
+                    "No explicit errors found in recent logs. Below are recommended one-tap strategies."
+                )).append("\n");
+            }
+
+            sb.append("\n").append(IosgramConfig.t(
+                "Выбери стратегию ниже (локальный подбор) или запусти **разбор с ИИ** — модель прочитает маскированный лог и предложит точные параметры.",
+                "Pick a strategy below (local) or run **AI analysis** — the model inspects the masked log and suggests exact parameters."
+            ));
+
+            AndroidUtilities.runOnUIThread(() -> {
+                status.isPending = false;
+                status.text = sb.toString().trim();
+                status.providerTag = IosgramConfig.t("Прокси (локально)", "Proxy (local)");
+                status.buttons.clear();
+                for (int i = 0; i < Math.min(3, presets.size()); i++) {
+                    final JSONObject cfg = presets.get(i);
+                    final String label = jStr(cfg, "label");
+                    status.addRow(i == 0
+                        ? ActionButton.primary(label, "proxy_apply", cfg.toString())
+                        : ActionButton.of(label, "proxy_apply", cfg.toString()));
+                }
+                status.addRow(
+                    ActionButton.primary(IosgramConfig.t("Подобрать с ИИ", "Tune with AI"), "proxy_ai", ""),
+                    ActionButton.of(IosgramConfig.t("Автоподбор WARP", "Retune WARP"), "proxy_retune", "")
+                );
+                status.addRow(
+                    ActionButton.of(IosgramConfig.t("Лог (.txt)", "Log (.txt)"), "proxy_send_log", ""),
+                    ActionButton.of(IosgramConfig.t("Открыть: WS-Proxy", "Open: WS-Proxy"), "open_setting", "screen_wsproxy")
+                );
+                host.updateMessage(status);
+            });
+        });
+    }
+
+    private static ArrayList<JSONObject> buildLocalProxyPresets(
+        String curMode, boolean hasWarp, String transport, boolean workerByeDpi, boolean cfNoTls,
+        List<IosgramWsProxyLog.Cause> causes
+    ) {
+        final ArrayList<JSONObject> out = new ArrayList<>();
+        boolean hasTlsOrRst = false;
+        boolean hasUdpOrStall = false;
+        boolean hasWorkerErr = false;
+        for (int i = 0; i < causes.size(); i++) {
+            final String code = causes.get(i).code == null ? "" : causes.get(i).code.toUpperCase(Locale.ROOT);
+            if (code.contains("TLS") || code.contains("RST") || code.contains("DPI") || code.contains("CERT") || code.contains("HANDSHAKE")) {
+                hasTlsOrRst = true;
+            }
+            if (code.contains("UDP") || code.contains("STALL") || code.contains("MTU") || code.contains("TIMEOUT") || code.contains("WARP")) {
+                hasUdpOrStall = true;
+            }
+            if (code.contains("WORKER") || code.contains("HTTP") || code.contains("403") || code.contains("503") || code.contains("502") || code.contains("WS")) {
+                hasWorkerErr = true;
+            }
+        }
+        try {
+            if ("worker_only".equals(curMode) || "cf_only".equals(curMode) || !hasWarp || hasWorkerErr) {
+                final JSONObject p1 = new JSONObject();
+                p1.put("label", hasWarp
+                    ? IosgramConfig.t("WARP Auto (STUN, MTU 1200)", "WARP Auto (STUN, MTU 1200)")
+                    : IosgramConfig.t("Создать WARP (STUN, MTU 1200)", "Create WARP (STUN, MTU 1200)"));
+                p1.put("mode", "warp_first");
+                p1.put("obf", "awg31_stun");
+                p1.put("mtu", 1200);
+                out.add(p1);
+            }
+            if (hasUdpOrStall) {
+                final JSONObject pQuic = new JSONObject();
+                pQuic.put("label", IosgramConfig.t("WARP QUIC (MTU 1160)", "WARP QUIC (MTU 1160)"));
+                pQuic.put("mode", "warp_first");
+                pQuic.put("obf", "awg31_quic");
+                pQuic.put("mtu", 1160);
+                out.add(pQuic);
+            }
+            if (hasTlsOrRst || !workerByeDpi || !"chunk_relay".equals(transport)) {
+                final JSONObject pWorker = new JSONObject();
+                pWorker.put("label", IosgramConfig.t("Worker (Chunk Relay + ByeDPI)", "Worker (Chunk Relay + ByeDPI)"));
+                pWorker.put("mode", "worker_first");
+                pWorker.put("worker_transport", "chunk_relay");
+                pWorker.put("worker_use_byedpi", true);
+                pWorker.put("byedpi_mode", IosgramDpiBypass.MODE_AUTO);
+                out.add(pWorker);
+            }
+            if (hasTlsOrRst && !cfNoTls) {
+                final JSONObject pCf = new JSONObject();
+                pCf.put("label", IosgramConfig.t("CF Worker (без TLS-оболочки)", "CF Worker (no-TLS)"));
+                pCf.put("mode", "cf_first");
+                pCf.put("cf_no_tls", true);
+                out.add(pCf);
+            }
+            if (out.size() < 3) {
+                final JSONObject pAuto = new JSONObject();
+                pAuto.put("label", IosgramConfig.t("Auto (WARP -> CF -> Worker)", "Auto (WARP -> CF -> Worker)"));
+                pAuto.put("mode", "auto");
+                pAuto.put("obf", "auto");
+                pAuto.put("mtu", 1200);
+                out.add(pAuto);
+            }
+        } catch (Throwable ignore) {}
+        return out;
+    }
+
+    private void runProxyAiAnalysis(String userNote) {
+        if (!IosgramAssistantConfig.hasAnyAiConfigured()) {
+            host.addMessage(Message.bot(IosgramConfig.t(
+                "Для ИИ-подбора нужен API-ключ — добавь его через кнопку **«Настроить ИИ»** на панели внизу. Пока открываю локальный подбор!",
+                "AI tuning requires an API key — add one via **AI Settings** on the bottom panel. Opening local advisor instead!"
+            )));
+            runProxyAdvisor(false, userNote);
+            return;
+        }
+        cancelActiveAi();
+        final AtomicBoolean cancel = new AtomicBoolean(false);
+        activeCancel = cancel;
+
+        final Message pending = Message.pending(IosgramConfig.t("Читаю маскированные логи WS-Proxy / WARP и отправляю ИИ...", "Reading masked WS-Proxy / WARP logs for AI analysis..."));
+        pending.addRow(ActionButton.of(IosgramConfig.t("Остановить", "Stop"), "cancel_ai", ""));
+        host.addMessage(pending);
+
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            String rawReport = "";
+            try {
+                rawReport = IosgramWsProxyLog.buildReport(true);
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            final String masked = IosgramWsProxy.maskSensitiveReport(rawReport == null ? "" : rawReport);
+            final String trimmedLog = masked.length() > 6500
+                ? (masked.substring(0, 1200) + "\n...\n" + masked.substring(masked.length() - 5200))
+                : masked;
+
+            final IosgramDpiBypass.Preset[] dpiPresets = IosgramDpiBypass.presets();
+            final StringBuilder presetIds = new StringBuilder();
+            if (dpiPresets != null) {
+                for (int i = 0; i < Math.min(12, dpiPresets.length); i++) {
+                    if (i > 0) presetIds.append(", ");
+                    presetIds.append(dpiPresets[i].id);
+                }
+            }
+
+            final SharedPreferences sp = ApplicationLoader.applicationContext.getSharedPreferences(IosgramWsProxy.PREFS, 0);
+            final String sys = "You are the iOSgram network/proxy diagnostics engineer. Analyze ONLY the real masked log provided below; never invent endpoints, keys, IP addresses, or fake WireGuard configs. Reply in "
+                + IosgramConfig.t("Russian", "English")
+                + ", concise and practical: (1) exact root cause seen in logs, (2) 1 to 3 concrete recommended strategies. "
+                + "For each strategy append a marker on its own line at the very end:\n"
+                + "[[TOOL:APPLY_PROXY:{\"label\":\"Short Russian/English title\",\"mode\":\"warp_first\",\"obf\":\"awg31_stun\",\"mtu\":1200}]]\n"
+                + "Allowed keys & values in APPLY_PROXY JSON:\n"
+                + "- label (string)\n"
+                + "- mode: auto | warp | warp_first | cf_first | cf_only | worker_first | worker_only | direct_with_fallback\n"
+                + "- obf: auto | awg31_stun | awg31_sip | awg31_dns | awg31_dtls | awg31_quic | awg20 | junk_only\n"
+                + "- mtu: integer 1024..1420 (common: 1280, 1200, 1160, 1120)\n"
+                + "- worker_transport: chunk_relay | legacy_websocket\n"
+                + "- worker_use_byedpi: boolean\n"
+                + "- cf_no_tls: boolean\n"
+                + "- byedpi_preset: one of [" + presetIds + "]\n"
+                + "- byedpi_mode: integer 0..4\n"
+                + "You may also emit [[TOOL:RETUNE_WARP]] if WARP profile exists and endpoint probing helps, or [[TOOL:OPEN_SETTINGS:screen_wsproxy]]. "
+                + "Never claim you already applied the settings — the user will tap the button generated by APPLY_PROXY.";
+
+            final String prompt = "Current config: running=" + IosgramWsProxy.isRunning()
+                + ", mode=" + IosgramWsProxy.mode()
+                + ", hasWarp=" + IosgramWsProxy.hasWarpProfile()
+                + ", obf=" + sp.getString(IosgramWsProxy.KEY_WARP_OBF_MODE, "auto")
+                + ", mtu=" + sp.getInt("warp_mtu", 1280)
+                + ", worker_transport=" + sp.getString("worker_transport", "chunk_relay")
+                + ", worker_use_byedpi=" + sp.getBoolean("worker_use_byedpi", false)
+                + ", cf_no_tls=" + sp.getBoolean("cf_no_tls", false)
+                + ", byedpi=" + IosgramDpiBypass.shortStatusLabel()
+                + (TextUtils.isEmpty(userNote) ? "" : ("\nUser request: " + userNote))
+                + "\n\nMasked diagnostic log:\n" + trimmedLog;
+
+            if (cancel.get()) return;
+            IosgramAssistantLlm.completeAsyncWithSystem(
+                host.getAccount(), sys, Collections.emptyList(), pending.id, prompt, null, cancel,
+                partial -> {
+                    if (cancel.get() || !pending.isPending) return;
+                    pending.text = IosgramAssistantMarkdown.sanitizeDots(partial);
+                    host.updateMessage(pending);
+                },
+                resp -> AndroidUtilities.runOnUIThread(() -> {
+                    pending.isPending = false;
+                    pending.buttons.clear();
+                    if (activeCancel == cancel) activeCancel = null;
+                    if (resp != null && resp.cancelled) {
+                        pending.text = IosgramConfig.t("Анализ остановлен.", "Analysis stopped.");
+                        host.updateMessage(pending);
+                        return;
+                    }
+                    if (resp == null || !resp.ok) {
+                        pending.text = (resp != null && !TextUtils.isEmpty(resp.error))
+                            ? resp.error
+                            : IosgramConfig.t("Не удалось выполнить ИИ-анализ логов.", "AI log analysis failed.");
+                        pending.providerTag = IosgramConfig.t("Ошибка ИИ", "AI Error");
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Локальный подбор", "Local advisor"), "proxy_refresh", ""));
+                        host.updateMessage(pending);
+                        return;
+                    }
+                    final String raw = IosgramAssistantMarkdown.sanitizeDots(resp.text);
+                    final ArrayList<String[]> tags = new ArrayList<>();
+                    final Matcher tm = TOOL_TAG_PAT.matcher(raw);
+                    final StringBuffer sb = new StringBuffer();
+                    while (tm.find()) {
+                        tags.add(new String[]{tm.group(1), tm.group(2) == null ? "" : tm.group(2).trim()});
+                        tm.appendReplacement(sb, "");
+                    }
+                    tm.appendTail(sb);
+                    final String clean = sb.toString().trim();
+                    pending.text = clean.isEmpty() ? IosgramConfig.t("Готово.", "Done.") : clean;
+                    pending.providerTag = resp.providerLabel + " / Proxy";
+                    for (String[] tg : tags) {
+                        if ("APPLY_PROXY".equals(tg[0]) || "RETUNE_WARP".equals(tg[0]) || "OPEN_SETTINGS".equals(tg[0]) || "OPEN_SETTING".equals(tg[0]) || "SEND_PROXY_LOG".equals(tg[0])) {
+                            executeAiTag(tg[0], tg[1], clean, pending);
+                        }
+                    }
+                    if (pending.buttons.isEmpty()) {
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Открыть: WS-Proxy", "Open: WS-Proxy"), "open_setting", "screen_wsproxy"));
+                    }
+                    host.updateMessage(pending);
+                })
+            );
+        });
+    }
+
+    private void runApplyProxyPreset(JSONObject cfg) {
+        if (cfg == null) return;
+        final String label = !jStr(cfg, "label").isEmpty() ? jStr(cfg, "label") : describeProxyPreset(cfg);
+        final Message status = Message.pending(IosgramConfig.t("Применяю стратегию «" + label + "»...", "Applying strategy \"" + label + "\"..."));
+        status.providerTag = IosgramConfig.t("Прокси", "Proxy");
+        host.addMessage(status);
+
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            final SharedPreferences sp = ApplicationLoader.applicationContext.getSharedPreferences(IosgramWsProxy.PREFS, 0);
+            final SharedPreferences.Editor ed = sp.edit();
+            final String mode = jStr(cfg, "mode").toLowerCase(Locale.ROOT);
+            final String validMode = isAllowedProxyMode(mode) ? mode : "";
+            final ArrayList<String> applied = new ArrayList<>();
+            if (!validMode.isEmpty()) {
+                ed.putString("mode", validMode);
+                applied.add("mode=" + validMode);
+                if ("warp".equals(validMode) || "warp_first".equals(validMode)) {
+                    if (TextUtils.isEmpty(sp.getString("frontend", ""))) {
+                        ed.putString("frontend", "mtproto");
+                    }
+                }
+            }
+            final String wt = jStr(cfg, "worker_transport").toLowerCase(Locale.ROOT);
+            if ("chunk_relay".equals(wt) || "legacy_websocket".equals(wt)) {
+                ed.putString("worker_transport", wt);
+                applied.add("transport=" + wt);
+            }
+            if (cfg.has("worker_use_byedpi") && !cfg.isNull("worker_use_byedpi")) {
+                final boolean wb = cfg.optBoolean("worker_use_byedpi", false);
+                ed.putBoolean("worker_use_byedpi", wb);
+                applied.add("worker_byedpi=" + wb);
+            }
+            if (cfg.has("cf_no_tls") && !cfg.isNull("cf_no_tls")) {
+                final boolean nt = cfg.optBoolean("cf_no_tls", false);
+                ed.putBoolean("cf_no_tls", nt);
+                applied.add("cf_no_tls=" + nt);
+            }
+            ed.putBoolean("enabled", true);
+            ed.commit();
+
+            if (cfg.has("mtu") && !cfg.isNull("mtu")) {
+                final int mtu = cfg.optInt("mtu", 0);
+                if (mtu >= 1024 && mtu <= 1420) {
+                    IosgramWsProxy.setWarpMtu(mtu);
+                    applied.add("mtu=" + mtu);
+                }
+            }
+            boolean touchedByeDpi = false;
+            if (cfg.has("byedpi_mode") && !cfg.isNull("byedpi_mode")) {
+                final int bm = Math.max(0, Math.min(4, cfg.optInt("byedpi_mode", 0)));
+                IosgramConfig.setMusicDpiBypassMode(bm);
+                applied.add("byedpi_mode=" + bm);
+                touchedByeDpi = true;
+            }
+            final String bp = jStr(cfg, "byedpi_preset");
+            if (!bp.isEmpty()) {
+                IosgramConfig.setByeDpiPresetId(bp);
+                applied.add("byedpi_preset=" + bp);
+                touchedByeDpi = true;
+            }
+            if (touchedByeDpi) {
+                try { IosgramDpiBypass.restartByeDpi(); } catch (Throwable ignore) {}
+            }
+
+            final String obf = jStr(cfg, "obf").toLowerCase(Locale.ROOT);
+            final boolean hasValidObf = !obf.isEmpty() && isAllowedWarpObf(obf);
+            if (hasValidObf) {
+                applied.add("obf=" + obf);
+            }
+            final String summary = TextUtils.join(", ", applied);
+
+            final Runnable restartProxy = () -> IosgramWsProxy.stop((stopOk, stopErr) -> IosgramWsProxy.start((ok, err) ->
+                AndroidUtilities.runOnUIThread(() -> {
+                    status.isPending = false;
+                    status.buttons.clear();
+                    if (ok) {
+                        status.text = "**" + IosgramConfig.t("Стратегия применена!", "Strategy applied!") + "**\n"
+                            + label + (summary.isEmpty() ? "" : ("\n`" + summary + "`"))
+                            + "\n\n" + IosgramConfig.t("WS-Proxy перезапущен. Проверь загрузку сообщений; если всё ещё тихо — нажми «Автоподбор WARP» или «Подобрать с ИИ».",
+                                "WS-Proxy restarted. Check if messages load; if it is still stalled, try Retune WARP or Tune with AI.");
+                    } else {
+                        status.text = IosgramConfig.t(
+                            "Параметры сохранены (`" + summary + "`), но перезапуск WS-Proxy вернул ошибку: " + (TextUtils.isEmpty(err) ? "неизвестно" : err),
+                            "Settings saved (`" + summary + "`), but restarting WS-Proxy failed: " + (TextUtils.isEmpty(err) ? "unknown" : err)
+                        );
+                    }
+                    status.addRow(
+                        ActionButton.of(IosgramConfig.t("Автоподбор WARP", "Retune WARP"), "proxy_retune", ""),
+                        ActionButton.of(IosgramConfig.t("Открыть: WS-Proxy", "Open: WS-Proxy"), "open_setting", "screen_wsproxy")
+                    );
+                    host.updateMessage(status);
+                })
+            ));
+
+            final Runnable applyObfThenRestart = () -> {
+                if (hasValidObf) {
+                    IosgramWsProxy.setWarpObfMode(obf, (ok, err) -> restartProxy.run());
+                } else {
+                    restartProxy.run();
+                }
+            };
+
+            final boolean needsWarp = "warp".equals(validMode) || "warp_first".equals(validMode) || "auto".equals(validMode);
+            if (needsWarp && !IosgramWsProxy.hasWarpProfile()) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    status.text = IosgramConfig.t("Создаю профиль WARP и подбираю рабочий эндпоинт...", "Creating WARP profile and probing endpoints...");
+                    host.updateMessage(status);
+                });
+                IosgramWsProxy.createWarpProfile(
+                    stage -> AndroidUtilities.runOnUIThread(() -> {
+                        if (!status.isPending || TextUtils.isEmpty(stage)) return;
+                        status.text = IosgramConfig.t("WARP: ", "WARP: ") + stage;
+                        host.updateMessage(status);
+                    }),
+                    (ok, err) -> {
+                        if (!ok) {
+                            AndroidUtilities.runOnUIThread(() -> {
+                                status.isPending = false;
+                                status.text = IosgramConfig.t(
+                                    "Не удалось автоматически создать профиль WARP: " + (TextUtils.isEmpty(err) ? "ошибка сети" : err) + ". Можно импортировать конфиг в разделе WS-Proxy.",
+                                    "Could not automatically create WARP profile: " + (TextUtils.isEmpty(err) ? "network error" : err) + ". You can import a config in WS-Proxy settings."
+                                );
+                                status.addRow(ActionButton.primary(IosgramConfig.t("Открыть: WS-Proxy", "Open: WS-Proxy"), "open_setting", "screen_wsproxy"));
+                                host.updateMessage(status);
+                            });
+                            return;
+                        }
+                        applyObfThenRestart.run();
+                    }
+                );
+            } else {
+                applyObfThenRestart.run();
+            }
+        });
+    }
+
+    private void runRetuneWarp() {
+        final Message status = Message.pending(IosgramConfig.t("Подбираю рабочий эндпоинт и маскировку WARP...", "Probing WARP endpoints and obfuscation..."));
+        status.providerTag = "WARP";
+        host.addMessage(status);
+
+        if (!IosgramWsProxy.hasWarpProfile()) {
+            final JSONObject cfg = new JSONObject();
+            try {
+                cfg.put("label", "WARP Auto");
+                cfg.put("mode", "warp_first");
+                cfg.put("obf", "awg31_stun");
+                cfg.put("mtu", 1200);
+            } catch (Throwable ignore) {}
+            host.deleteMessage(status.id);
+            runApplyProxyPreset(cfg);
+            return;
+        }
+        IosgramWsProxy.retuneWarpProfile(true,
+            stage -> AndroidUtilities.runOnUIThread(() -> {
+                if (!status.isPending || TextUtils.isEmpty(stage)) return;
+                status.text = "WARP: " + stage;
+                host.updateMessage(status);
+            }),
+            (ok, err) -> AndroidUtilities.runOnUIThread(() -> {
+                status.isPending = false;
+                status.text = ok
+                    ? IosgramConfig.t("Готово! Рабочий профиль WARP обновлён" + (TextUtils.isEmpty(err) ? "." : ": " + err),
+                        "Done! WARP profile updated" + (TextUtils.isEmpty(err) ? "." : ": " + err))
+                    : IosgramConfig.t("Автоподбор WARP не нашёл лучшего эндпоинта: " + (TextUtils.isEmpty(err) ? "таймаут" : err),
+                        "WARP retune did not find a better endpoint: " + (TextUtils.isEmpty(err) ? "timeout" : err));
+                status.addRow(
+                    ActionButton.of(IosgramConfig.t("Подобрать с ИИ", "Tune with AI"), "proxy_ai", ""),
+                    ActionButton.of(IosgramConfig.t("Открыть: WS-Proxy", "Open: WS-Proxy"), "open_setting", "screen_wsproxy")
+                );
+                host.updateMessage(status);
+            })
+        );
+    }
+
+    private void runSendProxyLog() {
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            try {
+                final String raw = IosgramWsProxyLog.buildReport(true);
+                final String masked = IosgramWsProxy.maskSensitiveReport(raw == null ? "" : raw);
+                final File dir = IosgramAssistantConfig.mediaDir();
+                final String name = "iosgram_proxy_log_" + (System.currentTimeMillis() / 1000L) + ".txt";
+                final File out = new File(dir, name);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(masked.getBytes("UTF-8"));
+                }
+                AndroidUtilities.runOnUIThread(() -> postGeneratedFile(out, name,
+                    IosgramConfig.t("Маскированный диагностический лог WS-Proxy / WARP (секреты и ключи скрыты).",
+                        "Masked WS-Proxy / WARP diagnostic log (secrets and keys redacted).")));
+            } catch (Throwable e) {
+                FileLog.e(e);
+                AndroidUtilities.runOnUIThread(() -> host.addMessage(Message.bot(IosgramConfig.t(
+                    "Не удалось сохранить файл лога: " + e.getMessage(),
+                    "Could not save log file: " + e.getMessage()
+                ))));
+            }
+        });
+    }
+
+    private static boolean isAllowedProxyMode(String m) {
+        return "auto".equals(m) || "warp".equals(m) || "warp_first".equals(m)
+            || "cf_first".equals(m) || "cf_only".equals(m)
+            || "worker_first".equals(m) || "worker_only".equals(m)
+            || "direct_with_fallback".equals(m);
+    }
+
+    private static boolean isAllowedWarpObf(String o) {
+        return "auto".equals(o) || "awg31_stun".equals(o) || "awg31_sip".equals(o)
+            || "awg31_dns".equals(o) || "awg31_dtls".equals(o) || "awg31_quic".equals(o)
+            || "awg20".equals(o) || "junk_only".equals(o);
+    }
+
+    private static String describeProxyPreset(JSONObject cfg) {
+        final String mode = jStr(cfg, "mode");
+        final String obf = jStr(cfg, "obf");
+        final int mtu = cfg.optInt("mtu", 0);
+        final StringBuilder sb = new StringBuilder(mode.isEmpty() ? "Preset" : mode);
+        if (!obf.isEmpty()) sb.append(" / ").append(obf);
+        if (mtu > 0) sb.append(" MTU ").append(mtu);
+        return sb.toString();
+    }
+
+    // ---- Real file & music library tools for AI ----
+
+    private static final Pattern FENCE_PAT = Pattern.compile("```[a-zA-Z0-9_.+-]*\\s*\\n([\\s\\S]*?)```");
+
+    private void runCreateFileTool(String arg, String cleanReply) {
+        final String trimmed = arg == null ? "" : arg.trim();
+        String fileName = "file.txt";
+        String content = "";
+        if (trimmed.startsWith("{")) {
+            try {
+                final JSONObject obj = new JSONObject(trimmed);
+                final String n = jStr(obj, "name");
+                if (!n.isEmpty()) fileName = n;
+                content = jStr(obj, "content");
+            } catch (Throwable ignore) {}
+        } else if (!trimmed.isEmpty()) {
+            fileName = trimmed;
+        }
+        if (content.isEmpty() && !TextUtils.isEmpty(cleanReply)) {
+            final Matcher fm = FENCE_PAT.matcher(cleanReply);
+            if (fm.find()) {
+                content = fm.group(1);
+            }
+        }
+        if (content.isEmpty()) {
+            host.addMessage(Message.bot(IosgramConfig.t(
+                "Не удалось создать файл: модель не передала содержимое.",
+                "Could not create file: no file content was provided."
+            )));
+            return;
+        }
+        final String safeName = sanitizeFileName(fileName);
+        final String finalContent = content;
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            try {
+                final File dir = IosgramAssistantConfig.mediaDir();
+                final File out = new File(dir, System.currentTimeMillis() + "_" + safeName);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(finalContent.getBytes("UTF-8"));
+                }
+                AndroidUtilities.runOnUIThread(() -> postGeneratedFile(out, safeName,
+                    IosgramConfig.t("Файл готов: `" + safeName + "`", "File ready: `" + safeName + "`")));
+            } catch (Throwable e) {
+                FileLog.e(e);
+                AndroidUtilities.runOnUIThread(() -> host.addMessage(Message.bot(IosgramConfig.t(
+                    "Ошибка при сохранении файла `" + safeName + "`: " + e.getMessage(),
+                    "Failed to save `" + safeName + "`: " + e.getMessage()
+                ))));
+            }
+        });
+    }
+
+    private void postGeneratedFile(File file, String displayName, String caption) {
+        if (file == null || !file.exists()) return;
+        final Message fm = Message.bot(caption == null ? "" : caption);
+        fm.mediaType = IosgramAssistantModels.MEDIA_FILE;
+        fm.mediaPath = file.getAbsolutePath();
+        fm.mediaMetaJson = IosgramAssistantModels.jstr(
+            "name", TextUtils.isEmpty(displayName) ? file.getName() : displayName,
+            "size", file.length()
+        );
+        fm.providerTag = IosgramConfig.t("Файл", "File");
+        fm.addRow(
+            ActionButton.primary(IosgramConfig.t("Отправить в чат", "Send to chat"), "share_file", file.getAbsolutePath()),
+            ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", IosgramAssistantModels.jstr("path", file.getAbsolutePath(), "name", displayName))
+        );
+        host.addMessage(fm);
+    }
+
+    private void runFindTrackTool(String arg) {
+        String query = arg == null ? "" : arg.trim();
+        String font = "";
+        String caseMode = "";
+        if (query.startsWith("{")) {
+            try {
+                final JSONObject obj = new JSONObject(query);
+                query = jStr(obj, "q");
+                if (query.isEmpty()) query = jStr(obj, "query");
+                font = jStr(obj, "font");
+                caseMode = jStr(obj, "case");
+            } catch (Throwable ignore) {}
+        }
+        final String qLow = query.toLowerCase(Locale.ROOT).trim();
+        if (qLow.isEmpty()) return;
+
+        final String[] tokens = qLow.split("[\\s\\-_,/()]+");
+        final ArrayList<IosgramMusicLibrary.Track> songs = IosgramMusicLibrary.get(host.getAccount()).songs();
+        final ArrayList<IosgramMusicLibrary.Track> matches = new ArrayList<>();
+        if (songs != null) {
+            for (int i = 0; i < songs.size(); i++) {
+                final IosgramMusicLibrary.Track tr = songs.get(i);
+                if (tr == null) continue;
+                final String hay = ((tr.artist == null ? "" : tr.artist) + " " + (tr.title == null ? "" : tr.title)).toLowerCase(Locale.ROOT);
+                boolean ok = true;
+                for (String tok : tokens) {
+                    if (tok.length() < 2) continue;
+                    if (!hay.contains(tok)) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    matches.add(tr);
+                    if (matches.size() >= 5) break;
+                }
+            }
+        }
+        if (matches.isEmpty()) {
+            host.addMessage(Message.bot(IosgramConfig.t(
+                "В «Моей музыке» трек **«" + query + "»** не найден. Перешли трек сюда из любого чата или отправь прямую ссылку (YouTube / SoundCloud).",
+                "Track **\"" + query + "\"** was not found in My Music. Forward it here from any chat or paste a direct link (YouTube / SoundCloud)."
+            )));
+            return;
+        }
+        if (matches.size() == 1) {
+            importTrackFromLibrary(matches.get(0), font, caseMode);
+            return;
+        }
+        final Message m = Message.bot(IosgramConfig.t(
+            "Нашёл несколько треков в «Моей музыке» — выбери нужный:",
+            "Found several tracks in My Music — pick one:"
+        ));
+        m.providerTag = IosgramConfig.t("Музыка", "Music");
+        for (int i = 0; i < matches.size(); i++) {
+            final IosgramMusicLibrary.Track tr = matches.get(i);
+            final String label = (TextUtils.isEmpty(tr.artist) ? "" : (tr.artist + " - ")) + (tr.title == null ? "Track" : tr.title);
+            m.addRow(ActionButton.of(label.length() > 42 ? label.substring(0, 40) + "..." : label,
+                "pick_lib_track", IosgramAssistantModels.jstr("docId", tr.docId, "font", font, "case", caseMode)));
+        }
+        host.addMessage(m);
+    }
+
+    private void importTrackByDocId(long docId, String font, String caseMode) {
+        final ArrayList<IosgramMusicLibrary.Track> songs = IosgramMusicLibrary.get(host.getAccount()).songs();
+        if (songs != null) {
+            for (int i = 0; i < songs.size(); i++) {
+                final IosgramMusicLibrary.Track tr = songs.get(i);
+                if (tr != null && tr.docId == docId) {
+                    importTrackFromLibrary(tr, font, caseMode);
+                    return;
+                }
+            }
+        }
+        host.addMessage(Message.bot(IosgramConfig.t("Трек больше не найден в библиотеке.", "Track is no longer in the library.")));
+    }
+
+    private void importTrackFromLibrary(IosgramMusicLibrary.Track tr, String font, String caseMode) {
+        final MessageObject mo = tr != null ? tr.mo() : null;
+        if (mo == null) {
+            host.addMessage(Message.bot(IosgramConfig.t(
+                "Не удалось получить Telegram-сообщение для этого трека. Перешли его сюда вручную.",
+                "Could not resolve the Telegram message for this track. Please forward it here manually."
+            )));
+            return;
+        }
+        pendingTrackFont = TextUtils.isEmpty(font) ? null : font;
+        pendingTrackCase = TextUtils.isEmpty(caseMode) ? null : caseMode;
+        handleIncomingPayload(new IncomingPayload(new ArrayList<>(Collections.singletonList(mo)), 0L, ""));
+    }
+
+    private void runEditLastTrackTool(String arg) {
+        final Message lastAudio = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
+        if (lastAudio == null || TextUtils.isEmpty(lastAudio.mediaPath) || !new File(lastAudio.mediaPath).exists()) {
+            host.addMessage(Message.bot(IosgramConfig.t(
+                "В чате пока нет скачанного аудиофайла. Перешли трек и дождись загрузки.",
+                "There is no downloaded audio file in this chat yet. Forward a track and wait for it to finish loading."
+            )));
+            return;
+        }
+        try {
+            final JSONObject obj = new JSONObject(arg == null ? "" : arg.trim());
+            final String title = jStr(obj, "title");
+            final String artist = jStr(obj, "artist");
+            final String album = jStr(obj, "album");
+            final String font = jStr(obj, "font");
+            final String caseMode = jStr(obj, "case");
+            final boolean clean = obj.optBoolean("clean", false);
+            applyTrackTransform(lastAudio,
+                font.isEmpty() ? null : font,
+                caseMode.isEmpty() ? null : caseMode,
+                clean, null,
+                title.isEmpty() ? null : title,
+                artist.isEmpty() ? null : artist,
+                album.isEmpty() ? null : album);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            host.addMessage(Message.bot(IosgramConfig.t(
+                "Не удалось разобрать параметры редактирования трека.",
+                "Could not parse track edit parameters."
+            )));
+        }
+    }
+
+    private void runSendLastFileTool() {
+        final List<Message> list = host.getMessages();
+        Message found = null;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            final Message m = list.get(i);
+            if (m != null && m.mediaType != IosgramAssistantModels.MEDIA_NONE
+                && m.mediaType != IosgramAssistantModels.MEDIA_BANNER_GRID
+                && !TextUtils.isEmpty(m.mediaPath) && new File(m.mediaPath).exists()) {
+                found = m;
+                break;
+            }
+        }
+        if (found == null) {
+            host.addMessage(Message.bot(IosgramConfig.t("В чате пока нет готовых файлов для отправки.", "No files ready to send in this chat yet.")));
+            return;
+        }
+        host.shareToChat("", found.mediaPath, found.mediaType, found.mediaMetaJson);
+    }
+
+    private static String jStr(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return "";
+        final String v = obj.optString(key, "");
+        return "null".equals(v) ? "" : v.trim();
+    }
+
+    private static String sanitizeFileName(String raw) {
+        String s = raw == null ? "" : raw.replace('\\', '/');
+        final int slash = s.lastIndexOf('/');
+        if (slash >= 0) s = s.substring(slash + 1);
+        s = s.replaceAll("[^a-zA-Z0-9._-]", "_").replaceAll("\\.{2,}", ".");
+        while (s.startsWith(".") || s.startsWith("_")) s = s.substring(1);
+        if (s.isEmpty()) s = "file.txt";
+        if (s.length() > 80) s = s.substring(s.length() - 80);
+        if (!s.contains(".")) s = s + ".txt";
+        return s;
     }
 
     private static int guessMediaType(String path) {

@@ -42,6 +42,7 @@ import org.json.JSONObject;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLoader;
@@ -109,6 +110,12 @@ public final class IosgramAssistantDialog {
 
     /** Synthetic preview message ID shown in the chat list when no chat messages exist yet. */
     private static final int PREVIEW_MSG_ID = MSG_ID_OFFSET - 1;
+
+    /** Synthetic message ID carrying the persistent reply keyboard markup. */
+    private static final int KEYBOARD_MSG_ID = MSG_ID_OFFSET - 2;
+
+    /** Dedicated queue for assistant media/file IO so Utilities.globalQueue never stalls. */
+    static final DispatchQueue ASSISTANT_IO_QUEUE = new DispatchQueue("iosgram_assistant_io");
 
     /** Activity result code for assistant file picker invoked from {@link ChatActivity}. */
     public static final int REQ_PICK_FILES = 9412;
@@ -484,6 +491,7 @@ public final class IosgramAssistantDialog {
     public static final int MENU_HELP = 918;
     public static final int MENU_CLEAR = 919;
     public static final int MENU_HIDE = 920;
+    public static final int MENU_PROXY = 921;
 
     public static void populateChatMenu(
         ActionBarMenuItem headerItem,
@@ -493,6 +501,7 @@ public final class IosgramAssistantDialog {
         if (headerItem == null) return;
         headerItem.lazilyAddSubItem(MENU_PROFILE, R.drawable.msg_bot, IosgramConfig.t("О боте", "Bot Info"));
         headerItem.lazilyAddSubItem(MENU_SETTINGS, R.drawable.msg_settings, IosgramConfig.t("Настройки ИИ", "AI Settings"));
+        headerItem.lazilyAddSubItem(MENU_PROXY, R.drawable.msg_info, IosgramConfig.t("Прокси / WARP", "Proxy / WARP"));
         headerItem.lazilyAddSubItem(MENU_SEARCH, R.drawable.msg_search, IosgramConfig.t("Поиск по истории", "Search history"));
         headerItem.lazilyAddSubItem(MENU_NEW_CONTEXT, R.drawable.msg_add, IosgramConfig.t("Новый контекст ИИ", "New AI context"));
         headerItem.lazilyAddColoredGap();
@@ -518,6 +527,9 @@ public final class IosgramAssistantDialog {
                 return true;
             case MENU_SETTINGS:
                 openSettings(chat);
+                return true;
+            case MENU_PROXY:
+                runCommand(chat, "/proxy");
                 return true;
             case MENU_SEARCH:
                 runCommand(chat, "/search");
@@ -616,6 +628,7 @@ public final class IosgramAssistantDialog {
             opts.addGap();
             opts.add(R.drawable.msg_info, IosgramConfig.t("Крашлоги", "Crash logs"), () -> onCommand.run("/crash"));
             opts.add(R.drawable.msg_info, IosgramConfig.t("Диагностика", "Diagnostics"), () -> onCommand.run("/diag"));
+            opts.add(R.drawable.msg_info, IosgramConfig.t("Прокси / WARP", "Proxy / WARP"), () -> onCommand.run("/proxy"));
             opts.add(R.drawable.msg_share, IosgramConfig.t("Экспорт истории (.md)", "Export history (.md)"), () -> onCommand.run("/export"));
             opts.add(R.drawable.msg_help, IosgramConfig.t("Список команд", "Commands"), () -> onCommand.run("/help"));
         }
@@ -672,9 +685,220 @@ public final class IosgramAssistantDialog {
     public static void loadBotKeyboard(int account, MessagesStorage.TopicKey topicKey) {
         if (topicKey == null) return;
         final int acc = safeAccount(account);
-        AndroidUtilities.runOnUIThread(() ->
-            NotificationCenter.getInstance(acc).postNotificationName(NotificationCenter.botKeyboardDidLoad, null, topicKey)
-        );
+        AndroidUtilities.runOnUIThread(() -> {
+            final TLRPC.TL_message kbMsg = buildKeyboardMessage();
+            NotificationCenter.getInstance(acc).postNotificationName(NotificationCenter.botKeyboardDidLoad, kbMsg, topicKey);
+        });
+    }
+
+    private static void postBotKeyboard(int account) {
+        loadBotKeyboard(account, MessagesStorage.TopicKey.of(BOT_USER_ID, 0L));
+    }
+
+    private static TL_keyboard.TL_keyboardButton makeReplyBtn(String text, boolean primary) {
+        final TL_keyboard.TL_keyboardButton btn = new TL_keyboard.TL_keyboardButton();
+        btn.text = text;
+        btn.type = new TL_keyboard.TL_buttonTypeDefault();
+        if (primary) {
+            final TL_keyboard.KeyboardButtonStyle st = new TL_keyboard.KeyboardButtonStyle();
+            st.bg_primary = true;
+            st.flags |= TLObject.FLAG_0;
+            btn.style = st;
+            btn.flags |= TLObject.FLAG_10;
+        }
+        return btn;
+    }
+
+    private static TLRPC.TL_message buildKeyboardMessage() {
+        final TLRPC.TL_replyKeyboardMarkup markup = new TLRPC.TL_replyKeyboardMarkup();
+        markup.resize = true;
+        markup.is_persistent = true;
+        markup.single_use = false;
+        markup.flags = TLObject.FLAG_0 | TLObject.FLAG_4;
+
+        final boolean needAi = !IosgramAssistantConfig.hasAnyAiConfigured();
+
+        final TL_keyboard.KeyboardButtonRow r1 = new TL_keyboard.KeyboardButtonRow();
+        r1.buttons.add(makeReplyBtn(IosgramConfig.t("Настроить ИИ", "AI Settings"), needAi));
+        r1.buttons.add(makeReplyBtn(IosgramConfig.t("Прокси", "Proxy"), false));
+        r1.buttons.add(makeReplyBtn(IosgramConfig.t("Помощь", "Help"), false));
+        markup.rows.add(r1);
+
+        final TL_keyboard.KeyboardButtonRow r2 = new TL_keyboard.KeyboardButtonRow();
+        r2.buttons.add(makeReplyBtn(IosgramConfig.t("Прикрепить", "Attach"), false));
+        r2.buttons.add(makeReplyBtn(IosgramConfig.t("Диагностика", "Diagnostics"), false));
+        r2.buttons.add(makeReplyBtn(IosgramConfig.t("Темы", "Themes"), false));
+        markup.rows.add(r2);
+
+        final TL_keyboard.KeyboardButtonRow r3 = new TL_keyboard.KeyboardButtonRow();
+        r3.buttons.add(makeReplyBtn(IosgramConfig.t("Стикерпак", "Stickers"), false));
+        r3.buttons.add(makeReplyBtn(IosgramConfig.t("API-ключи", "API Keys"), false));
+        r3.buttons.add(makeReplyBtn(IosgramConfig.t("Новый контекст", "New context"), false));
+        markup.rows.add(r3);
+
+        final TLRPC.TL_message tl = new TLRPC.TL_message();
+        tl.id = KEYBOARD_MSG_ID;
+        tl.dialog_id = BOT_USER_ID;
+        tl.out = false;
+        tl.date = (int) (System.currentTimeMillis() / 1000L);
+        tl.peer_id = userPeer(BOT_USER_ID);
+        tl.from_id = userPeer(BOT_USER_ID);
+        tl.message = "";
+        tl.reply_markup = markup;
+        tl.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID | TLRPC.MESSAGE_FLAG_HAS_MARKUP;
+        return tl;
+    }
+
+    /** Handles a tap on the assistant's persistent reply keyboard without posting clutter into the chat. */
+    public static boolean onReplyKeyboardClick(int account, String rawText) {
+        if (TextUtils.isEmpty(rawText)) return false;
+        final String t = rawText.trim();
+        final Session s = session(account);
+        if (t.equals("Настроить ИИ") || t.equals("AI Settings")) {
+            s.openSettings();
+            return true;
+        }
+        if (t.equals("Прикрепить") || t.equals("Attach")) {
+            final ChatActivity chat = s.activeChat.get();
+            if (chat != null && !chat.isFinished) {
+                chat.openAttachMenu();
+            }
+            return true;
+        }
+        final String cmd;
+        if (t.equals("Прокси") || t.equals("Proxy")) cmd = "/proxy";
+        else if (t.equals("Помощь") || t.equals("Help")) cmd = "/help";
+        else if (t.equals("Диагностика") || t.equals("Diagnostics")) cmd = "/diag";
+        else if (t.equals("Темы") || t.equals("Themes")) cmd = "/theme";
+        else if (t.equals("Стикерпак") || t.equals("Stickers")) cmd = "/sticker";
+        else if (t.equals("API-ключи") || t.equals("API Keys")) cmd = "/keys";
+        else if (t.equals("Новый контекст") || t.equals("New context")) cmd = "/new";
+        else return false;
+
+        s.ensureMessagesLoaded();
+        s.engine.handleAction("send_cmd", cmd);
+        return true;
+    }
+
+    /** Shows a native-styled context menu tailored to messages inside the assistant dialog. */
+    public static boolean showMessageMenu(ChatActivity chat, View anchor, MessageObject tgMsg) {
+        if (chat == null || anchor == null || tgMsg == null) return false;
+        final Session s = session(chat.getCurrentAccount());
+        s.attach(chat);
+        s.ensureMessagesLoaded();
+
+        final long localId = toLocalId(tgMsg.getId());
+        Message found = null;
+        if (localId > 0L) {
+            for (int i = s.messages.size() - 1; i >= 0; i--) {
+                if (s.messages.get(i).id == localId) {
+                    found = s.messages.get(i);
+                    break;
+                }
+            }
+            if (found == null) {
+                found = IosgramAssistantStore.get().getById(s.account, localId);
+            }
+        }
+        final Message msg = found;
+        final String rawText = msg != null && msg.text != null
+            ? msg.text.trim()
+            : (tgMsg.messageText != null ? tgMsg.messageText.toString().trim() : "");
+        final String plainText = rawText.isEmpty() ? "" : IosgramAssistantMarkdown.toTelegramEntities(rawText).text.trim();
+        final boolean isBanner = msg != null && msg.mediaType == IosgramAssistantModels.MEDIA_BANNER_GRID;
+        final File bannerFile = isBanner ? bannerPreviewFile(msg.id) : null;
+        final String mediaPath = isBanner
+            ? (bannerFile != null && bannerFile.exists() ? bannerFile.getAbsolutePath() : "")
+            : (msg != null && !TextUtils.isEmpty(msg.mediaPath) ? msg.mediaPath : "");
+        final int mediaType = isBanner
+            ? IosgramAssistantModels.MEDIA_IMAGE
+            : (msg != null ? msg.mediaType : IosgramAssistantModels.MEDIA_NONE);
+        final boolean hasFile = mediaType != IosgramAssistantModels.MEDIA_NONE
+            && !TextUtils.isEmpty(mediaPath) && new File(mediaPath).exists();
+        final boolean isPending = msg != null && msg.isPending;
+        final boolean isUser = msg != null ? (msg.role == IosgramAssistantModels.ROLE_USER) : tgMsg.isOutOwner();
+
+        final ItemOptions opts = ItemOptions.makeOptions(chat, anchor);
+        int count = 0;
+
+        if (!plainText.isEmpty() && !isPending) {
+            opts.add(R.drawable.msg_copy, IosgramConfig.t("Копировать", "Copy"), () -> s.copyText(plainText));
+            count++;
+            if (msg != null && msg.id > 0L) {
+                opts.add(R.drawable.msg_edit, IosgramConfig.t("Оформить как пост", "Format as post"),
+                    () -> s.engine.handleAction("open_post", rawText));
+                opts.add(R.drawable.msg_instant, IosgramConfig.t("Открыть как статью", "Open as article"),
+                    () -> s.engine.handleAction("show_html_msg", IosgramAssistantModels.jstr("id", msg.id)));
+                count += 2;
+            }
+            if (!hasFile) {
+                opts.add(R.drawable.msg_forward, IosgramConfig.t("Отправить в чат", "Send to chat"),
+                    () -> s.shareToChat(rawText, "", IosgramAssistantModels.MEDIA_NONE, ""));
+                count++;
+            }
+        }
+
+        if (hasFile) {
+            if (count > 0) opts.addGap();
+            final String displayName = msg != null ? msg.meta().optString("name", new File(mediaPath).getName()) : new File(mediaPath).getName();
+            final String metaJson = msg != null ? msg.mediaMetaJson : "";
+            opts.add(R.drawable.msg_forward, IosgramConfig.t("Отправить в чат", "Send to chat"),
+                () -> s.shareToChat("", mediaPath, mediaType, metaJson));
+            opts.add(R.drawable.msg_download, IosgramConfig.t("Сохранить на устройство", "Save to device"),
+                () -> s.saveFileToDevice(mediaPath, mediaType, displayName));
+            count += 2;
+
+            if (msg != null && msg.id > 0L) {
+                final String idJson = IosgramAssistantModels.jstr("id", msg.id);
+                if (msg.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                    opts.add(R.drawable.msg_edit, IosgramConfig.t("Редактировать теги", "Edit tags"),
+                        () -> s.engine.handleAction("track_edit", idJson));
+                    opts.add(R.drawable.msg_text_outlined, IosgramConfig.t("В лапслок", "Lowercase"),
+                        () -> s.engine.handleAction("track_case", IosgramAssistantModels.jstr("id", msg.id, "m", IosgramAssistantFonts.CASE_LOWER)));
+                    opts.add(R.drawable.msg_text_outlined, IosgramConfig.t("Шрифты", "Fonts"),
+                        () -> s.engine.handleAction("track_font_picker", idJson));
+                    if (msg.meta().optLong("docId", 0L) != 0L) {
+                        opts.add(R.drawable.msg_add, IosgramConfig.t("Применить в «Моей музыке»", "Apply in My Music"),
+                            () -> s.engine.handleAction("track_apply_lib", idJson));
+                    }
+                    count += 3;
+                } else if (msg.mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
+                    opts.add(R.drawable.msg_photos, IosgramConfig.t("Баннер историй 3x1", "Story banner 3x1"),
+                        () -> s.engine.handleAction("img_banner", IosgramAssistantModels.jstr("id", msg.id, "c", 3, "r", 1)));
+                    opts.add(R.drawable.msg_sticker, IosgramConfig.t("В стикер 512x512", "To 512x512 sticker"),
+                        () -> s.engine.handleAction("img_op", IosgramAssistantModels.jstr("id", msg.id, "op", "sticker")));
+                    final Message lastAudio = s.engine.findLastMediaPublic(IosgramAssistantModels.MEDIA_AUDIO);
+                    if (lastAudio != null) {
+                        opts.add(R.drawable.msg_edit, IosgramConfig.t("На обложку трека", "Set as track cover"),
+                            () -> s.engine.handleAction("track_cover", IosgramAssistantModels.jstr("a", lastAudio.id, "i", msg.id)));
+                    }
+                    count += 2;
+                }
+            }
+        }
+
+        if (isUser && !rawText.isEmpty() && !hasFile) {
+            opts.add(R.drawable.msg_retry, IosgramConfig.t("Повторить запрос", "Repeat"),
+                () -> s.engine.handleUserSend(rawText, null));
+            count++;
+        }
+
+        if (isPending) {
+            opts.add(R.drawable.msg_clear, IosgramConfig.t("Остановить генерацию", "Stop generation"),
+                () -> s.engine.handleAction("cancel_ai", ""));
+            count++;
+        }
+
+        if (msg != null && msg.id > 0L) {
+            if (count > 0) opts.addGap();
+            opts.add(R.drawable.msg_delete, IosgramConfig.t("Удалить", "Delete"), true,
+                () -> s.deleteMessage(msg.id));
+            count++;
+        }
+
+        if (count == 0) return false;
+        opts.show();
+        return true;
     }
 
     public static void loadMessages(int account, int count, int maxId, int loadType, int classGuid, int loadIndex, int mode) {
@@ -747,7 +971,7 @@ public final class IosgramAssistantDialog {
     private static final class Session implements IosgramAssistantEngine.Host, NotificationCenter.NotificationCenterDelegate {
         final int account;
         final ArrayList<Message> messages = new ArrayList<>();
-        final HashMap<String, Utilities.Callback<File>> pendingDownloads = new HashMap<>();
+        final HashMap<String, ArrayList<Utilities.Callback<File>>> pendingDownloads = new HashMap<>();
         final IosgramAssistantEngine engine;
 
         WeakReference<ChatActivity> activeChat = new WeakReference<>(null);
@@ -764,13 +988,10 @@ public final class IosgramAssistantDialog {
         TLRPC.TL_dialog dialog;
         MessageObject previewMessage;
 
-        // Shallow cache for withAssistant() so DialogsAdapter binding never allocates per row.
+        // Zero-allocation cache for withAssistant() validated across the entire list so updates to any
+        // middle/new/old chat (including when pinned chats or Archive sit at index 0) never stay stale.
         ArrayList<TLRPC.Dialog> cachedBaseRef;
-        int cachedBaseSize = -1;
-        long cachedFirstId;
-        long cachedLastId;
-        int cachedFirstDate;
-        boolean cachedFirstPinned;
+        int cachedInsertIdx = -1;
         long cachedRevision = -1L;
         ArrayList<TLRPC.Dialog> cachedResult;
 
@@ -781,33 +1002,41 @@ public final class IosgramAssistantDialog {
 
         void clearDialogCache() {
             cachedBaseRef = null;
-            cachedBaseSize = -1;
+            cachedInsertIdx = -1;
             cachedResult = null;
         }
 
-        void attach(ChatActivity chat) {
-            ensureRegisteredInMemory();
-            activeChat = new WeakReference<>(chat);
+        void ensureObservingDownloads() {
             if (!observingDownloads) {
                 observingDownloads = true;
                 final NotificationCenter nc = NotificationCenter.getInstance(account);
                 nc.addObserver(this, NotificationCenter.fileLoaded);
                 nc.addObserver(this, NotificationCenter.fileLoadFailed);
             }
-            Utilities.globalQueue.postRunnable(IosgramAssistantConfig::pruneMediaDirIfNeeded);
+        }
+
+        void maybeStopObservingDownloads() {
+            if (observingDownloads && activeChat.get() == null && pendingDownloads.isEmpty()) {
+                observingDownloads = false;
+                final NotificationCenter nc = NotificationCenter.getInstance(account);
+                nc.removeObserver(this, NotificationCenter.fileLoaded);
+                nc.removeObserver(this, NotificationCenter.fileLoadFailed);
+            }
+        }
+
+        void attach(ChatActivity chat) {
+            ensureRegisteredInMemory();
+            activeChat = new WeakReference<>(chat);
+            ensureObservingDownloads();
+            ASSISTANT_IO_QUEUE.postRunnable(IosgramAssistantConfig::pruneMediaDirIfNeeded);
         }
 
         void detach(ChatActivity chat) {
             if (activeChat.get() == chat) {
                 activeChat = new WeakReference<>(null);
                 engine.cancelActiveAi();
-                if (observingDownloads) {
-                    observingDownloads = false;
-                    final NotificationCenter nc = NotificationCenter.getInstance(account);
-                    nc.removeObserver(this, NotificationCenter.fileLoaded);
-                    nc.removeObserver(this, NotificationCenter.fileLoadFailed);
-                }
-                pendingDownloads.clear();
+                // Keep observers & pendingDownloads alive until in-flight forwarded media finishes downloading.
+                maybeStopObservingDownloads();
             }
         }
 
@@ -970,46 +1199,70 @@ public final class IosgramAssistantDialog {
             if (d == null) return base;
 
             final int sz = base.size();
-            final long firstId = sz > 0 && base.get(0) != null ? base.get(0).id : 0L;
-            final long lastId = sz > 0 && base.get(sz - 1) != null ? base.get(sz - 1).id : 0L;
-            final int firstDate = sz > 0 && base.get(0) != null ? base.get(0).last_message_date : 0;
-            final boolean firstPinned = sz > 0 && base.get(0) != null && base.get(0).pinned;
             final long rev = revision + (globalRevision << 20);
 
-            if (cachedBaseRef == base && cachedBaseSize == sz && cachedFirstId == firstId
-                && cachedLastId == lastId && cachedFirstDate == firstDate
-                && cachedFirstPinned == firstPinned && cachedRevision == rev && cachedResult != null) {
-                return cachedResult;
-            }
-
-            final ArrayList<TLRPC.Dialog> out = new ArrayList<>(sz + 1);
-            boolean inserted = false;
+            // Compute exact target insertion slot while scanning, and reuse cachedResult only if
+            // every single reference and the assistant's own sorted position match.
+            int targetIdx = -1;
+            int cleanCount = 0;
             for (int i = 0; i < sz; i++) {
                 final TLRPC.Dialog item = base.get(i);
                 if (item != null && item.id == BOT_USER_ID) {
                     continue;
                 }
-                if (!inserted && item != null && !(item instanceof TLRPC.TL_dialogFolder)) {
-                    if (d.pinned) {
-                        out.add(d);
-                        inserted = true;
-                    } else if (!item.pinned && item.last_message_date <= d.last_message_date) {
-                        out.add(d);
-                        inserted = true;
+                if (targetIdx < 0 && item != null && !(item instanceof TLRPC.TL_dialogFolder)) {
+                    if (d.pinned || (!item.pinned && item.last_message_date <= d.last_message_date)) {
+                        targetIdx = cleanCount;
                     }
+                }
+                cleanCount++;
+            }
+            if (targetIdx < 0) {
+                targetIdx = cleanCount;
+            }
+
+            if (cachedBaseRef == base && cachedRevision == rev && cachedInsertIdx == targetIdx
+                && cachedResult != null && cachedResult.size() == cleanCount + 1
+                && cachedResult.get(targetIdx) == d) {
+                boolean same = true;
+                int outPos = 0;
+                for (int i = 0; i < sz; i++) {
+                    final TLRPC.Dialog item = base.get(i);
+                    if (item != null && item.id == BOT_USER_ID) {
+                        continue;
+                    }
+                    if (outPos == targetIdx) outPos++;
+                    if (cachedResult.get(outPos) != item) {
+                        same = false;
+                        break;
+                    }
+                    outPos++;
+                }
+                if (same) {
+                    return cachedResult;
+                }
+            }
+
+            final ArrayList<TLRPC.Dialog> out = new ArrayList<>(cleanCount + 1);
+            int insertedAt = -1;
+            for (int i = 0; i < sz; i++) {
+                final TLRPC.Dialog item = base.get(i);
+                if (item != null && item.id == BOT_USER_ID) {
+                    continue;
+                }
+                if (insertedAt < 0 && out.size() == targetIdx) {
+                    out.add(d);
+                    insertedAt = targetIdx;
                 }
                 out.add(item);
             }
-            if (!inserted) {
+            if (insertedAt < 0) {
+                insertedAt = out.size();
                 out.add(d);
             }
 
             cachedBaseRef = base;
-            cachedBaseSize = sz;
-            cachedFirstId = firstId;
-            cachedLastId = lastId;
-            cachedFirstDate = firstDate;
-            cachedFirstPinned = firstPinned;
+            cachedInsertIdx = insertedAt;
             cachedRevision = rev;
             cachedResult = out;
             return out;
@@ -1052,6 +1305,9 @@ public final class IosgramAssistantDialog {
                 if (userFull != null) {
                     nc.postNotificationName(NotificationCenter.userInfoDidLoad, BOT_USER_ID, userFull);
                 }
+                if (mode == ChatActivity.MODE_DEFAULT && maxId == 0 && !objects.isEmpty()) {
+                    nc.postNotificationName(NotificationCenter.botKeyboardDidLoad, buildKeyboardMessage(), MessagesStorage.TopicKey.of(BOT_USER_ID, 0L));
+                }
             });
         }
 
@@ -1082,6 +1338,7 @@ public final class IosgramAssistantDialog {
                     );
                 }
                 NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
+                postBotKeyboard(account);
             });
         }
 
@@ -1230,15 +1487,32 @@ public final class IosgramAssistantDialog {
                         return;
                     }
                     if (!trimmed.isEmpty()) {
+                        if (onReplyKeyboardClick(account, trimmed)) {
+                            return;
+                        }
                         engine.handleUserSend(trimmed, null);
                     }
                     return;
                 }
-                Utilities.globalQueue.postRunnable(() -> {
+                ASSISTANT_IO_QUEUE.postRunnable(() -> {
                     final ArrayList<AttachmentDraft> drafts = new ArrayList<>();
                     final AttachmentDraft d = importFromParams(path, doc, photo, vei);
                     if (d != null) drafts.add(d);
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (drafts.isEmpty() && doc != null && doc.id != 0L) {
+                            final TLRPC.TL_message tmp = new TLRPC.TL_message();
+                            tmp.id = -1;
+                            tmp.dialog_id = BOT_USER_ID;
+                            tmp.message = trimmed;
+                            final TLRPC.TL_messageMediaDocument mm = new TLRPC.TL_messageMediaDocument();
+                            mm.document = doc;
+                            mm.flags = 1;
+                            tmp.media = mm;
+                            tmp.flags = TLRPC.MESSAGE_FLAG_HAS_MEDIA;
+                            final MessageObject mo = new MessageObject(account, tmp, false, false);
+                            engine.handleIncomingPayload(new IncomingPayload(new ArrayList<>(Collections.singletonList(mo)), 0L, ""));
+                            return;
+                        }
                         if (drafts.isEmpty() && trimmed.isEmpty()) return;
                         engine.handleUserSend(trimmed, drafts);
                     });
@@ -1307,6 +1581,8 @@ public final class IosgramAssistantDialog {
         void onForwardMessages(ArrayList<MessageObject> list) {
             final ArrayList<MessageObject> copy = new ArrayList<>(list);
             AndroidUtilities.runOnUIThread(() -> {
+                ensureRegisteredInMemory();
+                ensureObservingDownloads();
                 ensureMessagesLoaded();
                 engine.handleIncomingPayload(new IncomingPayload(copy, 0L, ""));
             });
@@ -1315,7 +1591,7 @@ public final class IosgramAssistantDialog {
         void onPrepareSendingMedia(ArrayList<SendMessagesHelper.SendingMediaInfo> media) {
             final ArrayList<SendMessagesHelper.SendingMediaInfo> copy = new ArrayList<>(media);
             final Context ctx = ApplicationLoader.applicationContext;
-            Utilities.globalQueue.postRunnable(() -> {
+            ASSISTANT_IO_QUEUE.postRunnable(() -> {
                 final ArrayList<AttachmentDraft> drafts = new ArrayList<>();
                 String caption = "";
                 for (int i = 0; i < copy.size(); i++) {
@@ -1351,7 +1627,7 @@ public final class IosgramAssistantDialog {
             final ArrayList<String> pCopy = paths != null ? new ArrayList<>(paths) : null;
             final ArrayList<Uri> uCopy = uris != null ? new ArrayList<>(uris) : null;
             final Context ctx = ApplicationLoader.applicationContext;
-            Utilities.globalQueue.postRunnable(() -> {
+            ASSISTANT_IO_QUEUE.postRunnable(() -> {
                 final ArrayList<AttachmentDraft> drafts = new ArrayList<>();
                 if (pCopy != null) {
                     for (int i = 0; i < pCopy.size(); i++) {
@@ -1403,20 +1679,30 @@ public final class IosgramAssistantDialog {
         void onPrepareSendingAudioDocuments(ArrayList<MessageObject> list, CharSequence caption) {
             final ArrayList<MessageObject> copy = new ArrayList<>(list);
             final String cap = caption == null ? "" : caption.toString().trim();
-            Utilities.globalQueue.postRunnable(() -> {
+            ASSISTANT_IO_QUEUE.postRunnable(() -> {
                 final ArrayList<AttachmentDraft> drafts = new ArrayList<>();
+                final ArrayList<MessageObject> remoteMissing = new ArrayList<>();
                 for (int i = 0; i < copy.size(); i++) {
                     final MessageObject mo = copy.get(i);
                     if (mo == null || mo.messageOwner == null) continue;
                     final String p = mo.messageOwner.attachPath;
                     final TLRPC.Document doc = mo.getDocument();
                     final AttachmentDraft d = importFromParams(p, doc instanceof TLRPC.TL_document ? (TLRPC.TL_document) doc : null, null, null);
-                    if (d != null) drafts.add(d);
+                    if (d != null) {
+                        drafts.add(d);
+                    } else if (doc != null && doc.id != 0L) {
+                        remoteMissing.add(mo);
+                    }
                 }
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (drafts.isEmpty() && cap.isEmpty()) return;
                     ensureMessagesLoaded();
-                    engine.handleUserSend(cap, drafts);
+                    if (!drafts.isEmpty() || (remoteMissing.isEmpty() && !cap.isEmpty())) {
+                        engine.handleUserSend(cap, drafts);
+                    }
+                    if (!remoteMissing.isEmpty()) {
+                        ensureObservingDownloads();
+                        engine.handleIncomingPayload(new IncomingPayload(remoteMissing, 0L, ""));
+                    }
                 });
             });
         }
@@ -1440,7 +1726,7 @@ public final class IosgramAssistantDialog {
                 uris.add(data.getData());
             }
             if (uris.isEmpty()) return;
-            Utilities.globalQueue.postRunnable(() -> {
+            ASSISTANT_IO_QUEUE.postRunnable(() -> {
                 final ArrayList<AttachmentDraft> imported = new ArrayList<>();
                 for (Uri u : uris) {
                     final IosgramAssistantMedia.CopiedUri cu = IosgramAssistantMedia.copyFromUri(ctx, u);
@@ -1484,13 +1770,18 @@ public final class IosgramAssistantDialog {
             if (acc != account || args == null || args.length == 0) return;
             final String fileName = args[0] instanceof String ? (String) args[0] : null;
             if (TextUtils.isEmpty(fileName)) return;
-            final Utilities.Callback<File> cb = pendingDownloads.remove(fileName);
-            if (cb == null) return;
-            if (id == NotificationCenter.fileLoaded && args.length > 1 && args[1] instanceof File) {
-                cb.run((File) args[1]);
-            } else {
-                cb.run(null);
+            final ArrayList<Utilities.Callback<File>> cbs = pendingDownloads.remove(fileName);
+            if (cbs == null || cbs.isEmpty()) {
+                maybeStopObservingDownloads();
+                return;
             }
+            final File loaded = (id == NotificationCenter.fileLoaded && args.length > 1 && args[1] instanceof File)
+                ? (File) args[1] : null;
+            final File result = (loaded != null && loaded.exists() && loaded.length() > 0L) ? loaded : null;
+            for (int i = 0; i < cbs.size(); i++) {
+                try { cbs.get(i).run(result); } catch (Throwable ignore) {}
+            }
+            maybeStopObservingDownloads();
         }
 
         // ---- IosgramAssistantEngine.Host ----
@@ -1564,6 +1855,7 @@ public final class IosgramAssistantDialog {
             final NotificationCenter nc = NotificationCenter.getInstance(account);
             nc.postNotificationName(NotificationCenter.removeAllMessagesFromDialog, BOT_USER_ID, false, null);
             nc.postNotificationName(NotificationCenter.dialogsNeedReload);
+            AndroidUtilities.runOnUIThread(() -> postBotKeyboard(account));
         }
 
         @Override
@@ -1576,6 +1868,7 @@ public final class IosgramAssistantDialog {
                 MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_STATUS
             );
             nc.postNotificationName(NotificationCenter.dialogsNeedReload);
+            postBotKeyboard(account);
         }
 
         @Override
@@ -1589,18 +1882,40 @@ public final class IosgramAssistantDialog {
         @Override
         public void openFilePicker(String mime, String pendingAction, String pendingPayload) {
             final ChatActivity chat = activeChat.get();
-            if (chat == null) return;
-            pendingPickAction = pendingAction == null ? "" : pendingAction;
+            if (chat == null || chat.isFinished) {
+                showToast(IosgramConfig.t("Откройте чат с ассистентом", "Open the assistant chat"));
+                return;
+            }
+            if (TextUtils.isEmpty(pendingAction)) {
+                pendingPickAction = "";
+                pendingPickPayload = "";
+                chat.openAttachMenu();
+                return;
+            }
+            pendingPickAction = pendingAction;
             pendingPickPayload = pendingPayload == null ? "" : pendingPayload;
+            final String effMime = TextUtils.isEmpty(mime) ? "*/*" : mime;
+            final String title = effMime.startsWith("image/")
+                ? IosgramConfig.t("Выбрать изображение", "Choose image")
+                : (effMime.startsWith("audio/")
+                    ? IosgramConfig.t("Выбрать аудио", "Choose audio")
+                    : IosgramConfig.t("Выбрать файл", "Choose file"));
             try {
-                final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType(TextUtils.isEmpty(mime) ? "*/*" : mime);
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, TextUtils.isEmpty(pendingAction));
-                chat.startActivityForResult(intent, REQ_PICK_FILES);
+                intent.setType(effMime);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                chat.startActivityForResult(Intent.createChooser(intent, title), REQ_PICK_FILES);
             } catch (Throwable e) {
-                FileLog.e(e);
-                showToast(IosgramConfig.t("Не удалось открыть выбор файла", "Could not open file picker"));
+                try {
+                    final Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                    fallback.setType(effMime);
+                    chat.startActivityForResult(fallback, REQ_PICK_FILES);
+                } catch (Throwable e2) {
+                    FileLog.e(e2);
+                    showToast(IosgramConfig.t("Не удалось открыть выбор файла", "Could not open file picker"));
+                }
             }
         }
 
@@ -1902,18 +2217,56 @@ public final class IosgramAssistantDialog {
         @Override
         public void requestDownloadMessage(MessageObject mo, Utilities.Callback<File> onDone) {
             if (mo == null || onDone == null) return;
+            final FileLoader fl = FileLoader.getInstance(account);
+            if (mo.messageOwner != null && !TextUtils.isEmpty(mo.messageOwner.attachPath)) {
+                final File af = new File(mo.messageOwner.attachPath);
+                if (af.exists() && af.length() > 0L) {
+                    onDone.run(af);
+                    return;
+                }
+            }
+            if (mo.messageOwner != null) {
+                final File ex = fl.getPathToMessage(mo.messageOwner, false, false);
+                if (ex != null && ex.exists() && ex.length() > 0L) {
+                    onDone.run(ex);
+                    return;
+                }
+                final File exCache = fl.getPathToMessage(mo.messageOwner, true, false);
+                if (exCache != null && exCache.exists() && exCache.length() > 0L) {
+                    onDone.run(exCache);
+                    return;
+                }
+            }
             String key = "";
             if (mo.isPhoto() && mo.photoThumbs != null && !mo.photoThumbs.isEmpty()) {
                 final TLRPC.PhotoSize best = FileLoader.getClosestPhotoSizeWithSize(mo.photoThumbs, 2560);
-                if (best != null) key = FileLoader.getAttachFileName(best);
+                if (best != null) {
+                    final File pf = fl.getPathToAttach(best, true);
+                    if (pf != null && pf.exists() && pf.length() > 0L) {
+                        onDone.run(pf);
+                        return;
+                    }
+                    key = FileLoader.getAttachFileName(best);
+                }
             } else if (mo.getDocument() != null) {
+                final File df = fl.getPathToAttach(mo.getDocument(), true);
+                if (df != null && df.exists() && df.length() > 0L) {
+                    onDone.run(df);
+                    return;
+                }
                 key = FileLoader.getAttachFileName(mo.getDocument());
             }
             if (TextUtils.isEmpty(key)) {
                 onDone.run(null);
                 return;
             }
-            pendingDownloads.put(key, onDone);
+            ensureObservingDownloads();
+            ArrayList<Utilities.Callback<File>> list = pendingDownloads.get(key);
+            if (list == null) {
+                list = new ArrayList<>(1);
+                pendingDownloads.put(key, list);
+            }
+            list.add(onDone);
             IosgramAssistantEngine.startDownload(account, mo);
         }
     }
@@ -1946,6 +2299,7 @@ public final class IosgramAssistantDialog {
             {"clean", IosgramConfig.t("Убрать UTM-метки из ссылки", "Strip tracking params")},
             {"anon", IosgramConfig.t("Скрыть телефоны, почту, карты", "Redact personal data")},
             {"diag", IosgramConfig.t("Диагностика iOSgram", "Diagnostics")},
+            {"proxy", IosgramConfig.t("Подбор прокси / WARP и разбор логов", "Proxy / WARP tuning & log analysis")},
             {"settings", IosgramConfig.t("Настроить провайдер ИИ и ключ", "AI provider & key settings")},
             {"help", IosgramConfig.t("Полный список команд", "Full command list")},
             {"clear", IosgramConfig.t("Очистить историю чата", "Clear chat history")}
@@ -2005,6 +2359,20 @@ public final class IosgramAssistantDialog {
         }
 
         String bodyRaw = m.text == null ? "" : m.text;
+        if (m.mediaType != IosgramAssistantModels.MEDIA_NONE
+            && m.mediaType != IosgramAssistantModels.MEDIA_BANNER_GRID
+            && TextUtils.isEmpty(m.mediaPath)
+            && m.meta().optBoolean("loading", false)) {
+            final JSONObject meta = m.meta();
+            final String t = meta.optString("title", "");
+            final String ar = meta.optString("artist", "");
+            final String nm = meta.optString("name", "");
+            final String label = (!ar.isEmpty() && !t.isEmpty()) ? (ar + " — " + t) : (!t.isEmpty() ? t : nm);
+            final String prefix = label.isEmpty()
+                ? IosgramConfig.t("Скачиваю медиа...", "Downloading media...")
+                : IosgramConfig.t("Скачиваю: " + label + "...", "Downloading: " + label + "...");
+            bodyRaw = bodyRaw.trim().isEmpty() ? prefix : (prefix + "\n" + bodyRaw);
+        }
         if (m.isPending) {
             if (bodyRaw.trim().isEmpty()) {
                 bodyRaw = IosgramConfig.t("Думаю...", "Thinking...");
@@ -2206,7 +2574,7 @@ public final class IosgramAssistantDialog {
         if (out == null || (out.exists() && out.length() > 0L)) return;
         if (!GENERATING_BANNERS.add(m.id)) return;
         final JSONObject meta = m.meta();
-        Utilities.globalQueue.postRunnable(() -> {
+        ASSISTANT_IO_QUEUE.postRunnable(() -> {
             boolean ok = false;
             Bitmap collage = null;
             try {
@@ -2421,6 +2789,9 @@ public final class IosgramAssistantDialog {
         if (path != null && path.endsWith(".pdf")) return "application/pdf";
         if (path != null && path.endsWith(".html")) return "text/html";
         if (path != null && path.endsWith(".md")) return "text/markdown";
+        if (path != null && (path.endsWith(".txt") || path.endsWith(".conf") || path.endsWith(".ini") || path.endsWith(".log"))) return "text/plain";
+        if (path != null && path.endsWith(".json")) return "application/json";
+        if (path != null && path.endsWith(".xml")) return "application/xml";
         if (path != null && path.endsWith(".attheme")) return "application/octet-stream";
         if (path != null && path.endsWith(".zip")) return "application/zip";
         return "application/octet-stream";

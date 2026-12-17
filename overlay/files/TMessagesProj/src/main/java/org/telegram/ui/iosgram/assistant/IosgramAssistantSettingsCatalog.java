@@ -605,6 +605,7 @@ public final class IosgramAssistantSettingsCatalog {
         final String[] tokens = q.split("[\\s,?!.;:()\"«»]+");
         final ArrayList<Scored> scored = new ArrayList<>();
 
+        final int minScore = tokens.length >= 6 ? 14 : 8;
         for (Entry e : ENTRIES) {
             int sc = 0;
             final String title = (e.titleRu + " " + e.titleEn).toLowerCase(new Locale("ru"));
@@ -616,13 +617,24 @@ public final class IosgramAssistantSettingsCatalog {
             }
             for (String tok : tokens) {
                 if (tok.length() < 3) continue;
+                // Avoid matching short Russian stop-words / generic nouns inside multi-word titles (e.g. "сети" -> "в сети")
+                if ("для".equals(tok) || "моей".equals(tok) || "мне".equals(tok) || "мой".equals(tok)
+                    || "его".equals(tok) || "это".equals(tok) || "как".equals(tok) || "где".equals(tok)
+                    || "или".equals(tok) || "что".equals(tok) || "все".equals(tok) || "всё".equals(tok)
+                    || "тут".equals(tok) || "там".equals(tok) || "the".equals(tok) || "for".equals(tok)
+                    || "and".equals(tok) || "with".equals(tok)) {
+                    continue;
+                }
+                if ("сети".equals(tok) && !q.contains("в сети")) {
+                    continue;
+                }
                 if (title.contains(tok)) sc += 6;
                 else if (desc.contains(tok)) sc += 2;
                 for (String kw : e.keywords) {
-                    if (kw.contains(tok) && !q.contains(kw)) sc += 4;
+                    if (!kw.contains(" ") && kw.contains(tok) && !q.contains(kw)) sc += 4;
                 }
             }
-            if (sc >= 8) {
+            if (sc >= minScore) {
                 scored.add(new Scored(e, sc));
             }
         }
@@ -634,11 +646,20 @@ public final class IosgramAssistantSettingsCatalog {
     }
 
     public static boolean looksLikeSettingIntent(String lower) {
-        if (lower == null) return false;
+        if (lower == null || lower.length() > 90) return false;
+        // Never hijack proxy/WARP/network-tuning or file/track requests as generic privacy settings.
+        if (lower.contains("прокси") || lower.contains("proxy") || lower.contains("warp") || lower.contains("варп")
+            || lower.contains("byedpi") || lower.contains("конфиг") || lower.contains("config")
+            || lower.contains("стратег") || lower.contains("strategy") || lower.contains("worker") || lower.contains("воркер")
+            || lower.contains("эндпоинт") || lower.contains("endpoint") || lower.contains("amnezia") || lower.contains("амнези")
+            || lower.contains("awg") || lower.contains("mtu") || lower.contains("моей сети") || lower.contains("для сети")
+            || lower.contains("проверь сеть") || lower.contains("по лог") || lower.contains("логи ")) {
+            return false;
+        }
         return lower.contains("как ") || lower.contains("где ") || lower.contains("включ")
             || lower.contains("выключ") || lower.contains("отключ") || lower.contains("убрат")
             || lower.contains("убери") || lower.contains("скрой") || lower.contains("скрыть")
-            || lower.contains("настрой") || lower.contains("открой") || lower.contains("открыть")
+            || lower.contains("настройк") || lower.contains("настроить") || lower.contains("открой") || lower.contains("открыть")
             || lower.contains("не работает") || lower.contains("не грузит")
             || lower.contains("enable") || lower.contains("disable") || lower.contains("turn on")
             || lower.contains("turn off") || lower.contains("where is") || lower.contains("how to")

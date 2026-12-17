@@ -363,15 +363,6 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
         ));
         w.providerTag = IosgramConfig.t("Локально", "Local");
         w.addRow(
-            ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""),
-            ActionButton.of(IosgramConfig.t("Гайд по ключам", "API Key Guide"), "send_cmd", "/keys")
-        );
-        w.addRow(
-            ActionButton.of(IosgramConfig.t("Команды", "Commands"), "send_cmd", "/help"),
-            ActionButton.of(IosgramConfig.t("Стикерпак", "Stickers"), "send_cmd", "/sticker"),
-            ActionButton.of(IosgramConfig.t("Темы", "Themes"), "send_cmd", "/theme")
-        );
-        w.addRow(
             ActionButton.of(IosgramConfig.t("Пост в канал", "Channel post"), "send_cmd", "/post"),
             ActionButton.of(IosgramConfig.t("Отсчёт дней", "Countdown"), "send_cmd", "/countdown"),
             ActionButton.of(IosgramConfig.t("Крашлоги", "Crash logs"), "send_cmd", "/crash")

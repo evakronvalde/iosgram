@@ -1399,14 +1399,22 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         final Activity act = getParentActivity();
         if (act == null || this.busy) return;
         try {
-            final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
-            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/*", "application/json", "application/octet-stream"});
-            startActivityForResult(intent, REQ_IMPORT_WARP_CONF);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(Intent.createChooser(intent,
+                IosgramConfig.t("Выбрать конфиг WARP / AmneziaWG", "Choose WARP / AmneziaWG config")), REQ_IMPORT_WARP_CONF);
         } catch (Throwable e) {
-            BulletinFactory.of(this).createErrorBulletin(
-                IosgramConfig.t("Не удалось открыть выбор файла — вставьте из буфера", "Could not open file picker — paste from clipboard instead")).show();
+            try {
+                final Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                fallback.setType("*/*");
+                startActivityForResult(fallback, REQ_IMPORT_WARP_CONF);
+            } catch (Throwable e2) {
+                BulletinFactory.of(this).createErrorBulletin(
+                    IosgramConfig.t("Не удалось открыть выбор файла — вставьте из буфера", "Could not open file picker — paste from clipboard instead")).show();
+            }
         }
     }
 
