@@ -50,9 +50,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     private static final int ID_WARP_CREATE = 7;
     private static final int ID_WARP_DELETE = 8;
     private static final int ID_WARP_IMPORT = 11;
+    private static final int ID_WARP_IMPORT_FILE = 28;
     private static final int ID_WARP_RETUNE = 22;
     private static final int ID_WARP_MTU = 25;
     private static final int ID_WARP_ENDPOINT_PICKER = 26;
+    private static final int ID_WARP_OBF = 27;
     private static final int ID_WORKER = 5;
     private static final int ID_WORKER_CHECK = 21;
     private static final int ID_WORKER_BYEDPI = 23;
@@ -200,30 +202,40 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         arrayList.add(UItem.asHeader("WARP"));
         if (IosgramWsProxy.hasWarpProfile()) {
             String curEp = IosgramWsProxy.currentWarpEndpoint();
-            boolean isManualEp = IosgramWsProxy.isWarpEndpointManual();
-            String modeTag = isManualEp ? IosgramConfig.t("Вручную", "Manual") : IosgramConfig.t("Авто", "Auto");
-            String epBadge = curEp;
+            String shortEp = curEp != null ? curEp.trim() : "";
+            if (shortEp.startsWith("engage.cloudflareclient.com:")) {
+                shortEp = "engage…:" + shortEp.substring("engage.cloudflareclient.com:".length());
+            }
+            String colo = IosgramWsProxy.warpColo();
+            String epWithColo = shortEp;
+            if (colo != null && !colo.isEmpty() && (shortEp.length() + colo.length() + 3) <= 24) {
+                epWithColo = shortEp + " (" + colo + ")";
+            }
+            String epBadge = epWithColo;
             if (IosgramWsProxy.isWarpDownlinkStalled()) {
-                epBadge = "⚠ " + curEp;
+                epBadge = "⚠ " + epWithColo;
             } else if (IosgramWsProxy.prefs().contains("warp_verified")) {
                 boolean ver = IosgramWsProxy.prefs().getBoolean("warp_verified", false);
-                epBadge = (ver ? "✓ " : "⚠ ") + curEp;
+                epBadge = (ver ? "✓ " : "⚠ ") + epWithColo;
             }
             arrayList.add(UItem.asButton(ID_WARP_ENDPOINT_PICKER, R.drawable.ios_item_list_icons_link,
-                IosgramConfig.t("Выбор эндпоинта WARP", "WARP Endpoint"),
-                modeTag + "  " + epBadge));
+                IosgramConfig.t("Эндпоинт", "Endpoint"),
+                epBadge));
             String retuneTitle = (this.busy && this.retuningWarp && this.warpStage != null)
                 ? this.warpStage
                 : IosgramConfig.t("Проверить и автоподобрать", "Check & Auto-Tune");
             arrayList.add(UItem.asButton(ID_WARP_RETUNE, R.drawable.ios_item_list_icons_speed, retuneTitle));
             arrayList.add(UItem.asButton(ID_WARP_MTU, R.drawable.ios_item_list_icons_shuffle,
-                IosgramConfig.t("WARP MTU", "WARP MTU"),
+                "MTU",
                 formatWarpMtu(IosgramWsProxy.warpMtu())));
+            arrayList.add(UItem.asButton(ID_WARP_OBF, R.drawable.ios_item_list_icons_key,
+                IosgramConfig.t("Маскировка", "Obfuscation"),
+                IosgramWsProxy.warpObfSummary()));
             String recreateTitle = (this.busy && !this.retuningWarp && this.warpStage != null)
                 ? this.warpStage
                 : IosgramConfig.t("Пересоздать профиль", "Recreate Profile");
             arrayList.add(UItem.asButton(7, R.drawable.ios_item_list_icons_update, recreateTitle));
-            arrayList.add(UItem.asButton(8, IosgramConfig.t("Удалить профиль WARP", "Delete WARP Profile")).red());
+            arrayList.add(UItem.asButton(8, IosgramConfig.t("Удалить профиль", "Delete Profile")).red());
         } else {
             int i2 = R.drawable.ios_item_list_icons_add;
             if (!this.busy || (strT = this.warpStage) == null) {
@@ -231,8 +243,9 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             }
             arrayList.add(UItem.asButton(7, i2, strT));
         }
-        arrayList.add(UItem.asButton(11, R.drawable.ios_item_list_icons_file, IosgramConfig.t("Вставить профиль из буфера (.conf)", "Paste Profile from Clipboard (.conf)")));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG. Работает внутри прокси, без VPN-разрешения. Маршрут «Только WARP (AmneziaWG)» не переключается на Cloudflare; если нужен запасной переход — выберите «Сначала WARP, затем запасные».\n\nЕсли api.cloudflareclient.com недоступен напрямую, регистрация автоматически использует встроенные bootstrap-шлюзы Regstar2. Можно также вставить готовый .conf из приложения tg-ws-proxy (Настройки → Cloudflare → WARP / AmneziaWG → экспорт) или нажать «Проверить и подобрать endpoint» на текущей сети.", "A free Cloudflare WARP profile with AmneziaWG obfuscation. Runs inside the proxy without VPN permission. «WARP only (AmneziaWG)» never silently switches to Cloudflare; use «WARP first, then fallbacks» if you want backup routes.\n\nIf api.cloudflareclient.com is blocked directly, registration automatically falls back to Regstar2 built-in bootstrap gateways. You can also paste a ready .conf exported from tg-ws-proxy or run «Check & Tune Endpoint» on your current network.")));
+        arrayList.add(UItem.asButton(11, R.drawable.ios_item_list_icons_file, IosgramConfig.t("Вставить из буфера", "Paste from Clipboard")));
+        arrayList.add(UItem.asButton(ID_WARP_IMPORT_FILE, R.drawable.ios_item_list_icons_folder, IosgramConfig.t("Выбрать файл конфига", "Import Config File")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG 3.1/2.0 (динамические CPS-пакеты DNS/STUN/QUIC/DTLS/SIP, случайный padding и тайминги рекея). Работает внутри прокси без VPN-разрешения. Автоподбор проверяет по 6 разных подсетей параллельно (162.159.*, 8.*, 188.114.*), при неудаче пробует другие маскировки и пониженный MTU, а найденный туннель переиспользует без переподключения.\n\nПоддерживается импорт отдельных конфигов AmneziaWG (.conf, ссылки vpn:// и JSON-экспорт, включая PresharedKey, ListenPort, диапазоны PersistentKeepalive, пустые I1–I5 и поля генераторов). Импортированный конфиг закрепляется без автоперезаписи; при необходимости нажмите «Проверить и автоподобрать».\n\nМаршрут «Только WARP (AmneziaWG)» не переключается на Cloudflare; если нужен запасной переход, выберите «Сначала WARP, затем запасные».", "A free Cloudflare WARP profile with AmneziaWG 3.1/2.0 obfuscation (dynamic DNS/STUN/QUIC/DTLS/SIP CPS packets, random payload padding, and rekey timings). Runs inside the proxy without VPN permission. Auto-tune probes 6 distinct subnets in parallel (162.159.*, 8.*, 188.114.*), automatically rotates masks and lowers MTU if the initial attempts fail, and reuses the verified live tunnel without reopening a new UDP socket.\n\nSupports importing standalone AmneziaWG configs (.conf files, vpn:// links, and JSON exports, including PresharedKey, ListenPort, PersistentKeepalive ranges, empty I1–I5, and standard generator fields). Imported configs are kept verbatim without automatic overwriting; tap «Check & Auto-Tune» if you want to retune them.\n\n«WARP only (AmneziaWG)» never silently switches to Cloudflare; use «WARP first, then fallbacks» if you want backup routes.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Диагностика (по запросу)", "Diagnostics (On-Demand)")));
         arrayList.add(UItem.asButton(17, R.drawable.ios_item_list_icons_update,
             this.capturingDiag
@@ -311,6 +324,17 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             if ("test_dc_worker_unsupported".equals(strReason)) {
                 sb.append("\n");
                 sb.append(IosgramConfig.t("CF Worker не поддерживает тестовый сервер Telegram", "CF Worker does not support Telegram test server"));
+            }
+            if ("false".equals(map.get("mtproto_duplex_verified"))
+                    && "0".equals(map.get("bytes_down"))
+                    && ("awg_warp".equals(str4) || "awg_warp".equals(selectedBackend)
+                        || IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode()))) {
+                long upVal = 0;
+                try { upVal = Long.parseLong(String.valueOf(map.get("bytes_up"))); } catch (Throwable ignore) {}
+                if (upVal >= 1536L) {
+                    sb.append("\n");
+                    sb.append(IosgramConfig.t("Входящие заблокированы — автосмена узла и I1…", "Downlink stalled — rotating endpoint and I1…"));
+                }
             }
             String str7 = (String) map.get("last_error");
             if (str7 != null && !str7.isEmpty() && !"none".equals(str7)) {
@@ -566,15 +590,10 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                     }
                 } catch (Throwable unused) {
                 }
-                String strImportWarpProfile = IosgramWsProxy.importWarpProfile(string);
-                if (strImportWarpProfile == null) {
-                    IosgramWsProxy.prefs().edit().putString("mode", IosgramWsProxy.MODE_WARP).putString("frontend", "mtproto").apply();
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, IosgramConfig.t("Профиль WARP вставлен — маршрут «WARP»", "WARP profile pasted — «WARP» route")).show();
-                    refresh();
-                    restartIfRunning();
-                } else {
-                    BulletinFactory.of(this).createErrorBulletin(strImportWarpProfile).show();
-                }
+                applyImportedWarpText(string);
+                break;
+            case ID_WARP_IMPORT_FILE:
+                launchImportWarpPicker();
                 break;
             case 12:
                 final boolean zMtFrontend = IosgramWsProxy.mtFrontend();
@@ -670,6 +689,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             case ID_WARP_MTU:
                 if (!this.busy && getParentActivity() != null) {
                     showWarpMtuPicker();
+                }
+                break;
+            case ID_WARP_OBF:
+                if (!this.busy && getParentActivity() != null) {
+                    showWarpObfPicker();
                 }
                 break;
             case 17:
@@ -793,10 +817,47 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, msg != null ? msg : IosgramConfig.t("WARP работает", "WARP works")).show();
                 restartIfRunning();
             } else if (msg != null) {
-                BulletinFactory.of(this).createErrorBulletin(msg).show();
+                showWarpResultErrorDialog(IosgramConfig.t("WARP не подключился", "WARP Failed to Connect"), msg, true);
             }
             refresh();
         });
+    }
+
+    private void showWarpResultErrorDialog(String title, String msg, boolean allowFallbackAction) {
+        final Activity act = getParentActivity();
+        if (act == null || msg == null) {
+            if (msg != null) {
+                BulletinFactory.of(this).createErrorBulletin(msg).show();
+            }
+            return;
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(act);
+        b.setTitle(title);
+        b.setMessage(msg);
+        final boolean isStrictWarp = IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode());
+        if (allowFallbackAction && isStrictWarp) {
+            b.setPositiveButton(IosgramConfig.t("С запасными", "Use Fallbacks"), (d, w) -> {
+                android.content.SharedPreferences.Editor ed = IosgramWsProxy.prefs().edit()
+                    .putString("mode", IosgramWsProxy.MODE_WARP_FIRST);
+                if (!IosgramWsProxy.mtFrontend()) {
+                    ed.putString("frontend", "mtproto");
+                }
+                ed.apply();
+                refresh();
+                restartIfRunning();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                    IosgramConfig.t("Маршрут: сначала WARP, затем запасные", "Route: WARP first, then fallbacks")).show();
+            });
+        } else if (allowFallbackAction && IosgramWsProxy.hasWarpProfile()) {
+            b.setPositiveButton(IosgramConfig.t("Маскировка", "Obfuscation"), (d, w) -> showWarpObfPicker());
+        } else {
+            b.setPositiveButton(IosgramConfig.t("Понятно", "OK"), null);
+        }
+        if (allowFallbackAction) {
+            b.setNeutralButton(IosgramConfig.t("Сохранить лог", "Save Log"), (d, w) -> exportDiagLogToFile());
+            b.setNegativeButton(IosgramConfig.t("Закрыть", "Close"), null);
+        }
+        showDialog(b.create());
     }
 
     private static String formatWarpMtu(int mtu) {
@@ -859,10 +920,10 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             } else if (which == 1) {
                 askText(
                     IosgramConfig.t("Свой эндпоинт WARP", "Custom WARP Endpoint"),
-                    IosgramConfig.t("Укажите адрес Cloudflare WARP в формате IPv4:порт (например, 188.114.98.1:7559) или [IPv6]:порт.",
-                        "Enter a Cloudflare WARP endpoint as IPv4:port (e.g. 188.114.98.1:7559) or [IPv6]:port."),
+                    IosgramConfig.t("Укажите адрес Cloudflare WARP в формате IPv4:порт (например, 188.114.98.58:2408 или 188.114.98.1:7559), [IPv6]:порт или engage.cloudflareclient.com:2408. В РФ лучше избегать engage.cloudflareclient.com (часто попадает на DME).",
+                        "Enter a Cloudflare WARP endpoint as IPv4:port (e.g. 188.114.98.58:2408 or 188.114.98.1:7559), [IPv6]:port, or engage.cloudflareclient.com:2408. Avoid engage.cloudflareclient.com on filtered networks (often routes to DME)."),
                     curEp,
-                    "188.114.98.1:7559",
+                    "188.114.98.58:2408",
                     false,
                     val -> applyChosenManualWarpEndpoint(val == null ? "" : val.trim())
                 );
@@ -936,6 +997,42 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         showDialog(b.create());
     }
 
+    private void showWarpObfPicker() {
+        final Activity act = getParentActivity();
+        if (act == null || this.busy) {
+            return;
+        }
+        final String[] modes = IosgramWsProxy.WARP_OBF_MODES;
+        final String cur = IosgramWsProxy.warpObfMode();
+        final CharSequence[] labels = new CharSequence[modes.length];
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = IosgramWsProxy.warpObfModeTitle(modes[i]) + (modes[i].equals(cur) ? "  ✓" : "");
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(act);
+        b.setTitle(IosgramConfig.t("Маскировка WARP (AmneziaWG)", "WARP Obfuscation (AmneziaWG)"));
+        b.setItems(labels, (d, which) -> {
+            if (which < 0 || which >= modes.length) {
+                return;
+            }
+            final String chosen = modes[which];
+            this.busy = true;
+            refresh();
+            IosgramWsProxy.setWarpObfMode(chosen, (ok, msg) -> {
+                this.busy = false;
+                if (ok) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                        msg != null ? msg : IosgramWsProxy.warpObfModeTitle(chosen)).show();
+                    restartIfRunning();
+                } else if (msg != null) {
+                    BulletinFactory.of(this).createErrorBulletin(msg).show();
+                }
+                refresh();
+            });
+        });
+        b.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null);
+        showDialog(b.create());
+    }
+
         public void lambda_onClick_6(String str) {
         final int iIntValue = Utilities.parseInt(str).intValue();
         if (iIntValue < 1024 || iIntValue > 65535) {
@@ -1002,7 +1099,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             IosgramWsProxy.prefs().edit().putString("mode", IosgramWsProxy.MODE_WARP).putString("frontend", "mtproto").apply();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, IosgramConfig.t("Профиль WARP готов — маршрут «WARP»", "WARP profile ready — «WARP» route")).show();
         } else if (str != null) {
-            BulletinFactory.of(this).createErrorBulletin(str).show();
+            if (str.length() > 70 || str.indexOf('\n') >= 0) {
+                showWarpResultErrorDialog(IosgramConfig.t("Профиль WARP", "WARP Profile"), str, IosgramWsProxy.hasWarpProfile());
+            } else {
+                BulletinFactory.of(this).createErrorBulletin(str).show();
+            }
         }
         refresh();
         restartIfRunning();
@@ -1170,6 +1271,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     }
 
     private static final int REQ_SAVE_PROXY_LOG = 3391;
+    private static final int REQ_IMPORT_WARP_CONF = 3392;
     private boolean capturingDiag;
     private String pendingExportReport;
 
@@ -1275,9 +1377,85 @@ public class IosgramWsProxyActivity extends UniversalFragment {
         }
     }
 
+    private void applyImportedWarpText(String raw) {
+        final String err = IosgramWsProxy.importWarpProfile(raw);
+        if (err == null) {
+            IosgramWsProxy.prefs().edit().putString("mode", IosgramWsProxy.MODE_WARP).putString("frontend", "mtproto").apply();
+            final String ep = IosgramWsProxy.currentWarpEndpoint();
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                IosgramConfig.t("Профиль импортирован (" + ep + ") — закреплён", "Profile imported (" + ep + ") — locked")).show();
+            refresh();
+            restartIfRunning();
+        } else {
+            if (err.length() > 70 || err.indexOf('\n') >= 0) {
+                showWarpResultErrorDialog(IosgramConfig.t("Ошибка импорта", "Import Error"), err, false);
+            } else {
+                BulletinFactory.of(this).createErrorBulletin(err).show();
+            }
+        }
+    }
+
+    private void launchImportWarpPicker() {
+        final Activity act = getParentActivity();
+        if (act == null || this.busy) return;
+        try {
+            final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/*", "application/json", "application/octet-stream"});
+            startActivityForResult(intent, REQ_IMPORT_WARP_CONF);
+        } catch (Throwable e) {
+            BulletinFactory.of(this).createErrorBulletin(
+                IosgramConfig.t("Не удалось открыть выбор файла — вставьте из буфера", "Could not open file picker — paste from clipboard instead")).show();
+        }
+    }
+
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == REQ_IMPORT_WARP_CONF && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+            final android.net.Uri uri = data.getData();
+            final Context ctx = getContext();
+            if (ctx == null) return;
+            Utilities.globalQueue.postRunnable(() -> {
+                String loadedText = null;
+                String readErr = null;
+                try (java.io.InputStream is = ctx.getContentResolver().openInputStream(uri)) {
+                    if (is == null) {
+                        readErr = IosgramConfig.t("Не удалось прочитать файл", "Failed to read file");
+                    } else {
+                        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        int total = 0;
+                        int n;
+                        while ((n = is.read(buf)) != -1) {
+                            total += n;
+                            if (total > 128 * 1024) {
+                                readErr = IosgramConfig.t("Файл слишком большой (макс. 128 КБ)", "File is too large (max 128 KB)");
+                                break;
+                            }
+                            bos.write(buf, 0, n);
+                        }
+                        if (readErr == null) {
+                            loadedText = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                        }
+                    }
+                } catch (Throwable e) {
+                    readErr = e.getMessage() != null ? e.getMessage() : IosgramConfig.t("Ошибка чтения файла", "File read error");
+                }
+                final String finalText = loadedText;
+                final String finalErr = readErr;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (getParentActivity() == null) return;
+                    if (finalErr != null) {
+                        BulletinFactory.of(this).createErrorBulletin(finalErr).show();
+                    } else {
+                        applyImportedWarpText(finalText);
+                    }
+                });
+            });
+            return;
+        }
         if (requestCode == REQ_SAVE_PROXY_LOG && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
             final android.net.Uri uri = data.getData();
             final String text = pendingExportReport != null ? pendingExportReport : IosgramWsProxyLog.buildReport(true);

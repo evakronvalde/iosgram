@@ -1717,6 +1717,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, t("Добавлено в медиатеку", "Added to Library")).show();
                 });
         }
+        if (tmo != null) {
+            o.add(R.drawable.iosgram_settings_features, t("В ассистента", "Send to Assistant"),
+                () -> org.telegram.ui.iosgram.assistant.IosgramAssistantBridge.forwardOne(this, tmo, tmo.getDialogId(), t("Моя музыка", "My Music")));
+        }
         if (!t.safLocal && !t.nativeProvider) {
             o.add(R.drawable.msg_message, t("Показать в чате", "Show in Chat"), () -> openMessage(tmo));
             o.add(R.drawable.msg_shareout, t("Поделиться песней…", "Share Song…"), () -> {

@@ -1,0 +1,807 @@
+package org.telegram.ui.iosgram.assistant;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
+import android.media.MediaMuxer;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.TextUtils;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.audioinfo.AudioInfo;
+import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.iosgram.IosgramConfig;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+
+/**
+ * Local audio inspection, real MP3 ID3v2.3 tag and cover rewriting (compatible with Telegram's
+ * {@link AudioInfo} and Android {@link MediaMetadataRetriever}), video-to-audio extraction, and
+ * 9:16 story track-card rendering.
+ */
+public final class IosgramAssistantAudio {
+
+    private IosgramAssistantAudio() {
+    }
+
+    public static final class TrackMeta {
+        public String title = "";
+        public String artist = "";
+        public String album = "";
+        public String lyrics = "";
+        public String coverPath = "";
+        public int durationSec;
+        public String ext = "";
+        public boolean embeddedUpdated;
+    }
+
+    public static TrackMeta readMeta(String path, String fallbackTitle, String fallbackArtist, int fallbackDuration) {
+        final TrackMeta meta = new TrackMeta();
+        meta.title = fallbackTitle == null ? "" : fallbackTitle.trim();
+        meta.artist = fallbackArtist == null ? "" : fallbackArtist.trim();
+        meta.durationSec = Math.max(0, fallbackDuration);
+        if (TextUtils.isEmpty(path)) return meta;
+        final File f = new File(path);
+        meta.ext = IosgramAssistantMedia.extensionOf(f.getName());
+        if (!f.exists() || f.length() <= 0) return meta;
+
+        byte[] coverBytes = null;
+        try {
+            if ("mp3".equals(meta.ext) || "m4a".equals(meta.ext)) {
+                final AudioInfo info = AudioInfo.getAudioInfo(f);
+                if (info != null) {
+                    if (meta.title.isEmpty() && !TextUtils.isEmpty(info.getTitle())) meta.title = info.getTitle().trim();
+                    if (meta.artist.isEmpty() && !TextUtils.isEmpty(info.getArtist())) meta.artist = info.getArtist().trim();
+                    if (!TextUtils.isEmpty(info.getAlbum())) meta.album = info.getAlbum().trim();
+                    if (!TextUtils.isEmpty(info.getLyrics())) meta.lyrics = info.getLyrics();
+                    if (meta.durationSec <= 0 && info.getDuration() > 0) meta.durationSec = (int) (info.getDuration() / 1000L);
+                    final Bitmap cov = info.getCover();
+                    if (cov != null) {
+                        final File cf = new File(IosgramAssistantConfig.mediaDir(), "cov_in_" + System.currentTimeMillis() + ".jpg");
+                        IosgramAssistantMedia.saveJpeg(cov, cf, 90);
+                        cov.recycle();
+                        meta.coverPath = cf.getAbsolutePath();
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+
+        final MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(path);
+            if (meta.title.isEmpty()) {
+                final String t = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+                if (!TextUtils.isEmpty(t)) meta.title = t.trim();
+            }
+            if (meta.artist.isEmpty()) {
+                final String a = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                if (!TextUtils.isEmpty(a)) meta.artist = a.trim();
+            }
+            if (meta.album.isEmpty()) {
+                final String al = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
+                if (!TextUtils.isEmpty(al)) meta.album = al.trim();
+            }
+            if (meta.durationSec <= 0) {
+                final String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (!TextUtils.isEmpty(d)) meta.durationSec = (int) Math.round(Long.parseLong(d) / 1000.0);
+            }
+            if (meta.coverPath.isEmpty()) {
+                coverBytes = mmr.getEmbeddedPicture();
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            try { mmr.release(); } catch (Throwable ignore) {}
+        }
+
+        if (meta.coverPath.isEmpty() && coverBytes != null && coverBytes.length > 0) {
+            try {
+                final Bitmap bmp = BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length);
+                if (bmp != null) {
+                    final File cf = new File(IosgramAssistantConfig.mediaDir(), "cov_in_" + System.currentTimeMillis() + ".jpg");
+                    IosgramAssistantMedia.saveJpeg(bmp, cf, 90);
+                    bmp.recycle();
+                    meta.coverPath = cf.getAbsolutePath();
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+
+        if (meta.title.isEmpty()) {
+            String base = f.getName();
+            final int dot = base.lastIndexOf('.');
+            if (dot > 0) base = base.substring(0, dot);
+            meta.title = base;
+        }
+        return meta;
+    }
+
+    /**
+     * Produces a new copy of an audio file with updated metadata.
+     * For MP3, writes a real ID3v2.3.0 header (UTF-16BE with BOM + APIC JPEG cover) so any player
+     * or Telegram recipient sees the exact title, artist, album, and cover.
+     * For M4A/FLAC/OGG, copies the file cleanly (metadata is still attached when sending via
+     * Telegram's {@code TLRPC.TL_documentAttributeAudio} and {@code document.thumbs}, and locally
+     * through {@code IosgramMusicEdits}).
+     */
+    public static final class RewriteResult {
+        public final File file;
+        public final boolean id3Embedded;
+        public final String normalizedCoverPath;
+
+        public RewriteResult(File file, boolean id3Embedded, String normalizedCoverPath) {
+            this.file = file;
+            this.id3Embedded = id3Embedded;
+            this.normalizedCoverPath = normalizedCoverPath;
+        }
+    }
+
+    public static RewriteResult rewriteTrack(String srcPath, String title, String artist, String album,
+                                             int durationSec, String coverPath) {
+        if (TextUtils.isEmpty(srcPath)) return null;
+        final File src = new File(srcPath);
+        if (!src.exists() || src.length() <= 0) return null;
+
+        String ext = IosgramAssistantMedia.extensionOf(src.getName());
+        if (ext.isEmpty()) ext = "mp3";
+
+        byte[] coverJpeg = null;
+        String finalCoverPath = "";
+        if (!TextUtils.isEmpty(coverPath) && new File(coverPath).exists()) {
+            coverJpeg = IosgramAssistantMedia.buildSquareCoverJpeg(coverPath, 600, 88);
+            if (coverJpeg != null && coverJpeg.length > 0) {
+                try {
+                    final File cf = new File(IosgramAssistantConfig.mediaDir(), "cov_out_" + System.currentTimeMillis() + ".jpg");
+                    try (FileOutputStream fos = new FileOutputStream(cf)) {
+                        fos.write(coverJpeg);
+                    }
+                    finalCoverPath = cf.getAbsolutePath();
+                } catch (Throwable ignore) {
+                    finalCoverPath = coverPath;
+                }
+            }
+        }
+
+        final String niceBase = IosgramAssistantFonts.sanitizeFilename(
+            (TextUtils.isEmpty(artist) ? "" : artist + " - ") + (TextUtils.isEmpty(title) ? "track" : title)
+        );
+        final File out = new File(IosgramAssistantConfig.mediaDir(), niceBase + "_" + (System.currentTimeMillis() % 100000L) + "." + ext);
+
+        if ("mp3".equals(ext)) {
+            try {
+                writeMp3WithId3v23(src, out, title, artist, album, durationSec, coverJpeg);
+                return new RewriteResult(out, true, finalCoverPath);
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
+
+        try {
+            if (AndroidUtilities.copyFile(src, out)) {
+                return new RewriteResult(out, false, finalCoverPath);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        return null;
+    }
+
+    private static void writeMp3WithId3v23(File src, File dst, String title, String artist, String album,
+                                           int durationSec, byte[] coverJpeg) throws IOException {
+        final byte[] tagBytes = buildId3v23Tag(title, artist, album, durationSec, coverJpeg);
+        final long fileLen = src.length();
+        long skipBytes = 0L;
+        boolean hasId3v1Tail = false;
+
+        try (FileInputStream fis = new FileInputStream(src)) {
+            final byte[] hdr = new byte[10];
+            if (readFully(fis, hdr) == 10 && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
+                final int ver = hdr[3] & 0xFF;
+                final int flags = hdr[5] & 0xFF;
+                final int size = ((hdr[6] & 0x7F) << 21)
+                    | ((hdr[7] & 0x7F) << 14)
+                    | ((hdr[8] & 0x7F) << 7)
+                    | (hdr[9] & 0x7F);
+                final boolean hasFooter = ver >= 4 && (flags & 0x10) != 0;
+                skipBytes = 10L + size + (hasFooter ? 10L : 0L);
+                if (skipBytes >= fileLen) skipBytes = 0L;
+            }
+        }
+
+        if (fileLen - skipBytes > 128L) {
+            try (FileInputStream fis = new FileInputStream(src)) {
+                long toSkip = fileLen - 128L;
+                while (toSkip > 0) {
+                    final long s = fis.skip(toSkip);
+                    if (s <= 0) break;
+                    toSkip -= s;
+                }
+                final byte[] tail = new byte[3];
+                if (toSkip == 0 && readFully(fis, tail) == 3 && tail[0] == 'T' && tail[1] == 'A' && tail[2] == 'G') {
+                    hasId3v1Tail = true;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+
+        final long audioBytesToCopy = fileLen - skipBytes - (hasId3v1Tail ? 128L : 0L);
+
+        try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(src), 65536);
+             BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(dst), 65536)) {
+            out.write(tagBytes);
+            long remSkip = skipBytes;
+            while (remSkip > 0) {
+                final long s = in.skip(remSkip);
+                if (s <= 0) {
+                    if (in.read() < 0) break;
+                    remSkip--;
+                } else {
+                    remSkip -= s;
+                }
+            }
+            final byte[] buf = new byte[65536];
+            long remaining = Math.max(0L, audioBytesToCopy);
+            while (remaining > 0) {
+                final int toRead = (int) Math.min(buf.length, remaining);
+                final int r = in.read(buf, 0, toRead);
+                if (r <= 0) break;
+                out.write(buf, 0, r);
+                remaining -= r;
+            }
+            out.flush();
+        }
+    }
+
+    private static int readFully(FileInputStream in, byte[] buf) throws IOException {
+        int off = 0;
+        while (off < buf.length) {
+            final int r = in.read(buf, off, buf.length - off);
+            if (r < 0) break;
+            off += r;
+        }
+        return off;
+    }
+
+    private static byte[] buildId3v23Tag(String title, String artist, String album,
+                                         int durationSec, byte[] coverJpeg) throws IOException {
+        final ByteArrayOutputStream frames = new ByteArrayOutputStream();
+        if (!TextUtils.isEmpty(title)) writeTextFrame(frames, "TIT2", title);
+        if (!TextUtils.isEmpty(artist)) writeTextFrame(frames, "TPE1", artist);
+        if (!TextUtils.isEmpty(album)) writeTextFrame(frames, "TALB", album);
+        if (durationSec > 0) writeLatinTextFrame(frames, "TLEN", String.valueOf(durationSec * 1000L));
+        if (coverJpeg != null && coverJpeg.length > 0) writeApicFrame(frames, coverJpeg);
+
+        final byte[] body = frames.toByteArray();
+        final int bodyLen = body.length;
+        final ByteArrayOutputStream tag = new ByteArrayOutputStream(10 + bodyLen);
+        tag.write('I');
+        tag.write('D');
+        tag.write('3');
+        tag.write(3); // ID3v2.3
+        tag.write(0);
+        tag.write(0); // flags
+        // Syncsafe 28-bit integer size
+        tag.write((bodyLen >> 21) & 0x7F);
+        tag.write((bodyLen >> 14) & 0x7F);
+        tag.write((bodyLen >> 7) & 0x7F);
+        tag.write(bodyLen & 0x7F);
+        tag.write(body);
+        return tag.toByteArray();
+    }
+
+    private static void writeTextFrame(ByteArrayOutputStream out, String id, String text) throws IOException {
+        // ID3v2.3 encoding=1: UTF-16 with BOM (FE FF) + big-endian bytes (supports Cyrillic & Unicode fonts)
+        final byte[] utf16 = text.getBytes(StandardCharsets.UTF_16BE);
+        final int size = 1 + 2 + utf16.length + 2;
+        writeFrameHeader(out, id, size);
+        out.write(1); // UTF-16 with BOM
+        out.write(0xFE);
+        out.write(0xFF);
+        out.write(utf16);
+        out.write(0);
+        out.write(0);
+    }
+
+    private static void writeLatinTextFrame(ByteArrayOutputStream out, String id, String text) throws IOException {
+        final byte[] bytes = text.getBytes(StandardCharsets.ISO_8859_1);
+        writeFrameHeader(out, id, 1 + bytes.length + 1);
+        out.write(0); // ISO-8859-1
+        out.write(bytes);
+        out.write(0);
+    }
+
+    private static void writeApicFrame(ByteArrayOutputStream out, byte[] jpeg) throws IOException {
+        final byte[] mime = "image/jpeg".getBytes(StandardCharsets.ISO_8859_1);
+        // encoding(1) + mime + NUL(1) + pictureType(1, 0x03=FrontCover) + empty desc NUL(1) + jpeg
+        final int size = 1 + mime.length + 1 + 1 + 1 + jpeg.length;
+        writeFrameHeader(out, "APIC", size);
+        out.write(0); // ISO-8859-1 for MIME & description
+        out.write(mime);
+        out.write(0);
+        out.write(3); // Front cover
+        out.write(0); // empty description
+        out.write(jpeg);
+    }
+
+    private static void writeFrameHeader(ByteArrayOutputStream out, String id, int size) throws IOException {
+        out.write(id.getBytes(StandardCharsets.ISO_8859_1));
+        // ID3v2.3 uses regular 32-bit big-endian frame sizes (not syncsafe)
+        out.write((size >> 24) & 0xFF);
+        out.write((size >> 16) & 0xFF);
+        out.write((size >> 8) & 0xFF);
+        out.write(size & 0xFF);
+        out.write(0);
+        out.write(0);
+    }
+
+    /** Extracts the primary audio track from a video file into an .m4a container without re-encoding. */
+    public static File extractAudioFromVideo(String videoPath) {
+        if (TextUtils.isEmpty(videoPath)) return null;
+        final MediaExtractor extractor = new MediaExtractor();
+        MediaMuxer muxer = null;
+        File out = null;
+        try {
+            extractor.setDataSource(videoPath);
+            int audioTrack = -1;
+            MediaFormat audioFormat = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                final MediaFormat fmt = extractor.getTrackFormat(i);
+                final String mime = fmt.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    audioTrack = i;
+                    audioFormat = fmt;
+                    break;
+                }
+            }
+            if (audioTrack < 0 || audioFormat == null) return null;
+            extractor.selectTrack(audioTrack);
+            out = new File(IosgramAssistantConfig.mediaDir(), "audio_" + System.currentTimeMillis() + ".m4a");
+            muxer = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            final int dstTrack = muxer.addTrack(audioFormat);
+            muxer.start();
+            final ByteBuffer buf = ByteBuffer.allocate(256 * 1024);
+            final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            while (true) {
+                info.offset = 0;
+                info.size = extractor.readSampleData(buf, 0);
+                if (info.size < 0) break;
+                info.presentationTimeUs = extractor.getSampleTime();
+                final int sampleFlags = extractor.getSampleFlags();
+                info.flags = (sampleFlags & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                muxer.writeSampleData(dstTrack, buf, info);
+                extractor.advance();
+            }
+            muxer.stop();
+            return out.exists() && out.length() > 0 ? out : null;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            if (out != null && out.exists()) out.delete();
+            return null;
+        } finally {
+            try { if (muxer != null) muxer.release(); } catch (Throwable ignore) {}
+            try { extractor.release(); } catch (Throwable ignore) {}
+        }
+    }
+
+    /** Renders a sleek 1080x1920 9:16 music story card featuring the track artwork, title, and artist. */
+    public static File renderStoryCard(String title, String artist, String coverPath, int durationSec) {
+        final int w = IosgramAssistantMedia.STORY_W;
+        final int h = IosgramAssistantMedia.STORY_H;
+        Bitmap cover = null;
+        Bitmap bg = null;
+        try {
+            if (!TextUtils.isEmpty(coverPath) && new File(coverPath).exists()) {
+                cover = IosgramAssistantMedia.decodeScaled(coverPath, 1080);
+            }
+            final Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            final Canvas c = new Canvas(out);
+            if (cover != null) {
+                bg = IosgramAssistantMedia.makeBlurBackdrop(cover, w, h, 36);
+                c.drawBitmap(bg, 0, 0, null);
+                IosgramAssistantMedia.drawLinearGradient(c, w, h, 0x55000000, 0xCC0A0A0E);
+            } else {
+                IosgramAssistantMedia.drawLinearGradient(c, w, h, 0xFF1D2238, 0xFF0A0A0E);
+            }
+
+            // Glass card backing
+            final int cardPadX = 110;
+            final int cardW = w - cardPadX * 2;
+            final int artSize = cardW - 96;
+            final int cardTop = 360;
+            final int cardH = artSize + 390;
+            final RectF cardRect = new RectF(cardPadX, cardTop, cardPadX + cardW, cardTop + cardH);
+            final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            cardPaint.setColor(0x42FFFFFF);
+            c.drawRoundRect(cardRect, 58f, 58f, cardPaint);
+            final Paint cardDark = new Paint(Paint.ANTI_ALIAS_FLAG);
+            cardDark.setColor(0x78141418);
+            c.drawRoundRect(cardRect, 58f, 58f, cardDark);
+            final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rim.setStyle(Paint.Style.STROKE);
+            rim.setStrokeWidth(2.5f);
+            rim.setColor(0x38FFFFFF);
+            c.drawRoundRect(cardRect, 58f, 58f, rim);
+
+            // Artwork
+            final float artLeft = cardPadX + 48f;
+            final float artTop = cardTop + 48f;
+            final RectF artRect = new RectF(artLeft, artTop, artLeft + artSize, artTop + artSize);
+            c.save();
+            final Path clip = new Path();
+            clip.addRoundRect(artRect, 40f, 40f, Path.Direction.CW);
+            c.clipPath(clip);
+            if (cover != null) {
+                final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                final float scale = Math.max(artSize / (float) cover.getWidth(), artSize / (float) cover.getHeight());
+                final float sw = cover.getWidth() * scale;
+                final float sh = cover.getHeight() * scale;
+                c.drawBitmap(cover, null, new RectF(
+                    artRect.centerX() - sw * 0.5f,
+                    artRect.centerY() - sh * 0.5f,
+                    artRect.centerX() + sw * 0.5f,
+                    artRect.centerY() + sh * 0.5f
+                ), bp);
+            } else {
+                final Paint np = new Paint(Paint.ANTI_ALIAS_FLAG);
+                np.setColor(0xFF2C2C34);
+                c.drawRect(artRect, np);
+                final TextPaint note = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                note.setColor(0xCCFFFFFF);
+                note.setTextSize(180f);
+                note.setTextAlign(Paint.Align.CENTER);
+                c.drawText("\u266B", artRect.centerX(), artRect.centerY() + 62f, note);
+            }
+            c.restore();
+
+            // Title & artist
+            final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            tp.setColor(Color.WHITE);
+            tp.setTextSize(54f);
+            tp.setTypeface(IosFonts.bold() != null ? IosFonts.bold() : Typeface.DEFAULT_BOLD);
+            final String safeTitle = TextUtils.isEmpty(title) ? IosgramConfig.t("Без названия", "Untitled") : title;
+            final StaticLayout titleLayout = StaticLayout.Builder.obtain(safeTitle, 0, safeTitle.length(), tp, artSize)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build();
+            final float textY = artRect.bottom + 42f;
+            c.save();
+            c.translate(artLeft, textY);
+            titleLayout.draw(c);
+            c.restore();
+
+            final TextPaint ap = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            ap.setColor(0xCCEBEBF5);
+            ap.setTextSize(40f);
+            ap.setTypeface(IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT);
+            final String safeArtist = TextUtils.isEmpty(artist) ? IosgramConfig.APP_NAME : artist;
+            final CharSequence ellArtist = TextUtils.ellipsize(safeArtist, ap, artSize, TextUtils.TruncateAt.END);
+            c.drawText(ellArtist, 0, ellArtist.length(), artLeft, textY + titleLayout.getHeight() + 50f, ap);
+
+            // Minimal progress bar
+            final float barY = cardRect.bottom - 92f;
+            final Paint trackBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            trackBg.setColor(0x40FFFFFF);
+            c.drawRoundRect(new RectF(artLeft, barY, artLeft + artSize, barY + 10f), 5f, 5f, trackBg);
+            final Paint trackFg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            trackFg.setColor(Color.WHITE);
+            c.drawRoundRect(new RectF(artLeft, barY, artLeft + artSize * 0.36f, barY + 10f), 5f, 5f, trackFg);
+
+            if (durationSec > 0) {
+                final TextPaint dp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                dp.setColor(0x99EBEBF5);
+                dp.setTextSize(28f);
+                c.drawText(formatDuration((int) (durationSec * 0.36f)), artLeft, barY + 46f, dp);
+                dp.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(formatDuration(durationSec), artLeft + artSize, barY + 46f, dp);
+            }
+
+            // Subtle watermark
+            final TextPaint wm = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            wm.setColor(0x88FFFFFF);
+            wm.setTextSize(32f);
+            wm.setTypeface(IosFonts.medium() != null ? IosFonts.medium() : Typeface.DEFAULT);
+            wm.setTextAlign(Paint.Align.CENTER);
+            c.drawText(IosgramConfig.APP_NAME, w * 0.5f, h - 180f, wm);
+
+            final File f = new File(IosgramAssistantConfig.mediaDir(), "card_" + System.currentTimeMillis() + ".jpg");
+            IosgramAssistantMedia.saveJpeg(out, f, 95);
+            out.recycle();
+            return f;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            if (cover != null) cover.recycle();
+            if (bg != null) bg.recycle();
+        }
+    }
+
+    public static String formatDuration(int sec) {
+        final int s = Math.max(0, sec);
+        final int m = s / 60;
+        final int r = s % 60;
+        return String.format(Locale.US, "%d:%02d", m, r);
+    }
+
+    public static int parseTimeToSec(String raw) {
+        if (TextUtils.isEmpty(raw)) return -1;
+        final String s = raw.trim();
+        final String[] parts = s.split(":");
+        try {
+            if (parts.length == 1) return Math.max(0, Integer.parseInt(parts[0].trim()));
+            if (parts.length == 2) return Math.max(0, Integer.parseInt(parts[0].trim()) * 60 + Integer.parseInt(parts[1].trim()));
+            if (parts.length == 3) {
+                return Math.max(0, Integer.parseInt(parts[0].trim()) * 3600
+                    + Integer.parseInt(parts[1].trim()) * 60 + Integer.parseInt(parts[2].trim()));
+            }
+        } catch (Throwable ignore) {
+        }
+        return -1;
+    }
+
+    /** Trims an audio file between {@code startSec} and {@code endSec} using lossless muxing when possible, or PCM->AAC fallback. */
+    public static File trimAudio(String srcPath, int startSec, int endSec) {
+        if (TextUtils.isEmpty(srcPath) || endSec <= startSec) return null;
+        final File src = new File(srcPath);
+        if (!src.exists()) return null;
+        final String ext = IosgramAssistantMedia.extensionOf(srcPath);
+        if ("m4a".equals(ext) || "mp4".equals(ext) || "aac".equals(ext)) {
+            MediaExtractor ex = null;
+            MediaMuxer mux = null;
+            final File out = new File(IosgramAssistantConfig.mediaDir(), "trim_" + System.currentTimeMillis() + ".m4a");
+            try {
+                ex = new MediaExtractor();
+                ex.setDataSource(srcPath);
+                int trackIdx = -1;
+                MediaFormat fmt = null;
+                for (int i = 0; i < ex.getTrackCount(); i++) {
+                    final MediaFormat f = ex.getTrackFormat(i);
+                    final String mime = f.getString(MediaFormat.KEY_MIME);
+                    if (mime != null && mime.startsWith("audio/mp4a")) {
+                        trackIdx = i;
+                        fmt = f;
+                        break;
+                    }
+                }
+                if (trackIdx >= 0 && fmt != null) {
+                    ex.selectTrack(trackIdx);
+                    final long startUs = startSec * 1_000_000L;
+                    final long endUs = endSec * 1_000_000L;
+                    ex.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                    mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                    final int dstTrack = mux.addTrack(fmt);
+                    mux.start();
+                    final ByteBuffer buf = ByteBuffer.allocate(256 * 1024);
+                    final MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+                    long basePts = -1L;
+                    while (true) {
+                        bi.size = ex.readSampleData(buf, 0);
+                        if (bi.size < 0) break;
+                        final long pts = ex.getSampleTime();
+                        if (pts > endUs) break;
+                        if (basePts < 0L) basePts = pts;
+                        bi.presentationTimeUs = Math.max(0L, pts - basePts);
+                        bi.offset = 0;
+                        bi.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                        mux.writeSampleData(dstTrack, buf, bi);
+                        ex.advance();
+                    }
+                    mux.stop();
+                    if (out.exists() && out.length() > 512) return out;
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+                if (out.exists()) out.delete();
+            } finally {
+                if (mux != null) try { mux.release(); } catch (Throwable ignore) {}
+                if (ex != null) try { ex.release(); } catch (Throwable ignore) {}
+            }
+        }
+        // Universal fallback (MP3, OGG, FLAC, WAV): decode segment and encode to AAC .m4a
+        return transcodeAudio(srcPath, startSec * 1_000_000L, endSec * 1_000_000L, 1.0f, "trim");
+    }
+
+    /** Changes audio playback speed/pitch (e.g. 0.82f slowed, 1.25f nightcore) and writes .m4a. */
+    public static File changeSpeedAudio(String srcPath, float speed) {
+        if (TextUtils.isEmpty(srcPath)) return null;
+        final float safeSpeed = Math.max(0.55f, Math.min(1.65f, speed));
+        return transcodeAudio(srcPath, 0L, Long.MAX_VALUE, safeSpeed, safeSpeed < 1f ? "slowed" : "fast");
+    }
+
+    private static File transcodeAudio(String srcPath, long startUs, long endUs, float speed, String tag) {
+        final File out = new File(IosgramAssistantConfig.mediaDir(), tag + "_" + System.currentTimeMillis() + ".m4a");
+        MediaExtractor ex = null;
+        MediaCodec dec = null;
+        MediaCodec enc = null;
+        MediaMuxer mux = null;
+        try {
+            ex = new MediaExtractor();
+            ex.setDataSource(srcPath);
+            int trackIdx = -1;
+            MediaFormat inFmt = null;
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                final MediaFormat f = ex.getTrackFormat(i);
+                final String mime = f.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    trackIdx = i;
+                    inFmt = f;
+                    break;
+                }
+            }
+            if (trackIdx < 0 || inFmt == null) return null;
+            ex.selectTrack(trackIdx);
+            if (startUs > 0L) ex.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+
+            final String inMime = inFmt.getString(MediaFormat.KEY_MIME);
+            final int sampleRate = inFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? inFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
+            final int channels = Math.max(1, Math.min(2, inFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? inFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2));
+
+            dec = MediaCodec.createDecoderByType(inMime);
+            dec.configure(inFmt, null, null, 0);
+            dec.start();
+
+            final MediaFormat encFmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels);
+            encFmt.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+            encFmt.setInteger(MediaFormat.KEY_BIT_RATE, 192_000);
+            encFmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 65536);
+            enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+            enc.configure(encFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            enc.start();
+
+            mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int muxTrack = -1;
+            boolean muxStarted = false;
+
+            final MediaCodec.BufferInfo dInfo = new MediaCodec.BufferInfo();
+            final MediaCodec.BufferInfo eInfo = new MediaCodec.BufferInfo();
+            boolean inDone = false;
+            boolean decDone = false;
+            boolean encDone = false;
+            double resamplePos = 0.0;
+            long writtenFrames = 0L;
+            final long maxTotalFrames = (long) sampleRate * 480L; // cap 8 minutes for safety
+            final ByteArrayOutputStream pcmQueue = new ByteArrayOutputStream(32768);
+            final int bytesPerFrame = channels * 2;
+            final long timeoutUs = 5000L;
+
+            while (!encDone) {
+                if (!inDone) {
+                    final int inIdx = dec.dequeueInputBuffer(timeoutUs);
+                    if (inIdx >= 0) {
+                        final ByteBuffer ib = dec.getInputBuffer(inIdx);
+                        if (ib != null) {
+                            final int n = ex.readSampleData(ib, 0);
+                            final long pts = ex.getSampleTime();
+                            if (n < 0 || pts > endUs) {
+                                dec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                inDone = true;
+                            } else {
+                                dec.queueInputBuffer(inIdx, 0, n, pts, 0);
+                                ex.advance();
+                            }
+                        }
+                    }
+                }
+                if (!decDone && pcmQueue.size() < 65536) {
+                    final int outIdx = dec.dequeueOutputBuffer(dInfo, timeoutUs);
+                    if (outIdx >= 0) {
+                        final ByteBuffer ob = dec.getOutputBuffer(outIdx);
+                        if (ob != null && dInfo.size > 0 && dInfo.presentationTimeUs >= startUs - 50_000L) {
+                            ob.position(dInfo.offset);
+                            ob.limit(dInfo.offset + dInfo.size);
+                            final int inFrames = dInfo.size / bytesPerFrame;
+                            if (Math.abs(speed - 1.0f) < 0.005f) {
+                                final byte[] raw = new byte[dInfo.size];
+                                ob.get(raw);
+                                pcmQueue.write(raw);
+                            } else {
+                                final short[] samples = new short[inFrames * channels];
+                                ob.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
+                                final byte[] pair = new byte[bytesPerFrame];
+                                while (resamplePos < inFrames - 1) {
+                                    final int i0 = (int) resamplePos;
+                                    final float frac = (float) (resamplePos - i0);
+                                    for (int ch = 0; ch < channels; ch++) {
+                                        final short s0 = samples[i0 * channels + ch];
+                                        final short s1 = samples[(i0 + 1) * channels + ch];
+                                        final short val = (short) Math.max(-32768, Math.min(32767, Math.round(s0 + (s1 - s0) * frac)));
+                                        pair[ch * 2] = (byte) (val & 0xFF);
+                                        pair[ch * 2 + 1] = (byte) ((val >> 8) & 0xFF);
+                                    }
+                                    pcmQueue.write(pair);
+                                    resamplePos += speed;
+                                }
+                                resamplePos -= Math.max(1, inFrames - 1);
+                            }
+                        }
+                        dec.releaseOutputBuffer(outIdx, false);
+                        if ((dInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            decDone = true;
+                        }
+                    }
+                }
+                if (pcmQueue.size() > 0 || decDone) {
+                    final int eInIdx = enc.dequeueInputBuffer(timeoutUs);
+                    if (eInIdx >= 0) {
+                        final ByteBuffer eb = enc.getInputBuffer(eInIdx);
+                        if (eb != null) {
+                            eb.clear();
+                            if (pcmQueue.size() > 0 && writtenFrames < maxTotalFrames) {
+                                final byte[] all = pcmQueue.toByteArray();
+                                final int take = Math.min(all.length, eb.capacity() - (eb.capacity() % bytesPerFrame));
+                                eb.put(all, 0, take);
+                                pcmQueue.reset();
+                                if (take < all.length) pcmQueue.write(all, take, all.length - take);
+                                final long ptsUs = (writtenFrames * 1_000_000L) / sampleRate;
+                                writtenFrames += take / bytesPerFrame;
+                                enc.queueInputBuffer(eInIdx, 0, take, ptsUs, 0);
+                            } else {
+                                enc.queueInputBuffer(eInIdx, 0, 0, (writtenFrames * 1_000_000L) / sampleRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                pcmQueue.reset();
+                                decDone = true;
+                            }
+                        }
+                    }
+                }
+                int eOutIdx = enc.dequeueOutputBuffer(eInfo, timeoutUs);
+                while (eOutIdx >= 0 || eOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (eOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        if (!muxStarted) {
+                            muxTrack = mux.addTrack(enc.getOutputFormat());
+                            mux.start();
+                            muxStarted = true;
+                        }
+                    } else {
+                        final ByteBuffer eob = enc.getOutputBuffer(eOutIdx);
+                        if (eob != null && eInfo.size > 0 && muxStarted && (eInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                            eob.position(eInfo.offset);
+                            eob.limit(eInfo.offset + eInfo.size);
+                            mux.writeSampleData(muxTrack, eob, eInfo);
+                        }
+                        enc.releaseOutputBuffer(eOutIdx, false);
+                        if ((eInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            encDone = true;
+                            break;
+                        }
+                    }
+                    eOutIdx = enc.dequeueOutputBuffer(eInfo, 0);
+                }
+            }
+            if (muxStarted) mux.stop();
+            return (out.exists() && out.length() > 512) ? out : null;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            if (out.exists()) out.delete();
+            return null;
+        } finally {
+            if (dec != null) try { dec.stop(); dec.release(); } catch (Throwable ignore) {}
+            if (enc != null) try { enc.stop(); enc.release(); } catch (Throwable ignore) {}
+            if (mux != null) try { mux.release(); } catch (Throwable ignore) {}
+            if (ex != null) try { ex.release(); } catch (Throwable ignore) {}
+        }
+    }
+}

@@ -276,6 +276,8 @@ public class IosgramQuickLook extends BaseFragment {
 
     private void buildTopBar(Context context) {
         topBar = new FrameLayout(context);
+        topBar.setClipChildren(false);
+        topBar.setClipToPadding(false);
         final IosgramViewerChrome.GlassButton close = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
         close.setContentDescription(t("Закрыть", "Close"));
         close.setOnClickListener(v -> finishFragment());
@@ -302,6 +304,8 @@ public class IosgramQuickLook extends BaseFragment {
 
         // find-in-page bar (replaces the title bar while searching)
         searchBar = new LinearLayout(context);
+        searchBar.setClipChildren(false);
+        searchBar.setClipToPadding(false);
         searchBar.setOrientation(LinearLayout.HORIZONTAL);
         searchBar.setGravity(Gravity.CENTER_VERTICAL);
         searchBar.setVisibility(View.GONE);

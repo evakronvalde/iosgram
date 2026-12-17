@@ -7,6 +7,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -336,22 +337,93 @@ public class IosgramHolidayView extends View {
     private final float[] cobwebSy = new float[6];
     private static final float[] COBWEB_RINGS = {0.26f, 0.50f, 0.74f, 0.94f};
 
+    private static final long FRAME_INTERVAL_MS = 33L;
+    private static final long FRAME_INTERVAL_LOW_MS = 42L;
+
+    private int lastRequestedRateState = -1;
+
+    private void applyRequestedFrameRate(boolean active) {
+        final int state = active ? 1 : 0;
+        if (lastRequestedRateState == state) return;
+        lastRequestedRateState = state;
+        if (Build.VERSION.SDK_INT >= 35) {
+            setRequestedFrameRate(active ? 30f : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
+        } else if (Build.VERSION.SDK_INT >= 34) {
+            setRequestedFrameRate(active ? View.REQUESTED_FRAME_RATE_CATEGORY_LOW : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
+        }
+    }
+
+    private void cancelScheduledHolidayFrame() {
+        frameTickScheduled = false;
+        lastFrameMs = 0L;
+        removeCallbacks(frameInvalidateTask);
+        applyRequestedFrameRate(false);
+    }
+
+    private boolean canAnimateNow() {
+        return isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+                && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused
+                && resolveActiveEffect() != EFFECT_NONE && isAllowedIn(headerOnly);
+    }
+
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
+    }
+
     private void scheduleNextHolidayFrame() {
         if (frameTickScheduled) return;
         frameTickScheduled = true;
-        // Phase 32 #8: vsync-aligned smooth 60/120fps motion instead of jittery 56ms (~17fps) postDelayed
-        if (org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW) {
-            postDelayed(frameInvalidateTask, 32L);
+        applyRequestedFrameRate(true);
+        // 30 FPS cap (24 FPS on low-end) so seasonal overlay does not pin 120 Hz LTPO/high-refresh displays
+        final long delay = org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW
+                ? FRAME_INTERVAL_LOW_MS
+                : FRAME_INTERVAL_MS;
+        postOnAnimationDelayed(frameInvalidateTask, delay);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (canAnimateNow()) {
+            scheduleNextHolidayFrame();
         } else {
-            postOnAnimation(frameInvalidateTask);
+            applyRequestedFrameRate(false);
+        }
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == View.VISIBLE && canAnimateNow()) {
+            invalidate();
+        } else {
+            cancelScheduledHolidayFrame();
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == View.VISIBLE && canAnimateNow()) {
+            invalidate();
+        } else {
+            cancelScheduledHolidayFrame();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (hasWindowFocus && !frameTickScheduled && canAnimateNow()) {
+            invalidate();
         }
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        frameTickScheduled = false;
-        lastFrameMs = 0L;
-        removeCallbacks(frameInvalidateTask);
+        cancelScheduledHolidayFrame();
+        lastRequestedRateState = -1;
         super.onDetachedFromWindow();
     }
 
@@ -361,6 +433,7 @@ public class IosgramHolidayView extends View {
         if (effect == EFFECT_NONE || !isAllowedIn(headerOnly) || !isAttachedToWindow() || !isShown()
                 || getWindowVisibility() != View.VISIBLE || !ApplicationLoader.isScreenOn
                 || ApplicationLoader.mainInterfacePaused) {
+            applyRequestedFrameRate(false);
             return;
         }
         final int w = getWidth();
@@ -373,7 +446,7 @@ public class IosgramHolidayView extends View {
         }
 
         final long now = SystemClock.uptimeMillis();
-        final float dt = lastFrameMs == 0 ? (1f / 60f) : Math.min(0.050f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
+        final float dt = lastFrameMs == 0 ? (1f / 30f) : Math.min(0.080f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
         lastFrameMs = now;
         final boolean dark = Theme.isCurrentThemeDark();
         final float tSec = now * 0.001f;

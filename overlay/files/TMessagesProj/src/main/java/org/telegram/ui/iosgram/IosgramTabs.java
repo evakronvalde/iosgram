@@ -27,7 +27,8 @@ public final class IosgramTabs {
     public static final String MUSIC = "music";
     public static final String FEED = "feed";
     public static final String MINIAPP = "miniapp";
-    public static final List<String> ALL = Arrays.asList(CONTACTS, CALLS, CHATS, SETTINGS, "profile", MUSIC, FEED, "saved", MINIAPP);
+    public static final String ASSISTANT = "assistant";
+    public static final List<String> ALL = Arrays.asList(CONTACTS, CALLS, CHATS, SETTINGS, "profile", MUSIC, FEED, "saved", MINIAPP, ASSISTANT);
 
     private IosgramTabs() {
     }
@@ -56,6 +57,8 @@ public final class IosgramTabs {
             case "miniapp":
                 String strMiniAppCustomTitle = miniAppCustomTitle();
                 return !TextUtils.isEmpty(strMiniAppCustomTitle) ? strMiniAppCustomTitle : IosgramConfig.t("Мини-апп", "Mini App");
+            case "assistant":
+                return IosgramConfig.t("Ассистент", "Assistant");
             case "settings":
                 return IosgramConfig.t("Настройки", "Settings");
             default:

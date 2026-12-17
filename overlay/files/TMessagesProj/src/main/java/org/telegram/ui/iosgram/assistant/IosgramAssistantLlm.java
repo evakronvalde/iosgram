@@ -1,0 +1,1014 @@
+package org.telegram.ui.iosgram.assistant;
+
+import android.graphics.Bitmap;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DispatchQueue;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.Utilities;
+import org.telegram.ui.iosgram.IosgramConfig;
+import org.telegram.ui.iosgram.IosgramHttp;
+import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.Message;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Multi-provider LLM & image-generation client for the {@code iOSgram} assistant.
+ *
+ * <p>Supports Gemini (including {@code gemini-4-hydrogen} via {@code x-goog-api-key} and
+ * {@code thinkingConfig.thinkingLevel}), Groq, OpenRouter, Z.AI (serialized with
+ * {@code thinking.type=disabled} and business-code error decoding), Cloudflare Workers AI, and
+ * Custom OpenAI-compatible endpoints with SSE streaming, cooperative cancellation, and dedicated
+ * background dispatching so slow network calls never stall {@link Utilities#globalQueue}.
+ */
+public final class IosgramAssistantLlm {
+
+    private static final int CONNECT_TIMEOUT_MS = 18_000;
+    private static final int READ_TIMEOUT_MS = 65_000;
+    private static final int MAX_RESP_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_ERR_BYTES = 16 * 1024;
+    private static final long ZAI_MIN_GAP_MS = 1_500L;
+
+    private static final DispatchQueue LLM_QUEUE = new DispatchQueue("iosgram_llm_queue");
+    private static final Object ZAI_LOCK = new Object();
+    private static long sLastZaiFinishedAtMs;
+
+    private IosgramAssistantLlm() {
+    }
+
+    public static final class LlmResult {
+        public final boolean ok;
+        public final String text;
+        public final String error;
+        public final String providerLabel;
+        public final boolean cancelled;
+
+        private LlmResult(boolean ok, String text, String error, String providerLabel, boolean cancelled) {
+            this.ok = ok;
+            this.text = text == null ? "" : text;
+            this.error = error == null ? "" : error;
+            this.providerLabel = providerLabel == null ? "" : providerLabel;
+            this.cancelled = cancelled;
+        }
+
+        public static LlmResult success(String text, String label) {
+            return new LlmResult(true, text, "", label, false);
+        }
+
+        public static LlmResult failure(String error, String label) {
+            return new LlmResult(false, "", error, label, false);
+        }
+
+        public static LlmResult canceled(String label) {
+            return new LlmResult(false, "", "", label, true);
+        }
+    }
+
+    private static final class CallOutcome {
+        final LlmResult result;
+        final int httpCode;
+        final String rawBody;
+        final String netError;
+        final String bizCode;
+        final boolean transientErr;
+
+        CallOutcome(LlmResult result, int httpCode, String rawBody, String netError, String bizCode, boolean transientErr) {
+            this.result = result;
+            this.httpCode = httpCode;
+            this.rawBody = rawBody == null ? "" : rawBody;
+            this.netError = netError == null ? "" : netError;
+            this.bizCode = bizCode == null ? "" : bizCode;
+            this.transientErr = transientErr;
+        }
+
+        static CallOutcome ok(String text, String label) {
+            return new CallOutcome(LlmResult.success(text, label), 200, "", "", "", false);
+        }
+
+        static CallOutcome canceled(String label) {
+            return new CallOutcome(LlmResult.canceled(label), 0, "", "", "", false);
+        }
+
+        static CallOutcome fail(String msg, String label) {
+            return new CallOutcome(LlmResult.failure(msg, label), 0, "", msg, "", false);
+        }
+
+        static CallOutcome http(String provider, String model, int code, String body, String err, String label) {
+            final String biz = extractBizCode(body);
+            final boolean retryable = isTransientHttp(provider, code, biz);
+            final String msg = parseHttpError(provider, model, code, body, err);
+            return new CallOutcome(LlmResult.failure(msg, label), code, body, err, biz, retryable);
+        }
+
+        boolean isOk() {
+            return result != null && result.ok;
+        }
+
+        boolean isCancelled() {
+            return result != null && result.cancelled;
+        }
+    }
+
+    public interface StreamListener {
+        void onDelta(String fullSoFar);
+    }
+
+    public static String buildSystemPrompt() {
+        final String tone = IosgramAssistantConfig.responseTone();
+        final String toneRule;
+        if (IosgramAssistantConfig.TONE_CONCISE.equals(tone)) {
+            toneRule = "Be crisp, concise, and direct. No fluff or filler.";
+        } else if (IosgramAssistantConfig.TONE_DETAILED.equals(tone)) {
+            toneRule = "Be thorough, clear, and well-structured with concrete steps and examples.";
+        } else {
+            toneRule = "Be warm, natural, friendly, and helpful — like a sharp personal assistant.";
+        }
+
+        return "You are **iOSgram**, the official local virtual assistant built right inside the iOSgram Telegram client for Android.\n"
+            + "Role & mindset:\n"
+            + "- Reply in the exact language of the user's latest message (usually Russian or English).\n"
+            + "- " + toneRule + "\n"
+            + "- Use clean Markdown (**bold**, *italic*, `code`, ```blocks```, > quotes, [links](https://...), ||spoilers||). Never use middle-dot or bullet glyph characters; use `- ` for lists and `, ` or `|` for separators.\n"
+            + "- Never pretend to be a remote server bot or ask users for their Telegram password/2FA/SMS codes.\n"
+            + "- Do NOT be rigidly limited to built-in buttons! When the user asks for something that isn't automated directly, explain clearly what works natively, suggest practical workarounds, Telegram bots, or step-by-step instructions, and stay genuinely helpful.\n"
+            + "- If the user shares a crash log, error, or reports a broken feature: inspect the stack trace, explain the likely cause in plain language, ask 2-3 focused follow-up questions if ambiguous, give concrete steps to try, and be honest that the installed APK does not include raw `.java` source files.\n"
+            + "- If the user asks how to get an API key or connect AI to Year in Review / Wrapped, guide them simply and emit [[TOOL:OPEN_KEYS]] or [[TOOL:OPEN_WRAPPED]].\n"
+            + "- Never claim a local action already executed unless the user receives a button or tool output for it.\n\n"
+            + "Knowledge base:\n"
+            + IosgramAssistantGuides.compactKnowledgeBase() + "\n\n"
+            + "Optional tool markers (append at the VERY END of your reply on its own line ONLY when genuinely helpful; at most 2 markers):\n"
+            + "- [[TOOL:OPEN_SETTINGS:<setting_id>]] (known IDs: screen_features, screen_appearance, screen_material, screen_privacy, screen_ghost, screen_wsproxy, screen_byedpi, screen_music, screen_wrapped, screen_wrapped_ai, screen_diag, screen_chat_menu, voice_speech, lapslok, adblock, keep_deleted, edit_history, hide_stories, news_feed)\n"
+            + "- [[TOOL:FIND_SETTING:<query>]]\n"
+            + "- [[TOOL:OPEN_AI_SETTINGS]]\n"
+            + "- [[TOOL:OPEN_KEYS]]\n"
+            + "- [[TOOL:OPEN_WRAPPED]]\n"
+            + "- [[TOOL:OPEN_CRASH]]\n"
+            + "- [[TOOL:OPEN_POST]]\n"
+            + "- [[TOOL:CREATE_THEME:<compact_json>]] where JSON has keys: name, base(\"dark\"|\"light\"), monochrome(bool), amoled(bool), bg, surface, chatBg, chatBg2, accent, bubbleOut, bubbleOut2, bubbleIn, textPrimary, textSecondary, danger, success, and optional overrides object mapping exact Telegram ThemeColors key names to #RRGGBB or #AARRGGBB hex strings.\n"
+            + "- [[TOOL:CREATE_WIDGET]] followed by a single ```html ... ``` fenced block containing a valid self-contained Telegram Bot API 10.4 HTML widget (<=32KB raw, <=4KB zlib level 9, inline style/script only, no fetch/XHR/WebSocket, no external URLs, no <input>/<select>/<textarea>/<iframe>/<video>, use CSS variables --tg-theme-bg-color, --tg-theme-secondary-bg-color, --tg-theme-text-color, --tg-theme-button-color).\n"
+            + "- [[TOOL:EDIT_LANG:<compact_json>]] to edit UI localization strings across the whole app (all ~10,000+ Telegram Android keys, plural forms *_one/*_few/*_many/*_other, iOS @* keys, tab:*, i18n:*, txt:*). JSON can either map keys directly to new values {\"Online\":\"Here\",\"Typing\":\"writing...\"} or run a bulk replace {\"__find\":\"old\",\"__replace\":\"new\",\"__ignoreCase\":true}. For large batch edits, emit [[TOOL:EDIT_LANG]] followed by a single ```json ... ``` block. Always preserve printf placeholders (%s, %d, %1$s, un1) and HTML tags verbatim.\n"
+            + "- [[TOOL:SEND_AS_DRAFT]] when your reply is a ready-to-paste message or channel post.\n";
+    }
+
+    public static void completeAsync(int account, List<Message> history, long excludeMessageId,
+                                     String userPrompt, String imagePath,
+                                     AtomicBoolean cancelFlag, StreamListener streamListener,
+                                     Utilities.Callback<LlmResult> callback) {
+        completeAsyncWithSystem(account, buildSystemPrompt(), history, excludeMessageId,
+            userPrompt, imagePath, cancelFlag, streamListener, callback);
+    }
+
+    public static void completeAsyncWithSystem(int account, String systemPrompt, List<Message> history,
+                                               long excludeMessageId, String userPrompt, String imagePath,
+                                               AtomicBoolean cancelFlag, StreamListener streamListener,
+                                               Utilities.Callback<LlmResult> callback) {
+        LLM_QUEUE.postRunnable(() -> {
+            final LlmResult res = completeBlocking(account, systemPrompt, history, excludeMessageId,
+                userPrompt, imagePath, cancelFlag, streamListener);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (callback != null) callback.run(res);
+            });
+        });
+    }
+
+    public static LlmResult completeBlocking(int account, String systemPrompt, List<Message> history,
+                                             long excludeMessageId, String userPrompt, String imagePath,
+                                             AtomicBoolean cancelFlag, StreamListener streamListener) {
+        final String selected = IosgramAssistantConfig.getProvider();
+        if (IosgramAssistantConfig.P_OFFLINE.equals(selected)) {
+            return LlmResult.failure(IosgramConfig.t(
+                "Включён режим «Только офлайн». Выбери ИИ-провайдера в «Настроить ИИ».",
+                "Offline-only mode is enabled. Choose an AI provider in AI Settings."
+            ), "AI");
+        }
+        final boolean isAuto = IosgramAssistantConfig.P_AUTO.equals(selected);
+        final String primaryProvider = isAuto ? IosgramAssistantConfig.resolveAutoProvider() : selected;
+        if (TextUtils.isEmpty(primaryProvider)) {
+            return LlmResult.failure(IosgramConfig.t(
+                "API-ключ ИИ не настроен. Нажми «Настроить ИИ» или открой «Гайд по ключам» — есть бесплатные Gemini, OpenRouter и Groq.",
+                "No AI API key configured. Tap AI Settings or open the API Key Guide for free Gemini, OpenRouter, or Groq keys."
+            ), "AI");
+        }
+        if (!IosgramAssistantConfig.isProviderReady(primaryProvider)) {
+            final String title = IosgramAssistantConfig.providerTitle(primaryProvider);
+            return LlmResult.failure(IosgramConfig.t(
+                "Для провайдера " + title + " не задан API-ключ. Открой «Настроить ИИ».",
+                "No API key configured for " + title + ". Open AI Settings."
+            ), title);
+        }
+
+        final boolean allowFallback = IosgramAssistantConfig.autoFallback();
+        final List<String> providerOrder = new ArrayList<>();
+        providerOrder.add(primaryProvider);
+        if (isAuto && allowFallback) {
+            final String[] all = {
+                IosgramAssistantConfig.P_GEMINI,
+                IosgramAssistantConfig.P_OPENROUTER,
+                IosgramAssistantConfig.P_GROQ,
+                IosgramAssistantConfig.P_ZAI,
+                IosgramAssistantConfig.P_CLOUDFLARE,
+                IosgramAssistantConfig.P_CUSTOM
+            };
+            for (String p : all) {
+                if (!providerOrder.contains(p) && IosgramAssistantConfig.isProviderReady(p)) {
+                    providerOrder.add(p);
+                }
+            }
+        }
+
+        final boolean hasImage = !TextUtils.isEmpty(imagePath) && new File(imagePath).exists();
+        final int budget = IosgramAssistantConfig.keepContext() ? IosgramAssistantConfig.contextBudget() : 0;
+        final long breakId = IosgramAssistantConfig.getContextBreakId(account);
+
+        CallOutcome lastOutcome = null;
+        for (String provider : providerOrder) {
+            if (isCancelled(cancelFlag)) {
+                return LlmResult.canceled(IosgramAssistantConfig.providerTitle(provider));
+            }
+            final String key = IosgramAssistantConfig.getEffectiveKey(provider);
+            final List<String> models = buildModelCandidates(provider, hasImage, allowFallback);
+            String imageB64 = null;
+            boolean encodedImage = false;
+
+            for (int mi = 0; mi < models.size(); mi++) {
+                if (isCancelled(cancelFlag)) {
+                    return LlmResult.canceled(IosgramAssistantConfig.providerTitle(provider));
+                }
+                final String model = models.get(mi);
+                if (hasImage && !encodedImage && IosgramAssistantConfig.supportsVision(provider, model)) {
+                    encodedImage = true;
+                    imageB64 = encodeImageBase64(imagePath);
+                }
+                final String label = formatLabel(provider, model);
+                final CallOutcome out = executeWithRetry(
+                    provider, key, model, systemPrompt, history, excludeMessageId, breakId, budget,
+                    userPrompt, imageB64, cancelFlag, streamListener, label, false
+                );
+                if (out.isCancelled()) {
+                    return out.result;
+                }
+                if (out.isOk()) {
+                    IosgramAssistantConfig.recordAiUsage(
+                        (userPrompt == null ? 0 : userPrompt.length()) + out.result.text.length()
+                    );
+                    return out.result;
+                }
+                lastOutcome = out;
+                // Only fall back to another model on transient errors or unknown model (404)
+                if (!allowFallback || (!out.transientErr && out.httpCode != 404)) {
+                    break;
+                }
+            }
+            // In Auto mode, continue to the next configured provider if this one is overloaded/rate-limited/unfunded
+            if (!isAuto || !allowFallback || lastOutcome == null
+                    || (!lastOutcome.transientErr && lastOutcome.httpCode != 402 && lastOutcome.httpCode != 429 && lastOutcome.httpCode != 503)) {
+                break;
+            }
+        }
+        return lastOutcome != null && lastOutcome.result != null
+            ? lastOutcome.result
+            : LlmResult.failure("Network error", IosgramAssistantConfig.providerTitle(primaryProvider));
+    }
+
+    public static void testConnectionAsync(String provider, Utilities.Callback<LlmResult> cb) {
+        testConnectionAsync(provider, null, cb);
+    }
+
+    public static void testConnectionAsync(String provider, AtomicBoolean cancelFlag, Utilities.Callback<LlmResult> cb) {
+        LLM_QUEUE.postRunnable(() -> {
+            final String p = IosgramAssistantConfig.P_AUTO.equals(provider)
+                ? IosgramAssistantConfig.resolveAutoProvider() : provider;
+            if (TextUtils.isEmpty(p) || !IosgramAssistantConfig.isProviderReady(p)) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (cb != null) {
+                        cb.run(LlmResult.failure(
+                            IosgramConfig.t("Ключ не задан.", "Key is not configured."), "AI"));
+                    }
+                });
+                return;
+            }
+            final String key = IosgramAssistantConfig.getEffectiveKey(p);
+            final String model = IosgramAssistantConfig.getModel(p);
+            final String label = formatLabel(p, model);
+            final CallOutcome out = executeWithRetry(
+                p, key, model, "Reply strictly with: OK", null, -1L, 0L, 0,
+                "ping", null, cancelFlag, null, label, true
+            );
+            AndroidUtilities.runOnUIThread(() -> {
+                if (cb != null) {
+                    cb.run(out.result != null ? out.result : LlmResult.failure("Unknown error", label));
+                }
+            });
+        });
+    }
+
+    /** Generates an image using Cloudflare Workers AI Flux (if configured). */
+    public static void generateImageAsync(String prompt, Utilities.Callback<File> cb, Utilities.Callback<String> onErr) {
+        LLM_QUEUE.postRunnable(() -> {
+            final String cfKey = IosgramAssistantConfig.getEffectiveKey(IosgramAssistantConfig.P_CLOUDFLARE);
+            final String cfAcc = IosgramAssistantConfig.getEffectiveCloudflareAccount();
+            if (!TextUtils.isEmpty(cfKey) && !TextUtils.isEmpty(cfAcc)) {
+                try {
+                    final String url = "https://api.cloudflare.com/client/v4/accounts/" + cfAcc.trim()
+                        + "/ai/run/@cf/black-forest-labs/flux-1-schnell";
+                    final Map<String, String> h = new HashMap<>();
+                    h.put("Authorization", "Bearer " + cfKey.trim());
+                    final String body = new JSONObject().put("prompt", prompt.trim()).put("num_steps", 4).toString();
+                    final IosgramHttp.HttpResult r = IosgramHttp.postJson(url, h, body, 15_000, 60_000, 8 * 1024 * 1024);
+                    if (r != null && r.isOk() && !TextUtils.isEmpty(r.body)) {
+                        final JSONObject jo = new JSONObject(r.body);
+                        final JSONObject res = jo.optJSONObject("result");
+                        final String b64 = res != null ? res.optString("image", "") : "";
+                        if (!b64.isEmpty()) {
+                            final byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                            final File out = new File(IosgramAssistantConfig.mediaDir(), "imagine_" + System.currentTimeMillis() + ".jpg");
+                            try (FileOutputStream fos = new FileOutputStream(out)) {
+                                fos.write(bytes);
+                            }
+                            IosgramAssistantConfig.recordAiUsage(prompt.length());
+                            AndroidUtilities.runOnUIThread(() -> cb.run(out));
+                            return;
+                        }
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> onErr.run(IosgramConfig.t(
+                "Для генерации картинок `/imagine` нужен бесплатный ключ **Cloudflare Workers AI** (API Token + Account ID, модель Flux Schnell). "
+                    + "Открой `/keys` -> **Cloudflare AI** — настройка займёт 1 минуту.",
+                "Image generation (`/imagine`) uses a free **Cloudflare Workers AI** key (API Token + Account ID, Flux Schnell). Open `/keys` -> **Cloudflare AI** to set it up."
+            )));
+        });
+    }
+
+    private static List<String> buildModelCandidates(String provider, boolean hasImage, boolean allowFallback) {
+        final List<String> out = new ArrayList<>();
+        String primary = IosgramAssistantConfig.getModel(provider);
+        final String[] presets = IosgramAssistantConfig.presetModels(provider);
+        if (hasImage && !IosgramAssistantConfig.supportsVision(provider, primary) && presets != null) {
+            for (String m : presets) {
+                if (IosgramAssistantConfig.supportsVision(provider, m)) {
+                    primary = m;
+                    break;
+                }
+            }
+        }
+        if (!TextUtils.isEmpty(primary)) {
+            out.add(primary);
+        }
+        if (!allowFallback || presets == null) {
+            return out;
+        }
+        if (IosgramAssistantConfig.P_GEMINI.equals(provider)) {
+            for (String m : presets) {
+                if (out.size() >= 3) break;
+                if (!out.contains(m)) out.add(m);
+            }
+        } else if (IosgramAssistantConfig.P_ZAI.equals(provider)) {
+            if (!hasImage && "glm-4.7-flash".equalsIgnoreCase(primary) && !out.contains("glm-4.5-flash")) {
+                out.add("glm-4.5-flash");
+            }
+        }
+        return out;
+    }
+
+    private static CallOutcome executeWithRetry(String provider, String key, String model, String systemPrompt,
+                                                List<Message> history, long excludeId, long breakId, int budget,
+                                                String userPrompt, String imageB64,
+                                                AtomicBoolean cancelFlag, StreamListener streamListener,
+                                                String label, boolean isPing) {
+        CallOutcome out = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+            try {
+                if (IosgramAssistantConfig.P_GEMINI.equals(provider)) {
+                    out = callGemini(key, model, systemPrompt, history, excludeId, breakId, budget,
+                        userPrompt, imageB64, cancelFlag, streamListener, label, isPing);
+                } else if (IosgramAssistantConfig.P_CLOUDFLARE.equals(provider)) {
+                    out = callCloudflare(key, IosgramAssistantConfig.getEffectiveCloudflareAccount(),
+                        model, systemPrompt, history, excludeId, breakId, budget, userPrompt, label);
+                } else if (IosgramAssistantConfig.P_ZAI.equals(provider)) {
+                    synchronized (ZAI_LOCK) {
+                        final long elapsed = SystemClock.uptimeMillis() - sLastZaiFinishedAtMs;
+                        if (sLastZaiFinishedAtMs > 0L && elapsed >= 0L && elapsed < ZAI_MIN_GAP_MS) {
+                            if (!sleepInterruptible(ZAI_MIN_GAP_MS - elapsed, cancelFlag)) {
+                                return CallOutcome.canceled(label);
+                            }
+                        }
+                        try {
+                            out = callOpenAiCompat(provider, key, model, systemPrompt, history, excludeId, breakId, budget,
+                                userPrompt, imageB64, cancelFlag, streamListener, label, isPing);
+                        } finally {
+                            sLastZaiFinishedAtMs = SystemClock.uptimeMillis();
+                        }
+                    }
+                } else {
+                    out = callOpenAiCompat(provider, key, model, systemPrompt, history, excludeId, breakId, budget,
+                        userPrompt, imageB64, cancelFlag, streamListener, label, isPing);
+                }
+            } catch (Throwable e) {
+                if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+                FileLog.e(e);
+                return CallOutcome.fail(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), label);
+            }
+            if (out.isOk() || out.isCancelled() || !out.transientErr || attempt == 1) {
+                return out;
+            }
+            final long waitMs = IosgramAssistantConfig.P_ZAI.equals(provider) ? 1_800L : 1_400L;
+            if (!sleepInterruptible(waitMs, cancelFlag)) {
+                return CallOutcome.canceled(label);
+            }
+        }
+        return out != null ? out : CallOutcome.fail("Network error", label);
+    }
+
+    // ---- Provider implementations ----
+
+    private static CallOutcome callOpenAiCompat(String provider, String key, String model, String systemPrompt,
+                                                List<Message> history, long excludeId, long breakId, int budget,
+                                                String userPrompt, String imageB64,
+                                                AtomicBoolean cancelFlag, StreamListener streamListener,
+                                                String label, boolean isPing) throws Exception {
+        final String base;
+        if (IosgramAssistantConfig.P_GROQ.equals(provider)) base = "https://api.groq.com/openai/v1";
+        else if (IosgramAssistantConfig.P_OPENROUTER.equals(provider)) base = "https://openrouter.ai/api/v1";
+        else if (IosgramAssistantConfig.P_ZAI.equals(provider)) base = "https://api.z.ai/api/paas/v4";
+        else base = IosgramAssistantConfig.getCustomUrl().replaceAll("/+$", "");
+        if (TextUtils.isEmpty(base)) {
+            return CallOutcome.fail(IosgramConfig.t("Не указан Base URL для своего API.", "Custom API Base URL is empty."), label);
+        }
+        final String url = base.endsWith("/chat/completions") ? base : (base + "/chat/completions");
+
+        final JSONArray msgs = new JSONArray();
+        if (!TextUtils.isEmpty(systemPrompt)) {
+            msgs.put(new JSONObject().put("role", "system").put("content", systemPrompt));
+        }
+        appendHistoryOpenAi(msgs, history, excludeId, breakId, budget);
+
+        if (!TextUtils.isEmpty(imageB64)) {
+            final JSONArray parts = new JSONArray();
+            parts.put(new JSONObject().put("type", "text").put("text", TextUtils.isEmpty(userPrompt) ? "Describe this image." : userPrompt));
+            parts.put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", "data:image/jpeg;base64," + imageB64)));
+            msgs.put(new JSONObject().put("role", "user").put("content", parts));
+        } else {
+            msgs.put(new JSONObject().put("role", "user").put("content", userPrompt == null ? "" : userPrompt));
+        }
+
+        final Map<String, String> headers = new HashMap<>();
+        headers.put("Authorization", "Bearer " + key);
+        if (IosgramAssistantConfig.P_OPENROUTER.equals(provider)) {
+            headers.put("HTTP-Referer", "https://github.com/evakronvalde/iosgram");
+            headers.put("X-Title", "iOSgram");
+        }
+
+        final boolean isZai = IosgramAssistantConfig.P_ZAI.equals(provider);
+        final int maxTokens = isPing ? 64 : 2048;
+
+        final boolean tryStream = streamListener != null && IosgramAssistantConfig.streamingEnabled();
+        if (tryStream) {
+            final JSONObject payload = buildOpenAiPayload(model, msgs, maxTokens, true, isZai);
+            final CallOutcome sr = streamOpenAiSse(provider, model, url, headers, payload.toString(), cancelFlag, streamListener, label);
+            if (sr != null) {
+                return sr;
+            }
+        }
+        if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+
+        boolean disableThinking = isZai;
+        for (int pass = 0; pass < 2; pass++) {
+            final JSONObject payload = buildOpenAiPayload(model, msgs, maxTokens, false, disableThinking);
+            final IosgramHttp.HttpResult r = IosgramHttp.postJson(url, headers, payload.toString(), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, MAX_RESP_BYTES);
+            if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+            if (r == null) return CallOutcome.fail("Network error", label);
+            if (!r.isOk()) {
+                if (disableThinking && pass == 0 && r.code == 400
+                        && r.body.toLowerCase(Locale.US).contains("thinking")) {
+                    disableThinking = false;
+                    continue;
+                }
+                return CallOutcome.http(provider, model, r.code, r.body, r.error, label);
+            }
+            final JSONObject jo = new JSONObject(r.body);
+            final JSONArray choices = jo.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) return CallOutcome.fail("Empty choices", label);
+            final JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+            final String content = safeJsonString(message, "content").trim();
+            return content.isEmpty() ? CallOutcome.fail("Empty response", label) : CallOutcome.ok(content, label);
+        }
+        return CallOutcome.fail("Empty response", label);
+    }
+
+    private static JSONObject buildOpenAiPayload(String model, JSONArray msgs, int maxTokens,
+                                                 boolean stream, boolean disableZaiThinking) throws Exception {
+        final JSONObject payload = new JSONObject()
+            .put("model", model)
+            .put("messages", msgs)
+            .put("temperature", 0.6)
+            .put("max_tokens", maxTokens);
+        if (stream) {
+            payload.put("stream", true);
+        }
+        if (disableZaiThinking) {
+            // Prevent GLM-4.7-Flash / GLM-4.5-Flash from spending max_tokens on hidden reasoning_content.
+            payload.put("thinking", new JSONObject().put("type", "disabled"));
+        }
+        return payload;
+    }
+
+    private static CallOutcome streamOpenAiSse(String provider, String model, String url, Map<String, String> headers,
+                                               String jsonBody, AtomicBoolean cancelFlag, StreamListener listener, String label) {
+        HttpURLConnection conn = null;
+        try {
+            conn = IosgramHttp.open(url, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "text/event-stream");
+            conn.setRequestProperty("User-Agent", "iOSgram/" + IosgramConfig.STAGE + " (Android)");
+            for (Map.Entry<String, String> e : headers.entrySet()) {
+                conn.setRequestProperty(e.getKey(), e.getValue());
+            }
+            final byte[] data = jsonBody.getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(data);
+            }
+            final int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                // Return HTTP errors directly instead of firing a duplicate non-streaming request (critical for 429/concurrency=1).
+                final String errBody = readErrorStream(conn);
+                return CallOutcome.http(provider, model, code, errBody, "", label);
+            }
+            final StringBuilder acc = new StringBuilder();
+            long lastEmit = 0L;
+            try (InputStream is = conn.getInputStream();
+                 BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (isCancelled(cancelFlag)) {
+                        return acc.length() > 0 ? CallOutcome.ok(acc.toString().trim(), label) : CallOutcome.canceled(label);
+                    }
+                    if (!line.startsWith("data:")) continue;
+                    final String chunk = line.substring(5).trim();
+                    if ("[DONE]".equals(chunk)) break;
+                    try {
+                        final JSONObject jo = new JSONObject(chunk);
+                        final JSONArray ch = jo.optJSONArray("choices");
+                        if (ch != null && ch.length() > 0) {
+                            final JSONObject delta = ch.getJSONObject(0).optJSONObject("delta");
+                            final String tok = safeJsonString(delta, "content");
+                            if (!tok.isEmpty()) {
+                                acc.append(tok);
+                                final long now = System.currentTimeMillis();
+                                if (now - lastEmit >= 110L) {
+                                    lastEmit = now;
+                                    final String snap = acc.toString();
+                                    AndroidUtilities.runOnUIThread(() -> listener.onDelta(snap));
+                                }
+                            }
+                        }
+                    } catch (Throwable ignore) {
+                    }
+                }
+            }
+            final String finalText = acc.toString().trim();
+            return finalText.isEmpty() ? null : CallOutcome.ok(finalText, label);
+        } catch (Throwable e) {
+            if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static CallOutcome callGemini(String key, String model, String systemPrompt,
+                                          List<Message> history, long excludeId, long breakId, int budget,
+                                          String userPrompt, String imageB64,
+                                          AtomicBoolean cancelFlag, StreamListener streamListener,
+                                          String label, boolean isPing) throws Exception {
+        final String cleanModel = model.startsWith("models/") ? model : ("models/" + model);
+        final String bareModel = model.startsWith("models/") ? model.substring(7) : model;
+        final String modelLow = bareModel.toLowerCase(Locale.US);
+
+        final JSONArray contents = new JSONArray();
+        if (history != null && budget > 0) {
+            final int start = findHistoryStart(history, excludeId, breakId, budget);
+            for (int i = start; i < history.size(); i++) {
+                final Message m = history.get(i);
+                if (!isEligibleHistory(m, excludeId, breakId)) continue;
+                final String role = m.role == IosgramAssistantModels.ROLE_USER ? "user" : "model";
+                contents.put(new JSONObject().put("role", role).put("parts",
+                    new JSONArray().put(new JSONObject().put("text", formatHistoryText(m)))));
+            }
+        }
+        final JSONArray userParts = new JSONArray();
+        userParts.put(new JSONObject().put("text", TextUtils.isEmpty(userPrompt) ? "Describe this image." : userPrompt));
+        if (!TextUtils.isEmpty(imageB64)) {
+            userParts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", "image/jpeg").put("data", imageB64)));
+        }
+        contents.put(new JSONObject().put("role", "user").put("parts", userParts));
+
+        final JSONObject body = new JSONObject();
+        if (!TextUtils.isEmpty(systemPrompt)) {
+            body.put("system_instruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", systemPrompt))));
+        }
+        body.put("contents", contents);
+
+        final JSONObject genCfg = new JSONObject();
+        if (modelLow.startsWith("gemini-4")) {
+            // Gemini 4 (incl. gemini-4-hydrogen) counts thinking + output toward maxOutputTokens and rejects
+            // thinkingBudget / thinkingLevel="minimal". Use "low" for fast chat responses and generous maxOutputTokens.
+            genCfg.put("maxOutputTokens", isPing ? 1024 : 16384);
+            genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"));
+        } else if (modelLow.startsWith("gemini-3")) {
+            genCfg.put("temperature", 0.6);
+            genCfg.put("maxOutputTokens", isPing ? 512 : 4096);
+            final String lvl = modelLow.contains("flash-lite") ? "minimal" : "low";
+            genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", lvl));
+        } else {
+            genCfg.put("temperature", 0.6);
+            genCfg.put("maxOutputTokens", isPing ? 256 : 2048);
+        }
+        body.put("generationConfig", genCfg);
+
+        final Map<String, String> headers = new HashMap<>();
+        headers.put("x-goog-api-key", key);
+
+        if (streamListener != null && IosgramAssistantConfig.streamingEnabled()) {
+            final String sUrl = "https://generativelanguage.googleapis.com/v1beta/" + cleanModel + ":streamGenerateContent?alt=sse";
+            final CallOutcome sr = streamGeminiSse(bareModel, sUrl, headers, body.toString(), cancelFlag, streamListener, label);
+            if (sr != null) return sr;
+        }
+        if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+
+        final String url = "https://generativelanguage.googleapis.com/v1beta/" + cleanModel + ":generateContent";
+        final IosgramHttp.HttpResult r = IosgramHttp.postJson(url, headers, body.toString(), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, MAX_RESP_BYTES);
+        if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+        if (r == null) return CallOutcome.fail("Network error", label);
+        if (!r.isOk()) return CallOutcome.http(IosgramAssistantConfig.P_GEMINI, bareModel, r.code, r.body, r.error, label);
+        final String text = extractGeminiText(r.body).trim();
+        return text.isEmpty() ? CallOutcome.fail("Empty Gemini response", label) : CallOutcome.ok(text, label);
+    }
+
+    private static CallOutcome streamGeminiSse(String model, String url, Map<String, String> headers,
+                                               String jsonBody, AtomicBoolean cancelFlag, StreamListener listener, String label) {
+        HttpURLConnection conn = null;
+        try {
+            conn = IosgramHttp.open(url, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "text/event-stream");
+            conn.setRequestProperty("User-Agent", "iOSgram/" + IosgramConfig.STAGE + " (Android)");
+            for (Map.Entry<String, String> e : headers.entrySet()) {
+                conn.setRequestProperty(e.getKey(), e.getValue());
+            }
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
+            }
+            final int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return CallOutcome.http(IosgramAssistantConfig.P_GEMINI, model, code, readErrorStream(conn), "", label);
+            }
+            final StringBuilder acc = new StringBuilder();
+            long lastEmit = 0L;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (isCancelled(cancelFlag)) {
+                        return acc.length() > 0 ? CallOutcome.ok(acc.toString().trim(), label) : CallOutcome.canceled(label);
+                    }
+                    if (!line.startsWith("data:")) continue;
+                    final String chunk = line.substring(5).trim();
+                    final String piece = extractGeminiText(chunk);
+                    if (!piece.isEmpty()) {
+                        acc.append(piece);
+                        final long now = System.currentTimeMillis();
+                        if (now - lastEmit >= 110L) {
+                            lastEmit = now;
+                            final String snap = acc.toString();
+                            AndroidUtilities.runOnUIThread(() -> listener.onDelta(snap));
+                        }
+                    }
+                }
+            }
+            final String out = acc.toString().trim();
+            return out.isEmpty() ? null : CallOutcome.ok(out, label);
+        } catch (Throwable e) {
+            if (isCancelled(cancelFlag)) return CallOutcome.canceled(label);
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String extractGeminiText(String json) {
+        try {
+            final JSONObject jo = new JSONObject(json);
+            final JSONArray cands = jo.optJSONArray("candidates");
+            if (cands == null || cands.length() == 0) return "";
+            final JSONObject content = cands.getJSONObject(0).optJSONObject("content");
+            final JSONArray parts = content != null ? content.optJSONArray("parts") : null;
+            if (parts == null) return "";
+            final StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) {
+                final JSONObject part = parts.optJSONObject(i);
+                if (part == null || part.optBoolean("thought", false)) continue;
+                final String t = safeJsonString(part, "text");
+                if (!t.isEmpty()) sb.append(t);
+            }
+            return sb.toString();
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    private static CallOutcome callCloudflare(String token, String accountId, String model, String systemPrompt,
+                                              List<Message> history, long excludeId, long breakId, int budget,
+                                              String userPrompt, String label) throws Exception {
+        if (TextUtils.isEmpty(accountId)) {
+            return CallOutcome.fail(IosgramConfig.t("Не указан Cloudflare Account ID.", "Cloudflare Account ID is missing."), label);
+        }
+        final String url = "https://api.cloudflare.com/client/v4/accounts/" + accountId.trim() + "/ai/run/" + model;
+        final JSONArray msgs = new JSONArray();
+        if (!TextUtils.isEmpty(systemPrompt)) {
+            msgs.put(new JSONObject().put("role", "system").put("content", systemPrompt));
+        }
+        appendHistoryOpenAi(msgs, history, excludeId, breakId, budget);
+        msgs.put(new JSONObject().put("role", "user").put("content", userPrompt == null ? "" : userPrompt));
+
+        final Map<String, String> h = new HashMap<>();
+        h.put("Authorization", "Bearer " + token);
+        final IosgramHttp.HttpResult r = IosgramHttp.postJson(url, h, new JSONObject().put("messages", msgs).toString(), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, MAX_RESP_BYTES);
+        if (r == null) return CallOutcome.fail("Network error", label);
+        if (!r.isOk()) return CallOutcome.http(IosgramAssistantConfig.P_CLOUDFLARE, model, r.code, r.body, r.error, label);
+        final JSONObject jo = new JSONObject(r.body);
+        final JSONObject res = jo.optJSONObject("result");
+        final String text = safeJsonString(res, "response").trim();
+        return text.isEmpty() ? CallOutcome.fail("Empty Cloudflare response", label) : CallOutcome.ok(text, label);
+    }
+
+    // ---- History & helpers ----
+
+    private static boolean isCancelled(AtomicBoolean flag) {
+        return flag != null && flag.get();
+    }
+
+    private static boolean sleepInterruptible(long ms, AtomicBoolean cancelFlag) {
+        long rem = ms;
+        while (rem > 0L) {
+            if (isCancelled(cancelFlag)) return false;
+            final long step = Math.min(150L, rem);
+            try {
+                Thread.sleep(step);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            rem -= step;
+        }
+        return !isCancelled(cancelFlag);
+    }
+
+    private static String safeJsonString(JSONObject obj, String key) {
+        if (obj == null || obj.isNull(key)) return "";
+        final String v = obj.optString(key, "");
+        return v == null ? "" : v;
+    }
+
+    private static String readErrorStream(HttpURLConnection conn) {
+        try (InputStream es = conn.getErrorStream()) {
+            if (es == null) return "";
+            final ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            final byte[] buf = new byte[2048];
+            int total = 0;
+            int n;
+            while (total < MAX_ERR_BYTES && (n = es.read(buf, 0, Math.min(buf.length, MAX_ERR_BYTES - total))) > 0) {
+                baos.write(buf, 0, n);
+                total += n;
+            }
+            return baos.toString("UTF-8");
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    private static void appendHistoryOpenAi(JSONArray msgs, List<Message> history, long excludeId, long breakId, int budget) throws Exception {
+        if (history == null || budget <= 0) return;
+        final int start = findHistoryStart(history, excludeId, breakId, budget);
+        for (int i = start; i < history.size(); i++) {
+            final Message m = history.get(i);
+            if (!isEligibleHistory(m, excludeId, breakId)) continue;
+            final String role = m.role == IosgramAssistantModels.ROLE_USER ? "user" : "assistant";
+            msgs.put(new JSONObject().put("role", role).put("content", formatHistoryText(m)));
+        }
+    }
+
+    private static int findHistoryStart(List<Message> history, long excludeId, long breakId, int budget) {
+        int kept = 0;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            if (isEligibleHistory(history.get(i), excludeId, breakId)) {
+                kept++;
+                if (kept >= budget) return i;
+            }
+        }
+        return 0;
+    }
+
+    private static boolean isEligibleHistory(Message m, long excludeId, long breakId) {
+        if (m == null || m.isPending) return false;
+        if (excludeId > 0L && m.id == excludeId) return false;
+        if (breakId > 0L && m.id <= breakId) return false;
+        return !TextUtils.isEmpty(m.text) || !TextUtils.isEmpty(m.quoteText);
+    }
+
+    private static String formatHistoryText(Message m) {
+        String t = m.text == null ? "" : m.text.trim();
+        if (t.isEmpty() && !TextUtils.isEmpty(m.quoteText)) t = m.quoteText;
+        if (t.length() > 1400) t = t.substring(0, 1400) + "...";
+        return t;
+    }
+
+    private static String encodeImageBase64(String path) {
+        final Bitmap bmp = IosgramAssistantCreative.decodeSampled(path, 960);
+        if (bmp == null) return null;
+        try {
+            final ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+            return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+        } finally {
+            bmp.recycle();
+        }
+    }
+
+    private static String formatLabel(String provider, String model) {
+        return IosgramAssistantConfig.providerTitle(provider) + " (" + shortName(model) + ")";
+    }
+
+    private static String shortName(String model) {
+        if (TextUtils.isEmpty(model)) return "";
+        final int slash = model.lastIndexOf('/');
+        return (slash >= 0 ? model.substring(slash + 1) : model).replace(":free", "");
+    }
+
+    private static String extractBizCode(String body) {
+        if (TextUtils.isEmpty(body)) return "";
+        try {
+            final JSONObject jo = new JSONObject(body);
+            final JSONObject err = jo.optJSONObject("error");
+            if (err != null && !err.isNull("code")) {
+                return String.valueOf(err.opt("code")).trim();
+            }
+            if (!jo.isNull("code")) {
+                return String.valueOf(jo.opt("code")).trim();
+            }
+        } catch (Throwable ignore) {
+        }
+        return "";
+    }
+
+    private static String extractErrorMessage(String body) {
+        if (TextUtils.isEmpty(body)) return "";
+        final String trimmed = body.trim();
+        try {
+            final JSONObject jo = new JSONObject(trimmed);
+            final JSONObject err = jo.optJSONObject("error");
+            if (err != null) {
+                final String m = safeJsonString(err, "message").trim();
+                if (!m.isEmpty()) return m;
+            }
+            final JSONArray errs = jo.optJSONArray("errors");
+            if (errs != null && errs.length() > 0) {
+                final JSONObject e0 = errs.optJSONObject(0);
+                final String m = safeJsonString(e0, "message").trim();
+                if (!m.isEmpty()) return m;
+            }
+            final String m = safeJsonString(jo, "message").trim();
+            if (!m.isEmpty()) return m;
+            final String msg = safeJsonString(jo, "msg").trim();
+            if (!msg.isEmpty()) return msg;
+        } catch (Throwable ignore) {
+        }
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+            return "";
+        }
+        return trimmed;
+    }
+
+    private static boolean isTransientHttp(String provider, int code, String bizCode) {
+        if (code == 502 || code == 503 || code == 504) return true;
+        if (code == 429) {
+            if (IosgramAssistantConfig.P_ZAI.equals(provider)) {
+                // 1113 = no balance / wrong key type (Coding Plan); 1308-1321 = plan/quota limits -> never retry.
+                return "1302".equals(bizCode) || "1305".equals(bizCode) || "1234".equals(bizCode) || bizCode.isEmpty();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static String parseHttpError(String provider, String model, int code, String body, String err) {
+        final String biz = extractBizCode(body);
+        final String detail = extractErrorMessage(body);
+        final String detailLow = detail.toLowerCase(Locale.US);
+
+        if (code == 401 || code == 403) {
+            return IosgramConfig.t(
+                "Ошибка доступа (" + code + "): проверь API-ключ или включи VPN (для Gemini/Groq).",
+                "Auth error (" + code + "): check your API key or region/VPN."
+            );
+        }
+        if (code == 402) {
+            return IosgramConfig.t(
+                "Недостаточно средств на балансе провайдера (402). Выбери бесплатную модель или другого провайдера.",
+                "Insufficient balance (402). Pick a free model or switch provider."
+            );
+        }
+        if (code == 429) {
+            if (IosgramAssistantConfig.P_ZAI.equals(provider)) {
+                if ("1113".equals(biz)) {
+                    return IosgramConfig.t(
+                        "Z.AI отклонил запрос: на аккаунте нет баланса или вставлен ключ от GLM Coding Plan вместо стандартного Model API (код 1113). Создай обычный ключ Model API или выбери бесплатную модель glm-4.5-flash / glm-4.7-flash.",
+                        "Z.AI rejected the request: insufficient balance or Coding Plan key used instead of a standard Model API key (code 1113)."
+                    );
+                }
+                if ("1302".equals(biz)) {
+                    return IosgramConfig.t(
+                        "Z.AI ограничил частоту запросов для " + shortName(model) + " (код 1302). У бесплатных моделей Z.AI лимит 1 запрос одновременно и они часто заняты — попробуй glm-4.5-flash или Gemini / OpenRouter / Groq.",
+                        "Z.AI rate limit reached for " + shortName(model) + " (code 1302). Free Z.AI models allow 1 concurrent request and are often busy — try glm-4.5-flash or another provider."
+                    );
+                }
+                if ("1305".equals(biz)) {
+                    return IosgramConfig.t(
+                        "Сервер Z.AI временно перегружен (код 1305). Подожди немного или попробуй glm-4.5-flash / другого провайдера.",
+                        "Z.AI is temporarily overloaded (code 1305). Wait a moment or try glm-4.5-flash / another provider."
+                    );
+                }
+                if ("1311".equals(biz)) {
+                    return IosgramConfig.t(
+                        "Модель " + shortName(model) + " недоступна на текущем тарифе Z.AI (код 1311). Выбери glm-4.7-flash или glm-4.5-flash.",
+                        "Model " + shortName(model) + " is not included in your Z.AI plan (code 1311)."
+                    );
+                }
+                if (biz.startsWith("130") || biz.startsWith("131") || biz.startsWith("132")) {
+                    return IosgramConfig.t(
+                        "Исчерпан лимит аккаунта Z.AI (код " + biz + "). Подожди сброса лимита или переключи провайдера.",
+                        "Z.AI account limit reached (code " + biz + "). Wait for reset or switch provider."
+                    );
+                }
+            }
+            final String suffix = !biz.isEmpty() && !"429".equals(biz) ? " [код " + biz + "]" : "";
+            return IosgramConfig.t(
+                "Превышен лимит запросов (429)" + suffix + ". Подожди минуту или выбери другую модель / провайдера.",
+                "Rate limit reached (429)" + suffix + ". Wait a moment or switch model / provider."
+            );
+        }
+        if (code == 502 || code == 503 || code == 504 || detailLow.contains("high demand") || detailLow.contains("overloaded")) {
+            final String hint = IosgramAssistantConfig.P_GEMINI.equals(provider)
+                ? IosgramConfig.t(" Попробуй gemini-4-hydrogen или gemini-3.5-flash-lite, либо повтори через минуту.",
+                    " Try gemini-4-hydrogen or gemini-3.5-flash-lite, or retry in a minute.")
+                : IosgramConfig.t(" Попробуй ещё раз через минуту или выбери другого провайдера.",
+                    " Please try again in a minute or switch provider.");
+            return IosgramConfig.t(
+                "Модель " + shortName(model) + " сейчас перегружена (" + code + ").",
+                "Model " + shortName(model) + " is temporarily overloaded (" + code + ")."
+            ) + hint;
+        }
+        if (code == 404) {
+            return IosgramConfig.t(
+                "Модель " + shortName(model) + " не найдена (404). Выбери другую модель в «Настроить ИИ».",
+                "Model " + shortName(model) + " was not found (404). Pick another model in AI Settings."
+            );
+        }
+        if (!detail.isEmpty()) {
+            final String s = detail.length() > 220 ? (detail.substring(0, 220) + "...") : detail;
+            return IosgramConfig.t("Ошибка сервера (" + code + "): ", "Server error (" + code + "): ") + s;
+        }
+        if (code <= 0) {
+            return IosgramConfig.t(
+                "Нет связи с сервером ИИ. Проверь интернет или VPN.",
+                "Could not reach the AI server. Check your internet connection or VPN."
+            );
+        }
+        return !TextUtils.isEmpty(err) ? err : ("HTTP " + code);
+    }
+}

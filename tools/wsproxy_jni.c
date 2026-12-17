@@ -13,7 +13,11 @@ extern int ConfigureAWGWarp(char *configPath, int enabled, int preferred, int al
 extern int ResetAWGWarp(void);
 extern char *RegisterConsumerWARPWithAWG(char *configPath, char *publicKey, long long timeoutMillis);
 extern char *ProbeAWGWarpConfig(char *configPath, char *target, long long timeoutMillis);
+extern char *ProbeAWGWarpBatch(char *pathsJson, char *target, char *confirmTarget, long long fastTimeoutMs, long long totalTimeoutMs, int requireReuse);
+extern int ClearPromotedAWGWarp(void);
 extern int ValidateAWGWarpConfig(char *configPath);
+extern char *ValidateAWGWarpConfigDetail(char *configPath);
+extern char *GetAWGWarpDiag(void);
 // #78 S1: the MTProto frontend (as in the Regstar2 app on 127.0.0.1:1443) — the AWG/WARP route exists only there
 extern int StartMtProtoProxy(char *host, int port, char *secret, char *runtimeConfig, int verbose);
 extern int StopMtProtoProxy(void);
@@ -76,6 +80,27 @@ JNIEXPORT jint JNICALL JS(nativeValidateWarp)(JNIEnv *env, jclass c, jstring pat
     (*env)->ReleaseStringUTFChars(env, path, p);
     return r;
 }
+
+JNIEXPORT jstring JNICALL JS(nativeValidateWarpDetail)(JNIEnv *env, jclass c, jstring path) {
+    const char *p = path ? (*env)->GetStringUTFChars(env, path, 0) : NULL;
+    char *r = ValidateAWGWarpConfigDetail((char *) (p ? p : ""));
+    if (p) (*env)->ReleaseStringUTFChars(env, path, p);
+    return take(env, r);
+}
+
+JNIEXPORT jstring JNICALL JS(nativeProbeWarpBatch)(JNIEnv *env, jclass c, jstring pathsJson, jstring target, jstring confirmTarget, jlong fastTimeoutMs, jlong totalTimeoutMs, jint requireReuse) {
+    const char *pj = pathsJson ? (*env)->GetStringUTFChars(env, pathsJson, 0) : NULL;
+    const char *t = target ? (*env)->GetStringUTFChars(env, target, 0) : NULL;
+    const char *ct = confirmTarget ? (*env)->GetStringUTFChars(env, confirmTarget, 0) : NULL;
+    char *r = ProbeAWGWarpBatch((char *) (pj ? pj : ""), (char *) (t ? t : ""), (char *) (ct ? ct : ""), fastTimeoutMs, totalTimeoutMs, requireReuse);
+    if (pj) (*env)->ReleaseStringUTFChars(env, pathsJson, pj);
+    if (t) (*env)->ReleaseStringUTFChars(env, target, t);
+    if (ct) (*env)->ReleaseStringUTFChars(env, confirmTarget, ct);
+    return take(env, r);
+}
+
+JNIEXPORT jint JNICALL JS(nativeClearPromotedWarp)(JNIEnv *env, jclass c) { return ClearPromotedAWGWarp(); }
+JNIEXPORT jstring JNICALL JS(nativeWarpDiag)(JNIEnv *env, jclass c) { return take(env, GetAWGWarpDiag()); }
 
 JNIEXPORT jint JNICALL JS(nativeStartMt)(JNIEnv *env, jclass c, jstring host, jint port, jstring secret, jstring cfg, jint verbose) {
     const char *h = (*env)->GetStringUTFChars(env, host, 0);

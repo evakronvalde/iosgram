@@ -141,6 +141,12 @@ public final class IosgramWsProxyLog {
         return c;
     }
 
+    /** Records an important lifecycle event regardless of capture window (e.g. WARP retune start/ok). */
+    public static void recordEvent(String code, String detail) {
+        if (TextUtils.isEmpty(detail)) return;
+        addLocked("INFO", TextUtils.isEmpty(code) ? "INFO" : code, detail);
+    }
+
     /** Records a warning (failover, watchdog thaw, VPN pause). */
     public static void recordWarn(String code, String detail) {
         if (TextUtils.isEmpty(detail)) return;
@@ -354,16 +360,44 @@ public final class IosgramWsProxyLog {
                 "Primary route timed out slower than Telegram's socket timeout, so the fallback connected after Telegram had already closed the socket. Switch mode to Auto (Cloudflare port 80 first) or directly to a working route."
             );
         }
+        if (s.contains("configureawgwarp rc=") || s.contains("start.warp_configure")
+                || s.contains("validateawgwarpconfig rc=") || s.contains("start.warp_validate")
+                || s.contains("awg/warp route configuration rejected")
+                || s.contains("resolve awg/warp endpoint")
+                || s.contains("config_or_tunnel_init_failed")) {
+            return new Cause(
+                "WARP_CONFIG_FAILED", "ERROR",
+                "Не удалось инициализировать туннель WARP (DNS или профиль)",
+                "Failed to initialize WARP tunnel (DNS or profile)",
+                "Ядро AmneziaWG не смогло поднять профиль (чаще всего провайдер не резолвит engage.cloudflareclient.com или повреждено поле в .conf). Нажмите «Проверить и автоподобрать», чтобы переключиться на прямой IPv4-адрес, или пересоздайте профиль.",
+                "AmneziaWG core could not initialize the profile (usually ISP failed to resolve engage.cloudflareclient.com or a .conf field is invalid). Tap «Check & Auto-Tune» to switch to a direct IPv4 endpoint, or recreate the profile."
+            );
+        }
+        if (s.contains("blocked_ru_colo_")) {
+            return new Cause(
+                "WARP_RU_COLO_BLOCKED", "WARN",
+                "WARP направлен через российский узел Cloudflare (DME/LED/KJA)",
+                "WARP routed through a Russian Cloudflare PoP (DME/LED/KJA)",
+                "Провайдер маршрутизирует этот IP WARP в локальный узел Cloudflare в РФ, откуда доступ к Telegram ограничен. Повторите автоподбор или выберите адрес из подсетей 8.x / 162.159.193.x, либо переключитесь на CF Worker.",
+                "ISP routes this WARP IP to a local Russian Cloudflare PoP where Telegram access is restricted. Retry auto-tune, try an 8.x / 162.159.193.x endpoint, or switch to CF Worker."
+            );
+        }
         if (s.contains("awg_warp_duplex_cooldown") || s.contains("zero-downlink")
+                || s.contains("handshake_ok_no_tcp")
+                || s.contains("telegram_roundtrip_failed")
+                || s.contains("confirm_roundtrip_failed")
+                || (s.contains("bytes_down=0") && parseLogLong(s, "bytes_up=") >= 1024L
+                    && (s.contains("actual_backend=awg_warp") || s.contains("selected_backend=awg_warp")
+                        || s.contains("mtproto_duplex_verified=false")))
                 || (s.contains("down_bytes=0") && s.contains("actual_backend=awg_warp")
                     && (!s.contains("first_terminator=client_to_upstream")
                         || (!s.contains("up_bytes=0") && parseLogLong(s, "duration_ms=") >= 3000L)))) {
             return new Cause(
                 "WARP_DUPLEX_BLACKHOLE", "ERROR",
-                "WARP подключился, но сервер не отвечает (down_bytes=0)",
-                "WARP TCP connected but no downlink data arrived (down_bytes=0)",
-                "Туннель AmneziaWG установил TCP с DC Telegram, но входящие данные не доходят (фильтрация endpoint :2408 или PMTU blackhole на Wi-Fi/PPPoE). Нажмите «Проверить и подобрать endpoint» (зависший узел будет пропущен автоматически) и попробуйте снизить WARP MTU до 1200 или 1120.",
-                "AmneziaWG tunnel connected TCP to Telegram DC, but zero downlink bytes arrived (ISP filtering on :2408 or PMTU blackhole on Wi-Fi/PPPoE). Tap «Check & Tune Endpoint» (stalled endpoint is now skipped automatically) and try lowering WARP MTU to 1200 or 1120."
+                "WARP подключился, но входящий трафик заблокирован (bytes_down=0)",
+                "WARP connected but downlink traffic is dropped (bytes_down=0)",
+                "Рукопожатие AmneziaWG и TCP к DC Telegram прошли, но входящие пакеты не доходят — типичная пост-хендшейк блокировка ТСПУ (по статической сигнатуре I1, адресу 162.159.192.1:2408 или MTU). Нажмите «Проверить и автоподобрать» или смените «Маскировку WARP (AWG 3.1)» (STUN/SIP/DNS/DTLS/QUIC); при сохранении проблемы переключите маршрут на «Сначала WARP, затем запасные».",
+                "AmneziaWG handshake and inner TCP to Telegram DC succeeded, but zero downlink bytes arrived — typical post-handshake DPI drop (static I1 signature, filtered 162.159.192.1:2408, or PMTU blackhole). Tap «Check & Auto-Tune» or switch «WARP Obfuscation (AWG 3.1)» (STUN/SIP/DNS/DTLS/QUIC), or use «WARP first, then fallbacks»."
             );
         }
         if (s.contains("reason=quota_exhausted") || s.contains("do-quota-exhausted")
@@ -555,12 +589,24 @@ public final class IosgramWsProxyLog {
         sb.append("warp_profile_present: ").append(IosgramWsProxy.hasWarpProfile()).append('\n');
         if (IosgramWsProxy.hasWarpProfile()) {
             sb.append("warp_endpoint: ").append(IosgramWsProxy.currentWarpEndpoint()).append('\n');
+            sb.append("warp_endpoint_mode: ").append(IosgramWsProxy.isWarpEndpointManual() ? "manual" : "auto").append('\n');
             sb.append("warp_mtu: ").append(IosgramWsProxy.warpMtu()).append('\n');
+            sb.append("warp_obf_mode: ").append(IosgramWsProxy.warpObfMode()).append('\n');
+            sb.append("warp_obf_active: ").append(IosgramWsProxy.warpObfActiveLabel()).append('\n');
             sb.append("warp_imported: ").append(IosgramWsProxy.prefs().getBoolean("warp_imported", false)).append('\n');
+            sb.append("warp_imported_locked: ").append(IosgramWsProxy.isWarpImportedLocked()).append('\n');
+            String colo = IosgramWsProxy.warpColo();
+            if (!colo.isEmpty()) {
+                sb.append("warp_colo: ").append(colo).append('\n');
+            }
             sb.append("warp_verified: ").append(IosgramWsProxy.prefs().contains("warp_verified")
                 ? String.valueOf(IosgramWsProxy.prefs().getBoolean("warp_verified", false)) : "unchecked").append('\n');
             sb.append("warp_config_valid: ").append(IosgramWsProxy.isWarpConfigValid()).append('\n');
             sb.append("warp_configure_rc: ").append(IosgramWsProxy.lastWarpConfigureRc()).append('\n');
+            org.json.JSONObject wdiag = IosgramWsProxy.warpDiagJson();
+            if (wdiag != null) {
+                sb.append("warp_diag: ").append(wdiag.toString()).append('\n');
+            }
         }
         sb.append("vpn_guard_enabled: ").append(IosgramVpnProxyGuard.enabled()).append('\n');
         sb.append("tg_proxy_turned_off: ").append(IosgramWsProxy.turnedOffInTelegram()).append('\n');
@@ -595,6 +641,15 @@ public final class IosgramWsProxyLog {
         }
         for (Cause c : detectCausesInText(coreLog)) {
             if (!causes.containsKey(c.code)) causes.put(c.code, c);
+        }
+        if (!TextUtils.isEmpty(st) && IosgramWsProxy.hasWarpProfile()
+                && (IosgramWsProxy.isWarpDownlinkStalled()
+                    || (IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode())
+                        && st.contains("bytes_down=0") && st.contains("mtproto_duplex_verified=false")))) {
+            final Cause liveCause = classify(st + ";actual_backend=awg_warp");
+            if (!"UNKNOWN_NET_ERR".equals(liveCause.code) && !causes.containsKey(liveCause.code)) {
+                causes.put(liveCause.code, liveCause);
+            }
         }
         if (isVpnActive(ctx)) {
             final Cause vpn = new Cause("VPN_ACTIVE", "INFO",

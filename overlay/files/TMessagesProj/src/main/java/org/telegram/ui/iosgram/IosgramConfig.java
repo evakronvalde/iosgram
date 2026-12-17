@@ -21,7 +21,7 @@ public final class IosgramConfig {
     /** The app's own name (F0.4). */
     public static final String APP_NAME = "iOSgram";
     /** #72 M4: the build stage, compared with the «version» of an update manifest. Bump with every stage. */
-    public static final String STAGE = "34.6";
+    public static final String STAGE = "34.7";
     /** 33h5: версия оригинального Telegram для Android, на котором основан форк (строка «Telegram для Android» в настройках). */
     public static final String UPSTREAM_VERSION = "13.4.6";
     public static final int UPSTREAM_CODE = 7421;
@@ -926,6 +926,10 @@ public final class IosgramConfig {
             final java.util.HashMap<String, String> map = getI18nMap(lang);
             final String hit = map.get(en);
             resolved = hit != null ? hit : en;
+        }
+        final String custom = IosgramLangCustomizer.overrideText(en, resolved);
+        if (custom != null) {
+            return custom;
         }
         // follows the user's lowercase language file (IosStrings, #51/#54) like the rest of the UI
         return org.telegram.ui.ios.IosStrings.lowerServerText(resolved);

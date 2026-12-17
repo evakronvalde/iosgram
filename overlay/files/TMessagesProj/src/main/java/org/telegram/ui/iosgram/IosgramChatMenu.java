@@ -155,9 +155,9 @@ public final class IosgramChatMenu {
     // settings sections
     public static final String S_NOTIFICATIONS = "notifications", S_PRIVACY = "privacy", S_DATA = "data", S_APPEARANCE = "appearance",
         S_FOLDERS = "folders", S_DEVICES = "devices", S_LANGUAGE = "language", S_POWER = "power", S_STICKERS = "stickers",
-        S_IOSGRAM = "iosgram", S_MY_MUSIC = "mymusic", S_SAVED = "savedmsgs";
+        S_IOSGRAM = "iosgram", S_ASSISTANT = "assistant", S_MY_MUSIC = "mymusic", S_SAVED = "savedmsgs";
     public static final List<String> SETTINGS = Arrays.asList(S_NOTIFICATIONS, S_PRIVACY, S_DATA, S_APPEARANCE, S_FOLDERS, S_DEVICES,
-        S_LANGUAGE, S_POWER, S_STICKERS, S_SAVED, S_MY_MUSIC, S_IOSGRAM);
+        S_LANGUAGE, S_POWER, S_STICKERS, S_SAVED, S_MY_MUSIC, S_ASSISTANT, S_IOSGRAM);
 
     public static final int MAX_ENTRIES = 16;
     private static final String KEY = "chat_menu";
@@ -258,6 +258,7 @@ public final class IosgramChatMenu {
             case S_STICKERS: return t("Стикеры и эмодзи", "Stickers and Emoji");
             case S_SAVED: return t("Избранное", "Saved Messages");
             case S_MY_MUSIC: return t("Моя музыка", "My Music");
+            case S_ASSISTANT: return t("Ассистент", "Assistant");
             case S_IOSGRAM: return IosgramFeaturesActivity.title().toString();
         }
         return key;
@@ -276,6 +277,7 @@ public final class IosgramChatMenu {
             case S_STICKERS: return R.drawable.msg_sticker;
             case S_SAVED: return R.drawable.msg_saved;
             case S_MY_MUSIC: return R.drawable.ios_item_list_icons_play;
+            case S_ASSISTANT: return R.drawable.iosgram_settings_features;
             case S_IOSGRAM: return R.drawable.msg_settings;
         }
         return R.drawable.msg_settings;
@@ -314,6 +316,7 @@ public final class IosgramChatMenu {
                     case S_STICKERS: return new int[]{R.drawable.ios_item_list_icons_sticker, orange, 30};
                     case S_SAVED: return new int[]{R.drawable.ios_item_list_icons_savedmessages, blue, 30};
                     case S_MY_MUSIC: return new int[]{R.drawable.iosgram_settings_music, 0xFFFA233B, 26};
+                    case S_ASSISTANT: return new int[]{R.drawable.iosgram_settings_features, org.telegram.ui.ios.IosColors.accent(), 28};
                     case S_IOSGRAM: return new int[]{R.drawable.iosgram_settings_features, 0xFFC46EF4, 26};
                 }
                 break;

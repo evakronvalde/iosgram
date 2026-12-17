@@ -79,6 +79,10 @@ public class IosgramTabGlyph extends Drawable {
         return new IosgramTabGlyph(GLYPH_SAVED, 30);
     }
 
+    public static Drawable forAssistant() {
+        return new IosgramTabGlyph(4, 30);
+    }
+
     public static Drawable forMiniApp(int iconIndex) {
         return new IosgramTabGlyph(normalizeMiniAppIndex(iconIndex), 30);
     }

@@ -7,7 +7,8 @@
 //   boost  = 1 + smoothstep((outer - d) / outer) * 0.5           outer = 2 pt (outerEdgeDistance)
 //   source = p + inwardNormal * mag * boost * 20 pt             (the mesh extends 1 pt beyond each side, identity mapping)
 //   source is clamped to the shape's rect (fromX/fromY are clamped to 0…1 in the mesh).
-// The colour matrix and the 2 pt blur of the backdrop are applied before this shader (RenderEffect chain).
+// The 2 pt blur of the backdrop is applied before this shader (RenderEffect chain);
+// IosGlass.COLOR_MATRIX is fused inline here to avoid a separate offscreen RenderEffect pass.
 
 uniform shader img;
 
@@ -61,43 +62,52 @@ half4 main(float2 fragCoord) {
   float sd = sdfRect(p, radius);
   float d = max(0.0, -sd);
 
-  // outward normal of the rounded rect (finite differences, as the Android lens does)
-  float sdX = sdfRect(p + float2(1.0, 0.0), radius);
-  float sdY = sdfRect(p + float2(0.0, 1.0), radius);
-  float2 n = float2(sdX - sd, sdY - sd);
-  float nl = length(n);
-  n = nl > 0.0001 ? n / nl : float2(0.0);
-
   float weight = clamp(1.0 - d / max(edge_distance, 0.0001), 0.0, 1.0);
-  float mag = weight > 0.0 ? bezierPoint(weight) : 0.0;
-  float boost = 1.0;
-  if (outer_edge > 0.0) {
-    float t = clamp((outer_edge - d) / outer_edge, 0.0, 1.0);
-    boost = 1.0 + t * t * (3.0 - 2.0 * t) * 0.5;
-  }
+  float2 src = p;
+  if (weight > 0.0) {
+    // outward normal of the rounded rect (only evaluated inside the refracting rim)
+    float sdX = sdfRect(p + float2(1.0, 0.0), radius);
+    float sdY = sdfRect(p + float2(0.0, 1.0), radius);
+    float2 n = float2(sdX - sd, sdY - sd);
+    float nl = length(n);
+    n = nl > 0.0001 ? n / nl : float2(0.0);
 
-  // the mesh only extends `overscan` beyond the bounds (insetPoints = -1): with no displacement from == to
-  float2 src = p - n * (mag * boost * displacement);
+    float mag = bezierPoint(weight);
+    float boost = 1.0;
+    if (outer_edge > 0.0 && d < outer_edge) {
+      float t = clamp((outer_edge - d) / outer_edge, 0.0, 1.0);
+      boost = 1.0 + t * t * (3.0 - 2.0 * t) * 0.5;
+    }
+    src = p - n * (mag * boost * displacement);
+  }
   src = clamp(src, -size + 0.5, size - 0.5);
 
   half4 bg = img.eval(center + src);
-  if (legibility.y > 0.0 || legibility.z != 0.0) {
-    float a = max(float(bg.a), 0.0001);
+  float a = float(bg.a);
+  if (a > 0.0001) {
     float3 c = float3(bg.rgb) / a;
-    float l = dot(c, float3(0.2126, 0.7152, 0.0722));
-    float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-    if (legibility.z > 0.0) {
-      // vivid colours (an avatar, a sticker, a coloured bubble) are muted under the glass
-      c = mix(c, float3(l), clamp(chroma * legibility.z, 0.0, 1.0));
-    } else if (legibility.z < 0.0) {
-      // #54: iOS vibrancy — the colours under the glass are boosted, not muted
-      c = clamp(float3(l) + (c - float3(l)) * (1.0 - legibility.z), 0.0, 1.0);
+    // Fused IosGlass.COLOR_MATRIX (matches LegacyGlassView saturation/brightness boost)
+    c = clamp(float3(
+      dot(c, float3(2.6705, -1.1088, -0.1117)) + 0.05,
+      dot(c, float3(-0.3295, 1.8914, -0.1119)) + 0.05,
+      dot(c, float3(-0.3297, -1.1084, 2.8881)) + 0.05
+    ), 0.0, 1.0);
+    if (legibility.y > 0.0 || legibility.z != 0.0) {
+      float l = dot(c, float3(0.2126, 0.7152, 0.0722));
+      float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+      if (legibility.z > 0.0) {
+        // vivid colours (an avatar, a sticker, a coloured bubble) are muted under the glass
+        c = mix(c, float3(l), clamp(chroma * legibility.z, 0.0, 1.0));
+      } else if (legibility.z < 0.0) {
+        // #54: iOS vibrancy — the colours under the glass are boosted, not muted
+        c = clamp(float3(l) + (c - float3(l)) * (1.0 - legibility.z), 0.0, 1.0);
+      }
+      // a backdrop as light (dark) as the labels is pulled to the glass tint, the rest is left as it is
+      float risk = smoothstep(0.4, 0.95, 1.0 - abs(l - legibility.x));
+      float fa = max(foreground_color_premultiplied.a, 0.0001);
+      float3 tint = foreground_color_premultiplied.a > 0.001 ? foreground_color_premultiplied.rgb / fa : float3(1.0 - legibility.x);
+      c = mix(c, tint, risk * legibility.y);
     }
-    // a backdrop as light (dark) as the labels is pulled to the glass tint, the rest is left as it is
-    float risk = smoothstep(0.4, 0.95, 1.0 - abs(l - legibility.x));
-    float fa = max(foreground_color_premultiplied.a, 0.0001);
-    float3 tint = foreground_color_premultiplied.a > 0.001 ? foreground_color_premultiplied.rgb / fa : float3(1.0 - legibility.x);
-    c = mix(c, tint, risk * legibility.y);
     bg = half4(half3(c * a), bg.a);
   }
   return srcOver(half4(foreground_color_premultiplied), bg);
