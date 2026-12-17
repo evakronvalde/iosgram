@@ -75,7 +75,7 @@ public final class IosgramWrappedMusic {
         "кости", "кожа", "кровь", "любовь", "юность", "весна", "лето", "осень", "зима",
         "queen", "kiss", "tool", "muse", "blur", "cure", "bones", "future", "weeknd",
         "bush", "live", "ride", "low", "wire", "hole", "cake", "heart", "wings", "cream",
-        "bread", "train", " Keane", "lamb", "swans", "sleep", "death", "ghost", "brand", "faces"
+        "bread", "train", "keane", "lamb", "swans", "sleep", "death", "ghost", "brand", "faces"
     ));
 
     static {
@@ -402,6 +402,15 @@ public final class IosgramWrappedMusic {
         }
         if (low.contains("classical") || low.contains("soundtrack") || low.contains("score") || low.contains("классик")) {
             return ru ? "Саундтреки и неоклассика" : "Soundtrack & Classical";
+        }
+        if (low.contains("country") || low.contains("americana") || low.contains("bluegrass") || low.contains("кантри")) {
+            return ru ? "Кантри" : "Country";
+        }
+        if (low.contains("folk") || low.contains("singer/songwriter") || low.contains("acoustic") || low.contains("фолк")) {
+            return ru ? "Фолк и акустика" : "Folk & Acoustic";
+        }
+        if (low.contains("jazz") || low.contains("blues") || low.contains("джаз") || low.contains("блюз")) {
+            return ru ? "Джаз и блюз" : "Jazz & Blues";
         }
         if (low.contains("jazz") || low.contains("lofi") || low.contains("lo-fi") || low.contains("джаз")) {
             return ru ? "Джаз и лоу-фай" : "Jazz & Lo-Fi";
@@ -1234,6 +1243,7 @@ public final class IosgramWrappedMusic {
             || low.equals("unknown artist")
             || low.equals("unknown")
             || low.equals("неизвестный артист")
+            || low.equals("неизвестный исполнитель")
             || low.equals("неизвестен")
             || low.equals("<unknown>");
     }
@@ -1292,12 +1302,14 @@ public final class IosgramWrappedMusic {
         final String want = normalizeArtistMatchKey(wantArtist);
         final String cand = normalizeArtistMatchKey(candidateName);
         if (want.isEmpty() || cand.isEmpty()) return -1;
-        final int fanBonus = Math.min(900_000, Math.max(0, nbFan));
+        // Continuous monotonic popularity score (no hard 900k ceiling, prevents overflow)
+        final long clampedFans = Math.max(0L, nbFan);
+        final int fanBonus = (int) Math.min(800_000_000L, clampedFans);
         if (cand.equals(want)) {
-            return 1_000_000 + fanBonus;
+            return 1_000_000_000 + fanBonus;
         }
         if (("the " + want).equals(cand) || want.equals("the " + cand)) {
-            return 750_000 + Math.min(500_000, Math.max(0, nbFan));
+            return 500_000_000 + (int) Math.min(400_000_000L, clampedFans);
         }
         return -1;
     }

@@ -210,15 +210,11 @@ public class IosgramAccentCell extends HorizontalScrollView {
                     p.setColor(0x33808080);
                     canvas.drawCircle(cx, cy, rad, p);
                     p.setStyle(Paint.Style.FILL);
-                    if (c == 0) {
-                        // Intuitive circular reset/auto-theme icon instead of cryptic «A» letter
-                        final int fg = org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(fill) > 0.6f ? 0xCC000000 : 0xEEFFFFFF;
-                        drawDefaultResetGlyph(canvas, cx, cy, dp(sel ? 5.2f : 6.6f), fg);
-                    }
+                    // Phase 32 #5: keep the default incoming swatch clean (no inner reset arrow glyph)
                     continue;
                 }
                 if (bubbles && c == 0) {
-                    // «как акцент»: accent fill with crisp iOS auto-sparkle glyph (replaces cryptic «A»)
+                    // Phase 32 #5: clean accent swatch (no inner sparkle glyph)
                     final int ac = IosgramAccent.current() | 0xFF000000;
                     p.setColor(ac);
                     p.setStyle(Paint.Style.FILL);
@@ -229,8 +225,6 @@ public class IosgramAccentCell extends HorizontalScrollView {
                         p.setStyle(Paint.Style.FILL);
                     }
                     canvas.drawCircle(cx, cy, (sel ? dp(11.5f) : dp(17)) * scale, p);
-                    final int fg = org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(ac) > 0.68f ? 0xDD000000 : 0xFFFFFFFF;
-                    drawAutoAccentSparkle(canvas, cx, cy, dp(sel ? 5.6f : 7.4f), fg);
                     continue;
                 }
                 p.setColor(c);

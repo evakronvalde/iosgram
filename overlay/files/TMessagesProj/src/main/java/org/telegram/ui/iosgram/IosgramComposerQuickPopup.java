@@ -277,19 +277,20 @@ public final class IosgramComposerQuickPopup {
     private static ArrayList<GalleryEntry> queryRecentGallery(Context context, int limit) {
         final ArrayList<GalleryEntry> list = new ArrayList<>(limit);
         try {
-            final MediaController.AlbumEntry album = MediaController.allMediaAlbumEntry;
-            if (album != null && album.photos != null && !album.photos.isEmpty()) {
-                final int n = Math.min(limit, album.photos.size());
+            final org.telegram.utils.gallery.GallerySnapshot snap = org.telegram.utils.gallery.GalleryStore.getInstance().snapshot();
+            final org.telegram.utils.gallery.GalleryAlbum album = snap != null ? snap.allMedia : null;
+            if (album != null && album.items != null && album.items.length > 0) {
+                final int n = Math.min(limit, album.items.length);
                 for (int k = 0; k < n; k++) {
-                    final MediaController.PhotoEntry e = album.photos.get(k);
+                    final org.telegram.utils.gallery.GalleryItem e = album.items[k];
                     if (e == null || TextUtils.isEmpty(e.path)) continue;
-                    android.net.Uri uri = e.isVideo ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-                    if (e.imageId > 0) {
-                        uri = ContentUris.withAppendedId(uri, e.imageId);
+                    android.net.Uri uri = e.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                    if (e.id > 0) {
+                        uri = ContentUris.withAppendedId(uri, e.id);
                     } else {
                         uri = android.net.Uri.fromFile(new java.io.File(e.path));
                     }
-                    list.add(new GalleryEntry(e.imageId, e.path, uri, e.isVideo, e.duration * 1000L));
+                    list.add(new GalleryEntry(e.id, e.path, uri, e.video, e.duration * 1000L));
                 }
             }
             if (list.isEmpty()) {

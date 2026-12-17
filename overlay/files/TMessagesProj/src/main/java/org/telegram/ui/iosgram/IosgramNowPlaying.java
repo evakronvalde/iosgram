@@ -286,11 +286,12 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         titleBlock = new LinearLayout(context);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
         titleView = text(context, 24, IosFonts.semibold(), P);
-        titleView.setLetterSpacing(-0.02f);
+        // Phase 33: SF Pro Display is already optically narrower than Text; -0.02f visibly squeezed track titles.
+        titleView.setLetterSpacing(Math.max(0.004f, IosFonts.trackingEm(IosFonts.Design.DISPLAY, 24f)));
         // #72 M3: the author one step heavier than Regular — but with Bold Text Medium and Semibold both become Bold,
         // so the title and the author looked the same (#80): there the author stays one step under the title
         artistView = text(context, 19, IosFonts.boldText() ? IosFonts.regular() : IosFonts.medium(), S);
-        artistView.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.TEXT, 19f));
+        artistView.setLetterSpacing(0f);
         // #69: centred under the big artwork (OverlayAudioPlayerControlsNode: expanded → title centred)
         titleView.setGravity(Gravity.CENTER_HORIZONTAL);
         artistView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -303,7 +304,9 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         compactBlock.setOrientation(LinearLayout.VERTICAL);
         compactBlock.setGravity(Gravity.CENTER_VERTICAL);
         compactTitle = text(context, 17, IosFonts.semibold(), P);
+        compactTitle.setLetterSpacing(0f);
         compactArtist = text(context, 17, IosFonts.regular(), S);
+        compactArtist.setLetterSpacing(0f);
         compactBlock.addView(compactTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         compactBlock.addView(compactArtist, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         compactBlock.setAlpha(0f);
@@ -507,7 +510,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         root.addView(lyricsList);
 
         // queue list
-        queueList = new FadeList(context, dp(28));
+        queueList = new FadeList(context, dp(48));
         queueList.setLayoutManager(new LinearLayoutManager(context));
         queueList.setAdapter(queueAdapter = new QueueAdapter());
         queueList.setVisibility(View.GONE);
@@ -703,8 +706,19 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
             if (gradH != h) {
                 gradH = h;
-                top = new android.graphics.LinearGradient(0, 0, 0, fade, 0xFF000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP);
-                bottom = new android.graphics.LinearGradient(0, h - fade * 1.6f, 0, h, 0x00000000, 0xFF000000, android.graphics.Shader.TileMode.CLAMP);
+                final int steps = 9;
+                final int[] tc = new int[steps];
+                final int[] bc = new int[steps];
+                final float[] fp = new float[steps];
+                for (int i = 0; i < steps; i++) {
+                    final float t = i / (float) (steps - 1);
+                    final float s = t * t * (3f - 2f * t);
+                    tc[i] = Math.round(255 * (1f - s)) << 24;
+                    bc[i] = Math.round(255 * s) << 24;
+                    fp[i] = t;
+                }
+                top = new android.graphics.LinearGradient(0, 0, 0, fade, tc, fp, android.graphics.Shader.TileMode.CLAMP);
+                bottom = new android.graphics.LinearGradient(0, h - fade * 1.6f, 0, h, bc, fp, android.graphics.Shader.TileMode.CLAMP);
             }
             final int sc = canvas.saveLayer(0, 0, w, h, null);
             super.draw(canvas);
@@ -1235,6 +1249,16 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
                 }
             });
         } else if (isIosMusic) {
+            org.telegram.ui.iosgram.music.IosgramMusicProviders.prefetchTrackForShare(mo);
+            o.add(R.drawable.msg_share, t("Поделиться в чат", "Share to Chat"), () -> {
+                try {
+                    org.telegram.ui.iosgram.music.IosgramMusicProviders.prefetchTrackForShare(mo);
+                    final ShareAlert alert = ShareAlert.createShareAlert(getContext(), mo, null, false, null, false);
+                    alert.show();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
             final org.telegram.ui.iosgram.music.IosgramMusicTrack mtr =
                 org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attach);
             if (mtr != null && !org.telegram.ui.iosgram.music.IosgramMusicProviders.isTrackSaved(mtr.ensureDocId())) {
@@ -1531,11 +1555,14 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             final TextView tv = new TextView(parent.getContext());
             if (viewType == TYPE_LINE) {
-                tv.setTypeface(IosFonts.bold());
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 27);
-                tv.setLetterSpacing(-0.025f);
-                tv.setLineSpacing(0, 1.05f);
-                tv.setPadding(dp(30), dp(9), dp(30), dp(9));
+                // Match iPhone Apple Music / iOS lyrics typography: SF Pro Display Bold, open tracking & airy line height
+                tv.setTypeface(IosFonts.get(IosFonts.Design.DISPLAY, IosFonts.Weight.BOLD, false));
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28);
+                tv.setTextScaleX(1.0f);
+                tv.setLetterSpacing(IosFonts.trackingEm(IosFonts.Design.DISPLAY, 28f));
+                tv.setLineSpacing(dp(3), 1.18f);
+                tv.setIncludeFontPadding(false);
+                tv.setPadding(dp(26), dp(12), dp(26), dp(12));
             } else {
                 tv.setTypeface(IosFonts.regular());
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
@@ -1671,7 +1698,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         lastUserLyricsScroll = System.currentTimeMillis();
         if (lyricSelCopy != null) {
             final int n = lyricSel.size();
-            lyricSelCopy.setText(n == 0 ? t("Копировать", "Copy") : t("Копировать · " + n, "Copy · " + n));
+            lyricSelCopy.setText(n == 0 ? t("Копировать", "Copy") : t("Копировать (" + n + ")", "Copy (" + n + ")"));
             lyricSelCopy.setAlpha(n == 0 ? 0.4f : 1f);
             lyricSelCopy.setEnabled(n > 0);
         }

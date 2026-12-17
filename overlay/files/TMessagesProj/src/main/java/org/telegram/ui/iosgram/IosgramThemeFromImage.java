@@ -560,7 +560,7 @@ public class IosgramThemeFromImage extends IosgramSheet {
         bigPreview.invalidate();
         swatches.removeAllViews();
         LinearLayout line = null;
-        final String[] titles = {t("Акцент", "Accent"), t("Мои", "Mine"), t("Мои · градиент", "Mine · gradient"),
+        final String[] titles = {t("Акцент", "Accent"), t("Мои", "Mine"), t("Мои (градиент)", "Mine (gradient)"),
             t("Входящие", "Incoming"), t("Фон сверху", "Bg top"), t("Фон снизу", "Bg bottom")};
         final int[] colors = {edit.accent, edit.out1, edit.out2, edit.in, edit.bg1, edit.bg2};
         for (int i = 0; i < titles.length; i++) {

@@ -9,7 +9,7 @@ set -uo pipefail
 PROJ=${IOSGRAM_PROJECT_DIR:-/home/user/iosgram-33e-recovery}
 ENVDIR=${IOSGRAM_BUILD_ENV_DIR:-$HOME/.cache/buildenv}
 REPO=${IOSGRAM_ANDROID_DIR:-$HOME/.cache/repos/android}
-BASE_SHA=378037ad3c81fe838d8e16fbf3af0b4b58e9f0df
+BASE_SHA=4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
 mkdir -p "$ENVDIR/bin" "$ENVDIR/platforms/android-36" "$(dirname "$REPO")"
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 

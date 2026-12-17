@@ -68,7 +68,7 @@ public final class IosgramMusicProviders {
     public static final String SCOPE_TELEGRAM = "telegram";
 
     public static final long MAX_AUDIO_CACHE_BYTES = 512L * 1024L * 1024L;
-    private static final long CACHE_DELAY_MS = 4_000L;
+    private static final long CACHE_DELAY_MS = 600L;
     private static final long SEARCH_CACHE_TTL_MS = 5L * 60_000L;
     private static final String PREF_NAME = "iosgram_music_providers";
     private static final String KEY_SAVED_TRACKS_FILE = "iosgram_native_tracks_v1.json";
@@ -1072,6 +1072,18 @@ public final class IosgramMusicProviders {
                 }
             }
             merged.tracks.addAll(dedupTracks.values());
+            // Phase 31: boost tracks whose title / artist+title matches the query closely so exact song queries stay at the top.
+            final String qKey = normKey(query);
+            if (!qKey.isEmpty() && merged.tracks.size() > 1) {
+                final java.util.IdentityHashMap<IosgramMusicTrack, Integer> origIdx = new java.util.IdentityHashMap<>();
+                for (int i = 0; i < merged.tracks.size(); i++) origIdx.put(merged.tracks.get(i), i);
+                java.util.Collections.sort(merged.tracks, (a, b) -> {
+                    final int sa = trackQueryScore(a, qKey);
+                    final int sb = trackQueryScore(b, qKey);
+                    if (sa != sb) return Integer.compare(sb, sa);
+                    return Integer.compare(origIdx.get(a), origIdx.get(b));
+                });
+            }
 
             final LinkedHashMap<String, IosgramMusicAlbum> dedupAlbums = new LinkedHashMap<>();
             for (int row = 0; row < maxAlbums; row++) {
@@ -1326,7 +1338,9 @@ public final class IosgramMusicProviders {
         if (provider == null) {
             throw new IOException("Unknown music provider: " + track.providerId);
         }
-        final IosgramMusicStream resolved;
+        IosgramMusicStream resolved = null;
+        IOException primaryFailure = null;
+        boolean allowGeoFallback = false;
         try {
             resolved = provider.resolveStream(track, getToken(provider.id()));
             clearAuthError(provider.id());
@@ -1335,8 +1349,35 @@ public final class IosgramMusicProviders {
                 recordAuthError(provider.id(), ae.getMessage());
             }
             throw ae;
+        } catch (IosgramMusicProvider.ProviderException pe) {
+            primaryFailure = pe;
+            allowGeoFallback = (pe.kind == IosgramMusicProvider.ErrorKind.UNAVAILABLE
+                || pe.kind == IosgramMusicProvider.ErrorKind.PROXY_BLOCKED
+                || pe.kind == IosgramMusicProvider.ErrorKind.PROVIDER_ERROR
+                || pe.kind == IosgramMusicProvider.ErrorKind.TIMEOUT
+                || pe.kind == IosgramMusicProvider.ErrorKind.NETWORK_RESET
+                || pe.kind == IosgramMusicProvider.ErrorKind.RATE_LIMIT
+                || allowCrossProviderFallback());
         } catch (Throwable e) {
-            throw IosgramMusicNet.classifyError(e, provider.displayName());
+            final IosgramMusicProvider.ProviderException ce = IosgramMusicNet.classifyError(e, provider.displayName());
+            primaryFailure = ce;
+            allowGeoFallback = (ce.kind != IosgramMusicProvider.ErrorKind.OFFLINE
+                && ce.kind != IosgramMusicProvider.ErrorKind.AUTH_REQUIRED
+                && ce.kind != IosgramMusicProvider.ErrorKind.AUTH_EXPIRED)
+                || allowCrossProviderFallback();
+        }
+        // Phase 31: if a track is geo-blocked / unavailable on the primary source (e.g. YouTube Music in RU),
+        // seamlessly search & resolve an unblocked matching stream across fallback providers (SoundCloud, Audius,
+        // Bandcamp, YouTube, plus VK/Yandex if authorized).
+        if ((resolved == null || TextUtils.isEmpty(resolved.streamUrl)) && (allowGeoFallback || allowCrossProviderFallback())) {
+            final IosgramMusicStream fb = resolveCrossProviderFallback(track, provider.id(), true);
+            if (fb != null && !TextUtils.isEmpty(fb.streamUrl)) {
+                resolved = fb;
+                org.telegram.messenger.FileLog.d("[Music] geo-block fallback resolved " + track.artist + " - " + track.title + " via " + fb.resolvedFromProviderId);
+            }
+        }
+        if ((resolved == null || TextUtils.isEmpty(resolved.streamUrl)) && primaryFailure != null) {
+            throw primaryFailure;
         }
         if (resolved != null && !TextUtils.isEmpty(resolved.streamUrl)) {
             track.isHls = resolved.isHls;
@@ -1366,34 +1407,75 @@ public final class IosgramMusicProviders {
             LocaleController.formatString(R.string.IosMusicErrUnavailable, provider.displayName()));
     }
 
-    /** Only invoked when the user explicitly enabled {@link #allowCrossProviderFallback()}. */
+    private static int trackQueryScore(IosgramMusicTrack t, String qKey) {
+        if (t == null || TextUtils.isEmpty(t.title)) return -100;
+        final String tk = normKey(t.title);
+        final String ak = normKey(t.artist);
+        final String both = (ak.isEmpty() ? tk : (ak + " " + tk)).trim();
+        final String bothRev = (ak.isEmpty() ? tk : (tk + " " + ak)).trim();
+        int score = t.isPreview ? -20 : 10;
+        if (tk.equals(qKey) || both.equals(qKey) || bothRev.equals(qKey)) score += 120;
+        else if (qKey.contains(tk) && tk.length() >= 3 && !ak.isEmpty() && qKey.contains(ak)) score += 100;
+        else if (tk.startsWith(qKey) || both.startsWith(qKey)) score += 60;
+        else if (tk.contains(qKey)) score += 45;
+        else if (both.contains(qKey)) score += 30;
+        if (t.isMusicVideo) score -= 5;
+        return score;
+    }
+
+    /** Invoked when explicitly enabled OR when a track is region-blocked/unavailable (forceOnUnavailable). */
     static IosgramMusicStream resolveCrossProviderFallback(IosgramMusicTrack sourceTrack, String skipProviderId) {
-        if (!allowCrossProviderFallback()) return null;
+        return resolveCrossProviderFallback(sourceTrack, skipProviderId, false);
+    }
+
+    static IosgramMusicStream resolveCrossProviderFallback(IosgramMusicTrack sourceTrack, String skipProviderId, boolean forceOnUnavailable) {
+        if (!forceOnUnavailable && !allowCrossProviderFallback()) return null;
         if (sourceTrack == null || TextUtils.isEmpty(sourceTrack.title)) return null;
         final String q = (TextUtils.isEmpty(sourceTrack.artist) ? "" : (sourceTrack.artist + " - ")) + sourceTrack.title;
-        final String[] order = {YouTubeMusicProvider.ID, AudiusProvider.ID, SoundCloudProvider.ID, YouTubeProvider.ID};
+        final String wantTitle = normKey(sourceTrack.title);
+        final String wantArtist = normKey(sourceTrack.artist);
+        final String[] order = {
+            YouTubeProvider.ID,
+            SoundCloudProvider.ID,
+            AudiusProvider.ID,
+            VkMusicProvider.ID,
+            YandexMusicProvider.ID,
+            BandcampProvider.ID,
+            YouTubeMusicProvider.ID
+        };
         for (String pid : order) {
-            if (pid.equals(skipProviderId) || !isProviderEnabled(pid)) continue;
+            if (pid.equals(skipProviderId)) continue;
+            // For auth-only providers (VK/Yandex), only try if the user actually has a token stored.
+            final String tok = getToken(pid);
+            final boolean needsAuth = VkMusicProvider.ID.equals(pid) || YandexMusicProvider.ID.equals(pid);
+            if (needsAuth && TextUtils.isEmpty(tok)) continue;
+            if (!forceOnUnavailable && !isProviderEnabled(pid)) continue;
             final IosgramMusicProvider p = get(pid);
             if (p == null) continue;
             try {
-                final IosgramMusicProvider.SearchPage sp = p.search(q, IosgramMusicProvider.SearchCategory.TRACKS, 5, null, getToken(pid));
+                final IosgramMusicProvider.SearchPage sp = p.search(q, IosgramMusicProvider.SearchCategory.TRACKS, 6, null, tok);
                 if (sp == null || sp.tracks.isEmpty()) continue;
                 IosgramMusicTrack best = null;
-                int bestDiff = Integer.MAX_VALUE;
+                int bestScore = Integer.MIN_VALUE;
                 for (IosgramMusicTrack cand : sp.tracks) {
-                    if (cand == null || cand.isPreview) continue;
+                    if (cand == null || cand.isPreview || TextUtils.isEmpty(cand.title)) continue;
+                    final String ct = normKey(cand.title);
+                    final String ca = normKey(cand.artist);
+                    if (!wantTitle.isEmpty() && !ct.contains(wantTitle) && !wantTitle.contains(ct)) continue;
                     final int diff = sourceTrack.durationSec > 0 && cand.durationSec > 0
                         ? Math.abs(cand.durationSec - sourceTrack.durationSec)
-                        : 0;
-                    if (diff < bestDiff) {
-                        bestDiff = diff;
+                        : 15;
+                    if (sourceTrack.durationSec > 45 && cand.durationSec > 0 && diff > 55) continue;
+                    int sc = 100 - diff;
+                    if (ct.equals(wantTitle)) sc += 40;
+                    if (!wantArtist.isEmpty() && (ca.contains(wantArtist) || wantArtist.contains(ca) || ct.contains(wantArtist))) sc += 50;
+                    if (sc > bestScore) {
+                        bestScore = sc;
                         best = cand;
                     }
                 }
                 if (best == null) continue;
-                if (sourceTrack.durationSec > 45 && best.durationSec > 0 && bestDiff > 45) continue;
-                final IosgramMusicStream s = p.resolveStream(best, getToken(pid));
+                final IosgramMusicStream s = p.resolveStream(best, tok);
                 if (s != null && !TextUtils.isEmpty(s.streamUrl) && !s.isPreview) {
                     s.resolvedFromProviderId = pid;
                     sourceTrack.resolvedFromProviderId = pid;
@@ -1573,5 +1655,718 @@ public final class IosgramMusicProviders {
                 if (f.delete()) total -= len;
             }
         }
+    }
+
+    /**
+     * Intercepts synthetic native-provider music messages ({@code iosmusic://}) during forwarding/sharing
+     * so Telegram never tries to call {@code messages.forwardMessages} on a fake local message ID
+     * (which produces a red "!" failed bubble). Sends the cached or freshly downloaded audio file as a
+     * real Telegram audio upload, falling back to a clean text message with the track's web link.
+     */
+    private static final java.util.concurrent.ConcurrentHashMap<Long, Boolean> sharePrefetchInFlight =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static File shareCacheDir() {
+        final File dir = new File(org.telegram.messenger.ApplicationLoader.applicationContext.getCacheDir(), "iosgram_music_share");
+        if (!dir.exists()) //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        return dir;
+    }
+
+    private static String sanitizeShareBaseName(String artist, String title) {
+        final String a = artist != null ? artist.trim() : "";
+        final String t = title != null ? title.trim() : "";
+        final String raw = (a.isEmpty() ? t : (t.isEmpty() ? a : (a + " - " + t)))
+            .replaceAll("[\\\\/:*?\"<>|\\r\\n]+", " ").trim();
+        if (raw.isEmpty()) return "track";
+        return raw.length() > 72 ? raw.substring(0, 72).trim() : raw;
+    }
+
+    /** Detects real container extension & MIME from file magic bytes (cached files end with ".audio"). */
+    private static String[] detectAudioFormat(File f, String fallbackMime, String fallbackUrl) {
+        if (f != null && f.isFile() && f.length() >= 12) {
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                final byte[] h = new byte[16];
+                final int n = in.read(h);
+                if (n >= 4) {
+                    if ((h[0] == 'I' && h[1] == 'D' && h[2] == '3')
+                        || ((h[0] & 0xFF) == 0xFF && (h[1] & 0xE0) == 0xE0 && (h[1] & 0x06) != 0)) {
+                        return new String[]{".mp3", "audio/mpeg"};
+                    }
+                    if (h[0] == 'O' && h[1] == 'g' && h[2] == 'g' && h[3] == 'S') {
+                        return new String[]{".ogg", "audio/ogg"};
+                    }
+                    if (h[0] == 'f' && h[1] == 'L' && h[2] == 'a' && h[3] == 'C') {
+                        return new String[]{".flac", "audio/flac"};
+                    }
+                    if (n >= 8 && h[4] == 'f' && h[5] == 't' && h[6] == 'y' && h[7] == 'p') {
+                        return new String[]{".m4a", "audio/mp4"};
+                    }
+                    if ((h[0] & 0xFF) == 0x1A && (h[1] & 0xFF) == 0x45 && (h[2] & 0xFF) == 0xDF && (h[3] & 0xFF) == 0xA3) {
+                        return new String[]{".webm", "audio/webm"};
+                    }
+                    if ((h[0] & 0xFF) == 0xFF && (h[1] & 0xF6) == 0xF0) {
+                        return new String[]{".aac", "audio/aac"};
+                    }
+                    if (h[0] == 'G' && n >= 16) {
+                        return new String[]{".ts", "video/mp2t"};
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        final String sm = fallbackMime != null ? fallbackMime.toLowerCase(Locale.US) : "";
+        final String su = fallbackUrl != null ? fallbackUrl.toLowerCase(Locale.US) : "";
+        if (sm.contains("mpeg") || sm.contains("mp3") || su.contains(".mp3")) return new String[]{".mp3", "audio/mpeg"};
+        if (sm.contains("ogg") || sm.contains("opus") || su.contains(".ogg") || su.contains(".opus")) return new String[]{".ogg", "audio/ogg"};
+        if (sm.contains("flac") || su.contains(".flac")) return new String[]{".flac", "audio/flac"};
+        if (sm.contains("webm") || su.contains(".webm")) return new String[]{".webm", "audio/webm"};
+        if (sm.contains("aac") || su.contains(".aac")) return new String[]{".aac", "audio/aac"};
+        return new String[]{".m4a", "audio/mp4"};
+    }
+
+    /** Returns a cached file materialized with a proper audio extension for Android ACTION_SEND or Telegram upload. */
+    public static File getShareableCachedFile(long docId, String artist, String title) {
+        if (docId == 0L) return null;
+        final File cached = getCachedAudioFile(docId);
+        if (cached == null || !cached.isFile() || cached.length() <= 16_384L) return null;
+        final String[] fmt = detectAudioFormat(cached, null, null);
+        // Stable deterministic filename (v2 invalidates pre-Ph34 SENT_FILE_TYPE_AUDIO cache entries lacking tags/cover).
+        final File legacy = new File(shareCacheDir(), "t_" + Math.abs(docId) + fmt[0]);
+        if (legacy.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            legacy.delete();
+        }
+        final File target = new File(shareCacheDir(), "t2_" + Math.abs(docId) + fmt[0]);
+        if (target.isFile() && target.length() == cached.length()) {
+            return target;
+        }
+        final File tmp = new File(shareCacheDir(), target.getName() + ".tmp");
+        try (java.io.InputStream in = new java.io.FileInputStream(cached);
+             java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+            final byte[] buf = new byte[32_768];
+            int r;
+            while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+        } catch (Throwable e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return null;
+        }
+        if (tmp.length() > 16_384L) {
+            if (target.exists()) //noinspection ResultOfMethodCallIgnored
+                target.delete();
+            if (tmp.renameTo(target)) return target;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+        return null;
+    }
+
+    /**
+     * Phase 33: begins downloading & caching a native-provider track as soon as the user opens the
+     * Share sheet or "..." menu so tapping Send transmits the audio file almost instantaneously.
+     */
+    private static File getCachedShareCoverFile(long docId) {
+        if (docId == 0L) return null;
+        final File f = new File(shareCacheDir(), "c_" + Math.abs(docId) + ".jpg");
+        return (f.isFile() && f.length() > 512L) ? f : null;
+    }
+
+    private static File ensureCoverCachedForShare(String coverUrl, long docId) {
+        final File existing = getCachedShareCoverFile(docId);
+        if (existing != null) return existing;
+        if (docId == 0L || TextUtils.isEmpty(coverUrl)) return null;
+        final File target = new File(shareCacheDir(), "c_" + Math.abs(docId) + ".jpg");
+        final File tmp = new File(shareCacheDir(), target.getName() + ".tmp");
+        HttpURLConnection conn = null;
+        try {
+            conn = IosgramHttp.open(coverUrl, 6_000, 10_000);
+            final int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            try (InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                final byte[] buf = new byte[16_384];
+                long total = 0L;
+                int r;
+                while ((r = in.read(buf)) != -1) {
+                    total += r;
+                    if (total > 5_000_000L) {
+                        return null;
+                    }
+                    out.write(buf, 0, r);
+                }
+            }
+            if (tmp.length() > 512L) {
+                if (target.exists()) //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                if (tmp.renameTo(target)) return target;
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Throwable ignore) {}
+            }
+            if (tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+        }
+        return null;
+    }
+
+    private static int resolveAudioDurationSec(File file, int fallbackSec) {
+        if (fallbackSec > 0) return fallbackSec;
+        if (file == null || !file.isFile()) return 0;
+        android.media.MediaMetadataRetriever mmr = null;
+        try {
+            mmr = new android.media.MediaMetadataRetriever();
+            mmr.setDataSource(file.getAbsolutePath());
+            final String durStr = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (!TextUtils.isEmpty(durStr)) {
+                final long ms = Long.parseLong(durStr.trim());
+                if (ms > 0L) return Math.max(1, (int) Math.round(ms / 1000.0));
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (mmr != null) {
+                try { mmr.release(); } catch (Throwable ignore) {}
+            }
+        }
+        return 0;
+    }
+
+    private static org.telegram.tgnet.TLRPC.PhotoSize buildShareCoverThumb(File coverFile, File audioFile, boolean isEncrypted) {
+        android.graphics.Bitmap bmp = null;
+        try {
+            if (coverFile != null && coverFile.isFile() && coverFile.length() > 512L) {
+                final android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                opts.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(coverFile.getAbsolutePath(), opts);
+                int sample = 1;
+                final int maxDim = Math.max(opts.outWidth, opts.outHeight);
+                while (maxDim / sample > 1024) sample *= 2;
+                final android.graphics.BitmapFactory.Options dec = new android.graphics.BitmapFactory.Options();
+                dec.inSampleSize = sample;
+                bmp = android.graphics.BitmapFactory.decodeFile(coverFile.getAbsolutePath(), dec);
+            }
+            if (bmp == null && audioFile != null && audioFile.isFile()) {
+                final org.telegram.messenger.audioinfo.AudioInfo info =
+                        org.telegram.messenger.audioinfo.AudioInfo.getAudioInfo(audioFile);
+                if (info != null) {
+                    bmp = info.getCover();
+                }
+            }
+            if (bmp != null) {
+                return org.telegram.messenger.ImageLoader.scaleAndSaveImage(bmp, 320.0f, 320.0f, 82, isEncrypted);
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (bmp != null && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
+        }
+        return null;
+    }
+
+    public static void prefetchTrackForShare(org.telegram.messenger.MessageObject mo) {
+        if (mo == null || mo.messageOwner == null) return;
+        final String attach = mo.messageOwner.attachPath;
+        if (!IosgramMusicTrack.isMusicUri(attach)) return;
+        final IosgramMusicTrack track = findTrackByUri(attach);
+        if (track == null) return;
+        final long did = track.ensureDocId();
+        if (did == 0L) return;
+        final boolean needAudio = getCachedAudioFile(did) == null;
+        final boolean needCover = !TextUtils.isEmpty(track.coverUrl) && getCachedShareCoverFile(did) == null;
+        if (!needAudio && !needCover) return;
+        if (sharePrefetchInFlight.putIfAbsent(did, Boolean.TRUE) != null) return;
+        CACHE_POOL.execute(() -> {
+            try {
+                if (needAudio) ensureTrackDownloadedForShare(track, did);
+                if (needCover) ensureCoverCachedForShare(track.coverUrl, did);
+            } catch (Throwable ignore) {
+            } finally {
+                sharePrefetchInFlight.remove(did);
+            }
+        });
+    }
+
+    private static File downloadUrlToCache(String url, Map<String, String> headers, boolean omitDefaultUa, long docId) {
+        if (TextUtils.isEmpty(url)) return null;
+        final File target = new File(audioCacheDir(), Math.abs(docId) + ".audio");
+        final File tmp = new File(audioCacheDir(), Math.abs(docId) + ".share.part");
+        HttpURLConnection conn = null;
+        try {
+            // Phase 33: ALWAYS route via IosgramHttp.open (respects ByeDPI / proxy settings) instead of raw URL.openConnection!
+            conn = IosgramHttp.open(url, 7_000, 14_000);
+            conn.setInstanceFollowRedirects(true);
+            if (!omitDefaultUa) {
+                conn.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+            }
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            if (headers != null) {
+                for (Map.Entry<String, String> h : headers.entrySet()) {
+                    if (h.getKey() != null && h.getValue() != null) {
+                        conn.setRequestProperty(h.getKey(), h.getValue());
+                    }
+                }
+            }
+            final int code = conn.getResponseCode();
+            if (code >= 200 && code < 300) {
+                long written = 0L;
+                final long maxBytes = 40L * 1024L * 1024L;
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream out = new FileOutputStream(tmp)) {
+                    final byte[] buf = new byte[32_768];
+                    int r;
+                    while ((r = in.read(buf)) != -1) {
+                        written += r;
+                        if (written > maxBytes) { written = -1L; break; }
+                        out.write(buf, 0, r);
+                    }
+                }
+                if (written > 16_384L) {
+                    if (target.exists()) //noinspection ResultOfMethodCallIgnored
+                        target.delete();
+                    if (tmp.renameTo(target)) {
+                        trimAudioCacheIfNeeded();
+                        return target;
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (conn != null) conn.disconnect();
+            if (tmp.exists()) //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+        }
+        return null;
+    }
+
+    /** Downloads an unencrypted HLS (.m3u8) audio playlist (e.g. SoundCloud/VK mp3/aac segments) into a single audio file. */
+    private static File downloadUnencryptedHlsToCache(IosgramMusicStream st, long docId) {
+        if (st == null || TextUtils.isEmpty(st.streamUrl)) return null;
+        try {
+            final String playlist = fetchHlsText(st.streamUrl, st.headers, st.omitDefaultUserAgent);
+            if (TextUtils.isEmpty(playlist) || playlist.contains("EXT-X-KEY") && !playlist.contains("METHOD=NONE")) {
+                return null;
+            }
+            final java.net.URL baseUrl = new java.net.URL(st.streamUrl);
+            final java.util.ArrayList<String> segs = new java.util.ArrayList<>();
+            String variantUrl = null;
+            boolean nextIsVariant = false;
+            for (String rawLine : playlist.split("\\r?\\n")) {
+                final String line = rawLine.trim();
+                if (line.isEmpty()) continue;
+                if (line.startsWith("#EXT-X-STREAM-INF")) {
+                    nextIsVariant = true;
+                    continue;
+                }
+                if (line.startsWith("#EXT-X-MAP:")) {
+                    final int ui = line.indexOf("URI=\"");
+                    if (ui >= 0) {
+                        final int ue = line.indexOf('"', ui + 5);
+                        if (ue > ui + 5) {
+                            segs.add(new java.net.URL(baseUrl, line.substring(ui + 5, ue)).toString());
+                        }
+                    }
+                    continue;
+                }
+                if (line.startsWith("#")) continue;
+                final String resolved = new java.net.URL(baseUrl, line).toString();
+                if (nextIsVariant) {
+                    variantUrl = resolved;
+                    nextIsVariant = false;
+                } else {
+                    segs.add(resolved);
+                }
+            }
+            if (segs.isEmpty() && !TextUtils.isEmpty(variantUrl)) {
+                final String sub = fetchHlsText(variantUrl, st.headers, st.omitDefaultUserAgent);
+                if (TextUtils.isEmpty(sub) || (sub.contains("EXT-X-KEY") && !sub.contains("METHOD=NONE"))) return null;
+                final java.net.URL subBase = new java.net.URL(variantUrl);
+                for (String rawLine : sub.split("\\r?\\n")) {
+                    final String line = rawLine.trim();
+                    if (line.isEmpty() || line.startsWith("#")) continue;
+                    segs.add(new java.net.URL(subBase, line).toString());
+                }
+            }
+            if (segs.isEmpty() || segs.size() > 160) return null;
+            final File target = new File(audioCacheDir(), Math.abs(docId) + ".audio");
+            final File tmp = new File(audioCacheDir(), Math.abs(docId) + ".hls.part");
+            long written = 0L;
+            final long maxBytes = 30L * 1024L * 1024L;
+            final long deadline = android.os.SystemClock.elapsedRealtime() + 20_000L;
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                final byte[] buf = new byte[16_384];
+                for (int i = 0; i < segs.size(); i++) {
+                    if (android.os.SystemClock.elapsedRealtime() > deadline) { written = -1L; break; }
+                    HttpURLConnection c = null;
+                    try {
+                        c = IosgramHttp.open(segs.get(i), 5_000, 8_000);
+                        c.setInstanceFollowRedirects(true);
+                        if (!st.omitDefaultUserAgent) c.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+                        if (st.headers != null) {
+                            for (Map.Entry<String, String> h : st.headers.entrySet()) {
+                                if (h.getKey() != null && h.getValue() != null) c.setRequestProperty(h.getKey(), h.getValue());
+                            }
+                        }
+                        if (c.getResponseCode() < 200 || c.getResponseCode() >= 300) { written = -1L; break; }
+                        try (InputStream in = c.getInputStream()) {
+                            int r;
+                            while ((r = in.read(buf)) != -1) {
+                                written += r;
+                                if (written > maxBytes) { written = -1L; break; }
+                                out.write(buf, 0, r);
+                            }
+                        }
+                        if (written < 0L) break;
+                    } finally {
+                        if (c != null) c.disconnect();
+                    }
+                }
+            }
+            if (written > 16_384L) {
+                if (target.exists()) //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                if (tmp.renameTo(target)) {
+                    trimAudioCacheIfNeeded();
+                    return target;
+                }
+            }
+            if (tmp.exists()) //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String fetchHlsText(String url, Map<String, String> headers, boolean omitDefaultUa) throws IOException {
+        HttpURLConnection c = null;
+        try {
+            c = IosgramHttp.open(url, 5_000, 8_000);
+            c.setInstanceFollowRedirects(true);
+            if (!omitDefaultUa) c.setRequestProperty("User-Agent", IosgramMusicNet.DEFAULT_UA);
+            if (headers != null) {
+                for (Map.Entry<String, String> h : headers.entrySet()) {
+                    if (h.getKey() != null && h.getValue() != null) c.setRequestProperty(h.getKey(), h.getValue());
+                }
+            }
+            if (c.getResponseCode() < 200 || c.getResponseCode() >= 300) return null;
+            final java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                final byte[] buf = new byte[8192];
+                int r;
+                while ((r = in.read(buf)) != -1 && bos.size() < 512_000) bos.write(buf, 0, r);
+            }
+            return bos.toString("UTF-8");
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private static File ensureTrackDownloadedForShare(IosgramMusicTrack track, long docId) {
+        if (docId == 0L) return null;
+        File cached = getCachedAudioFile(docId);
+        if (cached != null && cached.isFile() && cached.length() > 16_384L) return cached;
+        if (track == null) return null;
+        IosgramMusicStream st = null;
+        try {
+            st = resolveStreamBlocking(track, false);
+        } catch (Throwable ignore) {
+        }
+        if (st != null && !TextUtils.isEmpty(st.streamUrl)) {
+            if (!st.isHls) {
+                File f = downloadUrlToCache(st.streamUrl, st.headers, st.omitDefaultUserAgent, docId);
+                if (f != null) return f;
+                // Retry once with refreshed URL if CDN URL expired
+                try {
+                    st = resolveStreamBlocking(track, true);
+                    if (st != null && !st.isHls && !TextUtils.isEmpty(st.streamUrl)) {
+                        f = downloadUrlToCache(st.streamUrl, st.headers, st.omitDefaultUserAgent, docId);
+                        if (f != null) return f;
+                    }
+                } catch (Throwable ignore) {
+                }
+            } else {
+                // Try a progressive cross-provider match first (faster & clean MP3/M4A container)
+                try {
+                    final IosgramMusicStream fb = resolveCrossProviderFallback(track, track.providerId, false);
+                    if (fb != null && !fb.isHls && !TextUtils.isEmpty(fb.streamUrl)) {
+                        File f = downloadUrlToCache(fb.streamUrl, fb.headers, fb.omitDefaultUserAgent, docId);
+                        if (f != null) return f;
+                    }
+                } catch (Throwable ignore) {
+                }
+                // Otherwise concatenate unencrypted HLS audio segments directly
+                File hls = downloadUnencryptedHlsToCache(st, docId);
+                if (hls != null) return hls;
+            }
+        }
+        // Final cross-provider fallback if primary download failed
+        if (!TextUtils.isEmpty(track.title)) {
+            try {
+                final IosgramMusicStream fb = resolveCrossProviderFallback(track, track.providerId, true);
+                if (fb != null && !TextUtils.isEmpty(fb.streamUrl)) {
+                    if (!fb.isHls) {
+                        File f = downloadUrlToCache(fb.streamUrl, fb.headers, fb.omitDefaultUserAgent, docId);
+                        if (f != null) return f;
+                    } else {
+                        File hls = downloadUnencryptedHlsToCache(fb, docId);
+                        if (hls != null) return hls;
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return getCachedAudioFile(docId);
+    }
+
+    /**
+     * Intercepts synthetic native-provider music messages ({@code iosmusic://}) during forwarding/sharing
+     * so Telegram never tries to call {@code messages.forwardMessages} on a fake local message ID
+     * (which produces a red "!" failed bubble). Sends the cached or freshly downloaded audio file as a
+     * real Telegram audio upload (with title/performer/duration metadata), falling back to the web link.
+     */
+    public static boolean interceptAndSendNativeMusicForwards(
+        int account,
+        ArrayList<org.telegram.messenger.MessageObject> messages,
+        long peer,
+        boolean notify,
+        int scheduleDate,
+        org.telegram.messenger.MessageObject replyToTopMsg,
+        long monoForumPeerId
+    ) {
+        if (messages == null || messages.isEmpty()) return false;
+        final ArrayList<org.telegram.messenger.MessageObject> intercepted = new ArrayList<>();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            final org.telegram.messenger.MessageObject mo = messages.get(i);
+            final String attach = (mo != null && mo.messageOwner != null) ? mo.messageOwner.attachPath : null;
+            if (IosgramMusicTrack.isMusicUri(attach)) {
+                intercepted.add(0, mo);
+                messages.remove(i);
+            }
+        }
+        if (intercepted.isEmpty()) return false;
+        for (int i = 0; i < intercepted.size(); i++) {
+            sendNativeTrackToPeerAsync(account, intercepted.get(i), peer, notify, scheduleDate, replyToTopMsg, monoForumPeerId);
+        }
+        return true;
+    }
+
+    /**
+     * Phase 33: catches direct {@code SendMessageParams.of(document, ..., "iosmusic://...", ...)} sends
+     * (e.g. AudioPlayerAlert forwarding a negative-id synthetic track) so they never fail with "!".
+     */
+    public static void sendNativeDocumentParamsAsync(
+        int account,
+        String attachUri,
+        org.telegram.tgnet.TLRPC.TL_document doc,
+        long peer,
+        boolean notify,
+        int scheduleDate,
+        org.telegram.messenger.MessageObject replyToTopMsg,
+        long monoForumPeerId
+    ) {
+        if (!IosgramMusicTrack.isMusicUri(attachUri)) return;
+        final org.telegram.tgnet.TLRPC.TL_message msg = new org.telegram.tgnet.TLRPC.TL_message();
+        msg.attachPath = attachUri;
+        if (doc != null) {
+            msg.media = new org.telegram.tgnet.TLRPC.TL_messageMediaDocument();
+            msg.media.document = doc;
+            msg.flags |= 512;
+        }
+        final org.telegram.messenger.MessageObject mo = new org.telegram.messenger.MessageObject(account, msg, false, false);
+        sendNativeTrackToPeerAsync(account, mo, peer, notify, scheduleDate, replyToTopMsg, monoForumPeerId);
+    }
+
+    private static void dispatchShareableAudioToTelegram(
+        int account,
+        File ready,
+        String mime,
+        String artist,
+        String title,
+        int durationSec,
+        String fileDisplayName,
+        long peer,
+        boolean notify,
+        int scheduleDate,
+        org.telegram.messenger.MessageObject replyToTopMsg,
+        org.telegram.tgnet.TLRPC.PhotoSize coverThumb
+    ) {
+        final org.telegram.tgnet.TLRPC.TL_document document = new org.telegram.tgnet.TLRPC.TL_document();
+        document.id = 0;
+        document.access_hash = 0;
+        document.file_reference = new byte[0];
+        document.date = org.telegram.tgnet.ConnectionsManager.getInstance(account).getCurrentTime();
+        document.mime_type = mime;
+        document.size = ready.length();
+        document.dc_id = 0;
+
+        final org.telegram.tgnet.TLRPC.TL_documentAttributeAudio audioAttr =
+            new org.telegram.tgnet.TLRPC.TL_documentAttributeAudio();
+        audioAttr.title = title;
+        audioAttr.performer = artist;
+        audioAttr.duration = Math.max(0, durationSec);
+        audioAttr.voice = false;
+        audioAttr.flags = (!TextUtils.isEmpty(title) ? 1 : 0) | (!TextUtils.isEmpty(artist) ? 2 : 0);
+        document.attributes.add(audioAttr);
+
+        final org.telegram.tgnet.TLRPC.TL_documentAttributeFilename nameAttr =
+            new org.telegram.tgnet.TLRPC.TL_documentAttributeFilename();
+        nameAttr.file_name = fileDisplayName;
+        document.attributes.add(nameAttr);
+
+        if (coverThumb != null) {
+            document.thumbs.add(coverThumb);
+            document.flags |= 1;
+        }
+
+        final org.telegram.tgnet.TLRPC.TL_message msg = new org.telegram.tgnet.TLRPC.TL_message();
+        msg.attachPath = ready.getAbsolutePath();
+        msg.media = new org.telegram.tgnet.TLRPC.TL_messageMediaDocument();
+        msg.media.document = document;
+        msg.media.flags |= 1;
+        msg.flags |= 512;
+        msg.message = "";
+
+        final ArrayList<org.telegram.messenger.MessageObject> list = new ArrayList<>(1);
+        list.add(new org.telegram.messenger.MessageObject(account, msg, false, false));
+        org.telegram.messenger.SendMessagesHelper.prepareSendingAudioDocuments(
+            org.telegram.messenger.AccountInstance.getInstance(account),
+            list, "", peer, null, replyToTopMsg, null,
+            notify, scheduleDate, 0, null, null, 0, false, 0
+        );
+    }
+
+    private static void sendNativeTrackToPeerAsync(
+        int account,
+        org.telegram.messenger.MessageObject mo,
+        long peer,
+        boolean notify,
+        int scheduleDate,
+        org.telegram.messenger.MessageObject replyToTopMsg,
+        long monoForumPeerId
+    ) {
+        ensureSavedLoaded();
+        final String attach = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+        IosgramMusicTrack track = findTrackByUri(attach);
+        final String moAuthor = mo.getMusicAuthor() != null ? mo.getMusicAuthor() : "";
+        final String moTitle = mo.getMusicTitle() != null ? mo.getMusicTitle() : "";
+        if (track != null && (TextUtils.isEmpty(track.artist) && !TextUtils.isEmpty(moAuthor))) {
+            track = new IosgramMusicTrack(
+                track.providerId, track.trackId,
+                !TextUtils.isEmpty(moTitle) ? moTitle : track.title,
+                moAuthor, track.album,
+                track.durationSec > 0 ? track.durationSec : (int) Math.round(mo.getDuration()),
+                track.coverUrl, track.webUrl
+            );
+        }
+        final String artist = track != null && !TextUtils.isEmpty(track.artist) ? track.artist : moAuthor;
+        final String title = track != null && !TextUtils.isEmpty(track.title)
+            ? track.title : (!TextUtils.isEmpty(moTitle) ? moTitle : "Track");
+        final int durationSec = track != null && track.durationSec > 0
+            ? track.durationSec : Math.max(0, (int) Math.round(mo.getDuration()));
+        final String webUrl = track != null && !TextUtils.isEmpty(track.webUrl)
+            ? track.webUrl : (mo.messageOwner != null && mo.messageOwner.message != null ? mo.messageOwner.message : "");
+        final long docId = track != null ? track.ensureDocId() : (mo.getDocument() != null ? mo.getDocument().id : 0L);
+        final String coverUrl = track != null && !TextUtils.isEmpty(track.coverUrl) ? track.coverUrl : null;
+        final boolean isEncrypted = org.telegram.messenger.DialogObject.isEncryptedDialog(peer);
+        final String baseName = sanitizeShareBaseName(artist, title);
+        final IosgramMusicTrack finalTrack = track;
+
+        // Fast path: if already cached, encode cover thumb & resolve duration off-UI and send immediately.
+        final File instantCached = getShareableCachedFile(docId, artist, title);
+        if (instantCached != null) {
+            final boolean needCoverFetch = !TextUtils.isEmpty(coverUrl) && getCachedShareCoverFile(docId) == null;
+            final Runnable prep = () -> {
+                final String[] fmt = detectAudioFormat(instantCached, finalTrack != null ? finalTrack.mimeType : null, null);
+                final File coverFile = ensureCoverCachedForShare(coverUrl, docId);
+                final org.telegram.tgnet.TLRPC.PhotoSize thumb = buildShareCoverThumb(coverFile, instantCached, isEncrypted);
+                final int resolvedDur = resolveAudioDurationSec(instantCached, durationSec);
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        dispatchShareableAudioToTelegram(account, instantCached, fmt[1], artist, title, resolvedDur, baseName + fmt[0], peer, notify, scheduleDate, replyToTopMsg, thumb);
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                });
+            };
+            if (needCoverFetch) {
+                new Thread(prep, "iosgramMusicCover").start();
+            } else {
+                CACHE_POOL.execute(prep);
+            }
+            return;
+        }
+
+        // Notify user quickly only if download takes > 450ms
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final Runnable slowToast = () -> {
+            if (!done.get()) {
+                android.widget.Toast.makeText(
+                    org.telegram.messenger.ApplicationLoader.applicationContext,
+                    org.telegram.ui.iosgram.IosgramConfig.t("Отправка трека…", "Sending track…"),
+                    android.widget.Toast.LENGTH_SHORT).show();
+            }
+        };
+        AndroidUtilities.runOnUIThread(slowToast, 450L);
+
+        // Use a dedicated daemon thread (not Utilities.globalQueue) so a slow track never blocks Telegram's global queue.
+        new Thread(() -> {
+            File ready = null;
+            String mime = "audio/mpeg";
+            String ext = ".mp3";
+            org.telegram.tgnet.TLRPC.PhotoSize coverThumb = null;
+            int resolvedDur = durationSec;
+            try {
+                final File cached = ensureTrackDownloadedForShare(finalTrack, docId);
+                if (cached != null && cached.isFile() && cached.length() > 16_384L) {
+                    final String[] fmt = detectAudioFormat(cached, finalTrack != null ? finalTrack.mimeType : null, null);
+                    ext = fmt[0];
+                    mime = fmt[1];
+                    ready = getShareableCachedFile(docId, artist, title);
+                    if (ready == null) {
+                        ready = cached;
+                    }
+                    final File coverFile = ensureCoverCachedForShare(coverUrl, docId);
+                    coverThumb = buildShareCoverThumb(coverFile, ready, isEncrypted);
+                    resolvedDur = resolveAudioDurationSec(ready, durationSec);
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            } finally {
+                done.set(true);
+            }
+
+            final File finalReady = ready;
+            final String finalMime = mime;
+            final String finalName = baseName + ext;
+            final org.telegram.tgnet.TLRPC.PhotoSize finalThumb = coverThumb;
+            final int finalDur = resolvedDur;
+            AndroidUtilities.runOnUIThread(() -> {
+                AndroidUtilities.cancelRunOnUIThread(slowToast);
+                try {
+                    if (finalReady != null && finalReady.isFile() && finalReady.length() > 0) {
+                        dispatchShareableAudioToTelegram(account, finalReady, finalMime, artist, title, finalDur, finalName, peer, notify, scheduleDate, replyToTopMsg, finalThumb);
+                    } else if (!TextUtils.isEmpty(webUrl)) {
+                        final String label = artist.isEmpty() ? title : (artist + " — " + title);
+                        final String body = label + "\n" + webUrl;
+                        final org.telegram.messenger.SendMessagesHelper.SendMessageParams params =
+                            org.telegram.messenger.SendMessagesHelper.SendMessageParams.of(
+                                body, peer, null, replyToTopMsg, null, true, null, null, null, notify, scheduleDate, 0, null, false);
+                        params.monoForumPeer = monoForumPeerId;
+                        org.telegram.messenger.SendMessagesHelper.getInstance(account).sendMessage(params);
+                    } else {
+                        android.widget.Toast.makeText(
+                            org.telegram.messenger.ApplicationLoader.applicationContext,
+                            org.telegram.ui.iosgram.IosgramConfig.t("Не удалось загрузить трек для отправки", "Could not fetch track to share"),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
+        }, "iosgramMusicShare").start();
     }
 }

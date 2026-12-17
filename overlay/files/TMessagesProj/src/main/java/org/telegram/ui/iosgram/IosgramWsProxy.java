@@ -301,7 +301,7 @@ public final class IosgramWsProxy {
                 prefs().edit().putBoolean("warp_verified", probeOk && !vpnActive).apply();
                 ok = true;
                 if (probeOk) {
-                    final String rttTail = rttMs > 0 ? (" · " + rttMs + IosgramConfig.t(" мс", " ms")) : "";
+                    final String rttTail = rttMs > 0 ? (", " + rttMs + IosgramConfig.t(" мс", " ms")) : "";
                     err = IosgramConfig.t("Выбран " + ep + rttTail, "Selected " + ep + rttTail);
                 } else {
                     final String code = probe != null ? probe.optString("code", "no_handshake") : "no_handshake";

@@ -113,7 +113,7 @@ public final class IosgramGiftArchiveSheet {
             appendSwatch(sb, gift.background.center_color);
             sb.append(" ");
             appendSwatch(sb, gift.background.edge_color);
-            sb.append("  ").append(hex(gift.background.center_color)).append(" · ").append(hex(gift.background.edge_color));
+            sb.append("  ").append(hex(gift.background.center_color)).append(" — ").append(hex(gift.background.edge_color));
             table.addRow(t("Цвета", "Colors"), sb);
         }
         table.addRow(t("Цена", "Price"), StarsIntroActivity.replaceStarsWithPlain("⭐️ " + LocaleController.formatNumber(gift.stars, ','), .8f));

@@ -257,14 +257,14 @@ public final class Phase19VerificationTest {
             check(!src.contains("0xFF0088FF") && !src.contains("0xff51bdf3") && !src.contains("0xff199cff"),
                 rel + " must not contain hardcoded blue 0xFF0088FF / 0xff51bdf3 / 0xff199cff");
         }
-        check(sheetSrc.contains("buildStep6FunFacts")
-            && sheetSrc.contains("7 / 8  Факты")
+        check(sheetSrc.contains("IosgramWrappedCoordinator")
+            && sheetSrc.contains("IosgramWrappedMoodboardView")
             && sheetSrc.contains("IosgramWrappedArtLoader.makeArtistAvatar")
             && sheetSrc.contains("IosgramWrappedArtLoader.makeTrackCover")
             && sheetSrc.contains("makeEmojiMedallion")
             && sheetSrc.contains("addStackedKeyValue")
             && sheetSrc.contains("shortCountLabel"),
-            "IosgramWrappedSheet must wire Step 7 Fun Facts, Artist Avatars, Track Covers, Stacked Season Rows, and Short Count Labels");
+            "IosgramWrappedSheet must wire Wrapped v3 Coordinator, MoodboardView, Artist Avatars, Track Covers, Stacked KPI Rows, and Short Count Labels");
 
         final String filterTabsSrc = new String(Files.readAllBytes(
             new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java").toPath()), StandardCharsets.UTF_8);
@@ -279,13 +279,16 @@ public final class Phase19VerificationTest {
 
         final String artSrc = new String(Files.readAllBytes(
             new File(androidRoot, "TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramWrappedArtLoader.java").toPath()), StandardCharsets.UTF_8);
-        check(artSrc.contains("\"artist_v2:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
-            "IosgramWrappedArtLoader must bump cache prefix to artist_v2: and score exact artist candidates");
+        check(artSrc.contains("\"artist_v5:\"") && artSrc.contains("scoreDeezerArtistCandidate"),
+            "IosgramWrappedArtLoader must bump cache prefix to artist_v5: and score exact artist candidates");
     }
 
     private static void testPhase22ArtistExactMatchingAndLabels() {
         check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn", 3_600_000) > 1_500_000,
             "Exact high-fan 'Korn' must score > 1,500,000");
+        check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn", 3_600_000)
+                > IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn", 950_000),
+            "Exact artist scoring must stay strictly monotonic above 900k fans");
         check(IosgramWrappedMusic.scoreDeezerArtistCandidate("Korn", "Korn & Pond", 300) == -1,
             "Non-exact 'Korn & Pond' must be rejected (-1)");
         check(!IosgramWrappedMusic.isExactArtistMatch("Korn", "Pond Naravit & Kornchid"),

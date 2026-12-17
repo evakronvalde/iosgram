@@ -454,13 +454,13 @@ public class IosgramExportSheet extends BottomSheet {
             }
             long total = 0;
             for (long v : s.sizes) total += v;
-            infoRow(card, t("Файлов", "Files"), s.parts.size() + " · ≈" + AndroidUtilities.formatFileSize(total));
+            infoRow(card, t("Файлов", "Files"), s.parts.size() + " (≈" + AndroidUtilities.formatFileSize(total) + ")");
             if (s.parts.size() > 1) {
                 addHeader(t("Файлы", "Files"));
                 card = card();
                 for (int i = 0; i < s.parts.size(); i++) {
                     final int[] p = s.parts.get(i);
-                    infoRow(card, t("Файл ", "File ") + (i + 1) + " · " + (p[1] - p[0]) + " " + t("сообщ.", "msgs"), "≈" + AndroidUtilities.formatFileSize(s.sizes.get(i)));
+                    infoRow(card, t("Файл ", "File ") + (i + 1) + " (" + (p[1] - p[0]) + " " + t("сообщ.", "msgs") + ")", "≈" + AndroidUtilities.formatFileSize(s.sizes.get(i)));
                     if (i >= 49 && s.parts.size() > 50) {
                         infoRow(card, "…", "+" + (s.parts.size() - 50));
                         break;
@@ -485,8 +485,8 @@ public class IosgramExportSheet extends BottomSheet {
         for (File f : files) total += f.length();
         final TextView sub = text(15, IosFonts.regular(), secondaryColor());
         sub.setGravity(Gravity.CENTER);
-        sub.setText(files.size() == 1 ? t("Файл готов · ", "File is ready · ") + AndroidUtilities.formatFileSize(total)
-            : t("Файлов: ", "Files: ") + files.size() + " · " + AndroidUtilities.formatFileSize(total));
+        sub.setText(files.size() == 1 ? t("Файл готов, ", "File is ready, ") + AndroidUtilities.formatFileSize(total)
+            : t("Файлов: ", "Files: ") + files.size() + ", " + AndroidUtilities.formatFileSize(total));
         hero.addView(sub, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 4, 32, 6));
         content.addView(hero, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         check.animateIn();
@@ -533,7 +533,7 @@ public class IosgramExportSheet extends BottomSheet {
                 long total = 0;
                 for (long v : export.summary.sizes) total += v;
                 final int n = export.summary.messages;
-                text = n == 0 ? t("Нечего экспортировать", "Nothing to export") : t("Экспортировать", "Export") + " · ≈" + AndroidUtilities.formatFileSize(total);
+                text = n == 0 ? t("Нечего экспортировать", "Nothing to export") : t("Экспортировать", "Export") + " (≈" + AndroidUtilities.formatFileSize(total) + ")";
                 if (n == 0) color = isDark() ? 0xFF3A3A3C : 0xFFD1D1D6;
                 break;
             }

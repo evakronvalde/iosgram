@@ -282,7 +282,7 @@ public class IosgramUpdateActivity extends UniversalFragment implements IosgramU
             final int gray = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2);
             name.setTextColor(textColor);
             status.setTextColor(gray);
-            name.setText(IosgramConfig.APP_NAME + " " + IosgramUpdates.versionName() + " (" + IosgramConfig.STAGE + ")");
+            name.setText(IosgramConfig.APP_NAME + " " + IosgramConfig.STAGE + " (" + IosgramUpdates.versionName() + ")");
             final IosgramUpdates.Info info = IosgramUpdates.available();
             String s;
             switch (IosgramUpdates.state()) {
@@ -298,12 +298,12 @@ public class IosgramUpdateActivity extends UniversalFragment implements IosgramU
                     final StringBuilder sb = new StringBuilder();
                     if (info != null && !TextUtils.isEmpty(info.version)) sb.append(t("Доступна версия ", "Version ")).append(info.version).append(t("", " available"));
                     else sb.append(t("Доступна новая сборка", "A new build is available"));
-                    if (info != null && info.size > 0) sb.append(" · ").append(size(info.size));
+                    if (info != null && info.size > 0) sb.append(", ").append(size(info.size));
                     if (info != null && info.modified > 0) sb.append("\n").append(LocaleController.formatDateTime(info.modified / 1000, true));
                     if (IosgramUpdates.state() == IosgramUpdates.STATE_DOWNLOADING) {
                         sb.append("\n").append(t("Загрузка… ", "Downloading… "));
                         if (IosgramUpdates.totalBytes() > 0) {
-                            sb.append(Math.round(IosgramUpdates.progress() * 100)).append("% · ")
+                            sb.append(Math.round(IosgramUpdates.progress() * 100)).append("%, ")
                               .append(AndroidUtilities.formatFileSize(IosgramUpdates.downloadedBytes()))
                               .append(" / ").append(AndroidUtilities.formatFileSize(IosgramUpdates.totalBytes()));
                         } else if (IosgramUpdates.downloadedBytes() > 0) {

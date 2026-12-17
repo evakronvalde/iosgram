@@ -688,12 +688,21 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         });
         frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         if (pinnedSearch()) {
-            // Solid top scrim covering action bar + search field + floating scope pills, fading only over bottom ~22dp
+            // Phase 31: smooth soft top scrim that stops right at the list top padding (never overlaps first rows).
             searchHeaderScrim = new View(context);
             final int scrimBg = Theme.getColor(Theme.key_windowBackgroundGray, getResourceProvider());
+            final int rgb = scrimBg & 0x00FFFFFF;
             searchHeaderScrim.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{scrimBg, scrimBg, scrimBg, scrimBg, scrimBg, scrimBg & 0x00FFFFFF}));
+                new int[]{
+                    scrimBg,
+                    scrimBg,
+                    rgb | 0xF0000000,
+                    rgb | 0xCC000000,
+                    rgb | 0x7A000000,
+                    rgb | 0x26000000,
+                    rgb
+                }));
             searchHeaderScrim.setClickable(false);
             searchHeaderScrim.setFocusable(false);
             frame.addView(searchHeaderScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.TOP));
@@ -763,7 +772,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         final int scopeH = (floatingScopeBar != null && floatingScopeBar.getVisibility() == View.VISIBLE) ? lastScopeBarHeightPx : 0;
         if ((tabMode || searchH > 0) && listView != null) {
             final int oldPadTop = listView.getPaddingTop();
-            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH + scopeH, (tabMode ? addition : 0) + dp(76));
+            org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(10), (tabMode ? addition : 0) + dp(76));
             if (oldPadTop != listView.getPaddingTop() && layoutManager != null && layoutManager.findFirstVisibleItemPosition() <= 1) {
                 listView.scrollToPosition(0);
             }
@@ -785,7 +794,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             }
             if (searchHeaderScrim != null && searchHeaderScrim.getParent() instanceof FrameLayout) {
                 final ViewGroup.LayoutParams glp = searchHeaderScrim.getLayoutParams();
-                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(26);
+                final int scrimH = top + ActionBar.getCurrentActionBarHeight() + searchH + scopeH + dp(6);
                 if (glp.height != scrimH) {
                     glp.height = scrimH;
                     searchHeaderScrim.setLayoutParams(glp);
@@ -1127,10 +1136,45 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         break;
                     }
 
+                    // Phase 31: smart search ranking — put Songs first for song/title queries (e.g. "deftones cut hands"),
+                    // and only lead with Artists when the query closely matches the top artist's exact name.
                     int found = 0;
+                    final String qNorm = query.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
+                    final boolean exactArtistQuery;
+                    if (!catalogArtists.isEmpty() && !qNorm.isEmpty() && catalogArtists.get(0) != null && catalogArtists.get(0).name != null) {
+                        final String topArtist = catalogArtists.get(0).name.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
+                        exactArtistQuery = topArtist.equals(qNorm) || (topArtist.startsWith(qNorm) && qNorm.length() >= 3 && !qNorm.contains(" "));
+                    } else {
+                        exactArtistQuery = false;
+                    }
+                    final boolean exactAlbumQuery;
+                    if (!exactArtistQuery && !catalogAlbums.isEmpty() && !qNorm.isEmpty() && catalogAlbums.get(0) != null && catalogAlbums.get(0).title != null) {
+                        final String topAlbum = catalogAlbums.get(0).title.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
+                        exactAlbumQuery = topAlbum.equals(qNorm);
+                    } else {
+                        exactAlbumQuery = false;
+                    }
+                    final boolean songsFirst = searchCategory == IosgramMusicProvider.SearchCategory.ALL
+                        && !botTracks.isEmpty() && !exactArtistQuery && !exactAlbumQuery;
+                    final Runnable emitTracks = () -> {
+                        if (botTracks.isEmpty()) return;
+                        addHeader(LocaleController.getString(R.string.IosMusicCatTracks));
+                        final boolean showBadge = IosgramMusicProviders.SCOPE_ALL.equals(activeScope);
+                        for (int i = 0; i < botTracks.size(); i++) {
+                            final Item it = new Item(T_SONG);
+                            it.track = botTracks.get(i);
+                            it.key = showBadge ? "bots_all" : "bots";
+                            it.divider = i < botTracks.size() - 1;
+                            items.add(it);
+                        }
+                    };
+                    if (songsFirst) {
+                        emitTracks.run();
+                        found += botTracks.size();
+                    }
                     if (!catalogArtists.isEmpty()) {
                         addHeader(LocaleController.getString(R.string.IosMusicCatArtists));
-                        final int maxA = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? Math.min(5, catalogArtists.size()) : catalogArtists.size();
+                        final int maxA = searchCategory == IosgramMusicProvider.SearchCategory.ALL ? Math.min(exactArtistQuery ? 3 : 5, catalogArtists.size()) : catalogArtists.size();
                         for (int i = 0; i < maxA; i++) {
                             final IosgramMusicArtist ar = catalogArtists.get(i);
                             final Item it = new Item(T_ARTIST);
@@ -1141,6 +1185,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                             items.add(it);
                         }
                         found += maxA;
+                    }
+                    if (!songsFirst && exactArtistQuery && !botTracks.isEmpty()) {
+                        emitTracks.run();
+                        found += botTracks.size();
                     }
                     if (!catalogAlbums.isEmpty()) {
                         addHeader(LocaleController.getString(R.string.IosMusicCatAlbums));
@@ -1158,6 +1206,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         addTiles(albumTiles);
                         found += albumTiles.size();
                     }
+                    if (!songsFirst && !exactArtistQuery && !botTracks.isEmpty()) {
+                        emitTracks.run();
+                        found += botTracks.size();
+                    }
                     if (!catalogPlaylists.isEmpty()) {
                         addHeader(LocaleController.getString(R.string.IosMusicCatPlaylists));
                         final ArrayList<Item> plTiles = new ArrayList<>();
@@ -1173,18 +1225,6 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                         }
                         addTiles(plTiles);
                         found += plTiles.size();
-                    }
-                    if (!botTracks.isEmpty()) {
-                        addHeader(LocaleController.getString(R.string.IosMusicCatTracks));
-                        final boolean showBadge = IosgramMusicProviders.SCOPE_ALL.equals(activeScope);
-                        for (int i = 0; i < botTracks.size(); i++) {
-                            final Item it = new Item(T_SONG);
-                            it.track = botTracks.get(i);
-                            it.key = showBadge ? "bots_all" : "bots";
-                            it.divider = i < botTracks.size() - 1;
-                            items.add(it);
-                        }
-                        found += botTracks.size();
                     }
                     if (found > 0 && catalogHasMore && !TextUtils.isEmpty(catalogNextCursor)) {
                         final Item lm = new Item(T_LOAD_MORE);
@@ -1682,13 +1722,22 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             o.add(R.drawable.msg_shareout, t("Поделиться песней…", "Share Song…"), () -> {
                 if (getParentActivity() != null && tmo != null) showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
             });
-        } else if (t.nativeProvider && tmo != null && tmo.messageOwner != null && !TextUtils.isEmpty(tmo.messageOwner.message)) {
-            final String shareUrl = tmo.messageOwner.message;
-            o.add(R.drawable.msg_link, t("Скопировать ссылку", "Copy Track Link"), () -> {
-                if (AndroidUtilities.addToClipboard(shareUrl)) {
-                    BulletinFactory.of(this).createCopyBulletin(t("Ссылка скопирована", "Link copied")).show();
+        } else if (t.nativeProvider) {
+            if (tmo != null) IosgramMusicProviders.prefetchTrackForShare(tmo);
+            o.add(R.drawable.msg_shareout, t("Поделиться песней…", "Share Song…"), () -> {
+                if (getParentActivity() != null && tmo != null) {
+                    IosgramMusicProviders.prefetchTrackForShare(tmo);
+                    showDialog(ShareAlert.createShareAlert(getParentActivity(), tmo, null, false, null, false));
                 }
             });
+            if (tmo != null && tmo.messageOwner != null && !TextUtils.isEmpty(tmo.messageOwner.message)) {
+                final String shareUrl = tmo.messageOwner.message;
+                o.add(R.drawable.msg_link, t("Скопировать ссылку", "Copy Track Link"), () -> {
+                    if (AndroidUtilities.addToClipboard(shareUrl)) {
+                        BulletinFactory.of(this).createCopyBulletin(t("Ссылка скопирована", "Link copied")).show();
+                    }
+                });
+            }
         }
         if (mode == MODE_PLAYLIST && playlistId > 0) {
             final IosgramMusicLibrary.Playlist p = lib().playlist(playlistId);
@@ -3307,6 +3356,10 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
         private float progress;
         private boolean pausedShown;
         private boolean glyphSet;
+        private boolean initializedVis;
+        private float swipeDownX, swipeDownY, swipeLastDx;
+        private long swipeDownMs;
+        private boolean swiping;
 
         MiniPlayer(Context context) {
             super(context);
@@ -3363,6 +3416,80 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 if (getParentActivity() != null) IosgramNowPlaying.showFull(getParentActivity());
             });
             setVisibility(GONE);
+        }
+
+        private boolean isOverControl(float x, float y) {
+            return (x >= playPause.getLeft() - dp(4) && x <= playPause.getRight() + dp(4) && y >= playPause.getTop() && y <= playPause.getBottom())
+                || (x >= forward.getLeft() - dp(4) && x <= forward.getRight() + dp(4) && y >= forward.getTop() && y <= forward.getBottom());
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(android.view.MotionEvent ev) {
+            final int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                swipeDownX = ev.getX();
+                swipeDownY = ev.getY();
+                swipeLastDx = 0f;
+                swipeDownMs = android.os.SystemClock.uptimeMillis();
+                swiping = false;
+                return false;
+            }
+            if (act == android.view.MotionEvent.ACTION_MOVE && swipeDownX >= dp(18) && !isOverControl(swipeDownX, swipeDownY)) {
+                final float dx = ev.getX() - swipeDownX;
+                final float dy = ev.getY() - swipeDownY;
+                final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    swiping = true;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+            }
+            return super.onInterceptTouchEvent(ev);
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent ev) {
+            final int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                swipeDownX = ev.getX();
+                swipeDownY = ev.getY();
+                swipeLastDx = 0f;
+                swipeDownMs = android.os.SystemClock.uptimeMillis();
+                swiping = false;
+            } else if (act == android.view.MotionEvent.ACTION_MOVE && swipeDownX >= dp(18) && !isOverControl(swipeDownX, swipeDownY)) {
+                final float dx = ev.getX() - swipeDownX;
+                final float dy = ev.getY() - swipeDownY;
+                final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!swiping && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    swiping = true;
+                    setPressed(false);
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                if (swiping) {
+                    swipeLastDx = dx;
+                    final float maxShift = dp(64);
+                    final float tx = Math.max(-maxShift, Math.min(maxShift, dx * 0.55f));
+                    setTranslationX(tx);
+                    setAlpha(1f - Math.min(0.32f, Math.abs(tx) / dp(140)));
+                    return true;
+                }
+            } else if ((act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) && swiping) {
+                final float dx = swipeLastDx;
+                final long dt = Math.max(1L, android.os.SystemClock.uptimeMillis() - swipeDownMs);
+                final float vel = Math.abs(dx) * 1000f / dt;
+                swiping = false;
+                swipeLastDx = 0f;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if (act == android.view.MotionEvent.ACTION_UP && (Math.abs(dx) >= dp(46) || (Math.abs(dx) >= dp(24) && vel >= dp(360)))) {
+                    try { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignore) {}
+                    if (dx < 0) MediaController.getInstance().playNextMessage();
+                    else MediaController.getInstance().playPreviousMessage();
+                }
+                animate().translationX(0f).alpha(1f).setDuration(220)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
+                return true;
+            }
+            return super.onTouchEvent(ev);
         }
 
         private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glass;
@@ -3514,19 +3641,401 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 }
                 updateProgress();
             }
+            final boolean first = !initializedVis;
+            initializedVis = true;
             if (show != (getVisibility() == VISIBLE)) {
+                animate().cancel();
                 if (show) {
                     setVisibility(VISIBLE);
-                    setAlpha(0f);
-                    setScaleX(0.94f);
-                    setScaleY(0.94f);
-                    setTranslationY(dp(28));
-                    animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(380)
-                        .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+                    setTranslationX(0f);
+                    if (first) {
+                        setAlpha(1f);
+                        setScaleX(1f);
+                        setScaleY(1f);
+                        setTranslationY(0f);
+                    } else {
+                        setAlpha(0f);
+                        setScaleX(0.94f);
+                        setScaleY(0.94f);
+                        setTranslationY(dp(28));
+                        animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(340)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.05f)).start();
+                    }
                 } else {
-                    animate().alpha(0f).translationY(dp(28)).setDuration(200).withEndAction(() -> setVisibility(GONE)).start();
+                    if (first) {
+                        setVisibility(GONE);
+                    } else {
+                        animate().alpha(0f).translationY(dp(28)).setDuration(180).withEndAction(() -> setVisibility(GONE)).start();
+                    }
                 }
             }
+        }
+    }
+
+    /**
+     * Phase 32 #6: Reusable floating liquid-glass mini-player with left/right swipe-to-skip for sub-screens
+     * (e.g. remote artist / album / playlist fragments in {@link org.telegram.ui.iosgram.music.IosgramMusicCatalogSheets}).
+     */
+    public static final class FloatingMiniPlayer extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
+        private final BaseFragment host;
+        private final org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory glassFactory;
+        private final Runnable onVisChanged;
+        private final BackupImageView cover;
+        private final TextView title, sub;
+        private final ImageView playPause, forward;
+        private final Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final android.graphics.Path clip = new android.graphics.Path();
+        private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glass;
+        private float progress;
+        private boolean pausedShown, glyphSet, initializedVis, observing;
+        private String boundCoverKey;
+        private float swipeDownX, swipeDownY, swipeLastDx;
+        private long swipeDownMs;
+        private boolean swiping;
+        private boolean smoothPosted;
+
+        private final Runnable smoothRunnable = () -> {
+            smoothPosted = false;
+            if (!isAttachedToWindow() || getVisibility() != VISIBLE || getWindowVisibility() != VISIBLE
+                    || !org.telegram.messenger.ApplicationLoader.isScreenOn
+                    || org.telegram.messenger.ApplicationLoader.mainInterfacePaused
+                    || MediaController.getInstance().isMessagePaused()) {
+                return;
+            }
+            updateProgress();
+        };
+
+        public static FloatingMiniPlayer attach(
+                BaseFragment host,
+                FrameLayout parent,
+                org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory glassFactory,
+                Runnable onVisChanged) {
+            final FloatingMiniPlayer mp = new FloatingMiniPlayer(host.getContext() != null ? host.getContext() : parent.getContext(), host, glassFactory, onVisChanged);
+            parent.addView(mp, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 60, Gravity.BOTTOM, 16, 0, 16, 12));
+            mp.update();
+            return mp;
+        }
+
+        private FloatingMiniPlayer(Context context, BaseFragment host,
+                org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory glassFactory,
+                Runnable onVisChanged) {
+            super(context);
+            this.host = host;
+            this.glassFactory = glassFactory;
+            this.onVisChanged = onVisChanged;
+            setWillNotDraw(false);
+            setClipToOutline(true);
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.5f);
+                }
+            });
+            cover = new BackupImageView(context);
+            cover.setRoundRadius(dp(12));
+            addView(cover, LayoutHelper.createFrame(42, 42, Gravity.LEFT | Gravity.CENTER_VERTICAL, 11, 0, 0, 0));
+
+            final LinearLayout texts = new LinearLayout(context);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            title = new TextView(context);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            title.setTypeface(IosFonts.semibold());
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(title);
+            sub = new TextView(context);
+            sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            sub.setTypeface(IosFonts.boldText() ? IosFonts.regular() : IosFonts.medium());
+            sub.setSingleLine(true);
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
+            addView(texts, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 63, 0, 106, 0));
+
+            playPause = new ImageView(context);
+            playPause.setScaleType(ImageView.ScaleType.CENTER);
+            playPause.setOnClickListener(v -> {
+                final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
+                if (mo == null) return;
+                if (MediaController.getInstance().isMessagePaused()) MediaController.getInstance().playMessage(mo);
+                else MediaController.getInstance().pauseMessage(mo);
+            });
+            addView(playPause, LayoutHelper.createFrame(42, 42, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 52, 0));
+
+            forward = new ImageView(context);
+            forward.setScaleType(ImageView.ScaleType.CENTER);
+            forward.setOnClickListener(v -> MediaController.getInstance().playNextMessage());
+            addView(forward, LayoutHelper.createFrame(42, 42, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+
+            setOnClickListener(v -> {
+                final android.app.Activity act = host.getParentActivity();
+                if (act != null) IosgramNowPlaying.showFull(act);
+            });
+            applyThemeColors();
+            setVisibility(GONE);
+        }
+
+        public boolean isPlayerVisible() {
+            return getVisibility() == VISIBLE;
+        }
+
+        public void applyBottomInset(int bottomInsetPx) {
+            if (getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) getLayoutParams();
+                final int want = bottomInsetPx + dp(10);
+                if (lp.bottomMargin != want) {
+                    lp.bottomMargin = want;
+                    setLayoutParams(lp);
+                }
+            }
+        }
+
+        private void applyThemeColors() {
+            final int fg = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, host.getResourceProvider());
+            final int gr = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, host.getResourceProvider());
+            title.setTextColor(fg);
+            sub.setTextColor(gr);
+            forward.setImageDrawable(new IosgramMusicGlyph(IosgramMusicGlyph.FORWARD, 24, fg));
+            glyphSet = false;
+        }
+
+        private void ensureGlass() {
+            if (glass != null || glassFactory == null || getHeight() <= 0) return;
+            try {
+                glass = glassFactory.create(this,
+                    org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.mainTabs(host.getResourceProvider()));
+                if (glass != null) {
+                    glass.setRadius(getHeight() * 0.5f);
+                    glass.setPadding(0);
+                    setBackground(glass);
+                    setElevation(0);
+                }
+            } catch (Throwable ignore) {
+                glass = null;
+            }
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (!observing) {
+                observing = true;
+                final NotificationCenter nc = NotificationCenter.getInstance(host.getCurrentAccount());
+                nc.addObserver(this, NotificationCenter.messagePlayingDidStart);
+                nc.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+                nc.addObserver(this, NotificationCenter.messagePlayingDidReset);
+                nc.addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+            }
+            post(this::ensureGlass);
+            update();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (observing) {
+                observing = false;
+                final NotificationCenter nc = NotificationCenter.getInstance(host.getCurrentAccount());
+                nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
+                nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+                nc.removeObserver(this, NotificationCenter.messagePlayingDidReset);
+                nc.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+            }
+            removeCallbacks(smoothRunnable);
+            smoothPosted = false;
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (glass != null) glass.setRadius(h * 0.5f);
+            else post(this::ensureGlass);
+        }
+
+        @Override
+        public void didReceivedNotification(int id, int account, Object... args) {
+            if (id == NotificationCenter.messagePlayingProgressDidChanged) {
+                updateProgress();
+            } else {
+                update();
+            }
+        }
+
+        private boolean isOverControl(float x, float y) {
+            return (x >= playPause.getLeft() - dp(4) && x <= playPause.getRight() + dp(4) && y >= playPause.getTop() && y <= playPause.getBottom())
+                || (x >= forward.getLeft() - dp(4) && x <= forward.getRight() + dp(4) && y >= forward.getTop() && y <= forward.getBottom());
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(android.view.MotionEvent ev) {
+            final int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                swipeDownX = ev.getX();
+                swipeDownY = ev.getY();
+                swipeLastDx = 0f;
+                swipeDownMs = android.os.SystemClock.uptimeMillis();
+                swiping = false;
+                return false;
+            }
+            if (act == android.view.MotionEvent.ACTION_MOVE && swipeDownX >= dp(18) && !isOverControl(swipeDownX, swipeDownY)) {
+                final float dx = ev.getX() - swipeDownX;
+                final float dy = ev.getY() - swipeDownY;
+                final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    swiping = true;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+            }
+            return super.onInterceptTouchEvent(ev);
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent ev) {
+            final int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                swipeDownX = ev.getX();
+                swipeDownY = ev.getY();
+                swipeLastDx = 0f;
+                swipeDownMs = android.os.SystemClock.uptimeMillis();
+                swiping = false;
+            } else if (act == android.view.MotionEvent.ACTION_MOVE && swipeDownX >= dp(18) && !isOverControl(swipeDownX, swipeDownY)) {
+                final float dx = ev.getX() - swipeDownX;
+                final float dy = ev.getY() - swipeDownY;
+                final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!swiping && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                    swiping = true;
+                    setPressed(false);
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                if (swiping) {
+                    swipeLastDx = dx;
+                    final float maxShift = dp(64);
+                    final float tx = Math.max(-maxShift, Math.min(maxShift, dx * 0.55f));
+                    setTranslationX(tx);
+                    setAlpha(1f - Math.min(0.32f, Math.abs(tx) / dp(140)));
+                    return true;
+                }
+            } else if ((act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) && swiping) {
+                final float dx = swipeLastDx;
+                final long dt = Math.max(1L, android.os.SystemClock.uptimeMillis() - swipeDownMs);
+                final float vel = Math.abs(dx) * 1000f / dt;
+                swiping = false;
+                swipeLastDx = 0f;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if (act == android.view.MotionEvent.ACTION_UP && (Math.abs(dx) >= dp(46) || (Math.abs(dx) >= dp(24) && vel >= dp(360)))) {
+                    try { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignore) {}
+                    if (dx < 0) MediaController.getInstance().playNextMessage();
+                    else MediaController.getInstance().playPreviousMessage();
+                }
+                animate().translationX(0f).alpha(1f).setDuration(220)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
+                return true;
+            }
+            return super.onTouchEvent(ev);
+        }
+
+        private void bindCover(MessageObject mo) {
+            final TLRPC.Document doc = mo.getDocument();
+            final String key = doc != null ? String.valueOf(doc.id) : String.valueOf(mo.getId());
+            if (key.equals(boundCoverKey)) return;
+            boundCoverKey = key;
+            final String own = doc != null ? IosgramMusicEdits.cover(doc.id) : null;
+            if (own != null) {
+                cover.setImage(ImageLocation.getForPath(own), "42_42", null, null, null, 0, 1, mo);
+                return;
+            }
+            final String attachPath = mo.messageOwner != null ? mo.messageOwner.attachPath : null;
+            final org.telegram.ui.iosgram.music.IosgramMusicTrack ntr = org.telegram.ui.iosgram.music.IosgramMusicTrack.isMusicUri(attachPath)
+                ? org.telegram.ui.iosgram.music.IosgramMusicProviders.findTrackByUri(attachPath) : null;
+            final TLRPC.PhotoSize thumb = doc != null ? FileLoader.getClosestPhotoSizeWithSize(doc.thumbs, 360) : null;
+            if (thumb instanceof TLRPC.TL_photoSize || thumb instanceof TLRPC.TL_photoSizeProgressive) {
+                cover.setImage(ImageLocation.getForDocument(thumb, doc), "42_42", null, null, null, 0, 1, mo);
+            } else if (ntr != null && !TextUtils.isEmpty(ntr.coverUrl)) {
+                cover.setImage(ImageLocation.getForPath(ntr.coverUrl), "42_42", null, null, null, 0, 1, mo);
+            } else {
+                cover.getImageReceiver().clearImage();
+                final boolean d = Theme.isCurrentThemeDark();
+                cover.setBackground(Theme.createRoundRectDrawable(dp(12), d ? 0xFF3A3A3C : 0xFFE5E5EA));
+            }
+        }
+
+        public void update() {
+            final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
+            final boolean show = mo != null && mo.isMusic();
+            if (show) {
+                title.setText(mo.getMusicTitle());
+                sub.setText(mo.getMusicAuthor());
+                bindCover(mo);
+                final boolean paused = MediaController.getInstance().isMessagePaused();
+                if (!glyphSet || paused != pausedShown) {
+                    glyphSet = true;
+                    pausedShown = paused;
+                    final int fg = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, host.getResourceProvider());
+                    playPause.setImageDrawable(new IosgramMusicGlyph(paused ? IosgramMusicGlyph.PLAY : IosgramMusicGlyph.PAUSE, 22, fg));
+                }
+                updateProgress();
+            }
+            final boolean first = !initializedVis;
+            initializedVis = true;
+            if (show != (getVisibility() == VISIBLE)) {
+                animate().cancel();
+                if (show) {
+                    setVisibility(VISIBLE);
+                    setTranslationX(0f);
+                    if (first) {
+                        setAlpha(1f); setScaleX(1f); setScaleY(1f); setTranslationY(0f);
+                    } else {
+                        setAlpha(0f); setScaleX(0.94f); setScaleY(0.94f); setTranslationY(dp(24));
+                        animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(300)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.05f)).start();
+                    }
+                } else {
+                    setVisibility(GONE);
+                }
+                if (onVisChanged != null) onVisChanged.run();
+            }
+        }
+
+        public void updateProgress() {
+            final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
+            final float p = mo != null ? Math.max(0f, Math.min(1f, mo.audioProgress)) : 0f;
+            if (Math.abs(p - progress) > 0.0005f) {
+                progress = p;
+                invalidate();
+            }
+            if (!smoothPosted && mo != null && !MediaController.getInstance().isMessagePaused()
+                    && isAttachedToWindow() && getVisibility() == VISIBLE && getWindowVisibility() == VISIBLE) {
+                smoothPosted = true;
+                postOnAnimation(smoothRunnable);
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            final float r = getHeight() * 0.5f;
+            rect.set(0, 0, getWidth(), getHeight());
+            clip.rewind();
+            clip.addRoundRect(rect, r, r, android.graphics.Path.Direction.CW);
+            final boolean d = Theme.isCurrentThemeDark();
+            if (glass == null) {
+                final int f = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, d, 0);
+                plate.setColor(f);
+                canvas.drawPath(clip, plate);
+                rim.setStyle(Paint.Style.STROKE);
+                rim.setStrokeWidth(Math.max(1, dp(0.8f)));
+                rim.setColor(org.telegram.ui.ios.IosGlass.legacyRim(f, d));
+                canvas.drawPath(clip, rim);
+            }
+            final float h = dp(2f);
+            final float left = r * 0.7f, right = getWidth() - r * 0.7f, y = getHeight() - dp(5);
+            track.setColor(d ? 0x1FFFFFFF : 0x14000000);
+            canvas.drawRoundRect(left, y - h, right, y, h * 0.5f, h * 0.5f, track);
+            progressPaint.setColor(accent());
+            canvas.drawRoundRect(left, y - h, left + (right - left) * progress, y, h * 0.5f, h * 0.5f, progressPaint);
         }
     }
 

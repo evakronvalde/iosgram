@@ -11,6 +11,12 @@ on:
       - '.github/workflows/build-android.yml'
       - 'recovery-33e-partial/**'
   workflow_dispatch:
+    inputs:
+      build_rollback:
+        description: 'Also build rollback snapshot APK (7415 from 7f4474e)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -21,7 +27,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build 33e-focused candidate APK
+    name: Build arm64 release APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -102,16 +108,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          REPO="$IOSGRAM_ANDROID_DIR" bash tools/perf_audit_check.sh
-          REPO="$IOSGRAM_ANDROID_DIR" bash tools/run_phase18_tests.sh
+          if ! REPO="$IOSGRAM_ANDROID_DIR" bash tools/perf_audit_check.sh 2>&1 | tee "$RUNNER_TEMP/00-perf.log"; then
+            grep -E "✗|FAILED" "$RUNNER_TEMP/00-perf.log" | head -n 30 | while IFS= read -r line; do echo "::error title=PerfAudit::$line"; done || true
+            exit 1
+          fi
+          if ! REPO="$IOSGRAM_ANDROID_DIR" bash tools/run_phase18_tests.sh 2>&1 | tee "$RUNNER_TEMP/00-phase-tests.log"; then
+            grep -E "FAIL:|error:|Exception" -A 2 "$RUNNER_TEMP/00-phase-tests.log" | head -n 40 | while IFS= read -r line; do echo "::error title=Tests::$line"; done || true
+            exit 1
+          fi
 
-      - name: Cache native arm64 libraries
-        uses: actions/cache@v6
+      - name: Compute native cache key
+        id: native-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          h="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/CMakeLists.txt" "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/voip/CMakeLists.txt" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          echo "key=iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v3-$h" >> "$GITHUB_OUTPUT"
+
+      - name: Restore native arm64 libraries cache
+        id: native-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/iosgram-native
-          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v2-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
+          key: ${{ steps.native-key.outputs.key }}
           restore-keys: |
-            iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
+            iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
       - name: Install signing material and API keys from repository secrets
         shell: bash
@@ -164,6 +185,7 @@ jobs:
           PY
 
       - name: Build or verify native arm64 libraries
+        id: native-build
         shell: bash
         run: |
           set -euo pipefail
@@ -189,13 +211,21 @@ jobs:
             echo "$proxy_hash" > "$native_dir/proxy_sources.sha256"
           fi
 
+      - name: Save native arm64 libraries cache immediately
+        if: steps.native-cache.outputs.cache-hit != 'true' && steps.native-build.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/iosgram-native
+          key: ${{ steps.native-key.outputs.key }}
+
       - name: Compile Java & Android resources (Javac)
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-logs"
           if ! bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/02-javac.log"; then
-            grep -E "error:|FAILURE:|What went wrong" -A 3 "$RUNNER_TEMP/build-logs/02-javac.log" | head -n 40 | while IFS= read -r line; do echo "::error title=Javac::$line"; done || true
+            grep -E ": error:|symbol:|location:|FAILURE:" "$RUNNER_TEMP/build-logs/02-javac.log" | grep -v "STRING_TOO_LARGE" | head -n 45 | awk '{buf=(buf?buf" || ":"")$0; if(NR%5==0){print "::error title=Javac::"buf; buf=""}} END{if(buf) print "::error title=Javac::"buf}' || true
             exit 1
           fi
 
@@ -217,19 +247,37 @@ jobs:
             exit 1
           fi
 
+      - name: Verify built APK versionCode with aapt2
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          app_vc="$(grep -E '^APP_VERSION_CODE=' "$IOSGRAM_ANDROID_DIR/gradle.properties" | head -n1 | cut -d= -f2 | tr -d '[:space:]')"
+          expected_vc="${app_vc}9"
+          for f in builds/*.apk; do
+            badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$f" | head -n1)"
+            echo "aapt2 $(basename "$f"): $badging"
+            if [[ "$badging" != *"versionCode='${expected_vc}'"* ]]; then
+              echo "::error::Expected versionCode='${expected_vc}' in $f, got: $badging" >&2
+              exit 1
+            fi
+          done
+
       - name: Upload build diagnostics logs
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: iosgram-33e-build-logs
+          name: iosgram-build-logs
           path: ${{ runner.temp }}/build-logs/*.log
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Upload signed APK
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: iosgram-33e-candidate-arm64
+          name: iosgram-arm64
           path: builds/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -248,11 +296,13 @@ jobs:
           fi
           short_sha="${GITHUB_SHA:0:7}"
           branch_slug="$(printf '%s' "${GITHUB_REF_NAME}" | tr '/: ' '---' | tr -cd 'A-Za-z0-9._-')"
-          tag_name="apk-${branch_slug}-${short_sha}"
+          app_ver="$(sed -n 's/.*public static final String STAGE = "\([^"]*\)".*/\1/p' "$IOSGRAM_OVERLAY_DIR/files/TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramConfig.java" | head -n 1)"
+          app_ver="${app_ver:-dev}"
+          tag_name="v${app_ver}-${short_sha}"
           upload_files=()
           notes_file="$RUNNER_TEMP/release-notes.md"
           {
-            echo "### iOSgram 33e arm64 Release Build"
+            echo "### iOSgram ${app_ver} (arm64)"
             echo "- **Branch:** \`${GITHUB_REF_NAME}\`"
             echo "- **Commit:** \`${GITHUB_SHA}\`"
             echo "- **Workflow Run:** [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
@@ -274,16 +324,286 @@ jobs:
           if gh release view "$tag_name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag_name" "${upload_files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$tag_name" \
-              --title "iOSgram 33e (${GITHUB_REF_NAME} @ ${short_sha})" \
+              --title "iOSgram ${app_ver} (${short_sha})" \
               --notes-file "$notes_file" \
               --latest \
               --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$tag_name" "${upload_files[@]}" \
               --target "$GITHUB_SHA" \
-              --title "iOSgram 33e (${GITHUB_REF_NAME} @ ${short_sha})" \
+              --title "iOSgram ${app_ver} (${short_sha})" \
               --notes-file "$notes_file" \
               --latest \
               --repo "$GITHUB_REPOSITORY"
           fi
           echo "Published GitHub Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag_name}"
+
+  build-rollback:
+    name: Build rollback snapshot APK (7415 from 7f4474e)
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-rollback-7415]'))
+      || (github.event_name == 'workflow_dispatch' && inputs.build_rollback == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IOSGRAM_PROJECT_DIR: ${{ github.workspace }}
+      IOSGRAM_OVERLAY_DIR: ${{ github.workspace }}/overlay
+      IOSGRAM_PROXY_COMMIT: c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432
+      IOSGRAM_ENABLE_SWAP: '0'
+      ROLLBACK_BASE_SHA: 7f4474e66831112b2b0e0c7c5119fe9a510cbf87
+      ROLLBACK_VERSION_CODE: '7415'
+
+    steps:
+      - name: Check out rollback base commit (7f4474e)
+        uses: actions/checkout@v7
+        with:
+          ref: 7f4474e66831112b2b0e0c7c5119fe9a510cbf87
+
+      - name: Apply ephemeral 7415 version bump for in-place rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > overlay/patches/0030-rollback-snapshot-7415.patch <<'PATCH'
+          diff --git a/gradle.properties b/gradle.properties
+          index d9529be..7415000 100644
+          --- a/gradle.properties
+          +++ b/gradle.properties
+          @@ -13,7 +13,7 @@
+           # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+           # org.gradle.parallel=false
+           #Sat Mar 12 05:53:50 MSK 2016
+          -APP_VERSION_CODE=7412
+          +APP_VERSION_CODE=7415
+           APP_VERSION_NAME=13.4.0
+           APP_PACKAGE=org.telegram.messenger
+           IS_PRIVATE=false
+          PATCH
+          python3 - <<'PY'
+          p = "tools/Phase23ProfileV2VerificationTest.java"
+          s = open(p, "r", encoding="utf-8").read()
+          assert 'APP_VERSION_CODE=7412' in s, "Expected 7412 pin in Phase23 test"
+          s = s.replace('APP_VERSION_CODE=7412', 'APP_VERSION_CODE=7415')
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Install JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Go 1.25
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.0'
+          cache: false
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Set runner cache paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "IOSGRAM_ANDROID_DIR=$RUNNER_TEMP/telegram-android" >> "$GITHUB_ENV"
+          echo "IOSGRAM_NATIVE_DIR=$RUNNER_TEMP/iosgram-native" >> "$GITHUB_ENV"
+          echo "IOSGRAM_BUILD_ENV_DIR=$RUNNER_TEMP/iosgram-buildenv" >> "$GITHUB_ENV"
+          echo "IOSGRAM_PROXY_SOURCE_DIR=$RUNNER_TEMP/tg-ws-proxy" >> "$GITHUB_ENV"
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-home" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-user" >> "$GITHUB_ENV"
+
+      - name: Accept Android SDK licenses and install toolchains
+        shell: bash
+        run: |
+          set +e
+          yes | sdkmanager --licenses
+          sdk_status=${PIPESTATUS[1]}
+          set -e
+          if [ "$sdk_status" -ne 0 ]; then exit "$sdk_status"; fi
+          sdkmanager --install \
+            'platform-tools' \
+            'platforms;android-36' \
+            'build-tools;36.0.0' \
+            'cmake;3.22.1' \
+            'ndk;27.2.12479018'
+
+      - name: Prepare Android build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$IOSGRAM_BUILD_ENV_DIR" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME"
+          printf 'export JAVA_HOME=%q\n' "$JAVA_HOME" > "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export ANDROID_HOME=%q ANDROID_SDK_ROOT=%q\n' "$ANDROID_HOME" "$ANDROID_HOME" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export ANDROID_NDK_HOME=%q\n' "$ANDROID_HOME/ndk/27.2.12479018" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export GRADLE_USER_HOME=%q ANDROID_USER_HOME=%q\n' "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export PATH=%q\n' "$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-cleanup: on-success
+
+      - name: Fetch pinned Telegram source and apply overlay
+        run: bash tools/bootstrap.sh
+
+      - name: Verify performance & parity gates on source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPO="$IOSGRAM_ANDROID_DIR" bash tools/perf_audit_check.sh
+          REPO="$IOSGRAM_ANDROID_DIR" bash tools/run_phase18_tests.sh
+
+      - name: Cache native arm64 libraries
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/iosgram-native
+          key: iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v2-${{ hashFiles('tools/build_wsproxy.sh', 'tools/byedpi_jni.c', 'tools/wsproxy_jni.c', 'overlay/patches/0001-upstream.patch') }}
+          restore-keys: |
+            iosgram-native-arm64-base-378037ad3c81fe838d8e16fbf3af0b4b58e9f0df-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
+
+      - name: Install signing material and API keys from repository secrets
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.IOSGRAM_GOOGLE_SERVICES_JSON_B64 }}
+          OLD_KEYSTORE_B64: ${{ secrets.IOSGRAM_OLD_KEYSTORE_B64 }}
+          RELEASE_KEYSTORE_B64: ${{ secrets.IOSGRAM_RELEASE_KEYSTORE_B64 }}
+          RELEASE_KEY_PASSWORD_B64: ${{ secrets.IOSGRAM_RELEASE_KEY_PASSWORD_B64 }}
+          SIGNING_LINEAGE_B64: ${{ secrets.IOSGRAM_SIGNING_LINEAGE_B64 }}
+          IOSGRAM_API_ID: ${{ secrets.IOSGRAM_API_ID }}
+          IOSGRAM_API_HASH: ${{ secrets.IOSGRAM_API_HASH }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$IOSGRAM_PROJECT_DIR/keys"
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json"
+          printf '%s' "$OLD_KEYSTORE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks"
+          printf '%s' "$RELEASE_KEY_PASSWORD_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password"
+          printf '%s' "$SIGNING_LINEAGE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
+          chmod 600 "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json" "$IOSGRAM_PROJECT_DIR/release.keystore" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password" "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
+          python3 - <<'PY'
+          import os, re, sys
+          api_id = os.environ.get("IOSGRAM_API_ID", "").strip()
+          api_hash = os.environ.get("IOSGRAM_API_HASH", "").strip()
+          if not api_id and not api_hash:
+              sys.exit(0)
+          path = os.path.join(os.environ["IOSGRAM_ANDROID_DIR"], "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
+          src = open(path, "r", encoding="utf-8").read()
+          src, n1 = re.subn(r"(public\s+static\s+int\s+APP_ID\s*=\s*)\d+(\s*;)", rf"\g<1>{api_id}\g<2>", src, count=1)
+          src, n2 = re.subn(r'(public\s+static\s+String\s+APP_HASH\s*=\s*)"[^"]*"(\s*;)', rf'\g<1>"{api_hash.lower()}"\g<2>', src, count=1)
+          assert n1 == 1 and n2 == 1
+          open(path, "w", encoding="utf-8").write(src)
+          PY
+
+      - name: Build or verify native arm64 libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-logs"
+          native_dir="$IOSGRAM_NATIVE_DIR/arm64-v8a"
+          proxy_hash="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          cached_hash="$(cat "$native_dir/proxy_sources.sha256" 2>/dev/null || true)"
+          if [ -s "$native_dir/libtmessages.49.so" ] && [ -s "$native_dir/libtwidget.so" ] \
+            && [ -s "$native_dir/libtgwsproxy.so" ] && [ -s "$native_dir/libiosgramws.so" ] \
+            && [ -s "$native_dir/libiosgramdpi.so" ] && [ "$cached_hash" = "$proxy_hash" ]; then
+            echo "Warm native cache hit (proxy_hash=$proxy_hash)"
+          else
+            rm -f "$native_dir/proxy_sources.sha256"
+            bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/01-native.log"
+            echo "$proxy_hash" > "$native_dir/proxy_sources.sha256"
+          fi
+
+      - name: Compile Java & Android resources (Javac)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-logs"
+          bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/02-javac.log"
+
+      - name: Run R8 minification & assemble debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/build_apk.sh --r8-only 2>&1 | tee "$RUNNER_TEMP/build-logs/03-r8.log"
+
+      - name: Repack, sign v3 lineage, and run verification gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/build_apk.sh --repack-only 2>&1 | tee "$RUNNER_TEMP/build-logs/04-repack-gates.log"
+
+      - name: Verify rollback APK versionCode is 74159 with aapt2
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for f in builds/*.apk; do
+            badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$f" | head -n1)"
+            echo "aapt2 $(basename "$f"): $badging"
+            if [[ "$badging" != *"versionCode='74159'"* ]]; then
+              echo "::error::Expected versionCode='74159' in rollback APK $f, got: $badging" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload rollback signed APK
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: iosgram-33e-rollback-7415-arm64
+          path: builds/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish rollback snapshot APK to GitHub Release (non-latest)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(builds/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "ERROR: no rollback APK found in builds/" >&2
+            exit 1
+          fi
+          branch_slug="$(printf '%s' "${GITHUB_REF_NAME}" | tr '/: ' '---' | tr -cd 'A-Za-z0-9._-')"
+          tag_name="apk-${branch_slug}-rollback-7415"
+          upload_files=()
+          notes_file="$RUNNER_TEMP/rollback-notes.md"
+          {
+            echo "### iOSgram 33e Rollback Snapshot (7415 / arm64 74159)"
+            echo "- **Source Snapshot:** \`${ROLLBACK_BASE_SHA}\` (pre-Wrapped-v3 baseline, code identical to 7412 except \`APP_VERSION_CODE=7415\` for in-place rollback over 7414)"
+            echo "- **Workflow Run:** [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            echo "- **Note:** Companion DB \`wrapped_v3_u*.db\` and \`iosgram_wrapped_secrets\` are safely ignored; main \`wrapped_u*.db\` stayed at \`DB_VERSION=6\`."
+            echo ""
+            echo "#### Artifacts"
+            for f in "${apks[@]}"; do
+              base="$(basename "$f")"
+              dest="builds/rollback-7415-${base}"
+              mv "$f" "$dest"
+              sha_f="${dest}.sha256"
+              sha256sum "$dest" > "$sha_f"
+              f_size="$(du -h "$dest" | cut -f1)"
+              f_hash="$(awk '{print $1}' "$sha_f")"
+              echo "- \`$(basename "$dest")\` (${f_size}) — SHA-256: \`${f_hash}\`"
+              upload_files+=("$dest" "$sha_f")
+            done
+          } > "$notes_file"
+          if gh release view "$tag_name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag_name" "${upload_files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag_name" \
+              --title "iOSgram 33e Rollback Snapshot 7415 (from 7f4474e)" \
+              --notes-file "$notes_file" \
+              --latest=false \
+              --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag_name" "${upload_files[@]}" \
+              --target "${ROLLBACK_BASE_SHA}" \
+              --title "iOSgram 33e Rollback Snapshot 7415 (from 7f4474e)" \
+              --notes-file "$notes_file" \
+              --latest=false \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "Published Rollback Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag_name}"

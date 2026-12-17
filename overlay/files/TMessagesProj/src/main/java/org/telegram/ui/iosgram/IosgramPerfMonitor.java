@@ -239,7 +239,7 @@ public final class IosgramPerfMonitor {
 
         final long memMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024L * 1024L);
         if (f == 0) {
-            tv.setText(String.format(Locale.US, "idle · %dHz · %dM", targetInt, memMb));
+            tv.setText(String.format(Locale.US, "idle, %dHz, %dM", targetInt, memMb));
             tv.setTextColor(0xCCFFFFFF);
             return;
         }
@@ -258,7 +258,7 @@ public final class IosgramPerfMonitor {
             fps = Math.min(targetHz, avgMs > 0.1f ? (1000f / avgMs) : targetHz);
         }
 
-        tv.setText(String.format(Locale.US, "%.0f/%dfps · %.1fms (max %.0f) · jank %d · %dM",
+        tv.setText(String.format(Locale.US, "%.0f/%dfps, %.1fms (max %.0f), jank %d, %dM",
                 fps, targetInt, avgMs, worstMs, j, memMb));
         final int color = j == 0 ? 0xFF5CE07A : (j <= 3 ? 0xFFFFD458 : 0xFFFF6B6B);
         tv.setTextColor(color);

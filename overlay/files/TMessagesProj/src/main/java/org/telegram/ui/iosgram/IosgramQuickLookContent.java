@@ -294,7 +294,7 @@ public final class IosgramQuickLookContent {
                 if ("so".equals(el) || "elf".equals(el)) return t("Библиотека ELF", "ELF binary");
                 if ("db".equals(el) || "sqlite".equals(el) || "sqlite3".equals(el)) return t("База данных SQLite", "SQLite database");
                 if ("wasm".equals(el)) return "WebAssembly";
-                return t("Бинарный файл", "Binary file") + (e.isEmpty() ? "" : " · " + e);
+                return t("Бинарный файл", "Binary file") + (e.isEmpty() ? "" : ", " + e);
             default: return e.isEmpty() ? t("Файл", "File") : e;
         }
     }
@@ -448,7 +448,7 @@ public final class IosgramQuickLookContent {
         final StringBuilder b = new StringBuilder(hexHtml.length() + 4096);
         b.append("<div class=\"hero\"><div class=\"big\">").append(esc(badge)).append("</div><h1>")
             .append(esc(name)).append("</h1><p>")
-            .append(esc(detected)).append(" · ").append(esc(AndroidUtilities.formatFileSize(fileSize)))
+            .append(esc(detected)).append(", ").append(esc(AndroidUtilities.formatFileSize(fileSize)))
             .append("</p></div>");
         if (banner != null) {
             b.append("<p class=\"note\" style=\"text-align:center;margin-top:8px\">").append(esc(banner)).append("</p>");
@@ -802,7 +802,7 @@ public final class IosgramQuickLookContent {
         final StringBuilder b = new StringBuilder();
         b.append("<div class=\"hero\"><div class=\"big\">TAR</div><h1>").append(esc(name)).append("</h1><p>")
             .append(rows.size()).append(cut ? "+ " : " ").append(esc(t("файлов", "files")))
-            .append(" · ").append(esc(AndroidUtilities.formatFileSize(archiveSize)))
+            .append(", ").append(esc(AndroidUtilities.formatFileSize(archiveSize)))
             .append(" → ").append(esc(AndroidUtilities.formatFileSize(totalSize))).append("</p></div>");
         if (cut) {
             b.append("<p class=\"note\" style=\"text-align:center\">")
@@ -815,7 +815,7 @@ public final class IosgramQuickLookContent {
             final String fname = slash >= 0 ? path.substring(slash + 1) : path;
             final String dir = slash >= 0 ? path.substring(0, slash) : "";
             final String e = ext(fname);
-            final String ic = e.isEmpty() ? "•" : (e.length() > 4 ? e.substring(0, 4).toUpperCase(Locale.ROOT) : e.toUpperCase(Locale.ROOT));
+            final String ic = e.isEmpty() ? "—" : (e.length() > 4 ? e.substring(0, 4).toUpperCase(Locale.ROOT) : e.toUpperCase(Locale.ROOT));
             b.append("<div class=\"row\"><div class=\"ic\" style=\"background:#8E8E93\">").append(esc(ic))
                 .append("</div><div class=\"tt\"><div class=\"nm\">").append(esc(fname)).append("</div>");
             if (!dir.isEmpty()) b.append("<div class=\"sb\">").append(esc(dir)).append("</div>");
@@ -1369,7 +1369,7 @@ public final class IosgramQuickLookContent {
             }
         }
         b.append("<div class=\"hero\">").append(archiveIcon(ext(name).toUpperCase(Locale.ROOT))).append("<h1>").append(esc(name)).append("</h1><p>")
-            .append(files).append(' ').append(esc(t("файлов · ", "files · "))).append(esc(AndroidUtilities.formatFileSize(total))).append(esc(t(" после распаковки", " unpacked")))
+            .append(files).append(' ').append(esc(t("файлов, ", "files, "))).append(esc(AndroidUtilities.formatFileSize(total))).append(esc(t(" после распаковки", " unpacked")))
             .append("</p></div><div class=\"grp\">");
         Collections.sort(rows, (a, c) -> a[0].compareToIgnoreCase(c[0]));
         String lastDir = null;
@@ -1386,7 +1386,7 @@ public final class IosgramQuickLookContent {
             final String e = ext(fname);
             // #68 H2.1: a tap opens the file in the same viewer (Ql.openEntry → unpacked into the cache)
             b.append("<div class=\"row tap\" data-p=\"").append(escAttr(path)).append("\" onclick=\"Ql.openEntry(this.dataset.p)\">")
-                .append(icon(e.isEmpty() ? "•" : e.length() > 4 ? e.substring(0, 4).toUpperCase(Locale.ROOT) : e.toUpperCase(Locale.ROOT), extColor(e)))
+                .append(icon(e.isEmpty() ? "—" : e.length() > 4 ? e.substring(0, 4).toUpperCase(Locale.ROOT) : e.toUpperCase(Locale.ROOT), extColor(e)))
                 .append("<div class=\"tt\"><div class=\"nm\">").append(esc(fname)).append("</div></div><div class=\"vl\">")
                 .append(esc(AndroidUtilities.formatFileSize(Long.parseLong(r[1])))).append("</div>")
                 .append("<svg class=\"chev\" viewBox=\"0 0 8 13\"><path d=\"M1.5 1.5l5 5-5 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></div>");
@@ -1436,7 +1436,7 @@ public final class IosgramQuickLookContent {
                 }
                 b.append("</div>");
                 if (info.requestedPermissions != null && info.requestedPermissions.length > 0) {
-                    b.append("<div class=\"hd\">").append(esc(t("Разрешения", "Permissions"))).append(" · ").append(info.requestedPermissions.length).append("</div><div class=\"list\">");
+                    b.append("<div class=\"hd\">").append(esc(t("Разрешения", "Permissions"))).append(": ").append(info.requestedPermissions.length).append("</div><div class=\"list\">");
                     for (String perm : info.requestedPermissions) {
                         b.append("<div class=\"row\"><div class=\"tt\"><div class=\"nm\">").append(esc(perm.replaceFirst("^android\\.permission\\.", ""))).append("</div></div></div>");
                     }
@@ -2173,7 +2173,7 @@ public final class IosgramQuickLookContent {
             final ArrayList<String> lines = new ArrayList<>();
             final ArrayList<Float> lineSizes = new ArrayList<>();
             final ArrayList<Boolean> isLabel = new ArrayList<>();
-            lines.add("ABC · АБВ · 123"); lineSizes.add(30f); isLabel.add(true);
+            lines.add("ABC / АБВ / 123"); lineSizes.add(30f); isLabel.add(true);
             for (String blk : blocks) {
                 wrapLine(blk, p, 54f, w - pad * 2, lines, lineSizes, isLabel);
             }
@@ -2295,8 +2295,8 @@ public final class IosgramQuickLookContent {
         final StringBuilder b = new StringBuilder();
         b.append("<div class=\"hero\"><div class=\"big fbig\" id=\"fhero\">").append(useCyr ? "Аа" : "Aa").append("</div><h1>")
             .append(esc(displayTitle)).append("</h1><p>")
-            .append(esc(meta.formatLabel)).append(" · ").append(esc(AndroidUtilities.formatFileSize(f.length())))
-            .append(!hasCyr ? " · " + esc(t("только латиница", "Latin only")) : "")
+            .append(esc(meta.formatLabel)).append(", ").append(esc(AndroidUtilities.formatFileSize(f.length())))
+            .append(!hasCyr ? ", " + esc(t("только латиница", "Latin only")) : "")
             .append("</p></div><div id=\"fst\"></div>");
         if (meta.family != null || meta.glyphCount > 0 || meta.version != null) {
             b.append("<div class=\"fmeta\"><div class=\"list\" style=\"background:var(--code)\">");
@@ -2315,14 +2315,14 @@ public final class IosgramQuickLookContent {
             .append(esc(useCyr ? "Привет, мир! 0123456789" : "Hello, world! 0123456789"))
             .append("</textarea><div class=\"fbox-grip\" id=\"fboxGrip\" title=\"")
             .append(escAttr(t("Потяните для изменения размера шрифта", "Drag to resize font"))).append("\"></div></div>");
-        b.append("<div class=\"lb\" id=\"falphaLb\">").append(hasCyr ? "ABC · АБВ · 123" : "ABC · 123")
+        b.append("<div class=\"lb\" id=\"falphaLb\">").append(hasCyr ? "ABC / АБВ / 123" : "ABC / 123")
             .append("</div><p id=\"falpha\" style=\"font-size:26px\">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>")
             .append(hasCyr ? "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ<br>абвгдеёжзийклмнопрстуфхцчшщъыьэюя<br>0123456789 !?&amp;@#%₽$€()[]{}</p>"
                            : "0123456789 !?&amp;@#%$€()[]{}</p>");
         final String primary = useCyr ? pangramRu : pangramEn;
         if (hasCyr) {
             final String secondary = useCyr ? pangramEn : pangramRu;
-            b.append("<div class=\"lb\" id=\"fsecLb\">22 pt · ").append(useCyr ? "Latin" : "Кириллица")
+            b.append("<div class=\"lb\" id=\"fsecLb\">22 pt — ").append(useCyr ? "Latin" : "Кириллица")
                 .append("</div><p id=\"fsec\" style=\"font-size:22px\">").append(esc(secondary)).append("</p>");
         }
         for (int size : new int[]{12, 16, 20, 28, 40, 56}) {
@@ -2344,7 +2344,7 @@ public final class IosgramQuickLookContent {
             + "function switchToLatin(){"
             + "var h=document.getElementById('fhero');if(h)h.textContent='Aa';"
             + "if(box&&box.value==='Привет, мир! 0123456789')box.value='Hello, world! 0123456789';"
-            + "var al=document.getElementById('falphaLb');if(al)al.textContent='ABC · 123';"
+            + "var al=document.getElementById('falphaLb');if(al)al.textContent='ABC / 123';"
             + "var ap=document.getElementById('falpha');if(ap)ap.innerHTML='ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 !?&amp;@#%$€()[]{}';"
             + "var sl=document.getElementById('fsecLb'),sp=document.getElementById('fsec');if(sl)sl.style.display='none';if(sp)sp.style.display='none';"
             + "var sc=document.querySelectorAll('.fscale');for(var i=0;i<sc.length;i++)sc[i].textContent='" + enEsc + "';"

@@ -189,8 +189,8 @@ public class IosgramHolidayView extends View {
         final int m = cal.get(Calendar.MONTH); // 0-based
         final int d = cal.get(Calendar.DAY_OF_MONTH);
 
-        // Dec 20 .. Jan 10: New Year / Christmas
-        if ((m == Calendar.DECEMBER && d >= 20) || (m == Calendar.JANUARY && d <= 10)) {
+        // Dec 1 .. Jan 20: New Year / Christmas winter season
+        if ((m == Calendar.DECEMBER && d >= 1) || (m == Calendar.JANUARY && d <= 20)) {
             return EFFECT_SNOW;
         }
         // Feb 13 .. Feb 15: Valentine's Day
@@ -251,7 +251,7 @@ public class IosgramHolidayView extends View {
     public IosgramHolidayView(Context context, boolean headerOnly) {
         super(context);
         this.headerOnly = headerOnly;
-        this.maxParticles = headerOnly ? 10 : 26;
+        this.maxParticles = headerOnly ? 10 : 22;
         this.px = new float[maxParticles];
         this.py = new float[maxParticles];
         this.pSpeedY = new float[maxParticles];
@@ -276,8 +276,10 @@ public class IosgramHolidayView extends View {
             pSpeedY[i] = dp((headerOnly ? 26f : (farLayer ? 30f : 50f)) + rnd.nextFloat() * (headerOnly ? 18f : 32f));
             pDriftPhase[i] = rnd.nextFloat() * 6.28318f;
             pDriftAmp[i] = dp((farLayer ? 15f : 28f) + rnd.nextFloat() * 16f);
-            // Phase 7: noticeably larger, crisp petals / blossoms / snowflakes / leaves
-            pSize[i] = dp((farLayer ? 4.4f : 6.8f) + rnd.nextFloat() * (headerOnly ? 3.2f : 4.8f));
+            // Phase 32 #8: slightly smaller, delicate falling elements inside dialogs
+            pSize[i] = headerOnly
+                ? dp((farLayer ? 4.2f : 6.4f) + rnd.nextFloat() * 3.0f)
+                : dp((farLayer ? 2.9f : 4.6f) + rnd.nextFloat() * 3.2f);
             pAlpha[i] = farLayer ? (0.42f + rnd.nextFloat() * 0.24f) : (0.64f + rnd.nextFloat() * 0.28f);
             pRotSpeed[i] = (rnd.nextBoolean() ? 1f : -1f) * (28f + rnd.nextFloat() * 58f);
             pRotOffset[i] = rnd.nextFloat() * 360f;
@@ -337,12 +339,18 @@ public class IosgramHolidayView extends View {
     private void scheduleNextHolidayFrame() {
         if (frameTickScheduled) return;
         frameTickScheduled = true;
-        postDelayed(frameInvalidateTask, 56L);
+        // Phase 32 #8: vsync-aligned smooth 60/120fps motion instead of jittery 56ms (~17fps) postDelayed
+        if (org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW) {
+            postDelayed(frameInvalidateTask, 32L);
+        } else {
+            postOnAnimation(frameInvalidateTask);
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
         frameTickScheduled = false;
+        lastFrameMs = 0L;
         removeCallbacks(frameInvalidateTask);
         super.onDetachedFromWindow();
     }
@@ -365,7 +373,7 @@ public class IosgramHolidayView extends View {
         }
 
         final long now = SystemClock.uptimeMillis();
-        final float dt = lastFrameMs == 0 ? 0.056f : Math.min(0.090f, (now - lastFrameMs) / 1000f);
+        final float dt = lastFrameMs == 0 ? (1f / 60f) : Math.min(0.050f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
         lastFrameMs = now;
         final boolean dark = Theme.isCurrentThemeDark();
         final float tSec = now * 0.001f;
@@ -692,14 +700,14 @@ public class IosgramHolidayView extends View {
                     px[i] += (float) Math.sin(tSec * 1.9f + pDriftPhase[i]) * dp(20f) * dt;
                     if (py[i] < -dp(32)) { py[i] = h + dp(28); px[i] = rnd.nextFloat() * w; }
                     final int ga = (int) ((dark ? 74 : 60) * (0.7f + 0.3f * Math.sin(tSec * 2.4f + i)));
-                    drawCuteGhost(canvas, px[i], py[i], dp(11.5f + (i % 3) * 3.0f), ga, dark);
+                    drawCuteGhost(canvas, px[i], py[i], dp(9.0f + (i % 3) * 2.2f), ga, dark);
                 } else {
                     px[i] += ((i % 4 == 1) ? 1f : -1f) * dp(34f + (i % 3) * 11f) * dt;
                     py[i] += (float) Math.sin(tSec * 3.2f + pDriftPhase[i]) * dp(15f) * dt;
                     if (px[i] > w + dp(28)) px[i] = -dp(24);
                     else if (px[i] < -dp(28)) px[i] = w + dp(24);
                     final int ba = (dark ? 82 : 62);
-                    drawMiniBat(canvas, px[i], py[i], dp(9.0f + (i % 3) * 2.2f), tSec * 11.5f + i, (dark ? 0x00D1D1D6 : 0x002C2C2E) | (ba << 24));
+                    drawMiniBat(canvas, px[i], py[i], dp(7.0f + (i % 3) * 1.8f), tSec * 11.5f + i, (dark ? 0x00D1D1D6 : 0x002C2C2E) | (ba << 24));
                 }
             }
             return;
@@ -751,8 +759,8 @@ public class IosgramHolidayView extends View {
                         paint.setColor(rgb | ((alpha / 2) << 24));
                         canvas.drawCircle(px[i], py[i], pSize[i] * 0.52f, paint);
                     } else {
-                        // Shaped 6-pointed crystalline geometric snowflake!
-                        drawSnowflakeCrystal(canvas, px[i], py[i], pSize[i] * 1.08f, angle, col, pVariant[i] <= 2);
+                        // Shaped 6-pointed crystalline geometric snowflake (lightweight on far layer)
+                        drawSnowflakeCrystal(canvas, px[i], py[i], pSize[i] * 1.02f, angle, col, (i % 3 != 0) && pVariant[i] == 1);
                     }
                     break;
                 }
@@ -823,13 +831,16 @@ public class IosgramHolidayView extends View {
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(color);
         paint.setStrokeWidth(Math.max(dp(0.85f), r * 0.14f));
+        final boolean branches = r > dp(3.1f);
         for (int arm = 0; arm < 6; arm++) {
             canvas.drawLine(0, 0, 0, -r, paint);
-            final float b1 = -r * 0.62f;
-            final float bl = r * 0.30f;
-            canvas.drawLine(0, b1, -bl * 0.78f, b1 - bl * 0.62f, paint);
-            canvas.drawLine(0, b1, bl * 0.78f, b1 - bl * 0.62f, paint);
-            if (detailed && r > dp(4.5f)) {
+            if (branches) {
+                final float b1 = -r * 0.62f;
+                final float bl = r * 0.30f;
+                canvas.drawLine(0, b1, -bl * 0.78f, b1 - bl * 0.62f, paint);
+                canvas.drawLine(0, b1, bl * 0.78f, b1 - bl * 0.62f, paint);
+            }
+            if (detailed && r > dp(5.2f)) {
                 final float b2 = -r * 0.34f;
                 final float bl2 = r * 0.22f;
                 canvas.drawLine(0, b2, -bl2 * 0.8f, b2 - bl2 * 0.55f, paint);

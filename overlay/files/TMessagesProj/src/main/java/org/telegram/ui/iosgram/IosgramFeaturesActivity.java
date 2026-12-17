@@ -125,6 +125,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_WRAPPED_WEEK = 143;
     private static final int ID_WRAPPED_MONTH = 144;
     private static final int ID_WRAPPED_DELETE = 145;
+    private static final int ID_WRAPPED_AI_SETUP = 147;
     private static final int ID_SUMMARY_BANNER = 146;
     private static final int REQ_EXPORT_JSON = 9101;
     private static final int REQ_IMPORT_JSON = 9102;
@@ -595,8 +596,8 @@ public class IosgramFeaturesActivity extends UniversalFragment {
             arrayList.add(UItem.asButton(129, R.drawable.ios_item_list_icons_link, IosgramByeDpiActivity.title(),
                 IosgramDpiBypass.shortStatusLabel()));
             arrayList.add(UItem.asShadow(IosgramConfig.t(
-                "WS-прокси, защита от конфликта с VPN (перенесены из «Прокси») и встроенный обход блокировок ByeDPI для музыки и внешних HTTPS-запросов.",
-                "WS-Proxy, VPN proxy conflict guard (moved from Proxy settings), and embedded ByeDPI bypass for music and external HTTPS requests.")));
+                "WS-прокси, автоматическое отключение прокси при активном VPN и встроенный ByeDPI.",
+                "WS-Proxy, automatic proxy pause while VPN is active, and built-in ByeDPI.")));
 
             arrayList.add(UItem.asHeader(IosgramConfig.t("Язык и речь", "Language & Speech")));
             final int lm = IosgramConfig.getLowercaseMode();
@@ -604,13 +605,13 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                 : lm == 1 ? IosgramConfig.t("Предложение", "Sentence")
                 : IosgramConfig.t("Выкл.", "Off");
             arrayList.add(UItem.asButton(117, R.drawable.ios_item_list_icons_richtext, IosgramConfig.t("Строчные буквы", "Lowercase UI"), lmVal));
-            arrayList.add(UItem.asButton(118, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Свой язык (быстрый редактор)", "Custom Language (Quick Editor)"), IosgramLangCustomizer.summaryBadge()));
+            arrayList.add(UItem.asButton(118, R.drawable.ios_item_list_icons_language, IosgramConfig.t("Свой язык", "Custom Language"), IosgramLangCustomizer.summaryBadge()));
             arrayList.add(UItem.asButton(119, R.drawable.ios_item_list_icons_microphone, IosgramConfig.t("Голос в текст", "Speech to Text")));
             arrayList.add(UItem.asShadow(null));
 
             arrayList.add(UItem.asHeader(IosgramConfig.t("Интерфейс iOS", "iOS Interface")));
-            arrayList.add(icon(UItem.asCheck(120, IosgramConfig.t("Вкладки App Store 13.3", "App Store 13.3 Tabs")), R.drawable.ios_item_list_icons_folder).setChecked(org.telegram.ui.ios.IosConfig.appStoreTabBar()));
-            arrayList.add(icon(UItem.asCheck(121, IosgramConfig.t("Профиль v2 (новый экран)", "Profile v2 (New Screen)")), R.drawable.ios_item_list_icons_profile).setChecked(org.telegram.ui.ios.IosConfig.profileV2()));
+            arrayList.add(icon(UItem.asCheck(120, IosgramConfig.t("Нижние вкладки iOS", "iOS Bottom Tabs")), R.drawable.ios_item_list_icons_folder).setChecked(org.telegram.ui.ios.IosConfig.appStoreTabBar()));
+            arrayList.add(icon(UItem.asCheck(121, IosgramConfig.t("Новый профиль", "New Profile")), R.drawable.ios_item_list_icons_profile).setChecked(org.telegram.ui.ios.IosConfig.profileV2()));
             arrayList.add(icon(UItem.asCheck(122, IosgramConfig.t("Жирный шрифт", "Bold Text")), R.drawable.ios_item_list_icons_richtext).setChecked(org.telegram.ui.ios.IosConfig.boldText()));
             arrayList.add(icon(UItem.asCheck(123, IosgramConfig.t("Камера в галерее по нажатию", "Gallery Camera on Tap")), R.drawable.ios_item_list_icons_photo).setChecked(org.telegram.ui.ios.IosConfig.lazyAttachCamera()));
             arrayList.add(UItem.asButton(124, R.drawable.ios_item_list_icons_view, IosgramConfig.t("Масштаб интерфейса", "Interface Scale"), org.telegram.ui.ios.IosUiScale.label(org.telegram.ui.ios.IosUiScale.storedMode(ApplicationLoader.applicationContext))));
@@ -638,8 +639,8 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                         IosgramConfig.t("Тема из картинки", "Theme from Image")));
                 }
                 arrayList.add(UItem.asShadow(IosgramConfig.t(
-                    "Все настройки акцента, исходящих/входящих пузырей и подбора темы по фото перенесены сюда из «Оформление».",
-                    "Accent color, outgoing/incoming bubble tints, and photo theme extraction are consolidated here from Appearance.")));
+                    "Цвет акцента, оттенки сообщений и создание темы из изображения.",
+                    "Accent color, message bubble tints, and theme creation from an image.")));
             }
             if (this.cachedStickerSizeCell != null) {
                 arrayList.add(UItem.asHeader(IosgramConfig.t("Размер стикеров", "Sticker Size")));
@@ -652,19 +653,15 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asHeader(IosgramConfig.t("Загрузка", "Downloads")));
         arrayList.add(icon(UItem.asCheck(3, IosgramConfig.t("Ускорить загрузку", "Faster Downloads")), R.drawable.ios_item_list_icons_speed).setChecked(IosgramConfig.downloadBoost()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Файлы скачиваются крупными частями в несколько потоков, как в Telegram Premium. Сервер может ограничивать скорость аккаунтам без Premium — тогда прирост будет меньше.", "Files download in larger parts over several connections, as with Telegram Premium. The server may still limit speed for accounts without Premium, so the gain can be smaller.")));
-        arrayList.add(UItem.asHeader(IosgramConfig.t("Статистика", "Statistics")));
-        final java.util.Calendar wrappedCal = java.util.Calendar.getInstance();
-        final int wrappedDefaultYear = (wrappedCal.get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY && wrappedCal.get(java.util.Calendar.DAY_OF_MONTH) <= 15)
-            ? (wrappedCal.get(java.util.Calendar.YEAR) - 1)
-            : wrappedCal.get(java.util.Calendar.YEAR);
+        arrayList.add(UItem.asHeader(IosgramConfig.t("Настройки статистики", "Statistics Settings")));
         final IosgramWrappedStore wrappedStore = IosgramWrappedStore.getInstance(this.currentAccount);
         final IosgramWrappedStore.SyncState wrappedSync = wrappedStore.getSyncState();
         final long wrappedBytes = wrappedStore.getStorageSizeBytes();
         final int wrappedDays = wrappedStore.getTotalTrackedDays();
-        arrayList.add(UItem.asButton(ID_WRAPPED_DAY, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка дня", "Daily Summary")));
-        arrayList.add(UItem.asButton(ID_WRAPPED_WEEK, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка недели", "Weekly Summary")));
-        arrayList.add(UItem.asButton(ID_WRAPPED_MONTH, R.drawable.ios_item_list_icons_stats, IosgramConfig.t("Сводка месяца", "Monthly Summary")));
-        arrayList.add(UItem.asButton(96, R.drawable.ios_item_list_icons_premium, IosgramConfig.t("Итоги года", "Year in Review"), String.valueOf(wrappedDefaultYear)));
+        final int aiKeys = IosgramWrappedSecrets.configuredLlmCount();
+        arrayList.add(UItem.asButton(ID_WRAPPED_AI_SETUP, R.drawable.ios_item_list_icons_aitools,
+            IosgramConfig.t("ИИ и приватность", "AI & Privacy"),
+            aiKeys > 0 ? IosgramConfig.t("ключей: ", "keys: ") + aiKeys : IosgramConfig.t("локально", "local")));
         arrayList.add(icon(UItem.asCheck(63, IosgramConfig.t("Сохранять историю для статистики", "Keep History for Statistics")), R.drawable.ios_item_list_icons_stats).setChecked(IosgramDialogStats.keepHistory()));
         arrayList.add(icon(UItem.asCheck(ID_SUMMARY_BANNER, IosgramConfig.t("Утренний баннер сводок", "Morning Summary Banner")), R.drawable.ios_item_list_icons_view).setChecked(IosgramSummaryBanner.isEnabled()));
         arrayList.add(icon(UItem.asCheck(ID_WRAPPED_AUTO_DAILY, IosgramConfig.t("Ежедневный фоновый сбор", "Automatic Daily Collection")), R.drawable.ios_item_list_icons_clock).setChecked(IosgramWrappedStore.isAutoDailySyncEnabled()));
@@ -678,14 +675,14 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         }
         arrayList.add(UItem.asButton(ID_WRAPPED_SYNC_NOW, R.drawable.ios_item_list_icons_update,
             (wrappedSync != null && wrappedSync.running)
-                ? IosgramConfig.t("Пауза сбора сводок", "Pause Summary Sync")
-                : IosgramConfig.t("Собрать данные в фоне", "Sync Data in Background"),
+                ? IosgramConfig.t("Приостановить сбор", "Pause Sync")
+                : IosgramConfig.t("Обновить данные", "Refresh Data"),
             syncVal));
-        arrayList.add(icon(UItem.asCheck(101, IosgramConfig.t("Показать в настройках (отладка)", "Show in Settings (Debug)")), R.drawable.ios_item_list_icons_view).setChecked(IosgramWrappedSheet.isForceShowEnabled()));
+        arrayList.add(icon(UItem.asCheck(101, IosgramConfig.t("Показывать «Итоги года»", "Show Year in Review")), R.drawable.ios_item_list_icons_view).setChecked(IosgramWrappedSheet.isForceShowEnabled()));
         arrayList.add(UItem.asButton(ID_WRAPPED_DELETE, R.drawable.ios_item_list_icons_delete,
-            IosgramConfig.t("Стереть статистику сводок", "Erase Summary Data"),
+            IosgramConfig.t("Стереть статистику", "Erase Statistics"),
             org.telegram.messenger.AndroidUtilities.formatFileSize(wrappedBytes)).red());
-        arrayList.add(UItem.asShadow(IosgramConfig.t("С 8:00 утра в списке чатов показывается баннер сводки за вчера (в понедельник — за прошлую неделю, 1-го числа — за прошлый месяц, с 25 декабря по 7 января — итоги года, пока вы не закроете). Сохраняются только ваши отправленные сообщения и статистика ваших каналов; обычная очистка кэша Telegram эту базу не трогает.", "From 8:00 AM a banner appears in your chat list for yesterday's summary (Mondays: last week, 1st of month: last month, Dec 25 – Jan 7: Year in Review until dismissed). Only your own sent messages and own channels are stored; regular Telegram cache clearing never deletes this database.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("С 8:00 утра в списке чатов показывается баннер сводки за вчера (в понедельник — за прошлую неделю, 1-го числа — за прошлый месяц, с 15 декабря по 20 января — итоги года, пока вы не закроете). Пункт «Итоги года» доступен в настройках круглый год: до 15 декабря открывается прошлый год. Обычная очистка кэша Telegram эту базу не трогает.", "From 8:00 AM a banner appears in your chat list for yesterday's summary (Mondays: last week, 1st of month: last month, Dec 15 – Jan 20: Year in Review until dismissed). Year in Review stays available in Settings year-round (previous year before Dec 15). Regular Telegram cache clearing never deletes this database.")));
         if (this.filterQuery.isEmpty()) {
             return;
         }
@@ -1189,7 +1186,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                             Intent intent = new Intent("android.intent.action.CREATE_DOCUMENT");
                             intent.addCategory("android.intent.category.OPENABLE");
                             intent.setType("application/json");
-                            intent.putExtra("android.intent.extra.TITLE", "iosgram-settings-33e.json");
+                            intent.putExtra("android.intent.extra.TITLE", "iosgram-settings-" + IosgramConfig.STAGE + ".json");
                             startActivityForResult(intent, REQ_EXPORT_JSON);
                         } catch (Throwable th) {
                             FileLog.e(th);
@@ -1305,7 +1302,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                             ws.pauseSync();
                                             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Синхронизация итогов на паузе", "Wrapped sync paused")).show();
                                         } else {
-                                            ws.startSync(IosgramWrappedStore.currentYear(), true);
+                                            ws.startSync(IosgramWrappedSheet.defaultWrappedYear(), true);
                                             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, IosgramConfig.t("Фоновый сбор запущен — можно закрыть настройки", "Background sync started — you can leave settings")).show();
                                         }
                                         if (this.listView != null && this.listView.adapter != null) {
@@ -1333,6 +1330,13 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                         if (this.listView != null && this.listView.adapter != null) {
                                             this.listView.adapter.update(true);
                                         }
+                                        break;
+                                    case ID_WRAPPED_AI_SETUP:
+                                        presentFragment(new IosgramWrappedSetupSheet.SettingsFragment(() -> {
+                                            if (this.listView != null && this.listView.adapter != null) {
+                                                this.listView.adapter.update(true);
+                                            }
+                                        }));
                                         break;
                                     case ID_WRAPPED_DELETE:
                                         if (getParentActivity() != null) {

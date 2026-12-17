@@ -195,7 +195,7 @@ public class IosgramChatMenuActivity extends UniversalFragment {
                     "The items appear in the menu opened by holding the «" + name + "» tab. Drag «≡» to reorder; «−» removes an item.")));
             if (isChatsTab()) {
                 // #75 P1: «Чаты» — what doesn't depend on a screen: bots and links
-                items.add(UItem.asHeader(t("Добавить в меню · боты и ссылки", "Add to Menu · Bots and Links")));
+                items.add(UItem.asHeader(t("Добавить в меню: боты и ссылки", "Add to Menu: Bots and Links")));
                 items.add(EntryRow.Factory.of(new IosgramChatMenu.Entry(IosgramChatMenu.KIND_BOT, "add", t("Добавить бота…", "Add Bot…")), this, true).setId(ID_ADD_BOT));
                 items.add(EntryRow.Factory.of(new IosgramChatMenu.Entry(IosgramChatMenu.KIND_LINK, "add", t("Добавить ссылку…", "Add Link…")), this, true).setId(ID_ADD_LINK));
                 items.add(UItem.asShadow(t("Бот открывает своё мини-приложение, если оно есть, иначе — чат с ботом. Разделы настроек — в меню вкладки «Настройки».",
@@ -205,7 +205,7 @@ public class IosgramChatMenuActivity extends UniversalFragment {
                 for (IosgramChatMenu.Entry e : IosgramChatMenu.tabPalette(tab)) {
                     if (entries.contains(e)) continue;
                     if (!header) {
-                        items.add(UItem.asHeader(IosgramTabs.SETTINGS.equals(tab) ? t("Добавить в меню · разделы настроек", "Add to Menu · Settings Sections") : t("Добавить в меню", "Add to Menu")));
+                        items.add(UItem.asHeader(IosgramTabs.SETTINGS.equals(tab) ? t("Добавить в меню: разделы настроек", "Add to Menu: Settings Sections") : t("Добавить в меню", "Add to Menu")));
                         header = true;
                     }
                     items.add(EntryRow.Factory.of(e, this, true));

@@ -242,13 +242,28 @@ public final class IosgramWrappedEngine {
             rebuild(seed);
         }
 
+        public QuizSession(List<QuizItem> customQuestions) {
+            this.snapshot = null;
+            resetWithQuestions(customQuestions);
+        }
+
         public void rebuild(long seed) {
-            this.questions = generateQuizQuestions(snapshot, seed);
-            this.reservedKeys.clear();
-            for (QuizItem q : questions) {
-                this.reservedKeys.add(q.factKey);
+            if (snapshot == null) {
+                resetWithQuestions(this.questions);
+                return;
             }
-            final int n = questions.size();
+            resetWithQuestions(generateQuizQuestions(snapshot, seed));
+        }
+
+        private void resetWithQuestions(List<QuizItem> list) {
+            this.questions = list != null ? new ArrayList<>(list) : new ArrayList<>();
+            this.reservedKeys.clear();
+            for (QuizItem q : this.questions) {
+                if (q != null && q.factKey != null) {
+                    this.reservedKeys.add(q.factKey);
+                }
+            }
+            final int n = this.questions.size();
             this.currentIndex = 0;
             this.attemptsUsed = new int[n];
             this.wrongMask = new int[n];
@@ -718,9 +733,7 @@ public final class IosgramWrappedEngine {
                 final String cand = st.topEmoji.get(i).name;
                 if (seenBase.add(stripVs(cand))) decoys.add(cand);
             }
-            for (String fallback : new String[]{"✨", "🔥", "❤️", "😂", "😭", "🥺", "💀", "🤍"}) {
-                if (seenBase.add(stripVs(fallback))) decoys.add(fallback);
-            }
+            // Never inject random unused emoji into the quiz — only use the user's real emoji.
             final String prompt = askRunnerUp
                 ? (ru ? ("Главный эмодзи — " + st.topEmoji.get(0).name + ". А какой занял 2-е место сразу за ним?")
                     : ("Your #1 emoji was " + st.topEmoji.get(0).name + " — which one took the #2 runner-up spot?"))
@@ -1398,7 +1411,7 @@ public final class IosgramWrappedEngine {
             ru ? "ТЕЛЕГРАФ XIX ВЕКА" : "MORSE TELEGRAPH",
             formatDec(morseHours, 1, ru) + (ru ? " ч азбукой Морзе" : " hrs in Morse Code"),
             ru ? ("Опытный телеграфист со скоростью 18 слов в минуту отстукивал бы твои сообщения за год без перерыва "
-                + formatDec(morseHours, 1, true) + " часа подряд (·−·· −−− ·−··)")
+                + formatDec(morseHours, 1, true) + " часа подряд (.-.. --- .-..)")
                 : ("A skilled telegraph operator at 18 wpm would spend " + formatDec(morseHours, 1, false)
                 + " straight hours tapping out your year in Morse code.")
         ));

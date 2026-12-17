@@ -153,7 +153,7 @@ public final class IosgramUpdates {
 
     private static String installedFingerprint() {
         settlePending();
-        return prefs().getString("upd_installed_fp", "v:33e");
+        return prefs().getString("upd_installed_fp", "v:" + IosgramConfig.STAGE);
     }
 
     public static boolean isChecking() {
@@ -241,7 +241,7 @@ public final class IosgramUpdates {
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(25000);
-                connection.setRequestProperty("User-Agent", "iOSgram-Updater/33e");
+                connection.setRequestProperty("User-Agent", "iOSgram-Updater/" + IosgramConfig.STAGE);
                 if (z && "GET".equalsIgnoreCase(method)) {
                     connection.setRequestProperty("Range", "bytes=0-0");
                 }

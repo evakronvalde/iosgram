@@ -103,7 +103,7 @@ public final class IosgramVideoWallpaper {
         }
         final String p = getPath(dialogId);
         final String ext = p != null && p.toLowerCase(Locale.ROOT).endsWith(".gif") ? "GIF" : t("Видео", "Video");
-        return ext + " · " + t("затемн. ", "dim ") + getDimPercent() + "%";
+        return ext + ", " + t("затемн. ", "dim ") + getDimPercent() + "%";
     }
 
     public static void clear(long dialogId) {
