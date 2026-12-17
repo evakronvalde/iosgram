@@ -537,7 +537,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
                 final java.util.concurrent.atomic.AtomicBoolean cancelFlag = new java.util.concurrent.atomic.AtomicBoolean(false);
                 final AlertDialog prog = new AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
                 prog.setCanCancel(true);
-                prog.setOnCancelListener(d -> cancelFlag.set(true));
+                prog.setOnCancelListener(d -> IosgramAssistantLlm.cancelRequest(cancelFlag));
                 prog.show();
                 IosgramAssistantLlm.testConnectionAsync(provider, cancelFlag, resp -> AndroidUtilities.runOnUIThread(() -> {
                     try { prog.dismiss(); } catch (Throwable ignore) {}

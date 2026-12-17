@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 public final class IosgramAssistantGuides {
 
     private static final Pattern SECRET_REDACT = Pattern.compile(
-        "(AIza[0-9A-Za-z_\\-]{20,}|sk-[A-Za-z0-9_\\-]{16,}|gsk_[A-Za-z0-9]{16,}|Bearer\\s+[A-Za-z0-9._\\-]{16,}|\\b\\d{8,10}:[A-Za-z0-9_\\-]{30,}\\b)"
+        "(AIza[0-9A-Za-z_\\-]{20,}|AQ\\.[0-9A-Za-z_\\-.]{20,}|sk-[A-Za-z0-9_\\-]{16,}|gsk_[A-Za-z0-9]{16,}|Bearer\\s+[A-Za-z0-9._\\-]{16,}|\\b\\d{8,10}:[A-Za-z0-9_\\-]{30,}\\b)"
     );
 
     private IosgramAssistantGuides() {
@@ -79,7 +79,7 @@ public final class IosgramAssistantGuides {
                     + "1. Открой [Google AI Studio](https://aistudio.google.com/apikey) *(если страница не грузится — включи VPN)*.\n"
                     + "2. Войди в обычный Google-аккаунт и прими условия.\n"
                     + "3. Нажми **Create API key** -> выбери проект (или создай новый).\n"
-                    + "4. Скопируй длинную строку, начинающуюся на `AIza...`.\n"
+                    + "4. Скопируй ключ (новые начинаются на `AQ....`; нужен ключ именно из Google AI Studio, а не Vertex AI).\n"
                     + "5. В iOSgram нажми **Настроить ИИ** -> выбери **Google Gemini** -> нажми **API-ключ** -> вставь и сохрани.\n"
                     + "6. Нажми **Проверить соединение** — если напишет `OK`, всё готово!\n\n"
                     + "*Совет:* попробуй `gemini-4-hydrogen` (новая бесплатная модель) или `gemini-3.5-flash-lite` / `gemini-2.5-flash` для экономии лимитов. Один ключ подходит и для бота, и для Итогов года!",
@@ -87,7 +87,7 @@ public final class IosgramAssistantGuides {
                     + "1. Open [Google AI Studio](https://aistudio.google.com/apikey).\n"
                     + "2. Sign in with your Google account and accept the terms.\n"
                     + "3. Click **Create API key** -> pick or create a project.\n"
-                    + "4. Copy the string starting with `AIza...`.\n"
+                    + "4. Copy the API key (new keys start with `AQ....`; make sure it is from Google AI Studio, not Vertex AI).\n"
                     + "5. In iOSgram tap **AI Settings** -> **Google Gemini** -> **API key** -> paste and save.\n"
                     + "6. Tap **Test connection** — if it replies `OK`, you are all set!"
             );
@@ -403,8 +403,14 @@ public final class IosgramAssistantGuides {
             if (host.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
                 warnings.add(IosgramConfig.t("Ссылка ведёт на прямой IP-адрес вместо домена.", "Points directly to an IP address."));
             }
-            final String[] brands = {"telegram", "t.me", "sberbank", "tbank", "gosuslugi", "vk.com", "apple", "google", "steam", "binance", "ton"};
-            final String[] official = {"telegram.org", "t.me", "web.telegram.org", "sberbank.ru", "online.sberbank.ru", "tbank.ru", "gosuslugi.ru", "vk.com", "apple.com", "google.com", "steampowered.com", "steamcommunity.com", "binance.com", "ton.org"};
+            if (hasMixedScripts(host)) {
+                warnings.add(IosgramConfig.t("В домене смешаны латиница и кириллица — возможна подмена (спуфинг).", "Mixed Latin and Cyrillic characters in host — possible spoofing."));
+            }
+            if (host.split("\\.").length >= 5) {
+                warnings.add(IosgramConfig.t("Очень много поддоменов — иногда используется для маскировки настоящего сайта.", "Unusually many subdomains — sometimes used to disguise the real host."));
+            }
+            final String[] brands = {"telegram", "t.me", "fragment", "sberbank", "tbank", "tinkoff", "gosuslugi", "vk.com", "apple", "google", "steam", "discord", "binance", "ton"};
+            final String[] official = {"telegram.org", "t.me", "web.telegram.org", "fragment.com", "sberbank.ru", "online.sberbank.ru", "tbank.ru", "gosuslugi.ru", "vk.com", "apple.com", "icloud.com", "google.com", "googleapis.com", "steampowered.com", "steamcommunity.com", "discord.com", "discord.gg", "binance.com", "ton.org"};
             for (String b : brands) {
                 if (host.contains(b.replace(".", "")) || host.contains(b)) {
                     boolean isOfficial = false;
@@ -423,8 +429,11 @@ public final class IosgramAssistantGuides {
             if (path.endsWith(".apk") || path.endsWith(".exe") || path.endsWith(".scr") || path.endsWith(".msi") || path.endsWith(".bat")) {
                 warnings.add(IosgramConfig.t("Прямая ссылка на исполняемый файл/установщик — не открывай от незнакомцев.", "Direct link to an executable/installer."));
             }
-            if (host.equals("bit.ly") || host.equals("tinyurl.com") || host.equals("clck.ru") || host.equals("t.co") || host.equals("cutt.ly")) {
+            if (host.equals("bit.ly") || host.equals("tinyurl.com") || host.equals("clck.ru") || host.equals("t.co") || host.equals("cutt.ly") || host.equals("vk.cc") || host.equals("goo.su")) {
                 warnings.add(IosgramConfig.t("Это сокращатель ссылок — конечный адрес скрыт до перехода.", "URL shortener — final destination is hidden."));
+            }
+            if (host.endsWith(".tk") || host.endsWith(".ml") || host.endsWith(".ga") || host.endsWith(".cf") || host.endsWith(".gq") || host.endsWith(".zip") || host.endsWith(".mov")) {
+                warnings.add(IosgramConfig.t("Доменная зона часто встречается в фишинге — проверь адрес особенно внимательно.", "This TLD is frequently abused in phishing — verify the address carefully."));
             }
             final StringBuilder sb = new StringBuilder();
             sb.append("**").append(IosgramConfig.t("Проверка ссылки", "Link check")).append(":** `").append(host.isEmpty() ? rawUrl : host).append("`\n\n");
@@ -443,11 +452,258 @@ public final class IosgramAssistantGuides {
         }
     }
 
+    private static boolean hasMixedScripts(String s) {
+        boolean hasLat = false;
+        boolean hasCyr = false;
+        for (int i = 0; i < s.length(); i++) {
+            final char c = s.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) hasLat = true;
+            else if ((c >= '\u0400' && c <= '\u04FF')) hasCyr = true;
+            if (hasLat && hasCyr) return true;
+        }
+        return false;
+    }
+
+    /** Result of a safe read-only URL inspection (no JS, no cookies, private IPs blocked). */
+    public static final class UrlInspection {
+        public String inputUrl = "";
+        public String finalUrl = "";
+        public final ArrayList<String> redirectChain = new ArrayList<>();
+        public int statusCode = -1;
+        public String contentType = "";
+        public long contentLength = -1L;
+        public String siteName = "";
+        public String title = "";
+        public String description = "";
+        public String textSnippet = "";
+        public boolean viaTelegram;
+        public boolean blockedPrivate;
+        public boolean binaryDownload;
+        public String error = "";
+    }
+
+    /** Returns 1 = public, 0 = private/loopback/local (block), -1 = DNS resolution failed (allow Telegram fallback). */
+    private static int classifyHost(String host) {
+        if (TextUtils.isEmpty(host)) return 0;
+        final String h = host.trim().toLowerCase(Locale.US);
+        if ("localhost".equals(h) || h.endsWith(".local") || h.endsWith(".internal") || "localhost.localdomain".equals(h)) {
+            return 0;
+        }
+        try {
+            final java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(h);
+            if (addrs == null || addrs.length == 0) return -1;
+            for (java.net.InetAddress a : addrs) {
+                if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress()
+                    || a.isSiteLocalAddress() || a.isMulticastAddress()) {
+                    return 0;
+                }
+                final byte[] b = a.getAddress();
+                if (b.length == 4) {
+                    final int b0 = b[0] & 0xFF;
+                    final int b1 = b[1] & 0xFF;
+                    // 100.64.0.0/10 (CGNAT) and 0.0.0.0/8
+                    if (b0 == 0 || (b0 == 100 && b1 >= 64 && b1 <= 127)) return 0;
+                } else if (b.length == 16) {
+                    // fc00::/7 (IPv6 ULA)
+                    if ((b[0] & 0xFE) == 0xFC) return 0;
+                }
+            }
+            return 1;
+        } catch (java.net.UnknownHostException e) {
+            return -1;
+        } catch (Throwable ignore) {
+            return -1;
+        }
+    }
+
+    /**
+     * Safely inspects a public http(s) URL off the UI thread: expands up to 4 redirects, blocks
+     * loopback/private IPs (SSRF guard), sends no cookies, runs no JS, reads at most 64 KB of text/HTML,
+     * and falls back to Telegram's {@code messages.getWebPage} preview if direct HTTP fails.
+     */
+    public static UrlInspection inspectUrlSafe(int account, String rawUrl, int maxTextChars) {
+        final UrlInspection res = new UrlInspection();
+        if (TextUtils.isEmpty(rawUrl)) {
+            res.error = "empty_url";
+            return res;
+        }
+        res.inputUrl = rawUrl.trim();
+        res.finalUrl = res.inputUrl;
+        String current = res.inputUrl;
+        try {
+            final Uri init = Uri.parse(current);
+            final String sc = init.getScheme() == null ? "" : init.getScheme().toLowerCase(Locale.US);
+            if (!"http".equals(sc) && !"https".equals(sc)) {
+                res.error = "unsupported_scheme";
+                return res;
+            }
+        } catch (Throwable e) {
+            res.error = "bad_url";
+            return res;
+        }
+
+        boolean httpSucceeded = false;
+        for (int hop = 0; hop < 5; hop++) {
+            final Uri u = Uri.parse(current);
+            final String sc = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.US);
+            final String host = u.getHost() == null ? "" : u.getHost().trim();
+            final int hostKind = (!"http".equals(sc) && !"https".equals(sc)) ? 0 : classifyHost(host);
+            if (hostKind == 0) {
+                res.blockedPrivate = true;
+                res.error = "private_or_invalid_host";
+                return res;
+            }
+            if (hostKind < 0) {
+                res.error = "UnknownHostException";
+                break;
+            }
+            java.net.HttpURLConnection conn = null;
+            try {
+                conn = org.telegram.ui.iosgram.IosgramHttp.open(current, 7_000, 8_000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("Range", "bytes=0-65535");
+                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1");
+                conn.setRequestProperty("Accept-Language", IosgramConfig.isRussian() ? "ru,en;q=0.8" : "en;q=0.9");
+                final int code = conn.getResponseCode();
+                res.statusCode = code;
+                res.finalUrl = current;
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    final String loc = conn.getHeaderField("Location");
+                    if (TextUtils.isEmpty(loc)) {
+                        httpSucceeded = true;
+                        break;
+                    }
+                    final String next = new java.net.URI(current).resolve(loc.trim()).toString();
+                    if (next.equals(current)) {
+                        httpSucceeded = true;
+                        break;
+                    }
+                    res.redirectChain.add(next);
+                    current = next;
+                    res.finalUrl = next;
+                    continue;
+                }
+                final String ct = conn.getContentType();
+                res.contentType = ct == null ? "" : ct.trim();
+                final String cl = conn.getHeaderField("Content-Length");
+                if (!TextUtils.isEmpty(cl)) {
+                    try { res.contentLength = Long.parseLong(cl.trim()); } catch (Throwable ignore) {}
+                }
+                final String ctLow = res.contentType.toLowerCase(Locale.US);
+                res.binaryDownload = ctLow.contains("android.package-archive")
+                    || ctLow.contains("octet-stream")
+                    || ctLow.contains("x-msdownload")
+                    || ctLow.contains("x-dosexec");
+                if (ctLow.isEmpty() || ctLow.startsWith("text/") || ctLow.contains("html") || ctLow.contains("xml") || ctLow.contains("json")) {
+                    java.io.InputStream is = null;
+                    try {
+                        is = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
+                    } catch (Throwable ignore) {
+                        is = conn.getErrorStream();
+                    }
+                    if (is != null) {
+                        try (java.io.InputStream in = new java.io.BufferedInputStream(is)) {
+                            final java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                            final byte[] buf = new byte[4096];
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                bos.write(buf, 0, n);
+                                if (bos.size() >= 65536) break;
+                            }
+                            final String html = bos.toString("UTF-8");
+                            res.title = cleanHtmlInline(extractTag(html, "title"));
+                            res.description = cleanHtmlInline(extractMeta(html, "description"));
+                            if (res.description.isEmpty()) res.description = cleanHtmlInline(extractMeta(html, "og:description"));
+                            if (res.title.isEmpty()) res.title = cleanHtmlInline(extractMeta(html, "og:title"));
+                            res.siteName = cleanHtmlInline(extractMeta(html, "og:site_name"));
+                            if (maxTextChars > 0) {
+                                res.textSnippet = stripHtmlToText(html, maxTextChars);
+                            }
+                        }
+                    }
+                }
+                httpSucceeded = true;
+                break;
+            } catch (Throwable e) {
+                res.error = e.getClass().getSimpleName();
+                break;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        // Fallback via Telegram's server-side web preview when direct HTTP cannot reach the host
+        if (!httpSucceeded && !res.blockedPrivate) {
+            try {
+                final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                final org.telegram.tgnet.TLRPC.WebPage[] wpRef = new org.telegram.tgnet.TLRPC.WebPage[1];
+                final org.telegram.tgnet.TLRPC.TL_messages_getWebPage req = new org.telegram.tgnet.TLRPC.TL_messages_getWebPage();
+                req.url = res.finalUrl;
+                req.hash = 0;
+                org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(req, (resp, err) -> {
+                    if (resp instanceof org.telegram.tgnet.TLRPC.TL_messages_webPage) {
+                        wpRef[0] = ((org.telegram.tgnet.TLRPC.TL_messages_webPage) resp).webpage;
+                    } else if (resp instanceof org.telegram.tgnet.TLRPC.WebPage) {
+                        wpRef[0] = (org.telegram.tgnet.TLRPC.WebPage) resp;
+                    }
+                    latch.countDown();
+                });
+                if (latch.await(8, java.util.concurrent.TimeUnit.SECONDS) && wpRef[0] != null) {
+                    final org.telegram.tgnet.TLRPC.WebPage wp = wpRef[0];
+                    if (!TextUtils.isEmpty(wp.title) || !TextUtils.isEmpty(wp.description) || !TextUtils.isEmpty(wp.site_name)) {
+                        res.viaTelegram = true;
+                        res.siteName = wp.site_name == null ? "" : wp.site_name.trim();
+                        res.title = wp.title == null ? "" : wp.title.trim();
+                        res.description = wp.description == null ? "" : wp.description.trim();
+                        if (!TextUtils.isEmpty(wp.url)) res.finalUrl = wp.url.trim();
+                        res.error = "";
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return res;
+    }
+
+    private static String extractTag(String html, String tag) {
+        final Matcher m = Pattern.compile("(?is)<" + tag + "[^>]*>(.*?)</" + tag + ">").matcher(html);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private static String extractMeta(String html, String nameOrProp) {
+        final String q = Pattern.quote(nameOrProp);
+        final Matcher m1 = Pattern.compile("(?is)<meta[^>]+(?:name|property)=[\"']" + q + "[\"'][^>]+content=[\"'](.*?)[\"'][^>]*>").matcher(html);
+        if (m1.find()) return m1.group(1);
+        final Matcher m2 = Pattern.compile("(?is)<meta[^>]+content=[\"'](.*?)[\"'][^>]+(?:name|property)=[\"']" + q + "[\"'][^>]*>").matcher(html);
+        return m2.find() ? m2.group(1) : "";
+    }
+
+    private static String cleanHtmlInline(String s) {
+        if (TextUtils.isEmpty(s)) return "";
+        String out = s.replaceAll("(?is)<[^>]+>", " ")
+            .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ")
+            .replaceAll("\\s+", " ").trim();
+        return out.length() > 320 ? out.substring(0, 320) + "..." : out;
+    }
+
+    private static String stripHtmlToText(String html, int maxChars) {
+        if (TextUtils.isEmpty(html)) return "";
+        String s = html.replaceAll("(?is)<(script|style|noscript|svg|head)[^>]*>.*?</\\1>", " ");
+        s = s.replaceAll("(?is)<br\\s*/?>|</(p|div|li|h[1-6]|tr)>", "\n");
+        s = s.replaceAll("(?is)<[^>]+>", " ");
+        s = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ");
+        s = s.replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll("\\n{3,}", "\n\n").trim();
+        return s.length() > maxChars ? s.substring(0, maxChars) + "..." : s;
+    }
+
     // ---- Telegram 13.4.6 + iOSgram compact knowledge base for the LLM system prompt ----
 
     public static String compactKnowledgeBase() {
         return "iOSgram " + IosgramConfig.STAGE + " (based on Telegram Android " + IosgramConfig.UPSTREAM_VERSION + ") built-in capabilities:\n"
-            + "1) Privacy & Chat: Ghost mode (hide read receipts, online, typing, story views), keep deleted messages, edit history diff, hidden chats, chat menu customization, AdBlock, anonymize PII, phishing URL check.\n"
+            + "1) Privacy & Chat: Ghost mode (hide read receipts, online, typing, story views), keep deleted messages, edit history diff, hidden chats, chat menu customization, AdBlock, anonymize PII, safe URL/phishing check (`/check <url>` — URL heuristics + redirect expansion + safe read-only title/status preview with Telegram web-preview fallback, no JS/cookies, no private IPs; note: not backed by Google Safe Browsing or VirusTotal).\n"
             + "2) Look & Feel: iOS-style UI, Profile v2, Material/Glass effects, lowercase UI (lapslok), custom app icons, accent colors, full .attheme generator (overriding all 880+ ThemeColors keys), theme from image, custom chat folders/tabs, hide stories, channel news feed.\n"
             + "3) Network: Built-in WS-Proxy (several modes), ByeDPI bypass, external HTTP proxy for music/AI, update checker.\n"
             + "4) Music & Media: My Music library with 7 providers (YouTube, YouTube Music, SoundCloud, Yandex Music, VK Music, Audius, Bandcamp), MP3 ID3v2.3 tag/cover rewriter, audio trim & speed (slowed/nightcore), song.link lookup, lyrics lookup, 9:16 track story card, story banner slicer (3x1/3x2/3x3/2x1, 1080x1920, visible 4:5 tile 1080x1350, 285px blur margins, ~17px gap, right-to-left order), collages, photos-to-PDF, watermarks, ML Kit background removal, QR create/scan, video-to-round video note (no forward tag), link downloader (YouTube/SoundCloud/TikTok/Reddit/OG/optional Cobalt).\n"

@@ -7931,7 +7931,7 @@ index 7b8fbb6..71e4ba4 100644
                  shadowDrawable.setBounds(0, 0, getWidth(), getHeight());
                  shadowDrawable.draw(canvas);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java
-index 4094444..cfb15f9 100644
+index 4094444..323b76b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java
 @@ -105,7 +105,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
@@ -8050,25 +8050,35 @@ index 4094444..cfb15f9 100644
                      blurDrawable.draw(canvas);
                  } else {
                      if (backgroundPaint == null) {
-@@ -699,6 +727,17 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -699,6 +727,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      backgroundPaint.setColor(backgroundColor);
                      canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
                  }
-+                if (iosAlert) {
++                final boolean isIosSpinner = progressViewStyle == ALERT_TYPE_SPINNER && iosSpinner();
++                if (iosAlert || isIosSpinner) {
 +                    if (backgroundPaint == null) {
 +                        backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 +                    }
-+                    final boolean alertDark = AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f;
++                    final boolean alertDark = isIosSpinner
++                        ? iosSpinnerDark()
++                        : AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f;
++                    final float spinnerAlpha = (isIosSpinner && progressViewContainer != null) ? progressViewContainer.getAlpha() : 1f;
++                    int strokeColor = isIosSpinner
++                        ? (alertDark ? 0x24FFFFFF : 0x22000000)
++                        : (alertDark ? 0x26FFFFFF : 0x66FFFFFF);
++                    if (spinnerAlpha < 1f) {
++                        strokeColor = Theme.multAlpha(strokeColor, spinnerAlpha);
++                    }
 +                    backgroundPaint.setStyle(Paint.Style.STROKE);
 +                    backgroundPaint.setStrokeWidth(Math.max(1f, dp(0.75f)));
-+                    backgroundPaint.setColor(alertDark ? 0x26FFFFFF : 0x66FFFFFF);
++                    backgroundPaint.setColor(strokeColor);
 +                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
 +                    backgroundPaint.setStyle(Paint.Style.FILL);
 +                }
              }
              super.draw(canvas);
          }
-@@ -723,7 +762,143 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -723,7 +772,143 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
  
      private boolean needStarsBalance;
  
@@ -8212,7 +8222,7 @@ index 4094444..cfb15f9 100644
          final int calculatedWidth = AndroidUtilities.displaySize.x - dp(48) - additioanalHorizontalPadding * 2;
          int maxWidth;
          if (AndroidUtilities.isTablet()) {
-@@ -733,7 +908,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -733,7 +918,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                  maxWidth = dp(496);
              }
          } else {
@@ -8221,7 +8231,7 @@ index 4094444..cfb15f9 100644
          }
          return Math.min(maxWidth, calculatedWidth) + backgroundPaddings.left + backgroundPaddings.right;
      }
-@@ -832,7 +1007,98 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -832,7 +1017,98 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
          return containerView;
      }
  
@@ -8320,7 +8330,7 @@ index 4094444..cfb15f9 100644
          containerView = new AlertDialogView(getContext());
          containerView.setOrientation(LinearLayout.VERTICAL);
          if ((blurredBackground || progressViewStyle == ALERT_TYPE_SPINNER) && progressViewStyle != ALERT_TYPE_LOADING) {
-@@ -853,7 +1119,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -853,7 +1129,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                  containerView.setPadding(0, 0, 0, 0);
                  containerView.setBackground(shadowDrawable);
  
@@ -8329,7 +8339,7 @@ index 4094444..cfb15f9 100644
                  containerView.setClipToOutline(true);
  
                  drawBackground = false;
-@@ -949,9 +1215,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -949,9 +1225,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              containerView.addView(topView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, topHeight, Gravity.LEFT | Gravity.TOP, 0, 0, 0, 0));
          }
  
@@ -8349,7 +8359,7 @@ index 4094444..cfb15f9 100644
  
              titleTextView = new SpoilersTextView(getContext(), false);
              NotificationCenter.listenEmojiLoading(titleTextView);
-@@ -961,6 +1236,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -961,6 +1246,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
              titleTextView.setTypeface(AndroidUtilities.bold());
              titleTextView.setGravity((topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
@@ -8363,22 +8373,33 @@ index 4094444..cfb15f9 100644
              titleContainer.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 0, 19, 0, topAnimationIsNew ? 4 : (subtitle != null ? 2 : (items != null ? 14 : 10))));
          }
  
-@@ -1047,6 +1329,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1047,6 +1339,25 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
  
              progressViewContainer = new FrameLayout(getContext());
              backgroundColor = getThemedColor(backgroundColorKey = Theme.key_dialog_inlineProgressBackground);
 +            if (iosSpinner()) {
 +                // #67 S3: iOS OverlayStatusController(.loading): 100×100, r20, dark/light blur, 270° arc 48 pt, line 4
-+                if (!(blurredBackground && !blurredNativeBackground)) {
-+                    progressViewContainer.setBackgroundDrawable(Theme.createRoundRectDrawable(dp(20), iosSpinnerDark() ? 0xEB2A2A2C : 0xF2F2F2F4));
++                final boolean darkSpinner = iosSpinnerDark();
++                backgroundColorKey = -1;
++                backgroundColor = darkSpinner ? 0xEB222224 : 0xF2F2F2F4;
++                if (blurredBackground && !blurredNativeBackground) {
++                    blurOpacity = darkSpinner ? 0.82f : 0.68f;
++                    if (shadowDrawable != null) {
++                        shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
++                    }
++                    if (blurDrawable != null) {
++                        blurDrawable.updateColors();
++                    }
++                } else {
++                    progressViewContainer.setBackgroundDrawable(Theme.createRoundRectDrawable(dp(20), backgroundColor));
 +                }
 +                containerView.addView(progressViewContainer, LayoutHelper.createLinear(100, 100, Gravity.CENTER));
-+                progressViewContainer.addView(new IosSpinnerView(getContext(), iosSpinnerDark() ? 0xFFFFFFFF : 0xFF5A5A5A), LayoutHelper.createFrame(48, 48, Gravity.CENTER));
++                progressViewContainer.addView(new IosSpinnerView(getContext(), darkSpinner ? 0xFFFFFFFF : 0xFF5A5A5A), LayoutHelper.createFrame(48, 48, Gravity.CENTER));
 +            } else {
              if (!(blurredBackground && !blurredNativeBackground)) {
                  progressViewContainer.setBackgroundDrawable(Theme.createRoundRectDrawable(dp(18), backgroundColor));
              }
-@@ -1056,10 +1346,30 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1056,10 +1367,30 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              progressView.setSize(dp(32));
              progressView.setProgressColor(getThemedColor(Theme.key_dialog_inlineProgress));
              progressViewContainer.addView(progressView, LayoutHelper.createFrame(86, 86, Gravity.CENTER));
@@ -8409,7 +8430,7 @@ index 4094444..cfb15f9 100644
              scrollContainer.addView(messageTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 0, 24, customView != null || items != null ? customViewOffset : 0));
              if (bottomView != null) {
                  scrollContainer.addView(bottomView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 22, 12, 22, 0));
-@@ -1097,8 +1407,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1097,8 +1428,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              }
              scrollContainer.addView(customView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, customViewHeight));
          }
@@ -8426,7 +8447,7 @@ index 4094444..cfb15f9 100644
                  int buttonsWidth = 0;
                  TextPaint paint = new TextPaint();
                  paint.setTextSize(dp(16));
-@@ -1129,7 +1446,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1129,7 +1467,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      }
                  }
              }
@@ -8437,7 +8458,7 @@ index 4094444..cfb15f9 100644
                  LinearLayout linearLayout = new LinearLayout(getContext());
                  linearLayout.setOrientation(LinearLayout.VERTICAL);
                  buttonsLayout = linearLayout;
-@@ -1265,6 +1584,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1265,6 +1605,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      }
                  };
              }
@@ -8447,7 +8468,7 @@ index 4094444..cfb15f9 100644
              if (bottomView != null) {
                  buttonsLayout.setPadding(dp(16), 0, dp(16), dp(4));
                  buttonsLayout.setTranslationY(-dp(6));
-@@ -1273,6 +1595,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1273,6 +1616,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              }
              containerView.addView(buttonsLayout, LayoutHelper.createLinear(
                  LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : 52));
@@ -8455,7 +8476,7 @@ index 4094444..cfb15f9 100644
              if (topAnimationIsNew) {
                  buttonsLayout.setTranslationY(-dp(8));
              }
-@@ -1444,6 +1767,21 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1444,6 +1788,21 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      ((ViewGroup.MarginLayoutParams) buttonsLayout.getChildAt(i).getLayoutParams()).topMargin = dp(6);
                  }
              }
@@ -8477,7 +8498,7 @@ index 4094444..cfb15f9 100644
          }
  
          Window window = getWindow();
-@@ -1498,7 +1836,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1498,7 +1857,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                  if (progressViewStyle == ALERT_TYPE_MESSAGE) {
                      blurredNativeBackground = true;
                      window.setBackgroundBlurRadius(50);
@@ -8486,7 +8507,7 @@ index 4094444..cfb15f9 100644
                      ShapeDrawable shapeDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad, rad}, null, null));
                      shapeDrawable.getPaint().setColor(ColorUtils.setAlphaComponent(backgroundColor, (int) (blurAlpha * 255)));
                      window.setBackgroundDrawable(shapeDrawable);
-@@ -2064,7 +2402,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -2064,7 +2423,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
      }
  
      public void setTitle(CharSequence text) {
@@ -8495,7 +8516,7 @@ index 4094444..cfb15f9 100644
          if (titleTextView != null) {
              titleTextView.setText(text);
          }
-@@ -2277,6 +2615,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -2277,6 +2636,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              return setView(view, LayoutHelper.WRAP_CONTENT);
          }
  

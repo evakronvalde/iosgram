@@ -689,6 +689,9 @@ final class IosgramAssistantV2Actions {
             case "check_url":
                 handleUrlCheck(p);
                 return true;
+            case "fetch_url_ai":
+                engine.runFetchUrlForAi(p, "");
+                return true;
             case "audio_trim_prompt":
                 host.promptTextInput(IosgramConfig.t("Обрезать трек", "Trim track"), "0:15 - 0:45", this::handleAudioTrim);
                 return true;
@@ -2148,12 +2151,67 @@ final class IosgramAssistantV2Actions {
         });
     }
 
-    private void handleUrlCheck(String arg) {
+    void handleUrlCheck(String arg) {
         final String url = IosgramAssistantFonts.extractFirstUrl(arg);
         if (TextUtils.isEmpty(url)) return;
-        final Message m = Message.bot(IosgramAssistantGuides.checkUrlSafety(url));
-        m.providerTag = IosgramConfig.t("Безопасность", "Safety");
-        host.addMessage(m);
+        final String localReport = IosgramAssistantGuides.checkUrlSafety(url);
+        final Message pending = Message.pending(localReport + "\n\n"
+            + IosgramConfig.t("Проверяю редиректы и заголовки (без JS и cookie)...", "Checking redirects and headers (no JS/cookies)..."));
+        pending.providerTag = IosgramConfig.t("Безопасность", "Safety");
+        host.addMessage(pending);
+
+        final int acc = host.getAccount();
+        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            final IosgramAssistantGuides.UrlInspection info = IosgramAssistantGuides.inspectUrlSafe(acc, url, 0);
+            final StringBuilder sb = new StringBuilder(localReport);
+            if (info.blockedPrivate) {
+                sb.append("\n\n- **").append(IosgramConfig.t("Сетевая проверка заблокирована:", "Network probe blocked:")).append("** ")
+                    .append(IosgramConfig.t("ссылка ведёт на локальный/приватный адрес.", "URL points to a local/private address."));
+            } else if (info.viaTelegram) {
+                sb.append("\n\n**").append(IosgramConfig.t("Превью через Telegram (прямой доступ недоступен):", "Preview via Telegram (direct probe unavailable):")).append("**\n");
+                if (!info.siteName.isEmpty()) sb.append("- ").append(IosgramConfig.t("Сайт", "Site")).append(": ").append(info.siteName).append("\n");
+                if (!info.title.isEmpty()) sb.append("- ").append(IosgramConfig.t("Заголовок", "Title")).append(": ").append(info.title).append("\n");
+                if (!info.description.isEmpty()) sb.append("- ").append(IosgramConfig.t("Описание", "Description")).append(": ").append(info.description).append("\n");
+                if (!info.finalUrl.isEmpty() && !info.finalUrl.equals(url)) {
+                    sb.append("- ").append(IosgramConfig.t("Конечный адрес", "Final URL")).append(": `").append(info.finalUrl).append("`\n");
+                    sb.append("\n").append(IosgramAssistantGuides.checkUrlSafety(info.finalUrl));
+                }
+            } else if (info.statusCode > 0) {
+                sb.append("\n\n**").append(IosgramConfig.t("Сетевая проверка (без JS/cookie):", "Network probe (no JS/cookies):")).append("**\n");
+                sb.append("- HTTP: `").append(info.statusCode).append("`");
+                if (!info.contentType.isEmpty()) sb.append(", `").append(info.contentType).append("`");
+                sb.append("\n");
+                if (info.binaryDownload) {
+                    sb.append("- **").append(IosgramConfig.t("Внимание:", "Warning:")).append("** ")
+                        .append(IosgramConfig.t("сервер отдаёт бинарный файл/установщик — не скачивай от незнакомцев!", "server returns a binary/installer file — do not download from strangers!")).append("\n");
+                }
+                if (!info.redirectChain.isEmpty()) {
+                    sb.append("- ").append(IosgramConfig.t("Редиректы", "Redirects")).append(" (").append(info.redirectChain.size()).append(") -> `").append(info.finalUrl).append("`\n");
+                    sb.append("\n").append(IosgramAssistantGuides.checkUrlSafety(info.finalUrl));
+                }
+                if (!info.title.isEmpty()) sb.append("\n- ").append(IosgramConfig.t("Заголовок", "Title")).append(": ").append(info.title);
+                if (!info.description.isEmpty()) sb.append("\n- ").append(IosgramConfig.t("Описание", "Description")).append(": ").append(info.description);
+            } else if (!info.error.isEmpty()) {
+                sb.append("\n\n").append(IosgramConfig.t(
+                    "Не удалось получить заголовки сайта (`" + info.error + "`) — возможна блокировка или нужен VPN.",
+                    "Could not fetch site headers (`" + info.error + "`) — site may be blocked or unreachable."
+                ));
+            }
+            sb.append("\n\n*").append(IosgramConfig.t(
+                "Базы Google Safe Browsing / VirusTotal не подключены — это проверка адреса, редиректов и заголовков.",
+                "Not backed by Google Safe Browsing / VirusTotal — this checks URL structure, redirects, and headers."
+            )).append("*");
+
+            AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                pending.text = sb.toString().trim();
+                pending.buttons.clear();
+                if (!info.blockedPrivate && !info.binaryDownload && IosgramAssistantConfig.hasAnyAiConfigured()) {
+                    pending.addRow(ActionButton.of(IosgramConfig.t("Оценить сайт (ИИ)", "Evaluate site (AI)"), "fetch_url_ai", info.finalUrl.isEmpty() ? url : info.finalUrl));
+                }
+                host.updateMessage(pending);
+            });
+        });
     }
 
     // ---- Digests & Stats ----
