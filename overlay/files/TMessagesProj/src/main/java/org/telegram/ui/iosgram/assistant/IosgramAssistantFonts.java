@@ -391,22 +391,29 @@ public final class IosgramAssistantFonts {
 
     public static String detectStyleFromPrompt(String lowerPrompt) {
         if (lowerPrompt == null) return null;
-        if (lowerPrompt.contains("жирн") && (lowerPrompt.contains("курсив") || lowerPrompt.contains("italic"))) return STYLE_BOLD_ITALIC;
-        if (lowerPrompt.contains("жирн") && (lowerPrompt.contains("каллигр") || lowerPrompt.contains("script") || lowerPrompt.contains("рукопис"))) return STYLE_BOLD_SCRIPT;
-        if (lowerPrompt.contains("жирн") && (lowerPrompt.contains("готи") || lowerPrompt.contains("fraktur"))) return STYLE_BOLD_FRAKTUR;
-        if (lowerPrompt.contains("каллигр") || lowerPrompt.contains("рукопис") || lowerPrompt.contains("пропис") || lowerPrompt.contains("script") || lowerPrompt.contains("cursive")) return STYLE_SCRIPT;
-        if (lowerPrompt.contains("готи") || lowerPrompt.contains("fraktur") || lowerPrompt.contains("gothic")) return STYLE_FRAKTUR;
-        if (lowerPrompt.contains("курсив") || lowerPrompt.contains("наклон") || lowerPrompt.contains("italic")) return STYLE_ITALIC;
-        if (lowerPrompt.contains("гротеск") || lowerPrompt.contains("sans")) return STYLE_SANS_BOLD;
-        if (lowerPrompt.contains("жирн") || lowerPrompt.contains("bold")) return STYLE_BOLD;
-        if (lowerPrompt.contains("контур") || lowerPrompt.contains("double") || lowerPrompt.contains("двойн")) return STYLE_DOUBLE;
-        if (lowerPrompt.contains("моно") || lowerPrompt.contains("печатн") || lowerPrompt.contains("машинк") || lowerPrompt.contains("mono")) return STYLE_MONO;
-        if (lowerPrompt.contains("капител") || lowerPrompt.contains("smallcaps") || lowerPrompt.contains("small caps")) return STYLE_SMALLCAPS;
-        if (lowerPrompt.contains("широк") || lowerPrompt.contains("fullwidth") || lowerPrompt.contains("vapor")) return STYLE_FULLWIDTH;
-        if (lowerPrompt.contains("разряд") || lowerPrompt.contains("пробел") || lowerPrompt.contains("spaced")) return STYLE_SPACED;
-        if (lowerPrompt.contains("круж") || lowerPrompt.contains("bubble")) return STYLE_BUBBLE;
-        if (lowerPrompt.contains("крошеч") || lowerPrompt.contains("мелк") || lowerPrompt.contains("tiny")) return STYLE_TINY;
-        if (lowerPrompt.contains("рамк") || lowerPrompt.contains("скобк") || lowerPrompt.contains("bracket")) return STYLE_BRACKETS;
+        // Handle corrections like "не готический, а рукописный" or "not script, use gothic":
+        // strip the negated clause before checking keywords so priority order doesn't pick the rejected style.
+        String p = lowerPrompt;
+        final Matcher corr = Pattern.compile("(?:^|[\\s,;])(?:не+|нет+|not)(?=[\\s,;])[^,;]*?(?:,|\\s)+(?:а|но|but|instead|лучше|давай)\\s+(.+)$").matcher(p);
+        if (corr.find()) {
+            p = corr.group(1);
+        }
+        if (p.contains("жирн") && (p.contains("курсив") || p.contains("italic"))) return STYLE_BOLD_ITALIC;
+        if (p.contains("жирн") && (p.contains("каллигр") || p.contains("script") || p.contains("рукопис"))) return STYLE_BOLD_SCRIPT;
+        if (p.contains("жирн") && (p.contains("готи") || p.contains("fraktur"))) return STYLE_BOLD_FRAKTUR;
+        if (p.contains("каллигр") || p.contains("рукопис") || p.contains("пропис") || p.contains("script") || p.contains("cursive")) return STYLE_SCRIPT;
+        if (p.contains("готи") || p.contains("fraktur") || p.contains("gothic")) return STYLE_FRAKTUR;
+        if (p.contains("курсив") || p.contains("наклон") || p.contains("italic")) return STYLE_ITALIC;
+        if (p.contains("гротеск") || p.contains("sans")) return STYLE_SANS_BOLD;
+        if (p.contains("жирн") || p.contains("bold")) return STYLE_BOLD;
+        if (p.contains("контур") || p.contains("double") || p.contains("двойн")) return STYLE_DOUBLE;
+        if (p.contains("моно") || p.contains("печатн") || p.contains("машинк") || p.contains("mono")) return STYLE_MONO;
+        if (p.contains("капител") || p.contains("smallcaps") || p.contains("small caps")) return STYLE_SMALLCAPS;
+        if (p.contains("широк") || p.contains("fullwidth") || p.contains("vapor")) return STYLE_FULLWIDTH;
+        if (p.contains("разряд") || p.contains("пробел") || p.contains("spaced")) return STYLE_SPACED;
+        if (p.contains("круж") || p.contains("bubble")) return STYLE_BUBBLE;
+        if (p.contains("крошеч") || p.contains("мелк") || p.contains("tiny")) return STYLE_TINY;
+        if (p.contains("рамк") || p.contains("скобк") || p.contains("bracket")) return STYLE_BRACKETS;
         return null;
     }
 

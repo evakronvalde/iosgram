@@ -246,6 +246,16 @@ public final class IosgramAssistantEngine {
                 postTrackMenu(attachedAudio, false);
             } else if (!tryRouteTrackPrompt(text, attachedAudio, null, true)) {
                 postTrackMenu(attachedAudio, false);
+                if (IosgramAssistantConfig.hasAnyAiConfigured()) {
+                    // Queue behind readMeta on the serial ASSISTANT_IO_QUEUE so AI sees real track tags.
+                    final Message audioRef = attachedAudio;
+                    final String userCaption = text;
+                    IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() ->
+                        AndroidUtilities.runOnUIThread(() ->
+                            askAi(userCaption, null, buildLightMediaContext(audioRef, null), false)
+                        )
+                    );
+                }
             }
             return;
         }
@@ -277,6 +287,9 @@ public final class IosgramAssistantEngine {
                 }
             } else {
                 postFileMenu(attachedOther);
+                if (!text.isEmpty() && IosgramAssistantConfig.hasAnyAiConfigured()) {
+                    askAi(text, null, "", false);
+                }
             }
             return;
         }
@@ -893,7 +906,8 @@ public final class IosgramAssistantEngine {
             return false;
         }
         final int words = low.isEmpty() ? 0 : low.split("\\s+").length;
-        final boolean explicit = attachedNow || hasActionVerb(low) || words <= 3;
+        final boolean hasStyleWord = IosgramAssistantFonts.detectStyleFromPrompt(low) != null;
+        final boolean explicit = attachedNow || hasActionVerb(low) || words <= 3 || (hasStyleWord && words <= 6);
         final boolean hasAi = IosgramAssistantConfig.hasAnyAiConfigured();
         if (!explicit && hasAi) return false;
         if (!attachedNow && hasAi && low.length() > 75) return false;
@@ -1471,9 +1485,12 @@ public final class IosgramAssistantEngine {
             );
         }
         m.addRow(
-            ActionButton.of(IosgramConfig.t("Очистить мусор", "Clean tags"), "track_clean", idJson),
-            ActionButton.of(IosgramConfig.t("Достать обложку", "Extract cover"), "track_extract_cover", idJson),
-            ActionButton.of(IosgramConfig.t("Теги вручную", "Edit tags"), "track_edit", idJson)
+            ActionButton.of(IosgramConfig.t("Очистить теги", "Clean tags"), "track_clean", idJson),
+            ActionButton.of(IosgramConfig.t("Достать обложку", "Extract cover"), "track_extract_cover", idJson)
+        );
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Теги вручную", "Edit tags"), "track_edit", idJson),
+            ActionButton.of(IosgramConfig.t("Область стиля", "Scope"), "track_scope_cycle", "")
         );
         m.addRow(
             ActionButton.of(IosgramConfig.t("Обрезать", "Trim"), "audio_trim_prompt", ""),
@@ -1482,8 +1499,7 @@ public final class IosgramAssistantEngine {
         );
         m.addRow(
             ActionButton.of(IosgramConfig.t("Текст песни", "Lyrics"), "track_lyrics", idJson),
-            ActionButton.of(IosgramConfig.t("Карточка 9:16", "9:16 card"), "track_card", idJson),
-            ActionButton.of(IosgramConfig.t("Область стиля", "Scope"), "track_scope_cycle", "")
+            ActionButton.of(IosgramConfig.t("Карточка 9:16", "9:16 card"), "track_card", idJson)
         );
         if (docId != 0L) {
             m.addRow(ActionButton.of(IosgramConfig.t("Сохранить в «Моей музыке»", "Apply in My Music"), "track_apply_lib", idJson));
@@ -1604,7 +1620,7 @@ public final class IosgramAssistantEngine {
                 );
                 if (docId != 0L) {
                     pending.addRow(
-                        ActionButton.of(IosgramConfig.t("Применить в «Моей музыке»", "Apply in My Music"), "track_apply_lib", idJson),
+                        ActionButton.of(IosgramConfig.t("В «Мою музыку»", "To My Music"), "track_apply_lib", idJson),
                         ActionButton.of(IosgramConfig.t("Карточка 9:16", "9:16 card"), "track_card", idJson)
                     );
                 } else {
@@ -2408,13 +2424,15 @@ public final class IosgramAssistantEngine {
     // ---- LLM invocation ----
 
     private static final Pattern TOOL_TAG_PAT = Pattern.compile("`?\\[\\[TOOL:([A-Z0-9_]+)(?::(.*?))?]]`?", Pattern.DOTALL);
+    private static final Pattern FAKE_MEDIA_PAT = Pattern.compile("(?im)^\\s*\\[(?:Audio|Image|File|Video|Voice|Sticker|Аудио|Файл|Фото|Видео):[^\\]\\n]*]\\s*$");
 
     private static String stripPartialToolTags(String s) {
         if (TextUtils.isEmpty(s)) return "";
         String out = TOOL_TAG_PAT.matcher(s).replaceAll("");
+        out = FAKE_MEDIA_PAT.matcher(out).replaceAll("");
         final int open = out.indexOf("[[TOOL:");
         if (open >= 0) out = out.substring(0, open);
-        return out.replace("``", "").trim();
+        return out.replace("``", "").replaceAll("\\n{3,}", "\n\n").trim();
     }
 
     private static boolean looksLikeAccountAgeOrIdQuery(String low) {
@@ -2520,7 +2538,8 @@ public final class IosgramAssistantEngine {
                     tm.appendReplacement(sb, "");
                 }
                 tm.appendTail(sb);
-                final String clean = sb.toString().replace("``", "").replace(" .", ".").trim();
+                final String clean = FAKE_MEDIA_PAT.matcher(sb.toString()).replaceAll("")
+                    .replace("``", "").replace(" .", ".").replaceAll("\\n{3,}", "\n\n").trim();
                 pending.text = clean.isEmpty() ? IosgramConfig.t("Готово!", "Done!") : clean;
                 pending.providerTag = resp.providerLabel;
 
@@ -2575,8 +2594,16 @@ public final class IosgramAssistantEngine {
                 try {
                     final JSONObject cfg = new JSONObject(arg == null ? "" : arg.trim());
                     final String label = jStr(cfg, "label");
-                    final String title = !label.isEmpty() ? label : describeProxyPreset(cfg);
-                    targetMsg.addRow(ActionButton.primary(IosgramConfig.t("Применить: ", "Apply: ") + title, "proxy_apply", cfg.toString()));
+                    String title = !label.isEmpty() ? label : describeProxyPreset(cfg);
+                    if (title.length() > 26) {
+                        final String fallback = describeProxyPreset(cfg);
+                        title = fallback.length() <= 28 ? fallback : (title.substring(0, 23).trim() + "...");
+                    }
+                    final String btnText = IosgramConfig.t("Применить: ", "Apply: ") + title;
+                    final boolean firstBtn = targetMsg.buttons.isEmpty();
+                    targetMsg.addRow(firstBtn
+                        ? ActionButton.primary(btnText, "proxy_apply", cfg.toString())
+                        : ActionButton.of(btnText, "proxy_apply", cfg.toString()));
                 } catch (Throwable ignore) {}
                 return;
             }
@@ -2899,13 +2926,23 @@ public final class IosgramAssistantEngine {
             }
 
             final SharedPreferences sp = ApplicationLoader.applicationContext.getSharedPreferences(IosgramWsProxy.PREFS, 0);
-            final String sys = "You are the iOSgram network/proxy diagnostics engineer. Analyze ONLY the real masked log provided below; never invent endpoints, keys, IP addresses, or fake WireGuard configs. Reply in "
+            final String sys = "You are the iOSgram network/proxy diagnostics engineer. Analyze ONLY the real masked log provided below; never invent endpoints, keys, IP addresses, or fake WireGuard configs. "
+                + "STRICT TERMINOLOGY (NEVER invent acronym expansions!): "
+                + "ТСПУ / TSPU = Технические средства противодействия угрозам (Russian ISP DPI equipment); "
+                + "DPI = Deep Packet Inspection; "
+                + "AWG = AmneziaWG (obfuscated WireGuard protocol, NOT a mobile gateway); "
+                + "WARP = Cloudflare WARP tunnel; "
+                + "WS-Proxy = local Telegram proxy inside iOSgram; "
+                + "ByeDPI = local on-device DPI bypass (NOT a Cloudflare Worker feature); "
+                + "`worker_use_byedpi` is a boolean setting (not a 'version'). "
+                + "If you are unsure of any acronym, keep it as-is without expanding it. "
+                + "Reply in "
                 + IosgramConfig.t("Russian", "English")
                 + ", concise and practical: (1) exact root cause seen in logs, (2) 1 to 3 concrete recommended strategies. "
                 + "For each strategy append a marker on its own line at the very end:\n"
-                + "[[TOOL:APPLY_PROXY:{\"label\":\"Short Russian/English title\",\"mode\":\"warp_first\",\"obf\":\"awg31_stun\",\"mtu\":1200}]]\n"
+                + "[[TOOL:APPLY_PROXY:{\"label\":\"WARP QUIC 1160\",\"mode\":\"warp_first\",\"obf\":\"awg31_quic\",\"mtu\":1160}]]\n"
                 + "Allowed keys & values in APPLY_PROXY JSON:\n"
-                + "- label (string)\n"
+                + "- label (string, VERY SHORT, <= 22 chars, e.g. \"Worker + ByeDPI\" or \"WARP STUN 1200\")\n"
                 + "- mode: auto | warp | warp_first | cf_first | cf_only | worker_first | worker_only | direct_with_fallback\n"
                 + "- obf: auto | awg31_stun | awg31_sip | awg31_dns | awg31_dtls | awg31_quic | awg20 | junk_only\n"
                 + "- mtu: integer 1024..1420 (common: 1280, 1200, 1160, 1120)\n"
@@ -2934,7 +2971,7 @@ public final class IosgramAssistantEngine {
                 host.getAccount(), sys, Collections.emptyList(), pending.id, prompt, null, cancel,
                 partial -> {
                     if (cancel.get() || !pending.isPending) return;
-                    pending.text = IosgramAssistantMarkdown.sanitizeDots(partial);
+                    pending.text = stripPartialToolTags(IosgramAssistantMarkdown.sanitizeDots(partial));
                     host.updateMessage(pending);
                 },
                 resp -> AndroidUtilities.runOnUIThread(() -> {
