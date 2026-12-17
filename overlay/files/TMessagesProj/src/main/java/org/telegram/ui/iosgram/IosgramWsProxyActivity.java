@@ -879,10 +879,10 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             } else if (which == 1) {
                 askText(
                     IosgramConfig.t("Свой эндпоинт WARP", "Custom WARP Endpoint"),
-                    IosgramConfig.t("Укажите адрес Cloudflare WARP в формате IPv4:порт (например, 188.114.98.1:7559) или [IPv6]:порт.",
-                        "Enter a Cloudflare WARP endpoint as IPv4:port (e.g. 188.114.98.1:7559) or [IPv6]:port."),
+                    IosgramConfig.t("Укажите адрес Cloudflare WARP в формате IPv4:порт (например, 188.114.98.58:2408 или 188.114.98.1:7559), [IPv6]:порт или engage.cloudflareclient.com:2408. В РФ лучше избегать engage.cloudflareclient.com (часто попадает на DME).",
+                        "Enter a Cloudflare WARP endpoint as IPv4:port (e.g. 188.114.98.58:2408 or 188.114.98.1:7559), [IPv6]:port, or engage.cloudflareclient.com:2408. Avoid engage.cloudflareclient.com on filtered networks (often routes to DME)."),
                     curEp,
-                    "188.114.98.1:7559",
+                    "188.114.98.58:2408",
                     false,
                     val -> applyChosenManualWarpEndpoint(val == null ? "" : val.trim())
                 );

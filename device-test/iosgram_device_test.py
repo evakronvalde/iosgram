@@ -394,7 +394,7 @@ class TelemetrySampler:
 
         # Single batched shell command to minimize ADB overhead on device CPU/FPS
         sh_cmd = (
-            f"P=$(pidof -s {self.pkg} 2>/dev/null || pidof {self.pkg} 2>/dev/null | awk '{{print $1}}'); "
+            f"P=$(pidof -s {self.pkg} 2>/dev/null || pidof {self.pkg} 2>/dev/null | tr ' ' '\\n' | head -n 1); "
             f"echo PID:$P; "
             f"if [ -n \"$P\" ]; then "
             f"  echo THR:$(ps -T -p $P 2>/dev/null | wc -l); "
@@ -646,11 +646,11 @@ def parse_gfxinfo(text: str) -> Dict[str, Any]:
     tf = grab_int(r"Total frames rendered:\s*(\d+)")
     if tf is not None:
         info["total_frames"] = tf
-    mj = re.search(r"Janky frames:\s*(\d+)\s*\(([\d.]+)%\)", text)
+    mj = re.search(r"Janky frames:\s*(\d+)\s*\(([\d.,]+)%\)", text)
     if mj:
         info["janky_frames"] = int(mj.group(1))
-        info["janky_pct"] = float(mj.group(2))
-    mjl = re.search(r"Janky frames \(legacy\):\s*(\d+)\s*\(([\d.]+)%\)", text)
+        info["janky_pct"] = float(mj.group(2).replace(",", "."))
+    mjl = re.search(r"Janky frames \(legacy\):\s*(\d+)\s*\(([\d.,]+)%\)", text)
     if mjl:
         info["janky_legacy_frames"] = int(mjl.group(1))
 
@@ -764,12 +764,12 @@ def parse_meminfo(text: str) -> Dict[str, Any]:
         _parse_mem_summary_line(line.strip(), mem)
     # Also grab EGL/GL mtrack / Dalvik Heap from table if present
     for key, pat in [
-        ("egl_mtrack_kb", r"EGL mtrack\s+(\d+)"),
-        ("gl_mtrack_kb", r"GL mtrack\s+(\d+)"),
-        ("gfx_dev_kb", r"Gfx dev\s+(\d+)"),
-        ("code_kb", r"Code:\s*(\d+)"),
-        ("stack_kb", r"Stack:\s*(\d+)"),
-        ("system_kb", r"System:\s*(\d+)"),
+        ("egl_mtrack_kb", r"(?m)^\s+EGL mtrack\s+(\d+)"),
+        ("gl_mtrack_kb", r"(?m)^\s+GL mtrack\s+(\d+)"),
+        ("gfx_dev_kb", r"(?m)^\s+Gfx dev\s+(\d+)"),
+        ("code_kb", r"(?m)^\s*Code:\s*(\d+)"),
+        ("stack_kb", r"(?m)^\s*Stack:\s*(\d+)"),
+        ("system_kb", r"(?m)^\s*System:\s*(\d+)"),
     ]:
         m = re.search(pat, text)
         if m:
@@ -1389,8 +1389,8 @@ def collect_env(adb: Adb, pkg: str, out_dir: Path, do_redact: bool) -> Dict[str,
     doze_wl = pkg in doze_raw
     appops_raw = adb.shell(f"appops get {pkg} RUN_ANY_IN_BACKGROUND RUN_IN_BACKGROUND WAKE_LOCK POST_NOTIFICATION 2>/dev/null", timeout=10)
     conn_raw = adb.shell("dumpsys connectivity 2>/dev/null | grep -E 'NetworkAgentInfo|Active default network|Validated|TRANSPORT_VPN|TRANSPORT_WIFI|TRANSPORT_CELLULAR' | head -n 30", timeout=15)
-    apk_path = adb.shell(f"pm path {pkg}", timeout=10).strip()
-    libs_raw = adb.shell(f"ls -la $(dirname $(pm path {pkg} | head -n 1 | cut -d: -f2))/lib/arm64 2>/dev/null", timeout=10)
+    apk_path = adb.shell(f"pm path {pkg}", timeout=10).replace("\r", "").strip()
+    libs_raw = adb.shell(f"ls -la $(dirname $(pm path {pkg} | head -n 1 | cut -d: -f2 | tr -d '\\r'))/lib/arm64 2>/dev/null", timeout=10)
     sf_raw = adb.shell("dumpsys SurfaceFlinger --display-id 2>/dev/null; dumpsys SurfaceFlinger 2>/dev/null | grep -E 'refresh-rate|GLES:|VSYNC|Wide-color' | head -n 20", timeout=15)
 
     dump = "\n\n".join([
@@ -1635,7 +1635,7 @@ def main() -> int:
 
             gfx_raw = adb.shell(f"dumpsys gfxinfo {pkg} framestats", timeout=20)
             mem_raw = adb.shell(f"dumpsys meminfo -d {pkg}", timeout=20)
-            thr_raw = adb.shell(f"if [ -n \"{pid_after or ''}\" ]; then ps -T -p {pid_after} -o TID,STAT,PCY,NAME 2>/dev/null; fi", timeout=10)
+            thr_raw = adb.shell(f"if [ -n \"{pid_after or ''}\" ]; then ps -T -p {pid_after} -o TID,STAT,PCY,COMM,TNAME 2>/dev/null || ps -T -p {pid_after} -o TID,STAT,PCY,COMM 2>/dev/null; fi", timeout=10)
             win_raw = adb.shell("dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp|mTopFullscreen' | head -n 10", timeout=10)
 
             write_text(scenes_dir / f"{sid}_gfxinfo.txt", redact(gfx_raw, do_redact))
@@ -1663,8 +1663,11 @@ def main() -> int:
                         # Direct subprocess pipe preserves raw binary PNG bytes (avoids UTF-8/CRLF corruption)
                         try:
                             png = subprocess.check_output(adb._base(True) + ["exec-out", "screencap", "-p"], timeout=15)
-                            (scenes_dir / f"{sid}_screenshot.png").write_bytes(png)
-                            print(green("  Скриншот сохранён."))
+                            if png.startswith(b"\x89PNG\r\n\x1a\n"):
+                                (scenes_dir / f"{sid}_screenshot.png").write_bytes(png)
+                                print(green("  Скриншот сохранён."))
+                            else:
+                                print(yellow("  Скриншот не получен (пустой или не PNG, возможно FLAG_SECURE)."))
                         except Exception as e:
                             print(yellow(f"  Не удалось сделать скриншот: {e}"))
 

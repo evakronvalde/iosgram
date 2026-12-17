@@ -22,10 +22,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.IosGlass;
@@ -140,12 +145,52 @@ public final class IosgramViewerChrome {
         canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - half), Math.max(0f, clampedR - half), LIGHT_HAIRLINE_PAINT);
     }
 
+    /**
+     * Draws live {@link BlurredBackgroundDrawable} Liquid Glass when wired and hardware-accelerated,
+     * falling back to {@link #drawGlass} otherwise.
+     */
+    static void drawLiveOrFallbackGlass(Canvas canvas, RectF r, float radius,
+                                        @Nullable BlurredBackgroundDrawable glassDrawable,
+                                        boolean attached, Paint fill, Paint rim) {
+        final float w = r.width();
+        final float h = r.height();
+        if (w <= 0f || h <= 0f) {
+            return;
+        }
+        if (glassDrawable != null && attached && canvas.isHardwareAccelerated()) {
+            final boolean d = dark();
+            final float clampedR = Math.min(radius, Math.min(w, h) * 0.5f);
+            final boolean isCapsule = clampedR >= Math.min(w, h) * 0.48f;
+            final int base = IosGlass.legacyFill(IosGlass.Kind.PANEL, d, 0);
+            TMP_SHADOW_RECT.set(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom));
+            IosGlassForeground.drawShadowsBaked(canvas, TMP_SHADOW_RECT, clampedR, d ? 1.35f : 1.15f);
+            glassDrawable.setRadius(clampedR);
+            glassDrawable.setPadding(0);
+            glassDrawable.setBounds(TMP_SHADOW_RECT);
+            glassDrawable.draw(canvas);
+            TMP_RADII[0] = TMP_RADII[1] = TMP_RADII[2] = TMP_RADII[3] = clampedR;
+            IosGlassForeground.drawRim(
+                canvas, r.left, r.top, r.right, r.bottom, TMP_RADII, isCapsule,
+                IosGlass.rimWidthPt(IosGlass.Kind.PANEL), base, d, 0.90f
+            );
+            final float stroke = Math.max(0.75f, dpf2(0.5f));
+            LIGHT_HAIRLINE_PAINT.setStrokeWidth(stroke);
+            LIGHT_HAIRLINE_PAINT.setColor(d ? 0x1EFFFFFF : 0x14000000);
+            final float half = stroke * 0.5f;
+            TMP_INNER_RECT.set(r.left + half, r.top + half, r.right - half, r.bottom - half);
+            canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - half), Math.max(0f, clampedR - half), LIGHT_HAIRLINE_PAINT);
+            return;
+        }
+        drawGlass(canvas, r, radius, fill, rim);
+    }
+
     public static final int CLOSE = 0, MORE = 1, BACK = 2, FORWARD = 3, SHARE = 4, RELOAD = 5, COMPASS = 6, UP = 7, DOWN = 8, SEARCH = 9, STOP = 10, CHECK = 11;
 
     @DrawableRes
     private static int iconResFor(int type) {
         switch (type) {
             case CLOSE:
+            case STOP:
                 return R.drawable.ios_instant_view_close;
             case MORE:
                 return R.drawable.ios_peer_info_buttonmore;
@@ -172,26 +217,28 @@ public final class IosgramViewerChrome {
         }
     }
 
+    /** Optically matched sizes across 24/30/40 dp Telegram-iOS vector template viewports. */
     private static float iconSizeDpFor(int type) {
         switch (type) {
             case MORE:
-                return 28f;
+                return 27f; // 40 dp viewport with generous outer padding
             case BACK:
             case FORWARD:
-                return 24f;
+                return 22f; // 30 dp viewport
             case COMPASS:
             case SHARE:
             case UP:
             case DOWN:
             case CLOSE:
             case CHECK:
-                return 22f;
             case SEARCH:
-                return 21f;
+                return 21f; // 30 dp viewport
             case RELOAD:
-                return 20f;
+                return 18.5f; // 24 dp viewport
+            case STOP:
+                return 18f; // crisp compact 'x' inside address bar (iOS 26 Safari)
             default:
-                return 22f;
+                return 21f;
         }
     }
 
@@ -209,6 +256,8 @@ public final class IosgramViewerChrome {
         private boolean hasLastTint;
         private int type;
         private boolean glass = true;
+        private float customIconSizeDp = -1f;
+        private @Nullable BlurredBackgroundDrawable glassDrawable;
         private float press;
         private ValueAnimator pressAnimator;
 
@@ -219,6 +268,38 @@ public final class IosgramViewerChrome {
             glyph.setStrokeCap(Paint.Cap.ROUND);
             glyph.setStrokeJoin(Paint.Join.ROUND);
             pressPaint.setStyle(Paint.Style.FILL);
+        }
+
+        public GlassButton setIconSizeDp(float sizeDp) {
+            this.customIconSizeDp = sizeDp;
+            invalidate();
+            return this;
+        }
+
+        public void setGlassFactory(@Nullable BlurredBackgroundDrawableViewFactory factory,
+                                    @Nullable BlurredBackgroundColorProvider provider) {
+            if (glassDrawable != null) {
+                glassDrawable.setCallback(null);
+            }
+            if (factory == null || provider == null) {
+                glassDrawable = null;
+                invalidate();
+                return;
+            }
+            try {
+                glassDrawable = factory.create(this, provider);
+                if (glassDrawable != null) {
+                    glassDrawable.setCallback(this);
+                }
+            } catch (Throwable ignore) {
+                glassDrawable = null;
+            }
+            invalidate();
+        }
+
+        @Override
+        protected boolean verifyDrawable(@NonNull Drawable who) {
+            return who == glassDrawable || super.verifyDrawable(who);
         }
 
         @Override
@@ -308,7 +389,7 @@ public final class IosgramViewerChrome {
             if (glass) {
                 final float rad = Math.min(w, h) / 2f - dp(4);
                 r.set(cx - rad, cy - rad, cx + rad, cy + rad);
-                drawGlass(canvas, r, rad, fill, rim);
+                drawLiveOrFallbackGlass(canvas, r, rad, glassDrawable, isAttachedToWindow(), fill, rim);
             }
             if (press > 0f) {
                 pressPaint.setColor(Theme.multAlpha(d ? 0xFFFFFFFF : 0xFF000000, (d ? 0.16f : 0.10f) * press));
@@ -316,22 +397,10 @@ public final class IosgramViewerChrome {
                 canvas.drawCircle(cx, cy, pr, pressPaint);
             }
             final int tint = isEnabled() ? label() : (d ? 0x45FFFFFF : 0x40000000);
-            if (type == STOP) {
-                // #74 O8: keep «stop loading» visually distinct from «close» (iOS ring with rounded stop square)
-                glyph.setColor(tint);
-                glyph.setStrokeWidth(dpf2(1.65f));
-                glyph.setStyle(Paint.Style.STROKE);
-                canvas.drawCircle(cx, cy, dpf2(8.6f), glyph);
-                glyph.setStyle(Paint.Style.FILL);
-                final float sq = dpf2(3.1f);
-                r.set(cx - sq, cy - sq, cx + sq, cy + sq);
-                canvas.drawRoundRect(r, dpf2(1.1f), dpf2(1.1f), glyph);
-                glyph.setStyle(Paint.Style.STROKE);
-                return;
-            }
             final Drawable dr = resolveIcon(tint);
             if (dr != null) {
-                final int size = Math.round(dpf2(iconSizeDpFor(type)));
+                final float iconDp = customIconSizeDp > 0f ? customIconSizeDp : iconSizeDpFor(type);
+                final int size = Math.round(dpf2(iconDp));
                 final int half = size / 2;
                 final int icx = Math.round(cx);
                 final int icy = Math.round(cy);
@@ -358,6 +427,7 @@ public final class IosgramViewerChrome {
         private final Paint pressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
         private final Path clip = new Path();
+        private @Nullable BlurredBackgroundDrawable glassDrawable;
         private float progress = -1f;
         private float progressAlpha = 0f;
         private ValueAnimator progressFadeAnimator;
@@ -371,6 +441,32 @@ public final class IosgramViewerChrome {
             setClipToPadding(false);
             final int pad = dp(4);
             setPadding(pad, pad, pad, pad);
+        }
+
+        public void setGlassFactory(@Nullable BlurredBackgroundDrawableViewFactory factory,
+                                    @Nullable BlurredBackgroundColorProvider provider) {
+            if (glassDrawable != null) {
+                glassDrawable.setCallback(null);
+            }
+            if (factory == null || provider == null) {
+                glassDrawable = null;
+                invalidate();
+                return;
+            }
+            try {
+                glassDrawable = factory.create(this, provider);
+                if (glassDrawable != null) {
+                    glassDrawable.setCallback(this);
+                }
+            } catch (Throwable ignore) {
+                glassDrawable = null;
+            }
+            invalidate();
+        }
+
+        @Override
+        protected boolean verifyDrawable(@NonNull Drawable who) {
+            return who == glassDrawable || super.verifyDrawable(who);
         }
 
         @Override
@@ -448,7 +544,7 @@ public final class IosgramViewerChrome {
             }
             r.set(inset, inset, getWidth() - inset, getHeight() - inset);
             final float rad = r.height() / 2f;
-            drawGlass(canvas, r, rad, fill, rim);
+            drawLiveOrFallbackGlass(canvas, r, rad, glassDrawable, isAttachedToWindow(), fill, rim);
             if (press > 0f) {
                 pressPaint.setColor(Theme.multAlpha(label(), 0.10f * press));
                 canvas.drawRoundRect(r, rad, rad, pressPaint);

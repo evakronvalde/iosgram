@@ -223,16 +223,8 @@ public final class IosgramWsProxyWatchdog {
         final long connectThreshold = (warp && curDown <= 0L) ? Math.min(CONNECTING_STALL_MS, 20_000L) : CONNECTING_STALL_MS;
 
         if (upGrowingSince != 0 && now - upGrowingSince >= downThreshold) {
-            if (warp) {
-                consecutiveWarpStalls++;
-                IosgramWsProxy.markWarpUnverified();
-            }
             restart(IosgramConfig.t("данные не приходят", "no incoming data"), false, warp, warpZeroDown);
         } else if (connectingSince != 0 && now - connectingSince >= connectThreshold) {
-            if (warp) {
-                consecutiveWarpStalls++;
-                IosgramWsProxy.markWarpUnverified();
-            }
             restart(IosgramConfig.t("долго нет соединения", "stuck connecting"), false, warp, warpZeroDown);
         }
     }
@@ -258,6 +250,10 @@ public final class IosgramWsProxyWatchdog {
         final long gateBackoff = Math.min(backoffMs, rotateWarp && consecutiveWarpStalls <= 3 ? WARP_FAST_ROTATE_BACKOFF_MS : backoffMs);
         if (!immediate && lastRestartAt != 0 && now - lastRestartAt < gateBackoff) {
             return;
+        }
+        if (rotateWarp && !immediate) {
+            consecutiveWarpStalls++;
+            IosgramWsProxy.markWarpUnverified();
         }
         if (!immediate) {
             if (rotateWarp && consecutiveWarpStalls <= 3) {

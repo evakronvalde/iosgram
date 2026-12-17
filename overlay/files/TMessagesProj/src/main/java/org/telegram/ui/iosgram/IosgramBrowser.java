@@ -5,10 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -44,6 +45,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -59,24 +61,26 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.ios.IosColors;
-import org.telegram.ui.ios.IosEdgeFadeDrawable;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.util.Locale;
 
 /**
- * F9: Built-in iOS 26 Safari-styled in-app WebView browser with floating Liquid Glass chrome,
- * {@link IosEdgeFadeDrawable} soft edge scrims, scroll-aware floating bottom toolbar,
- * official Telegram-iOS vector icons, and integrated {@link IosgramAdBlock}.
+ * F9: Built-in iOS 26 Safari-styled in-app WebView browser with a compact floating bottom address
+ * capsule, live Liquid Glass chrome (no opaque edge fade bands), scroll-to-minimize morph,
+ * optically matched Telegram-iOS vector icons, and integrated {@link IosgramAdBlock}.
  */
 public class IosgramBrowser extends BaseFragment {
 
     private static final String DESKTOP_UA =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
-    private static final DecelerateInterpolator CHROME_EASE = new DecelerateInterpolator(1.8f);
-    private static final int TOP_BAR_HEIGHT_DP = 58;
+    private static final DecelerateInterpolator CHROME_EASE = new DecelerateInterpolator(2.0f);
 
     private IosgramViewerChrome.GlassCapsule address;
     private EditText addressEdit;
@@ -87,12 +91,13 @@ public class IosgramBrowser extends BaseFragment {
     private IosgramViewerChrome.GlassButton closeBtn;
     private IosgramViewerChrome.GlassButton reload;
     private IosgramViewerChrome.GlassButton back;
-    private IosgramViewerChrome.GlassButton forward;
-    private IosgramViewerChrome.GlassCapsule bottomCapsule;
+    private IosgramViewerChrome.GlassButton moreBtn;
+    private IosgramViewerChrome.GlassButton cancelEditBtn;
+    private IosgramViewerChrome.GlassCapsule searchCapsule;
+    private IosgramViewerChrome.GlassButton searchDoneBtn;
     private FrameLayout topBg;
-    private LinearLayout topBar;
     private FrameLayout bottomBg;
-    private TextView cancelEdit;
+    private LinearLayout bottomBar;
     private WebChromeClient.CustomViewCallback customCallback;
     private View customView;
     private FrameLayout root;
@@ -114,10 +119,15 @@ public class IosgramBrowser extends BaseFragment {
     private boolean loading;
     private boolean searching;
     private boolean bottomHidden;
+    private boolean pageCommitted;
+    private boolean capturingGlass;
+    private boolean webViewCaptureFailed;
+    private int pageThemeBg = IosgramViewerChrome.background();
     private int lastKnownBlocked = -1;
     private int scrollAccum;
     private int insetTop = AndroidUtilities.statusBarHeight;
     private int insetBottom = AndroidUtilities.navigationBarHeight;
+    private int insetImeBottom;
     private int insetLeft;
     private int insetRight;
 
@@ -147,15 +157,31 @@ public class IosgramBrowser extends BaseFragment {
 
     @Override
     public boolean isLightStatusBar() {
-        return !IosgramViewerChrome.dark();
+        return ColorUtils.calculateLuminance(pageThemeBg | 0xFF000000) > 0.50;
+    }
+
+    @Override
+    public GlassSourceRenderNode getGlassSource() {
+        final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+        return sg != null ? sg.getGlassSource() : null;
+    }
+
+    @Override
+    public GlassSourceRenderNode getFrostedGlassSource() {
+        final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+        return sg != null ? sg.getFrostedGlassSource() : null;
     }
 
     @Override
     public View createView(Context context) {
         this.actionBar.setAddToContainer(false);
+        this.hasOwnBackground = true;
+        this.pageThemeBg = IosgramViewerChrome.background();
+        this.pageCommitted = false;
+        this.webViewCaptureFailed = false;
 
         this.root = new FrameLayout(context);
-        this.root.setBackgroundColor(IosgramViewerChrome.background());
+        this.root.setBackgroundColor(this.pageThemeBg);
         this.root.setClipChildren(false);
         this.root.setClipToPadding(false);
         this.fragmentView = this.root;
@@ -251,17 +277,23 @@ public class IosgramBrowser extends BaseFragment {
 
             @Override
             public void onPageCommitVisible(WebView view, String url) {
+                pageCommitted = true;
                 IosgramAdBlock.applyCosmeticRules(view, hostOf(url));
+                samplePageThemeColor();
+                invalidateGlass(true);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 loading = false;
+                pageCommitted = true;
                 if (url != null && upgradedFromHttpUrl != null && url.startsWith("https://")) {
                     upgradedFromHttpUrl = null;
                 }
                 IosgramAdBlock.applyCosmeticRules(view, hostOf(url));
+                samplePageThemeColor();
                 updateChrome(url);
+                invalidateGlass(true);
             }
 
             @Override
@@ -386,6 +418,7 @@ public class IosgramBrowser extends BaseFragment {
         });
 
         this.webView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            invalidateGlass(false);
             if (editing || searching || (errorOverlay != null && errorOverlay.getVisibility() == View.VISIBLE)) {
                 return;
             }
@@ -412,25 +445,29 @@ public class IosgramBrowser extends BaseFragment {
         this.webView.setDownloadListener(this::onDownloadRequested);
         this.webView.setFindListener(this::onFindResult);
 
-        // Edge-to-edge bottom: web content glides underneath the floating Liquid Glass toolbar capsule.
-        // Top margin keeps fixed site headers & buttons unobstructed while topBg casts a soft edge fade.
+        // Edge-to-edge web canvas below the status bar: content glides directly beneath the floating
+        // Liquid Glass close button and compact bottom address capsule with no opaque fade bands.
         this.root.addView(this.webView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         applyWebViewMargins();
 
         buildTop(context);
         buildBottom(context);
         buildSearch(context);
+        wireLiveGlass();
 
         this.root.setOnApplyWindowInsetsListener((view, windowInsets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
-                final Insets ins = windowInsets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                insetTop = ins.top;
-                insetBottom = ins.bottom;
-                insetLeft = ins.left;
-                insetRight = ins.right;
+                final Insets sys = windowInsets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                final Insets ime = windowInsets.getInsets(WindowInsets.Type.ime());
+                insetTop = sys.top;
+                insetBottom = sys.bottom;
+                insetImeBottom = ime.bottom;
+                insetLeft = sys.left;
+                insetRight = sys.right;
             } else {
                 insetTop = windowInsets.getSystemWindowInsetTop();
                 insetBottom = windowInsets.getSystemWindowInsetBottom();
+                insetImeBottom = 0;
                 insetLeft = windowInsets.getSystemWindowInsetLeft();
                 insetRight = windowInsets.getSystemWindowInsetRight();
             }
@@ -448,14 +485,141 @@ public class IosgramBrowser extends BaseFragment {
         IosgramAdBlock.resetPage(this.currentPageHost);
         this.webView.loadUrl(initialUrl);
         updateChrome(initialUrl);
+        this.root.post(() -> invalidateGlass(true));
         return this.root;
+    }
+
+    private void wireLiveGlass() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || this.root == null) {
+            return;
+        }
+        try {
+            final BaseFragmentSimpleGlass simpleGlass = getBaseSimpleGlass();
+            if (simpleGlass == null) {
+                return;
+            }
+            glassEngine.setRoot(this.root);
+            simpleGlass.setViews(this.root, (View) null, resourceProvider);
+            simpleGlass.setCapture(this::drawGlassBackdrop);
+            final BlurredBackgroundProvider navProvider = BlurredBackgroundProviderImpl.mainTabs(resourceProvider);
+            if (this.closeBtn != null) this.closeBtn.setGlassFactory(simpleGlass.factory, navProvider);
+            if (this.back != null) this.back.setGlassFactory(simpleGlass.factory, navProvider);
+            if (this.address != null) this.address.setGlassFactory(simpleGlass.factory, navProvider);
+            if (this.moreBtn != null) this.moreBtn.setGlassFactory(simpleGlass.factory, navProvider);
+            if (this.cancelEditBtn != null) this.cancelEditBtn.setGlassFactory(simpleGlass.factory, navProvider);
+            if (this.searchCapsule != null) this.searchCapsule.setGlassFactory(simpleGlass.factory, navProvider);
+            if (this.searchDoneBtn != null) this.searchDoneBtn.setGlassFactory(simpleGlass.factory, navProvider);
+        } catch (Throwable t) {
+            FileLog.e("iosgram_browser glass init failed", t);
+        }
+    }
+
+    private void drawGlassBackdrop(Canvas canvas, RectF bounds) {
+        if (this.capturingGlass || isFinishing() || this.root == null || !this.root.isAttachedToWindow()) {
+            return;
+        }
+        this.capturingGlass = true;
+        final int sc = canvas.save();
+        try {
+            if (bounds != null) {
+                canvas.clipRect(bounds);
+            }
+            canvas.drawColor(this.pageThemeBg);
+            if (this.errorOverlay != null && this.errorOverlay.getVisibility() == View.VISIBLE) {
+                canvas.translate(this.errorOverlay.getLeft(), this.errorOverlay.getTop());
+                this.errorOverlay.draw(canvas);
+            } else if (canvas.isHardwareAccelerated()
+                    && this.pageCommitted
+                    && !this.webViewCaptureFailed
+                    && this.customView == null
+                    && this.webView != null
+                    && this.webView.isAttachedToWindow()
+                    && this.webView.getWidth() > 0
+                    && this.webView.getHeight() > 0) {
+                try {
+                    canvas.translate(this.webView.getLeft(), this.webView.getTop());
+                    canvas.clipRect(0, 0, this.webView.getWidth(), this.webView.getHeight());
+                    this.webView.draw(canvas);
+                } catch (Throwable t) {
+                    this.webViewCaptureFailed = true;
+                    canvas.drawColor(this.pageThemeBg);
+                }
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            canvas.restoreToCount(sc);
+            this.capturingGlass = false;
+        }
+    }
+
+    private void invalidateGlass(boolean contentChanged) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                if (contentChanged) {
+                    glassEngine.invalidate();
+                } else {
+                    glassEngine.invalidateScroll();
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+    }
+
+    private void samplePageThemeColor() {
+        if (this.webView == null) return;
+        try {
+            this.webView.evaluateJavascript(
+                "(function(){try{var b=document.body,h=document.documentElement;"
+                    + "var c=b?getComputedStyle(b).backgroundColor:'';"
+                    + "if(!c||c==='transparent'||c==='rgba(0, 0, 0, 0)'){c=h?getComputedStyle(h).backgroundColor:'';}"
+                    + "return c||'';}catch(e){return '';}})()",
+                val -> {
+                    final int parsed = parseCssOpaqueColor(val);
+                    final int next = parsed != 0 ? parsed : IosgramViewerChrome.background();
+                    if (next != this.pageThemeBg) {
+                        this.pageThemeBg = next;
+                        if (this.root != null) {
+                            this.root.setBackgroundColor(next);
+                        }
+                        if (getParentActivity() != null && getParentActivity().getWindow() != null) {
+                            AndroidUtilities.setLightStatusBar(getParentActivity().getWindow(), isLightStatusBar());
+                        }
+                        invalidateGlass(true);
+                    }
+                }
+            );
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static int parseCssOpaqueColor(String raw) {
+        if (TextUtils.isEmpty(raw)) return 0;
+        final String s = raw.replace("\"", "").trim().toLowerCase(Locale.US);
+        if (!s.startsWith("rgb")) return 0;
+        final int l = s.indexOf('(');
+        final int r = s.indexOf(')');
+        if (l < 0 || r <= l) return 0;
+        final String[] parts = s.substring(l + 1, r).split(",");
+        if (parts.length < 3) return 0;
+        try {
+            final int red = Math.max(0, Math.min(255, Integer.parseInt(parts[0].trim())));
+            final int green = Math.max(0, Math.min(255, Integer.parseInt(parts[1].trim())));
+            final int blue = Math.max(0, Math.min(255, Integer.parseInt(parts[2].trim())));
+            if (parts.length >= 4) {
+                final float alpha = Float.parseFloat(parts[3].trim());
+                if (alpha < 0.85f) return 0;
+            }
+            return Color.rgb(red, green, blue);
+        } catch (Throwable ignore) {
+            return 0;
+        }
     }
 
     private void applyWebViewMargins() {
         if (this.webView == null) return;
         final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) this.webView.getLayoutParams();
         if (lp == null) return;
-        lp.topMargin = insetTop + AndroidUtilities.dp(TOP_BAR_HEIGHT_DP);
+        lp.topMargin = insetTop;
         lp.bottomMargin = 0;
         lp.leftMargin = insetLeft;
         lp.rightMargin = insetRight;
@@ -465,25 +629,28 @@ public class IosgramBrowser extends BaseFragment {
     private void applyChromeInsets() {
         applyWebViewMargins();
         if (this.topBg != null) {
-            this.topBg.setPadding(insetLeft, insetTop + AndroidUtilities.dp(2f), insetRight, AndroidUtilities.dp(8f));
+            this.topBg.setPadding(insetLeft + AndroidUtilities.dp(10f), insetTop + AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f));
         }
+        final int extraBottom = insetImeBottom > insetBottom
+            ? (insetImeBottom + AndroidUtilities.dp(8f))
+            : (Math.max(insetBottom, AndroidUtilities.dp(8f)) + AndroidUtilities.dp(6f));
         if (this.bottomBg != null) {
-            final int extraBottom = Math.max(insetBottom, AndroidUtilities.dp(8f)) + AndroidUtilities.dp(6f);
-            this.bottomBg.setPadding(insetLeft, AndroidUtilities.dp(12f), insetRight, extraBottom);
+            this.bottomBg.setPadding(insetLeft, AndroidUtilities.dp(4f), insetRight, extraBottom);
         }
         if (this.searchBar != null) {
-            this.searchBar.setPadding(insetLeft, insetTop + AndroidUtilities.dp(2f), insetRight, AndroidUtilities.dp(8f));
+            this.searchBar.setPadding(insetLeft, AndroidUtilities.dp(4f), insetRight, extraBottom);
         }
         if (this.errorOverlay != null) {
             final FrameLayout.LayoutParams elp = (FrameLayout.LayoutParams) this.errorOverlay.getLayoutParams();
             if (elp != null) {
-                elp.topMargin = insetTop + AndroidUtilities.dp(TOP_BAR_HEIGHT_DP);
+                elp.topMargin = insetTop;
                 elp.bottomMargin = insetBottom;
                 elp.leftMargin = insetLeft;
                 elp.rightMargin = insetRight;
                 this.errorOverlay.setLayoutParams(elp);
             }
         }
+        invalidateGlass(true);
     }
 
     private void setBottomHidden(boolean hidden) {
@@ -491,13 +658,65 @@ public class IosgramBrowser extends BaseFragment {
             return;
         }
         this.bottomHidden = hidden;
-        final float targetY = hidden ? (this.bottomBg.getHeight() > 0 ? this.bottomBg.getHeight() + AndroidUtilities.dp(16f) : AndroidUtilities.dp(110f)) : 0f;
-        this.bottomBg.animate()
-            .translationY(targetY)
-            .alpha(hidden ? 0f : 1f)
-            .setDuration(hidden ? 210 : 250)
-            .setInterpolator(CHROME_EASE)
-            .start();
+        final long dur = hidden ? 230L : 260L;
+        if (this.closeBtn != null) {
+            this.closeBtn.animate().cancel();
+            this.closeBtn.animate()
+                .alpha(hidden ? 0f : 1f)
+                .scaleX(hidden ? 0.78f : 1f)
+                .scaleY(hidden ? 0.78f : 1f)
+                .translationY(hidden ? -AndroidUtilities.dp(14f) : 0f)
+                .setDuration(dur)
+                .setInterpolator(CHROME_EASE)
+                .start();
+            this.closeBtn.setClickable(!hidden);
+        }
+        if (this.back != null) {
+            this.back.animate().cancel();
+            this.back.animate()
+                .alpha(hidden ? 0f : 1f)
+                .scaleX(hidden ? 0.72f : 1f)
+                .scaleY(hidden ? 0.72f : 1f)
+                .translationX(hidden ? AndroidUtilities.dp(14f) : 0f)
+                .setDuration(dur)
+                .setInterpolator(CHROME_EASE)
+                .start();
+            this.back.setClickable(!hidden && this.webView != null && this.webView.canGoBack());
+        }
+        if (this.moreBtn != null) {
+            this.moreBtn.animate().cancel();
+            this.moreBtn.animate()
+                .alpha(hidden ? 0f : 1f)
+                .scaleX(hidden ? 0.72f : 1f)
+                .scaleY(hidden ? 0.72f : 1f)
+                .translationX(hidden ? -AndroidUtilities.dp(14f) : 0f)
+                .setDuration(dur)
+                .setInterpolator(CHROME_EASE)
+                .start();
+            this.moreBtn.setClickable(!hidden);
+        }
+        if (this.reload != null) {
+            this.reload.animate().cancel();
+            this.reload.animate()
+                .alpha(hidden ? 0f : 1f)
+                .scaleX(hidden ? 0.6f : 1f)
+                .scaleY(hidden ? 0.6f : 1f)
+                .setDuration(180L)
+                .setInterpolator(CHROME_EASE)
+                .start();
+            this.reload.setClickable(!hidden);
+        }
+        if (this.address != null) {
+            this.address.animate().cancel();
+            this.address.animate()
+                .scaleX(hidden ? 0.58f : 1f)
+                .scaleY(hidden ? 0.72f : 1f)
+                .translationY(hidden ? AndroidUtilities.dp(12f) : 0f)
+                .setDuration(dur)
+                .setInterpolator(CHROME_EASE)
+                .withEndAction(() -> invalidateGlass(false))
+                .start();
+        }
     }
 
     private void scheduleShieldRefresh() {
@@ -645,7 +864,7 @@ public class IosgramBrowser extends BaseFragment {
 
             this.errorOverlay.addView(btnRow, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
             final FrameLayout.LayoutParams elp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT);
-            elp.topMargin = insetTop + AndroidUtilities.dp(TOP_BAR_HEIGHT_DP);
+            elp.topMargin = insetTop;
             elp.bottomMargin = insetBottom;
             elp.leftMargin = insetLeft;
             elp.rightMargin = insetRight;
@@ -701,30 +920,48 @@ public class IosgramBrowser extends BaseFragment {
     }
 
     private void buildTop(Context context) {
+        // Minimal floating Liquid Glass close circle in the top-left (no opaque top fade band)
         this.topBg = new FrameLayout(context);
-        this.topBg.setBackground(new TopEdgeFadeDrawable(IosgramViewerChrome::background));
         this.topBg.setClipChildren(false);
         this.topBg.setClipToPadding(false);
-        this.topBg.setPadding(insetLeft, insetTop + AndroidUtilities.dp(2f), insetRight, AndroidUtilities.dp(8f));
-        this.root.addView(this.topBg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
+        this.topBg.setPadding(insetLeft + AndroidUtilities.dp(10f), insetTop + AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f));
+        this.root.addView(this.topBg, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
 
-        this.topBar = new LinearLayout(context);
-        this.topBar.setOrientation(LinearLayout.HORIZONTAL);
-        this.topBar.setGravity(Gravity.CENTER_VERTICAL);
-        this.topBar.setClipChildren(false);
-        this.topBar.setClipToPadding(false);
-        this.topBg.addView(this.topBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54f));
-
-        // 12 dp margin + 4 dp inner glass inset = 16 dp iOS 26 nav bar side inset
         this.closeBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
         this.closeBtn.setContentDescription(IosgramConfig.t("Закрыть", "Close"));
         this.closeBtn.setOnClickListener(v -> finishFragment());
-        this.topBar.addView(this.closeBtn, LayoutHelper.createLinear(52, 52, Gravity.CENTER_VERTICAL, 12, 0, 2, 0));
+        this.topBg.addView(this.closeBtn, LayoutHelper.createFrame(50, 50));
+    }
+
+    private void buildBottom(Context context) {
+        // iOS 26 Safari compact floating bottom row: [ < ]  [ shield/lock | domain | reload ]  [ ... ]
+        this.bottomBg = new FrameLayout(context);
+        this.bottomBg.setClipChildren(false);
+        this.bottomBg.setClipToPadding(false);
+        final int extraBottom = Math.max(insetBottom, AndroidUtilities.dp(8f)) + AndroidUtilities.dp(6f);
+        this.bottomBg.setPadding(insetLeft, AndroidUtilities.dp(4f), insetRight, extraBottom);
+        this.root.addView(this.bottomBg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+
+        this.bottomBar = new LinearLayout(context);
+        this.bottomBar.setOrientation(LinearLayout.HORIZONTAL);
+        this.bottomBar.setGravity(Gravity.CENTER_VERTICAL);
+        this.bottomBar.setClipChildren(false);
+        this.bottomBar.setClipToPadding(false);
+        this.bottomBg.addView(this.bottomBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54f));
+
+        this.back = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.BACK);
+        this.back.setContentDescription(IosgramConfig.t("Назад", "Back"));
+        this.back.setOnClickListener(v -> {
+            if (this.webView != null && this.webView.canGoBack()) {
+                this.webView.goBack();
+            }
+        });
+        this.bottomBar.addView(this.back, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 10, 0, 2, 0));
 
         this.address = new IosgramViewerChrome.GlassCapsule(context);
         this.address.setOrientation(LinearLayout.HORIZONTAL);
-        this.address.setGravity(Gravity.CENTER);
-        this.address.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(4f), AndroidUtilities.dp(14f), AndroidUtilities.dp(4f));
+        this.address.setGravity(Gravity.CENTER_VERTICAL);
+        this.address.setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f), AndroidUtilities.dp(4f));
 
         this.shieldView = new ImageView(context);
         this.shieldView.setImageResource(R.drawable.ios_chat_list_proxyshieldicon);
@@ -732,17 +969,18 @@ public class IosgramBrowser extends BaseFragment {
         this.shieldView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         this.shieldView.setVisibility(View.GONE);
         this.shieldView.setOnClickListener(this::showProtectionMenu);
-        this.address.addView(this.shieldView, LayoutHelper.createLinear(16, 16, Gravity.CENTER_VERTICAL, 0, 0, 5, 0));
+        this.address.addView(this.shieldView, LayoutHelper.createLinear(15, 15, Gravity.CENTER_VERTICAL, 0, 0, 5, 0));
 
         this.lockView = new ImageView(context);
         this.lockView.setImageResource(R.drawable.ios_chat_input_media_panelbadgelock);
         this.lockView.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
         this.lockView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        this.address.addView(this.lockView, LayoutHelper.createLinear(14, 14, Gravity.CENTER_VERTICAL, 0, 0, 5, 0));
+        this.address.addView(this.lockView, LayoutHelper.createLinear(13, 13, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
 
         this.addressText = IosgramViewerChrome.text(context, 15.5f, IosFonts.medium(), IosgramViewerChrome.label());
         this.addressText.setEllipsize(TextUtils.TruncateAt.END);
-        this.address.addView(this.addressText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+        this.addressText.setGravity(Gravity.CENTER);
+        this.address.addView(this.addressText, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
 
         this.addressEdit = new EditText(context);
         this.addressEdit.setBackground(null);
@@ -755,7 +993,7 @@ public class IosgramBrowser extends BaseFragment {
         this.addressEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         this.addressEdit.setImeOptions(EditorInfo.IME_ACTION_GO);
         this.addressEdit.setSelectAllOnFocus(true);
-        this.addressEdit.setPadding(0, 0, AndroidUtilities.dp(4f), 0);
+        this.addressEdit.setPadding(AndroidUtilities.dp(2f), 0, AndroidUtilities.dp(4f), 0);
         this.addressEdit.setVisibility(View.GONE);
         this.addressEdit.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -786,14 +1024,15 @@ public class IosgramBrowser extends BaseFragment {
             this.addressEdit.setText("");
             this.addressEdit.requestFocus();
         });
-        this.address.addView(this.clearAddressBtn, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 2, 0, 0, 0));
+        this.address.addView(this.clearAddressBtn, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
 
-        this.address.setOnClickListener(v -> startEdit());
-        this.topBar.addView(this.address, LayoutHelper.createLinear(0, 52, 1.0f, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
-
-        this.reload = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.RELOAD);
+        this.reload = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.RELOAD).plain().setIconSizeDp(17.5f);
         this.reload.setContentDescription(IosgramConfig.t("Обновить", "Reload"));
         this.reload.setOnClickListener(v -> {
+            if (this.bottomHidden) {
+                setBottomHidden(false);
+                return;
+            }
             if (this.webView == null) return;
             if (this.loading) {
                 this.webView.stopLoading();
@@ -805,63 +1044,27 @@ public class IosgramBrowser extends BaseFragment {
                 this.webView.reload();
             }
         });
-        this.topBar.addView(this.reload, LayoutHelper.createLinear(52, 52, Gravity.CENTER_VERTICAL, 2, 0, 12, 0));
+        this.address.addView(this.reload, LayoutHelper.createLinear(34, 34, Gravity.CENTER_VERTICAL, 2, 0, 0, 0));
 
-        this.cancelEdit = IosgramViewerChrome.text(context, 16.5f, IosFonts.regular(), IosColors.accent());
-        this.cancelEdit.setText(IosgramConfig.t("Отмена", "Cancel"));
-        this.cancelEdit.setPadding(AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(16f), 0);
-        this.cancelEdit.setVisibility(View.GONE);
-        this.cancelEdit.setOnClickListener(v -> stopEdit());
-        this.topBar.addView(this.cancelEdit, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 52, Gravity.CENTER_VERTICAL));
-    }
-
-    private void buildBottom(Context context) {
-        this.bottomBg = new FrameLayout(context);
-        this.bottomBg.setBackground(new IosEdgeFadeDrawable(IosgramViewerChrome::background));
-        this.bottomBg.setClipChildren(false);
-        this.bottomBg.setClipToPadding(false);
-        final int extraBottom = Math.max(insetBottom, AndroidUtilities.dp(8f)) + AndroidUtilities.dp(6f);
-        this.bottomBg.setPadding(insetLeft, AndroidUtilities.dp(12f), insetRight, extraBottom);
-        this.root.addView(this.bottomBg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
-
-        this.bottomCapsule = new IosgramViewerChrome.GlassCapsule(context);
-        this.bottomCapsule.setOrientation(LinearLayout.HORIZONTAL);
-        this.bottomCapsule.setGravity(Gravity.CENTER_VERTICAL);
-        this.bottomCapsule.setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(4f), AndroidUtilities.dp(10f), AndroidUtilities.dp(4f));
-
-        this.back = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.BACK).plain();
-        this.back.setContentDescription(IosgramConfig.t("Назад", "Back"));
-        this.back.setOnClickListener(v -> {
-            if (this.webView != null && this.webView.canGoBack()) {
-                this.webView.goBack();
+        this.address.setOnClickListener(v -> {
+            if (this.bottomHidden) {
+                setBottomHidden(false);
+                return;
             }
+            startEdit();
         });
+        this.bottomBar.addView(this.address, LayoutHelper.createLinear(0, 52, 1.0f, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
 
-        this.forward = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.FORWARD).plain();
-        this.forward.setContentDescription(IosgramConfig.t("Вперёд", "Forward"));
-        this.forward.setOnClickListener(v -> {
-            if (this.webView != null && this.webView.canGoForward()) {
-                this.webView.goForward();
-            }
-        });
+        this.moreBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.MORE);
+        this.moreBtn.setContentDescription(IosgramConfig.t("Ещё", "More"));
+        this.moreBtn.setOnClickListener(this::showMenu);
+        this.bottomBar.addView(this.moreBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 2, 0, 10, 0));
 
-        final IosgramViewerChrome.GlassButton shareBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.SHARE).plain();
-        shareBtn.setContentDescription(IosgramConfig.t("Поделиться", "Share"));
-        shareBtn.setOnClickListener(v -> share());
-
-        final IosgramViewerChrome.GlassButton browserBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.COMPASS).plain();
-        browserBtn.setContentDescription(IosgramConfig.t("Открыть в браузере", "Open in Browser"));
-        browserBtn.setOnClickListener(v -> openExternal());
-
-        final IosgramViewerChrome.GlassButton moreBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.MORE).plain();
-        moreBtn.setContentDescription(IosgramConfig.t("Ещё", "More"));
-        moreBtn.setOnClickListener(this::showMenu);
-
-        final View[] buttons = {this.back, this.forward, shareBtn, browserBtn, moreBtn};
-        for (View btn : buttons) {
-            this.bottomCapsule.addView(btn, LayoutHelper.createLinear(50, 48, Gravity.CENTER_VERTICAL, 4, 0, 4, 0));
-        }
-        this.bottomBg.addView(this.bottomCapsule, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 60f, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+        this.cancelEditBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
+        this.cancelEditBtn.setContentDescription(IosgramConfig.t("Отмена", "Cancel"));
+        this.cancelEditBtn.setVisibility(View.GONE);
+        this.cancelEditBtn.setOnClickListener(v -> stopEdit());
+        this.bottomBar.addView(this.cancelEditBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 2, 0, 10, 0));
     }
 
     private void buildSearch(Context context) {
@@ -871,8 +1074,8 @@ public class IosgramBrowser extends BaseFragment {
         this.searchBar.setVisibility(View.GONE);
         this.searchBar.setClipChildren(false);
         this.searchBar.setClipToPadding(false);
-        this.searchBar.setBackground(new TopEdgeFadeDrawable(IosgramViewerChrome::background));
-        this.searchBar.setPadding(insetLeft, insetTop + AndroidUtilities.dp(2f), insetRight, AndroidUtilities.dp(8f));
+        final int extraBottom = Math.max(insetBottom, AndroidUtilities.dp(8f)) + AndroidUtilities.dp(6f);
+        this.searchBar.setPadding(insetLeft, AndroidUtilities.dp(4f), insetRight, extraBottom);
 
         final IosgramViewerChrome.GlassCapsule capsule = new IosgramViewerChrome.GlassCapsule(context);
         capsule.setOrientation(LinearLayout.HORIZONTAL);
@@ -939,14 +1142,16 @@ public class IosgramBrowser extends BaseFragment {
         });
         capsule.addView(downBtn, LayoutHelper.createLinear(38, 38, Gravity.CENTER_VERTICAL));
 
-        this.searchBar.addView(capsule, LayoutHelper.createLinear(0, 52, 1.0f, Gravity.CENTER_VERTICAL, 12, 0, 2, 0));
+        this.searchCapsule = capsule;
+        this.searchBar.addView(capsule, LayoutHelper.createLinear(0, 52, 1.0f, Gravity.CENTER_VERTICAL, 10, 0, 2, 0));
 
         final IosgramViewerChrome.GlassButton doneBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CHECK);
         doneBtn.setContentDescription(IosgramConfig.t("Готово", "Done"));
         doneBtn.setOnClickListener(v -> closeSearch());
-        this.searchBar.addView(doneBtn, LayoutHelper.createLinear(52, 52, Gravity.CENTER_VERTICAL, 2, 0, 12, 0));
+        this.searchDoneBtn = doneBtn;
+        this.searchBar.addView(doneBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 2, 0, 10, 0));
 
-        this.root.addView(this.searchBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
+        this.root.addView(this.searchBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
     }
 
     private String currentUrl() {
@@ -988,15 +1193,18 @@ public class IosgramBrowser extends BaseFragment {
         }
         this.reload.setType(this.loading ? IosgramViewerChrome.STOP : IosgramViewerChrome.RELOAD);
         this.reload.setContentDescription(this.loading ? IosgramConfig.t("Остановить", "Stop") : IosgramConfig.t("Обновить", "Reload"));
-        this.back.setEnabled(this.webView.canGoBack());
-        this.forward.setEnabled(this.webView.canGoForward());
+        final boolean canBack = this.webView.canGoBack();
+        this.back.setEnabled(canBack);
+        this.back.setClickable(!this.bottomHidden && canBack);
         updateShieldIndicator();
     }
 
     private void startEdit() {
         if (this.editing) return;
+        setBottomHidden(false);
         this.editing = true;
         this.address.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        this.address.setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(4f), AndroidUtilities.dp(10f), AndroidUtilities.dp(4f));
         this.shieldView.setVisibility(View.GONE);
         this.lockView.setVisibility(View.GONE);
         this.addressText.setVisibility(View.GONE);
@@ -1005,10 +1213,18 @@ public class IosgramBrowser extends BaseFragment {
         this.addressEdit.setText(cur != null ? cur : "");
         this.clearAddressBtn.setVisibility(this.addressEdit.length() > 0 ? View.VISIBLE : View.GONE);
         this.reload.setVisibility(View.GONE);
-        this.cancelEdit.setVisibility(View.VISIBLE);
+        if (this.back != null) this.back.setVisibility(View.GONE);
+        if (this.moreBtn != null) this.moreBtn.setVisibility(View.GONE);
+        if (this.cancelEditBtn != null) this.cancelEditBtn.setVisibility(View.VISIBLE);
+        final LinearLayout.LayoutParams alp = (LinearLayout.LayoutParams) this.address.getLayoutParams();
+        if (alp != null) {
+            alp.leftMargin = AndroidUtilities.dp(10f);
+            this.address.setLayoutParams(alp);
+        }
         this.addressEdit.requestFocus();
         this.addressEdit.selectAll();
         AndroidUtilities.showKeyboard(this.addressEdit);
+        invalidateGlass(true);
     }
 
     private void stopEdit() {
@@ -1017,11 +1233,20 @@ public class IosgramBrowser extends BaseFragment {
         this.addressEdit.clearFocus();
         this.addressEdit.setVisibility(View.GONE);
         this.clearAddressBtn.setVisibility(View.GONE);
-        this.address.setGravity(Gravity.CENTER);
+        this.address.setGravity(Gravity.CENTER_VERTICAL);
+        this.address.setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f), AndroidUtilities.dp(4f));
         this.addressText.setVisibility(View.VISIBLE);
         this.reload.setVisibility(View.VISIBLE);
-        this.cancelEdit.setVisibility(View.GONE);
+        if (this.back != null) this.back.setVisibility(View.VISIBLE);
+        if (this.moreBtn != null) this.moreBtn.setVisibility(View.VISIBLE);
+        if (this.cancelEditBtn != null) this.cancelEditBtn.setVisibility(View.GONE);
+        final LinearLayout.LayoutParams alp = (LinearLayout.LayoutParams) this.address.getLayoutParams();
+        if (alp != null) {
+            alp.leftMargin = AndroidUtilities.dp(2f);
+            this.address.setLayoutParams(alp);
+        }
         updateChrome(currentUrl());
+        invalidateGlass(true);
     }
 
     private void go(String raw) {
@@ -1200,6 +1425,14 @@ public class IosgramBrowser extends BaseFragment {
 
     private void showMenu(View anchor) {
         final ItemOptions opts = ItemOptions.makeOptions(this, anchor);
+        if (this.webView != null && this.webView.canGoForward()) {
+            opts.add(R.drawable.ios_instant_view_forward, IosgramConfig.t("Вперёд", "Forward"), () -> {
+                if (this.webView != null && this.webView.canGoForward()) {
+                    this.webView.goForward();
+                }
+            });
+        }
+        opts.add(R.drawable.ios_instant_view_share, IosgramConfig.t("Поделиться", "Share"), this::share);
         opts.add(R.drawable.ios_chat_context_menu_copy, IosgramConfig.t("Скопировать ссылку", "Copy Link"), () -> {
             final String url = currentUrl();
             if (!TextUtils.isEmpty(url)) {
@@ -1256,11 +1489,14 @@ public class IosgramBrowser extends BaseFragment {
     }
 
     private void openSearch() {
+        setBottomHidden(false);
         this.searching = true;
+        if (this.bottomBg != null) this.bottomBg.setVisibility(View.GONE);
         this.searchBar.setVisibility(View.VISIBLE);
         this.searchBar.bringToFront();
         this.searchField.requestFocus();
         AndroidUtilities.showKeyboard(this.searchField);
+        invalidateGlass(true);
     }
 
     private void closeSearch() {
@@ -1271,6 +1507,8 @@ public class IosgramBrowser extends BaseFragment {
             this.webView.clearMatches();
         }
         this.searchBar.setVisibility(View.GONE);
+        if (this.bottomBg != null) this.bottomBg.setVisibility(View.VISIBLE);
+        invalidateGlass(true);
     }
 
     private void hideCustomView() {
@@ -1313,6 +1551,9 @@ public class IosgramBrowser extends BaseFragment {
         if (this.webView != null) {
             this.webView.onResume();
         }
+        if (this.root != null) {
+            this.root.post(() -> invalidateGlass(true));
+        }
     }
 
     @Override
@@ -1332,6 +1573,13 @@ public class IosgramBrowser extends BaseFragment {
         if (this.root != null) {
             this.root.removeCallbacks(this.refreshBlockedRunnable);
         }
+        if (this.closeBtn != null) this.closeBtn.setGlassFactory(null, null);
+        if (this.back != null) this.back.setGlassFactory(null, null);
+        if (this.address != null) this.address.setGlassFactory(null, null);
+        if (this.moreBtn != null) this.moreBtn.setGlassFactory(null, null);
+        if (this.cancelEditBtn != null) this.cancelEditBtn.setGlassFactory(null, null);
+        if (this.searchCapsule != null) this.searchCapsule.setGlassFactory(null, null);
+        if (this.searchDoneBtn != null) this.searchDoneBtn.setGlassFactory(null, null);
         super.onFragmentDestroy();
         if (this.webView != null) {
             try {
@@ -1342,23 +1590,6 @@ public class IosgramBrowser extends BaseFragment {
             } catch (Throwable ignore) {
             }
             this.webView = null;
-        }
-    }
-
-    /** Vertically flipped {@link IosEdgeFadeDrawable} for the top floating chrome bar. */
-    private static final class TopEdgeFadeDrawable extends IosEdgeFadeDrawable {
-        TopEdgeFadeDrawable(java.util.function.IntSupplier color) {
-            super(color);
-        }
-
-        @Override
-        public void draw(@NonNull Canvas canvas) {
-            final Rect b = getBounds();
-            if (b.height() <= 0) return;
-            canvas.save();
-            canvas.scale(1f, -1f, 0f, (b.top + b.bottom) * 0.5f);
-            super.draw(canvas);
-            canvas.restore();
         }
     }
 }

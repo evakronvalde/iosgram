@@ -5,10 +5,12 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Outline;
+import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.text.TextUtils;
@@ -16,7 +18,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -34,44 +35,81 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.iosgram.IosgramConfig;
+import org.telegram.ui.iosgram.IosgramProfileV2Views;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.glass.fade.GlassFadeBlurredDrawable;
+import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.io.InputStream;
 import java.lang.ref.SoftReference;
+import java.util.Arrays;
 
 /**
- * Telegram-bot-style profile screen for the built-in {@code iOSgram} assistant.
+ * Native iOSgram Profile-v2-style info screen for the built-in {@code iOSgram} assistant bot.
  *
- * <p>Shows the mascot cover banner, bot avatar, local status, quick actions, description ("About"),
- * clickable command list, and local storage / privacy stats.
+ * <p>Matches regular profiles with a full-bleed cover banner that gently fades into the grouped
+ * background with parallax on scroll, progressive Liquid Glass header blur, circular glass
+ * navigation buttons, {@link IosgramProfileV2Views.ActionButtonsRowView}, and native 26 dp
+ * rounded section cards, while embedding the looped cat sprite-sheet mascot cleanly in the cover
+ * corner and footer.
  */
 public final class IosgramAssistantProfileActivity extends BaseFragment {
 
-    private static final int MENU_SETTINGS = 1;
     private static volatile SoftReference<Bitmap> bannerCache = new SoftReference<>(null);
+
+    private static final int ACT_CHAT = 1;
+    private static final int ACT_SEARCH = 2;
+    private static final int ACT_SETTINGS = 3;
+    private static final int ACT_MORE = 4;
 
     private final Runnable onConfigChanged;
     private final Runnable onClear;
     private final Utilities.Callback<String> onCommand;
+    private final Runnable onHide;
 
-    private TextView heroModelView;
-    private TextView aiModeValueView;
-    private TextView msgCountValueView;
-    private TextView cacheSizeValueView;
-    private TextView aiReqsValueView;
+    private final GlassSourceColor headerFadeColor = new GlassSourceColor();
+    private boolean capturingGlass;
+    private int statusBarInset;
+    private int navBarInset;
+    private int bannerHeightPx;
+    private int bgColor;
+    private float overBannerAmount = 1f;
+    private Boolean lastAppliedLightStatusBar;
+
+    private ScrollView scrollView;
+    private LinearLayout scrollContent;
+    private ImageView bannerImg;
+    private View headerBlurView;
+    private View navBarFadeView;
+    private LinearLayout collapsedTitleBox;
+    private IosgramProfileV2Views.GlassNavButton backNavBtn;
+    private IosgramProfileV2Views.GlassNavButton settingsNavBtn;
+    private IosgramProfileV2Views.GlassNavButton moreNavBtn;
+    private IosgramProfileV2Views.ActionButtonsRowView actionButtonsRow;
+
     private ImageView avatarView;
+    private TextView heroModelView;
+    private TextView collapsedSubView;
+    private IosgramProfileV2Views.InfoFieldRowView aiModeRow;
+    private IosgramProfileV2Views.ActionCellRowView msgCountRow;
+    private IosgramProfileV2Views.ActionCellRowView cacheSizeRow;
+    private IosgramProfileV2Views.ActionCellRowView aiReqsRow;
+    private IosgramAssistantMascotView bannerMascotView;
     private IosgramAssistantMascotView footerMascotView;
 
     public IosgramAssistantProfileActivity() {
-        this(null, null, null);
+        this(null, null, null, null);
     }
 
     public IosgramAssistantProfileActivity(
@@ -79,9 +117,19 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         Runnable onClear,
         Utilities.Callback<String> onCommand
     ) {
+        this(onConfigChanged, onClear, onCommand, null);
+    }
+
+    public IosgramAssistantProfileActivity(
+        Runnable onConfigChanged,
+        Runnable onClear,
+        Utilities.Callback<String> onCommand,
+        Runnable onHide
+    ) {
         this.onConfigChanged = onConfigChanged;
         this.onClear = onClear;
         this.onCommand = onCommand;
+        this.onHide = onHide;
     }
 
     /**
@@ -121,93 +169,133 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     }
 
     @Override
+    public ActionBar createActionBar(Context context) {
+        final ActionBar ab = super.createActionBar(context);
+        ab.setAddToContainer(false);
+        return ab;
+    }
+
+    @Override
+    public boolean isLightStatusBar() {
+        if (overBannerAmount > 0.35f) {
+            return false;
+        }
+        return !Theme.isCurrentThemeDark();
+    }
+
+    @Override
+    protected int getSimpleGlassBackgroundColor() {
+        return Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
+    }
+
+    @Override
+    public boolean drawEdgeNavigationBar() {
+        return true;
+    }
+
+    @Override
+    public GlassSourceRenderNode getGlassSource() {
+        final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+        return sg != null ? sg.getGlassSource() : null;
+    }
+
+    @Override
+    public GlassSourceRenderNode getFrostedGlassSource() {
+        final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+        return sg != null ? sg.getFrostedGlassSource() : null;
+    }
+
+    @Override
     public View createView(Context context) {
+        this.hasOwnBackground = true;
+        if (this.actionBar != null) {
+            this.actionBar.setAddToContainer(false);
+        }
+
         final boolean dark = Theme.isCurrentThemeDark();
         final int accent = IosColors.accent();
-        final int bgColor = dark ? 0xFF000000 : 0xFFF2F2F7;
-        final int cardBg = dark ? 0xFF1C1C1E : 0xFFFFFFFF;
-        final int barBg = dark ? 0xFF161618 : 0xFFFFFFFF;
-        final int fgColor = dark ? 0xFFFFFFFF : 0xFF111114;
-        final int subColor = dark ? 0xFF98989F : 0xFF6E6E73;
-        final int divColor = dark ? 0x1FFFFFFF : 0x14000000;
+        bgColor = Theme.getColor(Theme.key_windowBackgroundGray, resourceProvider);
+        final int fgColor = dark ? 0xFFFFFFFF : 0xFF000000;
+        final int subColor = dark ? 0x99EBEBF5 : 0x993C3C43;
+        statusBarInset = AndroidUtilities.statusBarHeight;
 
+        final Typeface tfReg = IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT;
         final Typeface tfSemi = IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD;
         final Typeface tfBold = IosFonts.bold() != null ? IosFonts.bold() : Typeface.DEFAULT_BOLD;
-        final Typeface tfMed = IosFonts.medium() != null ? IosFonts.medium() : Typeface.DEFAULT;
 
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setBackgroundColor(barBg);
-        actionBar.setItemsColor(accent, false);
-        actionBar.setTitleColor(fgColor);
-        actionBar.setTitle(IosgramConfig.t("О боте", "Bot Info"));
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setCastShadows(false);
-
-        final ActionBarMenu menu = actionBar.createMenu();
-        menu.addItem(MENU_SETTINGS, R.drawable.msg_settings);
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) {
-                    finishFragment();
-                } else if (id == MENU_SETTINGS) {
-                    openSettings();
-                }
-            }
-        });
-
-        final LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
+        final FrameLayout root = new FrameLayout(context);
         root.setBackgroundColor(bgColor);
 
-        final View topDiv = new View(context);
-        topDiv.setBackgroundColor(divColor);
-        root.addView(topDiv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
+        scrollView = new ScrollView(context);
+        scrollView.setVerticalScrollBarEnabled(false);
+        scrollView.setClipToPadding(false);
+        scrollView.setFillViewport(true);
+        scrollView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
 
-        final ScrollView scroll = new ScrollView(context);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setClipToPadding(false);
-        scroll.setFillViewport(true);
-
-        final LinearLayout content = new LinearLayout(context);
+        // Skip actionButtonsRow during Liquid Glass backdrop capture to avoid HWUI RenderNode recursion.
+        final LinearLayout content = new LinearLayout(context) {
+            @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                if (capturingGlass && child == actionButtonsRow) {
+                    return false;
+                }
+                return super.drawChild(canvas, child, drawingTime);
+            }
+        };
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(14), dp(16), dp(28));
+        content.setClipChildren(false);
+        content.setClipToPadding(false);
+        scrollContent = content;
 
-        // 1. Hero cover banner + overlapping avatar
+        // 1. Full-bleed hero cover banner (with parallax & soft gradient fade) + overlapping avatar
+        final int screenW = Math.max(dp(300), context.getResources().getDisplayMetrics().widthPixels);
+        bannerHeightPx = Math.max(dp(212), Math.min(dp(296), Math.round(screenW * (640f / 1024f)))) + Math.round(statusBarInset * 0.45f);
         final FrameLayout heroMedia = new FrameLayout(context);
+        heroMedia.setClipChildren(false);
+
         final FrameLayout bannerWrap = new FrameLayout(context);
         bannerWrap.setBackground(makeBannerPlaceholder());
-        if (Build.VERSION.SDK_INT >= 21) {
-            bannerWrap.setClipToOutline(true);
-            bannerWrap.setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(20));
-                }
-            });
-        }
-        final ImageView bannerImg = new ImageView(context);
+        bannerWrap.setClipChildren(true);
+        bannerWrap.setClipToPadding(true);
+
+        bannerImg = new ImageView(context);
         bannerImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         bannerWrap.addView(bannerImg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-
-        final View bannerFade = new View(context);
-        bannerFade.setBackground(new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x00000000, ColorUtils.setAlphaComponent(bgColor, dark ? 110 : 52)}
-        ));
-        bannerWrap.addView(bannerFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM));
-
         loadBannerAsync(context, bmp -> {
-            if (bmp != null && !bmp.isRecycled()) {
+            if (bmp != null && !bmp.isRecycled() && bannerImg != null) {
                 bannerImg.setImageBitmap(bmp);
+                invalidateGlass(true);
             }
         });
-        final int availW = Math.max(dp(260), context.getResources().getDisplayMetrics().widthPixels - dp(32));
-        final int bannerH = Math.max(dp(168), Math.min(dp(236), Math.round(availW * (640f / 1024f))));
+
+        // Soft top scrim for status bar icons and floating glass buttons
+        final View topScrim = new View(context);
+        topScrim.setBackground(new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0x6E000000, 0x26000000, 0x00000000}
+        ));
+        bannerWrap.addView(topScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 118, Gravity.TOP));
+
+        // Smooth bottom fade blending the cover directly into the profile background
+        final View bottomFade = new View(context);
+        bottomFade.setBackground(new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{
+                ColorUtils.setAlphaComponent(bgColor, 0),
+                ColorUtils.setAlphaComponent(bgColor, dark ? 165 : 150),
+                bgColor
+            }
+        ));
+        bannerWrap.addView(bottomFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 96, Gravity.BOTTOM));
+
+        // Looped cat mascot perched cleanly in the bottom-right corner of the cover banner
+        bannerMascotView = new IosgramAssistantMascotView(context, IosgramAssistantMascotView.MODE_COZY);
+        bannerWrap.addView(bannerMascotView, LayoutHelper.createFrame(72, 58, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 12, 16));
+
         final FrameLayout.LayoutParams bannerLp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, bannerH, Gravity.TOP
+            ViewGroup.LayoutParams.MATCH_PARENT, bannerHeightPx, Gravity.TOP
         );
-        bannerLp.bottomMargin = dp(34);
+        bannerLp.bottomMargin = dp(42);
         heroMedia.addView(bannerWrap, bannerLp);
 
         final FrameLayout avatarRing = new FrameLayout(context);
@@ -217,83 +305,99 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         avatarRing.setBackground(ringBg);
         avatarRing.setPadding(dp(4), dp(4), dp(4), dp(4));
         if (Build.VERSION.SDK_INT >= 21) {
-            avatarRing.setElevation(dp(4));
+            avatarRing.setElevation(dp(6));
         }
         avatarView = new ImageView(context);
         avatarView.setScaleType(ImageView.ScaleType.FIT_XY);
-        avatarView.setImageDrawable(new IosgramAssistantAvatarDrawable(true, false, dp(76)));
-        avatarRing.addView(avatarView, LayoutHelper.createFrame(76, 76));
-        heroMedia.addView(avatarRing, LayoutHelper.createFrame(84, 84, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
+        avatarView.setImageDrawable(new IosgramAssistantAvatarDrawable(true, false, dp(96)));
+        avatarRing.addView(avatarView, LayoutHelper.createFrame(96, 96));
+        avatarRing.setOnClickListener(v -> {
+            v.animate().cancel();
+            v.setScaleX(0.93f);
+            v.setScaleY(0.93f);
+            v.animate().scaleX(1f).scaleY(1f).setDuration(220L).start();
+            if (bannerMascotView != null) {
+                bannerMascotView.cheerOnce();
+            }
+        });
+        heroMedia.addView(avatarRing, LayoutHelper.createFrame(104, 104, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
         content.addView(heroMedia, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        // Bot name + BOT pill badge
+        // Bot name + subtle BOT badge
         final LinearLayout nameRow = new LinearLayout(context);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         nameRow.setGravity(Gravity.CENTER);
         final TextView nameTv = new TextView(context);
         nameTv.setText(IosgramAssistantConfig.botName());
         nameTv.setTextColor(fgColor);
-        nameTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
-        nameTv.setTypeface(tfBold);
+        IosFonts.textViewSetTextSize(nameTv, TypedValue.COMPLEX_UNIT_DIP, 28f);
+        IosFonts.textViewSetTypeface(nameTv, tfBold);
         nameRow.addView(nameTv);
 
         final TextView botBadge = new TextView(context);
         botBadge.setText(IosgramConfig.t("БОТ", "BOT"));
         botBadge.setTextColor(accent);
-        botBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.5f);
-        botBadge.setTypeface(tfSemi);
+        IosFonts.textViewSetTextSize(botBadge, TypedValue.COMPLEX_UNIT_DIP, 11f);
+        IosFonts.textViewSetTypeface(botBadge, tfSemi);
         botBadge.setPadding(dp(7), dp(2), dp(7), dp(2));
         final GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(6));
+        badgeBg.setCornerRadius(dp(7));
         badgeBg.setColor(ColorUtils.setAlphaComponent(accent, dark ? 44 : 28));
         botBadge.setBackground(badgeBg);
         nameRow.addView(botBadge, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 8, 2, 0, 0));
-        content.addView(nameRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+        content.addView(nameRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 10, 16, 0));
 
         heroModelView = new TextView(context);
         heroModelView.setGravity(Gravity.CENTER);
         heroModelView.setTextColor(subColor);
-        heroModelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        content.addView(heroModelView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 3, 0, 14));
+        heroModelView.setLineSpacing(dp(1.5f), 1f);
+        IosFonts.textViewSetTextSize(heroModelView, TypedValue.COMPLEX_UNIT_DIP, 15f);
+        IosFonts.textViewSetTypeface(heroModelView, tfReg);
+        content.addView(heroModelView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 3, 24, 16));
 
-        // 2. Quick action buttons row (iOS Telegram bot profile style)
-        final LinearLayout actionsRow = new LinearLayout(context);
-        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionsRow.addView(makeActionTile(context, cardBg, accent, tfMed, R.drawable.msg_message,
-            IosgramConfig.t("Чат", "Message"), this::finishFragment),
-            LayoutHelper.createLinear(0, 62, 1f, 0, 0, 8, 0));
-        actionsRow.addView(makeActionTile(context, cardBg, accent, tfMed, R.drawable.msg_search,
-            IosgramConfig.t("Поиск", "Search"), () -> dispatchCommand("/search")),
-            LayoutHelper.createLinear(0, 62, 1f, 0, 0, 8, 0));
-        actionsRow.addView(makeActionTile(context, cardBg, accent, tfMed, R.drawable.msg_settings,
-            IosgramConfig.t("Настройки", "Settings"), this::openSettings),
-            LayoutHelper.createLinear(0, 62, 1f, 0, 0, 8, 0));
-        actionsRow.addView(makeActionTile(context, cardBg, dark ? 0xFFFF6961 : 0xFFFF3B30, tfMed, R.drawable.msg_clear,
-            IosgramConfig.t("Очистить", "Clear"), this::confirmClear),
-            LayoutHelper.createLinear(0, 62, 1f));
-        content.addView(actionsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
+        // 2. Native Profile v2 circular glass quick actions (with proper iOS message bubble icon)
+        actionButtonsRow = new IosgramProfileV2Views.ActionButtonsRowView(context);
+        actionButtonsRow.setActions(Arrays.asList(
+            new IosgramProfileV2Views.ActionSpec(
+                ACT_CHAT, R.drawable.ios_peer_info_buttonmessage,
+                IosgramConfig.t("чат", "message"), this::finishFragment, null
+            ),
+            new IosgramProfileV2Views.ActionSpec(
+                ACT_SEARCH, R.drawable.ios_peer_info_buttonsearch,
+                IosgramConfig.t("поиск", "search"), () -> dispatchCommand("/search"), null
+            ),
+            new IosgramProfileV2Views.ActionSpec(
+                ACT_SETTINGS, R.drawable.msg_settings,
+                IosgramConfig.t("настройки", "settings"), this::openSettings, null
+            ),
+            new IosgramProfileV2Views.ActionSpec(
+                ACT_MORE, R.drawable.ios_peer_info_buttonmore,
+                IosgramConfig.t("ещё", "more"),
+                () -> showMoreMenu(actionButtonsRow.getChildCount() > 3 ? actionButtonsRow.getChildAt(3) : actionButtonsRow),
+                null
+            )
+        ));
+        content.addView(actionButtonsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 74, 0, 0, 0, 18));
 
-        // 3. About card (username, description, AI mode, version)
-        final LinearLayout aboutCard = makeCard(context, cardBg);
+        // 3. About card (native 26 dp RoundedSectionCard + InfoFieldRowView)
+        final IosgramProfileV2Views.RoundedSectionCard aboutCard = new IosgramProfileV2Views.RoundedSectionCard(context);
 
-        final LinearLayout userRow = makeInfoRow(
-            context, accent, subColor, tfMed,
-            IosgramConfig.t("имя пользователя", "username"),
-            IosgramAssistantConfig.BOT_USERNAME
-        );
-        final TextView userHint = new TextView(context);
-        userHint.setText(IosgramConfig.t("Локальный бот без сервера Telegram", "Local bot without a Telegram server"));
-        userHint.setTextColor(subColor);
-        userHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        userRow.addView(userHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
-        userRow.setOnClickListener(v -> {
+        final Runnable copyUsername = () -> {
             AndroidUtilities.addToClipboard(IosgramAssistantConfig.BOT_USERNAME);
             if (getParentActivity() != null) {
-                BulletinFactory.of(this).createCopyBulletin(IosgramConfig.t("Имя бота скопировано", "Bot username copied")).show();
+                BulletinFactory.of(this).createCopyBulletin(
+                    IosgramConfig.t("Имя бота скопировано", "Bot username copied")
+                ).show();
             }
-        });
+        };
+        final IosgramProfileV2Views.InfoFieldRowView userRow = new IosgramProfileV2Views.InfoFieldRowView(
+            context,
+            IosgramConfig.t("имя пользователя", "username"),
+            IosgramAssistantConfig.BOT_USERNAME,
+            true, false, R.drawable.msg_copy, copyUsername
+        );
+        userRow.setOnClickListener(v -> copyUsername.run());
         aboutCard.addView(userRow);
-        aboutCard.addView(makeDivider(context, divColor));
 
         final String description = IosgramConfig.t(
             "Встроенный помощник iOSgram, который работает прямо на твоём устройстве.\n\n"
@@ -313,41 +417,36 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
                 + "Connect your own AI API key anytime for open-ended chat, custom theme generation, "
                 + "or AI-styled translations."
         );
-        aboutCard.addView(makeInfoRow(
-            context, fgColor, subColor, Typeface.DEFAULT,
-            IosgramConfig.t("описание", "about"),
-            description
+        aboutCard.addView(new IosgramProfileV2Views.InfoFieldRowView(
+            context,
+            IosgramConfig.t("описание", "bio"),
+            description,
+            false, true, 0, null
         ));
-        aboutCard.addView(makeDivider(context, divColor));
 
-        final LinearLayout aiRow = new LinearLayout(context);
-        aiRow.setOrientation(LinearLayout.VERTICAL);
-        aiRow.setPadding(dp(16), dp(12), dp(16), dp(12));
-        final TextView aiLabel = new TextView(context);
-        aiLabel.setText(IosgramConfig.t("режим ИИ", "AI mode"));
-        aiLabel.setTextColor(subColor);
-        aiLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        aiRow.addView(aiLabel);
-        aiModeValueView = new TextView(context);
-        aiModeValueView.setTextColor(accent);
-        aiModeValueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
-        aiModeValueView.setTypeface(tfMed);
-        aiRow.addView(aiModeValueView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
-        aiRow.setOnClickListener(v -> openSettings());
-        aboutCard.addView(aiRow);
-        aboutCard.addView(makeDivider(context, divColor));
+        aiModeRow = new IosgramProfileV2Views.InfoFieldRowView(
+            context,
+            IosgramConfig.t("режим ИИ", "AI mode"),
+            "",
+            true, false, 0, null
+        );
+        aiModeRow.setOnClickListener(v -> openSettings());
+        aboutCard.addView(aiModeRow);
 
-        aboutCard.addView(makeInfoRow(
-            context, fgColor, subColor, Typeface.DEFAULT,
+        aboutCard.addView(new IosgramProfileV2Views.InfoFieldRowView(
+            context,
             IosgramConfig.t("версия", "version"),
-            IosgramConfig.APP_NAME + " " + IosgramConfig.STAGE + " (Telegram 13.4.6)"
+            IosgramConfig.APP_NAME + " " + IosgramConfig.STAGE + " (Telegram 13.4.6)",
+            false, false, 0, null
         ));
+        content.addView(aboutCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 18));
 
-        content.addView(aboutCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
-
-        // 4. Commands card
-        content.addView(makeSectionHeader(context, subColor, tfMed, IosgramConfig.t("КОМАНДЫ", "COMMANDS")));
-        final LinearLayout cmdCard = makeCard(context, cardBg);
+        // 4. Commands section
+        content.addView(
+            new IosgramProfileV2Views.SectionHeaderLabelView(context, IosgramConfig.t("Команды", "Commands"), null),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 2)
+        );
+        final IosgramProfileV2Views.RoundedSectionCard cmdCard = new IosgramProfileV2Views.RoundedSectionCard(context);
         final int[] cmdIcons = {
             R.drawable.msg_language,
             R.drawable.msg_theme,
@@ -372,55 +471,47 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             {"/keys", IosgramConfig.t("Гайд по бесплатным API-ключам ИИ", "Free AI API key guide")},
             {"/help", IosgramConfig.t("Полный список команд", "Full command list")}
         };
+        final int chevronColor = dark ? 0x4DEBEBF5 : 0x4D3C3C43;
         for (int i = 0; i < cmds.length; i++) {
             final String cmd = cmds[i][0];
             final String desc = cmds[i][1];
-            final LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(16), dp(11), dp(16), dp(11));
-
-            final ImageView ic = new ImageView(context);
-            ic.setImageResource(cmdIcons[i]);
-            ic.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.MULTIPLY));
-            ic.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            row.addView(ic, LayoutHelper.createLinear(22, 22, 0, 0, 14, 0));
-
-            final LinearLayout col = new LinearLayout(context);
-            col.setOrientation(LinearLayout.VERTICAL);
-            final TextView cmdTv = new TextView(context);
-            cmdTv.setText(cmd);
-            cmdTv.setTextColor(fgColor);
-            cmdTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            cmdTv.setTypeface(tfSemi);
-            final TextView descTv = new TextView(context);
-            descTv.setText(desc);
-            descTv.setTextColor(subColor);
-            descTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            col.addView(cmdTv);
-            col.addView(descTv);
-            row.addView(col, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-
-            row.setOnClickListener(v -> dispatchCommand(cmd));
-            cmdCard.addView(row);
-            if (i < cmds.length - 1) {
-                cmdCard.addView(makeInsetDivider(context, divColor, 52));
-            }
+            cmdCard.addView(makeCommandRow(context, cmdIcons[i], cmd, desc, accent, fgColor, subColor, chevronColor, tfSemi, tfReg, () -> dispatchCommand(cmd)));
         }
-        content.addView(cmdCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
+        content.addView(cmdCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 18));
 
-        // 5. Data & Privacy card
-        content.addView(makeSectionHeader(context, subColor, tfMed, IosgramConfig.t("ДАННЫЕ И ПРИВАТНОСТЬ", "DATA & PRIVACY")));
-        final LinearLayout statsCard = makeCard(context, cardBg);
-        msgCountValueView = addStatRow(statsCard, context, fgColor, subColor,
-            IosgramConfig.t("Сообщений в чате", "Messages in chat"), "0");
-        statsCard.addView(makeDivider(context, divColor));
-        cacheSizeValueView = addStatRow(statsCard, context, fgColor, subColor,
-            IosgramConfig.t("Файлы и кеш бота", "Bot files and cache"), IosgramConfig.t("считаю...", "calculating..."));
-        statsCard.addView(makeDivider(context, divColor));
-        aiReqsValueView = addStatRow(statsCard, context, fgColor, subColor,
-            IosgramConfig.t("Запросов к ИИ", "AI requests"), "0");
-        content.addView(statsCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+        // 5. Data & Privacy section
+        content.addView(
+            new IosgramProfileV2Views.SectionHeaderLabelView(context, IosgramConfig.t("Данные и приватность", "Data and privacy"), null),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 2)
+        );
+        final IosgramProfileV2Views.RoundedSectionCard statsCard = new IosgramProfileV2Views.RoundedSectionCard(context);
+        msgCountRow = new IosgramProfileV2Views.ActionCellRowView(
+            context, 0, IosgramConfig.t("Сообщений в чате", "Messages in chat"), "0", false, false, false, () -> {}
+        );
+        msgCountRow.setClickable(false);
+        statsCard.addView(msgCountRow);
+
+        cacheSizeRow = new IosgramProfileV2Views.ActionCellRowView(
+            context, 0, IosgramConfig.t("Файлы и кеш бота", "Bot files and cache"), IosgramConfig.t("считаю...", "calculating..."), false, false, false, () -> {}
+        );
+        cacheSizeRow.setClickable(false);
+        statsCard.addView(cacheSizeRow);
+
+        aiReqsRow = new IosgramProfileV2Views.ActionCellRowView(
+            context, 0, IosgramConfig.t("Запросов к ИИ", "AI requests"), "0", false, false, false, () -> {}
+        );
+        aiReqsRow.setClickable(false);
+        statsCard.addView(aiReqsRow);
+
+        statsCard.addView(new IosgramProfileV2Views.ActionCellRowView(
+            context, R.drawable.msg_clear, IosgramConfig.t("Очистить историю", "Clear history"), null, false, true, false, this::confirmClear
+        ));
+        if (onHide != null) {
+            statsCard.addView(new IosgramProfileV2Views.ActionCellRowView(
+                context, R.drawable.msg_delete, IosgramConfig.t("Скрыть чат", "Hide chat"), null, false, true, false, this::confirmHide
+            ));
+        }
+        content.addView(statsCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 8));
 
         final TextView privacyNote = new TextView(context);
         privacyNote.setText(IosgramConfig.t(
@@ -432,40 +523,256 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
                 + "unless you explicitly forward a message via \"Send to Assistant\"."
         ));
         privacyNote.setTextColor(subColor);
-        privacyNote.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        privacyNote.setLineSpacing(dp(2), 1.0f);
-        privacyNote.setPadding(dp(12), dp(2), dp(12), dp(8));
+        IosFonts.textViewSetTextSize(privacyNote, TypedValue.COMPLEX_UNIT_DIP, 13f);
+        IosFonts.textViewSetTypeface(privacyNote, tfReg);
+        privacyNote.setLineSpacing(dp(2f), 1f);
+        privacyNote.setPadding(dp(30), dp(2), dp(30), dp(10));
         content.addView(privacyNote);
 
         // Cozy animated mascot footer (sleeps when offline, hugs a heart when AI is active)
         footerMascotView = new IosgramAssistantMascotView(context, IosgramAssistantMascotView.MODE_LOVE);
-        content.addView(footerMascotView, LayoutHelper.createLinear(92, 74, Gravity.CENTER_HORIZONTAL, 0, 10, 0, 4));
+        content.addView(footerMascotView, LayoutHelper.createLinear(92, 74, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 10));
 
-        scroll.addView(content, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
+        content.setPadding(0, 0, 0, dp(24));
+        scrollView.addView(content, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scrollView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        // 6. Floating progressive-blur header & native Liquid Glass navigation buttons
+        headerBlurView = new View(context);
+        headerBlurView.setClickable(false);
+        headerBlurView.setFocusable(false);
+        headerBlurView.setAlpha(0f);
+        root.addView(headerBlurView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 96, Gravity.TOP));
+
+        collapsedTitleBox = new LinearLayout(context);
+        collapsedTitleBox.setOrientation(LinearLayout.VERTICAL);
+        collapsedTitleBox.setGravity(Gravity.CENTER);
+        collapsedTitleBox.setAlpha(0f);
+        collapsedTitleBox.setClickable(false);
+        final TextView cTitle = new TextView(context);
+        cTitle.setText(IosgramAssistantConfig.botName());
+        cTitle.setTextColor(fgColor);
+        IosFonts.textViewSetTextSize(cTitle, TypedValue.COMPLEX_UNIT_DIP, 17f);
+        IosFonts.textViewSetTypeface(cTitle, tfSemi);
+        cTitle.setSingleLine(true);
+        cTitle.setEllipsize(TextUtils.TruncateAt.END);
+        collapsedTitleBox.addView(cTitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        collapsedSubView = new TextView(context);
+        collapsedSubView.setText(IosgramConfig.t("бот", "bot"));
+        collapsedSubView.setTextColor(subColor);
+        IosFonts.textViewSetTextSize(collapsedSubView, TypedValue.COMPLEX_UNIT_DIP, 12f);
+        IosFonts.textViewSetTypeface(collapsedSubView, tfReg);
+        collapsedSubView.setSingleLine(true);
+        collapsedTitleBox.addView(collapsedSubView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        root.addView(collapsedTitleBox, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP, 118, 0, 118, 0));
+
+        backNavBtn = new IosgramProfileV2Views.GlassNavButton(context, IosgramProfileV2Views.GlassNavButton.ICON_BACK, null);
+        backNavBtn.setContentDescription(IosgramConfig.t("Назад", "Back"));
+        backNavBtn.setOverColorAmount(1f);
+        backNavBtn.setOnClickListener(v -> finishFragment());
+        root.addView(backNavBtn, LayoutHelper.createFrame(44, 44, Gravity.LEFT | Gravity.TOP, 14, 0, 0, 0));
+
+        settingsNavBtn = new IosgramProfileV2Views.GlassNavButton(context, IosgramProfileV2Views.GlassNavButton.ICON_SETTINGS, null);
+        settingsNavBtn.setContentDescription(IosgramConfig.t("Настройки ИИ", "AI Settings"));
+        settingsNavBtn.setOverColorAmount(1f);
+        settingsNavBtn.setOnClickListener(v -> openSettings());
+        root.addView(settingsNavBtn, LayoutHelper.createFrame(44, 44, Gravity.RIGHT | Gravity.TOP, 0, 0, 66, 0));
+
+        moreNavBtn = new IosgramProfileV2Views.GlassNavButton(context, IosgramProfileV2Views.GlassNavButton.ICON_MORE, null);
+        moreNavBtn.setContentDescription(IosgramConfig.t("Ещё", "More"));
+        moreNavBtn.setOverColorAmount(1f);
+        moreNavBtn.setOnClickListener(v -> showMoreMenu(v));
+        root.addView(moreNavBtn, LayoutHelper.createFrame(44, 44, Gravity.RIGHT | Gravity.TOP, 0, 0, 14, 0));
+
+        navBarFadeView = new View(context);
+        navBarFadeView.setClickable(false);
+        navBarFadeView.setFocusable(false);
+        root.addView(navBarFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
+
+        // Wire live Liquid Glass engine matching IosgramProfileV2Activity
+        try {
+            final BaseFragmentSimpleGlass simpleGlass = getBaseSimpleGlass();
+            if (simpleGlass != null) {
+                glassEngine.setRoot(root);
+                simpleGlass.setViews(root, (View) null, resourceProvider);
+                simpleGlass.setCapture((Canvas canvas, RectF bounds) -> drawGlassBackdrop(canvas, bounds));
+                headerFadeColor.setColor(bgColor);
+                final Drawable blurD = simpleGlass.createActionBarFadeDrawable(headerBlurView);
+                if (blurD instanceof GlassFadeBlurredDrawable) {
+                    ((GlassFadeBlurredDrawable) blurD).setOverlayColorSource(headerFadeColor);
+                }
+                headerBlurView.setBackground(blurD);
+                final Drawable navD = simpleGlass.createNavigationBarFadeDrawable(navBarFadeView);
+                if (navD instanceof GlassFadeBlurredDrawable) {
+                    ((GlassFadeBlurredDrawable) navD).setOverlayColorSource(headerFadeColor);
+                }
+                navBarFadeView.setBackground(navD);
+
+                final BlurredBackgroundProvider navProvider = BlurredBackgroundProviderImpl.mainTabs(resourceProvider);
+                backNavBtn.setGlassFactory(simpleGlass.factory, navProvider);
+                settingsNavBtn.setGlassFactory(simpleGlass.factory, navProvider);
+                moreNavBtn.setGlassFactory(simpleGlass.factory, navProvider);
+                actionButtonsRow.setGlassFactory(simpleGlass.factory, navProvider);
+            }
+        } catch (Throwable t) {
+            FileLog.e("iosgram_assistant profile glass init failed", t);
+        }
+
+        scrollView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> updateScrollChrome(scrollY));
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            final Insets sys = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
-            content.setPadding(dp(16), dp(14), dp(16), dp(28) + sys.bottom);
+            final Insets topSys = insets.getInsets(WindowInsetsCompat.Type.statusBars());
+            final Insets botSys = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
+            statusBarInset = Math.max(topSys.top, AndroidUtilities.statusBarHeight);
+            navBarInset = botSys.bottom;
+            applyHeaderInsets(content);
+            updateScrollChrome(scrollView != null ? scrollView.getScrollY() : 0);
             return insets;
         });
 
+        applyHeaderInsets(content);
+        updateScrollChrome(0);
         refreshDynamicInfo();
+        root.post(() -> invalidateGlass(true));
         fragmentView = root;
         return fragmentView;
+    }
+
+    private void applyHeaderInsets(LinearLayout content) {
+        final int barH = Math.max(dp(52), ActionBar.getCurrentActionBarHeight());
+        final int btnTop = statusBarInset + Math.max(dp(4), (barH - dp(44)) / 2);
+        if (backNavBtn != null) {
+            ((FrameLayout.LayoutParams) backNavBtn.getLayoutParams()).topMargin = btnTop;
+            backNavBtn.requestLayout();
+        }
+        if (settingsNavBtn != null) {
+            ((FrameLayout.LayoutParams) settingsNavBtn.getLayoutParams()).topMargin = btnTop;
+            settingsNavBtn.requestLayout();
+        }
+        if (moreNavBtn != null) {
+            ((FrameLayout.LayoutParams) moreNavBtn.getLayoutParams()).topMargin = btnTop;
+            moreNavBtn.requestLayout();
+        }
+        if (collapsedTitleBox != null) {
+            ((FrameLayout.LayoutParams) collapsedTitleBox.getLayoutParams()).topMargin = btnTop;
+            collapsedTitleBox.requestLayout();
+        }
+        if (headerBlurView != null) {
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) headerBlurView.getLayoutParams();
+            lp.height = statusBarInset + barH + dp(24);
+            headerBlurView.requestLayout();
+        }
+        if (navBarFadeView != null) {
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) navBarFadeView.getLayoutParams();
+            lp.height = navBarInset;
+            navBarFadeView.setVisibility(navBarInset > 0 ? View.VISIBLE : View.GONE);
+            navBarFadeView.requestLayout();
+        }
+        if (content != null) {
+            content.setPadding(0, 0, 0, dp(24) + navBarInset);
+        }
+    }
+
+    private void updateScrollChrome(int scrollY) {
+        final float sy = Math.max(0, scrollY);
+        if (bannerImg != null) {
+            bannerImg.setTranslationY(sy * 0.36f);
+        }
+        final float collapseDist = Math.max(dp(80), bannerHeightPx - statusBarInset - dp(56));
+        final float progress = Math.max(0f, Math.min(1f, sy / collapseDist));
+        if (headerBlurView != null) {
+            headerBlurView.setAlpha(progress);
+        }
+        overBannerAmount = Math.max(0f, Math.min(1f, 1f - progress * 1.25f));
+        if (backNavBtn != null) backNavBtn.setOverColorAmount(overBannerAmount);
+        if (settingsNavBtn != null) settingsNavBtn.setOverColorAmount(overBannerAmount);
+        if (moreNavBtn != null) moreNavBtn.setOverColorAmount(overBannerAmount);
+
+        if (collapsedTitleBox != null) {
+            final float titleStart = bannerHeightPx + dp(24) - statusBarInset;
+            final float titleAlpha = Math.max(0f, Math.min(1f, (sy - titleStart) / dp(42)));
+            collapsedTitleBox.setAlpha(titleAlpha);
+            collapsedTitleBox.setTranslationY((1f - titleAlpha) * dp(8));
+        }
+
+        final boolean lightBars = isLightStatusBar();
+        if (lastAppliedLightStatusBar == null || lastAppliedLightStatusBar != lightBars) {
+            lastAppliedLightStatusBar = lightBars;
+            if (getParentActivity() != null && getParentActivity().getWindow() != null) {
+                AndroidUtilities.setLightStatusBar(getParentActivity().getWindow(), lightBars);
+            }
+        }
+        invalidateGlass(false);
+    }
+
+    private void drawGlassBackdrop(Canvas canvas, RectF bounds) {
+        if (capturingGlass || isFinishing() || scrollView == null || scrollContent == null || !scrollView.isAttachedToWindow()) {
+            return;
+        }
+        if (scrollView.getWidth() <= 0 || scrollView.getHeight() <= 0) {
+            return;
+        }
+        capturingGlass = true;
+        final int sc = canvas.save();
+        try {
+            if (bounds != null) {
+                canvas.clipRect(bounds);
+            }
+            canvas.drawColor(bgColor);
+            canvas.translate(-scrollView.getScrollX(), -scrollView.getScrollY());
+            scrollContent.draw(canvas);
+        } catch (Throwable ignore) {
+        } finally {
+            canvas.restoreToCount(sc);
+            capturingGlass = false;
+        }
+    }
+
+    private void invalidateGlass(boolean contentChanged) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                if (contentChanged) {
+                    glassEngine.invalidate();
+                } else {
+                    glassEngine.invalidateScroll();
+                }
+            } catch (Throwable ignore) {
+            }
+        }
     }
 
     @Override
     public void onResume() {
         super.onResume();
         refreshDynamicInfo();
+        if (bannerMascotView != null) bannerMascotView.resume();
         if (footerMascotView != null) footerMascotView.resume();
+        updateScrollChrome(scrollView != null ? scrollView.getScrollY() : 0);
     }
 
     @Override
     public void onPause() {
         super.onPause();
+        if (bannerMascotView != null) bannerMascotView.pause();
         if (footerMascotView != null) footerMascotView.pause();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        try {
+            if (backNavBtn != null) backNavBtn.setGlassFactory(null, null);
+            if (settingsNavBtn != null) settingsNavBtn.setGlassFactory(null, null);
+            if (moreNavBtn != null) moreNavBtn.setGlassFactory(null, null);
+            if (actionButtonsRow != null) actionButtonsRow.setGlassFactory(null, null);
+            if (headerBlurView != null) headerBlurView.setBackground(null);
+            if (navBarFadeView != null) navBarFadeView.setBackground(null);
+            final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
+            if (sg != null) {
+                sg.setCapture((c, b) -> {});
+            }
+        } catch (Throwable ignore) {
+        }
+        super.onFragmentDestroy();
     }
 
     private void refreshDynamicInfo() {
@@ -487,20 +794,22 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
                 ? IosgramAssistantMascotView.MODE_LOVE
                 : IosgramAssistantMascotView.MODE_SLEEP);
         }
-
         if (heroModelView != null) {
             heroModelView.setText(IosgramConfig.t("бот, локальный", "bot, local") + "\n" + providerLabel);
         }
-        if (aiModeValueView != null) {
-            aiModeValueView.setText(providerLabel);
+        if (collapsedSubView != null) {
+            collapsedSubView.setText(IosgramConfig.t("бот, локальный", "bot, local"));
         }
-        if (msgCountValueView != null) {
-            msgCountValueView.setText(String.valueOf(IosgramAssistantStore.get().count(currentAccount)));
+        if (aiModeRow != null) {
+            aiModeRow.setValue(providerLabel);
         }
-        if (aiReqsValueView != null) {
+        if (msgCountRow != null) {
+            msgCountRow.setSubtitleText(String.valueOf(IosgramAssistantStore.get().count(currentAccount)));
+        }
+        if (aiReqsRow != null) {
             final int reqs = IosgramAssistantConfig.getAiRequestCount();
             final long chars = IosgramAssistantConfig.getAiCharCount();
-            aiReqsValueView.setText(chars > 0
+            aiReqsRow.setSubtitleText(chars > 0
                 ? reqs + " (" + AndroidUtilities.formatWholeNumber((int) Math.min(Integer.MAX_VALUE, chars), 0) + " " + IosgramConfig.t("симв.", "chars") + ")"
                 : String.valueOf(reqs));
         }
@@ -511,11 +820,23 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             final long bytes = IosgramAssistantConfig.mediaDirSizeBytes();
             final String formatted = AndroidUtilities.formatFileSize(bytes);
             AndroidUtilities.runOnUIThread(() -> {
-                if (cacheSizeValueView != null) {
-                    cacheSizeValueView.setText(formatted);
+                if (cacheSizeRow != null) {
+                    cacheSizeRow.setSubtitleText(formatted);
                 }
             });
         });
+    }
+
+    private void showMoreMenu(View anchor) {
+        final View target = anchor != null ? anchor : (moreNavBtn != null ? moreNavBtn : fragmentView);
+        IosgramAssistantDialog.showMoreMenu(
+            this,
+            target,
+            this::openSettings,
+            this::dispatchCommand,
+            this::confirmClear,
+            onHide != null ? this::confirmHide : null
+        );
     }
 
     private void openSettings() {
@@ -529,7 +850,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     private void confirmClear() {
         final Context ctx = getParentActivity();
         if (ctx == null) return;
-        new AlertDialog.Builder(ctx)
+        new AlertDialog.Builder(ctx, resourceProvider)
             .setTitle(IosgramConfig.t("Очистить историю?", "Clear chat history?"))
             .setMessage(IosgramConfig.t(
                 "Все сообщения в локальном чате бота будут удалены.",
@@ -553,6 +874,23 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             .show();
     }
 
+    private void confirmHide() {
+        final Context ctx = getParentActivity();
+        if (ctx == null || onHide == null) return;
+        new AlertDialog.Builder(ctx, resourceProvider)
+            .setTitle(IosgramConfig.t("Скрыть чат?", "Hide chat?"))
+            .setMessage(IosgramConfig.t(
+                "Чат исчезнет из списка диалогов. Вернуть его можно в настройках iOSgram.",
+                "The chat will be hidden from your dialog list. You can reopen it anytime from iOSgram settings."
+            ))
+            .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+            .setPositiveButton(IosgramConfig.t("Скрыть", "Hide"), (d, w) -> {
+                finishFragment();
+                AndroidUtilities.runOnUIThread(onHide, 120);
+            })
+            .show();
+    }
+
     private void dispatchCommand(String cmd) {
         finishFragment();
         if (onCommand != null && !TextUtils.isEmpty(cmd)) {
@@ -560,110 +898,47 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         }
     }
 
-    private static LinearLayout makeCard(Context ctx, int bg) {
-        final LinearLayout card = new LinearLayout(ctx);
-        card.setOrientation(LinearLayout.VERTICAL);
-        final GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(dp(16));
-        gd.setColor(bg);
-        card.setBackground(gd);
-        if (Build.VERSION.SDK_INT >= 21) {
-            card.setClipToOutline(true);
-        }
-        return card;
-    }
-
-    private static LinearLayout makeActionTile(
-        Context ctx, int bg, int tint, Typeface tf, int iconRes, String label, Runnable onClick
-    ) {
-        final LinearLayout tile = new LinearLayout(ctx);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER);
-        tile.setPadding(dp(4), dp(8), dp(4), dp(8));
-        final GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(dp(14));
-        gd.setColor(bg);
-        tile.setBackground(gd);
-
-        final ImageView iv = new ImageView(ctx);
-        iv.setImageResource(iconRes);
-        iv.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.MULTIPLY));
-        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        tile.addView(iv, LayoutHelper.createLinear(22, 22));
-
-        final TextView tv = new TextView(ctx);
-        tv.setText(label);
-        tv.setTextColor(tint);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-        tv.setTypeface(tf);
-        tv.setSingleLine(true);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        tile.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
-
-        tile.setOnClickListener(v -> onClick.run());
-        return tile;
-    }
-
-    private static LinearLayout makeInfoRow(
-        Context ctx, int valueColor, int labelColor, Typeface valueTf, String label, String value
-    ) {
-        final LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(16), dp(12), dp(16), dp(12));
-        final TextView lb = new TextView(ctx);
-        lb.setText(label);
-        lb.setTextColor(labelColor);
-        lb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        row.addView(lb);
-        final TextView val = new TextView(ctx);
-        val.setText(value);
-        val.setTextColor(valueColor);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        val.setTypeface(valueTf);
-        val.setLineSpacing(dp(2.5f), 1.0f);
-        row.addView(val, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
-        return row;
-    }
-
-    private static TextView makeSectionHeader(Context ctx, int color, Typeface tf, String title) {
-        final TextView tv = new TextView(ctx);
-        tv.setText(title);
-        tv.setTextColor(color);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        tv.setTypeface(tf);
-        tv.setPadding(dp(14), 0, dp(14), dp(6));
-        return tv;
-    }
-
-    private static TextView addStatRow(
-        LinearLayout card, Context ctx, int fg, int sub, String label, String initial
+    private static LinearLayout makeCommandRow(
+        Context ctx, int iconRes, String cmd, String desc,
+        int accent, int fgColor, int subColor, int chevronColor,
+        Typeface tfSemi, Typeface tfReg, Runnable onClick
     ) {
         final LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(12), dp(16), dp(12));
-        final TextView lb = new TextView(ctx);
-        lb.setText(label);
-        lb.setTextColor(fg);
-        lb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        row.addView(lb, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 8, 0));
-        final TextView val = new TextView(ctx);
-        val.setText(initial);
-        val.setTextColor(sub);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
-        row.addView(val);
-        card.addView(row);
-        return val;
-    }
+        row.setMinimumHeight(dp(56));
+        row.setPadding(dp(16), dp(10), dp(14), dp(10));
+        row.setBackground(Theme.getSelectorDrawable(false));
 
-    private static View makeDivider(Context ctx, int color) {
-        return makeInsetDivider(ctx, color, 16);
-    }
+        final ImageView ic = new ImageView(ctx);
+        ic.setImageResource(iconRes);
+        ic.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
+        ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        row.addView(ic, LayoutHelper.createLinear(24, 24, 0, 0, 14, 0));
 
-    private static View makeInsetDivider(Context ctx, int color, int leftDp) {
-        final View v = new View(ctx);
-        v.setBackgroundColor(color);
-        v.setLayoutParams(LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1, leftDp, 0, 0, 0));
-        return v;
+        final LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final TextView cmdTv = new TextView(ctx);
+        cmdTv.setText(cmd);
+        cmdTv.setTextColor(fgColor);
+        IosFonts.textViewSetTextSize(cmdTv, TypedValue.COMPLEX_UNIT_DIP, 16f);
+        IosFonts.textViewSetTypeface(cmdTv, tfSemi);
+        final TextView descTv = new TextView(ctx);
+        descTv.setText(desc);
+        descTv.setTextColor(subColor);
+        IosFonts.textViewSetTextSize(descTv, TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        IosFonts.textViewSetTypeface(descTv, tfReg);
+        col.addView(cmdTv);
+        col.addView(descTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
+        row.addView(col, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 8, 0));
+
+        final ImageView chevron = new ImageView(ctx);
+        chevron.setImageResource(R.drawable.ios_wallet_chevron);
+        chevron.setColorFilter(new PorterDuffColorFilter(chevronColor, PorterDuff.Mode.SRC_IN));
+        chevron.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        row.addView(chevron, LayoutHelper.createLinear(8, 16));
+
+        row.setOnClickListener(v -> onClick.run());
+        return row;
     }
 }

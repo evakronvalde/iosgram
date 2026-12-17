@@ -41,6 +41,7 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
@@ -112,6 +113,7 @@ public final class IosgramWsProxy {
     private static volatile boolean sFreezerWatchdogInstalled;
     private static volatile long sLastProbeUptimeMs;
     private static volatile boolean sProbing;
+    private static final DispatchQueue WARP_PROBE_QUEUE = new DispatchQueue("iosgram_warp_probe");
 
     public static boolean isProbing() {
         return sProbing;
@@ -1283,9 +1285,16 @@ public final class IosgramWsProxy {
                 + "|" + warpObfMode()
                 + "|" + (wfForSig.exists() ? (wfForSig.lastModified() + ":" + wfForSig.length()) : "0");
             final long nowElapsed = android.os.SystemClock.elapsedRealtime();
-            // Deduplicate redundant back-to-back background starts (e.g. autoStart + VPN guard) within 2s
-            if (cb == null && running && sig.equals(lastStartSignature) && (nowElapsed - lastStartOkElapsedMs) < 2000L) {
-                return;
+            // Deduplicate redundant back-to-back starts (e.g. autoStart + VPN guard + UI toggle)
+            if (running && sig.equals(lastStartSignature)) {
+                final long age = nowElapsed - lastStartOkElapsedMs;
+                if (cb == null && age < 3500L) {
+                    return;
+                }
+                if (cb != null && age < 1500L) {
+                    AndroidUtilities.runOnUIThread(() -> cb.run(true, null));
+                    return;
+                }
             }
             String err = null;
             boolean ok = false;
@@ -2507,7 +2516,7 @@ public final class IosgramWsProxy {
                         lastCode = "config_invalid";
                         continue;
                     }
-                    final JSONObject probe = probeWarpConfirmedLocked(staging.getAbsolutePath(), 8000, 6000);
+                    final JSONObject probe = probeWarpConfirmedLocked(staging.getAbsolutePath(), 8000, 7000);
                     if (probe.optBoolean("ok")) {
                         final String chosenEp = (pinnedManual && isValidWarpEndpoint(pinnedEp)) ? pinnedEp : candEp.get(i);
                         final String savedText = chosenEp.equals(candEp.get(i)) ? text : replaceEndpoint(text, chosenEp);
@@ -2565,7 +2574,9 @@ public final class IosgramWsProxy {
     }
 
     public static void retuneWarpProfile(boolean forceSwitch, Progress progress, Callback cb) {
-        Utilities.globalQueue.postRunnable(() -> {
+        WARP_PROBE_QUEUE.postRunnable(() -> {
+            final boolean prevProbing = sProbing;
+            sProbing = true;
             String err = null;
             boolean ok = false;
             try {
@@ -2581,6 +2592,8 @@ public final class IosgramWsProxy {
                 final boolean vpnActive = IosgramVpnProxyGuard.isVpnActive();
                 final boolean stalled = isWarpDownlinkStalled();
                 final boolean skipCurrent = forceSwitch || stalled;
+                IosgramWsProxyLog.noteIfRecording("WARP_RETUNE_START",
+                    "ep=" + currentEp + " force=" + forceSwitch + " stalled=" + stalled + " vpn=" + vpnActive);
                 final int curMtu = warpMtu();
                 // On downlink stall (bytes_up > 0, bytes_down = 0), step down 1280 -> 1200 to clear home Wi-Fi PPPoE/TSPU PMTU drops.
                 final int targetMtu = (stalled && curMtu >= 1280) ? 1200 : curMtu;
@@ -2595,7 +2608,7 @@ public final class IosgramWsProxy {
                         curValidRc = nativeValidateWarp(target.getAbsolutePath());
                     }
                     if (curValidRc == 0) {
-                        final JSONObject curProbe = probeWarpConfirmedLocked(target.getAbsolutePath(), 8000, 6000);
+                        final JSONObject curProbe = probeWarpConfirmedLocked(target.getAbsolutePath(), 8000, 7000);
                         if (curProbe.optBoolean("ok")) {
                             resetWarpIfStoppedLocked();
                             prefs().edit().putString("warp_endpoint", currentEp).putBoolean("warp_verified", !vpnActive).apply();
@@ -2670,7 +2683,7 @@ public final class IosgramWsProxy {
                                     lastCode = "config_invalid";
                                     continue;
                                 }
-                                final JSONObject probe = probeWarpConfirmedLocked(staging.getAbsolutePath(), 5500, 4500);
+                                final JSONObject probe = probeWarpConfirmedLocked(staging.getAbsolutePath(), 7500, 6500);
                                 if (probe.optBoolean("ok")) {
                                     foundEp = ep;
                                     foundConf = candidate;
@@ -2707,9 +2720,13 @@ public final class IosgramWsProxy {
                                 "Found via VPN: " + foundEp + obfTail + mtuNoteEn + ". Turn off VPN and re-check.")
                             : IosgramConfig.t("Найден рабочий endpoint: " + foundEp + obfTail + mtuNoteRu,
                                 "Working endpoint found: " + foundEp + obfTail + mtuNoteEn);
+                        IosgramWsProxyLog.noteIfRecording("WARP_RETUNE_OK",
+                            "ep=" + foundEp + (foundSpec != null ? (" obf=" + foundSpec.label) : "") + " mtu=" + targetMtu + " vpn=" + vpnActive);
                     }
                     if (!ok) {
                         prefs().edit().putBoolean("warp_verified", false).apply();
+                        IosgramWsProxyLog.recordWarn("WARP_RETUNE_FAIL",
+                            "checked=" + totalCand + " lastCode=" + lastCode + " mtu=" + targetMtu);
                         err = IosgramConfig.t(
                             "Проверено " + totalCand + " вариантов WARP — ответа нет (" + lastCode + "). Попробуйте сменить «Маскировку WARP», выбрать endpoint вручную, снизить MTU (1200/1120) или переключиться на «Сначала WARP, затем запасные».",
                             "Checked " + totalCand + " WARP candidates — no response (" + lastCode + "). Try changing «WARP Obfuscation», picking an endpoint manually, lowering MTU (1200/1120), or switching to «WARP first, then fallbacks».");
@@ -2718,6 +2735,9 @@ public final class IosgramWsProxy {
             } catch (Throwable e) {
                 FileLog.e(e);
                 err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                IosgramWsProxyLog.recordWarn("WARP_RETUNE_ERR", err);
+            } finally {
+                sProbing = prevProbing;
             }
             final boolean fok = ok;
             final String ferr = err;
@@ -2731,7 +2751,7 @@ public final class IosgramWsProxy {
      * instead of restarting on the same blocked endpoint and I1 signature.
      */
     public static void rotateWarpOnStall(boolean downlinkStalled, int stallStreak, Callback cb) {
-        Utilities.globalQueue.postRunnable(() -> {
+        WARP_PROBE_QUEUE.postRunnable(() -> {
             final boolean prevProbing = sProbing;
             sProbing = true;
             try {
@@ -2800,7 +2820,7 @@ public final class IosgramWsProxy {
                                     JSONObject probe = null;
                                     try {
                                         synchronized (WARP_NATIVE_LOCK) {
-                                            probe = new JSONObject(nativeProbeWarp(staging.getAbsolutePath(), WARP_PROBE_TARGET, 5500));
+                                            probe = new JSONObject(nativeProbeWarp(staging.getAbsolutePath(), WARP_PROBE_TARGET, 7000));
                                         }
                                     } catch (Throwable ignore) {
                                     }
@@ -2933,13 +2953,15 @@ public final class IosgramWsProxy {
         ArrayList<String> out = new ArrayList<>();
         ArrayList<String> freshRandom = new ArrayList<>();
         ArrayList<String> deprioritized = new ArrayList<>();
-        // 1. Sample fresh random host IPs inside official Cloudflare WARP /24 subnets so DPI blocks on .1/.224 are avoided.
-        for (int i = 0; i < 14; i++) {
-            String prefix = WARP_POOL_PREFIXES[i % WARP_POOL_PREFIXES.length];
+        // 1. Sample fresh random host IPs inside official Cloudflare WARP /24 subnets so DPI blocks on .1/.224
+        // and DME-heavy 162.159.192.* endpoints are avoided (bias toward 188.114.96-99.* and 162.159.193/195.*).
+        for (int i = 0; i < 21; i++) {
+            final int prefixPoolLen = (i < 16 && WARP_POOL_PREFIXES.length > 6) ? 6 : WARP_POOL_PREFIXES.length;
+            String prefix = WARP_POOL_PREFIXES[i % prefixPoolLen];
             int host = 2 + rnd.nextInt(249);
             int port = WARP_POOL_PORTS[rnd.nextInt(WARP_POOL_PORTS.length)];
             // Avoid well-known .1 and prefer non-2408 ports in random slots.
-            if (port == 2408 && i < 10) {
+            if (port == 2408 && i < 15) {
                 port = WARP_POOL_PORTS[rnd.nextInt(WARP_POOL_PORTS.length - 1)];
             }
             freshRandom.add(prefix + host + ":" + port);

@@ -60,12 +60,14 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.poll.PollSendParams;
 import org.telegram.ui.DialogsActivity;
@@ -123,6 +125,47 @@ public final class IosgramAssistantDialog {
 
     public static boolean isAssistant(long dialogId) {
         return dialogId == BOT_USER_ID;
+    }
+
+    public static boolean isAssistantUsername(String raw) {
+        if (raw == null) return false;
+        String s = raw.trim();
+        while (s.startsWith("@")) s = s.substring(1);
+        s = s.toLowerCase(Locale.US);
+        return IosgramAssistantConfig.BOT_HANDLE.equals(s) || "iosgram_local".equals(s);
+    }
+
+    public static boolean matchesSearchQuery(String raw) {
+        if (raw == null) return false;
+        String s = raw.trim();
+        if (s.isEmpty()) return false;
+        final boolean explicitAt = s.startsWith("@");
+        if (explicitAt) s = s.substring(1).trim();
+        if (s.isEmpty()) return false;
+        final String q = s.toLowerCase(Locale.ROOT);
+        final String handle = IosgramAssistantConfig.BOT_HANDLE;
+        if (handle.startsWith(q)) {
+            return explicitAt || q.length() >= 2;
+        }
+        if ("iosgram_local".startsWith(q) && q.length() >= handle.length()) {
+            return true;
+        }
+        if (explicitAt) {
+            return false;
+        }
+        if (q.length() >= 2 && ("иосграм".startsWith(q) || "ассистент".startsWith(q) || "assistant".startsWith(q))) {
+            return true;
+        }
+        final String botName = IosgramAssistantConfig.botName();
+        return q.length() >= 3 && botName != null && botName.toLowerCase(Locale.ROOT).contains(q);
+    }
+
+    public static TLRPC.User getBotUser(int account) {
+        final int acc = safeAccount(account);
+        if (!UserConfig.getInstance(acc).isClientActivated()) return null;
+        final Session s = session(acc);
+        s.ensureRegisteredInMemory();
+        return s.botUser;
     }
 
     public static int toTgId(long localId) {
@@ -445,6 +488,164 @@ public final class IosgramAssistantDialog {
         return true;
     }
 
+    public static final int MENU_PROFILE = 910;
+    public static final int MENU_SETTINGS = 911;
+    public static final int MENU_SEARCH = 912;
+    public static final int MENU_NEW_CONTEXT = 913;
+    public static final int MENU_API_KEYS = 914;
+    public static final int MENU_CRASH = 915;
+    public static final int MENU_DIAG = 916;
+    public static final int MENU_EXPORT = 917;
+    public static final int MENU_HELP = 918;
+    public static final int MENU_CLEAR = 919;
+    public static final int MENU_HIDE = 920;
+
+    public static void populateChatMenu(
+        ActionBarMenuItem headerItem,
+        int redColor,
+        Utilities.Callback<ActionBarMenuItem.Item> trackRed
+    ) {
+        if (headerItem == null) return;
+        headerItem.lazilyAddSubItem(MENU_PROFILE, R.drawable.msg_bot, IosgramConfig.t("О боте", "Bot Info"));
+        headerItem.lazilyAddSubItem(MENU_SETTINGS, R.drawable.msg_settings, IosgramConfig.t("Настройки ИИ", "AI Settings"));
+        headerItem.lazilyAddSubItem(MENU_SEARCH, R.drawable.msg_search, IosgramConfig.t("Поиск по истории", "Search history"));
+        headerItem.lazilyAddSubItem(MENU_NEW_CONTEXT, R.drawable.msg_add, IosgramConfig.t("Новый контекст ИИ", "New AI context"));
+        headerItem.lazilyAddColoredGap();
+        headerItem.lazilyAddSubItem(MENU_API_KEYS, R.drawable.msg_link, IosgramConfig.t("Гайд по API-ключам", "API Key Guide"));
+        headerItem.lazilyAddSubItem(MENU_CRASH, R.drawable.msg_info, IosgramConfig.t("Крашлоги", "Crash logs"));
+        headerItem.lazilyAddSubItem(MENU_DIAG, R.drawable.msg_info, IosgramConfig.t("Диагностика", "Diagnostics"));
+        headerItem.lazilyAddSubItem(MENU_EXPORT, R.drawable.msg_share, IosgramConfig.t("Экспорт истории (.md)", "Export history (.md)"));
+        headerItem.lazilyAddSubItem(MENU_HELP, R.drawable.msg_help, IosgramConfig.t("Список команд", "Commands"));
+        headerItem.lazilyAddColoredGap();
+        headerItem.lazilyAddSubItem(MENU_CLEAR, R.drawable.msg_clear, IosgramConfig.t("Очистить чат", "Clear chat"));
+        final ActionBarMenuItem.Item hideItem = headerItem.lazilyAddSubItem(MENU_HIDE, R.drawable.msg_delete, IosgramConfig.t("Скрыть чат", "Hide chat"));
+        if (trackRed != null) {
+            trackRed.run(hideItem);
+        }
+        hideItem.setColors(redColor, redColor);
+    }
+
+    public static boolean handleChatMenuClick(ChatActivity chat, int id) {
+        if (chat == null) return false;
+        switch (id) {
+            case MENU_PROFILE:
+                openProfile(chat, false);
+                return true;
+            case MENU_SETTINGS:
+                openSettings(chat);
+                return true;
+            case MENU_SEARCH:
+                runCommand(chat, "/search");
+                return true;
+            case MENU_NEW_CONTEXT:
+                runCommand(chat, "/new");
+                return true;
+            case MENU_API_KEYS:
+                runCommand(chat, "/keys");
+                return true;
+            case MENU_CRASH:
+                runCommand(chat, "/crash");
+                return true;
+            case MENU_DIAG:
+                runCommand(chat, "/diag");
+                return true;
+            case MENU_EXPORT:
+                runCommand(chat, "/export");
+                return true;
+            case MENU_HELP:
+                runCommand(chat, "/help");
+                return true;
+            case MENU_CLEAR:
+                confirmClear(chat);
+                return true;
+            case MENU_HIDE:
+                confirmHide(chat);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public static void runCommand(ChatActivity chat, String cmd) {
+        if (chat == null || TextUtils.isEmpty(cmd)) return;
+        final Session s = session(chat.getCurrentAccount());
+        s.attach(chat);
+        s.ensureMessagesLoaded();
+        s.engine.handleAction("send_cmd", cmd);
+    }
+
+    public static void confirmClear(ChatActivity chat) {
+        if (chat == null || chat.getParentActivity() == null) return;
+        final Session s = session(chat.getCurrentAccount());
+        s.attach(chat);
+        new AlertDialog.Builder(chat.getParentActivity(), chat.getResourceProvider())
+            .setTitle(IosgramConfig.t("Очистить историю?", "Clear chat history?"))
+            .setMessage(IosgramConfig.t(
+                "Все сообщения в локальном чате ассистента будут удалены.",
+                "All messages in the local assistant chat will be deleted."
+            ))
+            .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+            .setPositiveButton(IosgramConfig.t("Очистить", "Clear"), (d, w) -> {
+                s.clearMessages();
+                if (chat.getParentActivity() != null) {
+                    BulletinFactory.of(chat).createSimpleBulletin(
+                        R.raw.info,
+                        IosgramConfig.t("История чата очищена", "Chat history cleared")
+                    ).show();
+                }
+            })
+            .show();
+    }
+
+    public static void confirmHide(ChatActivity chat) {
+        if (chat == null || chat.getParentActivity() == null) return;
+        final Session s = session(chat.getCurrentAccount());
+        s.attach(chat);
+        new AlertDialog.Builder(chat.getParentActivity(), chat.getResourceProvider())
+            .setTitle(IosgramConfig.t("Скрыть чат?", "Hide chat?"))
+            .setMessage(IosgramConfig.t(
+                "Чат исчезнет из списка диалогов. Вернуть его можно в настройках iOSgram.",
+                "The chat will be hidden from your dialog list. You can reopen it anytime from iOSgram settings."
+            ))
+            .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+            .setPositiveButton(IosgramConfig.t("Скрыть", "Hide"), (d, w) -> s.onDeleteDialog(false))
+            .show();
+    }
+
+    public static void showMoreMenu(
+        BaseFragment fragment,
+        View anchor,
+        Runnable onSettings,
+        Utilities.Callback<String> onCommand,
+        Runnable onClear,
+        Runnable onHide
+    ) {
+        if (fragment == null || anchor == null) return;
+        final ItemOptions opts = ItemOptions.makeOptions(fragment, anchor);
+        if (onSettings != null) {
+            opts.add(R.drawable.msg_settings, IosgramConfig.t("Настройки ИИ", "AI Settings"), onSettings);
+        }
+        if (onCommand != null) {
+            opts.add(R.drawable.msg_add, IosgramConfig.t("Новый контекст ИИ", "New AI context"), () -> onCommand.run("/new"));
+            opts.add(R.drawable.msg_link, IosgramConfig.t("Гайд по API-ключам", "API Key Guide"), () -> onCommand.run("/keys"));
+            opts.addGap();
+            opts.add(R.drawable.msg_info, IosgramConfig.t("Крашлоги", "Crash logs"), () -> onCommand.run("/crash"));
+            opts.add(R.drawable.msg_info, IosgramConfig.t("Диагностика", "Diagnostics"), () -> onCommand.run("/diag"));
+            opts.add(R.drawable.msg_share, IosgramConfig.t("Экспорт истории (.md)", "Export history (.md)"), () -> onCommand.run("/export"));
+            opts.add(R.drawable.msg_help, IosgramConfig.t("Список команд", "Commands"), () -> onCommand.run("/help"));
+        }
+        if (onClear != null || onHide != null) {
+            opts.addGap();
+            if (onClear != null) {
+                opts.add(R.drawable.msg_clear, IosgramConfig.t("Очистить чат", "Clear chat"), onClear);
+            }
+            if (onHide != null) {
+                opts.add(R.drawable.msg_delete, IosgramConfig.t("Скрыть чат", "Hide chat"), true, onHide);
+            }
+        }
+        opts.show();
+    }
+
     public static void openProfile(ChatActivity chat, boolean removeLast) {
         if (chat == null) return;
         session(chat.getCurrentAccount()).openProfile(chat, removeLast);
@@ -658,7 +859,7 @@ public final class IosgramAssistantDialog {
             rebuildPreviewAndDialog();
         }
 
-        void ensureRegisteredInMemory() {
+        synchronized void ensureRegisteredInMemory() {
             final MessagesController mc = MessagesController.getInstance(account);
             final String langTag = IosgramConfig.t("ru", "en");
             final boolean langChanged = !langTag.equals(registeredLangTag);
@@ -671,8 +872,9 @@ public final class IosgramAssistantDialog {
                 u.bot_chat_history = true;
                 u.bot_info_version = 1;
                 u.first_name = IosgramAssistantConfig.botName();
+                u.username = IosgramAssistantConfig.BOT_HANDLE;
                 u.access_hash = 1L;
-                u.flags = TLObject.FLAG_0 | TLObject.FLAG_1 | TLObject.FLAG_14 | TLObject.FLAG_15;
+                u.flags = TLObject.FLAG_0 | TLObject.FLAG_1 | TLObject.FLAG_3 | TLObject.FLAG_14 | TLObject.FLAG_15;
                 botUser = u;
                 botInfo = buildBotInfo();
 
@@ -1285,7 +1487,8 @@ public final class IosgramAssistantDialog {
                     if (TextUtils.isEmpty(cmd)) return;
                     ensureMessagesLoaded();
                     engine.handleAction("send_cmd", cmd);
-                }
+                },
+                () -> onDeleteDialog(false)
             ), removeLast);
         }
 

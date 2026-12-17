@@ -53,9 +53,9 @@ package main
 import "runtime/debug"
 
 func init() {
-	// Comfortable GC headroom (48 MiB / GOGC=100) for mobile devices without altering proxy routing or timers.
-	debug.SetMemoryLimit(48 << 20)
-	debug.SetGCPercent(100)
+	// Tighter GC headroom (32 MiB / GOGC=50) to cap userspace gVisor/amneziawg-go RSS on mobile.
+	debug.SetMemoryLimit(32 << 20)
+	debug.SetGCPercent(50)
 }
 EOF
 
@@ -553,8 +553,92 @@ new_tok = '''\t\t\tcase "worker_transport":
 \t\t\tcase "worker_edge_ip":
 \t\t\t\tsetIosgramWorkerEdgeIP(val)'''
 assert old_tok in msrc, "old_tok not found in tg-ws-proxy.go"
-main_go.write_text(msrc.replace(old_tok, new_tok, 1), encoding="utf-8")
-print("Patched flowseal_websocket_connect.go, worker_tls.go, and tg-ws-proxy.go cleanly.")
+msrc = msrc.replace(old_tok, new_tok, 1)
+
+# 3b. Keep IPv6 DC overrides in parseCIDRPool (split only on first ':' and strip brackets)
+old_cidr = '''\t\tparts := strings.Split(pair, ":")
+\t\tif len(parts) == 2 {
+\t\t\tdcRaw := strings.TrimSpace(parts[0])
+\t\t\tipRaw := strings.TrimSpace(parts[1])'''
+new_cidr = '''\t\tparts := strings.SplitN(pair, ":", 2)
+\t\tif len(parts) == 2 {
+\t\t\tdcRaw := strings.TrimSpace(parts[0])
+\t\t\tipRaw := strings.Trim(strings.TrimSpace(parts[1]), "[]")'''
+assert old_cidr in msrc, "old_cidr not found in tg-ws-proxy.go"
+msrc = msrc.replace(old_cidr, new_cidr, 1)
+
+# 3c. Avoid double Policy changed (gen 1->2, 3->4, ...) when setRuntimeSettings is immediately followed by setCfProxyConfig
+old_set_pair_tab = '''\tsetRuntimeSettings(settings)
+\tsetCfProxyConfig(settings.CF)'''
+new_set_pair_tab = '''\tsettings.CF = normalizeCfProxyConfig(settings.CF)
+\tcfCfgMu.Lock()
+\tcfCfg = settings.CF
+\tcfCfgMu.Unlock()
+\tsetRuntimeSettings(settings)'''
+old_set_pair_spc = '''    setRuntimeSettings(settings)
+    setCfProxyConfig(settings.CF)'''
+new_set_pair_spc = '''    settings.CF = normalizeCfProxyConfig(settings.CF)
+    cfCfgMu.Lock()
+    cfCfg = settings.CF
+    cfCfgMu.Unlock()
+    setRuntimeSettings(settings)'''
+pair_hits = msrc.count(old_set_pair_tab) + msrc.count(old_set_pair_spc)
+assert pair_hits >= 2, f"expected >=2 setRuntimeSettings/setCfProxyConfig pairs, got {pair_hits}"
+msrc = msrc.replace(old_set_pair_tab, new_set_pair_tab).replace(old_set_pair_spc, new_set_pair_spc)
+main_go.write_text(msrc, encoding="utf-8")
+
+# 4. Patch awg_warp_provisioning_export.go: release gVisor/AWG memory after each probe & reject RU colos (DME/LED/KJA)
+awg_go = Path("awg_warp_provisioning_export.go")
+asrc = awg_go.read_text(encoding="utf-8")
+old_imp = '\t"net"\n\t"strings"\n'
+new_imp = '\t"net"\n\t"runtime/debug"\n\t"strings"\n'
+assert old_imp in asrc, "old_imp not found in awg_warp_provisioning_export.go"
+asrc = asrc.replace(old_imp, new_imp, 1)
+
+old_close = '''\tdefer dialer.Close()'''
+new_close = '''\tdefer debug.FreeOSMemory()
+\tdefer dialer.Close()'''
+assert old_close in asrc, "old_close not found in awg_warp_provisioning_export.go"
+asrc = asrc.replace(old_close, new_close, 1)
+
+old_first = '''\tfirstConn, err := dialer.DialContext(ctx, "tcp", target)'''
+new_first = '''\t// Fast fail-open in-tunnel Cloudflare colo check: RU edge colos (DME/LED/KJA)
+\t// are filtered on upstream egress to Telegram even when WARP handshakes succeed.
+\tif colo := probeAwgWarpColo(ctx, dialer.DialContext); colo == "DME" || colo == "LED" || colo == "KJA" {
+\t\treturn awgWarpProbeResult{Code: "blocked_ru_colo_" + strings.ToLower(colo)}
+\t}
+
+\tfirstConn, err := dialer.DialContext(ctx, "tcp", target)'''
+assert old_first in asrc, "old_first not found in awg_warp_provisioning_export.go"
+asrc = asrc.replace(old_first, new_first, 1)
+
+colo_helper = '''
+func probeAwgWarpColo(parent context.Context, dial func(context.Context, string, string) (net.Conn, error)) string {
+\ttctx, cancel := context.WithTimeout(parent, 1200*time.Millisecond)
+\tdefer cancel()
+\tconn, err := dial(tctx, "tcp", "1.1.1.1:80")
+\tif err != nil {
+\t\treturn ""
+\t}
+\tdefer conn.Close()
+\tif dl, ok := tctx.Deadline(); ok {
+\t\t_ = conn.SetDeadline(dl)
+\t}
+\tif _, err := io.WriteString(conn, "GET /cdn-cgi/trace HTTP/1.0\\r\\nHost: 1.1.1.1\\r\\nConnection: close\\r\\n\\r\\n"); err != nil {
+\t\treturn ""
+\t}
+\tbody, _ := io.ReadAll(io.LimitReader(conn, 2048))
+\tfor _, line := range strings.Split(string(body), "\\n") {
+\t\tif strings.HasPrefix(line, "colo=") {
+\t\t\treturn strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(line, "colo=")))
+\t\t}
+\t}
+\treturn ""
+}
+'''
+asrc = asrc.rstrip() + "\n" + colo_helper
+awg_go.write_text(asrc, encoding="utf-8")
+print("Patched flowseal_websocket_connect.go, worker_tls.go, tg-ws-proxy.go, and awg_warp_provisioning_export.go cleanly.")
 PY
 
 GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$CC" "$GO_BIN" build -buildmode=c-shared -trimpath -ldflags "-s -w -extldflags=-Wl,-z,max-page-size=16384" -o "$OUT/libtgwsproxy.so" .

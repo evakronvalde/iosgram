@@ -2093,6 +2093,7 @@ TMessagesProj/src/main/res/raw/ios_reveal_unarchive.json
 TMessagesProj/src/main/res/raw/ios_reveal_unmute.json
 TMessagesProj/src/main/res/raw/ios_reveal_unpin.json
 TMessagesProj/src/main/res/raw/ios_reveal_unread.json
+TMessagesProj/src/main/res/raw/ios_tab_assistant.json
 TMessagesProj/src/main/res/raw/ios_tab_bot_bag.json
 TMessagesProj/src/main/res/raw/ios_tab_bot_bolt.json
 TMessagesProj/src/main/res/raw/ios_tab_bot_code.json

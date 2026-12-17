@@ -4,8 +4,11 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -13,11 +16,13 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -35,6 +40,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
 
     private final Runnable onChanged;
     private final Runnable onClearHistory;
+    private final ScrollView scroll;
     private final LinearLayout body;
     private final boolean dark;
     private final int accent;
@@ -52,18 +58,19 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         super(context, IosgramConfig.t("Настройки ассистента", "Assistant Settings"));
         this.onChanged = onChanged;
         this.onClearHistory = onClearHistory;
-        this.dark = Theme.isCurrentThemeDark();
+        this.dark = dark();
         this.accent = IosColors.accent();
-        this.cardBg = dark ? 0xFF2C2C2E : 0xFFFFFFFF;
-        this.fg = dark ? 0xFFFFFFFF : 0xFF111114;
-        this.sub = dark ? 0xFF98989F : 0xFF6E6E73;
+        this.cardBg = cardColor();
+        this.fg = textColor();
+        this.sub = secondaryText();
         this.selectedProvider = IosgramAssistantConfig.getProvider();
 
-        final ScrollView scroll = new ScrollView(context);
+        scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(2), dp(16), dp(20));
+        body.setPadding(dp(16), dp(2), dp(16), dp(22));
         scroll.addView(body, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         final int maxH = (int) (Math.min(dp(640), AndroidUtilities.displaySize.y * 0.78f) / AndroidUtilities.density);
@@ -77,6 +84,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
 
     private void rebuild() {
         final Context ctx = getContext();
+        final int savedScrollY = scroll != null ? scroll.getScrollY() : 0;
         body.removeAllViews();
 
         // Compact mascot status card (sleeps when offline / no key, cozy with phone when AI is ready)
@@ -88,17 +96,30 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         final LinearLayout statusCard = new LinearLayout(ctx);
         statusCard.setOrientation(LinearLayout.HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
-        statusCard.setPadding(dp(12), dp(8), dp(14), dp(8));
+        statusCard.setPadding(dp(14), dp(10), dp(16), dp(10));
         final GradientDrawable scBg = new GradientDrawable();
-        scBg.setCornerRadius(dp(14));
+        scBg.setCornerRadius(dp(22));
         scBg.setColor(cardBg);
         statusCard.setBackground(scBg);
+        if (Build.VERSION.SDK_INT >= 21) {
+            statusCard.setClipToOutline(true);
+        }
         final IosgramAssistantMascotView cat = new IosgramAssistantMascotView(
             ctx, aiReady ? IosgramAssistantMascotView.MODE_COZY : IosgramAssistantMascotView.MODE_SLEEP
         );
-        statusCard.addView(cat, LayoutHelper.createLinear(56, 45, 0, 0, 12, 0));
+        statusCard.addView(cat, LayoutHelper.createLinear(58, 46, 0, 0, 12, 0));
+        statusCard.setOnClickListener(v -> cat.cheerOnce());
         final LinearLayout scCol = new LinearLayout(ctx);
         scCol.setOrientation(LinearLayout.VERTICAL);
+        final LinearLayout scTitleRow = new LinearLayout(ctx);
+        scTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+        scTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+        final View dot = new View(ctx);
+        final GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(aiReady ? 0xFF34C759 : (dark ? 0xFF636366 : 0xFFAEAEB2));
+        dot.setBackground(dotBg);
+        scTitleRow.addView(dot, LayoutHelper.createLinear(8, 8, 0, 0, 7, 0));
         final TextView scTitle = new TextView(ctx);
         scTitle.setText(isOffline
             ? IosgramConfig.t("Офлайн-режим", "Offline mode")
@@ -106,22 +127,26 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
                 ? IosgramConfig.t("ИИ на связи: ", "AI ready: ") + IosgramAssistantConfig.providerTitle(resolved)
                 : IosgramConfig.t("Локальный режим", "Local mode")));
         scTitle.setTextColor(fg);
-        scTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        scTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
         scTitle.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
+        scTitleRow.addView(scTitle, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        scCol.addView(scTitleRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         final TextView scSub = new TextView(ctx);
         scSub.setText(aiReady
             ? IosgramAssistantConfig.shortModelLabel()
             : IosgramConfig.t("Все локальные инструменты работают без ключа", "All local tools work without an API key"));
         scSub.setTextColor(sub);
-        scSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        scCol.addView(scTitle);
-        scCol.addView(scSub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
+        scSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+        scSub.setTypeface(IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT);
+        scCol.addView(scSub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
         statusCard.addView(scCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-        body.addView(statusCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 10));
+        body.addView(statusCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 14));
 
         addSectionHeader(IosgramConfig.t("ПРОВАЙДЕР ИИ ДЛЯ ЧАТА", "ASSISTANT AI PROVIDER"));
         final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
         hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setClipToPadding(false);
+        hsv.setPadding(dp(1), dp(2), dp(1), dp(2));
         final LinearLayout chipRow = new LinearLayout(ctx);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         for (String p : IosgramAssistantConfig.ALL_PROVIDERS) {
@@ -369,6 +394,9 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             }
         ));
         body.addView(dataCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        if (savedScrollY > 0 && scroll != null) {
+            scroll.post(() -> scroll.scrollTo(0, savedScrollY));
+        }
     }
 
     private void buildProviderCard(String provider) {
@@ -499,7 +527,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         }
 
         card.addView(makeDivider());
-        final TextView testBtn = makeActionRow(
+        final View testBtn = makeActionRow(
             IosgramConfig.t("Проверить соединение", "Test connection"),
             IosgramAssistantConfig.supportsVision(provider, currentModel)
                 ? IosgramConfig.t("текст + фото", "text + vision")
@@ -529,12 +557,8 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
     }
 
     private void addSectionHeader(String text) {
-        final TextView tv = new TextView(getContext());
-        tv.setText(text);
-        tv.setTextColor(sub);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        tv.setTypeface(IosFonts.medium() != null ? IosFonts.medium() : Typeface.DEFAULT_BOLD);
-        body.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 4, 12, 6));
+        final TextView tv = sectionTitle(getContext(), text);
+        body.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
     }
 
     private LinearLayout makeCard() {
@@ -542,15 +566,21 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         ll.setOrientation(LinearLayout.VERTICAL);
         final GradientDrawable gd = new GradientDrawable();
         gd.setColor(cardBg);
-        gd.setCornerRadius(dp(16));
+        gd.setCornerRadius(dp(22));
         ll.setBackground(gd);
+        if (Build.VERSION.SDK_INT >= 21) {
+            ll.setClipToOutline(true);
+        }
         return ll;
     }
 
     private View makeDivider() {
         final View v = new View(getContext());
-        v.setBackgroundColor(dark ? 0x22FFFFFF : 0x16000000);
-        v.setLayoutParams(LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1, 14, 0, 0, 0));
+        v.setBackgroundColor(Theme.getColor(Theme.key_divider));
+        final int h = Math.max(1, Math.round(AndroidUtilities.dpf2(0.55f)));
+        final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, h);
+        lp.leftMargin = dp(16);
+        v.setLayoutParams(lp);
         return v;
     }
 
@@ -558,7 +588,8 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         final TextView tv = new TextView(getContext());
         tv.setText(text);
         tv.setTextColor(sub);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        tv.setTypeface(IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT);
         tv.setLineSpacing(dp(2), 1f);
         return tv;
     }
@@ -566,34 +597,62 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
     private TextView makeChip(String label, boolean selected, Runnable onClick) {
         final TextView tv = new TextView(getContext());
         tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
         tv.setTypeface(IosFonts.medium() != null ? IosFonts.medium() : Typeface.DEFAULT);
         tv.setTextColor(selected ? Color.WHITE : fg);
-        tv.setPadding(dp(12), dp(7), dp(12), dp(7));
+        tv.setPadding(dp(14), dp(8), dp(14), dp(8));
         final GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(dp(16));
+        gd.setCornerRadius(dp(18));
         gd.setColor(selected ? accent : (dark ? 0xFF3A3A3C : 0xFFE5E5EA));
         tv.setBackground(gd);
+        if (Build.VERSION.SDK_INT >= 21) {
+            tv.setClipToOutline(true);
+        }
+        if (Build.VERSION.SDK_INT >= 23) {
+            tv.setForeground(Theme.getSelectorDrawable(false));
+        }
         tv.setOnClickListener(v -> onClick.run());
         return tv;
     }
 
-    private TextView makeActionRow(String title, String subtitle, boolean danger, Runnable onClick) {
-        final TextView tv = new TextView(getContext());
-        final String full = TextUtils.isEmpty(subtitle) ? title : title + "\n" + subtitle;
-        final android.text.SpannableString ss = new android.text.SpannableString(full);
+    private View makeActionRow(String title, String subtitle, boolean danger, Runnable onClick) {
+        final Context ctx = getContext();
+        final LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(TextUtils.isEmpty(subtitle) ? 50 : 56));
+        row.setPadding(dp(16), dp(11), dp(14), dp(11));
+        row.setBackground(Theme.getSelectorDrawable(false));
+
+        final LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final TextView t = new TextView(ctx);
+        t.setText(title);
+        final boolean isAccent = !danger && subtitle != null && (subtitle.contains("text") || subtitle.contains("текст"));
+        t.setTextColor(danger ? (dark ? 0xFFFF453A : 0xFFFF3B30) : (isAccent ? accent : fg));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
+        t.setTypeface(IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT);
+        col.addView(t);
         if (!TextUtils.isEmpty(subtitle)) {
-            final int idx = title.length() + 1;
-            ss.setSpan(new android.text.style.ForegroundColorSpan(sub), idx, full.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            ss.setSpan(new android.text.style.RelativeSizeSpan(0.82f), idx, full.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            final TextView s = new TextView(ctx);
+            s.setText(subtitle);
+            s.setTextColor(sub);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            s.setTypeface(IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT);
+            s.setLineSpacing(dp(1), 1f);
+            col.addView(s, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1.5f, 0, 0));
         }
-        tv.setText(ss);
-        final boolean isAccent = subtitle != null && (subtitle.contains("text") || subtitle.contains("текст"));
-        tv.setTextColor(danger ? 0xFFFF3B30 : (isAccent ? accent : fg));
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        tv.setPadding(dp(14), dp(12), dp(14), dp(12));
-        tv.setOnClickListener(v -> onClick.run());
-        return tv;
+        row.addView(col, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 8, 0));
+
+        if (!danger) {
+            final ImageView chevron = new ImageView(ctx);
+            chevron.setImageResource(R.drawable.ios_wallet_chevron);
+            chevron.setColorFilter(new PorterDuffColorFilter(dark ? 0x4DEBEBF5 : 0x4D3C3C43, PorterDuff.Mode.SRC_IN));
+            chevron.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            row.addView(chevron, LayoutHelper.createLinear(8, 16));
+        }
+        row.setOnClickListener(v -> onClick.run());
+        return row;
     }
 
     private LinearLayout makeSwitchRow(String title, String subtitle, boolean checked,
@@ -602,21 +661,25 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         final LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setMinimumHeight(dp(54));
+        row.setPadding(dp(16), dp(10), dp(14), dp(10));
+        row.setBackground(Theme.getSelectorDrawable(false));
 
         final LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         final TextView t = new TextView(ctx);
         t.setText(title);
         t.setTextColor(fg);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f);
+        t.setTypeface(IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT);
         col.addView(t);
         if (!TextUtils.isEmpty(subtitle)) {
             final TextView s = new TextView(ctx);
             s.setText(subtitle);
             s.setTextColor(sub);
-            s.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            col.addView(s);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            s.setTypeface(IosFonts.regular() != null ? IosFonts.regular() : Typeface.DEFAULT);
+            col.addView(s, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1.5f, 0, 0));
         }
         row.addView(col, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 12, 0));
 
@@ -650,6 +713,12 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         et.setSingleLine(true);
         et.setTextColor(fg);
         et.setHintTextColor(sub);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        et.setPadding(dp(12), dp(10), dp(12), dp(10));
+        final GradientDrawable etBg = new GradientDrawable();
+        etBg.setCornerRadius(dp(12));
+        etBg.setColor(dark ? 0x1FFFFFFF : 0x12000000);
+        et.setBackground(etBg);
         if (secret) {
             et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         } else {

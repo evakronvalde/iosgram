@@ -60,6 +60,7 @@ public final class IosgramProfileV2Views {
         public static final int ICON_QR = 3;
         public static final int ICON_SEARCH = 4;
         public static final int ICON_STORY = 5;
+        public static final int ICON_SETTINGS = 6;
         private final Paint borderPaint;
         private final ButtonBounce bounce;
         private final Path chevronPath;
@@ -137,6 +138,9 @@ public final class IosgramProfileV2Views {
                 if (drawable2 != null) {
                     this.customDrawable = drawable2.mutate();
                 }
+            } else if (i == ICON_SETTINGS) {
+                Drawable drawable6 = ContextCompat.getDrawable(context, R.drawable.msg_settings);
+                this.customDrawable = drawable6 != null ? drawable6.mutate() : null;
             }
             setClickable(true);
         }
@@ -1481,7 +1485,12 @@ public final class IosgramProfileV2Views {
             applyCollapseState();
         }
 
-                public void applyCollapseState() {
+                public void setValue(CharSequence value) {
+            this.fullValue = value;
+            applyCollapseState();
+        }
+
+        public void applyCollapseState() {
             CharSequence charSequence;
             if (!this.collapsible || this.expanded || (charSequence = this.fullValue) == null || charSequence.length() <= 135) {
                 this.valueView.setMaxLines(Integer.MAX_VALUE);
@@ -1621,6 +1630,12 @@ public final class IosgramProfileV2Views {
                     linearLayout.addView(imageView2, LayoutHelper.createLinear(8, 16));
                 }
                 addView(linearLayout, LayoutHelper.createFrame(-2, -2.0f, 8388629, 0.0f, 0.0f, 14.0f, 0.0f));
+            }
+        }
+
+        public void setSubtitleText(String value) {
+            if (this.subtitleView != null) {
+                this.subtitleView.setText(value);
             }
         }
 

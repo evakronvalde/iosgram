@@ -557,7 +557,8 @@ public final class IosgramAssistantConfig {
         return clean;
     }
 
-    public static final String BOT_USERNAME = "@iosgram_local";
+    public static final String BOT_HANDLE = "iosgram";
+    public static final String BOT_USERNAME = "@" + BOT_HANDLE;
     public static final String BANNER_ASSET = "assistant_banner.webp";
     public static final String CAT_SHEET_ASSET = "assistant_cat_sheet.webp";
 

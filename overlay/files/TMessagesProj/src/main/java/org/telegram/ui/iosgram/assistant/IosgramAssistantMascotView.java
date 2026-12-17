@@ -164,15 +164,26 @@ public final class IosgramAssistantMascotView extends View {
     }
 
     private void loadSheet() {
-        final Bitmap cached = sheetCache.get();
-        if (cached != null && !cached.isRecycled()) {
-            sheet = cached;
+        loadSheetAsync(getContext(), ready -> {
+            if (ready == null || ready.isRecycled()) return;
+            sheet = ready;
             invalidate();
             syncAnimationState();
+        });
+    }
+
+    /**
+     * Loads and soft-caches the 3x3 transparent cat mascot sprite sheet off the UI thread.
+     */
+    public static void loadSheetAsync(Context context, Utilities.Callback<Bitmap> callback) {
+        if (callback == null) return;
+        final Bitmap cached = sheetCache.get();
+        if (cached != null && !cached.isRecycled()) {
+            callback.run(cached);
             return;
         }
-        final Context appCtx = getContext() != null
-            ? getContext().getApplicationContext()
+        final Context appCtx = context != null
+            ? context.getApplicationContext()
             : ApplicationLoader.applicationContext;
         if (appCtx == null) return;
         Utilities.globalQueue.postRunnable(() -> {
@@ -193,13 +204,200 @@ public final class IosgramAssistantMascotView extends View {
             if (bmp != null) {
                 final Bitmap ready = bmp;
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (ready.isRecycled()) return;
-                    sheet = ready;
-                    invalidate();
-                    syncAnimationState();
+                    if (!ready.isRecycled()) {
+                        callback.run(ready);
+                    }
                 });
             }
         });
+    }
+
+    static void drawSheetFrame(Canvas canvas, Bitmap sheet, int frame,
+                               int boxLeft, int boxTop, int boxW, int boxH,
+                               Rect srcRect, Rect dstRect, Paint paint) {
+        if (canvas == null || sheet == null || sheet.isRecycled() || boxW <= 0 || boxH <= 0) return;
+        final int cellW = sheet.getWidth() / COLS;
+        final int cellH = sheet.getHeight() / ROWS;
+        if (cellW <= 0 || cellH <= 0) return;
+        final int safeFrame = ((frame % (COLS * ROWS)) + (COLS * ROWS)) % (COLS * ROWS);
+        final int col = safeFrame % COLS;
+        final int row = safeFrame / COLS;
+        srcRect.set(col * cellW + 1, row * cellH + 1, (col + 1) * cellW - 1, (row + 1) * cellH - 1);
+        final float scale = Math.min(boxW / (float) cellW, boxH / (float) cellH);
+        final int dw = Math.round(cellW * scale);
+        final int dh = Math.round(cellH * scale);
+        final int left = boxLeft + (boxW - dw) / 2;
+        final int top = boxTop + (boxH - dh);
+        dstRect.set(left, top, left + dw, top + dh);
+        canvas.drawBitmap(sheet, srcRect, dstRect, paint);
+    }
+
+    /**
+     * Lightweight, zero-allocation mascot sprite driver for embedding the looped cat animation
+     * directly inside a non-ViewGroup native {@link View} such as {@code BotHelpCell}.
+     */
+    public static final class InlineMascot {
+        private final View host;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Rect srcRect = new Rect();
+        private final Rect dstRect = new Rect();
+        private final Rect hitRect = new Rect();
+
+        private Bitmap sheet;
+        private boolean enabled;
+        private boolean attached;
+        private boolean windowVisible = true;
+        private boolean cheering;
+        private boolean running;
+        private int stepIndex;
+        private long cheerStartMs;
+        private final int baseMode;
+
+        private final Runnable tickRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!running) return;
+                final int mode = cheering ? MODE_HAPPY : baseMode;
+                final int[] seq = SEQUENCES[mode];
+                if (seq.length > 1) {
+                    stepIndex = (stepIndex + 1) % seq.length;
+                    host.invalidate();
+                    host.postDelayed(this, INTERVALS_MS[mode]);
+                }
+            }
+        };
+
+        private final Runnable endCheerRunnable = () -> {
+            cheering = false;
+            stepIndex = 0;
+            host.invalidate();
+            sync();
+        };
+
+        public InlineMascot(View host, int mode) {
+            this.host = host;
+            this.baseMode = clampMode(mode);
+            this.attached = host != null && host.isAttachedToWindow();
+            this.windowVisible = host == null || host.getWindowVisibility() == View.VISIBLE;
+        }
+
+        public void setEnabled(boolean value) {
+            if (this.enabled == value) return;
+            this.enabled = value;
+            if (value) {
+                if (sheet == null || sheet.isRecycled()) {
+                    loadSheetAsync(host.getContext(), ready -> {
+                        if (ready == null || ready.isRecycled()) return;
+                        sheet = ready;
+                        host.invalidate();
+                        sync();
+                    });
+                }
+                sync();
+            } else {
+                cheering = false;
+                hitRect.setEmpty();
+                host.removeCallbacks(endCheerRunnable);
+                stop();
+            }
+        }
+
+        public void onAttachedToWindow() {
+            attached = true;
+            windowVisible = host.getWindowVisibility() == View.VISIBLE;
+            if (enabled && (sheet == null || sheet.isRecycled())) {
+                loadSheetAsync(host.getContext(), ready -> {
+                    if (ready == null || ready.isRecycled()) return;
+                    sheet = ready;
+                    host.invalidate();
+                    sync();
+                });
+            }
+            sync();
+        }
+
+        public void onDetachedFromWindow() {
+            attached = false;
+            cheering = false;
+            host.removeCallbacks(endCheerRunnable);
+            stop();
+        }
+
+        public void onVisibilityChanged() {
+            sync();
+        }
+
+        public void onWindowVisibilityChanged(int visibility) {
+            windowVisible = (visibility == View.VISIBLE);
+            sync();
+        }
+
+        public boolean hitTest(float x, float y) {
+            return enabled && !hitRect.isEmpty() && hitRect.contains((int) x, (int) y);
+        }
+
+        public void cheerOnce() {
+            if (!enabled) return;
+            host.removeCallbacks(endCheerRunnable);
+            cheering = true;
+            cheerStartMs = android.os.SystemClock.uptimeMillis();
+            stepIndex = 0;
+            host.invalidate();
+            sync();
+            host.postDelayed(endCheerRunnable, 1250L);
+        }
+
+        public void draw(Canvas canvas, int left, int top, int width, int height) {
+            if (!enabled || width <= 0 || height <= 0) {
+                hitRect.setEmpty();
+                return;
+            }
+            hitRect.set(left, top, left + width, top + height);
+            if (sheet == null || sheet.isRecycled()) return;
+            final int mode = cheering ? MODE_HAPPY : baseMode;
+            final int[] seq = SEQUENCES[mode];
+            final int frame = seq[stepIndex % seq.length];
+            float scale = 1f;
+            if (cheering) {
+                final long elapsed = android.os.SystemClock.uptimeMillis() - cheerStartMs;
+                if (elapsed >= 0L && elapsed < 220L) {
+                    final float t = elapsed / 220f;
+                    scale = 0.90f + 0.14f * (float) Math.sin(t * Math.PI * 0.5f) - 0.04f * t * t;
+                    host.postInvalidateOnAnimation();
+                }
+            }
+            if (scale != 1f) {
+                canvas.save();
+                canvas.scale(scale, scale, left + width * 0.5f, top + height);
+                drawSheetFrame(canvas, sheet, frame, left, top, width, height, srcRect, dstRect, paint);
+                canvas.restore();
+            } else {
+                drawSheetFrame(canvas, sheet, frame, left, top, width, height, srcRect, dstRect, paint);
+            }
+        }
+
+        private void sync() {
+            final boolean shouldRun = enabled && attached && windowVisible
+                && host.isShown() && sheet != null && !sheet.isRecycled();
+            if (!shouldRun) {
+                stop();
+                return;
+            }
+            final int mode = cheering ? MODE_HAPPY : baseMode;
+            final int[] seq = SEQUENCES[mode];
+            if (seq.length > 1) {
+                host.removeCallbacks(tickRunnable);
+                running = true;
+                host.postDelayed(tickRunnable, INTERVALS_MS[mode]);
+            } else {
+                stop();
+            }
+        }
+
+        private void stop() {
+            running = false;
+            host.removeCallbacks(tickRunnable);
+        }
     }
 
     private void syncAnimationState() {
