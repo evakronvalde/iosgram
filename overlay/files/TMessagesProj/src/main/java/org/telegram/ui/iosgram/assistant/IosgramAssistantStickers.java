@@ -396,7 +396,7 @@ public final class IosgramAssistantStickers {
                     create.emojis = isEmojiPack;
                     create.stickers.add(item);
                     create.software = "android";
-                    create.flags |= TLRPC.FLAG_3;
+                    create.flags |= org.telegram.tgnet.TLObject.FLAG_3;
                     ConnectionsManager.getInstance(account).sendRequest(create, (r2, e2) -> {
                         if (e2 != null) {
                             deliver(cb, false, "", formatStickerError(e2.text));

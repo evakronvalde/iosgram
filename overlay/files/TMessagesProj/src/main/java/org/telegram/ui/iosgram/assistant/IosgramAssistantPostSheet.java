@@ -292,9 +292,9 @@ public final class IosgramAssistantPostSheet {
         poll.public_voters = pub;
         poll.multiple_choice = multi && !quiz;
         poll.quiz = quiz;
-        if (pub) poll.flags |= TLRPC.FLAG_1;
-        if (poll.multiple_choice) poll.flags |= TLRPC.FLAG_2;
-        if (quiz) poll.flags |= TLRPC.FLAG_3;
+        if (pub) poll.flags |= org.telegram.tgnet.TLObject.FLAG_1;
+        if (poll.multiple_choice) poll.flags |= org.telegram.tgnet.TLObject.FLAG_2;
+        if (quiz) poll.flags |= org.telegram.tgnet.TLObject.FLAG_3;
 
         final ArrayList<Integer> correct = new ArrayList<>();
         int idx = 0;

@@ -160,35 +160,6 @@ public final class IosgramAssistantActivity extends BaseFragment
     private View headerAvatarView;
     private long playingMessageId = -1L;
 
-    private final AudioManager.OnAudioFocusChangeListener audioFocusListener = change -> AndroidUtilities.runOnUIThread(() -> {
-        if (mediaPlayer == null || !mediaPlayerPrepared) return;
-        if (change == AudioManager.AUDIOFOCUS_LOSS) {
-            stopAudio();
-            if (adapter != null) adapter.notifyDataSetChanged();
-        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_EXCLUSIVE) {
-            try {
-                if (mediaPlayer.isPlaying()) {
-                    mediaPlayer.pause();
-                    audioPausedByFocus = true;
-                    AndroidUtilities.cancelRunOnUIThread(audioProgressTick);
-                    if (adapter != null) adapter.notifyDataSetChanged();
-                }
-            } catch (Throwable ignore) {}
-        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            try { mediaPlayer.setVolume(0.22f, 0.22f); } catch (Throwable ignore) {}
-        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
-            try {
-                mediaPlayer.setVolume(1f, 1f);
-                if (audioPausedByFocus && !mediaPlayer.isPlaying()) {
-                    audioPausedByFocus = false;
-                    mediaPlayer.start();
-                    scheduleAudioTick();
-                    if (adapter != null) adapter.notifyDataSetChanged();
-                }
-            } catch (Throwable ignore) {}
-        }
-    });
-
     private final Runnable audioProgressTick = new Runnable() {
         @Override
         public void run() {
@@ -211,6 +182,35 @@ public final class IosgramAssistantActivity extends BaseFragment
             } catch (Throwable ignore) {}
         }
     };
+
+    private final AudioManager.OnAudioFocusChangeListener audioFocusListener = change -> AndroidUtilities.runOnUIThread(() -> {
+        if (mediaPlayer == null || !mediaPlayerPrepared) return;
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            stopAudio();
+            if (adapter != null) adapter.notifyDataSetChanged();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            try {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.pause();
+                    audioPausedByFocus = true;
+                    AndroidUtilities.cancelRunOnUIThread(audioProgressTick);
+                    if (adapter != null) adapter.notifyDataSetChanged();
+                }
+            } catch (Throwable ignore) {}
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            try { mediaPlayer.setVolume(0.22f, 0.22f); } catch (Throwable ignore) {}
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            try {
+                mediaPlayer.setVolume(1f, 1f);
+                if (audioPausedByFocus && !mediaPlayer.isPlaying()) {
+                    audioPausedByFocus = false;
+                    mediaPlayer.start();
+                    scheduleAudioTick();
+                    if (adapter != null) adapter.notifyDataSetChanged();
+                }
+            } catch (Throwable ignore) {}
+        }
+    });
 
     public IosgramAssistantActivity() {
         super();

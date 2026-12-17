@@ -95,10 +95,10 @@ public final class IosgramAssistantWidgets {
         if (EXT_URL.matcher(s).find()) {
             r.warnings.add(IosgramConfig.t("Найдены внешние http(s)-ссылки в src/href/url — Telegram блокирует их (используй inline SVG или data:).", "External http(s) URLs in src/href/url are blocked by Telegram; use inline SVG or data: URIs."));
         }
-        return new ValidationResult(raw.length, zlibLen, errs.isEmpty()) {{
-            this.errors.addAll(errs);
-            this.warnings.addAll(r.warnings);
-        }};
+        final ValidationResult out = new ValidationResult(raw.length, zlibLen, errs.isEmpty());
+        out.errors.addAll(errs);
+        out.warnings.addAll(r.warnings);
+        return out;
     }
 
     public static int zlibSize(byte[] raw) {

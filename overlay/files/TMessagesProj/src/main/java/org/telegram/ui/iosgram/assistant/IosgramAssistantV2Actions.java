@@ -343,6 +343,10 @@ final class IosgramAssistantV2Actions {
 
     // ---- Button actions ----
 
+    private boolean handleAction(String action, String payload) {
+        return handleAction(ActionButton.of("", action, payload));
+    }
+
     boolean handleAction(ActionButton btn) {
         if (btn == null || TextUtils.isEmpty(btn.action)) return false;
         final String act = btn.action;
