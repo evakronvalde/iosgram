@@ -282,8 +282,15 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         ));
         v2Card.addView(makeDivider());
         v2Card.addView(makeSwitchRow(
-            IosgramConfig.t("Кнопка в шапке списка чатов", "Button in chats header"),
-            IosgramConfig.t("Показывать иконку ассистента сверху (по умолч. выкл.)", "Show assistant icon in chats header (off by default)"),
+            IosgramConfig.t("Показывать в списке чатов", "Show in chat list"),
+            IosgramConfig.t("Закреплённый диалог ассистента среди обычных чатов", "Pinned assistant dialog alongside regular chats"),
+            IosgramAssistantConfig.showInDialogs(),
+            IosgramAssistantDialog::setVisibleInDialogs
+        ));
+        v2Card.addView(makeDivider());
+        v2Card.addView(makeSwitchRow(
+            IosgramConfig.t("Кнопка в классической шапке чатов", "Button in classic chats header"),
+            IosgramConfig.t("Иконка сверху, когда нижние вкладки отключены", "Top bar icon when bottom tabs are disabled"),
             IosgramAssistantConfig.showInDialogsHeader(),
             IosgramAssistantConfig::setShowInDialogsHeader
         ));

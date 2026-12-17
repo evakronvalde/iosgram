@@ -94,6 +94,10 @@ public final class IosgramAssistantConfig {
     private static final String K_MORNING_CARD = "morning_card_enabled";
     private static final String K_MORNING_DAY = "morning_card_day";
     private static final String K_SHOW_HEADER_BTN = "show_dialogs_header_btn";
+    private static final String K_SHOW_IN_DIALOGS = "show_in_dialogs";
+    private static final String K_DIALOG_PINNED = "dialog_pinned";
+    private static final String K_DIALOG_UNREAD = "dialog_unread";
+    private static final String K_INTRO_SHOWN = "intro_sheet_shown";
     private static final String K_BANNER_GAP = "banner_compensate_gap";
     private static final String K_BANNER_REVERSE = "banner_publish_order_right_first";
     private static final String K_COBALT_URL = "cobalt_api_url";
@@ -295,6 +299,35 @@ public final class IosgramAssistantConfig {
 
     public static boolean showInDialogsHeader() { return prefs().getBoolean(K_SHOW_HEADER_BTN, false); }
     public static void setShowInDialogsHeader(boolean v) { prefs().edit().putBoolean(K_SHOW_HEADER_BTN, v).apply(); }
+
+    public static boolean showInDialogs() { return prefs().getBoolean(K_SHOW_IN_DIALOGS, true); }
+    public static void setShowInDialogs(boolean v) { prefs().edit().putBoolean(K_SHOW_IN_DIALOGS, v).apply(); }
+
+    public static boolean isDialogPinned() { return prefs().getBoolean(K_DIALOG_PINNED, true); }
+    public static void setDialogPinned(boolean v) { prefs().edit().putBoolean(K_DIALOG_PINNED, v).apply(); }
+
+    public static boolean isDialogUnread() { return prefs().getBoolean(K_DIALOG_UNREAD, true); }
+    public static void setDialogUnread(boolean v) { prefs().edit().putBoolean(K_DIALOG_UNREAD, v).apply(); }
+
+    public static boolean isIntroShown() { return prefs().getBoolean(K_INTRO_SHOWN, false); }
+    public static void setIntroShown(boolean v) { prefs().edit().putBoolean(K_INTRO_SHOWN, v).apply(); }
+
+    public static String botName() {
+        return IosgramConfig.t("iOSgram Ассистент", "iOSgram Assistant");
+    }
+
+    public static String botDescription() {
+        return IosgramConfig.t(
+            "Личный встроенный помощник iOSgram — работает прямо здесь, полностью локально.\n\n"
+                + "Темы (.attheme), шрифты и редактирование любой строки интерфейса (/lang, /theme).\n"
+                + "Фото, баннеры историй 3x1, стикеры, аватары, треки, видео, голосовые и HTML-виджеты.\n"
+                + "Пересылай сообщения из любых чатов. ИИ-модель можно подключить в /settings.",
+            "Built-in personal helper for iOSgram — works right here, completely locally.\n\n"
+                + "Themes (.attheme), fonts, and editing any interface string (/lang, /theme).\n"
+                + "Photos, 3x1 story banners, stickers, avatars, tracks, video, voice, and HTML widgets.\n"
+                + "Forward messages from any chat. Optional AI models can be set up in /settings."
+        );
+    }
 
     public static boolean bannerCompensateGap() { return prefs().getBoolean(K_BANNER_GAP, true); }
     public static void setBannerCompensateGap(boolean v) { prefs().edit().putBoolean(K_BANNER_GAP, v).apply(); }

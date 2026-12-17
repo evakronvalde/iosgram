@@ -42,8 +42,7 @@ public final class IosgramAssistantBridge {
                 active.consumePendingFromBridge();
                 return;
             }
-            if (from.getParentLayout() == null) return;
-            from.presentFragment(new IosgramAssistantActivity());
+            IosgramAssistantDialog.open(from);
         });
     }
 

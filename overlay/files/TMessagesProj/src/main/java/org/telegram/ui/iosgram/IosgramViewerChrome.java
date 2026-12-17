@@ -1,30 +1,58 @@
 package org.telegram.ui.iosgram;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
+import static org.telegram.messenger.AndroidUtilities.dpf2;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.DrawableRes;
+import androidx.core.content.ContextCompat;
+
+import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.ui.ios.IosGlass;
+import org.telegram.ui.ios.IosGlassForeground;
 
 /**
- * F9: iOS 26 chrome pieces shared by the Quick Look viewer and the browser — glass circle buttons with SF-like glyphs,
- * a glass title capsule and a glass toolbar capsule. The «glass» over a WebView is a translucent fill with the iOS rim
- * and soft shadow (a live backdrop blur of a WebView is not available).
+ * F9: iOS 26 Liquid Glass chrome shared by the Quick Look viewer, the tab editor and the built-in browser —
+ * 44 pt glass circle buttons rendered with official Telegram-iOS monochrome vector templates, plus glass
+ * title/address/toolbar capsules backed by {@link IosGlass} optical fills and {@link IosGlassForeground}
+ * baked dual outer shadows and asymmetric directional specular rims (no live WebView RenderNode capture,
+ * and no software layer / setShadowLayer).
  */
 public final class IosgramViewerChrome {
+
+    private static final Rect TMP_SHADOW_RECT = new Rect();
+    private static final RectF TMP_INNER_RECT = new RectF();
+    private static final float[] TMP_RADII = new float[4];
+    private static final Paint LIFT_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint LIGHT_HAIRLINE_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint FALLBACK_SHADOW_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final DecelerateInterpolator EASE_OUT = new DecelerateInterpolator(1.8f);
+
+    static {
+        LIFT_PAINT.setStyle(Paint.Style.FILL);
+        LIGHT_HAIRLINE_PAINT.setStyle(Paint.Style.STROKE);
+        FALLBACK_SHADOW_PAINT.setStyle(Paint.Style.FILL);
+    }
 
     private IosgramViewerChrome() {
     }
@@ -42,64 +70,188 @@ public final class IosgramViewerChrome {
     }
 
     public static int glassFill() {
-        return dark() ? 0xD8262628 : 0xE6FAFAFA;
+        final boolean d = dark();
+        final int legacy = IosGlass.legacyFill(IosGlass.Kind.PANEL, d, 0);
+        // Over a live WebView without backdrop blur, slightly denser light frost preserves legibility over text.
+        return d ? legacy : 0xE2FFFFFF;
     }
 
     public static int background() {
         return dark() ? 0xFF000000 : 0xFFFFFFFF;
     }
 
-    /** Draws the glass capsule / circle: shadow, fill and the 0.8 pt rim. */
+    /**
+     * Draws an iOS 26 Liquid Glass capsule / circle: baked dual outer shadow, optical fill,
+     * subtle inner lens lift, and directional specular rim.
+     * Signature kept for {@link IosgramTabEditor}.
+     */
     static void drawGlass(Canvas canvas, RectF r, float radius, Paint fill, Paint rim) {
-        fill.setColor(glassFill());
-        fill.setShadowLayer(dp(3.5f), 0, dp(1.2f), dark() ? 0x55000000 : 0x26000000);
-        canvas.drawRoundRect(r, radius, radius, fill);
-        rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(Math.max(1, dp(0.8f)));
-        rim.setColor(dark() ? 0x1FFFFFFF : 0x99FFFFFF);
-        canvas.drawRoundRect(r, radius, radius, rim);
+        final float w = r.width();
+        final float h = r.height();
+        if (w <= 0f || h <= 0f) {
+            return;
+        }
+        final boolean d = dark();
+        final int base = glassFill();
+        final float clampedR = Math.min(radius, Math.min(w, h) * 0.5f);
+        final boolean isCapsule = clampedR >= Math.min(w, h) * 0.48f;
+
+        // 1. Baked dual outer shadow (30 pt / 20 pt, cached ALPHA_8 9-slice, hardware-accelerated)
+        TMP_SHADOW_RECT.set(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom));
+        if (!IosGlassForeground.drawShadowsBaked(canvas, TMP_SHADOW_RECT, clampedR, d ? 1.45f : 1.25f)) {
+            FALLBACK_SHADOW_PAINT.setColor(d ? 0x1F000000 : 0x0F000000);
+            TMP_INNER_RECT.set(r.left - dpf2(0.5f), r.top + dpf2(0.8f), r.right + dpf2(0.5f), r.bottom + dpf2(1.4f));
+            canvas.drawRoundRect(TMP_INNER_RECT, clampedR + dpf2(0.6f), clampedR + dpf2(0.6f), FALLBACK_SHADOW_PAINT);
+        }
+
+        // 2. Optical fill (no setShadowLayer)
+        fill.setStyle(Paint.Style.FILL);
+        fill.clearShadowLayer();
+        fill.setColor(base);
+        canvas.drawRoundRect(r, clampedR, clampedR, fill);
+
+        // 3. Subtle inner lens lift matching IosLiquidPillDrawable
+        final float liftInset = dpf2(0.75f);
+        if (w > liftInset * 2f && h > liftInset * 2f) {
+            LIFT_PAINT.setColor(d ? 0x0DFFFFFF : 0x22FFFFFF);
+            TMP_INNER_RECT.set(r.left + liftInset, r.top + liftInset, r.right - liftInset, r.bottom - liftInset);
+            canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - liftInset), Math.max(0f, clampedR - liftInset), LIFT_PAINT);
+        }
+
+        // 4. Directional asymmetric specular rim from IosGlassForeground
+        TMP_RADII[0] = TMP_RADII[1] = TMP_RADII[2] = TMP_RADII[3] = clampedR;
+        IosGlassForeground.drawRim(
+            canvas,
+            r.left, r.top, r.right, r.bottom,
+            TMP_RADII,
+            isCapsule,
+            IosGlass.rimWidthPt(IosGlass.Kind.PANEL),
+            base,
+            d,
+            1f
+        );
+
+        // 5. Hairline separation contour so white glass never dissolves into a pure white web page
+        final float stroke = Math.max(0.75f, dpf2(0.5f));
+        LIGHT_HAIRLINE_PAINT.setStrokeWidth(stroke);
+        LIGHT_HAIRLINE_PAINT.setColor(d ? 0x1AFFFFFF : 0x14000000);
+        final float half = stroke * 0.5f;
+        TMP_INNER_RECT.set(r.left + half, r.top + half, r.right - half, r.bottom - half);
+        canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - half), Math.max(0f, clampedR - half), LIGHT_HAIRLINE_PAINT);
     }
 
     public static final int CLOSE = 0, MORE = 1, BACK = 2, FORWARD = 3, SHARE = 4, RELOAD = 5, COMPASS = 6, UP = 7, DOWN = 8, SEARCH = 9, STOP = 10, CHECK = 11;
 
-    /** 44 pt glass circle with a glyph. */
+    @DrawableRes
+    private static int iconResFor(int type) {
+        switch (type) {
+            case CLOSE:
+                return R.drawable.ios_instant_view_close;
+            case MORE:
+                return R.drawable.ios_peer_info_buttonmore;
+            case BACK:
+                return R.drawable.ios_instant_view_back;
+            case FORWARD:
+                return R.drawable.ios_instant_view_forward;
+            case SHARE:
+                return R.drawable.ios_instant_view_share;
+            case RELOAD:
+                return R.drawable.ios_instant_view_settings_reload;
+            case COMPASS:
+                return R.drawable.ios_instant_view_browser;
+            case UP:
+                return R.drawable.ios_chat_input_search_upbutton;
+            case DOWN:
+                return R.drawable.ios_chat_input_search_downbutton;
+            case SEARCH:
+                return R.drawable.ios_navigation_search;
+            case CHECK:
+                return R.drawable.ios_navigation_done;
+            default:
+                return 0;
+        }
+    }
+
+    private static float iconSizeDpFor(int type) {
+        switch (type) {
+            case MORE:
+                return 28f;
+            case BACK:
+            case FORWARD:
+                return 24f;
+            case COMPASS:
+            case SHARE:
+            case UP:
+            case DOWN:
+            case CLOSE:
+            case CHECK:
+                return 22f;
+            case SEARCH:
+                return 21f;
+            case RELOAD:
+                return 20f;
+            default:
+                return 22f;
+        }
+    }
+
+    /** 44 pt glass circle (inside a 52 pt touch frame) with an official Telegram-iOS monochrome vector glyph. */
     public static class GlassButton extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glyph = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
         private final Path path = new Path();
+        private Drawable iconDrawable;
+        private int iconDrawableType = -1;
+        private int lastTintColor = 0;
+        private boolean hasLastTint;
         private int type;
         private boolean glass = true;
+        private float press;
+        private ValueAnimator pressAnimator;
 
         public GlassButton(Context context, int type) {
             super(context);
             this.type = type;
-            if (android.os.Build.VERSION.SDK_INT < 28) setLayerType(LAYER_TYPE_SOFTWARE, null);
             glyph.setStyle(Paint.Style.STROKE);
             glyph.setStrokeCap(Paint.Cap.ROUND);
-            glyph.setStrokeJoin(Paint.Join.ROUND);
-            // #68 H3.2: a software layer turns the ripple into a square — the press is drawn by hand, round
-            pressPaint.setColor(dark() ? 0x29FFFFFF : 0x1A000000);
+            glyph.setStrokeJoin(Paint.Cap.ROUND);
+            pressPaint.setStyle(Paint.Style.FILL);
         }
-
-        private final Paint pressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float press;
-        private android.animation.ValueAnimator pressAnimator;
 
         @Override
         public void setPressed(boolean pressed) {
             final boolean was = isPressed();
             super.setPressed(pressed);
-            if (was == pressed) return;
+            if (was == pressed || !isEnabled()) return;
             if (pressAnimator != null) pressAnimator.cancel();
-            pressAnimator = android.animation.ValueAnimator.ofFloat(press, pressed ? 1f : 0f);
-            pressAnimator.setDuration(pressed ? 90 : 260);
+            pressAnimator = ValueAnimator.ofFloat(press, pressed ? 1f : 0f);
+            pressAnimator.setDuration(pressed ? 85 : 240);
+            pressAnimator.setInterpolator(EASE_OUT);
             pressAnimator.addUpdateListener(an -> {
                 press = (float) an.getAnimatedValue();
+                final float s = 1f - press * (glass ? 0.08f : 0.10f);
+                setScaleX(s);
+                setScaleY(s);
                 invalidate();
             });
             pressAnimator.start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (pressAnimator != null) {
+                pressAnimator.cancel();
+                pressAnimator = null;
+            }
+            if (press != 0f) {
+                press = 0f;
+                setScaleX(1f);
+                setScaleY(1f);
+            }
         }
 
         public void setType(int type) {
@@ -118,160 +270,105 @@ public final class IosgramViewerChrome {
         @Override
         public void setEnabled(boolean enabled) {
             super.setEnabled(enabled);
+            if (!enabled && press != 0f) {
+                if (pressAnimator != null) pressAnimator.cancel();
+                press = 0f;
+                setScaleX(1f);
+                setScaleY(1f);
+            }
             invalidate();
+        }
+
+        private Drawable resolveIcon(int tint) {
+            if (iconDrawableType != type) {
+                iconDrawableType = type;
+                hasLastTint = false;
+                final int resId = iconResFor(type);
+                if (resId != 0) {
+                    final Drawable raw = ContextCompat.getDrawable(getContext(), resId);
+                    iconDrawable = raw != null ? raw.mutate() : null;
+                } else {
+                    iconDrawable = null;
+                }
+            }
+            if (iconDrawable != null && (!hasLastTint || lastTintColor != tint)) {
+                lastTintColor = tint;
+                hasLastTint = true;
+                iconDrawable.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
+            }
+            return iconDrawable;
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             final float w = getWidth(), h = getHeight();
+            if (w <= 0f || h <= 0f) return;
             final float cx = w / 2f, cy = h / 2f;
+            final boolean d = dark();
             if (glass) {
                 final float rad = Math.min(w, h) / 2f - dp(4);
                 r.set(cx - rad, cy - rad, cx + rad, cy + rad);
                 drawGlass(canvas, r, rad, fill, rim);
             }
-            if (press > 0) {
-                final int base = pressPaint.getColor();
-                pressPaint.setAlpha((int) (Color.alpha(base) * press));
-                final float pr = Math.min(w, h) / 2f - dp(glass ? 4 : 1);
+            if (press > 0f) {
+                pressPaint.setColor(Theme.multAlpha(d ? 0xFFFFFFFF : 0xFF000000, (d ? 0.16f : 0.10f) * press));
+                final float pr = Math.min(w, h) / 2f - dp(glass ? 4 : 2);
                 canvas.drawCircle(cx, cy, pr, pressPaint);
-                pressPaint.setColor(base);
             }
-            glyph.setColor(isEnabled() ? label() : (dark() ? 0x4DFFFFFF : 0x4D000000));
-            glyph.setStrokeWidth(dp(2f));
+            final int tint = isEnabled() ? label() : (d ? 0x45FFFFFF : 0x40000000);
+            if (type == STOP) {
+                // #74 O8: keep «stop loading» visually distinct from «close» (iOS ring with rounded stop square)
+                glyph.setColor(tint);
+                glyph.setStrokeWidth(dpf2(1.65f));
+                glyph.setStyle(Paint.Style.STROKE);
+                canvas.drawCircle(cx, cy, dpf2(8.6f), glyph);
+                glyph.setStyle(Paint.Style.FILL);
+                final float sq = dpf2(3.1f);
+                r.set(cx - sq, cy - sq, cx + sq, cy + sq);
+                canvas.drawRoundRect(r, dpf2(1.1f), dpf2(1.1f), glyph);
+                glyph.setStyle(Paint.Style.STROKE);
+                return;
+            }
+            final Drawable dr = resolveIcon(tint);
+            if (dr != null) {
+                final int size = Math.round(dpf2(iconSizeDpFor(type)));
+                final int half = size / 2;
+                final int icx = Math.round(cx);
+                final int icy = Math.round(cy);
+                dr.setBounds(icx - half, icy - half, icx - half + size, icy - half + size);
+                dr.draw(canvas);
+                return;
+            }
+            // Minimal fallback if a vector resource is ever unavailable
+            glyph.setColor(tint);
+            glyph.setStrokeWidth(dpf2(2f));
             glyph.setStyle(Paint.Style.STROKE);
-            final float a = dp(6.5f);
             path.reset();
-            switch (type) {
-                case CLOSE:
-                    canvas.drawLine(cx - a, cy - a, cx + a, cy + a, glyph);
-                    canvas.drawLine(cx + a, cy - a, cx - a, cy + a, glyph);
-                    break;
-                case STOP: {
-                    // #74 O8: «stop loading» was the same ✕ as «close» — now a loading ring with a stop square inside
-                    // (the shape iOS uses for stopping a running task), so the two buttons can't be confused
-                    glyph.setStrokeWidth(dp(1.6f));
-                    final float ring = dp(9);
-                    canvas.drawCircle(cx, cy, ring, glyph);
-                    glyph.setStyle(Paint.Style.FILL);
-                    final float sq = dp(3.4f);
-                    r.set(cx - sq, cy - sq, cx + sq, cy + sq);
-                    canvas.drawRoundRect(r, dp(1.2f), dp(1.2f), glyph);
-                    glyph.setStyle(Paint.Style.STROKE);
-                    break;
-                }
-                case MORE:
-                    glyph.setStyle(Paint.Style.FILL);
-                    for (int i = -1; i <= 1; i++) canvas.drawCircle(cx + i * dp(6.5f), cy, dp(2.1f), glyph);
-                    break;
-                case BACK:
-                    path.moveTo(cx + dp(3), cy - dp(8));
-                    path.lineTo(cx - dp(5), cy);
-                    path.lineTo(cx + dp(3), cy + dp(8));
-                    glyph.setStrokeWidth(dp(2.4f));
-                    canvas.drawPath(path, glyph);
-                    break;
-                case FORWARD:
-                    path.moveTo(cx - dp(3), cy - dp(8));
-                    path.lineTo(cx + dp(5), cy);
-                    path.lineTo(cx - dp(3), cy + dp(8));
-                    glyph.setStrokeWidth(dp(2.4f));
-                    canvas.drawPath(path, glyph);
-                    break;
-                case UP:
-                    path.moveTo(cx - dp(7), cy + dp(3.5f));
-                    path.lineTo(cx, cy - dp(3.5f));
-                    path.lineTo(cx + dp(7), cy + dp(3.5f));
-                    glyph.setStrokeWidth(dp(2.3f));
-                    canvas.drawPath(path, glyph);
-                    break;
-                case DOWN:
-                    path.moveTo(cx - dp(7), cy - dp(3.5f));
-                    path.lineTo(cx, cy + dp(3.5f));
-                    path.lineTo(cx + dp(7), cy - dp(3.5f));
-                    glyph.setStrokeWidth(dp(2.3f));
-                    canvas.drawPath(path, glyph);
-                    break;
-                case SHARE: {
-                    // square.and.arrow.up
-                    final float bw = dp(7.5f), top = cy - dp(2), bottom = cy + dp(9);
-                    path.moveTo(cx - dp(3.5f), top);
-                    path.lineTo(cx - bw, top);
-                    path.lineTo(cx - bw, bottom);
-                    path.lineTo(cx + bw, bottom);
-                    path.lineTo(cx + bw, top);
-                    path.lineTo(cx + dp(3.5f), top);
-                    glyph.setStrokeWidth(dp(1.8f));
-                    canvas.drawPath(path, glyph);
-                    canvas.drawLine(cx, cy - dp(10), cx, cy + dp(3), glyph);
-                    path.reset();
-                    path.moveTo(cx - dp(4), cy - dp(6));
-                    path.lineTo(cx, cy - dp(10));
-                    path.lineTo(cx + dp(4), cy - dp(6));
-                    canvas.drawPath(path, glyph);
-                    break;
-                }
-                case RELOAD: {
-                    // SF arrow.clockwise: an open ring (gap at the top right), the arrowhead at 12 o'clock pointing right
-                    final float rr = dp(8f);
-                    r.set(cx - rr, cy - rr, cx + rr, cy + rr);
-                    glyph.setStrokeWidth(dp(2f));
-                    canvas.drawArc(r, -40, 310, false, glyph);
-                    final float ex = cx, ey = cy - rr;
-                    path.moveTo(ex - dp(3.2f), ey - dp(3.6f));
-                    path.lineTo(ex + dp(0.8f), ey);
-                    path.lineTo(ex - dp(3.2f), ey + dp(3.6f));
-                    canvas.drawPath(path, glyph);
-                    break;
-                }
-                case COMPASS: {
-                    final float rr = dp(9);
-                    glyph.setStrokeWidth(dp(1.8f));
-                    canvas.drawCircle(cx, cy, rr, glyph);
-                    glyph.setStyle(Paint.Style.FILL);
-                    path.moveTo(cx + dp(4.5f), cy - dp(4.5f));
-                    path.lineTo(cx + dp(1.5f), cy + dp(1.5f));
-                    path.lineTo(cx - dp(4.5f), cy + dp(4.5f));
-                    path.lineTo(cx - dp(1.5f), cy - dp(1.5f));
-                    path.close();
-                    canvas.drawPath(path, glyph);
-                    break;
-                }
-                case SEARCH: {
-                    final float rr = dp(6.5f);
-                    glyph.setStrokeWidth(dp(2.2f));
-                    canvas.drawCircle(cx - dp(1.5f), cy - dp(1.5f), rr, glyph);
-                    canvas.drawLine(cx + dp(3.5f), cy + dp(3.5f), cx + dp(8.5f), cy + dp(8.5f), glyph);
-                    break;
-                }
-                case CHECK:
-                    path.moveTo(cx - dp(7), cy);
-                    path.lineTo(cx - dp(2), cy + dp(5));
-                    path.lineTo(cx + dp(7.5f), cy - dp(5.5f));
-                    glyph.setStrokeWidth(dp(2.4f));
-                    canvas.drawPath(path, glyph);
-                    break;
-            }
+            final float a = dpf2(6.5f);
+            canvas.drawLine(cx - a, cy - a, cx + a, cy + a, glyph);
+            canvas.drawLine(cx + a, cy - a, cx - a, cy + a, glyph);
         }
     }
 
-    /** Glass capsule behind any child layout (title pill, toolbar). */
+    /** Glass capsule behind any child layout (title pill, address bar, toolbar). */
     public static class GlassCapsule extends LinearLayout {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF r = new RectF();
-        private float progress = -1f;
         private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path clip = new Path();
-        // #68 H5: the press follows the capsule (was nothing / a rectangle from a child)
         private final Paint pressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final Path clip = new Path();
+        private float progress = -1f;
+        private float progressAlpha = 0f;
+        private ValueAnimator progressFadeAnimator;
         private float press;
-        private android.animation.ValueAnimator pressAnimator;
+        private ValueAnimator pressAnimator;
 
         public GlassCapsule(Context context) {
             super(context);
             setWillNotDraw(false);
-            if (android.os.Build.VERSION.SDK_INT < 28) setLayerType(LAYER_TYPE_SOFTWARE, null);
+            setClipChildren(false);
+            setClipToPadding(false);
             final int pad = dp(4);
             setPadding(pad, pad, pad, pad);
         }
@@ -284,38 +381,85 @@ public final class IosgramViewerChrome {
                 return;
             }
             if (pressAnimator != null) pressAnimator.cancel();
-            pressAnimator = android.animation.ValueAnimator.ofFloat(press, pressed ? 1f : 0f);
-            pressAnimator.setDuration(pressed ? 90 : 260);
+            pressAnimator = ValueAnimator.ofFloat(press, pressed ? 1f : 0f);
+            pressAnimator.setDuration(pressed ? 85 : 240);
+            pressAnimator.setInterpolator(EASE_OUT);
             pressAnimator.addUpdateListener(a -> {
                 press = (float) a.getAnimatedValue();
+                final float s = 1f - press * 0.015f;
+                setScaleX(s);
+                setScaleY(s);
                 invalidate();
             });
             pressAnimator.start();
         }
 
-        /** Loading progress drawn as a thin accent line along the bottom of the capsule; < 0 hides it. */
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (pressAnimator != null) {
+                pressAnimator.cancel();
+                pressAnimator = null;
+            }
+            if (progressFadeAnimator != null) {
+                progressFadeAnimator.cancel();
+                progressFadeAnimator = null;
+            }
+        }
+
+        /** Loading progress drawn as a thin accent line along the bottom of the capsule; < 0 or >= 1 fades out smoothly. */
         public void setProgress(float progress) {
-            this.progress = progress;
-            invalidate();
+            if (progress >= 0f && progress < 1f) {
+                if (progressFadeAnimator != null) {
+                    progressFadeAnimator.cancel();
+                    progressFadeAnimator = null;
+                }
+                this.progress = Math.max(0.05f, progress);
+                this.progressAlpha = 1f;
+                invalidate();
+            } else if (this.progress >= 0f && progressAlpha > 0f) {
+                this.progress = 1f;
+                if (progressFadeAnimator == null) {
+                    progressFadeAnimator = ValueAnimator.ofFloat(progressAlpha, 0f);
+                    progressFadeAnimator.setStartDelay(90);
+                    progressFadeAnimator.setDuration(220);
+                    progressFadeAnimator.setInterpolator(EASE_OUT);
+                    progressFadeAnimator.addUpdateListener(a -> {
+                        progressAlpha = (float) a.getAnimatedValue();
+                        if (progressAlpha <= 0f) {
+                            this.progress = -1f;
+                        }
+                        invalidate();
+                    });
+                    progressFadeAnimator.start();
+                }
+                invalidate();
+            } else {
+                this.progress = -1f;
+                this.progressAlpha = 0f;
+            }
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             final float inset = dp(4);
+            if (getWidth() <= inset * 2f || getHeight() <= inset * 2f) {
+                return;
+            }
             r.set(inset, inset, getWidth() - inset, getHeight() - inset);
             final float rad = r.height() / 2f;
             drawGlass(canvas, r, rad, fill, rim);
             if (press > 0f) {
-                pressPaint.setColor(Theme.multAlpha(label(), 0.12f * press));
+                pressPaint.setColor(Theme.multAlpha(label(), 0.10f * press));
                 canvas.drawRoundRect(r, rad, rad, pressPaint);
             }
-            if (progress >= 0f && progress < 1f) {
+            if (progress >= 0f && progressAlpha > 0f) {
                 canvas.save();
                 clip.reset();
                 clip.addRoundRect(r, rad, rad, Path.Direction.CW);
                 canvas.clipPath(clip);
-                progressPaint.setColor(IosColors.accent());
-                canvas.drawRect(r.left, r.bottom - dp(2.5f), r.left + r.width() * Math.max(0.05f, progress), r.bottom, progressPaint);
+                progressPaint.setColor(Theme.multAlpha(IosColors.accent(), progressAlpha));
+                canvas.drawRect(r.left, r.bottom - dpf2(2.2f), r.left + r.width() * progress, r.bottom, progressPaint);
                 canvas.restore();
             }
         }

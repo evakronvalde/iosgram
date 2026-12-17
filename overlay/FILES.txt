@@ -285,6 +285,7 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantAv
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantBridge.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantConfig.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantCreative.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantDialog.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantDownloader.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantEngine.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantFonts.java
