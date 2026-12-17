@@ -49,7 +49,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
     }
 
     private IosgramAssistantSettingsSheet(Context context, Runnable onChanged, Runnable onClearHistory) {
-        super(context, IosgramConfig.t("Настройки iOSgram", "iOSgram Settings"));
+        super(context, IosgramConfig.t("Настройки ассистента", "Assistant Settings"));
         this.onChanged = onChanged;
         this.onClearHistory = onClearHistory;
         this.dark = Theme.isCurrentThemeDark();
@@ -144,6 +144,17 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             IosgramAssistantConfig.keepContext(),
             IosgramAssistantConfig::setKeepContext
         ));
+        behaviorCard.addView(makeDivider());
+        behaviorCard.addView(makeActionRow(
+            IosgramConfig.t("Как получить бесплатный API-ключ", "How to get a free API key"),
+            IosgramConfig.t("Пошаговый гайд (Gemini, OpenRouter, Groq, GLM, CF)", "Step-by-step guide (Gemini, OpenRouter, Groq, GLM, CF)"),
+            false,
+            () -> IosgramAssistantMarkdown.showHtmlSheet(
+                ctx,
+                IosgramConfig.t("Гайд по API-ключам", "API Key Guide"),
+                IosgramAssistantMarkdown.markdownToFullHtml(IosgramAssistantGuides.apiKeyOverview())
+            )
+        ));
         body.addView(behaviorCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
         addSectionHeader(IosgramConfig.t("БАННЕРЫ ИСТОРИЙ", "STORY BANNERS"));
@@ -213,9 +224,26 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             IosgramAssistantConfig::setMorningCardEnabled
         ));
         v2Card.addView(makeDivider());
+        final String scope = IosgramAssistantConfig.trackEditScope();
+        final String scopeLabel = "title".equals(scope)
+            ? IosgramConfig.t("Только название", "Title only")
+            : ("artist".equals(scope)
+                ? IosgramConfig.t("Только исполнитель", "Artist only")
+                : IosgramConfig.t("Название и исполнитель", "Title and artist"));
+        v2Card.addView(makeActionRow(
+            IosgramConfig.t("Область правок трека (шрифт)", "Track font edit scope"),
+            scopeLabel,
+            false,
+            () -> {
+                final String next = "both".equals(scope) ? "title" : ("title".equals(scope) ? "artist" : "both");
+                IosgramAssistantConfig.setTrackEditScope(next);
+                rebuild();
+            }
+        ));
+        v2Card.addView(makeDivider());
         v2Card.addView(makeSwitchRow(
             IosgramConfig.t("Кнопка в шапке списка чатов", "Button in chats header"),
-            IosgramConfig.t("Быстрый доступ к iOSgram сверху", "Quick access button in Dialogs header"),
+            IosgramConfig.t("Показывать иконку ассистента сверху (по умолч. выкл.)", "Show assistant icon in chats header (off by default)"),
             IosgramAssistantConfig.showInDialogsHeader(),
             IosgramAssistantConfig::setShowInDialogsHeader
         ));
@@ -268,6 +296,18 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             () -> {
                 final int n = IosgramAssistantConfig.clearMediaDir();
                 android.widget.Toast.makeText(getContext(), IosgramConfig.t("Удалено файлов: " + n, "Removed: " + n), android.widget.Toast.LENGTH_SHORT).show();
+                rebuild();
+            }
+        ));
+        dataCard.addView(makeDivider());
+        dataCard.addView(makeActionRow(
+            IosgramConfig.t("Сбросить счётчик запросов ИИ", "Reset AI usage counter"),
+            IosgramAssistantConfig.getAiRequestCount() + IosgramConfig.t(" запр., ", " req, ")
+                + IosgramAssistantConfig.getAiCharCount() + IosgramConfig.t(" симв.", " chars"),
+            false,
+            () -> {
+                IosgramAssistantConfig.resetAiUsage();
+                android.widget.Toast.makeText(getContext(), IosgramConfig.t("Счётчик сброшен", "Counter reset"), android.widget.Toast.LENGTH_SHORT).show();
                 rebuild();
             }
         ));
@@ -361,6 +401,17 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             ));
         }
 
+        card.addView(makeDivider());
+        card.addView(makeActionRow(
+            IosgramConfig.t("Где взять ключ ", "Get a key for ") + IosgramAssistantConfig.providerTitle(provider),
+            IosgramConfig.t("Открыть инструкцию", "Open guide"),
+            false,
+            () -> IosgramAssistantMarkdown.showHtmlSheet(
+                ctx,
+                IosgramAssistantConfig.providerTitle(provider),
+                IosgramAssistantMarkdown.markdownToFullHtml(IosgramAssistantGuides.providerGuide(provider))
+            )
+        ));
         card.addView(makeDivider());
         final String[] presets = IosgramAssistantConfig.presetModels(provider);
         card.addView(makeActionRow(

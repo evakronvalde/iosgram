@@ -12,8 +12,12 @@ import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
@@ -34,6 +38,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -131,8 +136,67 @@ public final class IosgramAssistantActivity extends BaseFragment
     private String pendingPickPayload = "";
 
     private MediaPlayer mediaPlayer;
+    private boolean mediaPlayerPrepared;
+    private boolean audioPausedByFocus;
+    private boolean audioSeeking;
+    private AudioManager audioManager;
+    private Object audioFocusRequest; // android.media.AudioFocusRequest on API 26+
+    private SeekBar activeSeekBar;
+    private TextView activeAudioTimeView;
     private View headerAvatarView;
     private long playingMessageId = -1L;
+
+    private final AudioManager.OnAudioFocusChangeListener audioFocusListener = change -> AndroidUtilities.runOnUIThread(() -> {
+        if (mediaPlayer == null || !mediaPlayerPrepared) return;
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            stopAudio();
+            if (adapter != null) adapter.notifyDataSetChanged();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_EXCLUSIVE) {
+            try {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.pause();
+                    audioPausedByFocus = true;
+                    AndroidUtilities.cancelRunOnUIThread(audioProgressTick);
+                    if (adapter != null) adapter.notifyDataSetChanged();
+                }
+            } catch (Throwable ignore) {}
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            try { mediaPlayer.setVolume(0.22f, 0.22f); } catch (Throwable ignore) {}
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            try {
+                mediaPlayer.setVolume(1f, 1f);
+                if (audioPausedByFocus && !mediaPlayer.isPlaying()) {
+                    audioPausedByFocus = false;
+                    mediaPlayer.start();
+                    scheduleAudioTick();
+                    if (adapter != null) adapter.notifyDataSetChanged();
+                }
+            } catch (Throwable ignore) {}
+        }
+    });
+
+    private final Runnable audioProgressTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mediaPlayer == null || !mediaPlayerPrepared || playingMessageId == -1L) return;
+            try {
+                final int pos = Math.max(0, mediaPlayer.getCurrentPosition());
+                final int dur = Math.max(0, mediaPlayer.getDuration());
+                if (!audioSeeking) {
+                    if (activeSeekBar != null && dur > 0) {
+                        if (activeSeekBar.getMax() != dur) activeSeekBar.setMax(dur);
+                        activeSeekBar.setProgress(Math.min(pos, dur));
+                    }
+                    if (activeAudioTimeView != null) {
+                        activeAudioTimeView.setText(formatAudioProgress(pos, dur));
+                    }
+                }
+                if (mediaPlayer.isPlaying()) {
+                    AndroidUtilities.runOnUIThread(this, 250);
+                }
+            } catch (Throwable ignore) {}
+        }
+    };
 
     public IosgramAssistantActivity() {
         super();
@@ -435,6 +499,7 @@ public final class IosgramAssistantActivity extends BaseFragment
             {IosgramConfig.t("Пост в канал", "Post"), "cmd:/post"},
             {IosgramConfig.t("HTML-виджет", "Widget"), "cmd:/widget"},
             {IosgramConfig.t("Тема TG", "Theme"), "cmd:/theme"},
+            {IosgramConfig.t("Язык / строки", "Language"), "cmd:/lang"},
             {IosgramConfig.t("Отсчёт дней", "Countdown"), "cmd:/countdown"},
             {IosgramConfig.t("Баннер 3x1", "Banner 3x1"), "cmd:/banner"},
             {IosgramConfig.t("Ключи ИИ", "API Keys"), "cmd:/keys"},
@@ -479,6 +544,11 @@ public final class IosgramAssistantActivity extends BaseFragment
         if (Build.VERSION.SDK_INT >= 21) box.setElevation(dp(8));
 
         final String[][] cmds = {
+            {"/lang", IosgramConfig.t("Редактировать язык и все строки", "Edit language & all strings")},
+            {"/theme", IosgramConfig.t("Создать или изменить тему (.attheme)", "Create or edit theme (.attheme)")},
+            {"/widget", IosgramConfig.t("Telegram HTML-виджеты", "Telegram HTML widgets")},
+            {"/sticker", IosgramConfig.t("Стикеры, эмодзи и стикерпаки", "Stickers, emoji & packs")},
+            {"/post", IosgramConfig.t("Конструктор поста, опроса, чеклиста", "Post, poll & checklist builder")},
             {"/banner", IosgramConfig.t("Нарезать баннер историй (3x1)", "Slice story banner (3x1)")},
             {"/font", IosgramConfig.t("Красивые шрифты для текста", "Fancy Unicode fonts")},
             {"/lower", IosgramConfig.t("Перевести в лапслок", "Convert to lowercase")},
@@ -625,23 +695,110 @@ public final class IosgramAssistantActivity extends BaseFragment
 
     // ---- Audio playback ----
 
+    private boolean isAudioActivelyPlaying(long msgId) {
+        if (playingMessageId != msgId || mediaPlayer == null || !mediaPlayerPrepared) return false;
+        try { return mediaPlayer.isPlaying(); } catch (Throwable ignore) { return false; }
+    }
+
+    private static String formatAudioProgress(int posMs, int durMs) {
+        final String cur = IosgramAssistantAudio.formatDuration(Math.max(0, posMs / 1000));
+        if (durMs <= 0) return cur;
+        return cur + " / " + IosgramAssistantAudio.formatDuration(Math.max(0, durMs / 1000));
+    }
+
+    private void scheduleAudioTick() {
+        AndroidUtilities.cancelRunOnUIThread(audioProgressTick);
+        AndroidUtilities.runOnUIThread(audioProgressTick, 120);
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean requestAudioFocus() {
+        try {
+            final Context ctx = getParentActivity();
+            if (ctx == null) return true;
+            if (audioManager == null) {
+                audioManager = (AudioManager) ctx.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+            }
+            if (audioManager == null) return true;
+            if (Build.VERSION.SDK_INT >= 26) {
+                final AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build();
+                final AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(audioFocusListener)
+                    .build();
+                audioFocusRequest = req;
+                return audioManager.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            }
+            return audioManager.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+                == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void abandonAudioFocus() {
+        try {
+            if (audioManager == null) return;
+            if (Build.VERSION.SDK_INT >= 26 && audioFocusRequest instanceof AudioFocusRequest) {
+                audioManager.abandonAudioFocusRequest((AudioFocusRequest) audioFocusRequest);
+            } else {
+                audioManager.abandonAudioFocus(audioFocusListener);
+            }
+        } catch (Throwable ignore) {}
+        audioFocusRequest = null;
+    }
+
     private void togglePlayAudio(Message m) {
         if (m == null || TextUtils.isEmpty(m.mediaPath)) return;
         if (playingMessageId == m.id && mediaPlayer != null) {
-            stopAudio();
+            if (!mediaPlayerPrepared) {
+                stopAudio();
+            } else {
+                try {
+                    if (mediaPlayer.isPlaying()) {
+                        mediaPlayer.pause();
+                        audioPausedByFocus = false;
+                        AndroidUtilities.cancelRunOnUIThread(audioProgressTick);
+                        abandonAudioFocus();
+                    } else if (requestAudioFocus()) {
+                        audioPausedByFocus = false;
+                        mediaPlayer.setVolume(1f, 1f);
+                        mediaPlayer.start();
+                        scheduleAudioTick();
+                    }
+                } catch (Throwable ignore) {
+                    stopAudio();
+                }
+            }
             if (adapter != null) adapter.notifyDataSetChanged();
             return;
         }
         stopAudio();
+        if (!requestAudioFocus()) {
+            showToast(IosgramConfig.t("Не удалось получить аудиофокус", "Could not acquire audio focus"));
+            return;
+        }
         try {
             final MediaPlayer mp = new MediaPlayer();
+            if (Build.VERSION.SDK_INT >= 21) {
+                mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            }
             mp.setDataSource(m.mediaPath);
             mp.setOnPreparedListener(p -> {
                 if (mediaPlayer != p) {
                     try { p.release(); } catch (Throwable ignore) {}
                     return;
                 }
+                mediaPlayerPrepared = true;
                 try { p.start(); } catch (Throwable ignore) {}
+                scheduleAudioTick();
                 if (adapter != null) adapter.notifyDataSetChanged();
             });
             mp.setOnCompletionListener(p -> {
@@ -654,6 +811,8 @@ public final class IosgramAssistantActivity extends BaseFragment
                 return true;
             });
             mediaPlayer = mp;
+            mediaPlayerPrepared = false;
+            audioPausedByFocus = false;
             playingMessageId = m.id;
             mp.prepareAsync();
             if (adapter != null) adapter.notifyDataSetChanged();
@@ -665,12 +824,19 @@ public final class IosgramAssistantActivity extends BaseFragment
     }
 
     private void stopAudio() {
+        AndroidUtilities.cancelRunOnUIThread(audioProgressTick);
         playingMessageId = -1L;
+        mediaPlayerPrepared = false;
+        audioPausedByFocus = false;
+        audioSeeking = false;
+        activeSeekBar = null;
+        activeAudioTimeView = null;
         if (mediaPlayer != null) {
             try { mediaPlayer.stop(); } catch (Throwable ignore) {}
             try { mediaPlayer.release(); } catch (Throwable ignore) {}
             mediaPlayer = null;
         }
+        abandonAudioFocus();
     }
 
     // ---- Activity result (file picker) ----
@@ -1604,7 +1770,8 @@ public final class IosgramAssistantActivity extends BaseFragment
             final String cover = meta.optString("cover", "");
             final int dur = meta.optInt("duration", 0);
             final String ext = meta.optString("ext", "").toUpperCase(Locale.US);
-            final boolean playing = playingMessageId == m.id;
+            final boolean isCurrent = playingMessageId == m.id;
+            final boolean playing = isAudioActivelyPlaying(m.id);
 
             final LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1666,7 +1833,74 @@ public final class IosgramAssistantActivity extends BaseFragment
                 col.addView(d);
             }
             row.addView(col, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+            if (isCurrent) {
+                final LinearLayout wrap = new LinearLayout(ctx);
+                wrap.setOrientation(LinearLayout.VERTICAL);
+                wrap.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                wrap.addView(buildInlineSeekBar(ctx, dur, sub, isUser ? Color.WHITE : accent),
+                    LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+                return wrap;
+            }
             return row;
+        }
+
+        private View buildInlineSeekBar(Context ctx, int fallbackDurSec, int sub, int tint) {
+            final LinearLayout box = new LinearLayout(ctx);
+            box.setOrientation(LinearLayout.HORIZONTAL);
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setMinimumWidth(dp(230));
+
+            int durMs = Math.max(0, fallbackDurSec) * 1000;
+            int posMs = 0;
+            if (mediaPlayer != null && mediaPlayerPrepared) {
+                try {
+                    final int md = mediaPlayer.getDuration();
+                    if (md > 0) durMs = md;
+                    posMs = Math.max(0, mediaPlayer.getCurrentPosition());
+                } catch (Throwable ignore) {}
+            }
+
+            final SeekBar sb = new SeekBar(ctx);
+            sb.setMax(Math.max(1000, durMs));
+            sb.setProgress(Math.min(posMs, sb.getMax()));
+            sb.setPadding(dp(6), dp(2), dp(6), dp(2));
+            if (Build.VERSION.SDK_INT >= 21) {
+                sb.setThumbTintList(ColorStateList.valueOf(tint));
+                sb.setProgressTintList(ColorStateList.valueOf(tint));
+                sb.setProgressBackgroundTintList(ColorStateList.valueOf(ColorUtils.setAlphaComponent(sub, 90)));
+            }
+            final TextView tv = new TextView(ctx);
+            tv.setText(formatAudioProgress(posMs, durMs));
+            tv.setTextColor(sub);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            tv.setSingleLine(true);
+
+            final int finalDurMs = durMs;
+            sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    if (fromUser) {
+                        tv.setText(formatAudioProgress(progress, Math.max(seekBar.getMax(), finalDurMs)));
+                    }
+                }
+                @Override
+                public void onStartTrackingTouch(SeekBar seekBar) {
+                    audioSeeking = true;
+                }
+                @Override
+                public void onStopTrackingTouch(SeekBar seekBar) {
+                    audioSeeking = false;
+                    if (mediaPlayer != null && mediaPlayerPrepared) {
+                        try { mediaPlayer.seekTo(seekBar.getProgress()); } catch (Throwable ignore) {}
+                    }
+                    scheduleAudioTick();
+                }
+            });
+            activeSeekBar = sb;
+            activeAudioTimeView = tv;
+            box.addView(sb, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 6, 0));
+            box.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            return box;
         }
 
         private View buildGenericMediaRow(Message m, int fg, int sub, int accent, boolean isUser) {
@@ -1679,7 +1913,8 @@ public final class IosgramAssistantActivity extends BaseFragment
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             final ImageView ic = new ImageView(ctx);
-            final int res = m.mediaType == IosgramAssistantModels.MEDIA_VOICE ? R.drawable.msg_voice_unmuted
+            final int res = m.mediaType == IosgramAssistantModels.MEDIA_VOICE
+                ? (isAudioActivelyPlaying(m.id) ? R.drawable.ios_chat_context_menu_pause : R.drawable.ios_chat_context_menu_play)
                 : (m.mediaType == IosgramAssistantModels.MEDIA_VIDEO ? R.drawable.msg_videocall : R.drawable.msg_media);
             ic.setImageResource(res);
             ic.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.MULTIPLY));
@@ -1710,6 +1945,14 @@ public final class IosgramAssistantActivity extends BaseFragment
             row.addView(col, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
             if (m.mediaType == IosgramAssistantModels.MEDIA_VOICE && !TextUtils.isEmpty(m.mediaPath)) {
                 ic.setOnClickListener(v -> togglePlayAudio(m));
+                if (playingMessageId == m.id) {
+                    final LinearLayout wrap = new LinearLayout(ctx);
+                    wrap.setOrientation(LinearLayout.VERTICAL);
+                    wrap.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                    wrap.addView(buildInlineSeekBar(ctx, dur, sub, isUser ? Color.WHITE : accent),
+                        LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+                    return wrap;
+                }
             }
             return row;
         }

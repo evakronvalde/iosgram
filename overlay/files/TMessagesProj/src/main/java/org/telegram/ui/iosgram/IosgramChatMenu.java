@@ -258,7 +258,7 @@ public final class IosgramChatMenu {
             case S_STICKERS: return t("Стикеры и эмодзи", "Stickers and Emoji");
             case S_SAVED: return t("Избранное", "Saved Messages");
             case S_MY_MUSIC: return t("Моя музыка", "My Music");
-            case S_ASSISTANT: return t("iOSgram (ассистент)", "iOSgram Assistant");
+            case S_ASSISTANT: return t("Ассистент", "Assistant");
             case S_IOSGRAM: return IosgramFeaturesActivity.title().toString();
         }
         return key;

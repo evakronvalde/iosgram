@@ -347,7 +347,7 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
                 + "- **Треки, видео и фото:** теги/обложки/обрезка/скорость, `song.link`, видео в кружок, баннеры историй `3x1/3x2/3x3`, коллажи, PDF, QR-коды, скачивание по ссылкам.\n"
                 + "- **Напоминания и отсчёты:** «напомни завтра в 19:00» и счётчик дней до НГ/ДР через Избранное.\n"
                 + "- **Помощь и крашлоги:** пошаговые гайды по API-ключам (вкл. Итоги года), разбор крашлогов, поиск настроек и советы по обходным решениям.\n\n"
-                + "Отправь файл, ссылку или перешли сообщение из чата через **«В iOSgram»**.",
+                + "Отправь файл, ссылку или перешли сообщение из чата через **«В ассистента»**.",
             "**Hi! I'm iOSgram** — your built-in local assistant.\n\n"
                 + "Everything deterministic runs **locally with zero AI tokens**:\n"
                 + "- **Sticker & emoji packs:** static `512x512` / `100x100`, ML Kit background removal, outlines, **animated WebM** from video/text/photo, and direct pack creation (no `@Stickers`).\n"
@@ -357,7 +357,7 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
                 + "- **Tracks, video & photos:** tags/covers/trim/speed, `song.link`, video-to-round note, `3x1/3x2/3x3` story banners, collages, PDF, QR codes, link downloader.\n"
                 + "- **Reminders & countdowns:** natural dates and countdowns to events saved as scheduled messages in Saved Messages.\n"
                 + "- **Help & crash logs:** step-by-step API key guides (incl. Year in Review), crash log diagnostics, settings finder, and practical workarounds.\n\n"
-                + "Attach a file, paste a link, or forward any message via **\"Send to iOSgram\"**."
+                + "Attach a file, paste a link, or forward any message via **\"Send to Assistant\"**."
         ));
         w.providerTag = IosgramConfig.t("Локально", "Local");
         w.addRow(

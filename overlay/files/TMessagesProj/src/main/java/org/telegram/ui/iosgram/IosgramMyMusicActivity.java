@@ -1718,7 +1718,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                 });
         }
         if (tmo != null) {
-            o.add(R.drawable.iosgram_settings_features, t("В iOSgram", "Send to iOSgram"),
+            o.add(R.drawable.iosgram_settings_features, t("В ассистента", "Send to Assistant"),
                 () -> org.telegram.ui.iosgram.assistant.IosgramAssistantBridge.forwardOne(this, tmo, tmo.getDialogId(), t("Моя музыка", "My Music")));
         }
         if (!t.safLocal && !t.nativeProvider) {

@@ -587,8 +587,8 @@ public final class IosgramAssistantEngine {
                 IosgramStatsSheet.show(host.getFragment(), did);
             } else {
                 host.addMessage(Message.bot(IosgramConfig.t(
-                    "Перешли сообщение из нужного чата (через меню «В iOSgram») и снова вызови `/stats` — открою статистику этого чата.",
-                    "Forward a message from a chat via \"Send to iOSgram\" and run `/stats` to open its analytics."
+                    "Перешли сообщение из нужного чата (через меню «В ассистента») и снова вызови `/stats` — открою статистику этого чата.",
+                    "Forward a message from a chat via \"Send to Assistant\" and run `/stats` to open its analytics."
                 )));
             }
             return;
@@ -1972,13 +1972,39 @@ public final class IosgramAssistantEngine {
     private void postFileMenu(Message fm) {
         final JSONObject meta = fm.meta();
         final String name = meta.optString("name", "file");
+        final String low = name.toLowerCase(Locale.US);
         final long sz = meta.optLong("size", 0L);
         final Message m = Message.bot("**" + name + "** (" + IosgramAssistantConfig.formatBytes(sz) + ")");
         final String idJson = IosgramAssistantModels.jstr("id", fm.id);
-        m.addRow(
-            ActionButton.primary(IosgramConfig.t("Открыть (Quick Look)", "Open (Quick Look)"), "open_quicklook", idJson),
-            ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", idJson)
-        );
+        if (!TextUtils.isEmpty(fm.mediaPath) && IosgramAssistantLangGen.isLangFileName(name)) {
+            if (low.endsWith(".xml")) {
+                m.addRow(
+                    ActionButton.primary(IosgramConfig.t("Импортировать как язык", "Import as language"), "lang_import_file", fm.mediaPath),
+                    ActionButton.of(IosgramConfig.t("Установить .xml в TG", "Install .xml in TG"), "lang_install_xml", fm.mediaPath)
+                );
+                m.addRow(
+                    ActionButton.of(IosgramConfig.t("Открыть (Quick Look)", "Open (Quick Look)"), "open_quicklook", idJson),
+                    ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", idJson)
+                );
+            } else {
+                m.addRow(
+                    ActionButton.primary(IosgramConfig.t("Импортировать как язык", "Import as language"), "lang_import_file", fm.mediaPath),
+                    ActionButton.of(IosgramConfig.t("Открыть (Quick Look)", "Open (Quick Look)"), "open_quicklook", idJson),
+                    ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", idJson)
+                );
+            }
+        } else if (!TextUtils.isEmpty(fm.mediaPath) && low.endsWith(".attheme")) {
+            m.addRow(
+                ActionButton.primary(IosgramConfig.t("Применить тему", "Apply theme"), "theme_apply",
+                    IosgramAssistantModels.jstr("path", fm.mediaPath, "name", name.replace(".attheme", ""))),
+                ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", idJson)
+            );
+        } else {
+            m.addRow(
+                ActionButton.primary(IosgramConfig.t("Открыть (Quick Look)", "Open (Quick Look)"), "open_quicklook", idJson),
+                ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", idJson)
+            );
+        }
         host.addMessage(m);
     }
 

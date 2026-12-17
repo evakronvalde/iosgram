@@ -293,7 +293,7 @@ public final class IosgramAssistantConfig {
     public static String lastMorningCardDay() { return prefs().getString(K_MORNING_DAY, ""); }
     public static void setLastMorningCardDay(String day) { prefs().edit().putString(K_MORNING_DAY, day == null ? "" : day).apply(); }
 
-    public static boolean showInDialogsHeader() { return prefs().getBoolean(K_SHOW_HEADER_BTN, true); }
+    public static boolean showInDialogsHeader() { return prefs().getBoolean(K_SHOW_HEADER_BTN, false); }
     public static void setShowInDialogsHeader(boolean v) { prefs().edit().putBoolean(K_SHOW_HEADER_BTN, v).apply(); }
 
     public static boolean bannerCompensateGap() { return prefs().getBoolean(K_BANNER_GAP, true); }

@@ -25,6 +25,8 @@ import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.iosgram.IosgramConfig;
 import org.telegram.ui.iosgram.IosgramDeleted;
 import org.telegram.ui.iosgram.IosgramEditHistory;
+import org.telegram.ui.iosgram.IosgramLangCustomizer;
+import org.telegram.ui.iosgram.IosgramLangCustomizerActivity;
 import org.telegram.ui.iosgram.IosgramStatsSheet;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantEngine.Host;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.ActionButton;
@@ -35,8 +37,10 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Modular v2 command & button dispatcher for the {@code iOSgram} assistant.
@@ -173,6 +177,13 @@ final class IosgramAssistantV2Actions {
             case "/themes":
                 handleThemeCommand(arg);
                 return true;
+            case "/lang":
+            case "/language":
+            case "/strings":
+            case "/язык":
+            case "/строки":
+                handleLangCommand(arg);
+                return true;
             case "/remind":
             case "/reminder":
                 handleReminderCommand(arg, false);
@@ -294,6 +305,24 @@ final class IosgramAssistantV2Actions {
             handleThemeCommand("");
             return true;
         }
+        if ((low.contains("язык") || low.contains("строк") || low.contains("надпис") || low.contains("локализац") || low.contains("langpack") || low.contains("language"))
+            && (low.contains("сделай") || low.contains("измени") || low.contains("поменя") || low.contains("замен") || low.contains("редактир") || low.contains("найд") || low.contains("экспорт") || low.contains("edit") || low.contains("change") || low.contains("replace") || low.contains("find"))) {
+            if (low.contains("найд") || low.contains("find")) {
+                final String q = text.replaceFirst("(?iu)^.*?(?:найд[иь]|find)\\s+(?:строк[уи]|надпис[ьи]|string)?\\s*", "").trim();
+                handleLangCommand(q.isEmpty() ? "" : "find " + q);
+                return true;
+            }
+            if (low.contains("экспорт") || low.contains("export")) {
+                runLangExport(low.contains("json") ? "json" : (low.contains("весь") || low.contains("полн") || low.contains("full") ? "xml_full" : "xml"));
+                return true;
+            }
+            if (low.contains("стил") || low.contains("style") || low.contains("пират") || low.contains("кибер") || low.contains("мил") || low.contains("гопн") || low.contains("мем")) {
+                requestAiLangStyle(text, "core", 0);
+                return true;
+            }
+            handleLangCommand("");
+            return true;
+        }
         if ((low.contains("виджет") || low.contains("widget")) && (low.contains("сделай") || low.contains("создай") || low.contains("html") || low.contains("make") || low.contains("шаблон"))) {
             handleWidgetCommand(text);
             return true;
@@ -387,6 +416,120 @@ final class IosgramAssistantV2Actions {
                     ? IosgramConfig.t("Предыдущая тема возвращена.", "Previous theme restored.")
                     : IosgramConfig.t("Нет сохранённой предыдущей темы.", "No previous theme saved."));
                 return true;
+            case "lang_hub":
+                postLangHub();
+                return true;
+            case "lang_find_prompt":
+                host.promptTextInput(
+                    IosgramConfig.t("Поиск по всем строкам", "Search all strings"),
+                    IosgramConfig.t("Введи слово или ключ (например: В сети, Online, @Common.Edit)", "Enter text or key (e.g. Online, Typing, @Common.Edit)"),
+                    q -> runLangFind(q)
+                );
+                return true;
+            case "lang_set_prompt":
+                host.promptTextInput(
+                    IosgramConfig.t("Изменить строку", "Edit string"),
+                    IosgramConfig.t("Формат: ключ или текст = новое значение (например: В сети = Тут)", "Format: key or text = new value (e.g. Online = Here)"),
+                    raw -> handleLangCommand("set " + raw)
+                );
+                return true;
+            case "lang_set_key": {
+                final JSONObject jo = parseJson(p);
+                final String key = jo.optString("k", p);
+                final String cur = IosgramLangCustomizer.getCustom(key);
+                final String base = jo.optString("v", IosgramLangCustomizer.resolveBaseDefault(key));
+                final String shown = TextUtils.isEmpty(cur) ? base : cur;
+                host.promptTextInput(
+                    IosgramConfig.t("Новое значение для ", "New value for ") + key,
+                    IosgramConfig.t("Сейчас: ", "Current: ") + (shown.length() > 60 ? shown.substring(0, 57) + "..." : shown),
+                    nv -> runLangSet(key, nv)
+                );
+                return true;
+            }
+            case "lang_reset_key":
+                runLangSet(p, "");
+                return true;
+            case "lang_replace_prompt":
+                host.promptTextInput(
+                    IosgramConfig.t("Заменить везде", "Replace everywhere"),
+                    IosgramConfig.t("Формат: что => на что (например: сообщение => письмо)", "Format: find => replace (e.g. message => note)"),
+                    raw -> handleLangCommand("replace " + raw)
+                );
+                return true;
+            case "lang_presets_menu":
+                postLangPresetsMenu();
+                return true;
+            case "lang_preset":
+                runLangPreset(p);
+                return true;
+            case "lang_style_prompt":
+                host.promptTextInput(
+                    IosgramConfig.t("Стиль языка через ИИ", "AI language style"),
+                    IosgramConfig.t("Опиши стиль (например: пиратский, вежливый, киберпанк, лаконичный)", "Describe style (e.g. pirate, cyberpunk, concise, formal)"),
+                    desc -> requestAiLangStyle(desc, TextUtils.isEmpty(p) ? "core" : p, 0)
+                );
+                return true;
+            case "lang_style_batch": {
+                final JSONObject jo = parseJson(p);
+                requestAiLangStyle(jo.optString("style", ""), jo.optString("scope", "core"), jo.optInt("offset", 0));
+                return true;
+            }
+            case "lang_export":
+                runLangExport(p);
+                return true;
+            case "lang_import_file":
+                runLangImport(new File(p));
+                return true;
+            case "lang_install_xml": {
+                final File f = new File(p);
+                final boolean ok = IosgramAssistantLangGen.applyAsLocalTelegramPack(f, host.getAccount());
+                if (ok) applyAndRefreshLang();
+                host.showToast(ok
+                    ? IosgramConfig.t("Языковой пакет установлен в Telegram!", "Language pack installed in Telegram!")
+                    : IosgramConfig.t("Не удалось применить XML (нужны LanguageName/LanguageCode).", "Failed to install XML (LanguageName/LanguageCode required)."));
+                return true;
+            }
+            case "lang_list":
+                postLangList();
+                return true;
+            case "lang_toggle": {
+                final boolean next = !IosgramLangCustomizer.isEnabled();
+                IosgramLangCustomizer.setEnabled(next);
+                applyAndRefreshLang();
+                host.showToast(next ? IosgramConfig.t("Свой язык включён", "Custom language enabled")
+                    : IosgramConfig.t("Свой язык выключен", "Custom language disabled"));
+                return true;
+            }
+            case "lang_undo": {
+                final Message pend = pendingMsg(IosgramConfig.t("Откатываю изменения языка...", "Restoring previous language..."));
+                Utilities.globalQueue.postRunnable(() -> {
+                    final int n = IosgramLangCustomizer.restoreUndoSnapshot();
+                    AndroidUtilities.runOnUIThread(() -> {
+                        pend.isPending = false;
+                        if (n < 0) {
+                            pend.text = IosgramConfig.t("Нет сохранённого снимка для отката.", "No undo snapshot available.");
+                        } else {
+                            applyAndRefreshLang();
+                            pend.text = IosgramConfig.t("Откат выполнен! Активных правок: **" + IosgramLangCustomizer.customCount() + "**.",
+                                "Restored! Active overrides: **" + IosgramLangCustomizer.customCount() + "**.");
+                        }
+                        host.updateMessage(pend);
+                    });
+                });
+                return true;
+            }
+            case "lang_reset_all": {
+                IosgramLangCustomizer.saveUndoSnapshot();
+                IosgramLangCustomizer.resetAll();
+                applyAndRefreshLang();
+                host.showToast(IosgramConfig.t("Все правки языка сброшены.", "All language edits reset."));
+                return true;
+            }
+            case "lang_open_ui": {
+                final BaseFragment frag = host.getFragment();
+                if (frag != null) frag.presentFragment(new IosgramLangCustomizerActivity());
+                return true;
+            }
             case "widget_tpl":
                 postWidgetCard(IosgramAssistantWidgets.template(p), p);
                 return true;
@@ -621,6 +764,10 @@ final class IosgramAssistantV2Actions {
                 if (!TextUtils.isEmpty(html)) postWidgetCard(html, "ai_widget");
                 return true;
             }
+            case "EDIT_LANG": {
+                handleAiEditLang(arg, fullAiReply);
+                return true;
+            }
             default:
                 return false;
         }
@@ -643,10 +790,11 @@ final class IosgramAssistantV2Actions {
                 + "- `/sticker` и `/emoji` — статика, ML Kit вырезка фона, анимация WebM, создание паков\n"
                 + "- `/quote` — цитата из сообщения (пузырь, золото, постер 9:16, газета)\n"
                 + "- `/meme` — мем или демотиватор с 14 шрифтами\n\n"
-                + "**Каналы, виджеты и темы**\n"
+                + "**Каналы, виджеты, темы и языки**\n"
                 + "- `/post` — конструктор поста, опроса/викторины, чеклиста и HD-таблицы\n"
                 + "- `/widget` — Telegram HTML-виджеты (шаблоны, валидатор, превью, PNG)\n"
-                + "- `/theme` — темы `.attheme` (ЧБ, AMOLED, сепия или по описанию через ИИ)\n\n"
+                + "- `/theme` — темы `.attheme` (ЧБ, AMOLED, сепия или по описанию через ИИ)\n"
+                + "- `/lang` — редактор языка и **всех ~10 000+ строк** (поиск, правка, замена везде, пресеты, стиль через ИИ, экспорт/импорт XML и JSON)\n\n"
                 + "**Медиа, ссылки и файлы**\n"
                 + "- `/dl <ссылка>` — скачать видео/аудио (7 муз-сервисов + Cobalt)\n"
                 + "- `/songlink <ссылка>` — найти трек на всех платформах\n"
@@ -663,7 +811,7 @@ final class IosgramAssistantV2Actions {
             "**iOSgram Commands** *(deterministic tools use 0 AI tokens)*\n\n"
                 + "- `/keys`, `/wrapped`, `/crash`, `/diag`, `/usage`, `/new`, `/search`, `/export`\n"
                 + "- `/sticker`, `/emoji`, `/quote`, `/meme`, `/cutout`\n"
-                + "- `/post` (post / poll / quiz / todo / table), `/widget`, `/theme`\n"
+                + "- `/post` (post / poll / quiz / todo / table), `/widget`, `/theme`, `/lang`\n"
                 + "- `/dl`, `/songlink`, `/round`, `/trim`, `/speed`, `/banner`, `/collage`, `/pdf`, `/watermark`, `/qr`, `/check`\n"
                 + "- `/remind`, `/countdown`, `/unread`, `/deleted`, `/edits`, `/stats`, `/styles`, `/imagine`"
         ));
@@ -1013,7 +1161,7 @@ final class IosgramAssistantV2Actions {
             items.add(new IosgramAssistantCreative.QuoteItem(name, srcText, "", "", "", "", IosColors.accent()));
         }
         if (items.isEmpty()) {
-            host.promptTextInput(IosgramConfig.t("Текст цитаты", "Quote text"), IosgramConfig.t("Или перешли сообщение из чата через «В iOSgram»", "Or forward a message"), t -> {
+            host.promptTextInput(IosgramConfig.t("Текст цитаты", "Quote text"), IosgramConfig.t("Или перешли сообщение из чата через «В ассистента»", "Or forward a message"), t -> {
                 if (!TextUtils.isEmpty(t)) runQuoteCommand(t, style);
             });
             return;
@@ -1730,7 +1878,7 @@ final class IosgramAssistantV2Actions {
             "**История редактирования сообщений**\n\n"
                 + "- Функция: " + (IosgramEditHistory.enabled() ? "**включена**" : "**выключена**") + "\n"
                 + "- Есть сохранённые версии: " + (IosgramEditHistory.hasDataForAccount(acc) ? "**да**" : "нет") + "\n\n"
-                + "Перешли сюда отредактированное сообщение из любого чата (через «В iOSgram») — я покажу все сохранённые версии и различия!",
+                + "Перешли сюда отредактированное сообщение из любого чата (через «В ассистента») — я покажу все сохранённые версии и различия!",
             "**Edit History**\n- Enabled: " + IosgramEditHistory.enabled() + "\n- Has saved versions: " + IosgramEditHistory.hasDataForAccount(acc)
         ));
         m.providerTag = IosgramConfig.t("Локально", "Local");
@@ -1847,6 +1995,503 @@ final class IosgramAssistantV2Actions {
             }
         }
         return pathOrRaw;
+    }
+
+    // ---- Full Language / All Strings Editor ----
+
+    private void handleLangCommand(String rawArg) {
+        final String arg = rawArg == null ? "" : rawArg.trim();
+        if (arg.isEmpty()) {
+            postLangHub();
+            return;
+        }
+        final int sp = arg.indexOf(' ');
+        final String sub = (sp > 0 ? arg.substring(0, sp) : arg).toLowerCase(Locale.ROOT);
+        final String rest = sp > 0 ? arg.substring(sp + 1).trim() : "";
+
+        switch (sub) {
+            case "find":
+            case "search":
+            case "найти":
+            case "поиск":
+                if (rest.isEmpty()) {
+                    handleAction("lang_find_prompt", "");
+                } else {
+                    runLangFind(rest);
+                }
+                return;
+            case "set":
+            case "edit":
+            case "изменить":
+            case "задать": {
+                final String[] kv = splitPair(rest, "=>", "->", "=");
+                if (kv == null) {
+                    host.addMessage(Message.bot(IosgramConfig.t(
+                        "Используй формат: `/lang set В сети = Тут` или `/lang set Online = Here`.",
+                        "Use format: `/lang set Online = Here`."
+                    )));
+                } else {
+                    runLangSet(kv[0], kv[1]);
+                }
+                return;
+            }
+            case "reset":
+            case "del":
+            case "сбросить":
+                if (rest.isEmpty()) {
+                    host.addMessage(Message.bot(IosgramConfig.t("Укажи ключ: `/lang reset Online`.", "Specify key: `/lang reset Online`.")));
+                } else {
+                    runLangSet(rest, "");
+                }
+                return;
+            case "replace":
+            case "заменить": {
+                final String[] kv = splitPair(rest, "=>", "->", "|");
+                if (kv == null || kv[0].isEmpty()) {
+                    host.addMessage(Message.bot(IosgramConfig.t(
+                        "Используй формат: `/lang replace сообщение => письмо`.",
+                        "Use format: `/lang replace message => note`."
+                    )));
+                } else {
+                    runLangReplace(kv[0], kv[1], true);
+                }
+                return;
+            }
+            case "preset":
+            case "пресет":
+                if (rest.isEmpty()) postLangPresetsMenu();
+                else runLangPreset(rest.toLowerCase(Locale.ROOT));
+                return;
+            case "style":
+            case "стиль":
+                if (rest.isEmpty()) handleAction("lang_style_prompt", "core");
+                else requestAiLangStyle(rest, "core", 0);
+                return;
+            case "export":
+            case "экспорт":
+                runLangExport(rest.isEmpty() ? "xml_full" : rest.toLowerCase(Locale.ROOT));
+                return;
+            case "list":
+            case "список":
+                postLangList();
+                return;
+            case "undo":
+            case "откат":
+                handleAction("lang_undo", "");
+                return;
+            case "clear":
+            case "сброс":
+                handleAction("lang_reset_all", "");
+                return;
+            case "toggle":
+                handleAction("lang_toggle", "");
+                return;
+            default: {
+                final String[] kv = splitPair(arg, "=>", "->", "=");
+                if (kv != null && !kv[0].isEmpty()) {
+                    runLangSet(kv[0], kv[1]);
+                } else {
+                    runLangFind(arg);
+                }
+            }
+        }
+    }
+
+    private void postLangHub() {
+        final Message pending = pendingMsg(IosgramConfig.t("Индексирую все строки языка...", "Indexing all language strings..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final int total = IosgramLangCustomizer.loadFullDictionary().size();
+            final int edited = IosgramLangCustomizer.customCount();
+            final boolean on = IosgramLangCustomizer.isEnabled();
+            final String active = IosgramAssistantLangGen.activeLangName();
+            final boolean hasUndo = IosgramLangCustomizer.hasUndoSnapshot();
+            AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                pending.providerTag = IosgramConfig.t("Язык", "Language");
+                pending.text = IosgramConfig.t(
+                    "**Редактор языка (все строки)**\n\n"
+                        + "Текущий язык: **" + active + "**\n"
+                        + "Доступно строк: **" + total + "** (Telegram XML, все `R.string`, plural-формы, iOS `@*`, `tab:*`, `i18n:*`)\n"
+                        + "Изменено: **" + edited + "** (" + (on ? "включено" : "выключено") + ")\n\n"
+                        + "Быстрые команды:\n"
+                        + "- `/lang find <слово>` — найти любую строку\n"
+                        + "- `/lang set В сети = Тут` — изменить по тексту или ключу\n"
+                        + "- `/lang replace сообщение => письмо` — заменить везде\n"
+                        + "- `/lang style пиратский` — переписать стиль через ИИ\n"
+                        + "- Или просто пришли сюда `.xml` / `.json` файл локализации.",
+                    "**Full Language Editor (all strings)**\n\n"
+                        + "Active: **" + active + "**\n"
+                        + "Strings indexed: **" + total + "** (Telegram XML, `R.string`, plurals, iOS `@*`, `tab:*`, `i18n:*`)\n"
+                        + "Edited: **" + edited + "** (" + (on ? "enabled" : "disabled") + ")\n\n"
+                        + "Commands: `/lang find`, `/lang set Online = Here`, `/lang replace old => new`, `/lang style <vibe>`, or attach any `.xml`/`.json` langpack."
+                );
+                pending.addRow(
+                    ActionButton.primary(IosgramConfig.t("Найти строку", "Find string"), "lang_find_prompt", ""),
+                    ActionButton.of(IosgramConfig.t("Изменить строку", "Edit string"), "lang_set_prompt", "")
+                );
+                pending.addRow(
+                    ActionButton.of(IosgramConfig.t("Заменить везде", "Replace all"), "lang_replace_prompt", ""),
+                    ActionButton.of(IosgramConfig.t("Пресеты (0 ток.)", "Presets (0 tok)"), "lang_presets_menu", "")
+                );
+                pending.addRow(
+                    ActionButton.of(IosgramConfig.t("Стиль через ИИ", "AI style"), "lang_style_prompt", "core"),
+                    ActionButton.of(IosgramConfig.t("Мои правки (" + edited + ")", "My edits (" + edited + ")"), "lang_list", "")
+                );
+                pending.addRow(
+                    ActionButton.of(IosgramConfig.t("Экспорт XML (весь)", "Export XML (full)"), "lang_export", "xml_full"),
+                    ActionButton.of(IosgramConfig.t("Экспорт JSON", "Export JSON"), "lang_export", "json")
+                );
+                pending.addRow(
+                    ActionButton.of(on ? IosgramConfig.t("Выкл. правки", "Disable") : IosgramConfig.t("Вкл. правки", "Enable"), "lang_toggle", ""),
+                    ActionButton.of(IosgramConfig.t("Экран «Свой язык»", "Open editor UI"), "lang_open_ui", "")
+                );
+                if (hasUndo || edited > 0) {
+                    if (hasUndo && edited > 0) {
+                        pending.addRow(
+                            ActionButton.of(IosgramConfig.t("Откатить", "Undo"), "lang_undo", ""),
+                            ActionButton.of(IosgramConfig.t("Сбросить всё", "Reset all"), "lang_reset_all", "")
+                        );
+                    } else if (hasUndo) {
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Откатить", "Undo"), "lang_undo", ""));
+                    } else {
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Сбросить всё", "Reset all"), "lang_reset_all", ""));
+                    }
+                }
+                host.updateMessage(pending);
+            });
+        });
+    }
+
+    private void postLangPresetsMenu() {
+        final Message m = Message.bot(IosgramConfig.t(
+            "**Офлайн-пресеты по всем строкам (0 токенов)**\n"
+                + "Плейсхолдеры (`%s`, `%d`, `%1$s`), HTML-теги, ссылки и служебные форматы дат сохраняются нетронутыми. Перед применением делается снимок для отката.",
+            "**Offline presets across all strings (0 tokens)**\n"
+                + "Placeholders, HTML tags, URLs and date formatters are preserved. An undo snapshot is saved automatically."
+        ));
+        m.providerTag = IosgramConfig.t("Локально", "Local");
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Всё строчными", "lowercase all"), "lang_preset", "lower_all"),
+            ActionButton.of(IosgramConfig.t("1-я строчная", "lower first"), "lang_preset", "lower_first")
+        );
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("ВСЁ ЗАГЛАВНЫМИ", "UPPERCASE"), "lang_preset", "upper"),
+            ActionButton.of(IosgramConfig.t("Каждое Слово", "Title Case"), "lang_preset", "title")
+        );
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Без точек в конце", "Trim trailing dots"), "lang_preset", "no_dots"),
+            ActionButton.of(IosgramConfig.t("Заменить ё -> е", "Replace yo -> e"), "lang_preset", "e_from_yo")
+        );
+        host.addMessage(m);
+    }
+
+    private void runLangFind(String query) {
+        if (TextUtils.isEmpty(query)) return;
+        final Message pending = pendingMsg(IosgramConfig.t("Ищу «" + query + "»...", "Searching \"" + query + "\"..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final List<String[]> hits = IosgramAssistantLangGen.find(query, 18);
+            AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                pending.providerTag = IosgramConfig.t("Язык", "Language");
+                if (hits.isEmpty()) {
+                    pending.text = IosgramConfig.t(
+                        "По запросу **«" + query + "»** ничего не найдено. Если это надпись внутри iOSgram, можно переопределить её прямо: `/lang set txt:" + query + " = новый текст`.",
+                        "No strings matched **\"" + query + "\"**. For custom iOSgram labels, try `/lang set txt:" + query + " = new text`."
+                    );
+                    host.updateMessage(pending);
+                    return;
+                }
+                final StringBuilder sb = new StringBuilder();
+                sb.append(IosgramConfig.t(
+                    "Найдено по **«" + query + "»** (показано " + hits.size() + "):\n\n",
+                    "Matches for **\"" + query + "\"** (showing " + hits.size() + "):\n\n"
+                ));
+                for (int i = 0; i < hits.size(); i++) {
+                    final String k = hits.get(i)[0];
+                    final String v = hits.get(i)[1];
+                    final String cur = IosgramLangCustomizer.getCustom(k);
+                    final String one = (v == null ? "" : v.replace("\n", "\\n"));
+                    sb.append(i + 1).append(". `").append(k).append("` = ")
+                        .append(one.length() > 55 ? one.substring(0, 52) + "..." : one);
+                    if (cur != null) sb.append(" -> **").append(cur.replace("\n", "\\n")).append("**");
+                    sb.append("\n");
+                }
+                pending.text = sb.toString().trim();
+                final int btnCap = Math.min(6, hits.size());
+                for (int i = 0; i < btnCap; i += 2) {
+                    final String k1 = hits.get(i)[0];
+                    final String lbl1 = k1.length() > 18 ? k1.substring(0, 16) + ".." : k1;
+                    final String pay1 = IosgramAssistantModels.jstr("k", k1, "v", hits.get(i)[1]);
+                    if (i + 1 < btnCap) {
+                        final String k2 = hits.get(i + 1)[0];
+                        final String lbl2 = k2.length() > 18 ? k2.substring(0, 16) + ".." : k2;
+                        final String pay2 = IosgramAssistantModels.jstr("k", k2, "v", hits.get(i + 1)[1]);
+                        pending.addRow(ActionButton.of(lbl1, "lang_set_key", pay1), ActionButton.of(lbl2, "lang_set_key", pay2));
+                    } else {
+                        pending.addRow(ActionButton.of(lbl1, "lang_set_key", pay1));
+                    }
+                }
+                pending.addRow(
+                    ActionButton.of(IosgramConfig.t("Заменить везде", "Replace all"), "lang_replace_prompt", ""),
+                    ActionButton.of(IosgramConfig.t("Новый поиск", "Search again"), "lang_find_prompt", "")
+                );
+                host.updateMessage(pending);
+            });
+        });
+    }
+
+    private void runLangSet(String keyOrText, String newVal) {
+        final Message pending = pendingMsg(IosgramConfig.t("Обновляю строку...", "Updating string..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final IosgramAssistantLangGen.SetResult res = IosgramAssistantLangGen.setSingle(keyOrText, newVal);
+            AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                pending.providerTag = IosgramConfig.t("Язык", "Language");
+                pending.text = res.message;
+                if (res.ok) {
+                    applyAndRefreshLang();
+                    pending.addRow(
+                        ActionButton.of(IosgramConfig.t("Откатить", "Undo"), "lang_undo", ""),
+                        ActionButton.of(IosgramConfig.t("Меню языка", "Language hub"), "lang_hub", "")
+                    );
+                    if (!TextUtils.isEmpty(newVal) && res.changedKeys.size() == 1) {
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Сбросить ключ", "Reset key"), "lang_reset_key", res.changedKeys.get(0)));
+                    }
+                } else if (!res.ambiguous.isEmpty()) {
+                    final int cap = Math.min(4, res.ambiguous.size());
+                    for (int i = 0; i < cap; i++) {
+                        final String k = res.ambiguous.get(i)[0];
+                        final String v = res.ambiguous.get(i)[1];
+                        pending.addRow(ActionButton.of(k + " = " + (v.length() > 24 ? v.substring(0, 22) + ".." : v),
+                            "lang_set_key", IosgramAssistantModels.jstr("k", k, "v", v)));
+                    }
+                }
+                host.updateMessage(pending);
+            });
+        });
+    }
+
+    private void runLangReplace(String find, String replace, boolean ignoreCase) {
+        final Message pending = pendingMsg(IosgramConfig.t(
+            "Заменяю «" + find + "» -> «" + replace + "» по всем строкам...",
+            "Replacing \"" + find + "\" -> \"" + replace + "\" across all strings..."
+        ));
+        Utilities.globalQueue.postRunnable(() -> {
+            final IosgramAssistantLangGen.ApplyReport rep = IosgramAssistantLangGen.replaceAll(find, replace, ignoreCase);
+            AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, IosgramConfig.t(
+                "Замена **«" + find + "» -> «" + replace + "»** завершена.",
+                "Replace **\"" + find + "\" -> \"" + replace + "\"** complete."
+            )));
+        });
+    }
+
+    private void runLangPreset(String preset) {
+        final Message pending = pendingMsg(IosgramConfig.t("Применяю пресет ко всем строкам...", "Applying preset to all strings..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final IosgramAssistantLangGen.ApplyReport rep = IosgramAssistantLangGen.applyStylePreset(preset);
+            AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, IosgramConfig.t(
+                "Пресет `" + preset + "` применён.", "Preset `" + preset + "` applied."
+            )));
+        });
+    }
+
+    private void requestAiLangStyle(String styleDesc, String scope, int offset) {
+        if (!IosgramAssistantConfig.hasAnyAiConfigured()) {
+            host.addMessage(Message.bot(IosgramConfig.t(
+                "Для стилизации через ИИ нужен API-ключ. Офлайн-пресеты, поиск и массовая замена работают **без ключа** (`/lang`).",
+                "An AI API key is needed for AI styling. Offline presets, search, and find-replace work without a key (`/lang`)."
+            )));
+            return;
+        }
+        final Message pending = pendingMsg(IosgramConfig.t("Готовлю пакет строк для ИИ...", "Preparing string batch for AI..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final IosgramAssistantLangGen.StringSlice slice = IosgramAssistantLangGen.pickStringsForAi(scope, offset, 70);
+            AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                if (slice.items.isEmpty()) {
+                    pending.text = IosgramConfig.t("Строки в выбранном диапазоне закончились.", "No more strings in this scope.");
+                    host.updateMessage(pending);
+                    return;
+                }
+                final JSONObject payload = new JSONObject();
+                try {
+                    for (Map.Entry<String, String> e : slice.items.entrySet()) payload.put(e.getKey(), e.getValue());
+                } catch (Throwable ignore) {}
+                pending.text = IosgramConfig.t(
+                    "Отправляю в ИИ **" + slice.items.size() + "** строк (раздел `" + slice.scope + "`, " + (slice.offset + 1) + "-" + slice.nextOffset + " из " + slice.totalScope + ")...",
+                    "Sending **" + slice.items.size() + "** strings to AI (`" + slice.scope + "`, " + (slice.offset + 1) + "-" + slice.nextOffset + " / " + slice.totalScope + ")..."
+                );
+                if (slice.nextOffset < slice.totalScope) {
+                    final String nextJson = buildLangBatchPayload(styleDesc, slice.scope, slice.nextOffset);
+                    pending.addRow(ActionButton.of(IosgramConfig.t("Следующие 70 строк", "Next 70 strings"), "lang_style_batch", nextJson));
+                }
+                if ("core".equals(slice.scope)) {
+                    final String allJson = buildLangBatchPayload(styleDesc, "all", 0);
+                    pending.addRow(ActionButton.of(IosgramConfig.t("Продолжить по всей базе (10k+)", "Continue on full DB (10k+)"), "lang_style_batch", allJson));
+                }
+                host.updateMessage(pending);
+                engine.askAiPublic(
+                    "Rewrite every UI localization string below in this style: " + styleDesc
+                        + "\nRules: keep keys EXACTLY unchanged, keep every printf placeholder (%s, %d, %1$s, un1, %%) and HTML tag verbatim, keep labels concise so they fit UI buttons. Return 1 short summary sentence, then emit [[TOOL:EDIT_LANG]] followed by a single ```json ... ``` object mapping key -> rewritten string:\n"
+                        + payload.toString(),
+                    null
+                );
+            });
+        });
+    }
+
+    private static String buildLangBatchPayload(String style, String scope, int offset) {
+        final JSONObject jo = new JSONObject();
+        try {
+            jo.put("style", style == null ? "" : style);
+            jo.put("scope", scope == null ? "core" : scope);
+            jo.put("offset", offset);
+        } catch (Throwable ignore) {}
+        return jo.toString();
+    }
+
+    private void handleAiEditLang(String arg, String fullReply) {
+        final String src = !TextUtils.isEmpty(arg) ? arg : fullReply;
+        final Message pending = pendingMsg(IosgramConfig.t("Применяю правки языка...", "Applying language edits..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final LinkedHashMap<String, String> map = IosgramAssistantLangGen.parseJsonMap(src);
+            final IosgramAssistantLangGen.ApplyReport rep;
+            final String title;
+            if (map.containsKey("__find") && map.containsKey("__replace")) {
+                final String f = map.get("__find");
+                final String r = map.get("__replace");
+                final boolean ic = !"false".equalsIgnoreCase(map.get("__ignoreCase"));
+                rep = IosgramAssistantLangGen.replaceAll(f, r, ic);
+                title = IosgramConfig.t("Замена **«" + f + "» -> «" + r + "»** выполнена.", "Replaced **\"" + f + "\" -> \"" + r + "\"**.");
+            } else {
+                rep = IosgramAssistantLangGen.applyMap(map, true, false);
+                title = IosgramConfig.t("Правки от ИИ применены.", "AI language edits applied.");
+            }
+            AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, title));
+        });
+    }
+
+    private void runLangExport(String mode) {
+        final boolean isJson = "json".equals(mode);
+        final boolean isFull = "xml_full".equals(mode) || "full".equals(mode);
+        final Message pending = pendingMsg(IosgramConfig.t("Собираю файл локализации...", "Exporting localization file..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final File f = isJson ? IosgramAssistantLangGen.exportJson() : IosgramAssistantLangGen.exportXml("", "", isFull);
+            AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                if (f == null || !f.isFile()) {
+                    pending.text = IosgramConfig.t("Не удалось экспортировать язык.", "Failed to export language file.");
+                    host.updateMessage(pending);
+                    return;
+                }
+                pending.mediaType = IosgramAssistantModels.MEDIA_FILE;
+                pending.mediaPath = f.getAbsolutePath();
+                pending.providerTag = IosgramConfig.t("Язык", "Language");
+                try {
+                    final JSONObject meta = new JSONObject();
+                    meta.put("name", f.getName());
+                    meta.put("size", f.length());
+                    pending.mediaMetaJson = meta.toString();
+                } catch (Throwable ignore) {}
+                pending.text = isJson
+                    ? IosgramConfig.t("Экспорт JSON готов (**" + f.getName() + "**, " + IosgramAssistantConfig.formatBytes(f.length()) + "). Содержит все правки, включая `@iOS.*`, `tab:*`, `i18n:*`.",
+                        "JSON export ready (**" + f.getName() + "**, " + IosgramAssistantConfig.formatBytes(f.length()) + ").")
+                    : IosgramConfig.t("Экспорт XML готов (**" + f.getName() + "**, " + IosgramAssistantConfig.formatBytes(f.length()) + "). Совместим с «Применить файл локализации» в Telegram.",
+                        "XML export ready (**" + f.getName() + "**, " + IosgramAssistantConfig.formatBytes(f.length()) + ").");
+                pending.addRow(
+                    ActionButton.primary(IosgramConfig.t("Отправить файл", "Share file"), "share_file", f.getAbsolutePath()),
+                    ActionButton.of(IosgramConfig.t("Сохранить", "Save"), "save_media", f.getAbsolutePath())
+                );
+                if (!isJson) {
+                    pending.addRow(ActionButton.of(IosgramConfig.t("Установить как язык TG", "Install in Telegram"), "lang_install_xml", f.getAbsolutePath()));
+                }
+                host.updateMessage(pending);
+            });
+        });
+    }
+
+    private void runLangImport(File file) {
+        final Message pending = pendingMsg(IosgramConfig.t("Импортирую файл локализации...", "Importing localization file..."));
+        Utilities.globalQueue.postRunnable(() -> {
+            final IosgramAssistantLangGen.ApplyReport rep = IosgramAssistantLangGen.importFile(file);
+            AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, IosgramConfig.t(
+                "Импорт **" + (file != null ? file.getName() : "") + "** завершён.",
+                "Import of **" + (file != null ? file.getName() : "") + "** complete."
+            )));
+        });
+    }
+
+    private void postLangList() {
+        final Map<String, String> all = IosgramLangCustomizer.getAllCustom();
+        if (all.isEmpty()) {
+            host.addMessage(Message.bot(IosgramConfig.t("Изменённых строк пока нет.", "No custom strings yet.")));
+            return;
+        }
+        final StringBuilder sb = new StringBuilder();
+        sb.append(IosgramConfig.t("Изменённых ключей: **" + all.size() + "**\n\n", "Custom keys: **" + all.size() + "**\n\n"));
+        int i = 0;
+        for (Map.Entry<String, String> e : all.entrySet()) {
+            if (i++ >= 35) {
+                sb.append("\n... +").append(all.size() - 35);
+                break;
+            }
+            final String v = e.getValue().replace("\n", "\\n");
+            sb.append("- `").append(e.getKey()).append("` = ").append(v.length() > 50 ? v.substring(0, 47) + "..." : v).append("\n");
+        }
+        final Message m = Message.bot(sb.toString().trim());
+        m.providerTag = IosgramConfig.t("Язык", "Language");
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Экспорт JSON", "Export JSON"), "lang_export", "json"),
+            ActionButton.of(IosgramConfig.t("Сбросить всё", "Reset all"), "lang_reset_all", "")
+        );
+        host.addMessage(m);
+    }
+
+    private void postLangReport(Message pending, IosgramAssistantLangGen.ApplyReport rep, String heading) {
+        pending.isPending = false;
+        pending.providerTag = IosgramConfig.t("Язык", "Language");
+        if (rep.applied > 0) applyAndRefreshLang();
+        final StringBuilder sb = new StringBuilder();
+        sb.append(heading).append("\n");
+        sb.append(IosgramConfig.t(
+            "Обновлено: **" + rep.applied + "** (всего правок: **" + rep.totalCustom + "**)",
+            "Updated: **" + rep.applied + "** (total overrides: **" + rep.totalCustom + "**)"
+        ));
+        if (rep.skippedBadFmt > 0) {
+            sb.append("\n").append(IosgramConfig.t(
+                "Пропущено (несовпадение плейсхолдеров `%s/%d`): " + rep.skippedBadFmt,
+                "Skipped (placeholder mismatch): " + rep.skippedBadFmt
+            ));
+        }
+        if (!rep.sampleKeys.isEmpty()) {
+            sb.append("\n").append(IosgramConfig.t("Примеры: ", "Sample: "));
+            for (int i = 0; i < rep.sampleKeys.size(); i++) {
+                if (i > 0) sb.append(", ");
+                sb.append("`").append(rep.sampleKeys.get(i)).append("`");
+            }
+        }
+        pending.text = sb.toString();
+        pending.addRow(
+            ActionButton.of(IosgramConfig.t("Откатить", "Undo"), "lang_undo", ""),
+            ActionButton.of(IosgramConfig.t("Экспорт XML", "Export XML"), "lang_export", "xml_full")
+        );
+        host.updateMessage(pending);
+    }
+
+    private void applyAndRefreshLang() {
+        final BaseFragment frag = host.getFragment();
+        IosgramLangCustomizer.applyAndRefresh(frag != null ? frag.getParentLayout() : null);
+    }
+
+    private static String[] splitPair(String input, String... seps) {
+        if (TextUtils.isEmpty(input)) return null;
+        for (String sep : seps) {
+            final int idx = input.indexOf(sep);
+            if (idx > 0) {
+                return new String[]{input.substring(0, idx).trim(), input.substring(idx + sep.length()).trim()};
+            }
+        }
+        return null;
     }
 
     private static String extractHtmlFence(String md) {

@@ -927,6 +927,10 @@ public final class IosgramConfig {
             final String hit = map.get(en);
             resolved = hit != null ? hit : en;
         }
+        final String custom = IosgramLangCustomizer.overrideText(en, resolved);
+        if (custom != null) {
+            return custom;
+        }
         // follows the user's lowercase language file (IosStrings, #51/#54) like the rest of the UI
         return org.telegram.ui.ios.IosStrings.lowerServerText(resolved);
     }

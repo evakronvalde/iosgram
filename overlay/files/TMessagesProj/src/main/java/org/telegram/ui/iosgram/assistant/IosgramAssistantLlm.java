@@ -111,6 +111,7 @@ public final class IosgramAssistantLlm {
             + "- [[TOOL:OPEN_POST]]\n"
             + "- [[TOOL:CREATE_THEME:<compact_json>]] where JSON has keys: name, base(\"dark\"|\"light\"), monochrome(bool), amoled(bool), bg, surface, chatBg, chatBg2, accent, bubbleOut, bubbleOut2, bubbleIn, textPrimary, textSecondary, danger, success, and optional overrides object mapping exact Telegram ThemeColors key names to #RRGGBB or #AARRGGBB hex strings.\n"
             + "- [[TOOL:CREATE_WIDGET]] followed by a single ```html ... ``` fenced block containing a valid self-contained Telegram Bot API 10.4 HTML widget (<=32KB raw, <=4KB zlib level 9, inline style/script only, no fetch/XHR/WebSocket, no external URLs, no <input>/<select>/<textarea>/<iframe>/<video>, use CSS variables --tg-theme-bg-color, --tg-theme-secondary-bg-color, --tg-theme-text-color, --tg-theme-button-color).\n"
+            + "- [[TOOL:EDIT_LANG:<compact_json>]] to edit UI localization strings across the whole app (all ~10,000+ Telegram Android keys, plural forms *_one/*_few/*_many/*_other, iOS @* keys, tab:*, i18n:*, txt:*). JSON can either map keys directly to new values {\"Online\":\"Here\",\"Typing\":\"writing...\"} or run a bulk replace {\"__find\":\"old\",\"__replace\":\"new\",\"__ignoreCase\":true}. For large batch edits, emit [[TOOL:EDIT_LANG]] followed by a single ```json ... ``` block. Always preserve printf placeholders (%s, %d, %1$s, un1) and HTML tags verbatim.\n"
             + "- [[TOOL:SEND_AS_DRAFT]] when your reply is a ready-to-paste message or channel post.\n";
     }
 
