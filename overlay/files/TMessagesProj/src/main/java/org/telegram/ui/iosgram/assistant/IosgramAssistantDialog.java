@@ -2669,6 +2669,84 @@ public final class IosgramAssistantDialog {
         });
     }
 
+    /** Synchronously builds the banner grid preview JPEG (call off the UI thread). */
+    static boolean buildBannerPreviewSync(long localMsgId, JSONObject meta) {
+        if (localMsgId <= 0L || meta == null) return false;
+        final File out = bannerPreviewFile(localMsgId);
+        if (out == null) return false;
+        if (out.exists() && out.length() > 0L) return true;
+        Bitmap collage = null;
+        try {
+            final int cols = Math.max(2, meta.optInt("cols", 3));
+            final int rows = Math.max(1, meta.optInt("rows", 1));
+            final String mode = meta.optString("mode", IosgramAssistantMedia.MODE_PROFILE_FIT);
+            final JSONArray vp = meta.optJSONArray("visualPaths");
+            final JSONArray po = meta.optJSONArray("publishOrder");
+            if (vp == null || vp.length() == 0) return false;
+            final int gap = 6;
+            final int cellW = Math.max(160, (780 - gap * (cols - 1)) / cols);
+            final float ratio = IosgramAssistantMedia.MODE_SQUARE_1_1.equals(mode) ? 1f : 1.25f;
+            final int cellH = Math.round(cellW * ratio);
+            final int totalW = cellW * cols + gap * (cols - 1);
+            final int totalH = cellH * rows + gap * (rows - 1);
+            collage = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888);
+            final Canvas canvas = new Canvas(collage);
+            canvas.drawColor(0xFF141416);
+
+            final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pillPaint.setColor(0xB8000000);
+            final Paint txtPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            txtPaint.setColor(Color.WHITE);
+            txtPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            txtPaint.setTextAlign(Paint.Align.CENTER);
+            txtPaint.setTextSize(26f);
+
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    final int idx = r * cols + c;
+                    final String path = vp.optString(idx, "");
+                    if (TextUtils.isEmpty(path)) continue;
+                    final Bitmap tile = IosgramAssistantMedia.decodeScaled(path, Math.max(cellW, cellH) + 64);
+                    if (tile == null) continue;
+                    final int left = c * (cellW + gap);
+                    final int top = r * (cellH + gap);
+                    try {
+                        final Rect dst = new Rect(left, top, left + cellW, top + cellH);
+                        final float s = Math.max((float) cellW / tile.getWidth(), (float) cellH / tile.getHeight());
+                        final int sw = Math.round(cellW / s);
+                        final int sh = Math.round(cellH / s);
+                        final int sx = Math.max(0, (tile.getWidth() - sw) / 2);
+                        final int sy = Math.max(0, (tile.getHeight() - sh) / 2);
+                        canvas.drawBitmap(tile, new Rect(sx, sy, sx + sw, sy + sh), dst, bmpPaint);
+                    } finally {
+                        tile.recycle();
+                    }
+                    final int order = po != null ? po.optInt(idx, idx + 1) : idx + 1;
+                    final RectF badge = new RectF(left + 10, top + 10, left + 52, top + 52);
+                    canvas.drawRoundRect(badge, 21f, 21f, pillPaint);
+                    final Paint.FontMetrics fm = txtPaint.getFontMetrics();
+                    final float ty = badge.centerY() - (fm.ascent + fm.descent) * 0.5f;
+                    canvas.drawText(String.valueOf(order), badge.centerX(), ty, txtPaint);
+                }
+            }
+            final File tmp = new File(out.getParentFile(), out.getName() + ".tmp");
+            IosgramAssistantMedia.saveJpeg(collage, tmp, 90);
+            if (tmp.exists() && tmp.length() > 0L) {
+                if (!tmp.renameTo(out)) {
+                    IosgramAssistantMedia.saveJpeg(collage, out, 90);
+                    tmp.delete();
+                }
+            }
+            return out.exists() && out.length() > 0L;
+        } catch (Throwable t) {
+            FileLog.e("iosgram_assistant banner collage failed", t);
+            return false;
+        } finally {
+            if (collage != null) collage.recycle();
+        }
+    }
+
     private static void scheduleBannerPreview(int account, Message m, Session session) {
         if (m == null || m.id <= 0L) return;
         final File out = bannerPreviewFile(m.id);
@@ -2677,68 +2755,9 @@ public final class IosgramAssistantDialog {
         final JSONObject meta = m.meta();
         ASSISTANT_IO_QUEUE.postRunnable(() -> {
             boolean ok = false;
-            Bitmap collage = null;
             try {
-                final int cols = Math.max(2, meta.optInt("cols", 3));
-                final int rows = Math.max(1, meta.optInt("rows", 1));
-                final String mode = meta.optString("mode", IosgramAssistantMedia.MODE_PROFILE_FIT);
-                final JSONArray vp = meta.optJSONArray("visualPaths");
-                final JSONArray po = meta.optJSONArray("publishOrder");
-                if (vp != null && vp.length() > 0) {
-                    final int gap = 6;
-                    final int cellW = Math.max(160, (780 - gap * (cols - 1)) / cols);
-                    final float ratio = IosgramAssistantMedia.MODE_SQUARE_1_1.equals(mode) ? 1f : 1.25f;
-                    final int cellH = Math.round(cellW * ratio);
-                    final int totalW = cellW * cols + gap * (cols - 1);
-                    final int totalH = cellH * rows + gap * (rows - 1);
-                    collage = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888);
-                    final Canvas canvas = new Canvas(collage);
-                    canvas.drawColor(0xFF141416);
-
-                    final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                    final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    pillPaint.setColor(0xB8000000);
-                    final Paint txtPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    txtPaint.setColor(Color.WHITE);
-                    txtPaint.setTypeface(Typeface.DEFAULT_BOLD);
-                    txtPaint.setTextAlign(Paint.Align.CENTER);
-                    txtPaint.setTextSize(26f);
-
-                    for (int r = 0; r < rows; r++) {
-                        for (int c = 0; c < cols; c++) {
-                            final int idx = r * cols + c;
-                            final String path = vp.optString(idx, "");
-                            if (TextUtils.isEmpty(path)) continue;
-                            final Bitmap tile = IosgramAssistantMedia.decodeScaled(path, Math.max(cellW, cellH) + 64);
-                            if (tile == null) continue;
-                            final int left = c * (cellW + gap);
-                            final int top = r * (cellH + gap);
-                            try {
-                                final Rect dst = new Rect(left, top, left + cellW, top + cellH);
-                                final float s = Math.max((float) cellW / tile.getWidth(), (float) cellH / tile.getHeight());
-                                final int sw = Math.round(cellW / s);
-                                final int sh = Math.round(cellH / s);
-                                final int sx = Math.max(0, (tile.getWidth() - sw) / 2);
-                                final int sy = Math.max(0, (tile.getHeight() - sh) / 2);
-                                canvas.drawBitmap(tile, new Rect(sx, sy, sx + sw, sy + sh), dst, bmpPaint);
-                            } finally {
-                                tile.recycle();
-                            }
-                            final int order = po != null ? po.optInt(idx, idx + 1) : idx + 1;
-                            final RectF badge = new RectF(left + 10, top + 10, left + 52, top + 52);
-                            canvas.drawRoundRect(badge, 21f, 21f, pillPaint);
-                            final Paint.FontMetrics fm = txtPaint.getFontMetrics();
-                            final float ty = badge.centerY() - (fm.ascent + fm.descent) * 0.5f;
-                            canvas.drawText(String.valueOf(order), badge.centerX(), ty, txtPaint);
-                        }
-                    }
-                    IosgramAssistantMedia.saveJpeg(collage, out, 90);
-                    ok = out.exists() && out.length() > 0L;
-                }
-            } catch (Throwable t) {
-                FileLog.e("iosgram_assistant banner collage failed", t);
+                ok = buildBannerPreviewSync(m.id, meta);
             } finally {
-                if (collage != null) collage.recycle();
                 GENERATING_BANNERS.remove(m.id);
             }
             if (ok) {

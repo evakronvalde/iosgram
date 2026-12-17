@@ -1834,6 +1834,33 @@ public final class IosgramAssistantEngine {
             final IosgramAssistantMedia.BannerResult res = IosgramAssistantMedia.sliceBanner(
                 img.mediaPath, cols, rows, mode, gap, rightFirst, offsetY
             );
+            final JSONObject builtMeta = new JSONObject();
+            if (res != null && !res.publishPaths.isEmpty()) {
+                try {
+                    builtMeta.put("cols", res.cols);
+                    builtMeta.put("rows", res.rows);
+                    builtMeta.put("mode", res.mode);
+                    builtMeta.put("outW", res.outW);
+                    builtMeta.put("outH", res.outH);
+                    builtMeta.put("gap", res.gapCompensated);
+                    builtMeta.put("rev", res.rightFirst);
+                    final JSONArray vp = new JSONArray();
+                    for (String s : res.visualPaths) vp.put(s);
+                    builtMeta.put("visualPaths", vp);
+                    final JSONArray po = new JSONArray();
+                    for (int n : res.publishOrder) po.put(n);
+                    builtMeta.put("publishOrder", po);
+                    final JSONArray pp = new JSONArray();
+                    for (String s : res.publishPaths) pp.put(s);
+                    builtMeta.put("publishPaths", pp);
+                    final JSONArray pl = new JSONArray();
+                    for (String s : res.publishLabels) pl.put(s);
+                    builtMeta.put("publishLabels", pl);
+                } catch (Throwable ignore) {
+                }
+                // Build collage preview off-UI before updating the message so the image renders immediately
+                IosgramAssistantDialog.buildBannerPreviewSync(pending.id, builtMeta);
+            }
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
                 if (res == null || res.publishPaths.isEmpty()) {
@@ -1841,29 +1868,7 @@ public final class IosgramAssistantEngine {
                     host.updateMessage(pending);
                     return;
                 }
-                final JSONObject meta = new JSONObject();
-                try {
-                    meta.put("cols", res.cols);
-                    meta.put("rows", res.rows);
-                    meta.put("mode", res.mode);
-                    meta.put("outW", res.outW);
-                    meta.put("outH", res.outH);
-                    meta.put("gap", res.gapCompensated);
-                    meta.put("rev", res.rightFirst);
-                    final JSONArray vp = new JSONArray();
-                    for (String s : res.visualPaths) vp.put(s);
-                    meta.put("visualPaths", vp);
-                    final JSONArray po = new JSONArray();
-                    for (int n : res.publishOrder) po.put(n);
-                    meta.put("publishOrder", po);
-                    final JSONArray pp = new JSONArray();
-                    for (String s : res.publishPaths) pp.put(s);
-                    meta.put("publishPaths", pp);
-                    final JSONArray pl = new JSONArray();
-                    for (String s : res.publishLabels) pl.put(s);
-                    meta.put("publishLabels", pl);
-                } catch (Throwable ignore) {
-                }
+                final JSONObject meta = builtMeta;
 
                 pending.mediaType = IosgramAssistantModels.MEDIA_BANNER_GRID;
                 pending.mediaPath = res.publishPaths.get(0);
@@ -2402,7 +2407,47 @@ public final class IosgramAssistantEngine {
         return out.replace("``", "").trim();
     }
 
+    private static boolean looksLikeAccountAgeOrIdQuery(String low) {
+        if (TextUtils.isEmpty(low)) return false;
+        return low.contains("зарег") || low.contains("регистрац") || low.contains("возраст акк")
+            || low.contains("сколько лет акк") || (low.contains("когда") && (low.contains("создан") || low.contains("регал") || low.contains("появил")) && (low.contains("акк") || low.contains("тг") || low.contains("телег") || low.contains("telegram")))
+            || low.contains("мой id") || low.contains("мой айди") || low.contains("узнать id") || low.contains("узнать айди")
+            || low.contains("when did i join") || low.contains("when was my account") || low.contains("account age")
+            || low.contains("my telegram id") || low.contains("my user id");
+    }
+
     private void askAi(String prompt, String imagePath, String extraContext, boolean untrustedForwarded) {
+        final String promptLowCheck = prompt == null ? "" : prompt.toLowerCase(new Locale("ru")).trim();
+        String enrichedCtx = extraContext == null ? "" : extraContext.trim();
+        if (!untrustedForwarded && looksLikeAccountAgeOrIdQuery(promptLowCheck)) {
+            final long uid = org.telegram.messenger.UserConfig.getInstance(host.getAccount()).getClientUserId();
+            final String est = org.telegram.ui.iosgram.IosgramAccountAge.formatDate(uid);
+            if (uid > 0L) {
+                if (!IosgramAssistantConfig.hasAnyAiConfigured()) {
+                    final Message m = Message.bot(IosgramConfig.t(
+                        "**Твой Telegram ID:** `" + uid + "`\n"
+                            + "**Примерная дата регистрации:** **" + (est.isEmpty() ? "неизвестно" : est) + "**\n\n"
+                            + "Это оценка по встроенной таблице iOSgram по `user_id` (точность до месяца/года). "
+                            + "Точный день регистрации Telegram в Android-клиенте не показывает. "
+                            + "Также в любом профиле можно удержать `@username`, чтобы увидеть ID и примерную дату.",
+                        "**Your Telegram ID:** `" + uid + "`\n"
+                            + "**Approximate join date:** **" + (est.isEmpty() ? "unknown" : est) + "**\n\n"
+                            + "This is an estimate from iOSgram's built-in `user_id` anchor table (month/year accuracy). "
+                            + "Telegram does not expose the exact registration day in the Android client. "
+                            + "You can also hold `@username` on any profile to view ID and approximate join date."
+                    ));
+                    m.providerTag = IosgramConfig.t("Локально", "Local");
+                    host.addMessage(m);
+                    return;
+                }
+                final String fact = "Current user's Telegram ID=" + uid
+                    + ", approximate registration date (from iOSgram's built-in IosgramAccountAge user_id table, month/year accuracy)="
+                    + (est.isEmpty() ? "unknown" : est)
+                    + ". Exact creation day is NOT exposed in Telegram Android/iOSgram; the user can also hold @username in any profile to see ID and approximate join date. "
+                    + "Do NOT tell the user to open 'Export Telegram data' in iOSgram/Android — that setting does NOT exist on Android (Telegram Desktop on PC only).";
+                enrichedCtx = enrichedCtx.isEmpty() ? fact : (enrichedCtx + " " + fact);
+            }
+        }
         if (!IosgramAssistantConfig.hasAnyAiConfigured()) {
             final Message m = Message.bot(IosgramConfig.t(
                 "Для этого запроса нужен API-ключ ИИ (локальные инструменты — подбор прокси, стикеры, темы, баннеры, теги, QR и напоминания — работают **без ключа**).\n\nОткрой **«Настроить ИИ»** или **«API-ключи»** на панели кнопок внизу.",
@@ -2421,9 +2466,9 @@ public final class IosgramAssistantEngine {
         pending.addRow(ActionButton.of(IosgramConfig.t("Остановить", "Stop"), "cancel_ai", ""));
         host.addMessage(pending);
 
-        final String finalPrompt = TextUtils.isEmpty(extraContext)
+        final String finalPrompt = TextUtils.isEmpty(enrichedCtx)
             ? prompt
-            : (prompt + "\n\n[Context: " + extraContext + "]");
+            : (prompt + "\n\n[Context: " + enrichedCtx + "]");
         final List<Message> history = new ArrayList<>(host.getMessages());
         final long excludeId = lastUserMsgId;
 

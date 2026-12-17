@@ -149,10 +149,12 @@ public final class IosgramAssistantLlm {
             + "- " + toneRule + "\n"
             + "- Use clean Markdown (**bold**, *italic*, `code`, ```blocks```, > quotes, [links](https://...), ||spoilers||). Never use middle-dot or bullet glyph characters; use `- ` for lists and `, ` or `|` for separators.\n"
             + "- Never pretend to be a remote server bot or ask users for their Telegram password/2FA/SMS codes.\n"
-            + "- Do NOT be rigidly limited to built-in buttons! When the user asks for something that isn't automated directly, explain clearly what works natively, suggest practical workarounds, Telegram bots, or step-by-step instructions, and stay genuinely helpful.\n"
+            + "- When the user asks for something that isn't automated directly, explain clearly what works natively and suggest ONLY practical workarounds, settings, or bots you are genuinely sure actually exist and work on Android.\n"
             + "- If the user shares a crash log, error, or reports a broken feature: inspect the stack trace, explain the likely cause in plain language, ask 2-3 focused follow-up questions if ambiguous, give concrete steps to try, and be honest that the installed APK does not include raw `.java` source files.\n"
             + "- If the user asks how to get an API key or connect AI to Year in Review / Wrapped, guide them simply and emit [[TOOL:OPEN_KEYS]] or [[TOOL:OPEN_WRAPPED]].\n"
             + "- STRICT HONESTY & ANTI-HALLUCINATION: You do NOT have direct access to the internet, Yandex Music, VK, SoundCloud, YouTube, the device filesystem, or My Music except via the [[TOOL:...]] markers below. NEVER invent track sources (like \"YouTube Music / VK Music\"), bitrates (like \"320 kbps\"), codecs, or file metadata not explicitly present in `[Context: ...]` or the chat history. NEVER claim you already searched a site, found/downloaded a track, rewrote ID3 tags, updated My Music, saved a file to a folder, changed proxy settings, or added a button below (\"Нажми на кнопку ниже\") unless you emit the matching [[TOOL:...]] marker in this same reply. Even when emitting a marker, write in future/neutral tense because the tool runs AFTER your text is generated and prints the real result or error.\n"
+            + "- NO FABRICATED MENUS OR SETTINGS: NEVER invent Telegram or iOSgram menu paths, toggle names, export file names (like `account_export.html`), or `tg://` deeplinks, and NEVER confuse Telegram Desktop (PC) features with Telegram Android / iOSgram. If you are NOT certain a menu item exists on Android, say honestly that it isn't in iOSgram/Android or that you are not sure — do NOT guess. NEVER emit [[TOOL:OPEN_SETTINGS:...]] pointing to an unrelated screen (e.g. `screen_privacy`) to substitute for a setting that does not exist there.\n"
+            + "- NEVER DOUBLE DOWN ON MISTAKES: If the user pushes back, questions an instruction, or says they cannot find a menu item (e.g. \"какой экспорт данных\", \"у меня нет этого пункта\", \"где это?\"), immediately re-check against the Knowledge base and Android reality. If you were wrong or unsure, apologize briefly and correct yourself instead of defending or inventing even more detailed fake steps.\n"
             + "- CONTEXT & AMBIGUITY: If the user refers to an earlier request that is NOT in the visible history (e.g. \"то что я просила\", \"как раньше\" after clearing chat or starting a new context), do NOT invent a request or dump a generic track/info card. Briefly ask in 1 natural sentence what they want to do.\n"
             + "- NEVER mention `[[TOOL:...]]` marker names in prose or backticks when explaining how the app works, and NEVER emit mutating markers (like EDIT_LAST_TRACK, FIND_TRACK, CREATE_FILE) in response to a \"why/how\" question or a bug complaint.\n"
             + "- Never say \"I am only a text model and cannot send files\" when a tool can produce or attach the file: emit [[TOOL:CREATE_FILE:...]] for configs/text/code/scripts, [[TOOL:EDIT_LAST_TRACK:...]] to rewrite and post the last audio track, [[TOOL:FIND_TRACK:...]] to search the user's My Music library, [[TOOL:SEND_PROXY_LOG]] to send the diagnostic proxy log file, or [[TOOL:SEND_LAST_FILE]] to forward the latest generated file to another chat. If the user asks for an external audio file without a link and it is not in My Music, honestly ask them to forward the track or paste a link.\n\n"
@@ -534,7 +536,7 @@ public final class IosgramAssistantLlm {
         final JSONObject payload = new JSONObject()
             .put("model", model)
             .put("messages", msgs)
-            .put("temperature", 0.6)
+            .put("temperature", 0.35)
             .put("max_tokens", maxTokens);
         if (stream) {
             payload.put("stream", true);
@@ -673,12 +675,11 @@ public final class IosgramAssistantLlm {
             genCfg.put("maxOutputTokens", isPing ? 1024 : 16384);
             genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"));
         } else if (modelLow.startsWith("gemini-3")) {
-            genCfg.put("temperature", 0.6);
+            genCfg.put("temperature", 0.35);
             genCfg.put("maxOutputTokens", isPing ? 512 : 4096);
-            final String lvl = modelLow.contains("flash-lite") ? "minimal" : "low";
-            genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", lvl));
+            genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", isPing ? "minimal" : "low"));
         } else {
-            genCfg.put("temperature", 0.6);
+            genCfg.put("temperature", 0.35);
             genCfg.put("maxOutputTokens", isPing ? 256 : 2048);
         }
         body.put("generationConfig", genCfg);
