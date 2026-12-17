@@ -139,7 +139,7 @@ public final class IosgramProfileV2Views {
                     this.customDrawable = drawable2.mutate();
                 }
             } else if (i == ICON_SETTINGS) {
-                Drawable drawable6 = ContextCompat.getDrawable(context, R.drawable.msg_settings);
+                Drawable drawable6 = ContextCompat.getDrawable(context, R.drawable.ios_item_list_icons_settings);
                 this.customDrawable = drawable6 != null ? drawable6.mutate() : null;
             }
             setClickable(true);
