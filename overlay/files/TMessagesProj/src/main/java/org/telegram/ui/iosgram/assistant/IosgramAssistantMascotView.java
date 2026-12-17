@@ -267,11 +267,14 @@ public final class IosgramAssistantMascotView extends View {
             }
         };
 
-        private final Runnable endCheerRunnable = () -> {
-            cheering = false;
-            stepIndex = 0;
-            host.invalidate();
-            sync();
+        private final Runnable endCheerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                cheering = false;
+                stepIndex = 0;
+                host.invalidate();
+                sync();
+            }
         };
 
         public InlineMascot(View host, int mode) {

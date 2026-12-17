@@ -193,13 +193,11 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         return true;
     }
 
-    @Override
     public GlassSourceRenderNode getGlassSource() {
         final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
         return sg != null ? sg.getGlassSource() : null;
     }
 
-    @Override
     public GlassSourceRenderNode getFrostedGlassSource() {
         final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
         return sg != null ? sg.getFrostedGlassSource() : null;

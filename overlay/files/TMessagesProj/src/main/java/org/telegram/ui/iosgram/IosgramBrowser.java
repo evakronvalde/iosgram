@@ -160,13 +160,11 @@ public class IosgramBrowser extends BaseFragment {
         return ColorUtils.calculateLuminance(pageThemeBg | 0xFF000000) > 0.50;
     }
 
-    @Override
     public GlassSourceRenderNode getGlassSource() {
         final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
         return sg != null ? sg.getGlassSource() : null;
     }
 
-    @Override
     public GlassSourceRenderNode getFrostedGlassSource() {
         final BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
         return sg != null ? sg.getFrostedGlassSource() : null;
