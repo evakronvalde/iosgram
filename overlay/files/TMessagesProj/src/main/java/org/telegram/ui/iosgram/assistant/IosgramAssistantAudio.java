@@ -9,6 +9,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
@@ -32,6 +33,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -543,5 +545,263 @@ public final class IosgramAssistantAudio {
         final int m = s / 60;
         final int r = s % 60;
         return String.format(Locale.US, "%d:%02d", m, r);
+    }
+
+    public static int parseTimeToSec(String raw) {
+        if (TextUtils.isEmpty(raw)) return -1;
+        final String s = raw.trim();
+        final String[] parts = s.split(":");
+        try {
+            if (parts.length == 1) return Math.max(0, Integer.parseInt(parts[0].trim()));
+            if (parts.length == 2) return Math.max(0, Integer.parseInt(parts[0].trim()) * 60 + Integer.parseInt(parts[1].trim()));
+            if (parts.length == 3) {
+                return Math.max(0, Integer.parseInt(parts[0].trim()) * 3600
+                    + Integer.parseInt(parts[1].trim()) * 60 + Integer.parseInt(parts[2].trim()));
+            }
+        } catch (Throwable ignore) {
+        }
+        return -1;
+    }
+
+    /** Trims an audio file between {@code startSec} and {@code endSec} using lossless muxing when possible, or PCM->AAC fallback. */
+    public static File trimAudio(String srcPath, int startSec, int endSec) {
+        if (TextUtils.isEmpty(srcPath) || endSec <= startSec) return null;
+        final File src = new File(srcPath);
+        if (!src.exists()) return null;
+        final String ext = IosgramAssistantMedia.extensionOf(srcPath);
+        if ("m4a".equals(ext) || "mp4".equals(ext) || "aac".equals(ext)) {
+            MediaExtractor ex = null;
+            MediaMuxer mux = null;
+            final File out = new File(IosgramAssistantConfig.mediaDir(), "trim_" + System.currentTimeMillis() + ".m4a");
+            try {
+                ex = new MediaExtractor();
+                ex.setDataSource(srcPath);
+                int trackIdx = -1;
+                MediaFormat fmt = null;
+                for (int i = 0; i < ex.getTrackCount(); i++) {
+                    final MediaFormat f = ex.getTrackFormat(i);
+                    final String mime = f.getString(MediaFormat.KEY_MIME);
+                    if (mime != null && mime.startsWith("audio/mp4a")) {
+                        trackIdx = i;
+                        fmt = f;
+                        break;
+                    }
+                }
+                if (trackIdx >= 0 && fmt != null) {
+                    ex.selectTrack(trackIdx);
+                    final long startUs = startSec * 1_000_000L;
+                    final long endUs = endSec * 1_000_000L;
+                    ex.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                    mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                    final int dstTrack = mux.addTrack(fmt);
+                    mux.start();
+                    final ByteBuffer buf = ByteBuffer.allocate(256 * 1024);
+                    final MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+                    long basePts = -1L;
+                    while (true) {
+                        bi.size = ex.readSampleData(buf, 0);
+                        if (bi.size < 0) break;
+                        final long pts = ex.getSampleTime();
+                        if (pts > endUs) break;
+                        if (basePts < 0L) basePts = pts;
+                        bi.presentationTimeUs = Math.max(0L, pts - basePts);
+                        bi.offset = 0;
+                        bi.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                        mux.writeSampleData(dstTrack, buf, bi);
+                        ex.advance();
+                    }
+                    mux.stop();
+                    if (out.exists() && out.length() > 512) return out;
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+                if (out.exists()) out.delete();
+            } finally {
+                if (mux != null) try { mux.release(); } catch (Throwable ignore) {}
+                if (ex != null) try { ex.release(); } catch (Throwable ignore) {}
+            }
+        }
+        // Universal fallback (MP3, OGG, FLAC, WAV): decode segment and encode to AAC .m4a
+        return transcodeAudio(srcPath, startSec * 1_000_000L, endSec * 1_000_000L, 1.0f, "trim");
+    }
+
+    /** Changes audio playback speed/pitch (e.g. 0.82f slowed, 1.25f nightcore) and writes .m4a. */
+    public static File changeSpeedAudio(String srcPath, float speed) {
+        if (TextUtils.isEmpty(srcPath)) return null;
+        final float safeSpeed = Math.max(0.55f, Math.min(1.65f, speed));
+        return transcodeAudio(srcPath, 0L, Long.MAX_VALUE, safeSpeed, safeSpeed < 1f ? "slowed" : "fast");
+    }
+
+    private static File transcodeAudio(String srcPath, long startUs, long endUs, float speed, String tag) {
+        final File out = new File(IosgramAssistantConfig.mediaDir(), tag + "_" + System.currentTimeMillis() + ".m4a");
+        MediaExtractor ex = null;
+        MediaCodec dec = null;
+        MediaCodec enc = null;
+        MediaMuxer mux = null;
+        try {
+            ex = new MediaExtractor();
+            ex.setDataSource(srcPath);
+            int trackIdx = -1;
+            MediaFormat inFmt = null;
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                final MediaFormat f = ex.getTrackFormat(i);
+                final String mime = f.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    trackIdx = i;
+                    inFmt = f;
+                    break;
+                }
+            }
+            if (trackIdx < 0 || inFmt == null) return null;
+            ex.selectTrack(trackIdx);
+            if (startUs > 0L) ex.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+
+            final String inMime = inFmt.getString(MediaFormat.KEY_MIME);
+            final int sampleRate = inFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? inFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
+            final int channels = Math.max(1, Math.min(2, inFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? inFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2));
+
+            dec = MediaCodec.createDecoderByType(inMime);
+            dec.configure(inFmt, null, null, 0);
+            dec.start();
+
+            final MediaFormat encFmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels);
+            encFmt.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+            encFmt.setInteger(MediaFormat.KEY_BIT_RATE, 192_000);
+            encFmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 65536);
+            enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+            enc.configure(encFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            enc.start();
+
+            mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int muxTrack = -1;
+            boolean muxStarted = false;
+
+            final MediaCodec.BufferInfo dInfo = new MediaCodec.BufferInfo();
+            final MediaCodec.BufferInfo eInfo = new MediaCodec.BufferInfo();
+            boolean inDone = false;
+            boolean decDone = false;
+            boolean encDone = false;
+            double resamplePos = 0.0;
+            long writtenFrames = 0L;
+            final long maxTotalFrames = (long) sampleRate * 480L; // cap 8 minutes for safety
+            final ByteArrayOutputStream pcmQueue = new ByteArrayOutputStream(32768);
+            final int bytesPerFrame = channels * 2;
+            final long timeoutUs = 5000L;
+
+            while (!encDone) {
+                if (!inDone) {
+                    final int inIdx = dec.dequeueInputBuffer(timeoutUs);
+                    if (inIdx >= 0) {
+                        final ByteBuffer ib = dec.getInputBuffer(inIdx);
+                        if (ib != null) {
+                            final int n = ex.readSampleData(ib, 0);
+                            final long pts = ex.getSampleTime();
+                            if (n < 0 || pts > endUs) {
+                                dec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                inDone = true;
+                            } else {
+                                dec.queueInputBuffer(inIdx, 0, n, pts, 0);
+                                ex.advance();
+                            }
+                        }
+                    }
+                }
+                if (!decDone && pcmQueue.size() < 65536) {
+                    final int outIdx = dec.dequeueOutputBuffer(dInfo, timeoutUs);
+                    if (outIdx >= 0) {
+                        final ByteBuffer ob = dec.getOutputBuffer(outIdx);
+                        if (ob != null && dInfo.size > 0 && dInfo.presentationTimeUs >= startUs - 50_000L) {
+                            ob.position(dInfo.offset);
+                            ob.limit(dInfo.offset + dInfo.size);
+                            final int inFrames = dInfo.size / bytesPerFrame;
+                            if (Math.abs(speed - 1.0f) < 0.005f) {
+                                final byte[] raw = new byte[dInfo.size];
+                                ob.get(raw);
+                                pcmQueue.write(raw);
+                            } else {
+                                final short[] samples = new short[inFrames * channels];
+                                ob.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
+                                final byte[] pair = new byte[bytesPerFrame];
+                                while (resamplePos < inFrames - 1) {
+                                    final int i0 = (int) resamplePos;
+                                    final float frac = (float) (resamplePos - i0);
+                                    for (int ch = 0; ch < channels; ch++) {
+                                        final short s0 = samples[i0 * channels + ch];
+                                        final short s1 = samples[(i0 + 1) * channels + ch];
+                                        final short val = (short) Math.max(-32768, Math.min(32767, Math.round(s0 + (s1 - s0) * frac)));
+                                        pair[ch * 2] = (byte) (val & 0xFF);
+                                        pair[ch * 2 + 1] = (byte) ((val >> 8) & 0xFF);
+                                    }
+                                    pcmQueue.write(pair);
+                                    resamplePos += speed;
+                                }
+                                resamplePos -= Math.max(1, inFrames - 1);
+                            }
+                        }
+                        dec.releaseOutputBuffer(outIdx, false);
+                        if ((dInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            decDone = true;
+                        }
+                    }
+                }
+                if (pcmQueue.size() > 0 || decDone) {
+                    final int eInIdx = enc.dequeueInputBuffer(timeoutUs);
+                    if (eInIdx >= 0) {
+                        final ByteBuffer eb = enc.getInputBuffer(eInIdx);
+                        if (eb != null) {
+                            eb.clear();
+                            if (pcmQueue.size() > 0 && writtenFrames < maxTotalFrames) {
+                                final byte[] all = pcmQueue.toByteArray();
+                                final int take = Math.min(all.length, eb.capacity() - (eb.capacity() % bytesPerFrame));
+                                eb.put(all, 0, take);
+                                pcmQueue.reset();
+                                if (take < all.length) pcmQueue.write(all, take, all.length - take);
+                                final long ptsUs = (writtenFrames * 1_000_000L) / sampleRate;
+                                writtenFrames += take / bytesPerFrame;
+                                enc.queueInputBuffer(eInIdx, 0, take, ptsUs, 0);
+                            } else {
+                                enc.queueInputBuffer(eInIdx, 0, 0, (writtenFrames * 1_000_000L) / sampleRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                pcmQueue.reset();
+                                decDone = true;
+                            }
+                        }
+                    }
+                }
+                int eOutIdx = enc.dequeueOutputBuffer(eInfo, timeoutUs);
+                while (eOutIdx >= 0 || eOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (eOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        if (!muxStarted) {
+                            muxTrack = mux.addTrack(enc.getOutputFormat());
+                            mux.start();
+                            muxStarted = true;
+                        }
+                    } else {
+                        final ByteBuffer eob = enc.getOutputBuffer(eOutIdx);
+                        if (eob != null && eInfo.size > 0 && muxStarted && (eInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                            eob.position(eInfo.offset);
+                            eob.limit(eInfo.offset + eInfo.size);
+                            mux.writeSampleData(muxTrack, eob, eInfo);
+                        }
+                        enc.releaseOutputBuffer(eOutIdx, false);
+                        if ((eInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            encDone = true;
+                            break;
+                        }
+                    }
+                    eOutIdx = enc.dequeueOutputBuffer(eInfo, 0);
+                }
+            }
+            if (muxStarted) mux.stop();
+            return (out.exists() && out.length() > 512) ? out : null;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            if (out.exists()) out.delete();
+            return null;
+        } finally {
+            if (dec != null) try { dec.stop(); dec.release(); } catch (Throwable ignore) {}
+            if (enc != null) try { enc.stop(); enc.release(); } catch (Throwable ignore) {}
+            if (mux != null) try { mux.release(); } catch (Throwable ignore) {}
+            if (ex != null) try { ex.release(); } catch (Throwable ignore) {}
+        }
     }
 }

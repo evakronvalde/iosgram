@@ -27,6 +27,10 @@ public final class IosgramAssistantModels {
     public static final int MEDIA_VIDEO = 4;
     public static final int MEDIA_FILE = 5;
     public static final int MEDIA_BANNER_GRID = 6;
+    public static final int MEDIA_STICKER = 7;
+    public static final int MEDIA_ROUND = 8;
+    public static final int MEDIA_WIDGET = 9;
+    public static final int MEDIA_THEME = 10;
 
     public static final int BTN_DEFAULT = 0;
     public static final int BTN_PRIMARY = 1;

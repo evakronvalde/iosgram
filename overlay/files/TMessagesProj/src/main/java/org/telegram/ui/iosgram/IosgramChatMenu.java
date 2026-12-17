@@ -277,7 +277,7 @@ public final class IosgramChatMenu {
             case S_STICKERS: return R.drawable.msg_sticker;
             case S_SAVED: return R.drawable.msg_saved;
             case S_MY_MUSIC: return R.drawable.ios_item_list_icons_play;
-            case S_ASSISTANT: return R.drawable.ios_item_list_icons_aitools;
+            case S_ASSISTANT: return R.drawable.iosgram_settings_features;
             case S_IOSGRAM: return R.drawable.msg_settings;
         }
         return R.drawable.msg_settings;
@@ -316,7 +316,7 @@ public final class IosgramChatMenu {
                     case S_STICKERS: return new int[]{R.drawable.ios_item_list_icons_sticker, orange, 30};
                     case S_SAVED: return new int[]{R.drawable.ios_item_list_icons_savedmessages, blue, 30};
                     case S_MY_MUSIC: return new int[]{R.drawable.iosgram_settings_music, 0xFFFA233B, 26};
-                    case S_ASSISTANT: return new int[]{R.drawable.ios_item_list_icons_aitools, 0xFF0A84FF, 28};
+                    case S_ASSISTANT: return new int[]{R.drawable.iosgram_settings_features, org.telegram.ui.ios.IosColors.accent(), 28};
                     case S_IOSGRAM: return new int[]{R.drawable.iosgram_settings_features, 0xFFC46EF4, 26};
                 }
                 break;

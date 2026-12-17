@@ -209,6 +209,10 @@ public final class IosgramAssistantMedia {
     }
 
     private static void drawCenterCrop(Canvas canvas, Bitmap src, RectF dst) {
+        drawCropAligned(canvas, src, dst, 0.5f, 0.5f);
+    }
+
+    private static void drawCropAligned(Canvas canvas, Bitmap src, RectF dst, float alignX, float alignY) {
         final float sw = src.getWidth();
         final float sh = src.getHeight();
         final float dw = dst.width();
@@ -217,8 +221,10 @@ public final class IosgramAssistantMedia {
         final float scale = Math.max(dw / sw, dh / sh);
         final float scaledW = sw * scale;
         final float scaledH = sh * scale;
-        final float left = dst.left + (dw - scaledW) * 0.5f;
-        final float top = dst.top + (dh - scaledH) * 0.5f;
+        final float ax = Math.max(0f, Math.min(1f, alignX));
+        final float ay = Math.max(0f, Math.min(1f, alignY));
+        final float left = dst.left + (dw - scaledW) * ax;
+        final float top = dst.top + (dh - scaledH) * ay;
         final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         canvas.drawBitmap(src, null, new RectF(left, top, left + scaledW, top + scaledH), p);
     }
@@ -240,6 +246,11 @@ public final class IosgramAssistantMedia {
 
     public static BannerResult sliceBanner(String srcPath, int cols, int rows, String mode,
                                            boolean compensateGap, boolean rightFirst) {
+        return sliceBanner(srcPath, cols, rows, mode, compensateGap, rightFirst, 0.5f);
+    }
+
+    public static BannerResult sliceBanner(String srcPath, int cols, int rows, String mode,
+                                           boolean compensateGap, boolean rightFirst, float offsetY) {
         final int safeCols = Math.max(2, Math.min(3, cols));
         final int safeRows = Math.max(1, Math.min(3, rows));
         final String safeMode = (MODE_PROFILE_WIDE.equals(mode) || MODE_FULL_9_16.equals(mode) || MODE_SQUARE_1_1.equals(mode))
@@ -299,7 +310,7 @@ public final class IosgramAssistantMedia {
                 stripBg.recycle();
                 drawCenterFit(mc, src, new RectF(0, 0, masterW, masterH));
             } else {
-                drawCenterCrop(mc, src, new RectF(0, 0, masterW, masterH));
+                drawCropAligned(mc, src, new RectF(0, 0, masterW, masterH), 0.5f, offsetY);
             }
 
             final long ts = System.currentTimeMillis();
@@ -846,6 +857,19 @@ public final class IosgramAssistantMedia {
     public static void savePng(Bitmap bmp, File out) throws Exception {
         try (FileOutputStream fos = new FileOutputStream(out)) {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    public static void saveWebp(Bitmap bmp, File out, int quality, boolean lossless) throws Exception {
+        final Bitmap.CompressFormat fmt;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            fmt = lossless ? Bitmap.CompressFormat.WEBP_LOSSLESS : Bitmap.CompressFormat.WEBP_LOSSY;
+        } else {
+            fmt = Bitmap.CompressFormat.WEBP;
+        }
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            bmp.compress(fmt, Math.max(10, Math.min(100, quality)), fos);
         }
     }
 

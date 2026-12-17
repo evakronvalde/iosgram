@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.text.TextUtils;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
@@ -12,8 +13,11 @@ import org.telegram.ui.iosgram.IosgramConfig;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.ActionButton;
 import org.telegram.ui.iosgram.assistant.IosgramAssistantModels.Message;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * Local SQLite storage for {@code iOSgram} assistant messages (isolated per Telegram account).
@@ -21,7 +25,7 @@ import java.util.Collections;
 public final class IosgramAssistantStore extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "iosgram_assistant.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
     private static final String TABLE = "messages";
 
     private static volatile IosgramAssistantStore instance;
@@ -59,7 +63,8 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
                 + "media_path TEXT, "
                 + "media_meta TEXT, "
                 + "provider_tag TEXT, "
-                + "buttons_json TEXT"
+                + "buttons_json TEXT, "
+                + "is_pending INTEGER NOT NULL DEFAULT 0"
                 + ")"
         );
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_asst_acc_id ON " + TABLE + " (account, id DESC)");
@@ -67,8 +72,35 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) {
+            try {
+                db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN is_pending INTEGER NOT NULL DEFAULT 0");
+                return;
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
         db.execSQL("DROP TABLE IF EXISTS " + TABLE);
         onCreate(db);
+    }
+
+    /** Clears orphaned in-flight placeholders left over from an unexpected crash or kill. */
+    public synchronized int cleanupStalePending(int account) {
+        try {
+            final ContentValues cv = new ContentValues();
+            cv.put("is_pending", 0);
+            cv.put("text", IosgramConfig.t("Операция была прервана.", "Operation was interrupted."));
+            cv.put("provider_tag", IosgramConfig.t("Прервано", "Interrupted"));
+            return getWritableDatabase().update(
+                TABLE,
+                cv,
+                "account=? AND is_pending=1 AND media_type=0",
+                new String[]{String.valueOf(account)}
+            );
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return 0;
+        }
     }
 
     public synchronized ArrayList<Message> loadRecent(int account, int limit) {
@@ -95,6 +127,59 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
             if (c != null) try { c.close(); } catch (Throwable ignore) {}
         }
         return list;
+    }
+
+    public synchronized ArrayList<Message> search(int account, String query, int limit) {
+        final ArrayList<Message> list = new ArrayList<>();
+        if (TextUtils.isEmpty(query)) return list;
+        final String like = "%" + query.trim().replace("%", "").replace("_", "") + "%";
+        Cursor c = null;
+        try {
+            c = getReadableDatabase().query(
+                TABLE,
+                null,
+                "account=? AND (text LIKE ? OR quote_text LIKE ? OR quote_title LIKE ? OR media_meta LIKE ?)",
+                new String[]{String.valueOf(account), like, like, like, like},
+                null,
+                null,
+                "id DESC",
+                String.valueOf(Math.max(1, limit))
+            );
+            while (c.moveToNext()) {
+                list.add(readRow(c));
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignore) {}
+        }
+        return list;
+    }
+
+    public synchronized String exportMarkdown(int account) {
+        final ArrayList<Message> all = loadRecent(account, 2000);
+        final SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+        final StringBuilder sb = new StringBuilder();
+        sb.append("# iOSgram Assistant Export\n\n");
+        for (Message m : all) {
+            if (m == null) continue;
+            final String who = m.role == IosgramAssistantModels.ROLE_USER ? "User" : "iOSgram";
+            sb.append("## ").append(who).append(" (").append(fmt.format(new Date(m.timeMs))).append(")\n");
+            if (!TextUtils.isEmpty(m.quoteTitle)) {
+                sb.append("> **").append(m.quoteTitle).append("**\n");
+            }
+            if (!TextUtils.isEmpty(m.quoteText)) {
+                sb.append("> ").append(m.quoteText.replace("\n", "\n> ")).append("\n");
+            }
+            if (!TextUtils.isEmpty(m.text)) {
+                sb.append(m.text).append("\n");
+            }
+            if (!TextUtils.isEmpty(m.mediaPath)) {
+                sb.append("_[Media: ").append(m.mediaPath).append("]_\n");
+            }
+            sb.append("\n");
+        }
+        return sb.toString();
     }
 
     public synchronized int count(int account) {
@@ -155,6 +240,30 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
             if (c != null) try { c.close(); } catch (Throwable ignore) {}
         }
         return null;
+    }
+
+    public synchronized ArrayList<Message> findRecentMedia(int account, int mediaType, int limit) {
+        final ArrayList<Message> out = new ArrayList<>();
+        Cursor c = null;
+        try {
+            c = getReadableDatabase().query(
+                TABLE,
+                null,
+                "account=? AND media_type=?",
+                new String[]{String.valueOf(account), String.valueOf(mediaType)},
+                null,
+                null,
+                "id DESC",
+                String.valueOf(Math.max(1, limit))
+            );
+            while (c.moveToNext()) out.add(readRow(c));
+            Collections.reverse(out);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignore) {}
+        }
+        return out;
     }
 
     public synchronized Message findLastForwardedText(int account) {
@@ -223,36 +332,47 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
         } catch (Throwable e) {
             FileLog.e(e);
         }
+        IosgramAssistantConfig.setContextBreakId(account, 0L);
     }
 
     public synchronized void ensureWelcome(int account) {
         if (count(account) > 0) return;
         final Message w = Message.bot(IosgramConfig.t(
             "**Привет! Я iOSgram** — твой встроенный локальный ассистент.\n\n"
-                + "Работаю прямо на устройстве (без лишнего сервера и только внутри iOSgram). Вот чем уже могу помочь:\n"
-                + "- **Треки и музыка:** сменить название и автора (красивый шрифт, лапслок, очистка мусора), **заменить обложку** на твою картинку, достать обложку, найти текст песни и сделать карточку для истории.\n"
-                + "- **Картинки и баннеры:** нарезать фото на **баннер из 3, 6 или 9 историй** по точным размерам сетки профиля Telegram (`1080x1920`, видимая плитка `4:5`), сделать стикер `512x512`, круглую аватарку, фильтры и палитру темы.\n"
-                + "- **Голос, видео и файлы:** офлайн-расшифровка голосовых и кружков (Vosk), извлечение кадра или аудио из видео, просмотр документов.\n"
-                + "- **Настройки iOSgram:** просто напиши, что нужно («как скрыть прочтение», «где удалённые», «лапслок интерфейса»), и я дам кнопку сразу.\n"
-                + "- **ИИ-помощь:** саммари, переводы, рерайт, ответы на вопросы и описание фото — с **отдельным выбором провайдера, модели и ключа** (Gemini, Z.AI GLM, OpenRouter, Groq, Cloudflare или свой API).\n\n"
-                + "Прикрепи файл через скрепку или отправь любое сообщение из чата через меню **«В iOSgram»**.",
+                + "Всё, что можно сделать локально, работает **без ИИ и без траты токенов**:\n"
+                + "- **Стикерпаки и эмодзипаки:** статика `512x512` / `100x100`, вырезка фона (ML Kit), обводка, **анимация WebM** из видео/текста/фото и создание паков напрямую (без `@Stickers`).\n"
+                + "- **Цитаты и мемы:** «золотые цитаты» и пузыри с реальными аватарками, мемы и демотиваторы со шрифтами (аналог Impact, Lobster, пиксельный и др.).\n"
+                + "- **Посты для канала и HTML-виджеты:** форматирование, опросы, викторины, чеклисты, HD-таблицы, отложенная отправка, генератор и валидатор Telegram HTML-виджетов.\n"
+                + "- **Темы Telegram:** полностью чёрно-белые, AMOLED, сепия и любые темы через ИИ с заменой всех ключей `.attheme`.\n"
+                + "- **Треки, видео и фото:** теги/обложки/обрезка/скорость, `song.link`, видео в кружок, баннеры историй `3x1/3x2/3x3`, коллажи, PDF, QR-коды, скачивание по ссылкам.\n"
+                + "- **Напоминания и отсчёты:** «напомни завтра в 19:00» и счётчик дней до НГ/ДР через Избранное.\n"
+                + "- **Помощь и крашлоги:** пошаговые гайды по API-ключам (вкл. Итоги года), разбор крашлогов, поиск настроек и советы по обходным решениям.\n\n"
+                + "Отправь файл, ссылку или перешли сообщение из чата через **«В iOSgram»**.",
             "**Hi! I'm iOSgram** — your built-in local assistant.\n\n"
-                + "I run right on your device (no extra server, exclusive to iOSgram). Here is what I can do:\n"
-                + "- **Tracks & music:** restyle title and artist (fancy fonts, lowercase, tag cleanup), **replace the cover** with your picture, extract artwork, fetch lyrics, and render a story card.\n"
-                + "- **Images & banners:** slice photos into a **3, 6, or 9-part Telegram story banner** sized to the exact profile grid (`1080x1920`, visible `4:5` tile), make `512x512` stickers, round avatars, filters, and theme palettes.\n"
-                + "- **Voice, video & files:** offline voice/video-note transcription (Vosk), extract a video frame or audio track, inspect documents.\n"
-                + "- **iOSgram settings:** ask in plain words (like \"hide read receipts\" or \"deleted messages\") for instant toggle and open buttons.\n"
-                + "- **AI chat & vision:** summaries, natural translation, rewriting, Q&A, and photo analysis with an **independent provider, model, and API key** (Gemini, Z.AI GLM, OpenRouter, Groq, Cloudflare, or custom API).\n\n"
-                + "Attach media using the paperclip or send any message from a chat via **\"Send to iOSgram\"**."
+                + "Everything deterministic runs **locally with zero AI tokens**:\n"
+                + "- **Sticker & emoji packs:** static `512x512` / `100x100`, ML Kit background removal, outlines, **animated WebM** from video/text/photo, and direct pack creation (no `@Stickers`).\n"
+                + "- **Quotes & memes:** golden quotes and Telegram bubbles with real avatars, memes and demotivators with custom fonts (Impact-style, Lobster, pixel, and more).\n"
+                + "- **Channel posts & HTML widgets:** rich formatting, polls, quizzes, checklists, HD iOS tables, scheduling, plus a Telegram HTML widget builder and validator.\n"
+                + "- **Telegram themes:** full monochrome, AMOLED, sepia, or custom AI `.attheme` generator overriding all color keys.\n"
+                + "- **Tracks, video & photos:** tags/covers/trim/speed, `song.link`, video-to-round note, `3x1/3x2/3x3` story banners, collages, PDF, QR codes, link downloader.\n"
+                + "- **Reminders & countdowns:** natural dates and countdowns to events saved as scheduled messages in Saved Messages.\n"
+                + "- **Help & crash logs:** step-by-step API key guides (incl. Year in Review), crash log diagnostics, settings finder, and practical workarounds.\n\n"
+                + "Attach a file, paste a link, or forward any message via **\"Send to iOSgram\"**."
         ));
         w.providerTag = IosgramConfig.t("Локально", "Local");
         w.addRow(
             ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""),
-            ActionButton.of(IosgramConfig.t("Команды", "Commands"), "send_cmd", "/help")
+            ActionButton.of(IosgramConfig.t("Гайд по ключам", "API Key Guide"), "send_cmd", "/keys")
         );
         w.addRow(
-            ActionButton.of(IosgramConfig.t("Диагностика", "Diagnostics"), "send_cmd", "/diag"),
-            ActionButton.of(IosgramConfig.t("О баннерах", "Banner sizes"), "send_cmd", "/banner")
+            ActionButton.of(IosgramConfig.t("Команды", "Commands"), "send_cmd", "/help"),
+            ActionButton.of(IosgramConfig.t("Стикерпак", "Stickers"), "send_cmd", "/sticker"),
+            ActionButton.of(IosgramConfig.t("Темы", "Themes"), "send_cmd", "/theme")
+        );
+        w.addRow(
+            ActionButton.of(IosgramConfig.t("Пост в канал", "Channel post"), "send_cmd", "/post"),
+            ActionButton.of(IosgramConfig.t("Отсчёт дней", "Countdown"), "send_cmd", "/countdown"),
+            ActionButton.of(IosgramConfig.t("Крашлоги", "Crash logs"), "send_cmd", "/crash")
         );
         insert(account, w);
     }
@@ -270,6 +390,7 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
         cv.put("media_meta", m.mediaMetaJson == null ? "" : m.mediaMetaJson);
         cv.put("provider_tag", m.providerTag == null ? "" : m.providerTag);
         cv.put("buttons_json", m.buttonsToJson());
+        cv.put("is_pending", m.isPending ? 1 : 0);
         return cv;
     }
 
@@ -286,6 +407,8 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
         m.mediaMetaJson = nonNull(c.getString(c.getColumnIndexOrThrow("media_meta")));
         m.providerTag = nonNull(c.getString(c.getColumnIndexOrThrow("provider_tag")));
         m.buttons = Message.buttonsFromJson(c.getString(c.getColumnIndexOrThrow("buttons_json")));
+        final int pIdx = c.getColumnIndex("is_pending");
+        m.isPending = pIdx >= 0 && c.getInt(pIdx) != 0;
         return m;
     }
 

@@ -512,6 +512,11 @@ public final class IosgramAssistantFonts {
         return s;
     }
 
+    public static String sanitizeFilename(String name, String fallback) {
+        final String s = sanitizeFilename(name);
+        return (s == null || s.isEmpty() || "file".equals(s)) && fallback != null ? fallback : s;
+    }
+
     public static String sanitizeFilename(String name) {
         if (TextUtils.isEmpty(name)) return "file";
         String s = name.replaceAll("[\\\\/:*?\"<>|\\r\\n\\t]+", "_").trim();

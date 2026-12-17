@@ -54,6 +54,7 @@ import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -130,6 +131,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     private String pendingPickPayload = "";
 
     private MediaPlayer mediaPlayer;
+    private View headerAvatarView;
     private long playingMessageId = -1L;
 
     public IosgramAssistantActivity() {
@@ -149,16 +151,21 @@ public final class IosgramAssistantActivity extends BaseFragment
         engine = new IosgramAssistantEngine(this);
         getNotificationCenter().addObserver(this, NotificationCenter.fileLoaded);
         getNotificationCenter().addObserver(this, NotificationCenter.fileLoadFailed);
+        IosgramAssistantBridge.registerActive(this);
 
+        IosgramAssistantStore.get().cleanupStalePending(currentAccount);
         IosgramAssistantStore.get().ensureWelcome(currentAccount);
         messages.clear();
         messages.addAll(IosgramAssistantStore.get().loadRecent(currentAccount, 200));
+        Utilities.globalQueue.postRunnable(IosgramAssistantConfig::pruneMediaDirIfNeeded);
         return true;
     }
 
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        IosgramAssistantBridge.unregisterActive(this);
+        if (engine != null) engine.cancelActiveAi();
         getNotificationCenter().removeObserver(this, NotificationCenter.fileLoaded);
         getNotificationCenter().removeObserver(this, NotificationCenter.fileLoadFailed);
         pendingDownloads.clear();
@@ -209,6 +216,7 @@ public final class IosgramAssistantActivity extends BaseFragment
         titleBox.setOrientation(LinearLayout.HORIZONTAL);
         titleBox.setGravity(Gravity.CENTER_VERTICAL);
         final AvatarView avatar = new AvatarView(context, accent);
+        headerAvatarView = avatar;
         titleBox.addView(avatar, LayoutHelper.createLinear(34, 34, 0, 0, 10, 0));
         final LinearLayout titleCol = new LinearLayout(context);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -363,23 +371,39 @@ public final class IosgramAssistantActivity extends BaseFragment
 
         fragmentView = root;
 
-        // Consume any forwarded payload delivered via IosgramAssistantBridge
-        final IncomingPayload payload = IosgramAssistantBridge.consumePendingPayload();
-        if (payload != null) {
-            AndroidUtilities.runOnUIThread(() -> engine.handleIncomingPayload(payload), 80);
-        } else if (!messages.isEmpty()) {
+        // Consume any forwarded payload or prompt delivered via IosgramAssistantBridge
+        consumePendingFromBridge();
+        if (engine != null) {
+            AndroidUtilities.runOnUIThread(() -> engine.maybePostMorningCard(), 160);
+        }
+        if (!messages.isEmpty()) {
             listView.scrollToPosition(messages.size() - 1);
         }
 
         return fragmentView;
     }
 
+    void consumePendingFromBridge() {
+        final IncomingPayload payload = IosgramAssistantBridge.consumePendingPayload();
+        if (payload != null && engine != null) {
+            AndroidUtilities.runOnUIThread(() -> engine.handleIncomingPayload(payload), 80);
+        }
+        final String prompt = IosgramAssistantBridge.consumePendingPrompt();
+        if (!TextUtils.isEmpty(prompt) && engine != null) {
+            AndroidUtilities.runOnUIThread(() -> engine.handleUserSend(prompt, null), 120);
+        }
+    }
+
     private void showHeaderMenu() {
         final View anchor = actionBar.createMenu().getItem(MENU_MORE);
         final ItemOptions opts = ItemOptions.makeOptions(this, anchor != null ? anchor : actionBar);
         opts.add(R.drawable.msg_settings, IosgramConfig.t("Настройки ИИ", "AI Settings"), this::openSettings);
+        opts.add(R.drawable.msg_search, IosgramConfig.t("Поиск по истории", "Search history"), () -> engine.handleAction("send_cmd", "/search"));
+        opts.add(R.drawable.msg_add, IosgramConfig.t("Новый контекст ИИ", "New AI context"), () -> engine.handleAction("send_cmd", "/new"));
+        opts.add(R.drawable.msg_help, IosgramConfig.t("Гайд по API-ключам", "API Key Guide"), () -> engine.handleAction("send_cmd", "/keys"));
+        opts.add(R.drawable.msg_info, IosgramConfig.t("Крашлоги", "Crash logs"), () -> engine.handleAction("send_cmd", "/crash"));
         opts.add(R.drawable.msg_info, IosgramConfig.t("Диагностика", "Diagnostics"), () -> engine.handleAction("send_cmd", "/diag"));
-        opts.add(R.drawable.msg_photos, IosgramConfig.t("Размеры баннера", "Banner sizes"), () -> engine.handleAction("send_cmd", "/banner"));
+        opts.add(R.drawable.msg_share, IosgramConfig.t("Экспорт истории (.md)", "Export history (.md)"), () -> engine.handleAction("send_cmd", "/export"));
         opts.add(R.drawable.msg_help, IosgramConfig.t("Список команд", "Commands"), () -> engine.handleAction("send_cmd", "/help"));
         opts.add(R.drawable.msg_clear, IosgramConfig.t("Очистить чат", "Clear chat"), true, this::confirmClear);
         opts.show();
@@ -405,13 +429,17 @@ public final class IosgramAssistantActivity extends BaseFragment
         row.setOrientation(LinearLayout.HORIZONTAL);
 
         final String[][] presets = {
+            {IosgramConfig.t("Стикерпак", "Stickers"), "cmd:/sticker"},
+            {IosgramConfig.t("Цитата", "Quote"), "cmd:/quote"},
+            {IosgramConfig.t("Мем", "Meme"), "cmd:/meme"},
+            {IosgramConfig.t("Пост в канал", "Post"), "cmd:/post"},
+            {IosgramConfig.t("HTML-виджет", "Widget"), "cmd:/widget"},
+            {IosgramConfig.t("Тема TG", "Theme"), "cmd:/theme"},
+            {IosgramConfig.t("Отсчёт дней", "Countdown"), "cmd:/countdown"},
             {IosgramConfig.t("Баннер 3x1", "Banner 3x1"), "cmd:/banner"},
-            {IosgramConfig.t("Шрифты", "Fonts"), "cmd:/font"},
-            {IosgramConfig.t("Как скрыть прочтение?", "Hide read receipts?"), "msg:" + IosgramConfig.t("Как скрыть прочтение сообщений?", "How to hide read receipts?")},
-            {IosgramConfig.t("Где удалённые?", "Deleted messages?"), "msg:" + IosgramConfig.t("Как включить сохранение удалённых сообщений?", "How to enable keeping deleted messages?")},
-            {IosgramConfig.t("Лапслок UI", "Lowercase UI"), "msg:" + IosgramConfig.t("Как включить лапслок интерфейса?", "How to enable lowercase UI?")},
-            {IosgramConfig.t("Диагностика", "Diagnostics"), "cmd:/diag"},
-            {IosgramConfig.t("Очистить ссылку", "Clean URL"), "cmd:/clean"},
+            {IosgramConfig.t("Ключи ИИ", "API Keys"), "cmd:/keys"},
+            {IosgramConfig.t("Крашлоги", "Crash logs"), "cmd:/crash"},
+            {IosgramConfig.t("Непрочитанные", "Unread"), "cmd:/unread"},
             {IosgramConfig.t("Команды", "Commands"), "cmd:/help"}
         };
 
@@ -608,6 +636,14 @@ public final class IosgramAssistantActivity extends BaseFragment
         try {
             final MediaPlayer mp = new MediaPlayer();
             mp.setDataSource(m.mediaPath);
+            mp.setOnPreparedListener(p -> {
+                if (mediaPlayer != p) {
+                    try { p.release(); } catch (Throwable ignore) {}
+                    return;
+                }
+                try { p.start(); } catch (Throwable ignore) {}
+                if (adapter != null) adapter.notifyDataSetChanged();
+            });
             mp.setOnCompletionListener(p -> {
                 stopAudio();
                 if (adapter != null) adapter.notifyDataSetChanged();
@@ -617,10 +653,9 @@ public final class IosgramAssistantActivity extends BaseFragment
                 if (adapter != null) adapter.notifyDataSetChanged();
                 return true;
             });
-            mp.prepare();
-            mp.start();
             mediaPlayer = mp;
             playingMessageId = m.id;
+            mp.prepareAsync();
             if (adapter != null) adapter.notifyDataSetChanged();
         } catch (Throwable e) {
             FileLog.e(e);
@@ -764,6 +799,9 @@ public final class IosgramAssistantActivity extends BaseFragment
         if (headerSubView != null) {
             headerSubView.setText(IosgramAssistantConfig.headerSubtitle());
         }
+        if (headerAvatarView != null) {
+            headerAvatarView.invalidate();
+        }
     }
 
     @Override
@@ -826,34 +864,161 @@ public final class IosgramAssistantActivity extends BaseFragment
         dialogs.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
             if (dids == null || dids.isEmpty()) return true;
             final AccountInstance ai = AccountInstance.getInstance(currentAccount);
-            final String caption = message == null ? "" : message.toString();
+            JSONObject meta = new JSONObject();
+            try { if (!TextUtils.isEmpty(metaJson)) meta = new JSONObject(metaJson); } catch (Throwable ignore) {}
+            final boolean effNotify = !meta.optBoolean("silent", false) && notify;
+            final int effSched = meta.optInt("schedule", 0) > 0 ? meta.optInt("schedule") : scheduleDate;
+            final boolean forceDraft = meta.optBoolean("draft", false);
+            final String rawCaption = !TextUtils.isEmpty(text) && (mediaType == IosgramAssistantModels.MEDIA_IMAGE)
+                ? text : (message == null ? "" : message.toString());
+            final IosgramAssistantMarkdown.TelegramParsed parsedCap = IosgramAssistantMarkdown.toTelegramEntities(rawCaption);
+            final IosgramAssistantMarkdown.TelegramParsed parsedText = IosgramAssistantMarkdown.toTelegramEntities(text);
+
             for (MessagesStorage.TopicKey key : dids) {
+                final MessageObject topMsg = key.topicId != 0 ? makeTopicMessage(key.dialogId, (int) key.topicId) : null;
                 if (mediaType == IosgramAssistantModels.MEDIA_NONE || TextUtils.isEmpty(path)) {
-                    MediaDataController.getInstance(currentAccount).saveDraft(key.dialogId, (int) key.topicId, text, null, null, false, 0);
-                } else if (mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
-                    sendAudioToDialog(ai, key.dialogId, path, metaJson, caption, notify, scheduleDate);
-                } else if (mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
-                    boolean asDoc = false;
-                    try { asDoc = new JSONObject(metaJson == null ? "" : metaJson).optBoolean("asDoc", false); } catch (Throwable ignore) {}
-                    if (asDoc) {
-                        SendMessagesHelper.prepareSendingDocument(ai, path, path, null, caption, guessMime(path, mediaType),
-                            key.dialogId, null, null, null, null, null, notify, scheduleDate, null, null, false);
+                    if (forceDraft || (!meta.has("silent") && !meta.has("schedule"))) {
+                        MediaDataController.getInstance(currentAccount).saveDraft(
+                            key.dialogId, (int) key.topicId, parsedText.text, parsedText.entities, null, false, 0
+                        );
                     } else {
-                        SendMessagesHelper.prepareSendingPhoto(ai, path, null, key.dialogId, null, null, null,
-                            caption, null, null, null, 0, null, notify, scheduleDate, 0, null);
+                        final SendMessagesHelper.SendMessageParams sp = SendMessagesHelper.SendMessageParams.of(
+                            parsedText.text, key.dialogId, null, topMsg, null, true, parsedText.entities, null, null,
+                            effNotify, effSched, 0, null, false
+                        );
+                        ai.getSendMessagesHelper().sendMessage(sp);
+                    }
+                } else if (mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                    sendAudioToDialog(ai, key.dialogId, path, metaJson, parsedCap.text, effNotify, effSched);
+                } else if (mediaType == IosgramAssistantModels.MEDIA_ROUND) {
+                    sendRoundVideoToDialog(ai, key.dialogId, topMsg, path, effNotify, effSched);
+                } else if (mediaType == IosgramAssistantModels.MEDIA_STICKER) {
+                    final String mime = path.toLowerCase(Locale.US).endsWith(".webm") ? "video/webm" : "image/webp";
+                    SendMessagesHelper.prepareSendingDocument(ai, path, path, null, "", mime,
+                        key.dialogId, null, topMsg, null, null, null, effNotify, effSched, null, null, false);
+                } else if (mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
+                    final boolean asDoc = meta.optBoolean("asDoc", false);
+                    if (asDoc) {
+                        SendMessagesHelper.prepareSendingDocument(ai, path, path, null, parsedCap.text, guessMime(path, mediaType),
+                            key.dialogId, null, topMsg, null, null, null, effNotify, effSched, null, null, false);
+                    } else {
+                        SendMessagesHelper.prepareSendingPhoto(ai, path, null, key.dialogId, null, topMsg, null,
+                            parsedCap.text, parsedCap.entities, null, null, 0, null, effNotify, effSched, 0, null);
                     }
                 } else {
-                    SendMessagesHelper.prepareSendingDocument(ai, path, path, null, caption, guessMime(path, mediaType),
-                        key.dialogId, null, null, null, null, null, notify, scheduleDate, null, null, false);
+                    SendMessagesHelper.prepareSendingDocument(ai, path, path, null, parsedCap.text, guessMime(path, mediaType),
+                        key.dialogId, null, topMsg, null, null, null, effNotify, effSched, null, null, false);
                 }
             }
             fragment.finishFragment();
-            showToast(mediaType == IosgramAssistantModels.MEDIA_NONE
+            final boolean savedDraft = (mediaType == IosgramAssistantModels.MEDIA_NONE || TextUtils.isEmpty(path))
+                && (forceDraft || (!meta.has("silent") && !meta.has("schedule")));
+            showToast(savedDraft
                 ? IosgramConfig.t("Текст добавлен в черновик чата", "Saved as draft in chat")
                 : IosgramConfig.t("Отправлено в выбранный чат", "Sent to selected chat"));
             return true;
         });
         presentFragment(dialogs);
+    }
+
+    @Override
+    public void sharePoll(org.telegram.ui.Components.poll.PollSendParams params, boolean silent, int scheduleDate) {
+        if (params == null) return;
+        final Bundle args = new Bundle();
+        args.putBoolean("onlySelect", true);
+        args.putInt("dialogsType", 0);
+        args.putBoolean("canSelectTopics", true);
+        final DialogsActivity dialogs = new DialogsActivity(args);
+        dialogs.setDelegate((fragment, dids, message, param, notify, sched, repeat, topicsFragment) -> {
+            if (dids == null || dids.isEmpty()) return true;
+            final AccountInstance ai = AccountInstance.getInstance(currentAccount);
+            final int effSched = scheduleDate > 0 ? scheduleDate : sched;
+            for (MessagesStorage.TopicKey key : dids) {
+                final MessageObject topMsg = key.topicId != 0 ? makeTopicMessage(key.dialogId, (int) key.topicId) : null;
+                SendMessagesHelper.prepareSendingPoll(ai, params, key.dialogId, null, topMsg, null, null,
+                    !silent && notify, effSched, null, 0L, 0L, null);
+            }
+            fragment.finishFragment();
+            showToast(IosgramConfig.t("Опрос отправлен", "Poll sent"));
+            return true;
+        });
+        presentFragment(dialogs);
+    }
+
+    @Override
+    public void shareTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate) {
+        if (todo == null) return;
+        final Bundle args = new Bundle();
+        args.putBoolean("onlySelect", true);
+        args.putInt("dialogsType", 0);
+        args.putBoolean("canSelectTopics", true);
+        final DialogsActivity dialogs = new DialogsActivity(args);
+        dialogs.setDelegate((fragment, dids, message, param, notify, sched, repeat, topicsFragment) -> {
+            if (dids == null || dids.isEmpty()) return true;
+            final AccountInstance ai = AccountInstance.getInstance(currentAccount);
+            final int effSched = scheduleDate > 0 ? scheduleDate : sched;
+            for (MessagesStorage.TopicKey key : dids) {
+                final MessageObject topMsg = key.topicId != 0 ? makeTopicMessage(key.dialogId, (int) key.topicId) : null;
+                final SendMessagesHelper.SendMessageParams p = SendMessagesHelper.SendMessageParams.of(
+                    (TLRPC.TL_messageMediaPoll) null, key.dialogId, null, topMsg, null, null, !silent && notify, effSched, 0
+                );
+                final TLRPC.TL_messageMediaToDo mediaTodo = new TLRPC.TL_messageMediaToDo();
+                mediaTodo.todo = todo;
+                p.todo = mediaTodo;
+                ai.getSendMessagesHelper().sendMessage(p);
+            }
+            fragment.finishFragment();
+            showToast(IosgramConfig.t("Чеклист отправлен", "Checklist sent"));
+            return true;
+        });
+        presentFragment(dialogs);
+    }
+
+    private MessageObject makeTopicMessage(long dialogId, int topicId) {
+        final TLRPC.TL_message m = new TLRPC.TL_message();
+        m.id = topicId;
+        m.dialog_id = dialogId;
+        m.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
+        return new MessageObject(currentAccount, m, false, false);
+    }
+
+    private void sendRoundVideoToDialog(AccountInstance ai, long dialogId, MessageObject topMsg,
+                                        String path, boolean notify, int scheduleDate) {
+        final File f = new File(path);
+        if (!f.exists()) return;
+        final org.telegram.messenger.VideoEditedInfo vei = new org.telegram.messenger.VideoEditedInfo();
+        vei.roundVideo = true;
+        vei.originalPath = path;
+        vei.startTime = -1;
+        vei.endTime = -1;
+        vei.resultWidth = 384;
+        vei.resultHeight = 384;
+        vei.bitrate = 900_000;
+        vei.framerate = 30;
+        android.media.MediaMetadataRetriever mmr = null;
+        try {
+            mmr = new android.media.MediaMetadataRetriever();
+            mmr.setDataSource(path);
+            final String w = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            final String h = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            final String d = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            final String rot = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            vei.originalWidth = w != null ? Integer.parseInt(w) : 384;
+            vei.originalHeight = h != null ? Integer.parseInt(h) : 384;
+            final long durMs = d != null ? Math.min(59_500L, Long.parseLong(d)) : 5000L;
+            vei.estimatedDuration = durMs;
+            if (d != null && Long.parseLong(d) > 59_500L) {
+                vei.startTime = 0L;
+                vei.endTime = 59_500_000L;
+            }
+            vei.rotationValue = rot != null ? Integer.parseInt(rot) : 0;
+            vei.estimatedSize = Math.max(256_000L, (durMs * vei.bitrate) / 8000L);
+        } catch (Throwable ignore) {
+        } finally {
+            if (mmr != null) try { mmr.release(); } catch (Throwable ignore) {}
+        }
+        SendMessagesHelper.prepareSendingVideo(ai, path, vei, null, null, dialogId, null, topMsg,
+            null, null, null, 0, null, notify, scheduleDate, 0, false, false, null, null, 0L, 0L);
     }
 
     @Override
@@ -868,14 +1033,15 @@ public final class IosgramAssistantActivity extends BaseFragment
             if (dids == null || dids.isEmpty()) return true;
             final AccountInstance ai = AccountInstance.getInstance(currentAccount);
             for (MessagesStorage.TopicKey key : dids) {
+                final MessageObject topMsg = key.topicId != 0 ? makeTopicMessage(key.dialogId, (int) key.topicId) : null;
                 for (int i = 0; i < paths.size(); i++) {
                     final String p = paths.get(i);
                     final String cap = (i + 1) + "/" + paths.size();
                     if (asDocument) {
                         SendMessagesHelper.prepareSendingDocument(ai, p, p, null, cap, "image/jpeg",
-                            key.dialogId, null, null, null, null, null, notify, scheduleDate, null, null, false);
+                            key.dialogId, null, topMsg, null, null, null, notify, scheduleDate, null, null, false);
                     } else {
-                        SendMessagesHelper.prepareSendingPhoto(ai, p, null, key.dialogId, null, null, null,
+                        SendMessagesHelper.prepareSendingPhoto(ai, p, null, key.dialogId, null, topMsg, null,
                             cap, null, null, null, 0, null, notify, scheduleDate, 0, null);
                     }
                 }
@@ -934,7 +1100,10 @@ public final class IosgramAssistantActivity extends BaseFragment
             if (covBmp != null) {
                 try {
                     final TLRPC.PhotoSize thumb = ImageLoader.scaleAndSaveImage(covBmp, 320f, 320f, 88, false);
-                    if (thumb != null) doc.thumbs.add(thumb);
+                    if (thumb != null) {
+                        doc.thumbs.add(thumb);
+                        doc.flags |= 1;
+                    }
                 } catch (Throwable ignore) {
                 } finally {
                     covBmp.recycle();
@@ -1081,9 +1250,14 @@ public final class IosgramAssistantActivity extends BaseFragment
         if ("ogg".equals(ext) || "opus".equals(ext)) return "audio/ogg";
         if ("wav".equals(ext)) return "audio/wav";
         if ("mp4".equals(ext)) return "video/mp4";
+        if (mediaType == IosgramAssistantModels.MEDIA_STICKER) return path != null && path.endsWith(".webm") ? "video/webm" : "image/webp";
         if (mediaType == IosgramAssistantModels.MEDIA_IMAGE) return "image/jpeg";
         if (mediaType == IosgramAssistantModels.MEDIA_AUDIO) return "audio/mpeg";
-        if (mediaType == IosgramAssistantModels.MEDIA_VIDEO) return "video/mp4";
+        if (mediaType == IosgramAssistantModels.MEDIA_VIDEO || mediaType == IosgramAssistantModels.MEDIA_ROUND) return "video/mp4";
+        if (path != null && path.endsWith(".pdf")) return "application/pdf";
+        if (path != null && path.endsWith(".html")) return "text/html";
+        if (path != null && path.endsWith(".md")) return "text/markdown";
+        if (path != null && path.endsWith(".zip")) return "application/zip";
         return "application/octet-stream";
     }
 
@@ -1129,18 +1303,18 @@ public final class IosgramAssistantActivity extends BaseFragment
     // ---- Custom AvatarView using IosgramAppIcon (zero allocations in onDraw) ----
 
     private static final class AvatarView extends View {
-        private final RectF rect = new RectF();
-        private final int bg;
+        private final IosgramAssistantAvatarDrawable drawable;
 
-        AvatarView(Context ctx, int bg) {
+        AvatarView(Context ctx, int ignoredBg) {
             super(ctx);
-            this.bg = bg;
+            this.drawable = new IosgramAssistantAvatarDrawable(true, false, dp(34));
+            setBackground(drawable);
         }
 
         @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            rect.set(0, 0, getWidth(), getHeight());
-            IosgramAppIcon.draw(canvas, rect, bg, Color.WHITE, false);
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            drawable.setBounds(0, 0, w, h);
         }
     }
 
@@ -1247,13 +1421,26 @@ public final class IosgramAssistantActivity extends BaseFragment
                 loadThumbAsync(iv, m.mediaPath, 720);
                 iv.setOnClickListener(v -> IosgramQuickLook.open(new File(m.mediaPath), new File(m.mediaPath).getName(), "image/*"));
                 bubble.addView(iv, new LinearLayout.LayoutParams(targetW, targetH));
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_STICKER && !TextUtils.isEmpty(m.mediaPath)) {
+                if (m.mediaPath.toLowerCase(Locale.US).endsWith(".webm")) {
+                    bubble.addView(buildGenericMediaRow(m, fg, sub, accent, isUser));
+                } else {
+                    final ImageView iv = new ImageView(ctx);
+                    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    loadThumbAsync(iv, m.mediaPath, 512);
+                    iv.setOnClickListener(v -> IosgramQuickLook.open(new File(m.mediaPath), new File(m.mediaPath).getName(), "image/webp"));
+                    bubble.addView(iv, new LinearLayout.LayoutParams(dp(180), dp(180)));
+                }
             } else if (m.mediaType == IosgramAssistantModels.MEDIA_BANNER_GRID) {
                 bubble.addView(buildBannerGridView(m, Math.min(maxBubbleW - dp(24), dp(290)), accent));
             } else if (m.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
                 bubble.addView(buildAudioRowView(m, isUser, fg, sub, accent));
             } else if (m.mediaType == IosgramAssistantModels.MEDIA_VOICE
                 || m.mediaType == IosgramAssistantModels.MEDIA_VIDEO
-                || m.mediaType == IosgramAssistantModels.MEDIA_FILE) {
+                || m.mediaType == IosgramAssistantModels.MEDIA_ROUND
+                || m.mediaType == IosgramAssistantModels.MEDIA_FILE
+                || m.mediaType == IosgramAssistantModels.MEDIA_WIDGET
+                || m.mediaType == IosgramAssistantModels.MEDIA_THEME) {
                 bubble.addView(buildGenericMediaRow(m, fg, sub, accent, isUser));
             }
 

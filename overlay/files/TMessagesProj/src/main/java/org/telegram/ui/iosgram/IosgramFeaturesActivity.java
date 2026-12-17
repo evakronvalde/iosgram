@@ -440,7 +440,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     protected void fillItems(ArrayList<UItem> arrayList, UniversalAdapter universalAdapter) {
         String strT;
         String strT2;
-        arrayList.add(UItem.asButton(ID_ASSISTANT, R.drawable.ios_item_list_icons_aitools, IosgramConfig.t("Ассистент iOSgram", "iOSgram Assistant"), org.telegram.ui.iosgram.assistant.IosgramAssistantConfig.shortModelLabel()));
+        arrayList.add(UItem.asButton(ID_ASSISTANT, R.drawable.iosgram_settings_features, IosgramConfig.t("Ассистент iOSgram", "iOSgram Assistant"), org.telegram.ui.iosgram.assistant.IosgramAssistantConfig.shortModelLabel()));
         arrayList.add(icon(UItem.asCheck(110, IosgramConfig.t("Все настройки в одном месте", "All Settings in One Place")), R.drawable.ios_item_list_icons_settings).setChecked(IosgramConfig.consolidateSettings()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Собирает все разделы и переключатели iOSgram на этом экране, чтобы стандартные экраны настроек оставались лаконичными.", "Consolidates all iOSgram sections and switches onto this screen so standard Settings pages stay uncluttered.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Интерфейс", "Interface")));

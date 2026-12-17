@@ -33,6 +33,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Command router and multimodal processing engine for the local {@code iOSgram} assistant.
@@ -65,12 +68,52 @@ public final class IosgramAssistantEngine {
         void showToast(String text);
         void copyText(String text);
         void requestDownloadMessage(MessageObject mo, Utilities.Callback<File> onDone);
+        void sharePoll(org.telegram.ui.Components.poll.PollSendParams params, boolean silent, int scheduleDate);
+        void shareTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate);
     }
 
     private final Host host;
+    private final IosgramAssistantV2Actions v2;
+    private volatile AtomicBoolean activeCancel;
+    private volatile long lastUserMsgId;
 
     public IosgramAssistantEngine(Host host) {
         this.host = host;
+        this.v2 = new IosgramAssistantV2Actions(this, host);
+    }
+
+    public void maybePostMorningCard() {
+        v2.maybePostMorningCard();
+    }
+
+    public void cancelActiveAi() {
+        final AtomicBoolean f = activeCancel;
+        if (f != null) f.set(true);
+    }
+
+    void askAiPublic(String prompt, String imagePath) {
+        askAi(prompt, imagePath, "", false);
+    }
+
+    Message findLastMediaPublic(int mediaType) {
+        return findLastMedia(mediaType);
+    }
+
+    void sharePoll(org.telegram.ui.Components.poll.PollSendParams params, boolean silent, int scheduleDate) {
+        host.sharePoll(params, silent, scheduleDate);
+    }
+
+    void shareTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate) {
+        host.shareTodo(todo, silent, scheduleDate);
+    }
+
+    void runBannerWithOffset(String path, int cols, int rows, String mode, float offsetY) {
+        if (TextUtils.isEmpty(path)) return;
+        final Message tmp = Message.user("");
+        tmp.mediaType = IosgramAssistantModels.MEDIA_IMAGE;
+        tmp.mediaPath = path;
+        runSliceBanner(tmp, cols, rows, mode, IosgramAssistantConfig.bannerCompensateGap(),
+            IosgramAssistantConfig.bannerRightFirst(), offsetY);
     }
 
     // ---- Incoming user message (with optional attachments) ----
@@ -92,22 +135,39 @@ public final class IosgramAssistantEngine {
                 um.mediaPath = d.path;
                 um.mediaMetaJson = d.metaJson == null ? "" : d.metaJson;
                 if (d.mediaType == IosgramAssistantModels.MEDIA_AUDIO && TextUtils.isEmpty(um.mediaMetaJson)) {
-                    final IosgramAssistantAudio.TrackMeta tm = IosgramAssistantAudio.readMeta(d.path, d.displayName, "", 0);
-                    um.mediaMetaJson = buildTrackMetaJson(tm.title, tm.artist, tm.album, tm.durationSec, tm.coverPath, 0L, false, tm.ext);
+                    um.mediaMetaJson = buildTrackMetaJson(d.displayName, "", "", 0, "", 0L, false, IosgramAssistantMedia.extensionOf(d.path));
+                    host.addMessage(um);
+                    final Message target = um;
+                    Utilities.globalQueue.postRunnable(() -> {
+                        final IosgramAssistantAudio.TrackMeta tm = IosgramAssistantAudio.readMeta(d.path, d.displayName, "", 0);
+                        target.mediaMetaJson = buildTrackMetaJson(tm.title, tm.artist, tm.album, tm.durationSec, tm.coverPath, 0L, false, tm.ext);
+                        AndroidUtilities.runOnUIThread(() -> host.updateMessage(target));
+                    });
                 } else if (d.mediaType == IosgramAssistantModels.MEDIA_IMAGE && TextUtils.isEmpty(um.mediaMetaJson)) {
-                    final IosgramAssistantMedia.ImageInfo ii = IosgramAssistantMedia.probeImage(d.path);
-                    um.mediaMetaJson = IosgramAssistantModels.jstr("w", ii.width, "h", ii.height, "size", ii.sizeBytes, "name", d.displayName);
-                } else if (TextUtils.isEmpty(um.mediaMetaJson)) {
-                    final File f = new File(d.path);
-                    um.mediaMetaJson = IosgramAssistantModels.jstr("name", d.displayName, "size", f.exists() ? f.length() : 0L);
+                    um.mediaMetaJson = IosgramAssistantModels.jstr("name", d.displayName);
+                    host.addMessage(um);
+                    final Message target = um;
+                    Utilities.globalQueue.postRunnable(() -> {
+                        final IosgramAssistantMedia.ImageInfo ii = IosgramAssistantMedia.probeImage(d.path);
+                        target.mediaMetaJson = IosgramAssistantModels.jstr("w", ii.width, "h", ii.height, "size", ii.sizeBytes, "name", d.displayName);
+                        AndroidUtilities.runOnUIThread(() -> host.updateMessage(target));
+                    });
+                } else {
+                    if (TextUtils.isEmpty(um.mediaMetaJson)) {
+                        final File f = new File(d.path);
+                        um.mediaMetaJson = IosgramAssistantModels.jstr("name", d.displayName, "size", f.exists() ? f.length() : 0L);
+                    }
+                    host.addMessage(um);
                 }
-                host.addMessage(um);
+                lastUserMsgId = um.id;
                 if (d.mediaType == IosgramAssistantModels.MEDIA_AUDIO) attachedAudio = um;
                 else if (d.mediaType == IosgramAssistantModels.MEDIA_IMAGE) attachedImage = um;
                 else attachedOther = um;
             }
         } else {
-            host.addMessage(Message.user(text));
+            final Message um = Message.user(text);
+            host.addMessage(um);
+            lastUserMsgId = um.id;
         }
 
         // Pair: track + image sent in the same turn -> immediately replace cover (or also style if requested)
@@ -218,9 +278,34 @@ public final class IosgramAssistantEngine {
             final String cap = mo.caption != null ? mo.caption.toString() : "";
             final String body = mo.messageText != null ? mo.messageText.toString() : "";
             final String txt = !cap.isEmpty() ? cap : body;
-            final String fromName = !TextUtils.isEmpty(payload.sourceTitle)
-                ? payload.sourceTitle
-                : IosgramConfig.t("Пересланное сообщение", "Forwarded message");
+            final long senderId = mo.getFromChatId() != 0L ? mo.getFromChatId() : payload.sourceDialogId;
+            final TLRPC.User sUser = senderId > 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getUser(senderId) : null;
+            final TLRPC.Chat sChat = senderId < 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getChat(-senderId) : null;
+            String resolvedName = "";
+            if (sUser != null) resolvedName = (sUser.first_name + (TextUtils.isEmpty(sUser.last_name) ? "" : " " + sUser.last_name)).trim();
+            else if (sChat != null && !TextUtils.isEmpty(sChat.title)) resolvedName = sChat.title;
+            final String fromName = !TextUtils.isEmpty(resolvedName) ? resolvedName
+                : (!TextUtils.isEmpty(payload.sourceTitle) ? payload.sourceTitle : IosgramConfig.t("Пересланное сообщение", "Forwarded message"));
+            String avatarPath = "";
+            try {
+                final TLRPC.FileLocation photoLoc = sUser != null && sUser.photo != null ? sUser.photo.photo_small
+                    : (sChat != null && sChat.photo != null ? sChat.photo.photo_small : null);
+                if (photoLoc != null) {
+                    final File af = FileLoader.getInstance(host.getAccount()).getPathToAttach(photoLoc, true);
+                    if (af != null && af.exists()) avatarPath = af.getAbsolutePath();
+                }
+            } catch (Throwable ignore) {}
+            final int fromColor = org.telegram.ui.Components.AvatarDrawable.getColorForId(senderId);
+            final String fromTime = mo.messageOwner != null && mo.messageOwner.date > 0
+                ? new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(mo.messageOwner.date * 1000L)) : "";
+            String replyAuthor = "";
+            String replyText = "";
+            if (mo.replyMessageObject != null) {
+                replyText = mo.replyMessageObject.messageText != null ? mo.replyMessageObject.messageText.toString() : "";
+                final long rid = mo.replyMessageObject.getFromChatId();
+                final TLRPC.User ru = rid > 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getUser(rid) : null;
+                if (ru != null) replyAuthor = ru.first_name == null ? "" : ru.first_name;
+            }
 
             final boolean isAudio = mo.isMusic();
             final boolean isVoice = mo.isVoice();
@@ -317,8 +402,26 @@ public final class IosgramAssistantEngine {
                 combinedText.append(txt.trim());
                 final Message um = Message.user(txt.trim());
                 um.quoteTitle = IosgramConfig.t("Из: ", "From: ") + fromName;
-                um.mediaMetaJson = IosgramAssistantModels.jstr("fromName", fromName, "dialogId", payload.sourceDialogId);
+                um.mediaMetaJson = IosgramAssistantModels.jstr(
+                    "fromName", fromName, "fromAvatar", avatarPath, "fromColor", fromColor,
+                    "fromTime", fromTime, "replyAuthor", replyAuthor, "replyText", replyText,
+                    "dialogId", payload.sourceDialogId
+                );
                 host.addMessage(um);
+                if (org.telegram.ui.iosgram.IosgramEditHistory.has(mo)) {
+                    final ArrayList<org.telegram.ui.iosgram.IosgramEditHistory.Version> vers = org.telegram.ui.iosgram.IosgramEditHistory.get(mo);
+                    if (vers != null && !vers.isEmpty()) {
+                        final StringBuilder eb = new StringBuilder("**").append(IosgramConfig.t("История правок этого сообщения", "Edit history for this message")).append("**\n\n");
+                        for (int vi = 0; vi < vers.size(); vi++) {
+                            final org.telegram.ui.iosgram.IosgramEditHistory.Version v = vers.get(vi);
+                            eb.append(vi + 1).append(". *").append(IosgramAssistantReminders.formatDateTime(v.date * 1000L)).append(":* ").append(v.text).append("\n");
+                        }
+                        eb.append("\n**").append(IosgramConfig.t("Текущая версия:", "Current:")).append("** ").append(txt.trim());
+                        final Message em = Message.bot(eb.toString());
+                        em.providerTag = IosgramConfig.t("История правок", "Edit history");
+                        host.addMessage(em);
+                    }
+                }
             }
         }
 
@@ -333,6 +436,10 @@ public final class IosgramAssistantEngine {
         final int sp = raw.indexOf(' ');
         final String cmd = (sp > 0 ? raw.substring(0, sp) : raw).toLowerCase(Locale.US).trim();
         final String arg = sp > 0 ? raw.substring(sp + 1).trim() : "";
+
+        if (v2.handleSlash(cmd, arg)) {
+            return;
+        }
 
         if ("/help".equals(cmd) || "/start".equals(cmd) || "/menu".equals(cmd)) {
             final Message m = Message.bot(IosgramConfig.t(
@@ -509,6 +616,10 @@ public final class IosgramAssistantEngine {
     private void routeTextMessage(String text) {
         final String low = text.toLowerCase(new Locale("ru")).trim();
 
+        if (v2.handleNatural(text, low)) {
+            return;
+        }
+
         // 1. Direct calculator expression (e.g. "2+2*5", "100 usd в rub")
         if (text.length() <= 64 && text.matches(".*\\d.*") && !looksLikeQuestionSentence(low)) {
             final IosgramInlineCalc.EvalResult er = IosgramInlineCalc.evaluate(text);
@@ -527,6 +638,26 @@ public final class IosgramAssistantEngine {
         final String url = IosgramAssistantFonts.extractFirstUrl(text);
         if (url != null && (low.contains("очист") || low.contains("трекер") || low.contains("utm") || low.contains("clean"))) {
             runCleanUrl(url);
+            return;
+        }
+        if (url != null && text.trim().equals(url.trim())) {
+            final Message m = Message.bot(IosgramConfig.t("Ссылка получена: `" + url + "`\nЧто сделать?", "Link received. Choose an action:"));
+            m.providerTag = IosgramConfig.t("Локально", "Local");
+            if (IosgramAssistantDownloader.looksLikeMediaUrl(url)) {
+                m.addRow(
+                    ActionButton.primary(IosgramConfig.t("Скачать аудио", "Download audio"), "dl_url", IosgramAssistantModels.jstr("url", url, "audio", true)),
+                    ActionButton.of(IosgramConfig.t("Скачать видео", "Download video"), "dl_url", IosgramAssistantModels.jstr("url", url, "audio", false))
+                );
+            }
+            if (IosgramAssistantDownloader.isMusicPlatformUrl(url)) {
+                m.addRow(ActionButton.of("song.link", "songlink_url", url));
+            }
+            m.addRow(
+                ActionButton.of(IosgramConfig.t("Проверить (фишинг)", "Safety check"), "check_url", url),
+                ActionButton.of(IosgramConfig.t("Очистить UTM", "Clean URL"), "send_cmd", "/clean " + url)
+            );
+            m.addRow(ActionButton.of("QR", "qr_accent", url));
+            host.addMessage(m);
             return;
         }
 
@@ -733,10 +864,24 @@ public final class IosgramAssistantEngine {
                 host.openSettings();
                 return;
             case "send_cmd":
-                handleSlashCommand(payload);
+                if (payload != null && payload.startsWith("/")) {
+                    handleSlashCommand(payload);
+                } else {
+                    handleUserSend(payload, null);
+                }
                 return;
             case "copy_text":
                 host.copyText(payload);
+                return;
+            case "share_sticker":
+                if (!TextUtils.isEmpty(payload)) {
+                    host.shareToChat("", payload, IosgramAssistantModels.MEDIA_STICKER, "");
+                }
+                return;
+            case "share_file":
+                if (!TextUtils.isEmpty(payload)) {
+                    host.shareToChat("", payload, IosgramAssistantModels.MEDIA_FILE, "");
+                }
                 return;
             case "pick_any":
                 host.openFilePicker("*/*", "", "");
@@ -908,17 +1053,21 @@ public final class IosgramAssistantEngine {
                 return;
             }
             case "save_media": {
-                final Message m = getMsg(p.optLong("id"));
-                if (m != null && !TextUtils.isEmpty(m.mediaPath)) {
-                    host.saveFileToDevice(m.mediaPath, m.mediaType, new File(m.mediaPath).getName());
+                final Message m = p.has("id") ? getMsg(p.optLong("id")) : null;
+                final String path = m != null ? m.mediaPath : payload;
+                final int mt = m != null ? m.mediaType : guessMediaType(path);
+                if (!TextUtils.isEmpty(path)) {
+                    host.saveFileToDevice(path, mt, new File(path).getName());
                 }
                 return;
             }
             case "share_media": {
-                final Message m = getMsg(p.optLong("id"));
+                final Message m = p.has("id") ? getMsg(p.optLong("id")) : null;
                 if (m != null) {
                     host.shareToChat(m.mediaType == IosgramAssistantModels.MEDIA_NONE ? m.text : "",
                         m.mediaPath, m.mediaType, m.mediaMetaJson);
+                } else if (!TextUtils.isEmpty(payload)) {
+                    host.shareToChat("", payload, guessMediaType(payload), "");
                 }
                 return;
             }
@@ -983,7 +1132,10 @@ public final class IosgramAssistantEngine {
                 return;
             }
             case "open_stats": {
-                final long did = p.optLong("did", 0L);
+                long did = p.optLong("did", 0L);
+                if (did == 0L && !TextUtils.isEmpty(payload)) {
+                    try { did = Long.parseLong(payload.trim()); } catch (Throwable ignore) {}
+                }
                 if (did != 0L && host.getFragment() != null) {
                     IosgramStatsSheet.show(host.getFragment(), did);
                 }
@@ -995,6 +1147,9 @@ public final class IosgramAssistantEngine {
                 }
                 return;
             }
+            default:
+                v2.handleAction(ActionButton.of("", action, payload));
+                return;
         }
     }
 
@@ -1067,8 +1222,7 @@ public final class IosgramAssistantEngine {
         } else {
             m.addRow(
                 ActionButton.primary(IosgramConfig.t("Заменить обложку", "Replace cover"),
-                    "pick_cover", IosgramAssistantModels.jstr("a", audio.id)),
-                ActionButton.of(IosgramConfig.t("Изменить теги", "Edit tags"), "track_edit", idJson)
+                    "pick_cover", IosgramAssistantModels.jstr("a", audio.id))
             );
         }
         m.addRow(
@@ -1077,8 +1231,14 @@ public final class IosgramAssistantEngine {
             ActionButton.of(IosgramConfig.t("Теги вручную", "Edit tags"), "track_edit", idJson)
         );
         m.addRow(
+            ActionButton.of(IosgramConfig.t("Обрезать", "Trim"), "audio_trim_prompt", ""),
+            ActionButton.of("Slowed", "audio_speed", "slowed"),
+            ActionButton.of("Nightcore", "audio_speed", "nightcore")
+        );
+        m.addRow(
             ActionButton.of(IosgramConfig.t("Текст песни", "Lyrics"), "track_lyrics", idJson),
-            ActionButton.of(IosgramConfig.t("Карточка 9:16", "9:16 card"), "track_card", idJson)
+            ActionButton.of(IosgramConfig.t("Карточка 9:16", "9:16 card"), "track_card", idJson),
+            ActionButton.of(IosgramConfig.t("Область стиля", "Scope"), "track_scope_cycle", "")
         );
         if (docId != 0L) {
             m.addRow(ActionButton.of(IosgramConfig.t("Сохранить в «Моей музыке»", "Apply in My Music"), "track_apply_lib", idJson));
@@ -1130,17 +1290,20 @@ public final class IosgramAssistantEngine {
         final long docId = meta.optLong("docId", 0L);
         final String cover = !TextUtils.isEmpty(newCoverPath) ? newCoverPath : meta.optString("cover", "");
 
+        final String scope = IosgramAssistantConfig.trackEditScope();
+        final boolean modTitle = !"artist".equals(scope);
+        final boolean modArtist = !"title".equals(scope);
         if (cleanJunk) {
-            title = IosgramAssistantFonts.cleanTrackText(title);
-            artist = IosgramAssistantFonts.cleanTrackText(artist);
+            if (modTitle) title = IosgramAssistantFonts.cleanTrackText(title);
+            if (modArtist) artist = IosgramAssistantFonts.cleanTrackText(artist);
         }
         if (caseMode != null) {
-            title = IosgramAssistantFonts.applyCase(title, caseMode);
-            artist = IosgramAssistantFonts.applyCase(artist, caseMode);
+            if (modTitle) title = IosgramAssistantFonts.applyCase(title, caseMode);
+            if (modArtist) artist = IosgramAssistantFonts.applyCase(artist, caseMode);
         }
         if (fontStyle != null) {
-            title = IosgramAssistantFonts.apply(title, fontStyle);
-            artist = IosgramAssistantFonts.apply(artist, fontStyle);
+            if (modTitle) title = IosgramAssistantFonts.apply(title, fontStyle);
+            if (modArtist) artist = IosgramAssistantFonts.apply(artist, fontStyle);
         }
 
         final String finalTitle = title;
@@ -1346,7 +1509,17 @@ public final class IosgramAssistantEngine {
             ActionButton.of(IosgramConfig.t("Другие сетки", "Other grids"), "img_banner_menu", idJson)
         );
         m.addRow(
-            ActionButton.of(IosgramConfig.t("Стикер 512", "Sticker 512"), "img_op", IosgramAssistantModels.jstr("id", img.id, "op", "sticker")),
+            ActionButton.of(IosgramConfig.t("Стикер / пак", "Sticker / pack"), "sticker_make", IosgramAssistantModels.jstr("path", img.mediaPath, "cutout", true, "outline", true)),
+            ActionButton.of(IosgramConfig.t("Вырезать фон", "Cutout"), "cutout_photo", img.mediaPath),
+            ActionButton.of(IosgramConfig.t("Мем", "Meme"), "meme_prompt", "classic")
+        );
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Скан QR", "Scan QR"), "qr_scan", img.mediaPath),
+            ActionButton.of(IosgramConfig.t("Коллаж", "Collage"), "collage_layout", ""),
+            ActionButton.of("PDF", "pdf_now", "")
+        );
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Водяной знак", "Watermark"), "wm_prompt", "tile"),
             ActionButton.of(IosgramConfig.t("Круглый аватар", "Round avatar"), "img_op", IosgramAssistantModels.jstr("id", img.id, "op", "avatar")),
             ActionButton.of(IosgramConfig.t("Обрезка", "Crop"), "img_crops", idJson)
         );
@@ -1400,6 +1573,10 @@ public final class IosgramAssistantEngine {
     }
 
     private void runSliceBanner(Message img, int cols, int rows, String mode, boolean gap, boolean rightFirst) {
+        runSliceBanner(img, cols, rows, mode, gap, rightFirst, 0.5f);
+    }
+
+    private void runSliceBanner(Message img, int cols, int rows, String mode, boolean gap, boolean rightFirst, float offsetY) {
         final Message pending = Message.pending(IosgramConfig.t(
             "Нарезаю баннер " + cols + "x" + rows + "...", "Slicing " + cols + "x" + rows + " banner..."
         ));
@@ -1407,7 +1584,7 @@ public final class IosgramAssistantEngine {
 
         Utilities.globalQueue.postRunnable(() -> {
             final IosgramAssistantMedia.BannerResult res = IosgramAssistantMedia.sliceBanner(
-                img.mediaPath, cols, rows, mode, gap, rightFirst
+                img.mediaPath, cols, rows, mode, gap, rightFirst, offsetY
             );
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
@@ -1478,7 +1655,18 @@ public final class IosgramAssistantEngine {
                 final String idJson = IosgramAssistantModels.jstr("id", pending.id);
                 pending.addRow(
                     ActionButton.primary(IosgramConfig.t("Сохранить все", "Save all"), "banner_save_all", idJson),
-                    ActionButton.of(IosgramConfig.t("Отправить в чат", "Send to chat"), "banner_share_all", idJson)
+                    ActionButton.of(IosgramConfig.t("В чат (фото)", "Send photos"), "banner_share_all", idJson)
+                );
+                try {
+                    final JSONArray ppArr = new JSONArray();
+                    for (String s : res.publishPaths) ppArr.put(s);
+                    pending.addRow(ActionButton.of(IosgramConfig.t("В чат файлами (без сжатия)", "Send as files"),
+                        "banner_send_doc", new JSONObject().put("paths", ppArr).toString()));
+                } catch (Throwable ignore) {}
+                pending.addRow(
+                    ActionButton.of(IosgramConfig.t("Кадр: верх", "Top"), "banner_offset", IosgramAssistantModels.jstr("path", img.mediaPath, "cols", cols, "rows", rows, "mode", mode, "y", 0.0)),
+                    ActionButton.of(IosgramConfig.t("Центр", "Center"), "banner_offset", IosgramAssistantModels.jstr("path", img.mediaPath, "cols", cols, "rows", rows, "mode", mode, "y", 0.5)),
+                    ActionButton.of(IosgramConfig.t("Низ", "Bottom"), "banner_offset", IosgramAssistantModels.jstr("path", img.mediaPath, "cols", cols, "rows", rows, "mode", mode, "y", 1.0))
                 );
                 pending.addRow(
                     ActionButton.of(IosgramConfig.t(gap ? "Без зазора" : "С зазором 2 dp", gap ? "No gap" : "With 2 dp gap"),
@@ -1713,7 +1901,12 @@ public final class IosgramAssistantEngine {
         final Message m = Message.bot(IosgramConfig.t("**Видео получено.** Что извлечь?", "**Video received.** What would you like to extract?"));
         final String idJson = IosgramAssistantModels.jstr("id", v.id);
         m.addRow(
-            ActionButton.primary(IosgramConfig.t("Достать аудио (.m4a)", "Extract audio (.m4a)"), "video_audio", idJson),
+            ActionButton.primary(IosgramConfig.t("В кружок", "To video note"), "video_to_round", ""),
+            ActionButton.of(IosgramConfig.t("В WebM стикер", "WebM sticker"), "sticker_anim_video",
+                IosgramAssistantModels.jstr("path", v.mediaPath, "emoji", false, "circle", false))
+        );
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Достать аудио (.m4a)", "Extract audio (.m4a)"), "video_audio", idJson),
             ActionButton.of(IosgramConfig.t("Взять кадр", "Extract frame"), "video_frame", idJson)
         );
         m.addRow(ActionButton.of(IosgramConfig.t("Расшифровать речь", "Transcribe speech"), "transcribe", idJson));
@@ -1795,7 +1988,11 @@ public final class IosgramAssistantEngine {
             "Что сделать с пересланным текстом?", "What should I do with this forwarded text?"
         ));
         m.addRow(
-            ActionButton.primary(IosgramConfig.t("Саммари", "Summarize"), "fwd_ai", IosgramAssistantModels.jstr("k", "sum", "t", clipped)),
+            ActionButton.primary(IosgramConfig.t("Сделать цитату", "Make quote"), "send_cmd", "/quote"),
+            ActionButton.of(IosgramConfig.t("В конструктор поста", "To post builder"), "open_post", clipped)
+        );
+        m.addRow(
+            ActionButton.of(IosgramConfig.t("Саммари", "Summarize"), "fwd_ai", IosgramAssistantModels.jstr("k", "sum", "t", clipped)),
             ActionButton.of(IosgramConfig.t("Перевести RU", "To Russian"), "fwd_ai", IosgramAssistantModels.jstr("k", "tr_ru", "t", clipped)),
             ActionButton.of(IosgramConfig.t("Перевести EN", "To English"), "fwd_ai", IosgramAssistantModels.jstr("k", "tr_en", "t", clipped))
         );
@@ -1917,108 +2114,131 @@ public final class IosgramAssistantEngine {
 
     // ---- LLM invocation ----
 
+    private static final Pattern TOOL_TAG_PAT = Pattern.compile("\\[\\[TOOL:([A-Z0-9_]+)(?::(.*?))?]]", Pattern.DOTALL);
+
     private void askAi(String prompt, String imagePath, String extraContext, boolean untrustedForwarded) {
+        if (!IosgramAssistantConfig.hasAnyAiConfigured()) {
+            final Message m = Message.bot(IosgramConfig.t(
+                "Для этого запроса нужен API-ключ ИИ (все локальные инструменты вроде стикеров, мемов, тем-пресетов, баннеров, тегов, QR и напоминаний работают **без ключа**).\n\nНажми **«Гайд по ключам»** — покажу, как получить бесплатный ключ за 1 минуту!",
+                "This request needs an AI API key (all local tools work without a key). Tap **API Key Guide** for free setup instructions."
+            ));
+            m.providerTag = IosgramConfig.t("Локально", "Local");
+            m.addRow(
+                ActionButton.primary(IosgramConfig.t("Гайд по ключам", "API Key Guide"), "send_cmd", "/keys"),
+                ActionButton.of(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", "")
+            );
+            host.addMessage(m);
+            return;
+        }
+
+        cancelActiveAi();
+        final AtomicBoolean cancel = new AtomicBoolean(false);
+        activeCancel = cancel;
+
         final Message pending = Message.pending(IosgramConfig.t("Думаю...", "Thinking..."));
+        pending.addRow(ActionButton.of(IosgramConfig.t("Остановить", "Stop"), "cancel_ai", ""));
         host.addMessage(pending);
 
+        final String finalPrompt = TextUtils.isEmpty(extraContext)
+            ? prompt
+            : (prompt + "\n\n[Context: " + extraContext + "]");
         final List<Message> history = new ArrayList<>(host.getMessages());
-        IosgramAssistantLlm.completeAsync(prompt, history, imagePath, extraContext, untrustedForwarded, resp -> AndroidUtilities.runOnUIThread(() -> {
-            pending.isPending = false;
-            if (resp == null || !resp.ok) {
-                pending.text = (resp != null && !TextUtils.isEmpty(resp.error))
-                    ? resp.error
-                    : IosgramConfig.t("Не удалось получить ответ от ИИ.", "Failed to get a response from AI.");
-                pending.providerTag = IosgramConfig.t("Ошибка ИИ", "AI Error");
-                pending.addRow(ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""));
-                host.updateMessage(pending);
-                return;
-            }
-            final String clean = IosgramAssistantLlm.stripToolTags(resp.text);
-            pending.text = clean.isEmpty() ? IosgramConfig.t("Готово!", "Done!") : clean;
-            pending.providerTag = resp.badge();
-            if (clean.length() > 160 || clean.contains("```") || clean.contains("|")) {
-                pending.addRow(
-                    ActionButton.of(IosgramConfig.t("Копировать", "Copy"), "copy_text", clean),
-                    ActionButton.of(IosgramConfig.t("Открыть как статью", "Reader view"), "show_html_msg", IosgramAssistantModels.jstr("id", pending.id))
-                );
-            }
-            host.updateMessage(pending);
+        final long excludeId = lastUserMsgId;
 
-            // Never run tool calls requested by untrusted forwarded text
-            if (!untrustedForwarded && !resp.tools.isEmpty()) {
-                for (IosgramAssistantLlm.ToolCall tc : resp.tools) {
-                    executeAiTool(tc);
+        IosgramAssistantLlm.completeAsync(host.getAccount(), history, excludeId, finalPrompt, imagePath, cancel,
+            partial -> {
+                if (cancel.get() || !pending.isPending) return;
+                pending.text = IosgramAssistantMarkdown.sanitizeDots(partial);
+                host.updateMessage(pending);
+            },
+            resp -> AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                pending.buttons.clear();
+                if (activeCancel == cancel) activeCancel = null;
+                if (resp != null && resp.cancelled) {
+                    pending.text = IosgramConfig.t("Генерация остановлена.", "Generation stopped.");
+                    pending.providerTag = IosgramConfig.t("Остановлено", "Stopped");
+                    host.updateMessage(pending);
+                    return;
                 }
-            }
-        }));
+                if (resp == null || !resp.ok) {
+                    pending.text = (resp != null && !TextUtils.isEmpty(resp.error))
+                        ? resp.error
+                        : IosgramConfig.t("Не удалось получить ответ от ИИ.", "Failed to get a response from AI.");
+                    pending.providerTag = IosgramConfig.t("Ошибка ИИ", "AI Error");
+                    pending.addRow(
+                        ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""),
+                        ActionButton.of(IosgramConfig.t("Гайд по ключам", "API Key Guide"), "send_cmd", "/keys")
+                    );
+                    host.updateMessage(pending);
+                    return;
+                }
+                final String raw = IosgramAssistantMarkdown.sanitizeDots(resp.text);
+                final ArrayList<String[]> tags = new ArrayList<>();
+                final Matcher tm = TOOL_TAG_PAT.matcher(raw);
+                final StringBuffer sb = new StringBuffer();
+                while (tm.find()) {
+                    tags.add(new String[]{tm.group(1), tm.group(2) == null ? "" : tm.group(2).trim()});
+                    tm.appendReplacement(sb, "");
+                }
+                tm.appendTail(sb);
+                final String clean = sb.toString().trim();
+                pending.text = clean.isEmpty() ? IosgramConfig.t("Готово!", "Done!") : clean;
+                pending.providerTag = resp.providerLabel;
+
+                if (clean.length() > 160 || clean.contains("```") || clean.contains("|")) {
+                    pending.addRow(
+                        ActionButton.of(IosgramConfig.t("Копировать", "Copy"), "copy_text", clean),
+                        ActionButton.of(IosgramConfig.t("Как пост", "As post"), "open_post", clean),
+                        ActionButton.of(IosgramConfig.t("Статья", "Reader"), "show_html_msg", IosgramAssistantModels.jstr("id", pending.id))
+                    );
+                }
+
+                if (!untrustedForwarded) {
+                    for (String[] tg : tags) {
+                        executeAiTag(tg[0], tg[1], clean, pending);
+                    }
+                }
+                host.updateMessage(pending);
+            }));
     }
 
-    private void executeAiTool(IosgramAssistantLlm.ToolCall tc) {
-        if (tc == null || TextUtils.isEmpty(tc.name)) return;
-        switch (tc.name) {
-            case "open_ai_settings":
-                host.openSettings();
+    private void executeAiTag(String name, String arg, String cleanReply, Message targetMsg) {
+        if (TextUtils.isEmpty(name)) return;
+        if (v2.handleAiToolTag(name, arg, cleanReply, targetMsg)) return;
+        switch (name) {
+            case "OPEN_AI_SETTINGS":
+                targetMsg.addRow(ActionButton.primary(IosgramConfig.t("Настроить ИИ", "AI Settings"), "open_settings", ""));
                 return;
-            case "diag":
-                postDiagnostics();
-                return;
-            case "open_setting": {
-                final Entry e = IosgramAssistantSettingsCatalog.byId(tc.args.optString("id"));
+            case "OPEN_SETTINGS":
+            case "OPEN_SETTING": {
+                final Entry e = IosgramAssistantSettingsCatalog.byId(arg);
                 if (e != null) {
-                    final ArrayList<Entry> one = new ArrayList<>();
-                    one.add(e);
-                    postSettingsHits(one, "");
+                    targetMsg.addRow(ActionButton.primary(IosgramConfig.t("Открыть: ", "Open: ") + e.title(), "open_setting", e.id));
                 }
                 return;
             }
-            case "banner": {
-                final Message img = findLastMedia(IosgramAssistantModels.MEDIA_IMAGE);
-                if (img != null) {
-                    runSliceBanner(img, tc.args.optInt("cols", 3), tc.args.optInt("rows", 1),
-                        tc.args.optString("mode", IosgramAssistantMedia.MODE_PROFILE_FIT),
-                        IosgramAssistantConfig.bannerCompensateGap(), IosgramAssistantConfig.bannerRightFirst());
-                } else {
-                    postBannerInfo();
-                }
+            case "FIND_SETTING": {
+                final ArrayList<Entry> hits = IosgramAssistantSettingsCatalog.search(arg, 3);
+                if (!hits.isEmpty()) postSettingsHits(hits, arg);
                 return;
             }
-            case "track_case": {
-                final Message a = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
-                if (a != null) applyTrackTransform(a, null, tc.args.optString("mode", "lower"), false, null, null, null, null);
+            case "SEND_AS_DRAFT":
+                targetMsg.addRow(ActionButton.primary(IosgramConfig.t("В черновик чата", "Save as draft"), "open_post", cleanReply));
                 return;
-            }
-            case "track_font": {
-                final Message a = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
-                if (a != null) applyTrackTransform(a, tc.args.optString("style", "italic"), null, false, null, null, null, null);
+            default:
                 return;
-            }
-            case "track_clean": {
-                final Message a = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
-                if (a != null) applyTrackTransform(a, null, null, true, null, null, null, null);
-                return;
-            }
-            case "track_cover": {
-                final Message a = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
-                final Message img = findLastMedia(IosgramAssistantModels.MEDIA_IMAGE);
-                if (a != null && img != null) applyTrackTransform(a, null, null, false, img.mediaPath, null, null, null);
-                return;
-            }
-            case "track_lyrics": {
-                final Message a = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
-                if (a != null) runFetchLyrics(a);
-                return;
-            }
-            case "track_card": {
-                final Message a = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
-                if (a != null) runTrackStoryCard(a);
-                return;
-            }
-            case "transcribe": {
-                final Message v = findLastMedia(IosgramAssistantModels.MEDIA_VOICE);
-                if (v != null) runTranscribe(v);
-                return;
-            }
         }
+    }
+
+    private static int guessMediaType(String path) {
+        if (TextUtils.isEmpty(path)) return IosgramAssistantModels.MEDIA_FILE;
+        final String ext = IosgramAssistantMedia.extensionOf(path).toLowerCase(Locale.US);
+        if ("webp".equals(ext)) return IosgramAssistantModels.MEDIA_STICKER;
+        if ("jpg".equals(ext) || "jpeg".equals(ext) || "png".equals(ext)) return IosgramAssistantModels.MEDIA_IMAGE;
+        if ("mp3".equals(ext) || "m4a".equals(ext) || "ogg".equals(ext) || "opus".equals(ext) || "flac".equals(ext) || "wav".equals(ext)) return IosgramAssistantModels.MEDIA_AUDIO;
+        if ("mp4".equals(ext) || "webm".equals(ext) || "mov".equals(ext)) return IosgramAssistantModels.MEDIA_VIDEO;
+        return IosgramAssistantModels.MEDIA_FILE;
     }
 
     // ---- Helpers ----

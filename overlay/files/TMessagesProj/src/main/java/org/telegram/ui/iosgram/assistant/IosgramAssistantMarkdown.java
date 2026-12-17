@@ -14,26 +14,33 @@ import android.text.style.StrikethroughSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.URLSpan;
+import android.text.style.UnderlineSpan;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.browser.Browser;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.iosgram.IosgramMarkdown;
 import org.telegram.ui.iosgram.IosgramSheet;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Lightweight Markdown-to-Spannable renderer for native chat bubbles (no WebView overhead while
- * scrolling) plus a strictly sandboxed HTML widget sheet (JS disabled, no network, no file access).
+ * Markdown renderer for native chat bubbles, Markdown-to-Telegram {@link TLRPC.MessageEntity}
+ * converter (preserving bold, italic, underline, strike, spoiler, code, pre, links, and
+ * blockquotes), dot-separator sanitizer, and strictly sandboxed static HTML viewer sheet.
  */
 public final class IosgramAssistantMarkdown {
 
@@ -41,8 +48,172 @@ public final class IosgramAssistantMarkdown {
     }
 
     private static final Pattern INLINE = Pattern.compile(
-        "`([^`\\n]+)`|\\*\\*(.+?)\\*\\*|__(.+?)__|~~(.+?)~~|\\*([^\\*\\n]+?)\\*|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)"
+        "`([^`\\n]+)`|\\*\\*(.+?)\\*\\*|__(.+?)__|~~(.+?)~~|\\|\\|(.+?)\\|\\||\\*([^\\*\\n]+?)\\*|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)"
     );
+
+    public static final class TelegramParsed {
+        public final String text;
+        public final ArrayList<TLRPC.MessageEntity> entities;
+
+        public TelegramParsed(String text, ArrayList<TLRPC.MessageEntity> entities) {
+            this.text = text == null ? "" : text;
+            this.entities = entities == null ? new ArrayList<>() : entities;
+        }
+    }
+
+    /** Strips middle-dot and bullet glyphs from AI output to match iOSgram typography rules. */
+    public static String sanitizeDots(String raw) {
+        if (TextUtils.isEmpty(raw)) return "";
+        return raw.replace(" \u00B7 ", ", ")
+            .replace("\u00B7", ",")
+            .replace("\n\u2022 ", "\n- ")
+            .replace("\u2022 ", "- ")
+            .replace("\u2022", "-");
+    }
+
+    /** Converts Markdown into plain text plus native Telegram UTF-16 {@link TLRPC.MessageEntity} list. */
+    public static TelegramParsed toTelegramEntities(String raw) {
+        final StringBuilder out = new StringBuilder();
+        final ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>();
+        if (TextUtils.isEmpty(raw)) return new TelegramParsed("", entities);
+        final String[] lines = raw.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        boolean inCode = false;
+        String codeLang = "";
+        int codeStart = -1;
+
+        int i = 0;
+        while (i < lines.length) {
+            final String line = lines[i];
+            final String trimmed = line.trim();
+            if (trimmed.startsWith("```")) {
+                if (!inCode) {
+                    inCode = true;
+                    codeLang = trimmed.length() > 3 ? trimmed.substring(3).trim() : "";
+                    if (out.length() > 0) out.append('\n');
+                    codeStart = out.length();
+                } else {
+                    inCode = false;
+                    final int codeEnd = out.length();
+                    if (codeEnd > codeStart && codeStart >= 0) {
+                        final TLRPC.TL_messageEntityPre pre = new TLRPC.TL_messageEntityPre();
+                        pre.offset = codeStart;
+                        pre.length = codeEnd - codeStart;
+                        pre.language = codeLang;
+                        entities.add(pre);
+                    }
+                    codeStart = -1;
+                    codeLang = "";
+                }
+                i++;
+                continue;
+            }
+            if (inCode) {
+                if (out.length() > codeStart) out.append('\n');
+                out.append(line);
+                i++;
+                continue;
+            }
+            // Group consecutive blockquote lines (">> " -> collapsed blockquote)
+            if (line.startsWith(">> ") || line.startsWith("> ")) {
+                final boolean collapsed = line.startsWith(">> ");
+                if (out.length() > 0) out.append('\n');
+                final int qStart = out.length();
+                while (i < lines.length && (lines[i].startsWith(">> ") || lines[i].startsWith("> "))) {
+                    if (out.length() > qStart) out.append('\n');
+                    final String body = lines[i].startsWith(">> ") ? lines[i].substring(3) : lines[i].substring(2);
+                    appendInlineEntities(out, entities, body);
+                    i++;
+                }
+                final int qEnd = out.length();
+                if (qEnd > qStart) {
+                    final TLRPC.TL_messageEntityBlockquote bq = new TLRPC.TL_messageEntityBlockquote();
+                    bq.offset = qStart;
+                    bq.length = qEnd - qStart;
+                    if (collapsed) {
+                        bq.collapsed = true;
+                        bq.flags |= TLRPC.FLAG_0;
+                    }
+                    entities.add(bq);
+                }
+                continue;
+            }
+            if (out.length() > 0) out.append('\n');
+            String body = line;
+            boolean heading = false;
+            if (body.startsWith("### ")) {
+                body = body.substring(4);
+                heading = true;
+            } else if (body.startsWith("## ")) {
+                body = body.substring(3);
+                heading = true;
+            } else if (body.startsWith("# ")) {
+                body = body.substring(2);
+                heading = true;
+            } else if (body.startsWith("- ") || body.startsWith("* ")) {
+                body = "\u2013 " + body.substring(2);
+            }
+            final int lineStart = out.length();
+            appendInlineEntities(out, entities, body);
+            final int lineEnd = out.length();
+            if (heading && lineEnd > lineStart) {
+                final TLRPC.TL_messageEntityBold bold = new TLRPC.TL_messageEntityBold();
+                bold.offset = lineStart;
+                bold.length = lineEnd - lineStart;
+                entities.add(bold);
+            }
+            i++;
+        }
+        if (inCode && codeStart >= 0 && out.length() > codeStart) {
+            final TLRPC.TL_messageEntityPre pre = new TLRPC.TL_messageEntityPre();
+            pre.offset = codeStart;
+            pre.length = out.length() - codeStart;
+            pre.language = codeLang;
+            entities.add(pre);
+        }
+        return new TelegramParsed(out.toString(), entities);
+    }
+
+    private static void appendInlineEntities(StringBuilder out, ArrayList<TLRPC.MessageEntity> entities, String text) {
+        final Matcher m = INLINE.matcher(text);
+        int last = 0;
+        while (m.find()) {
+            if (m.start() > last) out.append(text, last, m.start());
+            final int st = out.length();
+            TLRPC.MessageEntity ent = null;
+            if (m.group(1) != null) {
+                out.append(m.group(1));
+                ent = new TLRPC.TL_messageEntityCode();
+            } else if (m.group(2) != null) {
+                out.append(m.group(2));
+                ent = new TLRPC.TL_messageEntityBold();
+            } else if (m.group(3) != null) {
+                out.append(m.group(3));
+                ent = new TLRPC.TL_messageEntityUnderline();
+            } else if (m.group(4) != null) {
+                out.append(m.group(4));
+                ent = new TLRPC.TL_messageEntityStrike();
+            } else if (m.group(5) != null) {
+                out.append(m.group(5));
+                ent = new TLRPC.TL_messageEntitySpoiler();
+            } else if (m.group(6) != null) {
+                out.append(m.group(6));
+                ent = new TLRPC.TL_messageEntityItalic();
+            } else if (m.group(7) != null && m.group(8) != null) {
+                out.append(m.group(7));
+                final TLRPC.TL_messageEntityTextUrl u = new TLRPC.TL_messageEntityTextUrl();
+                u.url = m.group(8);
+                ent = u;
+            }
+            final int len = out.length() - st;
+            if (ent != null && len > 0) {
+                ent.offset = st;
+                ent.length = len;
+                entities.add(ent);
+            }
+            last = m.end();
+        }
+        if (last < text.length()) out.append(text, last, text.length());
+    }
 
     public static SpannableStringBuilder render(String raw, int textColor, int accentColor, int codeBgColor) {
         final SpannableStringBuilder out = new SpannableStringBuilder();
@@ -77,6 +248,9 @@ public final class IosgramAssistantMarkdown {
             } else if (body.startsWith("# ")) {
                 body = body.substring(2);
                 heading = true;
+            } else if (body.startsWith(">> ")) {
+                body = body.substring(3);
+                quote = true;
             } else if (body.startsWith("> ")) {
                 body = body.substring(2);
                 quote = true;
@@ -103,9 +277,7 @@ public final class IosgramAssistantMarkdown {
         final Matcher m = INLINE.matcher(text);
         int last = 0;
         while (m.find()) {
-            if (m.start() > last) {
-                out.append(text.substring(last, m.start()));
-            }
+            if (m.start() > last) out.append(text.substring(last, m.start()));
             final int st = out.length();
             if (m.group(1) != null) {
                 out.append(m.group(1));
@@ -113,19 +285,25 @@ public final class IosgramAssistantMarkdown {
                 out.setSpan(new TypefaceSpan("monospace"), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new RelativeSizeSpan(0.89f), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new BackgroundColorSpan(codeBgColor), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } else if (m.group(2) != null || m.group(3) != null) {
-                final String inner = m.group(2) != null ? m.group(2) : m.group(3);
-                out.append(inner);
+            } else if (m.group(2) != null) {
+                out.append(m.group(2));
                 out.setSpan(new StyleSpan(Typeface.BOLD), st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (m.group(3) != null) {
+                out.append(m.group(3));
+                out.setSpan(new UnderlineSpan(), st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (m.group(4) != null) {
                 out.append(m.group(4));
                 out.setSpan(new StrikethroughSpan(), st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (m.group(5) != null) {
                 out.append(m.group(5));
+                out.setSpan(new BackgroundColorSpan(codeBgColor), st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new StyleSpan(Typeface.ITALIC), st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            } else if (m.group(6) != null && m.group(7) != null) {
-                final String label = m.group(6);
-                final String url = m.group(7);
+            } else if (m.group(6) != null) {
+                out.append(m.group(6));
+                out.setSpan(new StyleSpan(Typeface.ITALIC), st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (m.group(7) != null && m.group(8) != null) {
+                final String label = m.group(7);
+                final String url = m.group(8);
                 out.append(label);
                 out.setSpan(new URLSpan(url) {
                     @Override
@@ -137,16 +315,14 @@ public final class IosgramAssistantMarkdown {
             }
             last = m.end();
         }
-        if (last < text.length()) {
-            out.append(text.substring(last));
-        }
+        if (last < text.length()) out.append(text.substring(last));
     }
 
     public static String markdownToFullHtml(String md) {
         return IosgramMarkdown.toHtml(md == null ? "" : md);
     }
 
-    /** Opens a strictly sandboxed WebView inside an iOS form sheet for rich HTML widgets/tables. */
+    /** Opens a strictly sandboxed WebView inside an iOS form sheet for rich static HTML/tables. */
     public static void showHtmlSheet(Context context, String title, String innerHtml) {
         if (context == null) return;
         final boolean dark = Theme.isCurrentThemeDark();
@@ -184,6 +360,16 @@ public final class IosgramAssistantMarkdown {
                 ws.setDisplayZoomControls(false);
                 wv.setWebViewClient(new WebViewClient() {
                     @Override
+                    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        final String u = request != null && request.getUrl() != null ? request.getUrl().toString() : "";
+                        if (!u.startsWith("https://assistant.iosgram.local/") && !u.startsWith("data:")) {
+                            return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", null,
+                                new ByteArrayInputStream(new byte[0]));
+                        }
+                        return null;
+                    }
+
+                    @Override
                     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                         if (request != null && request.getUrl() != null) {
                             final String u = request.getUrl().toString();
@@ -194,7 +380,7 @@ public final class IosgramAssistantMarkdown {
                         return true;
                     }
                 });
-                wv.loadDataWithBaseURL("https://assistant.iosgram.local/", doc, "text/html", "UTF-8", null);
+                wv.loadDataWithBaseURL("https://assistant.iosgram.local/", doc, "text/html", StandardCharsets.UTF_8.name(), null);
                 final int h = Math.max(dp(260), Math.min(dp(560), (int) (AndroidUtilities.displaySize.y * 0.62f)));
                 content.addView(wv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (h / AndroidUtilities.density), 0, 0, 0, 8));
             }

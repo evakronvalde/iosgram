@@ -163,15 +163,111 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         ));
         body.addView(bannerCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
-        addSectionHeader(IosgramConfig.t("ДАННЫЕ АССИСТЕНТА", "STORAGE"));
-        final LinearLayout dataCard = makeCard();
-        final String mediaSize = IosgramAssistantConfig.formatBytes(IosgramAssistantConfig.mediaDirSizeBytes());
-        dataCard.addView(makeActionRow(
-            IosgramConfig.t("Очистить временные файлы", "Clear generated media"),
-            mediaSize,
+        addSectionHeader(IosgramConfig.t("ЭКОНОМИЯ ТОКЕНОВ И ПОВЕДЕНИЕ", "TOKEN ECONOMY & BEHAVIOR"));
+        final LinearLayout v2Card = makeCard();
+        v2Card.addView(makeSwitchRow(
+            IosgramConfig.t("Стриминг ответов (SSE)", "Stream responses (SSE)"),
+            IosgramConfig.t("Показывать текст ИИ по мере генерации", "Show AI reply as it generates"),
+            IosgramAssistantConfig.streamingEnabled(),
+            v -> { IosgramAssistantConfig.setStreamingEnabled(v); notifyChanged(); }
+        ));
+        v2Card.addView(makeDivider());
+        v2Card.addView(makeSwitchRow(
+            IosgramConfig.t("Сначала локально (0 токенов)", "Local-first (0 tokens)"),
+            IosgramConfig.t("Решать команды без обращения к ИИ", "Run deterministic tasks without AI"),
+            IosgramAssistantConfig.localFirstMode(),
+            v -> { IosgramAssistantConfig.setLocalFirstMode(v); notifyChanged(); }
+        ));
+        v2Card.addView(makeDivider());
+        v2Card.addView(makeActionRow(
+            IosgramConfig.t("Бюджет контекста ИИ", "AI context budget"),
+            IosgramAssistantConfig.contextBudget() + " " + IosgramConfig.t("сообщений (0/6/10/20)", "messages (0/6/10/20)"),
             false,
             () -> {
-                IosgramAssistantConfig.clearMediaDir();
+                final int cur = IosgramAssistantConfig.contextBudget();
+                final int next = cur == 0 ? 6 : (cur == 6 ? 10 : (cur == 10 ? 20 : 0));
+                IosgramAssistantConfig.setContextBudget(next);
+                notifyChanged();
+                rebuild();
+            }
+        ));
+        v2Card.addView(makeDivider());
+        v2Card.addView(makeActionRow(
+            IosgramConfig.t("Тон ответов", "Response tone"),
+            IosgramAssistantConfig.toneTitle(IosgramAssistantConfig.responseTone()),
+            false,
+            () -> {
+                final String cur = IosgramAssistantConfig.responseTone();
+                final String next = IosgramAssistantConfig.TONE_FRIENDLY.equals(cur) ? IosgramAssistantConfig.TONE_CONCISE
+                    : (IosgramAssistantConfig.TONE_CONCISE.equals(cur) ? IosgramAssistantConfig.TONE_DETAILED : IosgramAssistantConfig.TONE_FRIENDLY);
+                IosgramAssistantConfig.setResponseTone(next);
+                notifyChanged();
+                rebuild();
+            }
+        ));
+        v2Card.addView(makeDivider());
+        v2Card.addView(makeSwitchRow(
+            IosgramConfig.t("Утренняя сводка (локально)", "Morning local brief"),
+            IosgramConfig.t("Непрочитанные и отсчёты дней (без ИИ)", "Unread count and countdowns (no AI)"),
+            IosgramAssistantConfig.morningCardEnabled(),
+            IosgramAssistantConfig::setMorningCardEnabled
+        ));
+        v2Card.addView(makeDivider());
+        v2Card.addView(makeSwitchRow(
+            IosgramConfig.t("Кнопка в шапке списка чатов", "Button in chats header"),
+            IosgramConfig.t("Быстрый доступ к iOSgram сверху", "Quick access button in Dialogs header"),
+            IosgramAssistantConfig.showInDialogsHeader(),
+            IosgramAssistantConfig::setShowInDialogsHeader
+        ));
+        body.addView(v2Card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+        addSectionHeader(IosgramConfig.t("ИНТЕГРАЦИИ И ИТОГИ ГОДА", "INTEGRATIONS & WRAPPED"));
+        final LinearLayout intCard = makeCard();
+        intCard.addView(makeActionRow(
+            IosgramConfig.t("Перенести ключи в Итоги года", "Copy keys to Wrapped"),
+            IosgramConfig.t("Скопировать ключи бота и включить ИИ в Итогах", "Copy bot keys into Wrapped AI"),
+            false,
+            () -> {
+                final int n = IosgramAssistantConfig.copyOwnKeysToWrapped();
+                android.widget.Toast.makeText(getContext(), n > 0
+                    ? IosgramConfig.t("Скопировано ключей: " + n, "Copied: " + n)
+                    : IosgramConfig.t("Нет своих ключей в боте.", "No own bot keys."), android.widget.Toast.LENGTH_SHORT).show();
+            }
+        ));
+        intCard.addView(makeDivider());
+        final String cobalt = IosgramAssistantConfig.getCobaltUrl();
+        intCard.addView(makeActionRow(
+            IosgramConfig.t("Свой Cobalt API URL (опционально)", "Custom Cobalt API URL (optional)"),
+            cobalt.isEmpty() ? IosgramConfig.t("Не задан (для TikTok/Reels/YT видео)", "Not set") : cobalt,
+            false,
+            () -> promptText("Cobalt API URL", "https://cobalt.example.com/", cobalt, false, val -> {
+                IosgramAssistantConfig.setCobaltUrl(val);
+                rebuild();
+            })
+        ));
+        intCard.addView(makeDivider());
+        final String wtok = IosgramAssistantConfig.getWidgetBotToken();
+        intCard.addView(makeActionRow(
+            IosgramConfig.t("Токен бота для HTML-виджетов", "Bot token for HTML widgets"),
+            wtok.isEmpty() ? IosgramConfig.t("Не задан (@BotFather)", "Not set") : IosgramAssistantConfig.maskKey(wtok),
+            false,
+            () -> promptText("@BotFather token", "123456:ABC-DEF...", wtok, true, val -> {
+                IosgramAssistantConfig.setWidgetBotToken(val);
+                rebuild();
+            })
+        ));
+        body.addView(intCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+        addSectionHeader(IosgramConfig.t("ДАННЫЕ АССИСТЕНТА", "STORAGE"));
+        final LinearLayout dataCard = makeCard();
+        dataCard.addView(makeActionRow(
+            IosgramConfig.t("Очистить временные файлы", "Clear temporary files"),
+            IosgramAssistantConfig.formatBytes(IosgramAssistantConfig.mediaDirSizeBytes())
+                + " (" + IosgramAssistantConfig.getAiRequestCount() + " AI req)",
+            false,
+            () -> {
+                final int n = IosgramAssistantConfig.clearMediaDir();
+                android.widget.Toast.makeText(getContext(), IosgramConfig.t("Удалено файлов: " + n, "Removed: " + n), android.widget.Toast.LENGTH_SHORT).show();
                 rebuild();
             }
         ));
@@ -315,12 +411,12 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
                 final AlertDialog prog = new AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER);
                 prog.setCanCancel(true);
                 prog.show();
-                IosgramAssistantLlm.testProviderAsync(provider, currentModel, resp -> AndroidUtilities.runOnUIThread(() -> {
+                IosgramAssistantLlm.testConnectionAsync(provider, resp -> AndroidUtilities.runOnUIThread(() -> {
                     try { prog.dismiss(); } catch (Throwable ignore) {}
                     final AlertDialog.Builder b = new AlertDialog.Builder(ctx);
                     if (resp != null && resp.ok) {
                         b.setTitle(IosgramConfig.t("Соединение работает", "Connection OK"));
-                        b.setMessage(IosgramAssistantConfig.providerTitle(provider) + " (" + resp.model + "): " + resp.text);
+                        b.setMessage(resp.providerLabel + ": " + resp.text);
                     } else {
                         b.setTitle(IosgramConfig.t("Ошибка подключения", "Connection failed"));
                         b.setMessage(resp != null ? resp.error : "Unknown error");
