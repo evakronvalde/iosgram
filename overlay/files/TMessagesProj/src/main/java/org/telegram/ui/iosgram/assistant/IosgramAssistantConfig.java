@@ -142,10 +142,6 @@ public final class IosgramAssistantConfig {
         return ApplicationLoader.applicationContext.getSharedPreferences(PREFS_SECRETS, Context.MODE_PRIVATE);
     }
 
-    public static String botName() {
-        return IosgramConfig.APP_NAME;
-    }
-
     public static String getProvider() {
         final String v = prefs().getString(K_PROVIDER, P_AUTO);
         if (v == null) return P_AUTO;

@@ -1105,7 +1105,9 @@ public final class IosgramAssistantDialog {
                     mediaType = IosgramAssistantModels.MEDIA_STICKER;
                 } else if (!TextUtils.isEmpty(title) || !TextUtils.isEmpty(performer) || mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
                     mediaType = IosgramAssistantModels.MEDIA_AUDIO;
-                    metaJson = IosgramAssistantEngine.buildTrackMetaJson(title, performer, "", dur, "");
+                    metaJson = IosgramAssistantEngine.buildTrackMetaJson(
+                        title, performer, "", dur, "", doc.id, false,
+                        IosgramAssistantMedia.extensionOf(src.getAbsolutePath()));
                 }
             } else if (photo != null) {
                 mediaType = IosgramAssistantModels.MEDIA_IMAGE;
@@ -1361,7 +1363,7 @@ public final class IosgramAssistantDialog {
         public void deleteMessage(long id) {
             final ArrayList<Integer> list = new ArrayList<>(1);
             list.add(toTgId(id));
-            onDeleteMessages(account, list);
+            onDeleteMessages(list);
         }
 
         @Override

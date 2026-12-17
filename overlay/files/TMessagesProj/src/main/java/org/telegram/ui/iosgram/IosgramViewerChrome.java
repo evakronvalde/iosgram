@@ -217,7 +217,7 @@ public final class IosgramViewerChrome {
             this.type = type;
             glyph.setStyle(Paint.Style.STROKE);
             glyph.setStrokeCap(Paint.Cap.ROUND);
-            glyph.setStrokeJoin(Paint.Cap.ROUND);
+            glyph.setStrokeJoin(Paint.Join.ROUND);
             pressPaint.setStyle(Paint.Style.FILL);
         }
 

@@ -53,6 +53,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
     private static final int ID_WARP_RETUNE = 22;
     private static final int ID_WARP_MTU = 25;
     private static final int ID_WARP_ENDPOINT_PICKER = 26;
+    private static final int ID_WARP_OBF = 27;
     private static final int ID_WORKER = 5;
     private static final int ID_WORKER_CHECK = 21;
     private static final int ID_WORKER_BYEDPI = 23;
@@ -219,6 +220,9 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             arrayList.add(UItem.asButton(ID_WARP_MTU, R.drawable.ios_item_list_icons_shuffle,
                 IosgramConfig.t("WARP MTU", "WARP MTU"),
                 formatWarpMtu(IosgramWsProxy.warpMtu())));
+            arrayList.add(UItem.asButton(ID_WARP_OBF, R.drawable.ios_item_list_icons_key,
+                IosgramConfig.t("Маскировка WARP", "WARP Obfuscation"),
+                IosgramWsProxy.warpObfSummary()));
             String recreateTitle = (this.busy && !this.retuningWarp && this.warpStage != null)
                 ? this.warpStage
                 : IosgramConfig.t("Пересоздать профиль", "Recreate Profile");
@@ -232,7 +236,7 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             arrayList.add(UItem.asButton(7, i2, strT));
         }
         arrayList.add(UItem.asButton(11, R.drawable.ios_item_list_icons_file, IosgramConfig.t("Вставить профиль из буфера (.conf)", "Paste Profile from Clipboard (.conf)")));
-        arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG. Работает внутри прокси, без VPN-разрешения. Маршрут «Только WARP (AmneziaWG)» не переключается на Cloudflare; если нужен запасной переход — выберите «Сначала WARP, затем запасные».\n\nЕсли api.cloudflareclient.com недоступен напрямую, регистрация автоматически использует встроенные bootstrap-шлюзы Regstar2. Можно также вставить готовый .conf из приложения tg-ws-proxy (Настройки → Cloudflare → WARP / AmneziaWG → экспорт) или нажать «Проверить и подобрать endpoint» на текущей сети.", "A free Cloudflare WARP profile with AmneziaWG obfuscation. Runs inside the proxy without VPN permission. «WARP only (AmneziaWG)» never silently switches to Cloudflare; use «WARP first, then fallbacks» if you want backup routes.\n\nIf api.cloudflareclient.com is blocked directly, registration automatically falls back to Regstar2 built-in bootstrap gateways. You can also paste a ready .conf exported from tg-ws-proxy or run «Check & Tune Endpoint» on your current network.")));
+        arrayList.add(UItem.asShadow(IosgramConfig.t("Бесплатный профиль Cloudflare WARP с маскировкой AmneziaWG 3.1 (динамические CPS-пакеты STUN/SIP/DNS/DTLS/QUIC, случайный padding и тайминги рекея). Работает внутри прокси, без VPN-разрешения. При зависании входящих (↓ 0 B) сторож автоматически меняет эндпоинт и сигнатуру I1.\n\nМаршрут «Только WARP (AmneziaWG)» не переключается на Cloudflare; если нужен запасной переход — выберите «Сначала WARP, затем запасные». Можно также вставить готовый .conf из tg-ws-proxy или нажать «Проверить и автоподобрать».", "A free Cloudflare WARP profile with AmneziaWG 3.1 obfuscation (dynamic STUN/SIP/DNS/DTLS/QUIC CPS packets, random payload padding, and rekey timings). Runs inside the proxy without VPN permission. If downlink stalls (↓ 0 B), the watchdog automatically rotates the endpoint and I1 signature.\n\n«WARP only (AmneziaWG)» never silently switches to Cloudflare; use «WARP first, then fallbacks» if you want backup routes. You can also paste a .conf exported from tg-ws-proxy or tap «Check & Auto-Tune».")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Диагностика (по запросу)", "Diagnostics (On-Demand)")));
         arrayList.add(UItem.asButton(17, R.drawable.ios_item_list_icons_update,
             this.capturingDiag
@@ -311,6 +315,17 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             if ("test_dc_worker_unsupported".equals(strReason)) {
                 sb.append("\n");
                 sb.append(IosgramConfig.t("CF Worker не поддерживает тестовый сервер Telegram", "CF Worker does not support Telegram test server"));
+            }
+            if ("false".equals(map.get("mtproto_duplex_verified"))
+                    && "0".equals(map.get("bytes_down"))
+                    && ("awg_warp".equals(str4) || "awg_warp".equals(selectedBackend)
+                        || IosgramWsProxy.MODE_WARP.equals(IosgramWsProxy.mode()))) {
+                long upVal = 0;
+                try { upVal = Long.parseLong(String.valueOf(map.get("bytes_up"))); } catch (Throwable ignore) {}
+                if (upVal >= 1536L) {
+                    sb.append("\n");
+                    sb.append(IosgramConfig.t("Входящие заблокированы — автосмена узла и I1…", "Downlink stalled — rotating endpoint and I1…"));
+                }
             }
             String str7 = (String) map.get("last_error");
             if (str7 != null && !str7.isEmpty() && !"none".equals(str7)) {
@@ -672,6 +687,11 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                     showWarpMtuPicker();
                 }
                 break;
+            case ID_WARP_OBF:
+                if (!this.busy && getParentActivity() != null) {
+                    showWarpObfPicker();
+                }
+                break;
             case 17:
                 startManualRestartCapture();
                 break;
@@ -931,6 +951,42 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                 BulletinFactory.of(this).createErrorBulletin(
                     IosgramConfig.t("Не удалось обновить MTU в профиле WARP", "Failed to update WARP profile MTU")).show();
             }
+        });
+        b.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null);
+        showDialog(b.create());
+    }
+
+    private void showWarpObfPicker() {
+        final Activity act = getParentActivity();
+        if (act == null || this.busy) {
+            return;
+        }
+        final String[] modes = IosgramWsProxy.WARP_OBF_MODES;
+        final String cur = IosgramWsProxy.warpObfMode();
+        final CharSequence[] labels = new CharSequence[modes.length];
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = IosgramWsProxy.warpObfModeTitle(modes[i]) + (modes[i].equals(cur) ? "  ✓" : "");
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(act);
+        b.setTitle(IosgramConfig.t("Маскировка WARP (AmneziaWG)", "WARP Obfuscation (AmneziaWG)"));
+        b.setItems(labels, (d, which) -> {
+            if (which < 0 || which >= modes.length) {
+                return;
+            }
+            final String chosen = modes[which];
+            this.busy = true;
+            refresh();
+            IosgramWsProxy.setWarpObfMode(chosen, (ok, msg) -> {
+                this.busy = false;
+                if (ok) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                        msg != null ? msg : IosgramWsProxy.warpObfModeTitle(chosen)).show();
+                    restartIfRunning();
+                } else if (msg != null) {
+                    BulletinFactory.of(this).createErrorBulletin(msg).show();
+                }
+                refresh();
+            });
         });
         b.setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null);
         showDialog(b.create());
