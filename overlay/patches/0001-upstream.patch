@@ -46240,7 +46240,7 @@ index 576e0a1..65cb4b9 100644
                      } else {
                          imageView.setImageDrawable(Theme.chat_attachEmptyDrawable);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
-index cf5884d..3d1e99e 100644
+index cf5884d..223c3be 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
 @@ -405,6 +405,94 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
@@ -47645,7 +47645,39 @@ index cf5884d..3d1e99e 100644
      private void onPhotoClosed(PlaceProviderObject object) {
          if (doneButtonPressed) {
              releasePlayer(true);
-@@ -19612,7 +20207,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+@@ -18892,9 +19487,30 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         shownControlsByEnd = false;
+         videoCutStart = 0;
+         videoCutEnd = 1f;
+-        if (object != null) {
++        if (object != null && object.imageReceiver != null) {
+             object.imageReceiver.setVisible(true, true);
+         }
++        if (currentPlaceObject != null) {
++            if (currentPlaceObject != object && currentPlaceObject.imageReceiver != null) {
++                currentPlaceObject.imageReceiver.setVisible(true, true);
++            }
++            currentPlaceObject = null;
++        }
++        if (showAfterAnimation != null) {
++            if (showAfterAnimation.imageReceiver != null) {
++                showAfterAnimation.imageReceiver.setVisible(true, true);
++            }
++            showAfterAnimation = null;
++        }
++        if (hideAfterAnimation != null) {
++            if (hideAfterAnimation.imageReceiver != null) {
++                hideAfterAnimation.imageReceiver.setVisible(true, true);
++            }
++            hideAfterAnimation = null;
++        }
++        if (backgroundDrawable != null) {
++            backgroundDrawable.drawRunnable = null;
++        }
+         if (parentChatActivity != null) {
+             parentChatActivity.getFragmentView().invalidate();
+         }
+@@ -19612,7 +20228,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
          final Object parent = adapter.getParentObject();
          if (parent instanceof MessageObject && ((MessageObject) parent).messageOwner != null) {
              final MessageObject messageObject = (MessageObject) parent;
@@ -47654,7 +47686,7 @@ index cf5884d..3d1e99e 100644
          }
          return false;
      }
-@@ -20563,6 +21158,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+@@ -20563,6 +21179,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
          if (photoViewerWebView == null || !photoViewerWebView.isLoaded()) {
              if (!centerImageTransformLocked) centerImageTransform.preTranslate(centerImage.getImageX(), centerImage.getImageY());
              stickerMakerView.drawOutline(canvas, false, containerView, switchingToMode != -1);
