@@ -24,8 +24,10 @@ public final class IosgramWsProxyWatchdog {
     // Phase 7: calmer stall thresholds so WARP handshake, Worker chunk_relay failover, and on-demand DC probes
     // finish cleanly without getting killed mid-flight every 18 seconds.
     private static final long CONNECTING_STALL_MS = 32_000;
-    private static final long WARP_ZERO_DOWN_STALL_MS = 14_000;
-    private static final long DOWN_STALL_MS = 26_000;
+    private static final long WARP_ZERO_DOWN_STALL_MS = 16_000;
+    private static final long DOWN_STALL_MS = 28_000;
+    private static final long CONNECTED_DOWN_STALL_MS = 45_000;
+    private static final long CONNECTED_STALL_MIN_UP_DELTA = 4096L;
     private static final long WARP_FAST_ROTATE_BACKOFF_MS = 15_000;
     private static final long MIN_BACKOFF_MS = 30_000;
     private static final long MAX_BACKOFF_MS = 180_000;
@@ -33,6 +35,8 @@ public final class IosgramWsProxyWatchdog {
     private static boolean scheduled;
     private static long connectingSince;
     private static long lastUp = -1, lastDown = -1;
+    private static long upAtStallStart = -1;
+    private static long lastTunRx = -1;
     private static long upGrowingSince;
     private static long lastRestartAt;
     private static long backoffMs = MIN_BACKOFF_MS;
@@ -78,6 +82,8 @@ public final class IosgramWsProxyWatchdog {
     private static void resetStallTimersOnly() {
         connectingSince = 0;
         lastUp = lastDown = -1;
+        upAtStallStart = -1;
+        lastTunRx = -1;
         upGrowingSince = 0;
     }
 
@@ -168,10 +174,11 @@ public final class IosgramWsProxyWatchdog {
             lastNetworkKey = key;
             if (hadPrev) {
                 consecutiveWarpStalls = 0;
-                IosgramWsProxy.clearWarpStalledEndpoints();
+                backoffMs = MIN_BACKOFF_MS;
+                IosgramWsProxy.onNetworkChangedForWarp();
             }
             if (hadPrev && warp && online) {
-                restart(IosgramConfig.t("сменилась сеть", "network changed"), true, false, false);
+                restart(IosgramConfig.t("сменилась сеть", "network changed"), true, false, false, "net_change");
                 return;
             }
         }
@@ -183,6 +190,7 @@ public final class IosgramWsProxyWatchdog {
 
         // A. stuck in «connecting»
         final int state = ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState();
+        final boolean connected = state == ConnectionsManager.ConnectionStateConnected;
         final boolean connecting = state == ConnectionsManager.ConnectionStateConnecting
             || state == ConnectionsManager.ConnectionStateConnectingToProxy;
         if (connecting && !ApplicationLoader.mainInterfacePaused) {
@@ -200,8 +208,10 @@ public final class IosgramWsProxyWatchdog {
             curUp = up;
             curDown = down;
             if (up >= 0 && down >= 0) {
-                if (lastDown >= 0 && down != lastDown) {
+                if ((lastDown >= 0 && down != lastDown) || (lastDown < 0 && down > 0)) {
                     upGrowingSince = 0;
+                    upAtStallStart = -1;
+                    lastTunRx = -1;
                     backoffMs = MIN_BACKOFF_MS; // data flows again
                     consecutiveWarpStalls = 0;
                     if (warp && down > 0) {
@@ -209,23 +219,54 @@ public final class IosgramWsProxyWatchdog {
                     }
                 } else if (lastUp >= 0 && up > lastUp && upGrowingSince == 0) {
                     upGrowingSince = now;
+                    upAtStallStart = up;
                 } else if (warp && down == 0 && up >= 1536L && upGrowingSince == 0) {
                     // Initial handshake burst already uploaded bytes with zero downstream (post-handshake DPI drop).
                     upGrowingSince = now;
+                    upAtStallStart = up;
                 }
                 lastUp = up;
                 lastDown = down;
             }
         }
 
-        final boolean warpZeroDown = warp && curDown == 0L && curUp >= 1536L;
-        final long downThreshold = warpZeroDown ? WARP_ZERO_DOWN_STALL_MS : DOWN_STALL_MS;
-        final long connectThreshold = (warp && curDown <= 0L) ? Math.min(CONNECTING_STALL_MS, 20_000L) : CONNECTING_STALL_MS;
+        // Only inspect WireGuard tunnel counters when a stall timer is actively running.
+        long tunRx = -1;
+        long hsAge = -1;
+        if (warp && (upGrowingSince != 0 || connectingSince != 0)) {
+            final org.json.JSONObject diag = IosgramWsProxy.warpDiagJson();
+            if (diag != null && diag.optBoolean("ok")) {
+                tunRx = diag.optLong("tunnel_rx_bytes", -1);
+                hsAge = diag.optLong("last_handshake_age_sec", -1);
+                if (tunRx > 0 && lastTunRx >= 0 && tunRx > lastTunRx && curDown > 0) {
+                    // Tunnel is actively receiving packets (e.g. TCP ACKs / keepalives / rekey); not dead.
+                    upGrowingSince = 0;
+                    upAtStallStart = -1;
+                }
+                if (tunRx >= 0) {
+                    lastTunRx = tunRx;
+                }
+            }
+        } else {
+            lastTunRx = -1;
+        }
 
-        if (upGrowingSince != 0 && now - upGrowingSince >= downThreshold) {
-            restart(IosgramConfig.t("данные не приходят", "no incoming data"), false, warp, warpZeroDown);
+        final boolean warpZeroDown = warp && curDown == 0L && curUp >= 1536L;
+        final boolean idleConnected = connected && curDown > 0L
+            && (upAtStallStart < 0L || (curUp >= 0L && curUp - upAtStallStart < CONNECTED_STALL_MIN_UP_DELTA));
+        final long downThreshold = warpZeroDown
+            ? WARP_ZERO_DOWN_STALL_MS
+            : ((connected && curDown > 0L) ? CONNECTED_DOWN_STALL_MS : DOWN_STALL_MS);
+        final long connectThreshold = (warp && curDown <= 0L) ? Math.min(CONNECTING_STALL_MS, 22_000L) : CONNECTING_STALL_MS;
+
+        final String diagNote = "state=" + state + " up=" + curUp + " down=" + curDown
+            + (tunRx >= 0 ? (" tun_rx=" + tunRx) : "")
+            + (hsAge >= 0 ? (" hs_age=" + hsAge + "s") : "");
+
+        if (upGrowingSince != 0 && !idleConnected && now - upGrowingSince >= downThreshold) {
+            restart(IosgramConfig.t("данные не приходят", "no incoming data"), false, warp, warpZeroDown, diagNote);
         } else if (connectingSince != 0 && now - connectingSince >= connectThreshold) {
-            restart(IosgramConfig.t("долго нет соединения", "stuck connecting"), false, warp, warpZeroDown);
+            restart(IosgramConfig.t("долго нет соединения", "stuck connecting"), false, warp, warpZeroDown, diagNote);
         }
     }
 
@@ -242,7 +283,7 @@ public final class IosgramWsProxyWatchdog {
         }
     }
 
-    private static void restart(String reason, boolean immediate, boolean rotateWarp, boolean downlinkStalled) {
+    private static void restart(String reason, boolean immediate, boolean rotateWarp, boolean downlinkStalled, String diagNote) {
         final long now = SystemClock.elapsedRealtime();
         final long effectiveMinBackoff = (rotateWarp && consecutiveWarpStalls <= 3)
             ? WARP_FAST_ROTATE_BACKOFF_MS
@@ -253,7 +294,6 @@ public final class IosgramWsProxyWatchdog {
         }
         if (rotateWarp && !immediate) {
             consecutiveWarpStalls++;
-            IosgramWsProxy.markWarpUnverified();
         }
         if (!immediate) {
             if (rotateWarp && consecutiveWarpStalls <= 3) {
@@ -269,18 +309,25 @@ public final class IosgramWsProxyWatchdog {
         restartCount++;
         lastRestartWallTime = System.currentTimeMillis();
         lastRestartReason = reason;
-        FileLog.d("iosgram ws-proxy watchdog: restart (" + reason + "), rotateWarp=" + rotateWarp + ", nextBackoff=" + backoffMs + "ms");
+        FileLog.d("iosgram ws-proxy watchdog: restart (" + reason + "), rotateWarp=" + rotateWarp + ", " + diagNote + ", nextBackoff=" + backoffMs + "ms");
         IosgramWsProxyLog.recordWarn("WATCHDOG_RESTART",
             "restart #" + restartCount + ": " + reason
                 + (rotateWarp ? (" [warp_rotate#" + consecutiveWarpStalls + "]") : "")
-                + " (backoff=" + (backoffMs / 1000L) + "s)");
+                + " (" + diagNote + ", backoff=" + (backoffMs / 1000L) + "s)");
         if (rotateWarp) {
             IosgramWsProxy.rotateWarpOnStall(downlinkStalled, consecutiveWarpStalls, (ok, err) -> {
+                if (IosgramWsProxy.wasLastRotateProbeOk()) {
+                    consecutiveWarpStalls = 0;
+                    backoffMs = MIN_BACKOFF_MS;
+                }
+                // Stamp cooldown AFTER async probing/restart completes so probe duration does not eat it.
+                lastRestartAt = SystemClock.elapsedRealtime();
                 restarting = false;
                 resetState();
             });
         } else {
             IosgramWsProxy.start((ok, err) -> {
+                lastRestartAt = SystemClock.elapsedRealtime();
                 restarting = false;
                 resetState();
             });

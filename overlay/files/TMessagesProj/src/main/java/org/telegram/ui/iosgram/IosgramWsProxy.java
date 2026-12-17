@@ -85,7 +85,12 @@ public final class IosgramWsProxy {
         WARP_OBF_AWG20,
         WARP_OBF_JUNK_ONLY
     };
-    private static final String[] WARP_CPS_AUTO_ORDER = {"stun", "sip", "dns", "dtls", "quic", "none"};
+    public static final String KEY_WARP_IMPORTED_LOCKED = "warp_imported_locked";
+    public static final String KEY_WARP_COLO = "warp_colo";
+    public static final String KEY_WARP_MTU_MANUAL = "warp_mtu_manual";
+    private static final String KEY_WARP_LAST_GOOD = "warp_last_good_v1";
+    private static final int WARP_LAST_GOOD_MAX = 6;
+    private static final String[] WARP_CPS_AUTO_ORDER = {"dns", "stun", "quic", "dtls", "sip", "none"};
     private static final String[] WARP_CPS_DOMAINS = {
         "ya.ru", "vk.com", "yandex.ru", "mail.ru", "ozon.ru", "rutube.ru", "gosuslugi.ru",
         "www.apple.com", "time.apple.com", "captive.apple.com",
@@ -94,17 +99,24 @@ public final class IosgramWsProxy {
     private static final String[] WARP_SIP_DOMAINS = {
         "sip.linphone.org", "voip.yandex.net", "pbx.example.org", "rtc.vk.com", "edge.sip.net"
     };
+    // Balanced interleaving of 162.159.{195,193,192}.0/24 and 188.114.{96..99}.0/24 so every
+    // parallel batch spans distinct Cloudflare Anycast /24 subnets instead of hammering one prefix.
     private static final String[] WARP_POOL_PREFIXES = {
-        "188.114.96.", "188.114.97.", "188.114.98.", "188.114.99.",
-        "162.159.193.", "162.159.195.", "162.159.192."
+        "162.159.195.", "188.114.98.", "162.159.193.", "188.114.96.",
+        "162.159.192.", "188.114.99.", "188.114.97."
+    };
+    private static final int[] WARP_PRIORITY_PORTS = {
+        2408, 500, 4500, 7559, 943, 854, 894, 1701, 3138, 7156
     };
     private static final int[] WARP_POOL_PORTS = {
-        7559, 4500, 500, 1701, 8854, 880, 894, 908, 942, 1074,
+        7559, 4500, 500, 1701, 8854, 880, 894, 908, 942, 943, 1074,
         2371, 3138, 3854, 5956, 7156, 854, 859, 864, 939, 987, 1387, 4198, 2408
     };
     private static final long WARP_STALL_TTL_MS = 10 * 60 * 1000L;
     private static final java.util.HashMap<String, Long> STALLED_WARP_ENDPOINTS = new java.util.HashMap<>();
+    private static final java.util.HashMap<String, Integer> WARP_SUBNET_FAILS = new java.util.HashMap<>();
     private static volatile int sWarpRotationCursor;
+    private static volatile boolean sLastRotateProbeOk;
     private static Throwable loadError;
     private static boolean loaded;
     private static volatile boolean running;
@@ -128,15 +140,18 @@ public final class IosgramWsProxy {
     public static final String MODE_WARP = "warp";
     public static final String MODE_WARP_FIRST = "warp_first";
     public static final String[] MODES = {MODE_AUTO, MODE_WARP, MODE_WARP_FIRST, MODE_CF_FIRST, MODE_CF_ONLY, MODE_WORKER_FIRST, MODE_WORKER_ONLY, MODE_DIRECT, MODE_DIRECT_ONLY};
-    // Exact upstream Regstar2 order (AwgWarpEndpointCandidates.kt & TgWsProxyController.java)
+    // Balanced fallback order spanning distinct /24 prefixes (162.159.195, 188.114.98, 162.159.193)
     private static final String[] WARP_FALLBACK_ENDPOINTS = {
+        "162.159.195.1:2408",
         "188.114.98.1:7559",
-        "188.114.98.1:2408",
-        "162.159.195.1:2408"
+        "162.159.193.1:500"
     };
-    // Expanded 37 extra Cloudflare WARP public pool endpoints (40 total built-in endpoints with WARP_FALLBACK_ENDPOINTS)
-    // across diverse Anycast IPv4/IPv6 ranges and DPI-resilient UDP ports (:7559, :4500, :500, :1701, :854..:8854, :2408).
+    // Expanded 39 extra Cloudflare WARP public pool endpoints (42 total built-in endpoints with WARP_FALLBACK_ENDPOINTS)
+    // across diverse Anycast IPv4/IPv6 ranges and DPI-resilient UDP ports (:7559, :4500, :500, :1701, :943, :854..:8854, :2408).
     private static final String[] WARP_RETUNE_EXTRA_ENDPOINTS = {
+        "188.114.98.1:2408",
+        "162.159.195.10:943",
+        "162.159.193.15:943",
         "188.114.96.1:7559",
         "188.114.97.1:7559",
         "188.114.99.1:7559",
@@ -144,7 +159,6 @@ public final class IosgramWsProxy {
         "162.159.193.10:4500",
         "162.159.192.1:4500",
         "188.114.96.224:4500",
-        "162.159.193.1:500",
         "162.159.192.1:500",
         "188.114.97.3:500",
         "188.114.98.3:500",
@@ -346,12 +360,23 @@ public final class IosgramWsProxy {
                 }
                 final boolean probeOk = probe != null && probe.optBoolean("ok");
                 final int rttMs = probe != null ? probe.optInt("rtt_ms", 0) : 0;
+                final String colo = probe != null ? probe.optString("colo", "").trim().toUpperCase(Locale.US) : "";
                 final boolean vpnActive = IosgramVpnProxyGuard.isVpnActive();
-                prefs().edit().putBoolean("warp_verified", probeOk && !vpnActive).apply();
+                SharedPreferences.Editor ed = prefs().edit().putBoolean("warp_verified", probeOk && !vpnActive);
+                if (probeOk && !colo.isEmpty()) {
+                    ed.putString(KEY_WARP_COLO, colo);
+                } else if (!probeOk) {
+                    ed.remove(KEY_WARP_COLO);
+                }
+                ed.apply();
                 ok = true;
                 if (probeOk) {
+                    if (!vpnActive) {
+                        recordWarpLastGood(ep, warpObfMode(), warpMtu(), colo);
+                    }
+                    final String coloTail = colo.isEmpty() ? "" : (" (" + colo + ")");
                     final String rttTail = rttMs > 0 ? (", " + rttMs + IosgramConfig.t(" мс", " ms")) : "";
-                    err = IosgramConfig.t("Выбран " + ep + rttTail, "Selected " + ep + rttTail);
+                    err = IosgramConfig.t("Выбран " + ep + coloTail + rttTail, "Selected " + ep + coloTail + rttTail);
                 } else {
                     final String code = probe != null ? probe.optString("code", "no_handshake") : "no_handshake";
                     err = IosgramConfig.t(
@@ -374,6 +399,7 @@ public final class IosgramWsProxy {
         prefs().edit()
             .putString(KEY_WARP_ENDPOINT_MODE, "auto")
             .remove(KEY_WARP_MANUAL_ENDPOINT)
+            .putBoolean(KEY_WARP_IMPORTED_LOCKED, false)
             .apply();
         retuneWarpProfile(false, progress, cb);
     }
@@ -390,28 +416,137 @@ public final class IosgramWsProxy {
         }
     }
 
+    public static void clearPromotedWarpSafe() {
+        if (!loaded) return;
+        try {
+            nativeClearPromotedWarp();
+        } catch (Throwable ignore) {
+        }
+    }
+
+    public static void onNetworkChangedForWarp() {
+        clearWarpStalledEndpoints();
+        clearPromotedWarpSafe();
+        try {
+            prefs().edit().remove(KEY_WARP_COLO).apply();
+        } catch (Throwable ignore) {
+        }
+    }
+
+    public static boolean wasLastRotateProbeOk() {
+        return sLastRotateProbeOk;
+    }
+
+    public static boolean isWarpImportedLocked() {
+        return prefs().getBoolean("warp_imported", false)
+            && prefs().getBoolean(KEY_WARP_IMPORTED_LOCKED, false);
+    }
+
+    public static String warpColo() {
+        return prefs().getString(KEY_WARP_COLO, "");
+    }
+
+    public static JSONObject warpDiagJson() {
+        if (!loaded || !running || !hasWarpProfile()) {
+            return null;
+        }
+        try {
+            String raw = nativeWarpDiag();
+            if (!TextUtils.isEmpty(raw)) {
+                return new JSONObject(raw);
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static String validateWarpDetailLocked(String confPath) {
+        try {
+            String raw = nativeValidateWarpDetail(confPath);
+            if (!TextUtils.isEmpty(raw)) {
+                JSONObject obj = new JSONObject(raw);
+                if (obj.optBoolean("ok")) {
+                    return null;
+                }
+                String err = obj.optString("error", "").trim();
+                return err.isEmpty() ? "config_invalid" : err;
+            }
+        } catch (Throwable ignore) {
+        }
+        return nativeValidateWarp(confPath) == 0 ? null : "config_invalid";
+    }
+
     /**
-     * Upstream Regstar2 TgWsProxyController.probeCandidateAwg parity: require two consecutive
-     * probe passes (against distinct Telegram DCs: DC2 and DC4) so transient passes on
-     * DPI-blackholed endpoints are filtered out.
+     * Probing a single candidate against DC2 + Cloudflare colo check + reuse + DC4 inside ONE live
+     * awgWarpDialer (which is promoted for reuse on success so start() keeps the same UDP srcPort / ECMP colo).
      */
     private static JSONObject probeWarpConfirmedLocked(String confPath, int firstTimeoutMs, int confirmTimeoutMs) throws Exception {
+        final int fastMs = Math.max(2500, Math.min(firstTimeoutMs, 6000));
+        final int totalMs = Math.max(fastMs + 4500, firstTimeoutMs + confirmTimeoutMs);
+        org.json.JSONArray arr = new org.json.JSONArray();
+        arr.put(confPath);
         synchronized (WARP_NATIVE_LOCK) {
-            JSONObject first = new JSONObject(nativeProbeWarp(confPath, WARP_PROBE_TARGET, firstTimeoutMs));
-            if (!first.optBoolean("ok")) {
-                return first;
+            return new JSONObject(nativeProbeWarpBatch(arr.toString(), WARP_PROBE_TARGET, WARP_PROBE_TARGET_CONFIRM, fastMs, totalMs, 1));
+        }
+    }
+
+    /**
+     * Probes up to 5–8 candidate config texts concurrently inside Go (each in an isolated gVisor netstack).
+     * The first verified live dialer is promoted in native memory for instant adoption by start().
+     */
+    private static JSONObject probeWarpBatchLocked(File dir, ArrayList<String> candidateConfs, int fastTimeoutMs, int totalTimeoutMs, boolean confirmDc4, boolean requireReuse) {
+        final int n = candidateConfs == null ? 0 : candidateConfs.size();
+        if (n == 0) {
+            JSONObject empty = new JSONObject();
+            try { empty.put("ok", false); empty.put("index", -1); empty.put("code", "empty_batch"); } catch (Throwable ignore) {}
+            return empty;
+        }
+        final ArrayList<File> files = new ArrayList<>(n);
+        final ArrayList<Integer> origIdx = new ArrayList<>(n);
+        final org.json.JSONArray pathsJson = new org.json.JSONArray();
+        try {
+            for (int i = 0; i < n; i++) {
+                File f = new File(dir, "iosgram_warp.b" + i + ".conf");
+                write(f, candidateConfs.get(i));
+                files.add(f);
+                final int vrc;
+                synchronized (WARP_NATIVE_LOCK) {
+                    vrc = nativeValidateWarp(f.getAbsolutePath());
+                }
+                if (vrc == 0) {
+                    pathsJson.put(f.getAbsolutePath());
+                    origIdx.add(i);
+                }
             }
-            if (first.optLong("tunnel_rx_bytes", 1L) <= 0L) {
-                first.put("ok", false);
-                first.put("code", "zero_tunnel_rx");
-                return first;
+            if (pathsJson.length() == 0) {
+                JSONObject inv = new JSONObject();
+                inv.put("ok", false);
+                inv.put("index", -1);
+                inv.put("code", "config_invalid");
+                return inv;
             }
-            JSONObject second = new JSONObject(nativeProbeWarp(confPath, WARP_PROBE_TARGET_CONFIRM, confirmTimeoutMs));
-            if (second.optBoolean("ok") && second.optLong("tunnel_rx_bytes", 1L) <= 0L) {
-                second.put("ok", false);
-                second.put("code", "zero_tunnel_rx");
+            final String confirmTarget = confirmDc4 ? WARP_PROBE_TARGET_CONFIRM : "";
+            final String raw;
+            synchronized (WARP_NATIVE_LOCK) {
+                raw = nativeProbeWarpBatch(pathsJson.toString(), WARP_PROBE_TARGET, confirmTarget, fastTimeoutMs, totalTimeoutMs, requireReuse ? 1 : 0);
             }
-            return second;
+            JSONObject res = new JSONObject(raw);
+            int mapped = res.optInt("index", -1);
+            if (mapped >= 0 && mapped < origIdx.size()) {
+                res.put("index", origIdx.get(mapped));
+            } else {
+                res.put("index", -1);
+            }
+            return res;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            JSONObject err = new JSONObject();
+            try { err.put("ok", false); err.put("index", -1); err.put("code", "batch_probe_error"); } catch (Throwable ignore) {}
+            return err;
+        } finally {
+            for (File f : files) {
+                try { f.delete(); } catch (Throwable ignore) {}
+            }
         }
     }
 
@@ -454,7 +589,8 @@ public final class IosgramWsProxy {
 
     public static boolean setWarpMtu(int mtu) {
         int clamped = Math.max(576, Math.min(1500, mtu));
-        prefs().edit().putInt("warp_mtu", clamped).apply();
+        prefs().edit().putInt("warp_mtu", clamped).putBoolean(KEY_WARP_MTU_MANUAL, true).apply();
+        clearPromotedWarpSafe();
         try {
             File f = warpConfigFile();
             if (f.exists() && f.length() > 0) {
@@ -539,6 +675,15 @@ public final class IosgramWsProxy {
                 synchronized (STALLED_WARP_ENDPOINTS) {
                     STALLED_WARP_ENDPOINTS.remove(ep.toLowerCase(Locale.US));
                 }
+                final String pfx = subnetPrefixOf(ep);
+                if (!pfx.isEmpty()) {
+                    synchronized (WARP_SUBNET_FAILS) {
+                        WARP_SUBNET_FAILS.remove(pfx);
+                    }
+                }
+                if (!vpn && !prefs().getBoolean("warp_imported", false)) {
+                    recordWarpLastGood(ep, warpObfActiveKey(), warpMtu(), warpColo());
+                }
             }
         } catch (Throwable ignore) {
         }
@@ -547,6 +692,129 @@ public final class IosgramWsProxy {
     public static void clearWarpStalledEndpoints() {
         synchronized (STALLED_WARP_ENDPOINTS) {
             STALLED_WARP_ENDPOINTS.clear();
+        }
+        synchronized (WARP_SUBNET_FAILS) {
+            WARP_SUBNET_FAILS.clear();
+        }
+    }
+
+    private static String subnetPrefixOf(String ep) {
+        if (TextUtils.isEmpty(ep)) return "";
+        String s = ep.trim();
+        if (s.startsWith("[")) return "";
+        int colon = s.lastIndexOf(':');
+        if (colon > 0) s = s.substring(0, colon);
+        int d1 = s.indexOf('.');
+        int d2 = d1 > 0 ? s.indexOf('.', d1 + 1) : -1;
+        int d3 = d2 > 0 ? s.indexOf('.', d2 + 1) : -1;
+        return d3 > 0 ? s.substring(0, d3 + 1) : "";
+    }
+
+    private static void recordWarpSubnetFail(String ep) {
+        final String pfx = subnetPrefixOf(ep);
+        if (pfx.isEmpty()) return;
+        synchronized (WARP_SUBNET_FAILS) {
+            Integer cur = WARP_SUBNET_FAILS.get(pfx);
+            int next = (cur == null ? 0 : cur) + 1;
+            WARP_SUBNET_FAILS.put(pfx, Math.min(next, 20));
+        }
+    }
+
+    private static int getWarpSubnetFails(String pfx) {
+        if (TextUtils.isEmpty(pfx)) return 0;
+        synchronized (WARP_SUBNET_FAILS) {
+            Integer cur = WARP_SUBNET_FAILS.get(pfx);
+            return cur == null ? 0 : cur;
+        }
+    }
+
+    private static String warpNetBucket() {
+        try {
+            return ApplicationLoader.isConnectedToWiFi() ? "wifi" : "cell";
+        } catch (Throwable ignore) {
+            return "any";
+        }
+    }
+
+    private static String warpObfActiveKey() {
+        String mode = warpObfMode();
+        if (!WARP_OBF_AUTO.equals(mode)) return mode;
+        String active = prefs().getString(KEY_WARP_OBF_ACTIVE, "");
+        if (TextUtils.isEmpty(active)) return "";
+        String low = active.toLowerCase(Locale.US);
+        if (low.contains("2.0")) return WARP_OBF_AWG20;
+        if (low.contains("dns")) return WARP_OBF_AWG31_DNS;
+        if (low.contains("stun")) return WARP_OBF_AWG31_STUN;
+        if (low.contains("quic")) return WARP_OBF_AWG31_QUIC;
+        if (low.contains("dtls")) return WARP_OBF_AWG31_DTLS;
+        if (low.contains("sip")) return WARP_OBF_AWG31_SIP;
+        if (low.contains("junk")) return WARP_OBF_JUNK_ONLY;
+        return "";
+    }
+
+    private static final class WarpLastGood {
+        final String ep;
+        final String obfKey;
+        final int mtu;
+        final String colo;
+        final String net;
+
+        WarpLastGood(String ep, String obfKey, int mtu, String colo, String net) {
+            this.ep = ep;
+            this.obfKey = obfKey == null ? "" : obfKey;
+            this.mtu = mtu;
+            this.colo = colo == null ? "" : colo;
+            this.net = net == null ? "" : net;
+        }
+    }
+
+    private static ArrayList<WarpLastGood> loadWarpLastGood(boolean currentNetOnly) {
+        ArrayList<WarpLastGood> out = new ArrayList<>();
+        try {
+            String raw = prefs().getString(KEY_WARP_LAST_GOOD, "");
+            if (TextUtils.isEmpty(raw)) return out;
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            String bucket = warpNetBucket();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String ep = o.optString("ep", "").trim();
+                if (!isValidWarpEndpoint(ep)) continue;
+                String net = o.optString("net", "");
+                if (currentNetOnly && !TextUtils.isEmpty(net) && !bucket.equals(net)) continue;
+                out.add(new WarpLastGood(ep, o.optString("obf", ""), o.optInt("mtu", DEFAULT_WARP_MTU), o.optString("colo", ""), net));
+            }
+        } catch (Throwable ignore) {
+        }
+        return out;
+    }
+
+    private static void recordWarpLastGood(String ep, String obfKey, int mtu, String colo) {
+        if (!isValidWarpEndpoint(ep)) return;
+        try {
+            String bucket = warpNetBucket();
+            ArrayList<WarpLastGood> existing = loadWarpLastGood(false);
+            org.json.JSONArray next = new org.json.JSONArray();
+            JSONObject first = new JSONObject();
+            first.put("ep", ep.trim());
+            first.put("obf", obfKey == null ? "" : obfKey);
+            first.put("mtu", mtu > 0 ? mtu : DEFAULT_WARP_MTU);
+            first.put("colo", colo == null ? "" : colo.trim().toUpperCase(Locale.US));
+            first.put("net", bucket);
+            next.put(first);
+            for (WarpLastGood g : existing) {
+                if (next.length() >= WARP_LAST_GOOD_MAX) break;
+                if (g.ep.equalsIgnoreCase(ep.trim()) && bucket.equals(g.net)) continue;
+                JSONObject o = new JSONObject();
+                o.put("ep", g.ep);
+                o.put("obf", g.obfKey);
+                o.put("mtu", g.mtu);
+                o.put("colo", g.colo);
+                o.put("net", g.net);
+                next.put(o);
+            }
+            prefs().edit().putString(KEY_WARP_LAST_GOOD, next.toString()).apply();
+        } catch (Throwable ignore) {
         }
     }
 
@@ -699,10 +967,13 @@ public final class IosgramWsProxy {
                             msg = IosgramConfig.t("Ядро отклонило новые параметры маскировки", "Core rejected the new obfuscation parameters");
                         } else {
                             write(target, updated);
+                            clearPromotedWarpSafe();
                             resetWarpIfStoppedLocked();
                             prefs().edit()
                                 .putString(KEY_WARP_OBF_ACTIVE, spec.label)
+                                .putBoolean(KEY_WARP_IMPORTED_LOCKED, false)
                                 .remove("warp_verified")
+                                .remove(KEY_WARP_COLO)
                                 .apply();
                             ok = true;
                             msg = IosgramConfig.t("Применено: ", "Applied: ") + spec.label;
@@ -766,6 +1037,8 @@ public final class IosgramWsProxy {
         void onStage(String str);
     }
 
+    private static native int nativeClearPromotedWarp();
+
     private static native int nativeConfigureWarp(String str, int i, int i2, int i3);
 
     private static native String nativeKeyPair();
@@ -773,6 +1046,8 @@ public final class IosgramWsProxy {
     private static native String nativeMtStatus();
 
     private static native String nativeProbeWarp(String str, String str2, long j);
+
+    private static native String nativeProbeWarpBatch(String str, String str2, String str3, long j, long j2, int i);
 
     private static native String nativeRegisterWarp(String str, String str2, long j);
 
@@ -793,6 +1068,10 @@ public final class IosgramWsProxy {
     private static native int nativeStopMt();
 
     private static native int nativeValidateWarp(String str);
+
+    private static native String nativeValidateWarpDetail(String str);
+
+    private static native String nativeWarpDiag();
 
     private IosgramWsProxy() {
     }
@@ -2498,45 +2777,56 @@ public final class IosgramWsProxy {
                 }
 
                 final File target = warpConfigFile();
-                final File staging = new File(target.getParentFile(), "iosgram_warp.staging.conf");
                 final java.util.Random obfRnd = new SecureRandom();
                 final String obfMode = warpObfMode();
                 final int curMtu = warpMtu();
+                final boolean vpnActive = IosgramVpnProxyGuard.isVpnActive();
                 String lastCode = "autotune_candidates_exhausted";
-                for (int i = 0; i < candEp.size(); i++) {
-                    final WarpObfSpec spec = buildWarpObfSpecForMode(obfMode, curMtu, i, obfRnd);
-                    stage(progress, IosgramConfig.t("Проверка " + (i + 1) + "/" + candEp.size() + " (" + spec.shortTag + ")…", "Checking " + (i + 1) + "/" + candEp.size() + " (" + spec.shortTag + ")…"));
-                    final String text = replaceWarpObfuscation(serialize(priv, v4, v6, peerKey, candEp.get(i), candTr.get(i)), spec);
-                    write(staging, text);
-                    final int vrc;
-                    synchronized (WARP_NATIVE_LOCK) {
-                        vrc = nativeValidateWarp(staging.getAbsolutePath());
+                final int batchSize = 4;
+                for (int startIdx = 0; startIdx < candEp.size() && !ok; startIdx += batchSize) {
+                    final int endIdx = Math.min(candEp.size(), startIdx + batchSize);
+                    stage(progress, IosgramConfig.t(
+                        "Проверка " + (startIdx + 1) + "–" + endIdx + "/" + candEp.size() + "…",
+                        "Checking " + (startIdx + 1) + "–" + endIdx + "/" + candEp.size() + "…"));
+                    final ArrayList<String> batchConfs = new ArrayList<>(endIdx - startIdx);
+                    final ArrayList<WarpObfSpec> batchSpecs = new ArrayList<>(endIdx - startIdx);
+                    final ArrayList<String> batchEps = new ArrayList<>(endIdx - startIdx);
+                    for (int i = startIdx; i < endIdx; i++) {
+                        WarpObfSpec spec = buildWarpObfSpecForMode(obfMode, curMtu, i, obfRnd);
+                        String text = replaceWarpObfuscation(serialize(priv, v4, v6, peerKey, candEp.get(i), candTr.get(i)), spec);
+                        batchConfs.add(text);
+                        batchSpecs.add(spec);
+                        batchEps.add(candEp.get(i));
                     }
-                    if (vrc != 0) {
-                        lastCode = "config_invalid";
-                        continue;
-                    }
-                    final JSONObject probe = probeWarpConfirmedLocked(staging.getAbsolutePath(), 8000, 7000);
-                    if (probe.optBoolean("ok")) {
-                        final String chosenEp = (pinnedManual && isValidWarpEndpoint(pinnedEp)) ? pinnedEp : candEp.get(i);
-                        final String savedText = chosenEp.equals(candEp.get(i)) ? text : replaceEndpoint(text, chosenEp);
+                    final JSONObject probe = probeWarpBatchLocked(target.getParentFile(), batchConfs, 3600, 10500, true, true);
+                    final int win = probe.optInt("index", -1);
+                    if (probe.optBoolean("ok") && win >= 0 && win < batchEps.size()) {
+                        final String winEp = batchEps.get(win);
+                        final String winText = batchConfs.get(win);
+                        final WarpObfSpec winSpec = batchSpecs.get(win);
+                        final String colo = probe.optString("colo", "").trim().toUpperCase(Locale.US);
+                        final String chosenEp = (pinnedManual && isValidWarpEndpoint(pinnedEp)) ? pinnedEp : winEp;
+                        final String savedText = chosenEp.equals(winEp) ? winText : replaceEndpoint(winText, chosenEp);
                         write(target, savedText);
-                        staging.delete();
                         resetWarpIfStoppedLocked();
                         clearWarpStalledEndpoints();
-                        prefs().edit()
+                        SharedPreferences.Editor ed = prefs().edit()
                             .putString("warp_endpoint", chosenEp)
-                            .putString(KEY_WARP_OBF_ACTIVE, spec.label)
+                            .putString(KEY_WARP_OBF_ACTIVE, winSpec.label)
                             .putLong("warp_created", System.currentTimeMillis())
                             .putBoolean("warp_imported", false)
-                            .putBoolean("warp_verified", chosenEp.equals(candEp.get(i)))
-                            .apply();
+                            .putBoolean(KEY_WARP_IMPORTED_LOCKED, false)
+                            .putBoolean("warp_verified", chosenEp.equals(winEp) && !vpnActive);
+                        if (!colo.isEmpty()) ed.putString(KEY_WARP_COLO, colo);
+                        ed.apply();
+                        if (chosenEp.equals(winEp) && !vpnActive) {
+                            recordWarpLastGood(chosenEp, winSpec.modeKey, curMtu, colo);
+                        }
                         ok = true;
                         break;
                     }
                     lastCode = probe.optString("code", lastCode);
                 }
-                staging.delete();
                 if (!ok) {
                     // Save activated profile with pinned manual endpoint or upstream primary fallback 188.114.98.1:7559
                     // so user can run «Проверить и подобрать endpoint» later without re-registering (e.g. after disabling VPN).
@@ -2608,15 +2898,26 @@ public final class IosgramWsProxy {
                         curValidRc = nativeValidateWarp(target.getAbsolutePath());
                     }
                     if (curValidRc == 0) {
-                        final JSONObject curProbe = probeWarpConfirmedLocked(target.getAbsolutePath(), 8000, 7000);
+                        final JSONObject curProbe = probeWarpConfirmedLocked(target.getAbsolutePath(), 5500, 6500);
                         if (curProbe.optBoolean("ok")) {
+                            final String colo = curProbe.optString("colo", "").trim().toUpperCase(Locale.US);
+                            final int rttMs = curProbe.optInt("rtt_ms", 0);
                             resetWarpIfStoppedLocked();
-                            prefs().edit().putString("warp_endpoint", currentEp).putBoolean("warp_verified", !vpnActive).apply();
+                            SharedPreferences.Editor ed = prefs().edit()
+                                .putString("warp_endpoint", currentEp)
+                                .putBoolean("warp_verified", !vpnActive);
+                            if (!colo.isEmpty()) ed.putString(KEY_WARP_COLO, colo);
+                            ed.apply();
+                            if (!vpnActive) {
+                                recordWarpLastGood(currentEp, warpObfActiveKey(), curMtu, colo);
+                            }
                             ok = true;
+                            final String coloTail = colo.isEmpty() ? "" : (", " + colo);
+                            final String rttTail = rttMs > 0 ? (", " + rttMs + IosgramConfig.t(" мс", " ms")) : "";
                             err = vpnActive
-                                ? IosgramConfig.t("Доступно через активный VPN (" + currentEp + "). Выключите VPN и проверьте снова, чтобы подобрать рабочий endpoint оператора.",
-                                    "Reachable via active VPN (" + currentEp + "). Turn off VPN and re-check to verify your ISP endpoint.")
-                                : IosgramConfig.t("WARP работает (" + currentEp + ")", "WARP works (" + currentEp + ")");
+                                ? IosgramConfig.t("Доступно через активный VPN (" + currentEp + coloTail + "). Выключите VPN и проверьте снова, чтобы подобрать рабочий endpoint оператора.",
+                                    "Reachable via active VPN (" + currentEp + coloTail + "). Turn off VPN and re-check to verify your ISP endpoint.")
+                                : IosgramConfig.t("WARP работает (" + currentEp + coloTail + rttTail + ")", "WARP works (" + currentEp + coloTail + rttTail + ")");
                         }
                     }
                 } else if (stalled) {
@@ -2634,68 +2935,68 @@ public final class IosgramWsProxy {
                     }
                     final String baseConf = loweredMtu ? replaceOrInsertMtu(original, targetMtu) : original;
                     final java.util.Random rnd = new SecureRandom();
-                    final ArrayList<String> endpoints = buildDiversifiedWarpEndpoints(currentEp, rnd, !skipCurrent || loweredMtu);
+                    final int baseCursor = sWarpRotationCursor;
+                    sWarpRotationCursor = (baseCursor + 1) & 0x7fffffff;
+                    final ArrayList<String> endpoints = buildDiversifiedWarpEndpoints(currentEp, rnd, !skipCurrent || loweredMtu, baseCursor);
                     final String obfMode = warpObfMode();
+                    final String lastGoodObf = preferredLastGoodObfKey(obfMode);
 
-                    // Interleave diverse CPS/AWG 3.1/2.0 profiles across diverse endpoints so a single
-                    // DPI-blocked I1 signature never wastes all 26 attempts.
                     final ArrayList<String> candEps = new ArrayList<>();
                     final ArrayList<WarpObfSpec> candSpecs = new ArrayList<>();
-                    final int maxAttempts = hasCustomAwg ? Math.min(24, endpoints.size()) : 28;
+                    final int maxAttempts = hasCustomAwg ? Math.min(25, endpoints.size()) : 30;
                     for (int idx = 0; idx < maxAttempts && idx < endpoints.size(); idx++) {
                         final String ep = endpoints.get(idx);
                         if (ep.equalsIgnoreCase(currentEp) && skipCurrent && !loweredMtu) continue;
                         candEps.add(ep);
-                        candSpecs.add(hasCustomAwg ? null : buildWarpObfSpecForMode(obfMode, targetMtu, idx, rnd));
+                        String slotMode = (idx < 3 && !TextUtils.isEmpty(lastGoodObf)) ? lastGoodObf : obfMode;
+                        candSpecs.add(hasCustomAwg ? null : buildWarpObfSpecForMode(slotMode, targetMtu, baseCursor + idx, rnd));
                     }
                     if (!hasCustomAwg && loweredMtu && !TextUtils.isEmpty(currentEp)) {
                         candEps.add(currentEp);
-                        candSpecs.add(buildWarpObfSpecForMode(obfMode, targetMtu, candSpecs.size(), rnd));
+                        candSpecs.add(buildWarpObfSpecForMode(obfMode, targetMtu, baseCursor + candSpecs.size(), rnd));
                     }
 
-                    // Serialized under WARP_NATIVE_LOCK (matching Regstar2 RUNTIME_LOCK) with 2-pass DC2+DC4 confirmation
-                    // so concurrent probe goroutines never race inside the single Go C-shared runtime.
+                    // Parallel bounded batches of 5 isolated gVisor netstack probes inside Go;
+                    // the winning live dialer is promoted for instant reuse by start().
                     final int totalCand = candEps.size();
+                    final int batchSize = 5;
                     String foundEp = null;
                     String foundConf = null;
+                    String foundColo = "";
+                    int foundRtt = 0;
                     WarpObfSpec foundSpec = null;
                     String lastCode = "no_handshake";
-                    final File staging = new File(target.getParentFile(), "iosgram_warp.retune.conf");
-                    try {
-                        for (int idx = 0; idx < totalCand; idx++) {
-                            final String ep = candEps.get(idx);
-                            final WarpObfSpec spec = candSpecs.get(idx);
-                            final String tag = spec != null ? (" [" + spec.shortTag + "]") : "";
-                            stage(progress, IosgramConfig.t(
-                                "Подбор " + (idx + 1) + "/" + totalCand + ": " + ep + tag,
-                                "Tuning " + (idx + 1) + "/" + totalCand + ": " + ep + tag));
-                            try {
-                                String candidate = replaceEndpoint(baseConf, ep);
-                                if (spec != null) {
-                                    candidate = replaceWarpObfuscation(candidate, spec);
-                                }
-                                write(staging, candidate);
-                                final int vrc;
-                                synchronized (WARP_NATIVE_LOCK) {
-                                    vrc = nativeValidateWarp(staging.getAbsolutePath());
-                                }
-                                if (vrc != 0) {
-                                    lastCode = "config_invalid";
-                                    continue;
-                                }
-                                final JSONObject probe = probeWarpConfirmedLocked(staging.getAbsolutePath(), 7500, 6500);
-                                if (probe.optBoolean("ok")) {
-                                    foundEp = ep;
-                                    foundConf = candidate;
-                                    foundSpec = spec;
-                                    break;
-                                }
-                                lastCode = probe.optString("code", "no_handshake");
-                            } catch (Throwable ignore) {
+                    for (int startIdx = 0; startIdx < totalCand; startIdx += batchSize) {
+                        final int endIdx = Math.min(totalCand, startIdx + batchSize);
+                        stage(progress, IosgramConfig.t(
+                            "Подбор " + (startIdx + 1) + "–" + endIdx + "/" + totalCand + "…",
+                            "Tuning " + (startIdx + 1) + "–" + endIdx + "/" + totalCand + "…"));
+                        final ArrayList<String> batchConfs = new ArrayList<>(endIdx - startIdx);
+                        final ArrayList<String> batchEps = new ArrayList<>(endIdx - startIdx);
+                        final ArrayList<WarpObfSpec> batchSpecs = new ArrayList<>(endIdx - startIdx);
+                        for (int idx = startIdx; idx < endIdx; idx++) {
+                            String ep = candEps.get(idx);
+                            WarpObfSpec spec = candSpecs.get(idx);
+                            String candidate = replaceEndpoint(baseConf, ep);
+                            if (spec != null) {
+                                candidate = replaceWarpObfuscation(candidate, spec);
                             }
+                            batchConfs.add(candidate);
+                            batchEps.add(ep);
+                            batchSpecs.add(spec);
                         }
-                    } finally {
-                        staging.delete();
+                        final JSONObject probe = probeWarpBatchLocked(target.getParentFile(), batchConfs, 3400, 10000, true, true);
+                        final int win = probe.optInt("index", -1);
+                        if (probe.optBoolean("ok") && win >= 0 && win < batchEps.size()) {
+                            foundEp = batchEps.get(win);
+                            foundConf = batchConfs.get(win);
+                            foundSpec = batchSpecs.get(win);
+                            foundColo = probe.optString("colo", "").trim().toUpperCase(Locale.US);
+                            foundRtt = probe.optInt("rtt_ms", 0);
+                            break;
+                        }
+                        lastCode = probe.optString("code", "no_handshake");
+                        markBatchFailures(batchEps, probe.optJSONArray("codes"));
                     }
                     if (foundEp != null && foundConf != null) {
                         write(target, foundConf);
@@ -2704,24 +3005,31 @@ public final class IosgramWsProxy {
                         SharedPreferences.Editor ed = prefs().edit()
                             .putString(KEY_WARP_ENDPOINT_MODE, "auto")
                             .remove(KEY_WARP_MANUAL_ENDPOINT)
+                            .putBoolean(KEY_WARP_IMPORTED_LOCKED, false)
                             .putString("warp_endpoint", foundEp)
                             .putInt("warp_mtu", targetMtu)
                             .putBoolean("warp_verified", !vpnActive);
+                        if (!foundColo.isEmpty()) ed.putString(KEY_WARP_COLO, foundColo);
+                        else ed.remove(KEY_WARP_COLO);
                         if (foundSpec != null) {
                             ed.putString(KEY_WARP_OBF_ACTIVE, foundSpec.label);
                         }
                         ed.apply();
+                        if (!vpnActive) {
+                            recordWarpLastGood(foundEp, foundSpec != null ? foundSpec.modeKey : warpObfActiveKey(), targetMtu, foundColo);
+                        }
                         ok = true;
                         final String obfTail = foundSpec != null ? (", " + foundSpec.label) : "";
-                        final String mtuNoteRu = loweredMtu ? (", MTU " + targetMtu) : "";
-                        final String mtuNoteEn = loweredMtu ? (", MTU " + targetMtu) : "";
+                        final String coloTail = foundColo.isEmpty() ? "" : (" [" + foundColo + (foundRtt > 0 ? (" " + foundRtt + "ms") : "") + "]");
+                        final String mtuNote = loweredMtu ? (", MTU " + targetMtu) : "";
                         err = vpnActive
-                            ? IosgramConfig.t("Найден через VPN: " + foundEp + obfTail + mtuNoteRu + ". Выключите VPN и проверьте снова.",
-                                "Found via VPN: " + foundEp + obfTail + mtuNoteEn + ". Turn off VPN and re-check.")
-                            : IosgramConfig.t("Найден рабочий endpoint: " + foundEp + obfTail + mtuNoteRu,
-                                "Working endpoint found: " + foundEp + obfTail + mtuNoteEn);
+                            ? IosgramConfig.t("Найден через VPN: " + foundEp + obfTail + coloTail + mtuNote + ". Выключите VPN и проверьте снова.",
+                                "Found via VPN: " + foundEp + obfTail + coloTail + mtuNote + ". Turn off VPN and re-check.")
+                            : IosgramConfig.t("Найден рабочий endpoint: " + foundEp + obfTail + coloTail + mtuNote,
+                                "Working endpoint found: " + foundEp + obfTail + coloTail + mtuNote);
                         IosgramWsProxyLog.noteIfRecording("WARP_RETUNE_OK",
-                            "ep=" + foundEp + (foundSpec != null ? (" obf=" + foundSpec.label) : "") + " mtu=" + targetMtu + " vpn=" + vpnActive);
+                            "ep=" + foundEp + (foundSpec != null ? (" obf=" + foundSpec.label) : "")
+                                + " colo=" + foundColo + " rtt=" + foundRtt + "ms mtu=" + targetMtu + " vpn=" + vpnActive);
                     }
                     if (!ok) {
                         prefs().edit().putBoolean("warp_verified", false).apply();
@@ -2745,118 +3053,184 @@ public final class IosgramWsProxy {
         });
     }
 
+    private static void markBatchFailures(ArrayList<String> batchEps, org.json.JSONArray codes) {
+        if (batchEps == null) return;
+        for (int i = 0; i < batchEps.size(); i++) {
+            String code = (codes != null && i < codes.length()) ? codes.optString(i, "") : "";
+            if ("canceled".equals(code) || "ok".equals(code)) continue;
+            String ep = batchEps.get(i);
+            markWarpEndpointStalled(ep);
+            recordWarpSubnetFail(ep);
+        }
+    }
+
+    private static String preferredLastGoodObfKey(String obfMode) {
+        if (!WARP_OBF_AUTO.equals(obfMode)) return "";
+        ArrayList<WarpLastGood> goods = loadWarpLastGood(true);
+        if (!goods.isEmpty() && !TextUtils.isEmpty(goods.get(0).obfKey)) {
+            return goods.get(0).obfKey;
+        }
+        return "";
+    }
+
     /**
      * Called by IosgramWsProxyWatchdog when WARP stays stuck (connecting or bytes_down=0).
-     * Quickly rotates endpoint + AWG 3.1 CPS obfuscation (and steps down MTU on repeated downlink stalls)
-     * instead of restarting on the same blocked endpoint and I1 signature.
+     * Runs up to 3 parallel batches of 5 candidates across distinct /24 subnets and CPS masks (~12–16 s total).
+     * Promotes the winning live tunnel so start() keeps the exact verified UDP socket / ECMP colo,
+     * never overwrites a saved config with an unverified dead endpoint, and preserves imported user configs verbatim.
      */
     public static void rotateWarpOnStall(boolean downlinkStalled, int stallStreak, Callback cb) {
         WARP_PROBE_QUEUE.postRunnable(() -> {
             final boolean prevProbing = sProbing;
             sProbing = true;
+            sLastRotateProbeOk = false;
             try {
                 if (ensureLoaded() && hasWarpProfile()) {
                     final File target = warpConfigFile();
                     if (target.exists() && target.length() > 0) {
                         final String original = new String(readAll(target), StandardCharsets.UTF_8);
                         final boolean imported = prefs().getBoolean("warp_imported", false);
-                        if (!(imported && hasCustomAwgServerOptions(original))) {
+                        if (imported && (isWarpImportedLocked() || hasCustomAwgServerOptions(original))) {
+                            IosgramWsProxyLog.recordWarn("WATCHDOG_WARP_ROTATE",
+                                "imported config locked — keeping " + currentWarpEndpoint() + " unchanged, reconnecting (streak=" + stallStreak + ")");
+                        } else {
                             final String currentEp = currentWarpEndpoint();
+                            final boolean wasVerified = prefs().getBoolean("warp_verified", false);
                             markWarpEndpointStalled(currentEp);
-                            prefs().edit().putBoolean("warp_verified", false).apply();
+                            recordWarpSubnetFail(currentEp);
                             final boolean manual = isWarpEndpointManual();
+                            final boolean manualMtu = prefs().getBoolean(KEY_WARP_MTU_MANUAL, false);
                             final int curMtu = warpMtu();
-                            int nextMtu = curMtu;
-                            if (downlinkStalled && stallStreak >= 4 && curMtu > 1120) {
-                                nextMtu = 1120;
-                            } else if (downlinkStalled && stallStreak >= 2 && curMtu > 1200) {
-                                nextMtu = 1200;
-                            }
-                            final String baseConf = nextMtu != curMtu ? replaceOrInsertMtu(original, nextMtu) : original;
+                            // Keep 1280 by default (RFC 8200 / AmneziaWG); do not permanently degrade MTU to 1120 on dead IPs.
+                            final int primaryMtu = manualMtu ? curMtu : Math.max(curMtu, DEFAULT_WARP_MTU);
                             final java.util.Random rnd = new SecureRandom();
                             final String obfMode = warpObfMode();
-                            final ArrayList<String> pool = manual
-                                ? new ArrayList<>(Collections.singletonList(currentEp))
-                                : buildDiversifiedWarpEndpoints(currentEp, rnd, false);
-                            if (!manual) {
-                                pruneStalledWarpEndpointsIfExhausted(pool);
-                            }
-                            final ArrayList<String> freshEps = new ArrayList<>();
-                            for (String e : pool) {
-                                if (manual || (!e.equalsIgnoreCase(currentEp) && !isWarpEndpointRecentlyStalled(e))) {
-                                    freshEps.add(e);
-                                }
-                                if (freshEps.size() >= 4) break;
-                            }
-                            if (freshEps.isEmpty() && !pool.isEmpty()) {
-                                freshEps.add(pool.get(0));
-                            }
+                            final String lastGoodObf = preferredLastGoodObfKey(obfMode);
                             final int baseCursor = sWarpRotationCursor;
                             sWarpRotationCursor = (baseCursor + 1) & 0x7fffffff;
-                            final int probes = manual ? 3 : Math.min(4, freshEps.size());
-                            String chosenEp = null;
-                            String chosenConf = null;
-                            WarpObfSpec chosenSpec = null;
-                            String fallbackEp = null;
-                            String fallbackConf = null;
-                            WarpObfSpec fallbackSpec = null;
-                            final File staging = new File(target.getParentFile(), "iosgram_warp.rotate.conf");
-                            try {
-                                for (int i = 0; i < probes; i++) {
-                                    final String ep = manual ? currentEp : freshEps.get(i % freshEps.size());
-                                    final WarpObfSpec spec = buildWarpObfSpecForMode(obfMode, nextMtu, baseCursor + i, rnd);
-                                    final String cand = replaceWarpObfuscation(replaceEndpoint(baseConf, ep), spec);
-                                    write(staging, cand);
-                                    int vrc;
-                                    synchronized (WARP_NATIVE_LOCK) {
-                                        vrc = nativeValidateWarp(staging.getAbsolutePath());
+
+                            final ArrayList<String> candEps = new ArrayList<>();
+                            final ArrayList<WarpObfSpec> candSpecs = new ArrayList<>();
+                            final ArrayList<Integer> candMtus = new ArrayList<>();
+                            if (manual) {
+                                // Keep user's pinned endpoint, test 4 distinct obfuscation masks in parallel.
+                                for (int i = 0; i < 4; i++) {
+                                    int m = (downlinkStalled && i >= 2 && !manualMtu) ? 1200 : primaryMtu;
+                                    candEps.add(currentEp);
+                                    candSpecs.add(buildWarpObfSpecForMode(obfMode, m, baseCursor + i, rnd));
+                                    candMtus.add(m);
+                                }
+                            } else {
+                                final ArrayList<String> pool = buildDiversifiedWarpEndpoints(currentEp, rnd, wasVerified, baseCursor);
+                                pruneStalledWarpEndpointsIfExhausted(pool);
+                                final ArrayList<String> freshEps = new ArrayList<>();
+                                // If current endpoint was previously verified, re-test it once with a fresh socket alongside 4 fresh subnets.
+                                if (wasVerified && !TextUtils.isEmpty(currentEp) && stallStreak <= 1) {
+                                    freshEps.add(currentEp);
+                                }
+                                for (String e : pool) {
+                                    if (e.equalsIgnoreCase(currentEp)) continue;
+                                    if (!isWarpEndpointRecentlyStalled(e)) {
+                                        freshEps.add(e);
                                     }
-                                    if (vrc != 0) continue;
-                                    if (fallbackConf == null) {
-                                        fallbackEp = ep;
-                                        fallbackConf = cand;
-                                        fallbackSpec = spec;
-                                    }
-                                    JSONObject probe = null;
-                                    try {
-                                        synchronized (WARP_NATIVE_LOCK) {
-                                            probe = new JSONObject(nativeProbeWarp(staging.getAbsolutePath(), WARP_PROBE_TARGET, 7000));
+                                    if (freshEps.size() >= 15) break;
+                                }
+                                if (freshEps.size() < 5) {
+                                    for (String e : pool) {
+                                        if (!freshEps.contains(e)) {
+                                            freshEps.add(e);
                                         }
-                                    } catch (Throwable ignore) {
-                                    }
-                                    if (probe != null && probe.optBoolean("ok") && probe.optLong("tunnel_rx_bytes", 1L) > 0L) {
-                                        chosenEp = ep;
-                                        chosenConf = cand;
-                                        chosenSpec = spec;
-                                        break;
+                                        if (freshEps.size() >= 10) break;
                                     }
                                 }
-                            } finally {
-                                staging.delete();
+                                for (int i = 0; i < freshEps.size(); i++) {
+                                    int m = (downlinkStalled && stallStreak >= 2 && i >= 5 && !manualMtu) ? 1200 : primaryMtu;
+                                    String slotMode = (i < 2 && !TextUtils.isEmpty(lastGoodObf)) ? lastGoodObf : obfMode;
+                                    candEps.add(freshEps.get(i));
+                                    candSpecs.add(buildWarpObfSpecForMode(slotMode, m, baseCursor + i, rnd));
+                                    candMtus.add(m);
+                                }
                             }
-                            final boolean probePassed = chosenConf != null;
-                            if (chosenConf == null) {
-                                chosenEp = fallbackEp;
-                                chosenConf = fallbackConf;
-                                chosenSpec = fallbackSpec;
+
+                            final int batchSize = 5;
+                            final int total = candEps.size();
+                            String chosenEp = null;
+                            String chosenConf = null;
+                            String chosenColo = "";
+                            int chosenRtt = 0;
+                            int chosenMtu = primaryMtu;
+                            WarpObfSpec chosenSpec = null;
+                            String lastCode = "connect_failed";
+                            int checked = 0;
+                            final StringBuilder codeSummary = new StringBuilder();
+                            for (int startIdx = 0; startIdx < total; startIdx += batchSize) {
+                                final int endIdx = Math.min(total, startIdx + batchSize);
+                                final ArrayList<String> batchConfs = new ArrayList<>(endIdx - startIdx);
+                                final ArrayList<String> batchEps = new ArrayList<>(endIdx - startIdx);
+                                final ArrayList<WarpObfSpec> batchSpecs = new ArrayList<>(endIdx - startIdx);
+                                final ArrayList<Integer> batchMtus = new ArrayList<>(endIdx - startIdx);
+                                for (int i = startIdx; i < endIdx; i++) {
+                                    int m = candMtus.get(i);
+                                    WarpObfSpec spec = candSpecs.get(i);
+                                    String ep = candEps.get(i);
+                                    String cand = replaceWarpObfuscation(replaceEndpoint(replaceOrInsertMtu(original, m), ep), spec);
+                                    batchConfs.add(cand);
+                                    batchEps.add(ep);
+                                    batchSpecs.add(spec);
+                                    batchMtus.add(m);
+                                }
+                                // Confirm against both DC2 and DC4 inside one live dialer so start() adopts a fully verified session.
+                                final JSONObject probe = probeWarpBatchLocked(target.getParentFile(), batchConfs, 3200, 9500, true, true);
+                                checked += batchEps.size();
+                                final int win = probe.optInt("index", -1);
+                                if (probe.optBoolean("ok") && win >= 0 && win < batchEps.size()) {
+                                    chosenEp = batchEps.get(win);
+                                    chosenConf = batchConfs.get(win);
+                                    chosenSpec = batchSpecs.get(win);
+                                    chosenMtu = batchMtus.get(win);
+                                    chosenColo = probe.optString("colo", "").trim().toUpperCase(Locale.US);
+                                    chosenRtt = probe.optInt("rtt_ms", 0);
+                                    break;
+                                }
+                                lastCode = probe.optString("code", "connect_failed");
+                                if (codeSummary.length() > 0) codeSummary.append(';');
+                                codeSummary.append(lastCode);
+                                markBatchFailures(batchEps, probe.optJSONArray("codes"));
                             }
+
                             if (chosenConf != null && chosenEp != null) {
+                                final boolean vpnActive = IosgramVpnProxyGuard.isVpnActive();
                                 write(target, chosenConf);
                                 SharedPreferences.Editor ed = prefs().edit()
                                     .putString("warp_endpoint", chosenEp)
-                                    .putInt("warp_mtu", nextMtu)
-                                    .putBoolean("warp_verified", false);
+                                    .putInt("warp_mtu", chosenMtu)
+                                    .putBoolean("warp_verified", !vpnActive);
+                                if (!chosenColo.isEmpty()) ed.putString(KEY_WARP_COLO, chosenColo);
+                                else ed.remove(KEY_WARP_COLO);
                                 if (chosenSpec != null) {
                                     ed.putString(KEY_WARP_OBF_ACTIVE, chosenSpec.label);
                                 }
                                 ed.apply();
+                                if (!vpnActive) {
+                                    recordWarpLastGood(chosenEp, chosenSpec != null ? chosenSpec.modeKey : warpObfActiveKey(), chosenMtu, chosenColo);
+                                }
+                                sLastRotateProbeOk = true;
                                 IosgramWsProxyLog.recordWarn("WATCHDOG_WARP_ROTATE",
                                     "rotated " + currentEp + " -> " + chosenEp
                                         + (manual ? " (manual endpoint kept)" : "")
                                         + " obf=" + (chosenSpec != null ? chosenSpec.label : "unchanged")
-                                        + " mtu=" + nextMtu
-                                        + " probe_ok=" + probePassed
-                                        + " streak=" + stallStreak);
+                                        + " colo=" + (chosenColo.isEmpty() ? "?" : chosenColo)
+                                        + " rtt=" + chosenRtt + "ms"
+                                        + " mtu=" + chosenMtu
+                                        + " checked=" + checked
+                                        + " probe_ok=true streak=" + stallStreak);
+                            } else {
+                                // Never overwrite a saved config with an unverified dead endpoint.
+                                sWarpRotationCursor = (sWarpRotationCursor + 3) & 0x7fffffff;
+                                prefs().edit().putBoolean("warp_verified", false).remove(KEY_WARP_COLO).apply();
+                                IosgramWsProxyLog.recordWarn("WATCHDOG_WARP_ROTATE",
+                                    "no working candidate found (checked=" + checked + ", codes=" + codeSummary + ") — keeping "
+                                        + currentEp + " probe_ok=false streak=" + stallStreak);
                             }
                         }
                     }
@@ -2871,6 +3245,7 @@ public final class IosgramWsProxy {
     }
 
     private static final class WarpObfSpec {
+        final String modeKey;
         final String label;
         final String shortTag;
         final boolean awg31;
@@ -2887,10 +3262,11 @@ public final class IosgramWsProxy {
         final String maxHandshakeAttempts;
         final int keepalive;
 
-        WarpObfSpec(String label, String shortTag, boolean awg31, int jc, int jmin, int jmax,
+        WarpObfSpec(String modeKey, String label, String shortTag, boolean awg31, int jc, int jmin, int jmax,
                     String i1, String i2, String contentPadding, String rekeyAfterTime,
                     String rekeyTimeout, String rejectAfterTime, String keepaliveTimeout,
                     String maxHandshakeAttempts, int keepalive) {
+            this.modeKey = modeKey;
             this.label = label;
             this.shortTag = shortTag;
             this.awg31 = awg31;
@@ -2950,44 +3326,100 @@ public final class IosgramWsProxy {
     }
 
     private static ArrayList<String> buildDiversifiedWarpEndpoints(String currentEp, java.util.Random rnd, boolean includeCurrent) {
-        ArrayList<String> out = new ArrayList<>();
-        ArrayList<String> freshRandom = new ArrayList<>();
-        ArrayList<String> deprioritized = new ArrayList<>();
-        // 1. Sample fresh random host IPs inside official Cloudflare WARP /24 subnets so DPI blocks on .1/.224
-        // and DME-heavy 162.159.192.* endpoints are avoided (bias toward 188.114.96-99.* and 162.159.193/195.*).
-        for (int i = 0; i < 21; i++) {
-            final int prefixPoolLen = (i < 16 && WARP_POOL_PREFIXES.length > 6) ? 6 : WARP_POOL_PREFIXES.length;
-            String prefix = WARP_POOL_PREFIXES[i % prefixPoolLen];
-            int host = 2 + rnd.nextInt(249);
-            int port = WARP_POOL_PORTS[rnd.nextInt(WARP_POOL_PORTS.length)];
-            // Avoid well-known .1 and prefer non-2408 ports in random slots.
-            if (port == 2408 && i < 15) {
-                port = WARP_POOL_PORTS[rnd.nextInt(WARP_POOL_PORTS.length - 1)];
+        return buildDiversifiedWarpEndpoints(currentEp, rnd, includeCurrent, sWarpRotationCursor);
+    }
+
+    private static ArrayList<String> buildDiversifiedWarpEndpoints(String currentEp, java.util.Random rnd, boolean includeCurrent, int cursor) {
+        final ArrayList<String> out = new ArrayList<>();
+        final java.util.HashSet<String> goodPrefixes = new java.util.HashSet<>();
+
+        // 1. Put recently verified endpoints for the current network first (plus one sibling IP per working /24).
+        final ArrayList<WarpLastGood> goods = loadWarpLastGood(true);
+        for (WarpLastGood g : goods) {
+            if (!includeCurrent && g.ep.equalsIgnoreCase(currentEp)) {
+                String pfx = subnetPrefixOf(g.ep);
+                if (!pfx.isEmpty()) goodPrefixes.add(pfx);
+                continue;
             }
-            freshRandom.add(prefix + host + ":" + port);
+            addUniqueEndpoint(out, g.ep);
+            String pfx = subnetPrefixOf(g.ep);
+            if (!pfx.isEmpty()) goodPrefixes.add(pfx);
         }
-        // 2. Interleave curated built-in endpoints with freshly sampled /24 IPs, pushing 162.159.192.1:* and engage.* to the end.
-        ArrayList<String> curated = new ArrayList<>();
-        for (String e : WARP_FALLBACK_ENDPOINTS) addUniqueEndpoint(curated, e);
-        for (String e : WARP_RETUNE_EXTRA_ENDPOINTS) addUniqueEndpoint(curated, e);
-        ArrayList<String> curatedPrimary = new ArrayList<>();
-        for (String e : curated) {
-            if (e.startsWith("engage.") || e.startsWith("162.159.192.1:")) {
-                deprioritized.add(e);
-            } else {
-                curatedPrimary.add(e);
-            }
-        }
-        int ci = 0, ri = 0;
-        while (ci < curatedPrimary.size() || ri < freshRandom.size()) {
-            if (ci < curatedPrimary.size()) {
-                addUniqueEndpoint(out, curatedPrimary.get(ci++));
-            }
-            if (ri < freshRandom.size()) {
-                addUniqueEndpoint(out, freshRandom.get(ri++));
+        // Add one sibling IP in the first previously-working /24 if available (keeps a working ASN/colo path).
+        if (!goods.isEmpty()) {
+            String topPfx = subnetPrefixOf(goods.get(0).ep);
+            if (!topPfx.isEmpty()) {
+                int host = 2 + rnd.nextInt(249);
+                int port = WARP_PRIORITY_PORTS[rnd.nextInt(WARP_PRIORITY_PORTS.length)];
+                addUniqueEndpoint(out, topPfx + host + ":" + port);
             }
         }
-        for (String e : deprioritized) {
+
+        // 2. Order the 7 official WARP /24 prefixes by ascending recent fail count, prioritizing
+        //    previously working prefixes, and rotating ties by `cursor` so no prefix is ever hammered.
+        final int pLen = WARP_POOL_PREFIXES.length;
+        final ArrayList<String> orderedPrefixes = new ArrayList<>(pLen);
+        final int startShift = Math.abs(cursor) % pLen;
+        for (int i = 0; i < pLen; i++) {
+            orderedPrefixes.add(WARP_POOL_PREFIXES[(startShift + i) % pLen]);
+        }
+        Collections.sort(orderedPrefixes, (a, b) -> {
+            int sa = getWarpSubnetFails(a) - (goodPrefixes.contains(a) ? 2 : 0);
+            int sb = getWarpSubnetFails(b) - (goodPrefixes.contains(b) ? 2 : 0);
+            return Integer.compare(sa, sb);
+        });
+
+        // 3. Bucket curated built-in endpoints by /24 prefix (pushing engage.* and IPv6 to the end).
+        final java.util.HashMap<String, ArrayList<String>> curatedByPrefix = new java.util.HashMap<>();
+        final ArrayList<String> tailOther = new ArrayList<>();
+        final ArrayList<String> allCurated = new ArrayList<>();
+        for (String e : WARP_FALLBACK_ENDPOINTS) addUniqueEndpoint(allCurated, e);
+        for (String e : WARP_RETUNE_EXTRA_ENDPOINTS) addUniqueEndpoint(allCurated, e);
+        for (String e : allCurated) {
+            if (e.startsWith("engage.") || e.startsWith("[")) {
+                tailOther.add(e);
+                continue;
+            }
+            String pfx = subnetPrefixOf(e);
+            if (pfx.isEmpty()) {
+                tailOther.add(e);
+                continue;
+            }
+            ArrayList<String> bucket = curatedByPrefix.get(pfx);
+            if (bucket == null) {
+                bucket = new ArrayList<>();
+                curatedByPrefix.put(pfx, bucket);
+            }
+            bucket.add(e);
+        }
+
+        // 4. Round-robin 5 rounds across ALL 7 distinct /24 subnets:
+        //    even rounds alternate curated & fresh random host IP with priority ports;
+        //    this guarantees every batch of 5 candidates spans 5 different /24 subnets!
+        for (int round = 0; round < 5; round++) {
+            for (int pi = 0; pi < pLen; pi++) {
+                String pfx = orderedPrefixes.get(pi);
+                ArrayList<String> bucket = curatedByPrefix.get(pfx);
+                if (round % 2 == 0 && bucket != null && !bucket.isEmpty()) {
+                    int bi = Math.abs(cursor + (round / 2)) % bucket.size();
+                    addUniqueEndpoint(out, bucket.get(bi));
+                } else {
+                    int host = 2 + rnd.nextInt(249);
+                    int port = (round < 2)
+                        ? WARP_PRIORITY_PORTS[rnd.nextInt(WARP_PRIORITY_PORTS.length)]
+                        : WARP_POOL_PORTS[rnd.nextInt(WARP_POOL_PORTS.length)];
+                    addUniqueEndpoint(out, pfx + host + ":" + port);
+                }
+            }
+        }
+
+        // 5. Append any remaining curated endpoints (plus IPv6 and engage.*) at the tail.
+        for (String e : allCurated) {
+            if (!e.startsWith("engage.") && !e.startsWith("[")) {
+                addUniqueEndpoint(out, e);
+            }
+        }
+        for (String e : tailOther) {
             addUniqueEndpoint(out, e);
         }
         if (!includeCurrent && !TextUtils.isEmpty(currentEp)) {
@@ -3003,50 +3435,54 @@ public final class IosgramWsProxy {
     private static WarpObfSpec buildWarpObfSpecForMode(String mode, int mtu, int index, java.util.Random rnd) {
         final String cps;
         final boolean awg31;
+        final String resolvedKey;
         if (mode == null) mode = WARP_OBF_AUTO;
         switch (mode) {
             case WARP_OBF_AWG31_STUN:
-                cps = "stun"; awg31 = true; break;
+                cps = "stun"; awg31 = true; resolvedKey = WARP_OBF_AWG31_STUN; break;
             case WARP_OBF_AWG31_SIP:
-                cps = "sip"; awg31 = true; break;
+                cps = "sip"; awg31 = true; resolvedKey = WARP_OBF_AWG31_SIP; break;
             case WARP_OBF_AWG31_DNS:
-                cps = "dns"; awg31 = true; break;
+                cps = "dns"; awg31 = true; resolvedKey = WARP_OBF_AWG31_DNS; break;
             case WARP_OBF_AWG31_DTLS:
-                cps = "dtls"; awg31 = true; break;
+                cps = "dtls"; awg31 = true; resolvedKey = WARP_OBF_AWG31_DTLS; break;
             case WARP_OBF_AWG31_QUIC:
-                cps = "quic"; awg31 = true; break;
+                cps = "quic"; awg31 = true; resolvedKey = WARP_OBF_AWG31_QUIC; break;
             case WARP_OBF_AWG20:
-                cps = WARP_CPS_AUTO_ORDER[Math.abs(index) % 4]; awg31 = false; break;
+                cps = WARP_CPS_AUTO_ORDER[Math.abs(index) % 4]; awg31 = false; resolvedKey = WARP_OBF_AWG20; break;
             case WARP_OBF_JUNK_ONLY:
-                cps = "none"; awg31 = (index % 2 == 0); break;
+                cps = "none"; awg31 = (index % 2 == 0); resolvedKey = WARP_OBF_JUNK_ONLY; break;
             default: {
-                // Auto: cycle through STUN/SIP/DNS/DTLS/QUIC/none; mix AWG 2.0 every 5th slot in case an edge rejects padding.
+                // Auto: prioritize DNS/STUN/QUIC/DTLS/SIP/none; mix 1/3 AWG 2.0 (no ContentPaddingAddition,
+                // classic AmneziaWG Jc=4..6/40..70) so strict edges or PMTU paths recover quickly.
                 String picked = WARP_CPS_AUTO_ORDER[Math.abs(index) % WARP_CPS_AUTO_ORDER.length];
                 if ("quic".equals(picked) && mtu <= 1160) {
-                    picked = "stun";
+                    picked = "dns";
                 }
                 cps = picked;
-                awg31 = (Math.abs(index) % 5 != 4);
+                awg31 = (Math.abs(index) % 3 != 2);
+                resolvedKey = awg31 ? ("none".equals(picked) ? WARP_OBF_JUNK_ONLY : ("awg31_" + picked)) : WARP_OBF_AWG20;
                 break;
             }
         }
-        final int jc = 3 + rnd.nextInt(6); // 3..8
-        final int jmin = 10 + rnd.nextInt(45); // 10..54
-        final int jmax = Math.min(220, jmin + 25 + rnd.nextInt(95)); // jmin+25..220
-        final int keepalive = 19 + rnd.nextInt(11); // single uint16 19..29 (awg_warp_config.go requires single int)
+        final boolean heavyJunk = WARP_OBF_AUTO.equals(mode) && (Math.abs(index) % 6 == 5);
+        final int jc = heavyJunk ? (14 + rnd.nextInt(13)) : (3 + rnd.nextInt(6)); // 14..26 or 3..8
+        final int jmin = heavyJunk ? 24 : (awg31 ? (10 + rnd.nextInt(45)) : 40);
+        final int jmax = heavyJunk ? (120 + rnd.nextInt(80)) : (awg31 ? Math.min(200, jmin + 25 + rnd.nextInt(85)) : 70);
+        final int keepalive = 20 + rnd.nextInt(10); // 20..29
         final String[] pair = buildCpsPacketPair(cps, index, rnd);
         final String i1 = pair[0];
         final String i2 = pair[1];
-        final String pad = awg31 ? randRange(rnd, 10, 36, 48, 108) : null;
+        final String pad = awg31 ? randRange(rnd, 10, 28, 44, 76) : null;
         final String rekeyAfter = awg31 ? randRange(rnd, 92, 112, 118, 134) : null;
         final String rekeyTimeout = awg31 ? randRange(rnd, 4, 6, 7, 10) : null;
         final String rejectAfter = awg31 ? randRange(rnd, 162, 170, 172, 179) : null;
         final String kaTimeout = awg31 ? randRange(rnd, 7, 11, 12, 19) : null;
         final String maxHs = awg31 ? randRange(rnd, 14, 19, 20, 28) : null;
         final String cpsUpper = "none".equals(cps) ? "junk" : cps.toUpperCase(Locale.US);
-        final String label = (awg31 ? "AWG 3.1 / " : "AWG 2.0 / ") + cpsUpper;
+        final String label = (awg31 ? "AWG 3.1 / " : "AWG 2.0 / ") + cpsUpper + (heavyJunk ? "+" : "");
         final String shortTag = (awg31 ? "3.1-" : "2.0-") + cpsUpper;
-        return new WarpObfSpec(label, shortTag, awg31, jc, jmin, jmax, i1, i2,
+        return new WarpObfSpec(resolvedKey, label, shortTag, awg31, jc, jmin, jmax, i1, i2,
             pad, rekeyAfter, rekeyTimeout, rejectAfter, kaTimeout, maxHs, keepalive);
     }
 
@@ -3326,8 +3762,8 @@ public final class IosgramWsProxy {
                 sb.append("MaxHandshakeAttempts = ").append(spec.maxHandshakeAttempts).append('\n');
             }
             // RandomTrailers must stay off for Cloudflare WARP (stock BoringTun requires exact 148-byte handshake).
+            // DisableCookies is intentionally omitted on client WARP configs (it only affects inbound server initiation MAC2).
             sb.append("RandomTrailers = off\n");
-            sb.append("DisableCookies = on\n");
         }
     }
 
@@ -4029,44 +4465,196 @@ public final class IosgramWsProxy {
 
 
 
+    private static String unwrapAmneziaLastConfig(String value) {
+        if (TextUtils.isEmpty(value)) return null;
+        String s = value.trim();
+        if (s.startsWith("\uFEFF")) s = s.substring(1).trim();
+        if (looksLikeWgConf(s)) return s;
+        if (s.startsWith("{")) {
+            try {
+                JSONObject obj = new JSONObject(s);
+                String nested = obj.optString("config", "").trim();
+                if (looksLikeWgConf(nested)) return nested;
+                String lc = obj.optString("last_config", "").trim();
+                if (!lc.isEmpty() && !lc.equals(s)) {
+                    String inner = unwrapAmneziaLastConfig(lc);
+                    if (inner != null) return inner;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return null;
+    }
+
+    private static String extractConfFromAmneziaJson(String jsonText) {
+        if (TextUtils.isEmpty(jsonText)) return null;
+        try {
+            JSONObject root = new JSONObject(jsonText.trim());
+            org.json.JSONArray containers = root.optJSONArray("containers");
+            if (containers != null) {
+                for (int i = 0; i < containers.length(); i++) {
+                    JSONObject c = containers.optJSONObject(i);
+                    if (c == null) continue;
+                    JSONObject awg = c.optJSONObject("awg");
+                    if (awg != null) {
+                        String found = unwrapAmneziaLastConfig(awg.optString("last_config", ""));
+                        if (found != null) return found;
+                    }
+                    JSONObject wg = c.optJSONObject("wireguard");
+                    if (wg != null) {
+                        String found = unwrapAmneziaLastConfig(wg.optString("last_config", ""));
+                        if (found != null) return found;
+                    }
+                }
+            }
+            String topLc = unwrapAmneziaLastConfig(root.optString("last_config", ""));
+            if (topLc != null) return topLc;
+            return unwrapAmneziaLastConfig(root.optString("config", ""));
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    private static boolean looksLikeWgConf(String text) {
+        if (TextUtils.isEmpty(text)) return false;
+        String low = text.toLowerCase(Locale.US);
+        return low.contains("[interface]") && low.contains("privatekey") && low.contains("[peer]");
+    }
+
+    /**
+     * Extracts a WireGuard / AmneziaWG INI config from raw .conf text, Amnezia JSON export,
+     * or an AmneziaVPN/AmneziaWG vpn:// link (base64url + optional Qt qCompress 4-byte length + zlib).
+     */
+    private static String extractAmneziaWgConfig(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.startsWith("\uFEFF")) s = s.substring(1).trim();
+        if (s.isEmpty()) return null;
+        if (looksLikeWgConf(s)) {
+            return s.replace("\r\n", "\n").replace('\r', '\n');
+        }
+        if (s.startsWith("{")) {
+            String fromJson = extractConfFromAmneziaJson(s);
+            return fromJson != null ? fromJson.replace("\r\n", "\n").replace('\r', '\n') : null;
+        }
+        int vpnIdx = s.toLowerCase(Locale.US).indexOf("vpn://");
+        if (vpnIdx >= 0) {
+            String payload = s.substring(vpnIdx + 6).replaceAll("\\s+", "");
+            if (payload.isEmpty()) return null;
+            byte[] decoded = null;
+            try {
+                decoded = android.util.Base64.decode(payload, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP);
+            } catch (Throwable ignore) {
+                try {
+                    decoded = android.util.Base64.decode(payload, android.util.Base64.DEFAULT);
+                } catch (Throwable ignore2) {
+                    return null;
+                }
+            }
+            if (decoded == null || decoded.length < 2) return null;
+            String text = null;
+            if (decoded.length >= 6 && (decoded[4] & 0xff) == 0x78) {
+                java.util.zip.Inflater inf = new java.util.zip.Inflater();
+                try {
+                    inf.setInput(decoded, 4, decoded.length - 4);
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[2048];
+                    int total = 0;
+                    while (!inf.finished()) {
+                        int n = inf.inflate(buf);
+                        if (n <= 0) break;
+                        total += n;
+                        if (total > 256 * 1024) return null;
+                        bos.write(buf, 0, n);
+                    }
+                    text = bos.toString("UTF-8");
+                } catch (Throwable ignore) {
+                    return null;
+                } finally {
+                    inf.end();
+                }
+            } else {
+                text = new String(decoded, StandardCharsets.UTF_8);
+            }
+            if (!TextUtils.isEmpty(text)) {
+                text = text.trim();
+                if (looksLikeWgConf(text)) return text.replace("\r\n", "\n").replace('\r', '\n');
+                String fromJson = extractConfFromAmneziaJson(text);
+                if (fromJson != null) return fromJson.replace("\r\n", "\n").replace('\r', '\n');
+            }
+        }
+        return null;
+    }
+
     public static String importWarpProfile(String str) {
-        int iIndexOf;
         if (str != null) {
             try {
-                if (str.contains("[Interface]") && str.contains("PrivateKey") && str.contains("[Peer]")) {
+                final String extracted = extractAmneziaWgConfig(str);
+                if (extracted != null) {
                     if (!ensureLoaded()) {
                         return IosgramConfig.t("Ядро прокси не загрузилось", "Proxy core failed to load");
                     }
-                    File fileWarpConfigFile = warpConfigFile();
-                    File file = new File(fileWarpConfigFile.getParentFile(), "iosgram_warp.import.conf");
-                    write(file, str.trim() + "\n");
-                    final int validRc;
-                    synchronized (WARP_NATIVE_LOCK) {
-                        validRc = nativeValidateWarp(file.getAbsolutePath());
-                    }
-                    if (validRc != 0) {
+                    final String normalized = extracted.trim() + "\n";
+                    final File fileWarpConfigFile = warpConfigFile();
+                    final File file = new File(fileWarpConfigFile.getParentFile(), "iosgram_warp.import.conf");
+                    write(file, normalized);
+                    final String detailErr;
+                    try {
+                        synchronized (WARP_NATIVE_LOCK) {
+                            detailErr = validateWarpDetailLocked(file.getAbsolutePath());
+                        }
+                    } finally {
                         file.delete();
-                        return IosgramConfig.t("Профиль не прошёл проверку", "The profile failed validation");
                     }
-                    write(fileWarpConfigFile, str.trim() + "\n");
-                    file.delete();
+                    if (detailErr != null) {
+                        return IosgramConfig.t("Профиль не прошёл проверку: ", "Profile failed validation: ") + detailErr;
+                    }
+                    write(fileWarpConfigFile, normalized);
+                    clearPromotedWarpSafe();
                     resetWarpIfStoppedLocked();
-                    String strTrim = "";
-                    for (String str2 : str.split("\n")) {
-                        String strTrim2 = str2.trim();
-                        if (strTrim2.toLowerCase(Locale.US).startsWith("endpoint") && (iIndexOf = strTrim2.indexOf(61)) > 0) {
-                            strTrim = strTrim2.substring(iIndexOf + 1).trim();
+                    String endpoint = "";
+                    int parsedMtu = DEFAULT_WARP_MTU;
+                    boolean hasMtu = false;
+                    for (String line : normalized.split("\n")) {
+                        String trimmed = line.trim();
+                        if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) continue;
+                        int eq = trimmed.indexOf('=');
+                        if (eq <= 0) continue;
+                        String k = trimmed.substring(0, eq).trim().toLowerCase(Locale.US);
+                        String v = trimmed.substring(eq + 1).trim();
+                        if ("endpoint".equals(k) && !v.isEmpty()) {
+                            endpoint = v;
+                        } else if ("mtu".equals(k)) {
+                            try {
+                                int m = Integer.parseInt(v);
+                                if (m >= 576 && m <= 1500) {
+                                    parsedMtu = m;
+                                    hasMtu = true;
+                                }
+                            } catch (Throwable ignore) {
+                            }
                         }
                     }
-                    prefs().edit()
-                        .putString("warp_endpoint", strTrim)
-                        .putString(KEY_WARP_ENDPOINT_MODE, "auto")
-                        .remove(KEY_WARP_MANUAL_ENDPOINT)
-                        .remove(KEY_WARP_OBF_ACTIVE)
+                    // Preserve imported standalone configs verbatim (like AmneziaWG): pin endpoint as manual
+                    // and lock obfuscation/MTU against automatic watchdog rewriting until user runs auto-tune.
+                    SharedPreferences.Editor ed = prefs().edit()
+                        .putString("warp_endpoint", endpoint)
+                        .putString(KEY_WARP_ENDPOINT_MODE, endpoint.isEmpty() ? "auto" : "manual")
+                        .putInt("warp_mtu", parsedMtu)
+                        .putBoolean(KEY_WARP_MTU_MANUAL, hasMtu)
+                        .putString(KEY_WARP_OBF_ACTIVE, IosgramConfig.t("свой профиль", "custom profile"))
                         .putLong("warp_created", System.currentTimeMillis())
                         .putBoolean("warp_imported", true)
+                        .putBoolean(KEY_WARP_IMPORTED_LOCKED, true)
                         .remove("warp_verified")
-                        .apply();
+                        .remove(KEY_WARP_COLO)
+                        .remove(KEY_WARP_LAST_GOOD);
+                    if (endpoint.isEmpty()) {
+                        ed.remove(KEY_WARP_MANUAL_ENDPOINT);
+                    } else {
+                        ed.putString(KEY_WARP_MANUAL_ENDPOINT, endpoint);
+                    }
+                    ed.apply();
                     clearWarpStalledEndpoints();
                     return null;
                 }
@@ -4075,16 +4663,23 @@ public final class IosgramWsProxy {
                 return th.getMessage() == null ? th.getClass().getSimpleName() : th.getMessage();
             }
         }
-        return IosgramConfig.t("В буфере нет профиля WireGuard/AmneziaWG (.conf)", "The clipboard has no WireGuard/AmneziaWG profile (.conf)");
+        return IosgramConfig.t(
+            "Не найден профиль WireGuard/AmneziaWG (.conf, vpn:// или JSON)",
+            "No WireGuard/AmneziaWG profile found (.conf, vpn:// or JSON)");
     }
 
     public static void deleteWarpProfile() {
         warpConfigFile().delete();
+        clearPromotedWarpSafe();
         prefs().edit()
             .remove("warp_endpoint")
             .remove(KEY_WARP_ENDPOINT_MODE)
             .remove(KEY_WARP_MANUAL_ENDPOINT)
             .remove(KEY_WARP_OBF_ACTIVE)
+            .remove(KEY_WARP_IMPORTED_LOCKED)
+            .remove(KEY_WARP_COLO)
+            .remove(KEY_WARP_MTU_MANUAL)
+            .remove(KEY_WARP_LAST_GOOD)
             .remove("warp_created")
             .remove("warp_imported")
             .remove("warp_verified")

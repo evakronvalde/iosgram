@@ -576,10 +576,19 @@ public final class IosgramWsProxyLog {
             sb.append("warp_obf_mode: ").append(IosgramWsProxy.warpObfMode()).append('\n');
             sb.append("warp_obf_active: ").append(IosgramWsProxy.warpObfActiveLabel()).append('\n');
             sb.append("warp_imported: ").append(IosgramWsProxy.prefs().getBoolean("warp_imported", false)).append('\n');
+            sb.append("warp_imported_locked: ").append(IosgramWsProxy.isWarpImportedLocked()).append('\n');
+            String colo = IosgramWsProxy.warpColo();
+            if (!colo.isEmpty()) {
+                sb.append("warp_colo: ").append(colo).append('\n');
+            }
             sb.append("warp_verified: ").append(IosgramWsProxy.prefs().contains("warp_verified")
                 ? String.valueOf(IosgramWsProxy.prefs().getBoolean("warp_verified", false)) : "unchecked").append('\n');
             sb.append("warp_config_valid: ").append(IosgramWsProxy.isWarpConfigValid()).append('\n');
             sb.append("warp_configure_rc: ").append(IosgramWsProxy.lastWarpConfigureRc()).append('\n');
+            org.json.JSONObject wdiag = IosgramWsProxy.warpDiagJson();
+            if (wdiag != null) {
+                sb.append("warp_diag: ").append(wdiag.toString()).append('\n');
+            }
         }
         sb.append("vpn_guard_enabled: ").append(IosgramVpnProxyGuard.enabled()).append('\n');
         sb.append("tg_proxy_turned_off: ").append(IosgramWsProxy.turnedOffInTelegram()).append('\n');
