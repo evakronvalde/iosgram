@@ -76,9 +76,8 @@ public final class IosgramViewerChrome {
 
     public static int glassFill() {
         final boolean d = dark();
-        final int legacy = IosGlass.legacyFill(IosGlass.Kind.PANEL, d, 0);
-        // Over a live WebView without backdrop blur, slightly denser light frost preserves legibility over text.
-        return d ? legacy : 0xE2FFFFFF;
+        // Over a live WebView without backdrop blur, slightly denser optical frost keeps chrome crisp over text.
+        return d ? 0xE21F1F22 : 0xEBF6F6F9;
     }
 
     public static int background() {
@@ -191,17 +190,16 @@ public final class IosgramViewerChrome {
         switch (type) {
             case CLOSE:
             case STOP:
-                return R.drawable.ios_instant_view_close;
+                return R.drawable.ios_navigation_close;
             case MORE:
                 return R.drawable.ios_peer_info_buttonmore;
             case BACK:
-                return R.drawable.ios_instant_view_back;
             case FORWARD:
-                return R.drawable.ios_instant_view_forward;
+                return R.drawable.ios_navigation_back;
             case SHARE:
-                return R.drawable.ios_instant_view_share;
+                return R.drawable.ios_navigation_share;
             case RELOAD:
-                return R.drawable.ios_instant_view_settings_reload;
+                return 0; // drawn directly as a crisp SF-weight clockwise reload arc
             case COMPASS:
                 return R.drawable.ios_instant_view_browser;
             case UP:
@@ -217,28 +215,29 @@ public final class IosgramViewerChrome {
         }
     }
 
-    /** Optically matched sizes across 24/30/40 dp Telegram-iOS vector template viewports. */
+    /** Optically matched sizes across 24/30/40 dp Telegram-iOS vector template viewports (iOS 26 nav weight). */
     private static float iconSizeDpFor(int type) {
         switch (type) {
             case MORE:
-                return 27f; // 40 dp viewport with generous outer padding
+                return 32f; // 40 dp viewport with generous outer padding
             case BACK:
             case FORWARD:
-                return 22f; // 30 dp viewport
-            case COMPASS:
-            case SHARE:
-            case UP:
-            case DOWN:
+                return 25f; // 30 dp viewport (ios_navigation_back bold)
             case CLOSE:
             case CHECK:
             case SEARCH:
-                return 21f; // 30 dp viewport
+            case SHARE:
+            case COMPASS:
+                return 24f; // 30 dp viewport
+            case UP:
+            case DOWN:
+                return 23f; // 30 dp viewport
             case RELOAD:
-                return 18.5f; // 24 dp viewport
+                return 19f;
             case STOP:
-                return 18f; // crisp compact 'x' inside address bar (iOS 26 Safari)
+                return 18f; // crisp compact 'x' inside address bar
             default:
-                return 21f;
+                return 24f;
         }
     }
 
@@ -397,21 +396,46 @@ public final class IosgramViewerChrome {
                 canvas.drawCircle(cx, cy, pr, pressPaint);
             }
             final int tint = isEnabled() ? label() : (d ? 0x45FFFFFF : 0x40000000);
+            final float iconDp = customIconSizeDp > 0f ? customIconSizeDp : iconSizeDpFor(type);
             final Drawable dr = resolveIcon(tint);
             if (dr != null) {
-                final float iconDp = customIconSizeDp > 0f ? customIconSizeDp : iconSizeDpFor(type);
                 final int size = Math.round(dpf2(iconDp));
                 final int half = size / 2;
                 final int icx = Math.round(cx);
                 final int icy = Math.round(cy);
                 dr.setBounds(icx - half, icy - half, icx - half + size, icy - half + size);
-                dr.draw(canvas);
+                if (type == FORWARD) {
+                    canvas.save();
+                    canvas.scale(-1f, 1f, cx, cy);
+                    dr.draw(canvas);
+                    canvas.restore();
+                } else {
+                    dr.draw(canvas);
+                }
+                return;
+            }
+            glyph.setColor(tint);
+            glyph.setStyle(Paint.Style.STROKE);
+            if (type == RELOAD) {
+                final float rad = dpf2(iconDp * 0.36f);
+                final float sw = dpf2(Math.max(1.8f, iconDp * 0.105f));
+                glyph.setStrokeWidth(sw);
+                r.set(cx - rad, cy - rad + dpf2(0.4f), cx + rad, cy + rad + dpf2(0.4f));
+                // Clockwise SF Symbols `arrow.clockwise`: starts near 3 o'clock (-10 deg), sweeps 315 deg to ~1 o'clock (-55 deg)
+                canvas.drawArc(r, -10f, 315f, false, glyph);
+                final double tipRad = Math.toRadians(-55.0);
+                final float tx = r.centerX() + (float) (Math.cos(tipRad) * rad);
+                final float ty = r.centerY() + (float) (Math.sin(tipRad) * rad);
+                final float head = dpf2(iconDp * 0.21f);
+                path.reset();
+                path.moveTo(tx - head * 0.99f, ty + head * 0.12f);
+                path.lineTo(tx, ty);
+                path.lineTo(tx - head * 0.22f, ty - head * 0.97f);
+                canvas.drawPath(path, glyph);
                 return;
             }
             // Minimal fallback if a vector resource is ever unavailable
-            glyph.setColor(tint);
             glyph.setStrokeWidth(dpf2(2f));
-            glyph.setStyle(Paint.Style.STROKE);
             path.reset();
             final float a = dpf2(6.5f);
             canvas.drawLine(cx - a, cy - a, cx + a, cy + a, glyph);
@@ -433,6 +457,7 @@ public final class IosgramViewerChrome {
         private ValueAnimator progressFadeAnimator;
         private float press;
         private ValueAnimator pressAnimator;
+        private float insetDp = 4f;
 
         public GlassCapsule(Context context) {
             super(context);
@@ -441,6 +466,13 @@ public final class IosgramViewerChrome {
             setClipToPadding(false);
             final int pad = dp(4);
             setPadding(pad, pad, pad, pad);
+        }
+
+        public void setInsetDp(float insetDp) {
+            if (this.insetDp != insetDp) {
+                this.insetDp = insetDp;
+                invalidate();
+            }
         }
 
         public void setGlassFactory(@Nullable BlurredBackgroundDrawableViewFactory factory,
@@ -538,7 +570,7 @@ public final class IosgramViewerChrome {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            final float inset = dp(4);
+            final float inset = dpf2(insetDp);
             if (getWidth() <= inset * 2f || getHeight() <= inset * 2f) {
                 return;
             }

@@ -345,20 +345,6 @@ public final class IosgramAssistantDialog {
             }
         });
         hero.addView(banner, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        final FrameLayout mascotBadge = new FrameLayout(ctx);
-        final GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setShape(GradientDrawable.OVAL);
-        badgeBg.setColor(dark ? 0xEE1F1F23 : 0xF5FFFFFF);
-        badgeBg.setStroke(dp(1.5f), ColorUtils.setAlphaComponent(accent, 90));
-        mascotBadge.setBackground(badgeBg);
-        if (Build.VERSION.SDK_INT >= 21) {
-            mascotBadge.setElevation(dp(4));
-            mascotBadge.setClipToOutline(true);
-        }
-        final IosgramAssistantMascotView mascot = new IosgramAssistantMascotView(ctx, IosgramAssistantMascotView.MODE_HAPPY);
-        mascotBadge.addView(mascot, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 4, 4, 4, 4));
-        hero.addView(mascotBadge, LayoutHelper.createFrame(58, 58, Gravity.END | Gravity.BOTTOM, 0, 0, 12, 12));
         root.addView(hero, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16));
 
         // Title & subtitle
@@ -457,7 +443,6 @@ public final class IosgramAssistantDialog {
                 .setApplyBottomPadding(false)
                 .create();
             sheet.fixNavigationBar(cardBg);
-            sheet.setOnDismissListener(d -> mascot.pause());
             sheetHolder[0] = sheet;
             sheet.show();
         } catch (Throwable t) {

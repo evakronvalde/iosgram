@@ -534,11 +534,14 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
                 : IosgramConfig.t("только текст", "text only"),
             false,
             () -> {
+                final java.util.concurrent.atomic.AtomicBoolean cancelFlag = new java.util.concurrent.atomic.AtomicBoolean(false);
                 final AlertDialog prog = new AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER);
                 prog.setCanCancel(true);
+                prog.setOnCancelListener(d -> cancelFlag.set(true));
                 prog.show();
-                IosgramAssistantLlm.testConnectionAsync(provider, resp -> AndroidUtilities.runOnUIThread(() -> {
+                IosgramAssistantLlm.testConnectionAsync(provider, cancelFlag, resp -> AndroidUtilities.runOnUIThread(() -> {
                     try { prog.dismiss(); } catch (Throwable ignore) {}
+                    if (cancelFlag.get() || (resp != null && resp.cancelled)) return;
                     final AlertDialog.Builder b = new AlertDialog.Builder(ctx);
                     if (resp != null && resp.ok) {
                         b.setTitle(IosgramConfig.t("Соединение работает", "Connection OK"));

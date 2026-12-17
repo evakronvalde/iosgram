@@ -105,7 +105,6 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     private IosgramProfileV2Views.ActionCellRowView msgCountRow;
     private IosgramProfileV2Views.ActionCellRowView cacheSizeRow;
     private IosgramProfileV2Views.ActionCellRowView aiReqsRow;
-    private IosgramAssistantMascotView bannerMascotView;
     private IosgramAssistantMascotView footerMascotView;
 
     public IosgramAssistantProfileActivity() {
@@ -286,10 +285,6 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         ));
         bannerWrap.addView(bottomFade, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 96, Gravity.BOTTOM));
 
-        // Looped cat mascot perched cleanly in the bottom-right corner of the cover banner
-        bannerMascotView = new IosgramAssistantMascotView(context, IosgramAssistantMascotView.MODE_COZY);
-        bannerWrap.addView(bannerMascotView, LayoutHelper.createFrame(72, 58, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 12, 16));
-
         final FrameLayout.LayoutParams bannerLp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, bannerHeightPx, Gravity.TOP
         );
@@ -314,9 +309,6 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             v.setScaleX(0.93f);
             v.setScaleY(0.93f);
             v.animate().scaleX(1f).scaleY(1f).setDuration(220L).start();
-            if (bannerMascotView != null) {
-                bannerMascotView.cheerOnce();
-            }
         });
         heroMedia.addView(avatarRing, LayoutHelper.createFrame(104, 104, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
         content.addView(heroMedia, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -743,7 +735,6 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     public void onResume() {
         super.onResume();
         refreshDynamicInfo();
-        if (bannerMascotView != null) bannerMascotView.resume();
         if (footerMascotView != null) footerMascotView.resume();
         updateScrollChrome(scrollView != null ? scrollView.getScrollY() : 0);
     }
@@ -751,7 +742,6 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
     @Override
     public void onPause() {
         super.onPause();
-        if (bannerMascotView != null) bannerMascotView.pause();
         if (footerMascotView != null) footerMascotView.pause();
     }
 

@@ -54,7 +54,7 @@ public final class IosgramAssistantGuides {
                 + "- **Google Gemini** — очень умный, понимает фото, большой бесплатный лимит (иногда нужен VPN).\n"
                 + "- **OpenRouter** — один ключ сразу ко многим бесплатным моделям (`:free`), часто работает без VPN.\n"
                 + "- **Groq** — мгновенные ответы, щедрый бесплатный лимит.\n"
-                + "- **Z.AI (GLM)** — бесплатная быстрая модель `glm-4.7-flash` и vision `glm-4.5v`.\n"
+                + "- **Z.AI (GLM)** — бесплатная быстрая модель `glm-4.7-flash` (`glm-4.5-flash` запасная) и vision `glm-4.6v-flash`.\n"
                 + "- **Cloudflare Workers AI** — бесплатные текстовые модели и генерация картинок (Flux).\n\n"
                 + "Выбери провайдера ниже — покажу точную пошаговую инструкцию со ссылками!",
             "**What is an API key and why do you need it?**\n\n"
@@ -66,7 +66,7 @@ public final class IosgramAssistantGuides {
                 + "- **Google Gemini** — strong quality, understands images, generous free tier.\n"
                 + "- **OpenRouter** — one key for many free models (`:free`).\n"
                 + "- **Groq** — ultra-fast responses, generous free tier.\n"
-                + "- **Z.AI (GLM)** — fast free `glm-4.7-flash` and vision `glm-4.5v`.\n"
+                + "- **Z.AI (GLM)** — fast free `glm-4.7-flash` (`glm-4.5-flash` fallback) and vision `glm-4.6v-flash`.\n"
                 + "- **Cloudflare Workers AI** — free text models plus Flux image generation.\n\n"
                 + "Pick a provider below for a step-by-step guide with direct links."
         );
@@ -82,7 +82,7 @@ public final class IosgramAssistantGuides {
                     + "4. Скопируй длинную строку, начинающуюся на `AIza...`.\n"
                     + "5. В iOSgram нажми **Настроить ИИ** -> выбери **Google Gemini** -> нажми **API-ключ** -> вставь и сохрани.\n"
                     + "6. Нажми **Проверить соединение** — если напишет `OK`, всё готово!\n\n"
-                    + "*Совет:* для экономии лимитов поставь `gemini-3.5-flash-lite` или `gemini-2.5-flash`. Один ключ подходит и для бота, и для Итогов года!",
+                    + "*Совет:* попробуй `gemini-4-hydrogen` (новая бесплатная модель) или `gemini-3.5-flash-lite` / `gemini-2.5-flash` для экономии лимитов. Один ключ подходит и для бота, и для Итогов года!",
                 "**How to get a Google Gemini key (free)**\n\n"
                     + "1. Open [Google AI Studio](https://aistudio.google.com/apikey).\n"
                     + "2. Sign in with your Google account and accept the terms.\n"
@@ -133,11 +133,12 @@ public final class IosgramAssistantGuides {
                     + "2. Перейди в **API Keys** и нажми **Create a new API key**.\n"
                     + "3. Скопируй ключ (выглядит как `id.secret`).\n"
                     + "4. В iOSgram -> **Настроить ИИ** -> **Z.AI GLM** -> вставь ключ.\n"
-                    + "5. Для текста используй `glm-4.7-flash` (бесплатно), для фото — `glm-4.5v`.",
+                    + "5. Для текста используй `glm-4.7-flash` или `glm-4.5-flash` (бесплатно), для фото — `glm-4.6v-flash`.\n\n"
+                    + "*Важно:* нужен именно стандартный ключ **Model API** (не ключ от GLM Coding Plan). У бесплатных моделей Z.AI лимит 1 одновременный запрос и они иногда перегружены (ошибки `1302`/`1305`).",
                 "**How to get a Z.AI (GLM) key**\n\n"
                     + "1. Open [Z.AI API Keys](https://z.ai/manage-apikey/apikey-list) and sign in.\n"
-                    + "2. Click **Create a new API key** and copy it (`id.secret`).\n"
-                    + "3. In iOSgram -> **AI Settings** -> **Z.AI GLM** -> paste the key (`glm-4.7-flash` for text, `glm-4.5v` for vision)."
+                    + "2. Click **Create a new API key** (standard **Model API** key, not a Coding Plan key) and copy it (`id.secret`).\n"
+                    + "3. In iOSgram -> **AI Settings** -> **Z.AI GLM** -> paste the key (`glm-4.7-flash` / `glm-4.5-flash` for text, `glm-4.6v-flash` for vision)."
             );
         }
         if (IosgramAssistantConfig.P_CLOUDFLARE.equals(provider)) {

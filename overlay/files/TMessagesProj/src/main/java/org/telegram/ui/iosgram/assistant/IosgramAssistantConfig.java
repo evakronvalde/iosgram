@@ -46,6 +46,7 @@ public final class IosgramAssistantConfig {
     };
 
     public static final String[] GEMINI_MODELS = {
+        "gemini-4-hydrogen",
         "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
         "gemini-3.6-flash",
@@ -56,6 +57,7 @@ public final class IosgramAssistantConfig {
     public static final String[] ZAI_MODELS = {
         "glm-4.7-flash",
         "glm-4.5-flash",
+        "glm-4.6v-flash",
         "glm-4.5v"
     };
 

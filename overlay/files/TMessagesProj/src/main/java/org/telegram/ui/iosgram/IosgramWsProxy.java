@@ -126,6 +126,7 @@ public final class IosgramWsProxy {
     private static volatile long sLastProbeUptimeMs;
     private static volatile boolean sProbing;
     private static final DispatchQueue WARP_PROBE_QUEUE = new DispatchQueue("iosgram_warp_probe");
+    private static final DispatchQueue PROXY_CTRL_QUEUE = new DispatchQueue("iosgram_proxy_ctrl");
 
     public static boolean isProbing() {
         return sProbing;
@@ -314,7 +315,7 @@ public final class IosgramWsProxy {
      * persists manual mode so auto-retune won't overwrite it silently, and probes reachability.
      */
     public static void selectManualWarpEndpoint(String rawEndpoint, Progress progress, Callback cb) {
-        Utilities.globalQueue.postRunnable(() -> {
+        WARP_PROBE_QUEUE.postRunnable(() -> {
             String err = null;
             boolean ok = false;
             try {
@@ -924,7 +925,7 @@ public final class IosgramWsProxy {
     }
 
     public static void setWarpObfMode(String mode, Callback cb) {
-        Utilities.globalQueue.postRunnable(() -> {
+        WARP_PROBE_QUEUE.postRunnable(() -> {
             boolean ok = false;
             String msg = null;
             try {
@@ -1240,7 +1241,7 @@ public final class IosgramWsProxy {
             long jUptimeMillis = SystemClock.uptimeMillis();
             if (jUptimeMillis - sLastProbeUptimeMs >= 5000) {
                 sLastProbeUptimeMs = jUptimeMillis;
-                Utilities.globalQueue.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda10
+                PROXY_CTRL_QUEUE.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda10
                     @Override // java.lang.Runnable
                     public final void run() {
                         IosgramWsProxy.lambda_probeAndHealAfterFreeze_2();
@@ -1303,7 +1304,7 @@ public final class IosgramWsProxy {
 
     public static void onTrimMemory(final int i) {
         if (loaded && running) {
-            Utilities.globalQueue.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda17
+            PROXY_CTRL_QUEUE.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda17
                 @Override // java.lang.Runnable
                 public final void run() {
                     IosgramWsProxy.lambda_onTrimMemory_3(i);
@@ -1541,7 +1542,7 @@ public final class IosgramWsProxy {
             if (turnedOffInTelegram()) {
                 prefs().edit().putBoolean("enabled", false).apply();
             } else {
-                Utilities.globalQueue.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda13
+                PROXY_CTRL_QUEUE.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda13
                     @Override // java.lang.Runnable
                     public final void run() {
                         IosgramWsProxy.start(null);
@@ -1555,7 +1556,7 @@ public final class IosgramWsProxy {
     private static volatile String lastStartSignature;
 
     public static void start(Callback cb) {
-        Utilities.globalQueue.postRunnable(() -> {
+        PROXY_CTRL_QUEUE.postRunnable(() -> {
             final File wfForSig = warpConfigFile();
             final String sig = mode() + "|" + mtFrontend() + "|" + port() + "|" + poolSize()
                 + "|" + workerTransport() + "|" + cfNoTls() + "|" + workerDomain().trim() + "|" + cfDomains().trim()
@@ -1832,7 +1833,7 @@ public final class IosgramWsProxy {
         prefs().edit().putBoolean("enabled", false).apply();
         IosgramWsProxyWatchdog.stop();
         useAsTelegramProxy(runningPort != 0 ? runningPort : port(), false);
-        Utilities.globalQueue.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda5
+        PROXY_CTRL_QUEUE.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda5
             @Override // java.lang.Runnable
             public final void run() {
                 IosgramWsProxy.lambda_stop_8(callback);
@@ -2223,7 +2224,7 @@ public final class IosgramWsProxy {
         if (!enabled() || turnedOffInTelegram()) {
             return;
         }
-        Utilities.globalQueue.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda6
+        PROXY_CTRL_QUEUE.postRunnable(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramWsProxy$$ExternalSyntheticLambda6
             @Override // java.lang.Runnable
             public final void run() {
                 IosgramWsProxy.lambda_ensureAliveIfEnabled_10();
@@ -2614,7 +2615,7 @@ public final class IosgramWsProxy {
     }
 
     public static void createWarpProfile(Progress progress, Callback cb) {
-        Utilities.globalQueue.postRunnable(() -> {
+        WARP_PROBE_QUEUE.postRunnable(() -> {
             String err = null;
             boolean ok = false;
             try {
