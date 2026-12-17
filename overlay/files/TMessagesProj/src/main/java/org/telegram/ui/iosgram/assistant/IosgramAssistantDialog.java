@@ -124,6 +124,29 @@ public final class IosgramAssistantDialog {
 
     private static final Session[] SESSIONS = new Session[UserConfig.MAX_ACCOUNT_COUNT];
     private static final Set<Long> GENERATING_BANNERS = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static final Set<Long> GENERATING_AUDIO_THUMBS = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static final ConcurrentHashMap<String, TLRPC.PhotoSize> AUDIO_THUMB_CACHE = new ConcurrentHashMap<>();
+
+    /** Pre-builds a Telegram PhotoSize thumbnail for a local audio cover off the UI thread. */
+    static boolean prewarmAudioThumb(String coverPath) {
+        if (TextUtils.isEmpty(coverPath) || "null".equals(coverPath)) return false;
+        if (AUDIO_THUMB_CACHE.containsKey(coverPath)) return true;
+        final File cf = new File(coverPath);
+        if (!cf.isFile() || cf.length() <= 0L) return false;
+        final Bitmap bmp = IosgramAssistantMedia.decodeScaled(coverPath, 240);
+        if (bmp == null) return false;
+        try {
+            final TLRPC.PhotoSize thumb = ImageLoader.scaleAndSaveImage(bmp, 240f, 240f, 86, false);
+            if (thumb != null) {
+                AUDIO_THUMB_CACHE.put(coverPath, thumb);
+                return true;
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            bmp.recycle();
+        }
+        return false;
+    }
     private static boolean introScheduledThisProcess;
     private static long globalRevision = 1L;
 
@@ -1325,6 +1348,8 @@ public final class IosgramAssistantDialog {
                     final MessageObject mo = toMessageObject(account, msg);
                     if (msg.mediaType == IosgramAssistantModels.MEDIA_BANNER_GRID) {
                         scheduleBannerPreview(account, msg, this);
+                    } else if (msg.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                        scheduleAudioThumb(account, msg);
                     }
                     objects.add(mo);
                     if (lastMsgId == 0) {
@@ -2561,6 +2586,16 @@ public final class IosgramAssistantDialog {
                     attr.performer = artist;
                     attr.flags |= 2;
                 }
+                final String cover = meta.optString("cover", "");
+                if (!TextUtils.isEmpty(cover)) {
+                    final TLRPC.PhotoSize cachedThumb = AUDIO_THUMB_CACHE.get(cover);
+                    if (cachedThumb != null) {
+                        doc.thumbs.add(cachedThumb);
+                        doc.flags |= 1;
+                    } else {
+                        ASSISTANT_IO_QUEUE.postRunnable(() -> prewarmAudioThumb(cover));
+                    }
+                }
             } else {
                 attr.flags |= TLObject.FLAG_10;
             }
@@ -2608,6 +2643,30 @@ public final class IosgramAssistantDialog {
         if (localMsgId <= 0L) return null;
         final File dir = IosgramAssistantConfig.mediaDir();
         return dir != null ? new File(dir, "banner_grid_preview_" + localMsgId + ".jpg") : null;
+    }
+
+    private static void scheduleAudioThumb(int account, Message m) {
+        if (m == null || m.id <= 0L) return;
+        final String cover = m.meta().optString("cover", "");
+        if (TextUtils.isEmpty(cover) || "null".equals(cover) || AUDIO_THUMB_CACHE.containsKey(cover)) return;
+        if (!GENERATING_AUDIO_THUMBS.add(m.id)) return;
+        ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            boolean ok = false;
+            try {
+                ok = prewarmAudioThumb(cover);
+            } finally {
+                GENERATING_AUDIO_THUMBS.remove(m.id);
+            }
+            if (ok) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    final ArrayList<MessageObject> arr = new ArrayList<>(1);
+                    arr.add(toMessageObject(account, m));
+                    NotificationCenter.getInstance(account).postNotificationName(
+                        NotificationCenter.replaceMessagesObjects, BOT_USER_ID, arr
+                    );
+                });
+            }
+        });
     }
 
     private static void scheduleBannerPreview(int account, Message m, Session session) {

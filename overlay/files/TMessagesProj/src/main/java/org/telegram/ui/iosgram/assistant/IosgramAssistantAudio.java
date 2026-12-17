@@ -117,14 +117,26 @@ public final class IosgramAssistantAudio {
             try { mmr.release(); } catch (Throwable ignore) {}
         }
 
+        if (meta.coverPath.isEmpty() && (coverBytes == null || coverBytes.length == 0) && "mp3".equals(meta.ext)) {
+            coverBytes = extractRawId3Cover(f);
+        }
+
         if (meta.coverPath.isEmpty() && coverBytes != null && coverBytes.length > 0) {
             try {
-                final Bitmap bmp = BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length);
-                if (bmp != null) {
-                    final File cf = new File(IosgramAssistantConfig.mediaDir(), "cov_in_" + System.currentTimeMillis() + ".jpg");
-                    IosgramAssistantMedia.saveJpeg(bmp, cf, 90);
-                    bmp.recycle();
+                final String cExt = isPng(coverBytes) ? ".png" : ".jpg";
+                final File cf = new File(IosgramAssistantConfig.mediaDir(), "cov_in_" + System.currentTimeMillis() + cExt);
+                if (isJpeg(coverBytes) || isPng(coverBytes)) {
+                    try (FileOutputStream fos = new FileOutputStream(cf)) {
+                        fos.write(coverBytes);
+                    }
                     meta.coverPath = cf.getAbsolutePath();
+                } else {
+                    final Bitmap bmp = BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length);
+                    if (bmp != null) {
+                        IosgramAssistantMedia.saveJpeg(bmp, cf, 92);
+                        bmp.recycle();
+                        meta.coverPath = cf.getAbsolutePath();
+                    }
                 }
             } catch (Throwable ignore) {
             }
@@ -168,19 +180,49 @@ public final class IosgramAssistantAudio {
         String ext = IosgramAssistantMedia.extensionOf(src.getName());
         if (ext.isEmpty()) ext = "mp3";
 
-        byte[] coverJpeg = null;
+        byte[] coverBytes = null;
         String finalCoverPath = "";
         if (!TextUtils.isEmpty(coverPath) && new File(coverPath).exists()) {
-            coverJpeg = IosgramAssistantMedia.buildSquareCoverJpeg(coverPath, 600, 88);
-            if (coverJpeg != null && coverJpeg.length > 0) {
+            coverBytes = IosgramAssistantMedia.buildSquareCoverJpeg(coverPath, 600, 90);
+            if (coverBytes != null && coverBytes.length > 0) {
                 try {
                     final File cf = new File(IosgramAssistantConfig.mediaDir(), "cov_out_" + System.currentTimeMillis() + ".jpg");
                     try (FileOutputStream fos = new FileOutputStream(cf)) {
-                        fos.write(coverJpeg);
+                        fos.write(coverBytes);
                     }
                     finalCoverPath = cf.getAbsolutePath();
                 } catch (Throwable ignore) {
                     finalCoverPath = coverPath;
+                }
+            }
+        }
+        // Always preserve existing embedded artwork from the source audio if no new cover was supplied
+        if (coverBytes == null || coverBytes.length == 0) {
+            final byte[] existing = extractEmbeddedCoverBytes(src);
+            if (existing != null && existing.length > 0) {
+                coverBytes = existing;
+                if ((!isJpeg(coverBytes) && !isPng(coverBytes)) || coverBytes.length > 2_500_000) {
+                    try {
+                        final Bitmap bmp = BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.length);
+                        if (bmp != null) {
+                            final ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 90, baos);
+                            bmp.recycle();
+                            if (baos.size() > 0) coverBytes = baos.toByteArray();
+                        }
+                    } catch (Throwable ignore) {
+                    }
+                }
+                if (coverBytes != null && coverBytes.length > 0) {
+                    try {
+                        final String cExt = isPng(coverBytes) ? ".png" : ".jpg";
+                        final File cf = new File(IosgramAssistantConfig.mediaDir(), "cov_out_" + System.currentTimeMillis() + cExt);
+                        try (FileOutputStream fos = new FileOutputStream(cf)) {
+                            fos.write(coverBytes);
+                        }
+                        finalCoverPath = cf.getAbsolutePath();
+                    } catch (Throwable ignore) {
+                    }
                 }
             }
         }
@@ -192,7 +234,7 @@ public final class IosgramAssistantAudio {
 
         if ("mp3".equals(ext)) {
             try {
-                writeMp3WithId3v23(src, out, title, artist, album, durationSec, coverJpeg);
+                writeMp3WithId3v23(src, out, title, artist, album, durationSec, coverBytes);
                 return new RewriteResult(out, true, finalCoverPath);
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -333,17 +375,200 @@ public final class IosgramAssistantAudio {
         out.write(0);
     }
 
-    private static void writeApicFrame(ByteArrayOutputStream out, byte[] jpeg) throws IOException {
-        final byte[] mime = "image/jpeg".getBytes(StandardCharsets.ISO_8859_1);
-        // encoding(1) + mime + NUL(1) + pictureType(1, 0x03=FrontCover) + empty desc NUL(1) + jpeg
-        final int size = 1 + mime.length + 1 + 1 + 1 + jpeg.length;
+    private static boolean isJpeg(byte[] b) {
+        return b != null && b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8;
+    }
+
+    private static boolean isPng(byte[] b) {
+        return b != null && b.length > 4 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+    }
+
+    /** Extracts embedded artwork bytes from an audio file without relying on a single parser. */
+    public static byte[] extractEmbeddedCoverBytes(File src) {
+        if (src == null || !src.isFile() || src.length() <= 0) return null;
+        final String ext = IosgramAssistantMedia.extensionOf(src.getName());
+        if ("mp3".equals(ext)) {
+            final byte[] raw = extractRawId3Cover(src);
+            if (raw != null && raw.length > 64) return raw;
+        }
+        final MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(src.getAbsolutePath());
+            final byte[] pic = mmr.getEmbeddedPicture();
+            if (pic != null && pic.length > 64) return pic;
+        } catch (Throwable ignore) {
+        } finally {
+            try { mmr.release(); } catch (Throwable ignore) {}
+        }
+        try {
+            final AudioInfo info = AudioInfo.getAudioInfo(src);
+            if (info != null) {
+                final Bitmap cov = info.getCover();
+                if (cov != null) {
+                    try {
+                        final ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        cov.compress(Bitmap.CompressFormat.JPEG, 92, baos);
+                        if (baos.size() > 64) return baos.toByteArray();
+                    } finally {
+                        cov.recycle();
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    /** Direct raw ID3v2.2 (PIC) / v2.3 (APIC) / v2.4 (APIC) artwork extractor. */
+    private static byte[] extractRawId3Cover(File src) {
+        try (FileInputStream fis = new FileInputStream(src)) {
+            final byte[] hdr = new byte[10];
+            if (readFully(fis, hdr) != 10 || hdr[0] != 'I' || hdr[1] != 'D' || hdr[2] != '3') return null;
+            final int ver = hdr[3] & 0xFF;
+            final int tagFlags = hdr[5] & 0xFF;
+            final int tagSize = ((hdr[6] & 0x7F) << 21)
+                | ((hdr[7] & 0x7F) << 14)
+                | ((hdr[8] & 0x7F) << 7)
+                | (hdr[9] & 0x7F);
+            if (tagSize <= 0 || tagSize > 16 * 1024 * 1024) return null;
+            byte[] body = new byte[tagSize];
+            final int got = readFully(fis, body);
+            if (got <= 10) return null;
+            int len = got;
+            final boolean tagUnsync = (tagFlags & 0x80) != 0 && ver <= 3;
+            if (tagUnsync) {
+                body = undoUnsync(body, 0, len);
+                len = body.length;
+            }
+            int pos = 0;
+            if (ver >= 3 && (tagFlags & 0x40) != 0 && pos + 4 <= len) {
+                final int extSize = ver >= 4 ? readSyncsafe(body, pos) : readBe32(body, pos);
+                pos += (ver >= 4 ? Math.max(6, extSize) : (4 + Math.max(0, extSize)));
+            }
+            byte[] fallbackPic = null;
+            while (pos < len) {
+                if (body[pos] == 0) break; // padding
+                if (ver == 2) {
+                    if (pos + 6 > len) break;
+                    final String id = new String(body, pos, 3, StandardCharsets.ISO_8859_1);
+                    final int fSize = ((body[pos + 3] & 0xFF) << 16) | ((body[pos + 4] & 0xFF) << 8) | (body[pos + 5] & 0xFF);
+                    pos += 6;
+                    if (fSize <= 0 || pos + fSize > len) break;
+                    if ("PIC".equals(id) && fSize > 6) {
+                        final int enc = body[pos] & 0xFF;
+                        final int picType = body[pos + 4] & 0xFF;
+                        int p = pos + 5;
+                        p = skipId3String(body, p, pos + fSize, enc);
+                        if (p < pos + fSize) {
+                            final byte[] img = slice(body, p, pos + fSize);
+                            if (picType == 3) return img;
+                            if (fallbackPic == null) fallbackPic = img;
+                        }
+                    }
+                    pos += fSize;
+                } else {
+                    if (pos + 10 > len) break;
+                    final String id = new String(body, pos, 4, StandardCharsets.ISO_8859_1);
+                    int fSize = ver >= 4 ? readSyncsafe(body, pos + 4) : readBe32(body, pos + 4);
+                    // Some encoders erroneously write non-syncsafe sizes in ID3v2.4
+                    if (ver >= 4 && (fSize < 0 || pos + 10 + fSize > len)) {
+                        final int alt = readBe32(body, pos + 4);
+                        if (alt > 0 && pos + 10 + alt <= len) fSize = alt;
+                    }
+                    final int fFlags2 = body[pos + 9] & 0xFF;
+                    pos += 10;
+                    if (fSize <= 0 || pos + fSize > len) break;
+                    if ("APIC".equals(id) && fSize > 6) {
+                        final boolean compressed = (ver == 3 && (fFlags2 & 0x80) != 0) || (ver >= 4 && (fFlags2 & 0x08) != 0);
+                        final boolean encrypted = (ver == 3 && (fFlags2 & 0x40) != 0) || (ver >= 4 && (fFlags2 & 0x04) != 0);
+                        if (!compressed && !encrypted) {
+                            byte[] frame = slice(body, pos, pos + fSize);
+                            int off = 0;
+                            if (ver >= 4 && ((fFlags2 & 0x02) != 0 || (tagFlags & 0x80) != 0)) {
+                                frame = undoUnsync(frame, 0, frame.length);
+                            }
+                            if (ver >= 4 && (fFlags2 & 0x01) != 0 && frame.length >= 4) {
+                                off += 4; // data length indicator
+                            }
+                            if (off + 4 < frame.length) {
+                                final int enc = frame[off++] & 0xFF;
+                                int mimeEnd = off;
+                                while (mimeEnd < frame.length && frame[mimeEnd] != 0) mimeEnd++;
+                                final String mime = new String(frame, off, mimeEnd - off, StandardCharsets.ISO_8859_1).trim();
+                                off = mimeEnd + 1;
+                                if (!"-->".equals(mime) && off < frame.length) {
+                                    final int picType = frame[off++] & 0xFF;
+                                    off = skipId3String(frame, off, frame.length, enc);
+                                    if (off < frame.length) {
+                                        final byte[] img = slice(frame, off, frame.length);
+                                        if (picType == 3) return img;
+                                        if (fallbackPic == null) fallbackPic = img;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    pos += fSize;
+                }
+            }
+            return fallbackPic;
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    private static int readBe32(byte[] b, int o) {
+        return ((b[o] & 0xFF) << 24) | ((b[o + 1] & 0xFF) << 16) | ((b[o + 2] & 0xFF) << 8) | (b[o + 3] & 0xFF);
+    }
+
+    private static int readSyncsafe(byte[] b, int o) {
+        return ((b[o] & 0x7F) << 21) | ((b[o + 1] & 0x7F) << 14) | ((b[o + 2] & 0x7F) << 7) | (b[o + 3] & 0x7F);
+    }
+
+    private static int skipId3String(byte[] b, int pos, int end, int enc) {
+        if (enc == 1 || enc == 2) {
+            while (pos + 1 < end) {
+                if (b[pos] == 0 && b[pos + 1] == 0) return pos + 2;
+                pos += 2;
+            }
+            return end;
+        }
+        while (pos < end) {
+            if (b[pos] == 0) return pos + 1;
+            pos++;
+        }
+        return end;
+    }
+
+    private static byte[] undoUnsync(byte[] b, int start, int len) {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(len);
+        final int end = start + len;
+        for (int i = start; i < end; i++) {
+            final int v = b[i] & 0xFF;
+            out.write(v);
+            if (v == 0xFF && i + 1 < end && b[i + 1] == 0x00) i++;
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] slice(byte[] b, int from, int to) {
+        final int n = Math.max(0, to - from);
+        final byte[] r = new byte[n];
+        System.arraycopy(b, from, r, 0, n);
+        return r;
+    }
+
+    private static void writeApicFrame(ByteArrayOutputStream out, byte[] img) throws IOException {
+        final byte[] mime = (isPng(img) ? "image/png" : "image/jpeg").getBytes(StandardCharsets.ISO_8859_1);
+        // encoding(1) + mime + NUL(1) + pictureType(1, 0x03=FrontCover) + empty desc NUL(1) + image bytes
+        final int size = 1 + mime.length + 1 + 1 + 1 + img.length;
         writeFrameHeader(out, "APIC", size);
         out.write(0); // ISO-8859-1 for MIME & description
         out.write(mime);
         out.write(0);
         out.write(3); // Front cover
         out.write(0); // empty description
-        out.write(jpeg);
+        out.write(img);
     }
 
     private static void writeFrameHeader(ByteArrayOutputStream out, String id, int size) throws IOException {

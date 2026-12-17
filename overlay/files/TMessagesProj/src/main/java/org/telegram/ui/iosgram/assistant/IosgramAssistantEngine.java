@@ -150,6 +150,7 @@ public final class IosgramAssistantEngine {
                     final Message target = um;
                     IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
                         final IosgramAssistantAudio.TrackMeta tm = IosgramAssistantAudio.readMeta(d.path, d.displayName, "", 0);
+                        if (!TextUtils.isEmpty(tm.coverPath)) IosgramAssistantDialog.prewarmAudioThumb(tm.coverPath);
                         target.mediaMetaJson = buildTrackMetaJson(tm.title, tm.artist, tm.album, tm.durationSec, tm.coverPath, 0L, false, tm.ext);
                         AndroidUtilities.runOnUIThread(() -> host.updateMessage(target));
                     });
@@ -243,7 +244,7 @@ public final class IosgramAssistantEngine {
         if (attachedAudio != null) {
             if (text.isEmpty()) {
                 postTrackMenu(attachedAudio, false);
-            } else if (!tryRouteTrackPrompt(text, attachedAudio, null)) {
+            } else if (!tryRouteTrackPrompt(text, attachedAudio, null, true)) {
                 postTrackMenu(attachedAudio, false);
             }
             return;
@@ -400,6 +401,50 @@ public final class IosgramAssistantEngine {
                     um.mediaPath = local != null ? local.getAbsolutePath() : "";
                     if (isAudio) {
                         final IosgramAssistantAudio.TrackMeta tm = IosgramAssistantAudio.readMeta(um.mediaPath, origTitle, origArtist, dur);
+                        // Also respect existing Telegram document thumb if the MP3 lacks an embedded APIC frame
+                        if (TextUtils.isEmpty(tm.coverPath) && mo.getDocument() != null && mo.getDocument().thumbs != null && !mo.getDocument().thumbs.isEmpty()) {
+                            final FileLoader fl = FileLoader.getInstance(host.getAccount());
+                            TLRPC.PhotoSize bestFileThumb = FileLoader.getClosestPhotoSizeWithSize(mo.getDocument().thumbs, 600, false, null, true);
+                            File tf = null;
+                            if (bestFileThumb != null) {
+                                tf = fl.getPathToAttach(bestFileThumb, true);
+                                if (tf == null || !tf.isFile() || tf.length() <= 0L) tf = fl.getPathToAttach(bestFileThumb, false);
+                            }
+                            if (tf == null || !tf.isFile() || tf.length() <= 0L) {
+                                int bestArea = -1;
+                                for (TLRPC.PhotoSize ps : mo.getDocument().thumbs) {
+                                    if (ps == null || ps instanceof TLRPC.TL_photoStrippedSize || ps instanceof TLRPC.TL_photoPathSize) continue;
+                                    File cand = fl.getPathToAttach(ps, true);
+                                    if (cand == null || !cand.isFile() || cand.length() <= 0L) cand = fl.getPathToAttach(ps, false);
+                                    if (cand != null && cand.isFile() && cand.length() > 0L) {
+                                        final int area = ps.w * ps.h;
+                                        if (area > bestArea) { bestArea = area; tf = cand; }
+                                    }
+                                }
+                            }
+                            if (tf != null && tf.isFile() && tf.length() > 0L) {
+                                final File copied = new File(IosgramAssistantConfig.mediaDir(), "cov_tg_" + System.currentTimeMillis() + ".jpg");
+                                try {
+                                    if (AndroidUtilities.copyFile(tf, copied)) tm.coverPath = copied.getAbsolutePath();
+                                } catch (Throwable ignore) {
+                                }
+                            } else {
+                                TLRPC.TL_photoCachedSize cached = null;
+                                for (TLRPC.PhotoSize ps : mo.getDocument().thumbs) {
+                                    if (ps instanceof TLRPC.TL_photoCachedSize && ps.bytes != null && ps.bytes.length > 64) {
+                                        if (cached == null || ps.bytes.length > cached.bytes.length) cached = (TLRPC.TL_photoCachedSize) ps;
+                                    }
+                                }
+                                if (cached != null) {
+                                    final File copied = new File(IosgramAssistantConfig.mediaDir(), "cov_tg_" + System.currentTimeMillis() + ".jpg");
+                                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(copied)) {
+                                        fos.write(cached.bytes);
+                                        tm.coverPath = copied.getAbsolutePath();
+                                    } catch (Throwable ignore) {
+                                    }
+                                }
+                            }
+                        }
                         // Also respect existing IosgramMusicEdits overlay if user already edited this track
                         if (docId != 0L && IosgramMusicEdits.has(docId)) {
                             final String et = IosgramMusicEdits.title(docId);
@@ -409,6 +454,7 @@ public final class IosgramAssistantEngine {
                             if (!TextUtils.isEmpty(ea)) tm.artist = ea;
                             if (!TextUtils.isEmpty(ec) && new File(ec).exists()) tm.coverPath = ec;
                         }
+                        if (!TextUtils.isEmpty(tm.coverPath)) IosgramAssistantDialog.prewarmAudioThumb(tm.coverPath);
                         um.mediaMetaJson = buildTrackMetaJson(tm.title, tm.artist, tm.album, tm.durationSec, tm.coverPath, docId, false, tm.ext);
                     } else if (isPhoto || isSticker) {
                         final IosgramAssistantMedia.ImageInfo ii = IosgramAssistantMedia.probeImage(um.mediaPath);
@@ -755,11 +801,14 @@ public final class IosgramAssistantEngine {
         }
 
         // 3. Explicit diagnostics & proxy/WARP strategy tuning
-        if (low.contains("диагностик") || low.equals("статус") || low.equals("diag") || low.equals("версия")) {
+        final boolean hasAi = IosgramAssistantConfig.hasAnyAiConfigured();
+        final boolean conversational = isConversationalOrQuestion(text, low);
+        if (!conversational && (low.equals("диагностика") || low.startsWith("диагностик") && text.length() <= 30
+            || low.equals("статус") || low.equals("diag") || low.equals("версия"))) {
             postDiagnostics();
             return;
         }
-        if (looksLikeProxyIntent(low)) {
+        if ((!conversational || !hasAi) && looksLikeProxyIntent(low)) {
             if ((low.contains("скинь") || low.contains("отправ") || low.contains("пришли") || low.contains("файл") || low.contains("экспорт") || low.contains("send"))
                 && (low.contains("лог") || low.contains("log"))) {
                 runSendProxyLog();
@@ -778,7 +827,7 @@ public final class IosgramAssistantEngine {
         }
 
         // 4. Settings query (only if clearly asking about settings/features)
-        if (IosgramAssistantSettingsCatalog.looksLikeSettingIntent(low)) {
+        if ((!conversational || !hasAi) && IosgramAssistantSettingsCatalog.looksLikeSettingIntent(low)) {
             final ArrayList<Entry> hits = IosgramAssistantSettingsCatalog.search(text, 4);
             if (!hits.isEmpty()) {
                 postSettingsHits(hits, text);
@@ -786,32 +835,34 @@ public final class IosgramAssistantEngine {
             }
         }
 
-        // 5. Recent media intent: track first, then image, then voice
+        // 5. Recent media intent: track first, then image, then voice (never hijack questions/chat when AI is configured)
         final Message lastAudio = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
         final Message lastImage = findLastMedia(IosgramAssistantModels.MEDIA_IMAGE);
         final Message lastVoice = findLastMedia(IosgramAssistantModels.MEDIA_VOICE);
 
-        if (lastAudio != null && tryRouteTrackPrompt(text, lastAudio, lastImage)) {
-            return;
-        }
-        if (lastImage != null && tryRouteImagePrompt(text, lastImage, false)) {
-            return;
-        }
-        if (lastVoice != null && looksLikeTranscribe(low)) {
-            runTranscribe(lastVoice);
-            return;
-        }
+        if (!conversational || !hasAi) {
+            if (lastAudio != null && tryRouteTrackPrompt(text, lastAudio, lastImage)) {
+                return;
+            }
+            if (lastImage != null && tryRouteImagePrompt(text, lastImage, false)) {
+                return;
+            }
+            if (lastVoice != null && isLastMediaOfType(lastVoice.id) && looksLikeTranscribe(low)) {
+                runTranscribe(lastVoice);
+                return;
+            }
 
-        // 6. Ask for banner sizes even without an image yet
-        if (low.contains("баннер") || (low.contains("нарез") && low.contains("истор")) || (low.contains("размер") && low.contains("истор"))) {
-            postBannerInfo();
-            return;
-        }
+            // 6. Ask for banner sizes even without an image yet
+            if (hasActionVerb(low) && (low.contains("баннер") || (low.contains("нарез") && low.contains("истор")) || (low.contains("размер") && low.contains("истор")))) {
+                postBannerInfo();
+                return;
+            }
 
-        // 7. Standalone "лапслок" / "шрифт" intent without track
-        if (low.startsWith("шрифт ") || low.startsWith("шрифты ")) {
-            postFontShowcase(text.substring(text.indexOf(' ') + 1).trim());
-            return;
+            // 7. Standalone "шрифт <текст>" intent without track
+            if ((low.startsWith("шрифт ") || low.startsWith("шрифты ")) && text.length() <= 120) {
+                postFontShowcase(text.substring(text.indexOf(' ') + 1).trim());
+                return;
+            }
         }
 
         // 8. Soft settings match even without "как/где"
@@ -830,31 +881,44 @@ public final class IosgramAssistantEngine {
     }
 
     private boolean tryRouteTrackPrompt(String text, Message audio, Message maybeImage) {
-        final String low = text.toLowerCase(new Locale("ru"));
+        return tryRouteTrackPrompt(text, audio, maybeImage, false);
+    }
+
+    private boolean tryRouteTrackPrompt(String text, Message audio, Message maybeImage, boolean attachedNow) {
+        final String low = text.toLowerCase(new Locale("ru")).trim();
+        if (!attachedNow && IosgramAssistantConfig.hasAnyAiConfigured() && isConversationalOrQuestion(text, low)) {
+            return false;
+        }
+        final int words = low.isEmpty() ? 0 : low.split("\\s+").length;
+        final boolean explicit = attachedNow || hasActionVerb(low) || words <= 3;
+        final boolean hasAi = IosgramAssistantConfig.hasAnyAiConfigured();
+        if (!explicit && hasAi) return false;
+        if (!attachedNow && hasAi && low.length() > 75) return false;
+
         final boolean mentionsTrack = low.contains("трек") || low.contains("песн") || low.contains("назван")
             || low.contains("автор") || low.contains("исполнит") || low.contains("артист")
             || low.contains("обложк") || low.contains("тег") || low.contains("текст песн")
             || low.contains("музык") || low.contains("track") || low.contains("cover") || low.contains("lyrics");
-        final boolean audioIsVeryRecent = isLastMediaOfType(audio.id);
+        final boolean audioIsVeryRecent = attachedNow || isLastMediaOfType(audio.id);
+        if (!mentionsTrack && !audioIsVeryRecent) return false;
 
-        if (low.contains("текст песн") || low.equals("текст") || low.equals("слова") || low.contains("lyrics")) {
-            if (mentionsTrack || audioIsVeryRecent) {
-                runFetchLyrics(audio);
-                return true;
-            }
+        if (low.contains("текст песн") || low.equals("текст") || low.equals("слова") || low.equals("lyrics") || low.startsWith("lyrics ")) {
+            runFetchLyrics(audio);
+            return true;
         }
         if (low.contains("карточк") && (mentionsTrack || audioIsVeryRecent || low.contains("истор") || low.contains("сторис"))) {
             runTrackStoryCard(audio);
             return true;
         }
-        if ((low.contains("достан") || low.contains("извлек") || low.contains("скачай") || low.contains("вытащ"))
-            && low.contains("обложк")) {
+        if ((low.contains("достан") || low.contains("извлек") || low.contains("скачай") || low.contains("вытащ") || low.contains("extract"))
+            && (low.contains("обложк") || low.contains("cover"))) {
             runExtractCover(audio);
             return true;
         }
-        if (low.contains("обложк") || low.contains("cover")) {
+        if ((low.contains("обложк") || low.contains("cover"))
+            && (attachedNow || hasActionVerb(low) || words <= 2)) {
             final Message img = maybeImage != null ? maybeImage : findLastMedia(IosgramAssistantModels.MEDIA_IMAGE);
-            if (img != null && !TextUtils.isEmpty(img.mediaPath)) {
+            if (img != null && !TextUtils.isEmpty(img.mediaPath) && (maybeImage != null || isLastMediaOfType(img.id))) {
                 applyTrackTransform(audio, null, null, false, img.mediaPath, null, null, null);
             } else {
                 host.openFilePicker("image/*", "track_cover_uri", IosgramAssistantModels.jstr("a", audio.id));
@@ -866,18 +930,16 @@ public final class IosgramAssistantEngine {
         final String cm = IosgramAssistantFonts.detectCaseFromPrompt(low);
         final boolean clean = (low.contains("очист") || low.contains("убери мусор") || low.contains("clean")) && (mentionsTrack || audioIsVeryRecent);
 
-        if ((style != null || cm != null || clean) && (mentionsTrack || audioIsVeryRecent)) {
-            if (style == null && cm == null && !clean) return false;
+        if (style != null || cm != null || clean) {
             applyTrackTransform(audio, style, cm, clean, null, null, null, null);
             return true;
         }
-        if ((low.contains("красивый шрифт") || low.contains("шрифт") || low.contains("смени шрифт") || low.contains("оформи"))
-            && (mentionsTrack || audioIsVeryRecent)) {
+        if ((low.equals("шрифт") || low.equals("шрифты") || low.equals("красивый шрифт")
+            || ((low.contains("красивый шрифт") || low.contains("шрифт") || low.contains("оформи")) && hasActionVerb(low)))) {
             postTrackFontPicker(audio);
             return true;
         }
-        if ((low.contains("переимен") || low.contains("измени назв") || low.contains("rename"))
-            && (mentionsTrack || audioIsVeryRecent)) {
+        if (low.contains("переимен") || low.contains("измени назв") || low.contains("поменяй назв") || low.contains("rename")) {
             final JSONObject meta = audio.meta();
             host.promptEditTrack(audio.id, meta.optString("title"), meta.optString("artist"), meta.optString("album"));
             return true;
@@ -886,11 +948,21 @@ public final class IosgramAssistantEngine {
     }
 
     private boolean tryRouteImagePrompt(String text, Message img, boolean attachedNow) {
-        final String low = text.toLowerCase(new Locale("ru"));
+        final String low = text.toLowerCase(new Locale("ru")).trim();
+        final boolean hasAi = IosgramAssistantConfig.hasAnyAiConfigured();
+        if (!attachedNow && hasAi && isConversationalOrQuestion(text, low)) {
+            return false;
+        }
         final boolean imgRecent = attachedNow || isLastMediaOfType(img.id);
+        final int words = low.isEmpty() ? 0 : low.split("\\s+").length;
+        final boolean action = attachedNow || hasActionVerb(low) || words <= 3;
+        if (!attachedNow && hasAi && (!action || low.length() > 75)) {
+            return false;
+        }
 
         // "Поставь эту картинку на обложку трека"
-        if (low.contains("обложк") || low.contains("cover") || (low.contains("на трек") && imgRecent)) {
+        if ((low.contains("обложк") || low.contains("cover") || (low.contains("на трек") && imgRecent))
+            && (attachedNow || hasActionVerb(low) || words <= 2)) {
             final Message audio = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
             if (audio != null) {
                 applyTrackTransform(audio, null, null, false, img.mediaPath, null, null, null);
@@ -899,16 +971,18 @@ public final class IosgramAssistantEngine {
         }
 
         // Banner slicing
-        if (low.contains("баннер") || low.contains("нареж") || low.contains("разреж") || low.contains("пореж")
-            || low.contains("раздели") || low.contains("на 3") || low.contains("3 част") || low.contains("на три")
+        final boolean explicitBanner = low.contains("баннер") || low.contains("нареж") || low.contains("разреж") || low.contains("пореж")
+            || low.contains("slice") || low.contains("banner")
             || low.contains("3x1") || low.contains("3х1") || low.contains("3x2") || low.contains("3х2")
-            || low.contains("3x3") || low.contains("3х3") || low.contains("2x1") || low.contains("2х1")
-            || low.contains("slice") || low.contains("banner") || low.contains("сетк")) {
-            if (!imgRecent && !low.contains("баннер") && !low.contains("нареж") && !low.contains("разреж")) return false;
+            || low.contains("3x3") || low.contains("3х3") || low.contains("2x1") || low.contains("2х1");
+        final boolean splitBanner = imgRecent && (low.contains("раздели") || low.contains("3 част") || low.contains("2 част"))
+            && (low.contains("на 3") || low.contains("на три") || low.contains("на 2") || low.contains("част"));
+        if (explicitBanner || splitBanner) {
+            if (!imgRecent && !explicitBanner) return false;
             int cols = 3;
             int rows = 1;
-            if (low.contains("3x3") || low.contains("3х3") || low.contains("9 ")) { cols = 3; rows = 3; }
-            else if (low.contains("3x2") || low.contains("3х2") || low.contains("6 ")) { cols = 3; rows = 2; }
+            if (low.contains("3x3") || low.contains("3х3") || low.contains("9 част")) { cols = 3; rows = 3; }
+            else if (low.contains("3x2") || low.contains("3х2") || low.contains("6 част")) { cols = 3; rows = 2; }
             else if (low.contains("2x1") || low.contains("2х1") || low.contains("на 2") || low.contains("2 част")) { cols = 2; rows = 1; }
             String mode = IosgramAssistantMedia.MODE_PROFILE_FIT;
             if (low.contains("квадрат") || low.contains("1:1")) mode = IosgramAssistantMedia.MODE_SQUARE_1_1;
@@ -921,38 +995,38 @@ public final class IosgramAssistantEngine {
 
         if (!imgRecent) return false;
 
-        if (low.contains("стикер") || low.contains("512") || low.contains("sticker")) {
+        if (low.contains("стикер") || low.equals("512") || low.contains("512x512") || low.contains("sticker")) {
             runImageOp(img, "sticker", "");
             return true;
         }
-        if (low.contains("аватар") || low.contains("круг") || low.contains("avatar")) {
+        if (low.contains("аватар") || low.contains("в круг") || low.contains("кругл") || low.contains("avatar")) {
             runImageOp(img, "avatar", "");
             return true;
         }
-        if (low.contains("палитр") || low.contains("цвет") || low.contains("palette")) {
+        if (low.contains("палитр") || low.contains("цвета фото") || low.contains("вытащи цвет") || low.contains("palette")) {
             runImageOp(img, "palette", "");
             return true;
         }
-        if (low.contains("тему") || low.contains("тема из")) {
+        if (low.contains("тему из") || low.contains("тема из")) {
             runImageOp(img, "theme", "");
             return true;
         }
-        if (low.contains("чб") || low.contains("ч/б") || low.contains("черно-бел") || low.contains("чёрно-бел") || low.contains("bw")) {
+        if (low.contains("чб") || low.contains("ч/б") || low.contains("черно-бел") || low.contains("чёрно-бел") || low.equals("bw")) {
             runImageOp(img, "filter", "bw");
             return true;
         }
         if (low.contains("сепи") || low.contains("sepia")) { runImageOp(img, "filter", "sepia"); return true; }
-        if (low.contains("разм") || low.contains("блюр") || low.contains("blur")) { runImageOp(img, "filter", "blur"); return true; }
+        if (low.contains("размыт") || low.contains("размой") || low.contains("размаж") || low.contains("блюр") || low.contains("blur")) { runImageOp(img, "filter", "blur"); return true; }
         if (low.contains("полароид") || low.contains("polaroid")) { runImageOp(img, "filter", "polaroid"); return true; }
         if (low.contains("негатив") || low.contains("invert")) { runImageOp(img, "filter", "invert"); return true; }
         if (low.contains("поверн") || low.contains("rotate")) { runImageOp(img, "transform", "rot90"); return true; }
         if (low.contains("отзерк") || low.contains("отраз") || low.contains("flip")) { runImageOp(img, "transform", "fliph"); return true; }
-        if (low.contains("сжат") || low.contains("сожм") || low.contains("compress")) { runImageOp(img, "convert", "jpg_72"); return true; }
+        if (low.contains("сожм") || low.contains("сжать") || low.contains("compress")) { runImageOp(img, "convert", "jpg_72"); return true; }
         if (low.contains("в png") || low.equals("png")) { runImageOp(img, "convert", "png"); return true; }
         if (low.contains("в jpg") || low.equals("jpg")) { runImageOp(img, "convert", "jpg_94"); return true; }
         if (low.contains("в webp") || low.equals("webp")) { runImageOp(img, "convert", "webp"); return true; }
-        if (low.contains("exif") || low.contains("метаданн")) { runImageOp(img, "convert", "jpg_96"); return true; }
-        if (low.contains("1:1") || low.contains("квадрат")) { runImageOp(img, "crop", "1:1"); return true; }
+        if (low.contains("exif") || low.contains("убери метаданн") || low.contains("удали метаданн") || low.contains("очисти метаданн")) { runImageOp(img, "convert", "jpg_96"); return true; }
+        if (low.equals("1:1") || low.contains("в квадрат") || (low.contains("обреж") && (low.contains("1:1") || low.contains("квадрат")))) { runImageOp(img, "crop", "1:1"); return true; }
         if (low.contains("4:5")) { runImageOp(img, "crop", "4:5"); return true; }
         if (low.contains("16:9")) { runImageOp(img, "crop", "16:9"); return true; }
         if (low.contains("9:16") || low.contains("в сторис") || low.contains("в истор")) { runImageOp(img, "crop", "9:16_blur"); return true; }
@@ -1484,6 +1558,9 @@ public final class IosgramAssistantEngine {
             final IosgramAssistantAudio.RewriteResult res = IosgramAssistantAudio.rewriteTrack(
                 audio.mediaPath, finalTitle, finalArtist, finalAlbum, dur, cover
             );
+            if (res != null && !TextUtils.isEmpty(res.normalizedCoverPath)) {
+                IosgramAssistantDialog.prewarmAudioThumb(res.normalizedCoverPath);
+            }
             AndroidUtilities.runOnUIThread(() -> {
                 if (res == null || res.file == null || !res.file.exists()) {
                     pending.isPending = false;
@@ -1492,6 +1569,7 @@ public final class IosgramAssistantEngine {
                     return;
                 }
                 final String ext = IosgramAssistantMedia.extensionOf(res.file.getName());
+                final boolean hasCover = !TextUtils.isEmpty(res.normalizedCoverPath);
                 pending.isPending = false;
                 pending.mediaType = IosgramAssistantModels.MEDIA_AUDIO;
                 pending.mediaPath = res.file.getAbsolutePath();
@@ -1501,11 +1579,13 @@ public final class IosgramAssistantEngine {
                 note.append(IosgramConfig.t("Готово! ", "Done! "));
                 if (!res.id3Embedded) {
                     note.append(IosgramConfig.t(
-                        "Формат `." + ext + "` — при отправке в Telegram новое название, автор и обложка передадутся через метаданные Telegram.",
-                        "Format `." + ext + "` — when sent to Telegram, the new title, artist, and cover are attached via Telegram metadata."
+                        "Формат `." + ext + "` — при отправке в Telegram новое название и автор" + (hasCover ? " и обложка" : "") + " передадутся через метаданные Telegram.",
+                        "Format `." + ext + "` — when sent to Telegram, the new title, artist" + (hasCover ? ", and cover" : "") + " are attached via Telegram metadata."
                     ));
-                } else {
+                } else if (hasCover) {
                     note.append(IosgramConfig.t("Новые теги и обложка записаны прямо внутрь MP3.", "New tags and artwork are embedded right inside the MP3."));
+                } else {
+                    note.append(IosgramConfig.t("Новые теги записаны внутрь MP3 (обложки в файле не было — можешь добавить кнопкой «Обложка»).", "New tags are written inside the MP3 (no embedded cover was found — you can add one via Cover)."));
                 }
                 pending.text = note.toString();
                 final String idJson = IosgramAssistantModels.jstr("id", pending.id);
@@ -2312,7 +2392,15 @@ public final class IosgramAssistantEngine {
 
     // ---- LLM invocation ----
 
-    private static final Pattern TOOL_TAG_PAT = Pattern.compile("\\[\\[TOOL:([A-Z0-9_]+)(?::(.*?))?]]", Pattern.DOTALL);
+    private static final Pattern TOOL_TAG_PAT = Pattern.compile("`?\\[\\[TOOL:([A-Z0-9_]+)(?::(.*?))?]]`?", Pattern.DOTALL);
+
+    private static String stripPartialToolTags(String s) {
+        if (TextUtils.isEmpty(s)) return "";
+        String out = TOOL_TAG_PAT.matcher(s).replaceAll("");
+        final int open = out.indexOf("[[TOOL:");
+        if (open >= 0) out = out.substring(0, open);
+        return out.replace("``", "").trim();
+    }
 
     private void askAi(String prompt, String imagePath, String extraContext, boolean untrustedForwarded) {
         if (!IosgramAssistantConfig.hasAnyAiConfigured()) {
@@ -2339,10 +2427,12 @@ public final class IosgramAssistantEngine {
         final List<Message> history = new ArrayList<>(host.getMessages());
         final long excludeId = lastUserMsgId;
 
+        final String promptLow = prompt == null ? "" : prompt.toLowerCase(new Locale("ru")).trim();
+        final boolean promptIsQuestion = isConversationalOrQuestion(prompt == null ? "" : prompt, promptLow);
         IosgramAssistantLlm.completeAsync(host.getAccount(), history, excludeId, finalPrompt, imagePath, cancel,
             partial -> {
                 if (cancel.get() || !pending.isPending) return;
-                pending.text = IosgramAssistantMarkdown.sanitizeDots(partial);
+                pending.text = stripPartialToolTags(IosgramAssistantMarkdown.sanitizeDots(partial));
                 host.updateMessage(pending);
             },
             resp -> AndroidUtilities.runOnUIThread(() -> {
@@ -2375,12 +2465,13 @@ public final class IosgramAssistantEngine {
                     tm.appendReplacement(sb, "");
                 }
                 tm.appendTail(sb);
-                final String clean = sb.toString().trim();
+                final String clean = sb.toString().replace("``", "").replace(" .", ".").trim();
                 pending.text = clean.isEmpty() ? IosgramConfig.t("Готово!", "Done!") : clean;
                 pending.providerTag = resp.providerLabel;
 
                 if (!untrustedForwarded) {
                     for (String[] tg : tags) {
+                        if (promptIsQuestion && isMutatingToolTag(tg[0])) continue;
                         executeAiTag(tg[0], tg[1], clean, pending);
                     }
                 }
@@ -3129,6 +3220,9 @@ public final class IosgramAssistantEngine {
     }
 
     private void runEditLastTrackTool(String arg) {
+        final String trimmed = arg == null ? "" : arg.trim();
+        // Ignore bare marker mentions (e.g. model referencing the tag name in prose without JSON)
+        if (!trimmed.startsWith("{")) return;
         final Message lastAudio = findLastMedia(IosgramAssistantModels.MEDIA_AUDIO);
         if (lastAudio == null || TextUtils.isEmpty(lastAudio.mediaPath) || !new File(lastAudio.mediaPath).exists()) {
             host.addMessage(Message.bot(IosgramConfig.t(
@@ -3138,7 +3232,7 @@ public final class IosgramAssistantEngine {
             return;
         }
         try {
-            final JSONObject obj = new JSONObject(arg == null ? "" : arg.trim());
+            final JSONObject obj = new JSONObject(trimmed);
             final String title = jStr(obj, "title");
             final String artist = jStr(obj, "artist");
             final String album = jStr(obj, "album");
@@ -3232,8 +3326,11 @@ public final class IosgramAssistantEngine {
     }
 
     private boolean isLastMediaOfType(long msgId) {
+        final long breakId = IosgramAssistantConfig.getContextBreakId(host.getAccount());
+        if (breakId > 0L && msgId <= breakId) return false;
         final List<Message> list = host.getMessages();
-        for (int i = list.size() - 1; i >= 0; i--) {
+        final int minIdx = Math.max(0, list.size() - 9);
+        for (int i = list.size() - 1; i >= minIdx; i--) {
             final Message m = list.get(i);
             if (m != null && m.mediaType != IosgramAssistantModels.MEDIA_NONE) {
                 return m.id == msgId;
@@ -3243,12 +3340,24 @@ public final class IosgramAssistantEngine {
     }
 
     private String buildLightMediaContext(Message lastAudio, Message lastImage) {
+        final long breakId = IosgramAssistantConfig.getContextBreakId(host.getAccount());
         final StringBuilder sb = new StringBuilder();
-        if (lastAudio != null) {
+        if (lastAudio != null && (breakId <= 0L || lastAudio.id > breakId)) {
             final JSONObject m = lastAudio.meta();
-            sb.append("Last audio in chat: \"").append(m.optString("title")).append("\" - \"").append(m.optString("artist")).append("\". ");
+            final String title = m.optString("title", "");
+            final String artist = m.optString("artist", "");
+            final String ext = m.optString("ext", "");
+            final int dur = m.optInt("duration", 0);
+            final String cov = m.optString("cover", "");
+            final boolean hasCov = !TextUtils.isEmpty(cov) && new File(cov).isFile();
+            sb.append("Last audio in chat: title=\"").append(title)
+                .append("\", artist=\"").append(artist)
+                .append("\", ext=\"").append(ext.isEmpty() ? "unknown" : ext)
+                .append("\", duration_sec=").append(dur)
+                .append(", embedded_cover=").append(hasCov ? "present" : "none")
+                .append(". ");
         }
-        if (lastImage != null) {
+        if (lastImage != null && (breakId <= 0L || lastImage.id > breakId)) {
             final JSONObject m = lastImage.meta();
             sb.append("Last image in chat: ").append(m.optInt("w")).append("x").append(m.optInt("h")).append(". ");
         }
@@ -3261,7 +3370,58 @@ public final class IosgramAssistantEngine {
     }
 
     private static boolean looksLikeQuestionSentence(String low) {
-        return low.endsWith("?") || low.split("\\s+").length > 6;
+        return low.endsWith("?") || low.contains("?") || low.split("\\s+").length > 6;
+    }
+
+    private static boolean isMutatingToolTag(String name) {
+        return "EDIT_LAST_TRACK".equals(name) || "FIND_TRACK".equals(name)
+            || "CREATE_FILE".equals(name) || "CREATE_THEME".equals(name)
+            || "EDIT_LANG".equals(name) || "CREATE_WIDGET".equals(name)
+            || "APPLY_PROXY".equals(name) || "RETUNE_WARP".equals(name)
+            || "SEND_PROXY_LOG".equals(name) || "SEND_LAST_FILE".equals(name);
+    }
+
+    /** Returns true when text looks like a question, correction, complaint, or casual chat rather than a direct local command. */
+    boolean isConversationalOrQuestion(String raw, String low) {
+        if (TextUtils.isEmpty(low)) return true;
+        if (low.contains("?")) return true;
+        final String[] prefixes = {
+            "почему", "зачем", "отчего", "как так", "как это", "как работ", "что такое", "что значит", "что за ",
+            "разве", "неужели", "объясни", "расскажи", "скажи почему", "можешь объяснить",
+            "да нет", "неа", "нет ", "нет,", "не надо", "не нужно", "не то", "не про ", "я про ", "я ж ", "я же ",
+            "я имел", "имею в виду", "я спрашивал", "то что я", "стой", "стоп", "подожди", "ты чего", "ты что",
+            "а почему", "а зачем", "а как", "а куда", "а где", "а ты",
+            "why ", "how does", "how do ", "what is", "wait", "no,", "not that", "i meant", "i asked"
+        };
+        for (String p : prefixes) {
+            if (low.startsWith(p)) return true;
+        }
+        final String[] complaints = {
+            "удаляет", "удалил", "удалила", "удаляется", "пропадает", "пропал", "исчезает", "исчез",
+            "сломал", "бесит", "не работает", "не сохраня", "не понима", "выдает", "выдаёт", "подсовыва",
+            "неправильно", "почему ты", "баг", "глюч", "криво", "ошибк",
+            "deletes", "disappear", "broken", "doesn't work", "wrong", "annoying"
+        };
+        for (String c : complaints) {
+            if (low.contains(c)) return true;
+        }
+        if (low.equals("нет") || low.equals("да") || low.equals("хм") || low.equals("лол") || low.equals("ау")) return true;
+        return false;
+    }
+
+    private static boolean hasActionVerb(String low) {
+        final String[] verbs = {
+            "сделай", "сменить", "смени", "поменя", "замен", "постав", "добав", "установ", "примен", "оформ",
+            "налож", "достан", "извлек", "вытащ", "скача", "убер", "очист", "переимен", "покаж", "откро",
+            "нареж", "разреж", "пореж", "раздел", "обреж", "сброс", "сожм", "сжать", "поверн", "отзерк",
+            "отраз", "размой", "размаж", "расшифр", "транскриб", "перевед", "созда", "сгенер",
+            "set ", "change ", "make ", "apply ", "add ", "replace ", "extract ", "rename ", "clean ",
+            "slice ", "show ", "reset ", "convert ", "crop ", "blur ", "rotate ", "flip "
+        };
+        for (String v : verbs) {
+            if (low.contains(v)) return true;
+        }
+        return false;
     }
 
     private static String shortLabel(String s, int max) {

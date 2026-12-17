@@ -302,12 +302,14 @@ final class IosgramAssistantV2Actions {
             handleCountdownCommand(text);
             return true;
         }
-        if ((low.contains("краш") || low.contains("вылетает") || low.contains("вылетел") || low.contains("crash"))
-            && (low.contains("лог") || low.contains("почему") || low.contains("проверь") || low.contains("разбер") || low.contains("отчет") || low.contains("отчёт"))) {
+        final boolean conversational = IosgramAssistantConfig.hasAnyAiConfigured() && engine.isConversationalOrQuestion(text, low);
+        if (!conversational && (low.contains("краш") || low.contains("вылетает") || low.contains("вылетел") || low.contains("crash"))
+            && (low.contains("лог") || low.contains("проверь") || low.contains("разбер") || low.contains("отчет") || low.contains("отчёт"))) {
             postCrashAnalysis();
             return true;
         }
-        if ((low.contains("тем") || low.contains("theme")) && (low.contains("сделай") || low.contains("создай") || low.contains("make") || low.contains("create") || low.contains("перекрас"))) {
+        final boolean mentionsThemeWord = low.matches("(?iu).*?(?:^|[\\s,.!?:;])тем[ауеыой]?(?:$|[\\s,.!?:;]).*") || low.contains("theme") || low.contains("attheme");
+        if (!conversational && mentionsThemeWord && (low.contains("сделай") || low.contains("создай") || low.contains("make") || low.contains("create") || low.contains("перекрас"))) {
             final String preset = IosgramAssistantThemeGen.detectOfflinePreset(low);
             if (preset != null) {
                 buildAndPostTheme(IosgramAssistantThemeGen.ThemeSpec.preset(preset));
@@ -320,7 +322,9 @@ final class IosgramAssistantV2Actions {
             handleThemeCommand("");
             return true;
         }
-        if ((low.contains("язык") || low.contains("строк") || low.contains("надпис") || low.contains("локализац") || low.contains("langpack") || low.contains("language"))
+        final boolean mentionsAppLang = low.contains("язык") || low.contains("локализац") || low.contains("langpack") || low.contains("language")
+            || low.contains("интерфейс") || low.contains("перевод приложен") || low.contains("строк приложен") || low.contains("строку приложен") || low.contains("надпис");
+        if (!conversational && mentionsAppLang
             && (low.contains("сделай") || low.contains("измени") || low.contains("поменя") || low.contains("замен") || low.contains("редактир") || low.contains("найд") || low.contains("экспорт") || low.contains("edit") || low.contains("change") || low.contains("replace") || low.contains("find"))) {
             if (low.contains("найд") || low.contains("find")) {
                 final String q = text.replaceFirst("(?iu)^.*?(?:найд[иь]|find)\\s+(?:строк[уи]|надпис[ьи]|string)?\\s*", "").trim();
@@ -338,7 +342,7 @@ final class IosgramAssistantV2Actions {
             handleLangCommand("");
             return true;
         }
-        if ((low.contains("виджет") || low.contains("widget")) && (low.contains("сделай") || low.contains("создай") || low.contains("html") || low.contains("make") || low.contains("шаблон"))) {
+        if (!conversational && (low.contains("виджет") || low.contains("widget")) && (low.contains("сделай") || low.contains("создай") || low.contains("html") || low.contains("make") || low.contains("шаблон"))) {
             handleWidgetCommand(text);
             return true;
         }

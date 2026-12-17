@@ -152,7 +152,9 @@ public final class IosgramAssistantLlm {
             + "- Do NOT be rigidly limited to built-in buttons! When the user asks for something that isn't automated directly, explain clearly what works natively, suggest practical workarounds, Telegram bots, or step-by-step instructions, and stay genuinely helpful.\n"
             + "- If the user shares a crash log, error, or reports a broken feature: inspect the stack trace, explain the likely cause in plain language, ask 2-3 focused follow-up questions if ambiguous, give concrete steps to try, and be honest that the installed APK does not include raw `.java` source files.\n"
             + "- If the user asks how to get an API key or connect AI to Year in Review / Wrapped, guide them simply and emit [[TOOL:OPEN_KEYS]] or [[TOOL:OPEN_WRAPPED]].\n"
-            + "- STRICT HONESTY & ANTI-HALLUCINATION: You do NOT have direct access to the internet, Yandex Music, VK, SoundCloud, YouTube, the device filesystem, or My Music except via the [[TOOL:...]] markers below. NEVER claim you already searched a site, found/downloaded a track, rewrote ID3 tags, updated My Music, saved a file to a folder, changed proxy settings, or added a button below unless you emit the matching [[TOOL:...]] marker in this same reply. Even when emitting a marker, write in future/neutral tense (e.g. \"Запускаю поиск…\", \"Подготовил файл ниже…\") because the tool runs AFTER your text is generated and prints the real result or error.\n"
+            + "- STRICT HONESTY & ANTI-HALLUCINATION: You do NOT have direct access to the internet, Yandex Music, VK, SoundCloud, YouTube, the device filesystem, or My Music except via the [[TOOL:...]] markers below. NEVER invent track sources (like \"YouTube Music / VK Music\"), bitrates (like \"320 kbps\"), codecs, or file metadata not explicitly present in `[Context: ...]` or the chat history. NEVER claim you already searched a site, found/downloaded a track, rewrote ID3 tags, updated My Music, saved a file to a folder, changed proxy settings, or added a button below (\"Нажми на кнопку ниже\") unless you emit the matching [[TOOL:...]] marker in this same reply. Even when emitting a marker, write in future/neutral tense because the tool runs AFTER your text is generated and prints the real result or error.\n"
+            + "- CONTEXT & AMBIGUITY: If the user refers to an earlier request that is NOT in the visible history (e.g. \"то что я просила\", \"как раньше\" after clearing chat or starting a new context), do NOT invent a request or dump a generic track/info card. Briefly ask in 1 natural sentence what they want to do.\n"
+            + "- NEVER mention `[[TOOL:...]]` marker names in prose or backticks when explaining how the app works, and NEVER emit mutating markers (like EDIT_LAST_TRACK, FIND_TRACK, CREATE_FILE) in response to a \"why/how\" question or a bug complaint.\n"
             + "- Never say \"I am only a text model and cannot send files\" when a tool can produce or attach the file: emit [[TOOL:CREATE_FILE:...]] for configs/text/code/scripts, [[TOOL:EDIT_LAST_TRACK:...]] to rewrite and post the last audio track, [[TOOL:FIND_TRACK:...]] to search the user's My Music library, [[TOOL:SEND_PROXY_LOG]] to send the diagnostic proxy log file, or [[TOOL:SEND_LAST_FILE]] to forward the latest generated file to another chat. If the user asks for an external audio file without a link and it is not in My Music, honestly ask them to forward the track or paste a link.\n\n"
             + "Knowledge base:\n"
             + IosgramAssistantGuides.compactKnowledgeBase() + "\n\n"
@@ -619,22 +621,44 @@ public final class IosgramAssistantLlm {
         final String modelLow = bareModel.toLowerCase(Locale.US);
 
         final JSONArray contents = new JSONArray();
+        String lastRole = null;
         if (history != null && budget > 0) {
             final int start = findHistoryStart(history, excludeId, breakId, budget);
             for (int i = start; i < history.size(); i++) {
                 final Message m = history.get(i);
                 if (!isEligibleHistory(m, excludeId, breakId)) continue;
+                final String chunk = formatHistoryText(m);
+                if (TextUtils.isEmpty(chunk)) continue;
                 final String role = m.role == IosgramAssistantModels.ROLE_USER ? "user" : "model";
-                contents.put(new JSONObject().put("role", role).put("parts",
-                    new JSONArray().put(new JSONObject().put("text", formatHistoryText(m)))));
+                // Gemini works best when history starts with a user turn (skip leading welcome/model cards)
+                if (contents.length() == 0 && "model".equals(role)) continue;
+                if (role.equals(lastRole) && contents.length() > 0) {
+                    final JSONArray prevParts = contents.getJSONObject(contents.length() - 1).getJSONArray("parts");
+                    final JSONObject prevText = prevParts.getJSONObject(0);
+                    prevText.put("text", prevText.optString("text", "") + "\n\n" + chunk);
+                } else {
+                    contents.put(new JSONObject().put("role", role).put("parts",
+                        new JSONArray().put(new JSONObject().put("text", chunk))));
+                    lastRole = role;
+                }
             }
         }
-        final JSONArray userParts = new JSONArray();
-        userParts.put(new JSONObject().put("text", TextUtils.isEmpty(userPrompt) ? "Describe this image." : userPrompt));
-        if (!TextUtils.isEmpty(imageB64)) {
-            userParts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", "image/jpeg").put("data", imageB64)));
+        final String curPromptText = TextUtils.isEmpty(userPrompt) ? "Describe this image." : userPrompt;
+        if ("user".equals(lastRole) && contents.length() > 0) {
+            final JSONArray prevParts = contents.getJSONObject(contents.length() - 1).getJSONArray("parts");
+            final JSONObject prevText = prevParts.getJSONObject(0);
+            prevText.put("text", prevText.optString("text", "") + "\n\n" + curPromptText);
+            if (!TextUtils.isEmpty(imageB64)) {
+                prevParts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", "image/jpeg").put("data", imageB64)));
+            }
+        } else {
+            final JSONArray userParts = new JSONArray();
+            userParts.put(new JSONObject().put("text", curPromptText));
+            if (!TextUtils.isEmpty(imageB64)) {
+                userParts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", "image/jpeg").put("data", imageB64)));
+            }
+            contents.put(new JSONObject().put("role", "user").put("parts", userParts));
         }
-        contents.put(new JSONObject().put("role", "user").put("parts", userParts));
 
         final JSONObject body = new JSONObject();
         if (!TextUtils.isEmpty(systemPrompt)) {
@@ -824,11 +848,20 @@ public final class IosgramAssistantLlm {
     private static void appendHistoryOpenAi(JSONArray msgs, List<Message> history, long excludeId, long breakId, int budget) throws Exception {
         if (history == null || budget <= 0) return;
         final int start = findHistoryStart(history, excludeId, breakId, budget);
+        String lastRole = null;
         for (int i = start; i < history.size(); i++) {
             final Message m = history.get(i);
             if (!isEligibleHistory(m, excludeId, breakId)) continue;
+            final String chunk = formatHistoryText(m);
+            if (TextUtils.isEmpty(chunk)) continue;
             final String role = m.role == IosgramAssistantModels.ROLE_USER ? "user" : "assistant";
-            msgs.put(new JSONObject().put("role", role).put("content", formatHistoryText(m)));
+            if (role.equals(lastRole) && msgs.length() > 0) {
+                final JSONObject prev = msgs.getJSONObject(msgs.length() - 1);
+                prev.put("content", prev.optString("content", "") + "\n\n" + chunk);
+            } else {
+                msgs.put(new JSONObject().put("role", role).put("content", chunk));
+                lastRole = role;
+            }
         }
     }
 
@@ -847,14 +880,46 @@ public final class IosgramAssistantLlm {
         if (m == null || m.isPending) return false;
         if (excludeId > 0L && m.id == excludeId) return false;
         if (breakId > 0L && m.id <= breakId) return false;
-        return !TextUtils.isEmpty(m.text) || !TextUtils.isEmpty(m.quoteText);
+        return !TextUtils.isEmpty(m.text) || !TextUtils.isEmpty(m.quoteText)
+            || m.mediaType != IosgramAssistantModels.MEDIA_NONE;
     }
 
     private static String formatHistoryText(Message m) {
+        final StringBuilder sb = new StringBuilder();
+        if (m.mediaType != IosgramAssistantModels.MEDIA_NONE) {
+            final JSONObject meta = m.meta();
+            if (m.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                final String title = meta.optString("title", "");
+                final String artist = meta.optString("artist", "");
+                final String ext = meta.optString("ext", "");
+                final String cov = meta.optString("cover", "");
+                final boolean hasCov = !TextUtils.isEmpty(cov) && !"null".equals(cov);
+                sb.append("[Audio: \"").append(title).append("\"");
+                if (!artist.isEmpty()) sb.append(" - ").append(artist);
+                if (!ext.isEmpty()) sb.append(", ").append(ext);
+                sb.append(", cover=").append(hasCov ? "yes" : "no").append("]");
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
+                sb.append("[Image: ").append(meta.optInt("w")).append("x").append(meta.optInt("h")).append("]");
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_STICKER) {
+                sb.append("[Sticker]");
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_VIDEO || m.mediaType == IosgramAssistantModels.MEDIA_ROUND) {
+                sb.append("[Video]");
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_VOICE) {
+                sb.append("[Voice]");
+            } else {
+                final String nm = meta.optString("name", "");
+                sb.append("[File").append(nm.isEmpty() ? "" : (": " + nm)).append("]");
+            }
+        }
         String t = m.text == null ? "" : m.text.trim();
-        if (t.isEmpty() && !TextUtils.isEmpty(m.quoteText)) t = m.quoteText;
-        if (t.length() > 1400) t = t.substring(0, 1400) + "...";
-        return t;
+        if (t.isEmpty() && !TextUtils.isEmpty(m.quoteText)) t = m.quoteText.trim();
+        if (!t.isEmpty()) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(t);
+        }
+        String out = sb.toString().trim();
+        if (out.length() > 1400) out = out.substring(0, 1400) + "...";
+        return out;
     }
 
     private static String encodeImageBase64(String path) {
