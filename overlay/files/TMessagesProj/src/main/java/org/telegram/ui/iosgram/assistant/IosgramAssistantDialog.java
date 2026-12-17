@@ -704,7 +704,6 @@ public final class IosgramAssistantDialog {
             st.bg_primary = true;
             st.flags |= TLObject.FLAG_0;
             btn.style = st;
-            btn.flags |= TLObject.FLAG_10;
         }
         return btn;
     }
