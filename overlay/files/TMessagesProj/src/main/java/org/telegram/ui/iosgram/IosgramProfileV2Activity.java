@@ -209,8 +209,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (!contentOverColor) {
                 return Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider);
             }
-            // Match iOS Telegram & ProfileActivity.ContentResourcesProvider: translucent card over colored profile backdrop.
-            return ColorUtils.calculateLuminance(contentEdgeColor | 0xFF000000) > 0.62 ? 0x14000000 : 0x16FFFFFF;
+            // Match RoundedSectionCard (username/bio/channel sections) over colored profile backdrop.
+            return IosgramProfileV2Views.RoundedSectionCard.tintedColor(contentEdgeColor);
         }
 
         @Override
@@ -4444,8 +4444,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             a.actionButtonsRow.setTranslationX(bandLeft);
             a.actionButtonsRow.setTranslationY(buttonsYf);
             a.actionButtonsRow.applyHeaderLayout(headerModel, density);
-            a.actionButtonsRow.setAlpha((float) (1.0 - IosgramProfileV2Model.smooth(
-                    IosgramProfileV2Model.ramp(a.expandProgress, 0.72, 0.98))));
+            final double expandBtnAlpha = 1.0 - IosgramProfileV2Model.smooth(
+                    IosgramProfileV2Model.ramp(a.expandProgress, 0.72, 0.98));
+            final float btnBottom = buttonsYf + a.actionButtonsRow.getMeasuredHeight();
+            final double scrollBtnAlpha = IosgramProfileV2Model.smooth(
+                    IosgramProfileV2Model.ramp(btnBottom - pinnedHeaderBottomY, AndroidUtilities.dpf2(4f), AndroidUtilities.dpf2(40f)));
+            a.actionButtonsRow.setAlpha((float) (expandBtnAlpha * scrollBtnAlpha));
 
             final float cardsYf = restFirstCardTopY + layoutShiftPx - scrollPx;
             final int cardsY = Math.round(cardsYf);

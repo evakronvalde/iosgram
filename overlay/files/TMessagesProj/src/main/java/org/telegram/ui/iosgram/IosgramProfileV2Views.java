@@ -1320,11 +1320,14 @@ public final class IosgramProfileV2Views {
             paint2.setStrokeWidth(Math.max(1.0f, AndroidUtilities.dpf2(0.55f)));
         }
 
+        public static int tintedColor(int edgeColor) {
+            return ColorUtils.blendARGB(0x52000000, ColorUtils.setAlphaComponent(edgeColor, 0x6B), 0.28f);
+        }
+
         @Override // android.widget.LinearLayout, android.view.View
         protected void onDraw(Canvas canvas) {
             if (this.overColor) {
-                final int tinted = ColorUtils.blendARGB(0x52000000, ColorUtils.setAlphaComponent(this.overEdgeColor, 0x6B), 0.28f);
-                this.cardPaint.setColor(tinted);
+                this.cardPaint.setColor(tintedColor(this.overEdgeColor));
             } else {
                 this.cardPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
             }

@@ -20904,7 +20904,7 @@ index 4903cb5..5789fb1 100644
  
          private boolean isRTL = false;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
-index 3fa7042..289027f 100644
+index 3fa7042..10ea563 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
 @@ -286,6 +286,13 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
@@ -21812,7 +21812,7 @@ index 3fa7042..289027f 100644
          private boolean isCenter;
  
          public void setIsCenter() {
-@@ -3694,4 +4164,378 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
+@@ -3694,4 +4164,477 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
          keys.add(Theme.key_chat_outLoader);
          keys.add(Theme.key_chat_inLoader);
      }
@@ -22110,6 +22110,14 @@ index 3fa7042..289027f 100644
 +            return;
 +        }
 +        final String title = actionBar.getTitle();
++        final float headerTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
++        final boolean[] hdrTracking = new boolean[1];
++        final boolean[] hdrDragging = new boolean[1];
++        final boolean[] hdrOnGrabber = new boolean[1];
++        final float[] hdrStart = new float[2];
++        final float[] hdrLast = new float[2]; // [0]=rawY, [1]=vy (px/ms)
++        final long[] hdrLastTime = new long[1];
++
 +        iosHeader = new FrameLayout(context) {
 +            private boolean hidden() {
 +                return actionBar.isSearchFieldVisible();
@@ -22130,22 +22138,105 @@ index 3fa7042..289027f 100644
 +                if (!hide) super.dispatchDraw(canvas);
 +            }
 +
++            private boolean inActionMenuZone(float x) {
++                final int reserve = dp(isMyList() ? 104 : 56);
++                final int w = getWidth();
++                if (w <= reserve) return false;
++                return LocaleController.isRTL ? (x <= reserve) : (x >= w - reserve);
++            }
++
 +            @Override
 +            public boolean dispatchTouchEvent(MotionEvent ev) {
-+                return !hidden() && super.dispatchTouchEvent(ev);
++                if (hidden() || isDismissed()) {
++                    hdrTracking[0] = false;
++                    hdrDragging[0] = false;
++                    return false;
++                }
++                final int act = ev.getActionMasked();
++                if (act == MotionEvent.ACTION_DOWN) {
++                    if (inActionMenuZone(ev.getX())) {
++                        hdrTracking[0] = false;
++                        return false;
++                    }
++                    hdrTracking[0] = true;
++                    hdrDragging[0] = false;
++                    hdrOnGrabber[0] = ev.getY() <= dp(30) && Math.abs(ev.getX() - getWidth() * 0.5f) <= dp(90);
++                    hdrStart[0] = ev.getRawX();
++                    hdrStart[1] = ev.getRawY();
++                    hdrLast[0] = ev.getRawY();
++                    hdrLast[1] = 0f;
++                    hdrLastTime[0] = SystemClock.uptimeMillis();
++                    return true;
++                }
++                if (!hdrTracking[0]) {
++                    return false;
++                }
++                if (act == MotionEvent.ACTION_MOVE) {
++                    final float rawY = ev.getRawY();
++                    final float dy = rawY - hdrStart[1];
++                    final float dx = ev.getRawX() - hdrStart[0];
++                    final long now = SystemClock.uptimeMillis();
++                    final long dt = now - hdrLastTime[0];
++                    if (dt > 0) {
++                        final float instVy = (rawY - hdrLast[0]) / (float) dt;
++                        hdrLast[1] = hdrLast[1] * 0.45f + instVy * 0.55f;
++                        hdrLast[0] = rawY;
++                        hdrLastTime[0] = now;
++                    }
++                    if (!hdrDragging[0] && dy > headerTouchSlop * 0.55f && dy > Math.abs(dx) * 0.75f) {
++                        hdrDragging[0] = true;
++                        if (getParent() != null) {
++                            getParent().requestDisallowInterceptTouchEvent(true);
++                        }
++                        if (containerView != null) {
++                            containerView.animate().cancel();
++                        }
++                    }
++                    if (hdrDragging[0] && containerView != null) {
++                        final float shift = Math.max(0f, dy);
++                        containerView.setTranslationY(shift);
++                        if (backDrawable != null) {
++                            final float p = Math.max(0f, 1f - shift / Math.max(1f, containerView.getHeight() * 0.65f));
++                            backDrawable.setAlpha(dimBehind ? Math.round(dimBehindAlpha * p) : 0);
++                        }
++                    }
++                    return true;
++                }
++                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
++                    final float dy = ev.getRawY() - hdrStart[1];
++                    final float dx = ev.getRawX() - hdrStart[0];
++                    final boolean wasDragging = hdrDragging[0];
++                    final boolean wasGrabber = hdrOnGrabber[0];
++                    hdrTracking[0] = false;
++                    hdrDragging[0] = false;
++                    if (getParent() != null) {
++                        getParent().requestDisallowInterceptTouchEvent(false);
++                    }
++                    if (wasDragging) {
++                        final boolean shouldDismiss = act == MotionEvent.ACTION_UP
++                                && (dy > dp(72) || (hdrLast[1] > 0.5f && dy > dp(20)));
++                        if (shouldDismiss) {
++                            dismiss();
++                        } else if (containerView != null) {
++                            containerView.animate()
++                                    .translationY(0f)
++                                    .setDuration(220)
++                                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
++                                    .start();
++                            if (backDrawable != null) {
++                                backDrawable.setAlpha(dimBehind ? dimBehindAlpha : 0);
++                            }
++                        }
++                    } else if (act == MotionEvent.ACTION_UP && wasGrabber
++                            && Math.hypot(dx, dy) <= headerTouchSlop) {
++                        dismiss();
++                    }
++                    return true;
++                }
++                return super.dispatchTouchEvent(ev);
 +            }
 +        };
-+        // Subtle top grabber matching the regular player (swipe down or tap to dismiss)
-+        final FrameLayout grabberHit = new FrameLayout(context);
-+        final View grabber = new View(context);
-+        final android.graphics.drawable.GradientDrawable gb = new android.graphics.drawable.GradientDrawable();
-+        gb.setColor(getThemedColor(Theme.key_sheet_scrollUp));
-+        gb.setCornerRadius(dp(2));
-+        grabber.setBackground(gb);
-+        grabberHit.addView(grabber, LayoutHelper.createFrame(36, 4, Gravity.CENTER));
-+        grabberHit.setContentDescription(LocaleController.getString(R.string.Close));
-+        grabberHit.setOnClickListener(v -> dismiss());
-+        iosHeader.addView(grabberHit, LayoutHelper.createFrame(68, 18, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 0, 0, 0));
++        iosHeader.setContentDescription(LocaleController.getString(R.string.Close));
 +
 +        iosHeaderTitle = new TextView(context);
 +        iosHeaderTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
@@ -22155,7 +22246,15 @@ index 3fa7042..289027f 100644
 +        iosHeaderTitle.setEllipsize(TextUtils.TruncateAt.END);
 +        iosHeaderTitle.setGravity(Gravity.CENTER);
 +        iosHeaderTitle.setText(title);
-+        iosHeader.addView(iosHeaderTitle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 64, 8, 64, 0));
++        iosHeader.addView(iosHeaderTitle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 64, 10, 64, 0));
++
++        // Subtle top grabber matching the regular player (drag down anywhere on header/grabber or tap grabber to dismiss)
++        final View grabber = new View(context);
++        final android.graphics.drawable.GradientDrawable gb = new android.graphics.drawable.GradientDrawable();
++        gb.setColor(getThemedColor(Theme.key_sheet_scrollUp));
++        gb.setCornerRadius(dp(2));
++        grabber.setBackground(gb);
++        iosHeader.addView(grabber, LayoutHelper.createFrame(36, 4, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
 +
 +        final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP);
 +        lp.height = ActionBar.getCurrentActionBarHeight();
@@ -58146,7 +58245,7 @@ index 9782c53..01086f8 100644
  
              val task = project.tasks.register<GenerateLocalizationUtilsJavaTask>(
 diff --git a/gradle.properties b/gradle.properties
-index bc4d48b..1a893fa 100644
+index bc4d48b..1740b79 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -11,23 +11,25 @@
@@ -58157,7 +58256,7 @@ index bc4d48b..1a893fa 100644
 +# org.gradle.parallel=false
  #Sat Mar 12 05:53:50 MSK 2016
 -APP_VERSION_CODE=7421
-+APP_VERSION_CODE=7429
++APP_VERSION_CODE=7430
  APP_VERSION_NAME=13.4.6
  APP_PACKAGE=org.telegram.messenger
  IS_PRIVATE=false
