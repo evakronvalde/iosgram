@@ -229,7 +229,7 @@ public final class IosgramWrappedImageResolver {
         }
         final String prevDiag = IosgramWrappedSecrets.getLastImageDiag();
         if (!TextUtils.isEmpty(prevDiag) && !prevDiag.startsWith("dl=")) {
-            IosgramWrappedSecrets.setLastImageDiag(prevDiag + " · " + diag);
+            IosgramWrappedSecrets.setLastImageDiag(prevDiag + "; " + diag);
         } else {
             IosgramWrappedSecrets.setLastImageDiag(diag.toString());
         }

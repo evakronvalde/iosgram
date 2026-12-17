@@ -395,7 +395,7 @@ public class IosgramGiftCatalogActivity extends BaseFragment implements Notifica
             long onSale = 0;
             for (TL_stars.StarGift g : list) onSale += Math.max(0, g.availability_resale);
             s.text = (segment == SEG_ALL ? t("Подарков: ", "Gifts: ") : t("Коллекций: ", "Collections: ")) + list.size()
-                + (onSale > 0 ? t(" · на маркете ", " · on sale ") + LocaleController.formatNumber(onSale, ' ') : "");
+                + (onSale > 0 ? t(", на маркете ", ", on sale ") + LocaleController.formatNumber(onSale, ' ') : "");
             rows.add(s);
             for (TL_stars.StarGift g : list) {
                 final Row r = new Row(T_GIFT);

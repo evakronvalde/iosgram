@@ -631,7 +631,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
             set = s;
             title.setText(s.set.title);
             String count = LocaleController.formatPluralString(s.set.emojis ? "EmojiCount" : "Stickers", s.set.count);
-            if (s.set.official) count = count + " · " + t("официальный", "official");
+            if (s.set.official) count = count + ", " + t("официальный", "official");
             sub.setText(count);
             final ArrayList<TLRPC.Document> docs = new ArrayList<>();
             if (s instanceof TLRPC.TL_stickerSetFullCovered) {

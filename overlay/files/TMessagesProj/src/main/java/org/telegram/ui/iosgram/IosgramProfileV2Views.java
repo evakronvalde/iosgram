@@ -1552,7 +1552,7 @@ public final class IosgramProfileV2Views {
                 this.subtitleView.setTextColor(overColor ? 0xB8FFFFFF : (dark ? -1712591883 : -1724105661));
             }
             if (this.chevronView != null) {
-                final int cc = overColor ? 0x99FFFFFF : (dark ? 1508633589 : 1295793219);
+                final int cc = overColor ? 0x70FFFFFF : (dark ? 0x4DEBEBF5 : 0x4D3C3C43);
                 this.chevronView.setColorFilter(new PorterDuffColorFilter(cc, PorterDuff.Mode.SRC_IN));
             }
         }
@@ -1582,7 +1582,7 @@ public final class IosgramProfileV2Views {
             if (i != 0) {
                 ImageView imageView = new ImageView(context);
                 this.iconView = imageView;
-                imageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 imageView.setImageResource(i);
                 imageView.setColorFilter(new PorterDuffColorFilter(z2 ? -50384 : IosColors.accent(), PorterDuff.Mode.SRC_IN));
                 addView(imageView, LayoutHelper.createFrame(24, 24.0f, 8388627, 16.0f, 0.0f, 0.0f, 0.0f));
@@ -1612,9 +1612,10 @@ public final class IosgramProfileV2Views {
                 if (z3) {
                     ImageView imageView2 = new ImageView(context);
                     this.chevronView = imageView2;
-                    imageView2.setImageResource(R.drawable.ios_item_list_disclosurearrow);
-                    imageView2.setColorFilter(new PorterDuffColorFilter(zIsCurrentThemeDark ? 1508633589 : 1295793219, PorterDuff.Mode.SRC_IN));
-                    linearLayout.addView(imageView2, LayoutHelper.createLinear(16, 16));
+                    imageView2.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    imageView2.setImageResource(R.drawable.ios_wallet_chevron);
+                    imageView2.setColorFilter(new PorterDuffColorFilter(zIsCurrentThemeDark ? 0x4DEBEBF5 : 0x4D3C3C43, PorterDuff.Mode.SRC_IN));
+                    linearLayout.addView(imageView2, LayoutHelper.createLinear(8, 16));
                 }
                 addView(linearLayout, LayoutHelper.createFrame(-2, -2.0f, 8388629, 0.0f, 0.0f, 14.0f, 0.0f));
             }

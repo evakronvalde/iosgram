@@ -802,10 +802,10 @@ public class IosgramStatsSheet extends BottomSheet {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(android.view.Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(getContext());
-        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         icon.setImageResource(iconRes);
-        icon.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
-        top.addView(icon, LayoutHelper.createLinear(15, 15, 0, 0, 6, 0));
+        icon.setColorFilter(new PorterDuffColorFilter(accent(), PorterDuff.Mode.SRC_IN));
+        top.addView(icon, LayoutHelper.createLinear(20, 20, 0, 0, 6, 0));
         TextView lbl = text(12f, IosFonts.medium(), secondaryColor());
         lbl.setText(label);
         lbl.setSingleLine(true);
@@ -897,34 +897,35 @@ public class IosgramStatsSheet extends BottomSheet {
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
 
         android.widget.FrameLayout badge = new android.widget.FrameLayout(ctx);
+        final int aiAcc = accent();
+        final int aiFg = AndroidUtilities.computePerceivedBrightness(aiAcc) > 0.72f ? 0xFF000000 : 0xFFFFFFFF;
         GradientDrawable bbg = new GradientDrawable();
-        bbg.setCornerRadius(AndroidUtilities.dp(8f));
-        bbg.setColor(0xFF5856D6);
+        bbg.setCornerRadius(AndroidUtilities.dp(9f));
+        bbg.setColor(aiAcc);
         badge.setBackground(bbg);
         ImageView bi = new ImageView(ctx);
-        bi.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        bi.setScaleType(ImageView.ScaleType.FIT_CENTER);
         bi.setImageResource(R.drawable.ios_item_list_icons_aitools);
-        bi.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-        bi.setPadding(AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f));
+        bi.setColorFilter(new PorterDuffColorFilter(aiFg, PorterDuff.Mode.SRC_IN));
         badge.addView(bi, LayoutHelper.createFrame(-1, -1));
-        head.addView(badge, LayoutHelper.createLinear(28, 28, 0, 0, 10, 0));
+        head.addView(badge, LayoutHelper.createLinear(34, 34, 0, 0, 12, 0));
 
         LinearLayout tcol = new LinearLayout(ctx);
         tcol.setOrientation(LinearLayout.VERTICAL);
         TextView title = text(14.5f, IosFonts.semibold(), textColor());
-        title.setText(IosgramConfig.t("Краткий ИИ-вывод", "AI Summary"));
+        title.setText(IosgramConfig.t("Краткая сводка", "AI Summary"));
         tcol.addView(title, LayoutHelper.createLinear(-1, -2));
         TextView sub = text(12f, IosFonts.regular(), secondaryColor());
         if (this.tldrLoading) {
             sub.setText(IosgramConfig.t("Анализирую статистику чата…", "Summarizing chat stats…"));
         } else if (this.tldrResult != null && this.tldrResult.ok) {
             sub.setText(!TextUtils.isEmpty(this.tldrResult.modelId)
-                ? (IosgramConfig.t("Кэш · ", "Cached · ") + this.tldrResult.modelId)
-                : IosgramConfig.t("Сохранено локально", "Saved locally"));
+                ? (IosgramConfig.t("Готово — ", "Ready — ") + this.tldrResult.modelId)
+                : IosgramConfig.t("Сохранено на устройстве", "Saved on device"));
         } else if (!configured) {
-            sub.setText(IosgramConfig.t("Локальный разбор · темы и слова", "Local recap · topics & words"));
+            sub.setText(IosgramConfig.t("Темы и частые слова", "Topics and words"));
         } else {
-            sub.setText(IosgramConfig.t("Личный вывод · темы, слова и динамика", "Personal recap · topics, words & rhythm"));
+            sub.setText(IosgramConfig.t("Темы, слова и динамика", "Topics, words and rhythm"));
         }
         tcol.addView(sub, LayoutHelper.createLinear(-1, -2, 0, 1, 0, 0));
         head.addView(tcol, LayoutHelper.createLinear(0, -2, 1f));
@@ -941,7 +942,7 @@ public class IosgramStatsSheet extends BottomSheet {
                 StringBuilder sb = new StringBuilder();
                 if (!TextUtils.isEmpty(res.headline)) sb.append(res.headline).append('\n');
                 sb.append(res.summary);
-                for (String pt : res.points) sb.append("\n· ").append(pt);
+                for (String pt : res.points) sb.append("\n— ").append(pt);
                 AndroidUtilities.addToClipboard(sb.toString());
                 android.widget.Toast.makeText(getContext(), IosgramConfig.t("Вывод скопирован", "Summary copied"), android.widget.Toast.LENGTH_SHORT).show();
             });
@@ -1146,7 +1147,7 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void addShare(final IosgramDialogStats.Result result) {
-        addHeader(IosgramConfig.t("Поделиться", "Share"));
+        addHeader(IosgramConfig.t("📤 Поделиться", "📤 Share"));
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(0);
         linearLayout.addView(shareTile(R.drawable.ios_chat_context_menu_image, IosgramConfig.t("Картинкой", "Image"), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda20
@@ -1805,7 +1806,7 @@ public class IosgramStatsSheet extends BottomSheet {
         IosFonts.textViewSetTextSize(textView, 1, 13.0f);
         textView.setTextColor(secondaryColor());
         textView.setAllCaps(true);
-        textView.setText(str != null ? str.toUpperCase(Locale.getDefault()) : "");
+        textView.setText(Emoji.replaceEmoji(str != null ? str.toUpperCase(Locale.getDefault()) : "", textView.getPaint().getFontMetricsInt(), false));
         this.content.addView(textView, LayoutHelper.createLinear(-1, -2, 32.0f, 22.0f, 32.0f, 7.0f));
     }
 
@@ -1831,7 +1832,7 @@ public class IosgramStatsSheet extends BottomSheet {
         if (linearLayout.getChildCount() > 0) {
             View view = new View(getContext());
             view.setBackgroundColor(separatorColor());
-            linearLayout.addView(view, LayoutHelper.createLinear(-1, 0, i != 0 ? 59.0f : 16.0f, 0.0f, 0.0f, 0.0f));
+            linearLayout.addView(view, LayoutHelper.createLinear(-1, 0, i != 0 ? 63.0f : 16.0f, 0.0f, 0.0f, 0.0f));
             view.getLayoutParams().height = Math.max(1, AndroidUtilities.dp(0.33f));
         }
         LinearLayout linearLayout2 = new LinearLayout(getContext());
@@ -1840,14 +1841,17 @@ public class IosgramStatsSheet extends BottomSheet {
         linearLayout2.setPadding(AndroidUtilities.dp(16.0f), 0, AndroidUtilities.dp(16.0f), 0);
         linearLayout2.setMinimumHeight(AndroidUtilities.dp(52.0f));
         if (i != 0) {
+            final int rowAcc = accent();
+            final int rowFg = AndroidUtilities.computePerceivedBrightness(rowAcc) > 0.72f ? 0xFF000000 : 0xFFFFFFFF;
             ImageView imageView = new ImageView(getContext());
             imageView.setImageResource(i);
             imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            imageView.setColorFilter(new PorterDuffColorFilter(rowFg, PorterDuff.Mode.SRC_IN));
             GradientDrawable gradientDrawable = new GradientDrawable();
-            gradientDrawable.setColor(i2);
-            gradientDrawable.setCornerRadius(AndroidUtilities.dp(7.5f));
+            gradientDrawable.setColor(rowAcc);
+            gradientDrawable.setCornerRadius(AndroidUtilities.dp(9.0f));
             imageView.setBackground(gradientDrawable);
-            linearLayout2.addView(imageView, LayoutHelper.createLinear(30, 30, 16, 0, 0, 13, 0));
+            linearLayout2.addView(imageView, LayoutHelper.createLinear(34, 34, 16, 0, 0, 13, 0));
         }
         TextView textViewText = text(17.0f, IosFonts.regular(), textColor());
         textViewText.setText(charSequence);
@@ -2169,7 +2173,7 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void addWho(IosgramDialogStats.Result result) {
-        addHeader(IosgramConfig.t("Кто пишет больше", "Who writes more"));
+        addHeader(IosgramConfig.t("💬 Кто пишет больше", "💬 Who writes more"));
         LinearLayout linearLayoutCard = card(true);
         linearLayoutCard.setPadding(AndroidUtilities.dp(12.0f), AndroidUtilities.dp(18.0f), AndroidUtilities.dp(12.0f), AndroidUtilities.dp(16.0f));
         TLRPC.User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
@@ -2306,7 +2310,7 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void addHours(IosgramDialogStats.Result result) {
-        addHeader(IosgramConfig.t("Активность по часам", "Activity by hour"));
+        addHeader(IosgramConfig.t("🕐 Активность по часам", "🕐 Activity by hour"));
         LinearLayout linearLayoutCard = card(true);
         String[] strArr = new String[24];
         boolean[] zArr = new boolean[24];
@@ -2330,7 +2334,7 @@ public class IosgramStatsSheet extends BottomSheet {
     private void addWeekdays(IosgramDialogStats.Result result) {
         String[] strArr;
         String[] strArr2;
-        addHeader(IosgramConfig.t("По дням недели", "By weekday"));
+        addHeader(IosgramConfig.t("📅 По дням недели", "📅 By weekday"));
         LinearLayout linearLayoutCard = card(true);
         if (IosgramConfig.isRussian()) {
             strArr = new String[]{"пн", "вт", "ср", "чт", "пт", "сб", "вс"};
@@ -2366,7 +2370,7 @@ public class IosgramStatsSheet extends BottomSheet {
         if (result.byMonth.isEmpty()) {
             return;
         }
-        addHeader(IosgramConfig.t("По месяцам", "By month"));
+        addHeader(IosgramConfig.t("🗓 По месяцам", "🗓 By month"));
         int iIntValue = -1;
         card(true).addView(new IosgramStatsCharts.Heatmap(getContext(), result.byMonth, accent()), LayoutHelper.createLinear(-1, -2));
         int iIntValue2 = 0;
@@ -2384,7 +2388,7 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void addStreaks(IosgramDialogStats.Result result) {
-        addHeader(IosgramConfig.t("Серии", "Streaks"));
+        addHeader(IosgramConfig.t("🔥 Серии", "🔥 Streaks"));
         LinearLayout linearLayoutCard = card(false);
         row(linearLayoutCard, R.drawable.ios_item_list_icons_timer, -27392, IosgramConfig.t("Самая длинная серия", "Longest streak"), count(result.longestStreak, "день", "дня", "дней", "day", "days"), false, null);
         row(linearLayoutCard, R.drawable.ios_item_list_icons_clock, -47814, IosgramConfig.t("Текущая серия", "Current streak"), count(result.currentStreak, "день", "дня", "дней", "day", "days"), false, null);
@@ -2405,7 +2409,7 @@ public class IosgramStatsSheet extends BottomSheet {
         String strPartnerName;
         String str2;
         String str3;
-        addHeader(IosgramConfig.t("Ответы и разговоры", "Replies and conversations"));
+        addHeader(IosgramConfig.t("⚡️ Ответы и разговоры", "⚡️ Replies and conversations"));
         LinearLayout linearLayoutCard = card(false);
         int i = R.drawable.ios_item_list_icons_speed;
         int iAccent = accent();
@@ -2505,7 +2509,7 @@ public class IosgramStatsSheet extends BottomSheet {
         if (items.isEmpty()) {
             return;
         }
-        addHeader(IosgramConfig.t("Медиа и вложения", "Media & attachments"));
+        addHeader(IosgramConfig.t("🖼 Медиа и вложения", "🖼 Media & attachments"));
         final LinearLayout card = card(false);
         for (MediaSplitItem item : items) {
             rowMediaSplit(card, item);
@@ -2535,7 +2539,7 @@ public class IosgramStatsSheet extends BottomSheet {
         if (card.getChildCount() > 0) {
             View sep = new View(getContext());
             sep.setBackgroundColor(separatorColor());
-            card.addView(sep, LayoutHelper.createLinear(-1, 0, 59.0f, 0f, 0f, 0f));
+            card.addView(sep, LayoutHelper.createLinear(-1, 0, 63.0f, 0f, 0f, 0f));
             sep.getLayoutParams().height = Math.max(1, AndroidUtilities.dp(0.33f));
         }
         final LinearLayout outer = new LinearLayout(getContext());
@@ -2543,14 +2547,17 @@ public class IosgramStatsSheet extends BottomSheet {
         outer.setGravity(android.view.Gravity.CENTER_VERTICAL);
         outer.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(10f), AndroidUtilities.dp(16f), AndroidUtilities.dp(10f));
 
+        final int msAcc = accent();
+        final int msFg = AndroidUtilities.computePerceivedBrightness(msAcc) > 0.72f ? 0xFF000000 : 0xFFFFFFFF;
         final ImageView iv = new ImageView(getContext());
         iv.setImageResource(item.iconRes);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setColorFilter(new PorterDuffColorFilter(msFg, PorterDuff.Mode.SRC_IN));
         final GradientDrawable iconBg = new GradientDrawable();
-        iconBg.setColor(item.iconBg);
-        iconBg.setCornerRadius(AndroidUtilities.dp(7.5f));
+        iconBg.setColor(msAcc);
+        iconBg.setCornerRadius(AndroidUtilities.dp(9.0f));
         iv.setBackground(iconBg);
-        outer.addView(iv, LayoutHelper.createLinear(30, 30, android.view.Gravity.CENTER_VERTICAL, 0, 0, 13, 0));
+        outer.addView(iv, LayoutHelper.createLinear(34, 34, android.view.Gravity.CENTER_VERTICAL, 0, 0, 13, 0));
 
         final LinearLayout body = new LinearLayout(getContext());
         body.setOrientation(LinearLayout.VERTICAL);
@@ -2596,7 +2603,7 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void addWords(IosgramDialogStats.Result result) {
-        addHeader(IosgramConfig.t("Частые слова", "Frequent words"));
+        addHeader(IosgramConfig.t("🗣 Частые слова", "🗣 Frequent words"));
         LinearLayout linearLayoutCard = card(true);
         if (result.topWords.isEmpty()) {
             TextView textViewText = text(15.0f, IosFonts.regular(), secondaryColor());
@@ -2609,7 +2616,7 @@ public class IosgramStatsSheet extends BottomSheet {
             }
         }
         if (!result.topPhrases.isEmpty()) {
-            addHeader(IosgramConfig.t("Частые фразы", "Frequent phrases"));
+            addHeader(IosgramConfig.t("💭 Частые фразы", "💭 Frequent phrases"));
             LinearLayout linearLayoutCard2 = card(true);
             int iIntValue2 = result.topPhrases.get(0).getValue().intValue();
             for (Map.Entry<String, Integer> entry2 : result.topPhrases) {
@@ -2637,7 +2644,7 @@ public class IosgramStatsSheet extends BottomSheet {
         if (result.topEmoji.isEmpty()) {
             return;
         }
-        addHeader(IosgramConfig.t("Эмодзи", "Emoji"));
+        addHeader(IosgramConfig.t("😊 Эмодзи", "😊 Emoji"));
         LinearLayout linearLayoutCard = card(true);
         LinearLayout linearLayout = null;
         int i = 0;
@@ -2711,7 +2718,7 @@ public class IosgramStatsSheet extends BottomSheet {
         if (result.topStickers.isEmpty()) {
             return;
         }
-        addHeader(IosgramConfig.t("Стикеры", "Stickers"));
+        addHeader(IosgramConfig.t("✨ Стикеры", "✨ Stickers"));
         LinearLayout linearLayoutCard = card(true);
         LinearLayout linearLayout = null;
         int i = 0;

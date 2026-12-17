@@ -467,7 +467,7 @@ public final class IosgramExportWriters {
             // #83 X15: the pill keeps the name and a short line (count, part) — the date range did not fit; the dates are in the separators
             final int nMsgs = to - from;
             String sub = nMsgs + " " + LocaleController.formatPluralString("messages", nMsgs).replaceAll("^\\d+\\s*", "");
-            if (parts > 1) sub += " · " + t("часть ", "part ") + (part + 1) + "/" + parts;
+            if (parts > 1) sub += ", " + t("часть ", "part ") + (part + 1) + "/" + parts;
             w.write("<header class=\"top\" id=\"top\"><div class=\"bar\" id=\"bar\">");
             w.write("<div class=\"gl btn ghost\"></div>");
             w.write("<div class=\"gl pill\">");
@@ -524,7 +524,7 @@ public final class IosgramExportWriters {
             if (to <= from) {
                 w.write("<div class=\"svc\"><span>" + esc(t("Нет сообщений по выбранным условиям", "No messages match the options")) + "</span></div>");
             }
-            w.write("<div class=\"foot\"><span>" + esc(t("Экспортировано из ", "Exported from ") + IosgramConfig.APP_NAME + " · " + fullFormat.format(new Date())) + "</span></div>");
+            w.write("<div class=\"foot\"><span>" + esc(t("Экспортировано из ", "Exported from ") + IosgramConfig.APP_NAME + ", " + fullFormat.format(new Date())) + "</span></div>");
             w.write("</main>");
             w.write("<div class=\"gl nav\" id=\"nav\"><span id=\"cnt\"></span><button onclick=\"go(cur-1)\" aria-label=\"up\"><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 15l6-6 6 6'/></svg></button><button onclick=\"go(cur+1)\" aria-label=\"down\"><svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg></button></div>");
             if (ex.stats != null && part == 0) {
@@ -541,9 +541,9 @@ public final class IosgramExportWriters {
         String s = n + " " + LocaleController.formatPluralString("messages", n).replaceAll("^\\d+\\s*", "");
         if (n > 0) {
             final int a = ex.entries.get(from).date, b = ex.entries.get(to - 1).date;
-            s += " · " + dayShort.format(new Date(a * 1000L)) + (dayKey(a) != dayKey(b) ? " — " + dayShort.format(new Date(b * 1000L)) : "");
+            s += ", " + dayShort.format(new Date(a * 1000L)) + (dayKey(a) != dayKey(b) ? " — " + dayShort.format(new Date(b * 1000L)) : "");
         }
-        if (parts > 1) s += " · " + t("часть ", "part ") + (part + 1) + "/" + parts;
+        if (parts > 1) s += ", " + t("часть ", "part ") + (part + 1) + "/" + parts;
         return s;
     }
 
@@ -833,7 +833,7 @@ public final class IosgramExportWriters {
         b.append("<div class=\"hd\">").append(esc(t("Обзор", "Overview"))).append("</div><div class=\"cd\">");
         row(b, t("Активных дней", "Active days"), String.valueOf(r.activeDays));
         row(b, t("Самая длинная серия", "Longest streak"), r.longestStreak + " " + t("дн.", "d"));
-        if (r.bestDay >= 0) row(b, t("Самый активный день", "Busiest day"), dayShort.format(new Date(r.bestDay * 86400000L)) + " · " + r.bestDayCount);
+        if (r.bestDay >= 0) row(b, t("Самый активный день", "Busiest day"), dayShort.format(new Date(r.bestDay * 86400000L)) + " (" + r.bestDayCount + ")");
         row(b, t("Слов: вы / собеседник", "Words: you / them"), r.wordsMine + " / " + r.wordsTheirs);
         row(b, t("Начинали разговор: вы / собеседник", "Started: you / them"), r.startsMine + " / " + r.startsTheirs);
         if (r.replyMedianMine >= 0 || r.replyMedianTheirs >= 0) {
@@ -849,7 +849,7 @@ public final class IosgramExportWriters {
         b.append("<div class=\"hd\">").append(esc(t("Медиа", "Media"))).append("</div><div class=\"cd\">");
         row(b, t("Фото", "Photos"), String.valueOf(r.photos));
         row(b, t("Видео", "Videos"), String.valueOf(r.videos));
-        row(b, t("Голосовые", "Voice messages"), r.voices + (r.voiceSeconds > 0 ? " · " + dur(r.voiceSeconds) : ""));
+        row(b, t("Голосовые", "Voice messages"), r.voices + (r.voiceSeconds > 0 ? " (" + dur(r.voiceSeconds) + ")" : ""));
         row(b, t("Кружки", "Video messages"), String.valueOf(r.rounds));
         row(b, t("Стикеры", "Stickers"), String.valueOf(r.stickers));
         row(b, "GIF", String.valueOf(r.gifs));
@@ -928,7 +928,7 @@ public final class IosgramExportWriters {
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8), 1 << 16)) {
             w.write(clean(ex.title) + "\n");
             w.write(subtitle(from, to, part, parts) + "\n");
-            w.write(t("Экспортировано из ", "Exported from ") + IosgramConfig.APP_NAME + " · " + fullFormat.format(new Date()) + "\n");
+            w.write(t("Экспортировано из ", "Exported from ") + IosgramConfig.APP_NAME + ", " + fullFormat.format(new Date()) + "\n");
             w.write("════════════════════════════════════════\n");
             int lastDay = -1;
             for (int i = from; i < to; i++) {
@@ -943,7 +943,7 @@ public final class IosgramExportWriters {
                 if (o.time) b.append('[').append(time(e.date)).append("] ");
                 if (o.ids) b.append('#').append(e.id).append(' ');
                 if (e.service) {
-                    b.append("• ").append(clean(e.serviceText)).append('\n');
+                    b.append("— ").append(clean(e.serviceText)).append('\n');
                     w.write(b.toString());
                     continue;
                 }
@@ -997,7 +997,7 @@ public final class IosgramExportWriters {
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8), 1 << 16)) {
             w.write("# " + mdEscape(clean(ex.title)) + "\n\n");
             w.write("_" + mdEscape(subtitle(from, to, part, parts)) + "_  \n");
-            w.write("_" + mdEscape(t("Экспортировано из ", "Exported from ") + IosgramConfig.APP_NAME + " · " + fullFormat.format(new Date())) + "_\n\n");
+            w.write("_" + mdEscape(t("Экспортировано из ", "Exported from ") + IosgramConfig.APP_NAME + ", " + fullFormat.format(new Date())) + "_\n\n");
             // participants: everybody who wrote in this part, in order of appearance
             final java.util.LinkedHashMap<String, Integer> people = new java.util.LinkedHashMap<>();
             for (int i = from; i < to; i++) {
@@ -1028,17 +1028,17 @@ public final class IosgramExportWriters {
                 final StringBuilder b = new StringBuilder("\n");
                 final StringBuilder meta = new StringBuilder();
                 if (o.time) meta.append(time(e.date));
-                if (o.ids) meta.append(meta.length() > 0 ? " · " : "").append('#').append(e.id);
+                if (o.ids) meta.append(meta.length() > 0 ? ", " : "").append('#').append(e.id);
                 if (e.service) {
-                    b.append("_• ").append(mdEscape(clean(e.serviceText)));
-                    if (meta.length() > 0) b.append(" · ").append(meta);
+                    b.append("_— ").append(mdEscape(clean(e.serviceText)));
+                    if (meta.length() > 0) b.append(", ").append(meta);
                     b.append("_\n");
                     w.write(b.toString());
                     continue;
                 }
                 b.append("**").append(mdEscape(clean(e.out ? t("Вы", "You") : e.sender))).append("**");
-                if (meta.length() > 0) b.append(" · ").append(meta);
-                if (e.edited) b.append(" · _").append(t("изм.", "edited")).append('_');
+                if (meta.length() > 0) b.append(", ").append(meta);
+                if (e.edited) b.append(", _").append(t("изм.", "edited")).append('_');
                 b.append("  \n");
                 if (e.forwardName != null) {
                     b.append("> ↪ ").append(t("переслано от ", "forwarded from ")).append("**").append(mdEscape(clean(e.forwardName))).append("**\n\n");
@@ -1247,7 +1247,7 @@ public final class IosgramExportWriters {
             smallPaint.setColor(pdfService);
             final TextPaint sub = new TextPaint(smallPaint);
             sub.setTextSize(9f);
-            canvas.drawText(subtitle(from, to, part, parts) + " · " + IosgramConfig.APP_NAME, MARGIN, y + 9, sub);
+            canvas.drawText(subtitle(from, to, part, parts) + " — " + IosgramConfig.APP_NAME, MARGIN, y + 9, sub);
             y += 22;
             int lastDay = -1;
             for (int i = from; i < to; i++) {

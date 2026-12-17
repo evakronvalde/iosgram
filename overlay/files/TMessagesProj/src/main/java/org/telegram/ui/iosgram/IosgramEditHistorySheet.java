@@ -44,7 +44,7 @@ public class IosgramEditHistorySheet extends IosgramSheet {
             final IosgramEditHistory.Version v = versions.get(i);
             final String label = (i == 0
                 ? IosgramConfig.t("Оригинал", "Original")
-                : IosgramConfig.t("Правка ", "Edit ") + i) + " · " + format(v.date);
+                : IosgramConfig.t("Правка ", "Edit ") + i) + " — " + format(v.date);
             final CharSequence rendered = previousText == null
                 ? v.text
                 : buildWordDiff(previousText, v.text);
@@ -57,7 +57,7 @@ public class IosgramEditHistorySheet extends IosgramSheet {
         final CharSequence renderedCurrent = previousText == null
             ? currentText
             : buildWordDiff(previousText, currentText);
-        addCard(context, list, IosgramConfig.t("Сейчас", "Current") + " · " + format(now), renderedCurrent, true);
+        addCard(context, list, IosgramConfig.t("Сейчас", "Current") + " — " + format(now), renderedCurrent, true);
 
         final ScrollView scroll = new ScrollView(context);
         scroll.addView(list);

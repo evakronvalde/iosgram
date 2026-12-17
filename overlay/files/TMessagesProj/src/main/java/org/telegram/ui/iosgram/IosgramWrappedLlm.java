@@ -686,7 +686,7 @@ public final class IosgramWrappedLlm {
 
     private static void appendDiag(StringBuilder sb, String entry) {
         if (sb == null || TextUtils.isEmpty(entry)) return;
-        if (sb.length() > 0) sb.append(" · ");
+        if (sb.length() > 0) sb.append(", ");
         sb.append(entry);
     }
 
@@ -719,9 +719,9 @@ public final class IosgramWrappedLlm {
         if (sourceMode != null && sourceMode.startsWith("ai_")) {
             final String model = IosgramWrappedSecrets.getLastAiModel();
             if (!TextUtils.isEmpty(model)) {
-                return (ru ? "ИИ-анализ · " : "AI analysis · ") + model;
+                return (ru ? "ИИ-анализ: " : "AI analysis: ") + model;
             }
-            return ru ? "Смысловой анализ · бесплатная LLM" : "AI analysis · free tier";
+            return ru ? "Смысловой анализ" : "AI analysis";
         }
         return ru ? "Собрано локально на устройстве" : "Generated locally on device";
     }
@@ -890,8 +890,14 @@ public final class IosgramWrappedLlm {
                 return parsed;
             }
         }
-        final String tail = diag.length() > 0 ? (" · " + clipErr(diag.toString())) : "";
+        final String tail = diag.length() > 0 ? (" (" + clipErr(diag.toString()) + ")") : "";
         return TldrResult.fail((ru ? "Не удалось получить ответ ИИ" : "Could not reach AI") + tail);
+    }
+
+    private static String stripDotSeparators(String s) {
+        if (s == null) return "";
+        return s.replace(" \u00b7 ", ", ").replace(" \u2022 ", ", ")
+            .replace('\u2022', '—').replace('\u00b7', ',').trim();
     }
 
     private static TldrResult parseTldrJson(String raw, String providerId, String modelId) {
@@ -903,14 +909,14 @@ public final class IosgramWrappedLlm {
             final String slice = (s >= 0 && e > s) ? cleaned.substring(s, e + 1) : cleaned;
             final Map<String, Object> m = IosgramWrappedCore.MiniJson.asMap(IosgramWrappedCore.MiniJson.parse(slice));
             if (m == null) return null;
-            String headline = IosgramWrappedCore.MiniJson.str(m, "headline", "").trim();
-            String summary = IosgramWrappedCore.MiniJson.str(m, "summary", "").trim();
-            if (summary.isEmpty()) summary = IosgramWrappedCore.MiniJson.str(m, "tldr", "").trim();
+            String headline = stripDotSeparators(IosgramWrappedCore.MiniJson.str(m, "headline", ""));
+            String summary = stripDotSeparators(IosgramWrappedCore.MiniJson.str(m, "summary", ""));
+            if (summary.isEmpty()) summary = stripDotSeparators(IosgramWrappedCore.MiniJson.str(m, "tldr", ""));
             final List<String> rawPts = IosgramWrappedCore.MiniJson.strList(m, "points");
             final List<String> pts = new ArrayList<>();
             for (String p : rawPts) {
                 if (p == null) continue;
-                final String cp = p.trim();
+                final String cp = stripDotSeparators(p);
                 if (!cp.isEmpty() && pts.size() < 3) {
                     pts.add(cp.length() > 140 ? cp.substring(0, 140).trim() + "…" : cp);
                 }

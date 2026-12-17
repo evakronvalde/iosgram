@@ -617,7 +617,7 @@ public final class IosgramWrappedNarrative {
                 + "11. COMPATIBILITY (`compat_title`, `compat_subtitle`, `compat_verdicts`): Write a crisp, personalized verdict for each peer key (`p1`..`p5`) referencing their real topics/vibe and compatibility scores.\n"
                 + "12. RICH COVER & POSTER: Fill `cover_title`, `cover_subtitle`, `cover_tagline` (short punchy vibe label), `cover_highlights` (3-4 vivid one-liners previewing the best moments/interests of the year), `cover_mood_words` (4-6 iconic words of the year), `poster_headline`, `poster_quote`, `poster_outro`.\n"
                 + "13. `image_queries`: Write 2-3 SHORT, concrete modern ENGLISH photography queries (3-5 words max, e.g. 'white monster energy can desk', 'electric guitar bedroom dark', 'deftones concert stage lights', 'silver compact camera flash'). NO vague words like 'abstract', 'moodboard', 'aesthetic', 'collage', NO museum art, NO logos, NO coats of arms.\n"
-                + "14. READABLE `accent_hex`: Pick vibrant, cohesive, high-contrast hex colors (#RRGGBB) — avoid near-black (<#444444) or near-white (>#EFEFEF)! Every card MUST include 1-4 valid `evidence_ids` from `ev` and NEVER invent numbers/facts/songs. Format numbers without spaces (e.g. 27197). When `call_min` is 0, say brief/unanswered instead of '~0 min'. Zero bullet character '•'.\n"
+                + "14. READABLE `accent_hex`: Pick vibrant, cohesive, high-contrast hex colors (#RRGGBB) — avoid near-black (<#444444) or near-white (>#EFEFEF)! Every card MUST include 1-4 valid `evidence_ids` from `ev` and NEVER invent numbers/facts/songs. Format numbers without spaces (e.g. 27197). When `call_min` is 0, say brief/unanswered instead of '~0 min'. NEVER use bullet characters or middle-dot separators (no U+2022 or U+00B7) anywhere in text; use commas, colons, parentheses, or em-dashes instead.\n"
                 + "15. FESTIVE NEW YEAR VIBE & TYPOLOGY CARDS (when present in `eligible_cards` — rich, playful, witty, deeply grounded in the user's real vibe!):\n"
                 + "    - `ny_movie_vibe`: Which iconic New Year / winter movie you are this year (plus 4 `facets`: \"Фильм\"/\"Movie\", \"Новогодняя вещь\"/\"New Year object\" e.g. retro glass bauble / garland / sparkler / thermos / cassette, \"Напиток\"/\"Drink\", \"Ритуал\"/\"Ritual\", each with `emoji`, `label`, `value`, `detail`), warm `vibe`, and 3 `candidates` (alternative films with % match). Use scene `HERO_FOREST` or `LIGHT_FESTIVE`.\n"
                 + "    - `ny_world_culture`: Which country's New Year / winter holiday culture mirrors your year (e.g. Japan Omisoka & temple bells, Denmark Hygge Jul, Italy Capodanno, Finland Jouluaatto & sauna, South Korea Seollal, Spain Nochevieja, Austria Vienna New Year, Scotland Hogmanay, classic snowy post-Soviet warmth, etc. — explain WHY from real topics/music/rhythm!). Include 4 `facets` (`Страна и традиция`/`Country & tradition`, `Город ночи`/`City for midnight`, `Аромат и стол`/`Scent & table`, `Главный символ`/`Key symbol`) and 3 `candidates` (countries with %).\n"
@@ -822,7 +822,7 @@ public final class IosgramWrappedNarrative {
                 for (int q = 1; q < 4; q++) if (qSum[q] > qSum[peakQ]) peakQ = q;
                 final String[] qNames = ru
                     ? new String[]{"Зима — ранняя весна", "Весна — начало лета", "Лето — старт осени", "Осень — финал года"}
-                    : new String[]{"Q1 · Winter–Spring", "Q2 · Spring–Summer", "Q3 · Summer–Autumn", "Q4 · Autumn–Winter"};
+                    : new String[]{"Q1 — Winter–Spring", "Q2 — Spring–Summer", "Q3 — Summer–Autumn", "Q4 — Autumn–Winter"};
                 for (int q = 0; q < 4; q++) s.knownNumbers.add((long) qSum[q]);
                 c.subtitle = ru
                     ? ("Пик пришёлся на " + qNames[peakQ].toLowerCase(Locale.ROOT) + " (" + IosgramWrappedCore.SummaryBuilder.monthName(in.peakMonth, true) + ")")
@@ -1047,11 +1047,11 @@ public final class IosgramWrappedNarrative {
                 if (ru) {
                     sub.append(ps.sent).append(" от тебя");
                     if (ps.recv > 0) sub.append(", ").append(ps.recv).append(" в ответ");
-                    sub.append(" · ").append(ps.activeDays).append(" дн. вместе");
+                    sub.append(", ").append(ps.activeDays).append(" дн. вместе");
                 } else {
                     sub.append(ps.sent).append(" sent");
                     if (ps.recv > 0) sub.append(", ").append(ps.recv).append(" received");
-                    sub.append(" · ").append(ps.activeDays).append(" active days");
+                    sub.append(", ").append(ps.activeDays).append(" active days");
                 }
                 c.subtitle = sub.toString();
                 final StringBuilder b = new StringBuilder();
@@ -1491,7 +1491,7 @@ public final class IosgramWrappedNarrative {
                 c.eyebrow = ru ? "Типология года" : "Year Typology";
                 c.title = ru ? ("Если бы " + in.year + "-й был анкетой") : ("If " + in.year + " were a character sheet");
                 c.subtitle = ru ? "Сериал, игра, артист, предмет, стихия и вайб характера — в одной сетке" : "Series, game, artist, talisman, element & vibe in one sheet";
-                c.vibe = aes[0] + " · " + mbtiVibe + (ru ? "-вайб" : " vibe");
+                c.vibe = aes[0] + ", " + mbtiVibe + (ru ? "-вайб" : " vibe");
                 c.body = ru
                     ? ("Кроме сухих цифр, у каждого года есть свой поп-культурный код. Вот твоя новогодняя карточка-типология по реальным интересам, музыке и ритму " + in.year + "-го.")
                     : ("Beyond raw numbers, every year has a pop-culture code. Here is your playful typology sheet built from your real music, topics, and rhythm.");
@@ -1557,12 +1557,12 @@ public final class IosgramWrappedNarrative {
                 return ru ? "Поздние 80-е / 90-е" : "Late 80s / 90s";
             }
             if (all.contains("tumblr") || all.contains("indie") || all.contains("arctic monkeys") || all.contains("fujifilm") || all.contains("lofi")) {
-                return ru ? "2010-е · инди-эпоха" : "2010s Indie Era";
+                return ru ? "2010-е, инди-эпоха" : "2010s Indie Era";
             }
             if (all.contains("dark academia") || all.contains("dostoevsky") || all.contains("достоевский") || all.contains("kafka")) {
                 return ru ? "Вневременная классика" : "Timeless Classic";
             }
-            return ru ? "2020-е · цифровой минимализм" : "2020s Digital Minimal";
+            return ru ? "2020-е, цифровой минимализм" : "2020s Digital Minimal";
         }
 
         /** Returns [title, subtitle, query1, accentHex, alt1, alt2, query2]. */
@@ -1700,7 +1700,7 @@ public final class IosgramWrappedNarrative {
 
     private static String cleanBullet(String s) {
         if (s == null) return "";
-        return s.replace('\u2022', '·').replace("\r", "").trim();
+        return s.replace(" \u00b7 ", ", ").replace(" \u2022 ", ", ").replace('\u2022', '—').replace('\u00b7', ',').replace("\r", "").trim();
     }
 
     private static String clip(String s, int max) {

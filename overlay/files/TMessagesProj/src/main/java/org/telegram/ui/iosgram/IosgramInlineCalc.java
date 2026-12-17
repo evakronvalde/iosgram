@@ -381,8 +381,8 @@ public final class IosgramInlineCalc {
         regUnit(IosgramChatMenu.S_POWER, 0.001d, "Вт", "kw", "hp", "вт", "ватт", "ватта", "watt", "watts");
         regUnit(IosgramChatMenu.S_POWER, 0.745699872d, "hp (US)", "kw", "kw", "bhp");
         regUnit("energy", 0.0002390057d, "Дж", "kj", "kcal", "дж", "джоуль", "джоулей", "joule");
-        regUnit("energy", 0.859845d, "Вт·ч", "kcal", "kj", "wh", "втч", "вт·ч");
-        regUnit("energy", 859.845d, "кВт·ч", "kj", "kcal", "kwh", "квтч", "квт·ч");
+        regUnit("energy", 0.859845d, "Втч", "kcal", "kj", "wh", "втч", "вт\u00b7ч");
+        regUnit("energy", 859.845d, "кВтч", "kj", "kcal", "kwh", "квтч", "квт\u00b7ч");
         regUnit("time", 1.0d, "сек", "min", "min", "sec", "secs", "second", "seconds", "сек", "секунд", "секунды", "секунда");
         regUnit("time", 60.0d, "мин", "hr", "hr", "min", "mins", "minute", "minutes", "мин", "минут", "минуты", "минута");
         regUnit("time", 3600.0d, "ч", "min", "min", "hr", "hrs", "hour", "hours", "час", "часа", "часов");
@@ -759,7 +759,7 @@ public final class IosgramInlineCalc {
         for (String[] row : COUNTRY_OPTIONS) {
             if (row[0].equals(clean)) {
                 final String name = IosgramConfig.t(row[3], row[4]);
-                return row[2].isEmpty() ? name : (row[1] + " " + name + " · " + row[2]);
+                return row[2].isEmpty() ? name : (row[1] + " " + name + " — " + row[2]);
             }
         }
         return clean.isEmpty() ? IosgramConfig.t("Авто (по номеру)", "Auto (Phone Number)") : clean;

@@ -872,8 +872,8 @@ public final class IosgramWrappedCardRenderer {
         final String[][] kpis = {
             {shortNum(in.sentMessages), ru ? "Сообщений" : "Messages", String.valueOf(gold)},
             {shortNum(in.wordsWritten), ru ? "Слов" : "Words", String.valueOf(mint)},
-            {in.activeDays + "", ru ? ("Дней · 🔥" + in.longestStreak) : ("Days · 🔥" + in.longestStreak), String.valueOf(ice)},
-            {String.format(Locale.US, "%02d:00", in.peakHour), (ru ? "Пик · " : "Peak · ") + prepared.summary.activityIndex + "/100", String.valueOf(accent)}
+            {in.activeDays + "", ru ? ("Дней, 🔥" + in.longestStreak) : ("Days, 🔥" + in.longestStreak), String.valueOf(ice)},
+            {String.format(Locale.US, "%02d:00", in.peakHour), (ru ? "Пик: " : "Peak: ") + prepared.summary.activityIndex + "/100", String.valueOf(accent)}
         };
         for (int i = 0; i < 4; i++) {
             final float kx = left + i * (kW + kGap);
@@ -908,7 +908,7 @@ public final class IosgramWrappedCardRenderer {
             highlights.add(new String[]{ru ? "КУЛЬТУРА НОВОГО ГОДА" : "NY CULTURE", cultureCard.title, "", String.valueOf(mint)});
         } else if (in.callsCount > 0) {
             highlights.add(new String[]{ru ? "ЗВОНКИ" : "CALLS",
-                in.callsCount + (in.callMinutes > 0 ? (" · " + nf.format(in.callMinutes) + (ru ? " мин" : " min")) : ""),
+                in.callsCount + (in.callMinutes > 0 ? (" (" + nf.format(in.callMinutes) + (ru ? " мин" : " min") + ")") : ""),
                 "", String.valueOf(mint)});
         } else {
             highlights.add(new String[]{ru ? "ДИАЛОГОВ" : "DIALOGS", nf.format(in.totalDialogs), "", String.valueOf(mint)});

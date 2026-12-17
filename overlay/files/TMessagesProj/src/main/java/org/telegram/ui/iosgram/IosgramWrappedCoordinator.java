@@ -271,7 +271,7 @@ public final class IosgramWrappedCoordinator {
                                 final int pct = 70 + Math.round(25f * Math.min(1f, (float) done / Math.max(1, total)));
                                 emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, pct,
                                     ru ? "Подбираем фото для новых карточек…" : "Finding photos for new cards…",
-                                    done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                                    done + " / " + total + (!TextUtils.isEmpty(detail) ? (" — " + detail) : ""),
                                     msgs, eta.estimate(pct, 0), 0, true, null));
                             });
                         if (cancelled.get()) { finishCancelled(year, ru); return; }
@@ -317,7 +317,7 @@ public final class IosgramWrappedCoordinator {
                         final int pct = 15 + Math.round(82f * Math.min(1f, (float) done / Math.max(1, total)));
                         emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, pct,
                             ru ? "Обновляем фото и обложки…" : "Refreshing photos & artwork…",
-                            done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                            done + " / " + total + (!TextUtils.isEmpty(detail) ? (" — " + detail) : ""),
                             msgs, eta.estimate(pct, 0), 0, true, null));
                     });
                 if (cancelled.get()) { finishCancelled(year, ru); return; }
@@ -371,7 +371,7 @@ public final class IosgramWrappedCoordinator {
                         final int msgs = liveMsgs[0] + st.messagesAdded;
                         final long rem = eta.estimate(pct, st.floodWaitSec);
                         final String det = done + " / " + tot + (ru ? " чатов" : " chats")
-                            + (!TextUtils.isEmpty(st.currentName) ? (" · " + st.currentName) : "");
+                            + (!TextUtils.isEmpty(st.currentName) ? (" — " + st.currentName) : "");
                         emitProgress(new ProgressState(year, STAGE_SYNC_MESSAGES, pct,
                             ru ? "Собираем переписки за " + year : "Collecting chats for " + year,
                             det, msgs, rem, st.floodWaitSec, true, null));
@@ -434,7 +434,7 @@ public final class IosgramWrappedCoordinator {
                     final int pct = 55 + Math.round(17f * Math.min(1f, (float) done / Math.max(1, total)));
                     emitProgress(new ProgressState(year, STAGE_COLLECT_PEERS, pct,
                         ru ? "Изучаем общие темы с близкими…" : "Profiling top conversations…",
-                        done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                        done + " / " + total + (!TextUtils.isEmpty(detail) ? (" — " + detail) : ""),
                         liveMsgs[0] + items, eta.estimate(pct, 0), 0, true, null));
                 });
             }
@@ -510,7 +510,7 @@ public final class IosgramWrappedCoordinator {
                         final int pct = 87 + Math.round(12f * Math.min(1f, (float) done / Math.max(1, total)));
                         emitProgress(new ProgressState(year, STAGE_FETCH_IMAGES, pct,
                             ru ? "Подбираем визуалы и мудборды…" : "Curating moodboard visuals…",
-                            done + " / " + total + (!TextUtils.isEmpty(detail) ? (" · " + detail) : ""),
+                            done + " / " + total + (!TextUtils.isEmpty(detail) ? (" — " + detail) : ""),
                             liveMsgs[0], eta.estimate(pct, 0), 0, true, null));
                     });
                 paths = imgOut.cardPaths;

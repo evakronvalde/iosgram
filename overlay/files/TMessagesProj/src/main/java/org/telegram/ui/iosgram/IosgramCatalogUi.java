@@ -307,11 +307,16 @@ public final class IosgramCatalogUi {
             // Authentic iOS 26 Liquid Glass segmented track & lens thumb using IosGlass + IosGlassForeground.drawRim
             final int panelFill = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark, 0);
             final int trackFill = dark ? 0x52303036 : 0x8CFFFFFF;
-            final int thumbFill = dark ? 0x4DFFFFFF : 0xF5FFFFFF;
+            final int accent = IosColors.accent();
+            final int thumbFill = android.graphics.Color.argb(dark ? 236 : 245,
+                android.graphics.Color.red(accent),
+                android.graphics.Color.green(accent),
+                android.graphics.Color.blue(accent));
+            final int selText = AndroidUtilities.computePerceivedBrightness(accent) > 0.72f ? 0xFF000000 : 0xFFFFFFFF;
             track.setColor(trackFill);
             thumb.setColor(thumbFill);
             textPaint.setColor(dark ? 0xB8FFFFFF : 0x99000000);
-            selPaint.setColor(text());
+            selPaint.setColor(selText);
             final float h = getHeight();
             final float trackRad = h / 2f;
             r.set(0f, 0f, getWidth(), h);

@@ -120,32 +120,32 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
         return new KeySpec[]{
             new KeySpec(
                 "Google Gemini", "Google Gemini",
-                "Бесплатный тариф Google AI Studio (aistudio.google.com, без карты). Текст: gemini-3.8-flash и 3.5-flash-lite. Если на вашем проекте доступна gemini-2.5-flash-lite, этот же ключ автоматически ищет картинки через бесплатный Google Search (генерация Imagen/Nano Banana у Google только платная).",
-                "Free tier from Google AI Studio (aistudio.google.com, no card). Text: gemini-3.8-flash / 3.5-flash-lite. If gemini-2.5-flash-lite is available on your project, the same key also searches images via free Google Search grounding.",
+                "Ключ Google AI Studio (aistudio.google.com). Используется для текстов и поиска изображений.",
+                "Google AI Studio key (aistudio.google.com). Used for text summaries and image search.",
                 "AIza...", R.drawable.ios_item_list_icons_key, false, true,
                 IosgramWrappedSecrets::getGeminiKey, IosgramWrappedSecrets::setGeminiKey),
             new KeySpec(
                 "Z.AI Standard", "Z.AI Standard",
-                "Постоянный бесплатный план Standard на z.ai (модель GLM-4.7-Flash, 0 ₽, обычно работает без VPN). Внимание: Coding Plan здесь не подходит.",
-                "Permanent free Standard tier at z.ai (GLM-4.7-Flash, free, no Coding Plan).",
+                "Ключ Standard-тарифа с z.ai (обычно работает без VPN). Тариф Coding Plan не подходит.",
+                "Standard tier key from z.ai (Coding Plan is not supported).",
                 "zai key", R.drawable.ios_item_list_icons_key, false, true,
                 IosgramWrappedSecrets::getZaiKey, IosgramWrappedSecrets::setZaiKey),
             new KeySpec(
                 "OpenRouter", "OpenRouter",
-                "Только модели из белого списка с суффиксом :free на openrouter.ai. Платные модели заблокированы на уровне клиента.",
-                "Allowlisted :free models only at openrouter.ai. Paid models are blocked client-side.",
+                "Ключ openrouter.ai. Используются только бесплатные модели.",
+                "Key from openrouter.ai. Only free models are used.",
                 "sk-or-v1-...", R.drawable.ios_item_list_icons_key, false, true,
                 IosgramWrappedSecrets::getOpenRouterKey, IosgramWrappedSecrets::setOpenRouterKey),
             new KeySpec(
                 "Tavily Search", "Tavily Search",
-                "Бесплатный веб-поиск картинок (1 000 запросов/мес на app.tavily.com, регистрация по email / GitHub / Google — без SMS и карты). Без ключа уже работают Openverse, Wikipedia, Art Institute of Chicago, Wikimedia и iTunes.",
-                "Free web image search (1,000 searches/month at app.tavily.com, email/GitHub/Google signup — no phone or card). Without a key, Openverse, Wikipedia, Art Institute of Chicago, Wikimedia, and iTunes work automatically.",
+                "Поиск изображений через app.tavily.com. Без ключа используются открытые источники и обложки iTunes.",
+                "Image search via app.tavily.com. Without a key, public sources and iTunes artwork are used.",
                 "tvly-...", R.drawable.ios_item_list_icons_photo, false, false,
                 IosgramWrappedSecrets::getTavilyKey, IosgramWrappedSecrets::setTavilyKey),
             new KeySpec(
                 "Cloudflare Token", "Cloudflare Token",
-                "Резервный провайдер Workers AI (10 000 бесплатных нейронов/день). Также умеет генерировать запасные фото через FLUX.1-schnell (~45 нейронов/фото), если реальных картинок не нашлось.",
-                "Backup Workers AI provider (10,000 free neurons/day). Also powers last-resort FLUX.1-schnell fallback imagery (~45 neurons/image) when no real photo is found.",
+                "Дополнительный сервис Cloudflare Workers AI для текстов и запасных изображений.",
+                "Backup Cloudflare Workers AI provider for text and fallback images.",
                 "cf api token", R.drawable.ios_item_list_icons_key, true, true,
                 IosgramWrappedSecrets::getCloudflareToken, IosgramWrappedSecrets::setCloudflareToken),
             new KeySpec(
@@ -156,14 +156,14 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 IosgramWrappedSecrets::getCloudflareAccountId, IosgramWrappedSecrets::setCloudflareAccountId),
             new KeySpec(
                 "Groq API", "Groq API",
-                "Резервный быстрый LLM-провайдер (бесплатный тариф console.groq.com, Llama 3.3 / Qwen 3).",
-                "Backup fast LLM provider (free tier at console.groq.com, Llama 3.3 / Qwen 3).",
+                "Дополнительный сервис с console.groq.com.",
+                "Backup provider from console.groq.com.",
                 "gsk_...", R.drawable.ios_item_list_icons_key, true, true,
                 IosgramWrappedSecrets::getGroqKey, IosgramWrappedSecrets::setGroqKey),
             new KeySpec(
                 "Unsplash API", "Unsplash API",
-                "Бесплатный поиск живых фотографий в высоком качестве (50 запросов/час в Demo-режиме на unsplash.com/developers, регистрация по email — без SMS и карты). Укажите Access Key.",
-                "Free high-resolution photography search (50 req/hr Demo tier at unsplash.com/developers, email signup — no phone or card). Enter your Access Key.",
+                "Поиск фотографий через unsplash.com/developers (укажите Access Key).",
+                "Photo search via unsplash.com/developers (enter your Access Key).",
                 "unsplash access key", R.drawable.ios_item_list_icons_photo, true, false,
                 IosgramWrappedSecrets::getUnsplashKey, IosgramWrappedSecrets::setUnsplashKey),
         };
@@ -389,7 +389,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             in.includeChannels = IosgramWrappedSecrets.includeChannels();
             final IosgramWrappedCore.WrappedSummaryV1 sum = IosgramWrappedCore.SummaryBuilder.build(in);
             final String header = t("Примерно токенов: ~", "Estimated tokens: ~") + sum.estimatedTokens
-                + "  ·  " + t("Имена заменены на p1..p5", "Names replaced with p1..p5") + "\n\n";
+                + " — " + t("Имена скрыты (p1..p5)", "Names anonymized (p1..p5)") + "\n\n";
             final String preview = header + sum.prettyJson;
             AndroidUtilities.runOnUIThread(() -> {
                 final ScrollView sv = new ScrollView(ctx);
@@ -403,12 +403,12 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 sv.addView(tv);
 
                 final AlertDialog dlg = new AlertDialog.Builder(ctx, rp)
-                    .setTitle(t("Анонимная сводка JSON", "Anonymized Summary JSON"))
+                    .setTitle(t("Отправляемые данные", "Data Preview"))
                     .setView(sv)
                     .setPositiveButton(LocaleController.getString(R.string.Close), null)
                     .setNeutralButton(LocaleController.getString(R.string.Copy), (d, w) -> {
                         AndroidUtilities.addToClipboard(sum.prettyJson);
-                        if (notify != null) notify.run(t("JSON скопирован", "JSON copied"));
+                        if (notify != null) notify.run(t("Скопировано", "Copied"));
                     })
                     .create();
                 if (hostFragment != null) {
@@ -503,40 +503,40 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             final int excludedCount = IosgramWrappedSecrets.getExcludedDialogs(currentAccount).size();
 
             items.add(UItem.asHeader(t("Приватность и состав сводки", "Privacy & Summary Content")));
-            items.add(icon(UItem.asCheck(ID_AI_ENABLED, t("Использовать бесплатную LLM", "Use Free LLM")),
+            items.add(icon(UItem.asCheck(ID_AI_ENABLED, t("Анализ с ИИ", "AI Analysis")),
                 R.drawable.ios_item_list_icons_aitools).setChecked(IosgramWrappedSecrets.isAiEnabled()));
-            items.add(icon(UItem.asCheck(ID_INCLUDE_PHRASES, t("Включать частые фразы (≥4)", "Include Frequent Phrases (≥4)")),
+            items.add(icon(UItem.asCheck(ID_INCLUDE_PHRASES, t("Частые фразы", "Frequent Phrases")),
                 R.drawable.ios_item_list_icons_messages).setChecked(IosgramWrappedSecrets.includePhrases()));
-            items.add(icon(UItem.asCheck(ID_INCLUDE_CHANNELS, t("Включать любимые каналы", "Include Favorite Channels")),
+            items.add(icon(UItem.asCheck(ID_INCLUDE_CHANNELS, t("Любимые каналы", "Favorite Channels")),
                 R.drawable.ios_item_list_icons_channel).setChecked(IosgramWrappedSecrets.includeChannels()));
-            items.add(icon(UItem.asCheck(ID_INCLUDE_CHAT_SAMPLES, t("Передавать примеры переписок в ИИ", "Send Chat Samples to AI")),
+            items.add(icon(UItem.asCheck(ID_INCLUDE_CHAT_SAMPLES, t("Примеры сообщений", "Message Samples")),
                 R.drawable.ios_item_list_icons_chat).setChecked(IosgramWrappedSecrets.includeChatSamples()));
-            items.add(icon(UItem.asCheck(ID_INCLUDE_OWN_CHANNEL, t("Анализировать свой канал", "Analyze Own Channel")),
+            items.add(icon(UItem.asCheck(ID_INCLUDE_OWN_CHANNEL, t("Свой канал", "Own Channel")),
                 R.drawable.ios_item_list_icons_channel).setChecked(IosgramWrappedSecrets.includeOwnChannel()));
             items.add(UItem.asButton(ID_GENDER_OVERRIDE, R.drawable.ios_item_list_icons_profile,
-                t("Обращение / грамматический род", "Grammatical Gender"),
+                t("Род обращения", "Grammatical Gender"),
                 genderLabel(IosgramWrappedSecrets.getGenderOverride())));
             items.add(UItem.asButton(ID_EXCLUDE_CHATS, R.drawable.ios_item_list_icons_eyeslash,
-                t("Исключить отдельные чаты", "Exclude Specific Chats"),
+                t("Исключить чаты", "Exclude Chats"),
                 excludedCount > 0 ? String.valueOf(excludedCount) : t("нет", "none")));
             items.add(UItem.asButton(ID_PREVIEW_JSON, R.drawable.ios_item_list_icons_file,
-                t("Посмотреть JSON сводки", "Preview Summary JSON")));
+                t("Что отправляется", "Preview Sent Data")));
             items.add(UItem.asShadow(t(
-                "Все поля опциональны. Без ключей «Итоги года» полностью собираются на устройстве. Имена и юзернеймы заменяются на псевдонимы p1..p5, ключи хранятся локально и не попадают в бэкап настроек.",
-                "All fields are optional. With blank keys, Year in Review runs fully on-device. Names and usernames are anonymized to p1..p5; keys stay local and are excluded from settings backups.")));
+                "Все пункты необязательны. Без ключей итоги собираются на устройстве. Имена заменяются на псевдонимы, а ключи хранятся только на этом телефоне.",
+                "All options are optional. Without keys, Year in Review is built on-device. Names are anonymized and keys stay on this device only.")));
 
-            items.add(UItem.asHeader(t("Бесплатные API-ключи", "Free API Keys")));
+            items.add(UItem.asHeader(t("API-ключи", "API Keys")));
             for (int i = 0; i < SPECS.length; i++) {
                 final KeySpec s = SPECS[i];
                 if (s.backup && !showBackup) continue;
                 items.add(UItem.asButton(ID_KEY_BASE + i, s.iconRes, s.title(), statusLabel(s)));
             }
             items.add(UItem.asButton(ID_TOGGLE_BACKUP, R.drawable.ios_item_list_icons_settings,
-                t("Резервные провайдеры", "Backup Providers"),
+                t("Дополнительные сервисы", "More Providers"),
                 showBackup ? t("скрыть", "hide") : "Cloudflare, Groq, Unsplash").accent());
             items.add(UItem.asShadow(t(
-                "Поддерживаются только постоянные бесплатные тарифы (0 ₽, без привязки карты). Если добавить несколько ключей, клиент автоматически переключается при исчерпании лимита.",
-                "Only permanent free tiers ($0, no card required) are supported. When multiple keys are configured, the client automatically rotates across them on rate limits.")));
+                "Если добавить несколько ключей, приложение само переключится на другой при достижении лимита.",
+                "If you add multiple keys, the app automatically switches when a limit is reached.")));
 
             final int usedReq = IosgramWrappedSecrets.getDailyRequestsUsed();
             final int usedCf = IosgramWrappedSecrets.getCloudflareNeuronsUsed();
@@ -548,7 +548,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                 t("Cloudflare нейроны", "Cloudflare Neurons"),
                 usedCf + " / " + IosgramWrappedCore.CF_NEURON_SOFT_CAP));
             items.add(UItem.asButton(ID_RESET_COOLDOWNS, R.drawable.ios_item_list_icons_update,
-                t("Сбросить паузы лимитов", "Reset Cooldowns")).accent());
+                t("Сбросить лимиты", "Reset Limits")).accent());
             final String diagText = buildDiagnosticsText();
             if (!TextUtils.isEmpty(diagText)) {
                 items.add(UItem.asShadow(diagText));
@@ -779,62 +779,62 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
         addSectionHeader(ctx, t("Приватность и состав сводки", "Privacy & Summary Content"), subC, true);
         final LinearLayout privCard = createGroupedCard(ctx, cardBg, cardRadius);
         addSwitchRow(ctx, privCard, R.drawable.ios_item_list_icons_aitools,
-            t("Использовать бесплатную LLM", "Use Free LLM"),
+            t("Анализ с ИИ", "AI Analysis"),
             IosgramWrappedSecrets.isAiEnabled(), iconC, textC, rippleC, divC, false, val -> {
                 IosgramWrappedSecrets.setAiEnabled(val);
                 IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onSaved != null) onSaved.run();
             });
         addSwitchRow(ctx, privCard, R.drawable.ios_item_list_icons_messages,
-            t("Включать частые фразы (≥4)", "Include Frequent Phrases (≥4)"),
+            t("Частые фразы", "Frequent Phrases"),
             IosgramWrappedSecrets.includePhrases(), iconC, textC, rippleC, divC, true, val -> {
                 IosgramWrappedSecrets.setIncludePhrases(val);
                 IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onSaved != null) onSaved.run();
             });
         addSwitchRow(ctx, privCard, R.drawable.ios_item_list_icons_channel,
-            t("Включать любимые каналы", "Include Favorite Channels"),
+            t("Любимые каналы", "Favorite Channels"),
             IosgramWrappedSecrets.includeChannels(), iconC, textC, rippleC, divC, true, val -> {
                 IosgramWrappedSecrets.setIncludeChannels(val);
                 IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onSaved != null) onSaved.run();
             });
         addSwitchRow(ctx, privCard, R.drawable.ios_item_list_icons_chat,
-            t("Передавать примеры переписок в ИИ", "Send Chat Samples to AI"),
+            t("Примеры сообщений", "Message Samples"),
             IosgramWrappedSecrets.includeChatSamples(), iconC, textC, rippleC, divC, true, val -> {
                 IosgramWrappedSecrets.setIncludeChatSamples(val);
                 IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onSaved != null) onSaved.run();
             });
         addSwitchRow(ctx, privCard, R.drawable.ios_item_list_icons_channel,
-            t("Анализировать свой канал", "Analyze Own Channel"),
+            t("Свой канал", "Own Channel"),
             IosgramWrappedSecrets.includeOwnChannel(), iconC, textC, rippleC, divC, true, val -> {
                 IosgramWrappedSecrets.setIncludeOwnChannel(val);
                 IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onSaved != null) onSaved.run();
             });
         addValueRow(ctx, privCard, R.drawable.ios_item_list_icons_profile,
-            t("Обращение / грамматический род", "Grammatical Gender"),
+            t("Род обращения", "Grammatical Gender"),
             genderLabel(IosgramWrappedSecrets.getGenderOverride()),
             iconC, textC, accentC, rippleC, divC, true, true,
             () -> openGenderPickerDialog(ctx, resourcesProvider, account, this::refreshAndNotify));
         final int excludedCount = IosgramWrappedSecrets.getExcludedDialogs(account).size();
         addValueRow(ctx, privCard, R.drawable.ios_item_list_icons_eyeslash,
-            t("Исключить отдельные чаты", "Exclude Specific Chats"),
+            t("Исключить чаты", "Exclude Chats"),
             excludedCount > 0 ? String.valueOf(excludedCount) : t("нет", "none"),
             iconC, textC, excludedCount > 0 ? accentC : valueC, rippleC, divC, true, true,
             () -> openExcludeChatsDialog(ctx, null, resourcesProvider, account, this::refreshAndNotify, this::showInlineNotice));
         addValueRow(ctx, privCard, R.drawable.ios_item_list_icons_file,
-            t("Посмотреть JSON сводки", "Preview Summary JSON"),
+            t("Что отправляется", "Preview Sent Data"),
             null, iconC, textC, valueC, rippleC, divC, true, true,
             () -> openJsonPreviewDialog(ctx, null, resourcesProvider, account, this::showInlineNotice));
         contentRoot.addView(privCard);
         addSectionFooter(ctx, t(
-            "Все поля опциональны. Без ключей «Итоги года» полностью собираются на устройстве. Имена и юзернеймы заменяются на псевдонимы p1..p5, ключи хранятся локально и не попадают в бэкап настроек.",
-            "All fields are optional. With blank keys, Year in Review runs fully on-device. Names and usernames are anonymized to p1..p5; keys stay local and are excluded from settings backups."), subC);
+            "Все пункты необязательны. Без ключей итоги собираются на устройстве. Имена заменяются на псевдонимы, а ключи хранятся только на этом телефоне.",
+            "All options are optional. Without keys, Year in Review is built on-device. Names are anonymized and keys stay on this device only."), subC);
 
         // Section 2: Free API Keys
-        addSectionHeader(ctx, t("Бесплатные API-ключи", "Free API Keys"), subC, false);
+        addSectionHeader(ctx, t("API-ключи", "API Keys"), subC, false);
         final LinearLayout keysCard = createGroupedCard(ctx, cardBg, cardRadius);
         boolean firstKey = true;
         for (KeySpec s : SPECS) {
@@ -849,7 +849,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             firstKey = false;
         }
         addValueRow(ctx, keysCard, R.drawable.ios_item_list_icons_settings,
-            t("Резервные провайдеры", "Backup Providers"),
+            t("Дополнительные сервисы", "More Providers"),
             showBackup ? t("скрыть", "hide") : "Cloudflare, Groq…",
             accentC, accentC, valueC, rippleC, divC, !firstKey, false,
             () -> {
@@ -858,8 +858,8 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             });
         contentRoot.addView(keysCard);
         addSectionFooter(ctx, t(
-            "Поддерживаются только постоянные бесплатные тарифы (0 ₽, без привязки карты). Если добавить несколько ключей, клиент автоматически переключается при исчерпании лимита.",
-            "Only permanent free tiers ($0, no card required) are supported. When multiple keys are configured, the client automatically rotates across them on rate limits."), subC);
+            "Если добавить несколько ключей, приложение само переключится на другой при достижении лимита.",
+            "If you add multiple keys, the app automatically switches when a limit is reached."), subC);
 
         // Section 3: Quotas & Limits
         final int usedReq = IosgramWrappedSecrets.getDailyRequestsUsed();
@@ -875,7 +875,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             usedCf + " / " + IosgramWrappedCore.CF_NEURON_SOFT_CAP,
             iconC, textC, valueC, 0, divC, true, false, null);
         addValueRow(ctx, quotaCard, R.drawable.ios_item_list_icons_update,
-            t("Сбросить паузы лимитов", "Reset Cooldowns"),
+            t("Сбросить лимиты", "Reset Limits"),
             null, accentC, accentC, valueC, rippleC, divC, true, false,
             () -> {
                 IosgramWrappedSecrets.clearAllCooldowns();
@@ -900,7 +900,7 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             sb.append("LLM: ").append(ai);
             if (ai.toLowerCase(java.util.Locale.US).contains("location is not supported")) {
                 sb.append("\n").append(t(
-                    "Подсказка: Google Gemini API может требовать VPN из-за региональных ограничений (или используйте бесплатный ключ OpenRouter / Z.AI / Cloudflare).",
+                    "Google Gemini может требовать VPN в некоторых регионах. При необходимости выберите Z.AI или OpenRouter.",
                     "Tip: Gemini API may require a VPN in your region (or use a free OpenRouter / Z.AI / Cloudflare key)."));
             }
         }

@@ -1411,7 +1411,7 @@ public final class IosgramWrappedEngine {
             ru ? "ТЕЛЕГРАФ XIX ВЕКА" : "MORSE TELEGRAPH",
             formatDec(morseHours, 1, ru) + (ru ? " ч азбукой Морзе" : " hrs in Morse Code"),
             ru ? ("Опытный телеграфист со скоростью 18 слов в минуту отстукивал бы твои сообщения за год без перерыва "
-                + formatDec(morseHours, 1, true) + " часа подряд (·−·· −−− ·−··)")
+                + formatDec(morseHours, 1, true) + " часа подряд (.-.. --- .-..)")
                 : ("A skilled telegraph operator at 18 wpm would spend " + formatDec(morseHours, 1, false)
                 + " straight hours tapping out your year in Morse code.")
         ));

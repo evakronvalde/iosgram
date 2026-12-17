@@ -484,7 +484,7 @@ public final class IosgramExport {
             e.senderId = MessageObject.getPeerId(m.fwd_from.from_id);
         }
         e.sender = peerName(e.senderId);
-        if (channel && !TextUtils.isEmpty(m.post_author)) e.sender = e.sender + " · " + m.post_author;
+        if (channel && !TextUtils.isEmpty(m.post_author)) e.sender = e.sender + " (" + m.post_author + ")";
         e.text = m.message == null ? "" : m.message;
         e.entities = m.entities;
         e.edited = m.edit_date != 0 && !m.edit_hide;

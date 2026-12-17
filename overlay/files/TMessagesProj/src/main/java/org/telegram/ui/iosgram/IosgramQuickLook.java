@@ -289,7 +289,7 @@ public class IosgramQuickLook extends BaseFragment {
         title.setText(name);
         pill.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         final TextView sub = IosgramViewerChrome.subtitle(context);
-        sub.setText(IosgramQuickLookContent.typeName(IosgramQuickLookContent.detect(file, name, mime), name) + " · " + AndroidUtilities.formatFileSize(file.length()));
+        sub.setText(IosgramQuickLookContent.typeName(IosgramQuickLookContent.detect(file, name, mime), name) + ", " + AndroidUtilities.formatFileSize(file.length()));
         pill.addView(sub, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         topBar.addView(pill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 52, Gravity.CENTER, 64, 0, 64, 0));
 
@@ -402,7 +402,7 @@ public class IosgramQuickLook extends BaseFragment {
         final String e = IosgramQuickLookContent.ext(name).toUpperCase(Locale.ROOT);
         final String btn = "display:block;width:100%;max-width:360px;margin:10px auto 0;height:50px;border:0;border-radius:25px;font:600 17px -apple-system,system-ui,sans-serif;";
         p.html = IosgramQuickLookContent.frame(css, "<div class=\"hero\" style=\"padding-top:60px\"><div class=\"big\">" + IosgramQuickLookContent.esc(e.isEmpty() ? "?" : e)
-            + "</div><h1>" + IosgramQuickLookContent.esc(name) + "</h1><p>" + IosgramQuickLookContent.esc(IosgramQuickLookContent.typeName(type, name) + " · " + AndroidUtilities.formatFileSize(file.length()))
+            + "</div><h1>" + IosgramQuickLookContent.esc(name) + "</h1><p>" + IosgramQuickLookContent.esc(IosgramQuickLookContent.typeName(type, name) + ", " + AndroidUtilities.formatFileSize(file.length()))
             + "</p><p style=\"margin-top:14px\">" + IosgramQuickLookContent.esc(failed ? t("Не удалось показать содержимое этого файла.", "Couldn’t show the contents of this file.")
             : t("Предпросмотр для этого типа файлов недоступен.", "No preview is available for this kind of file."))
             + "</p></div><div style=\"padding:20px 24px\"><button style=\"" + btn + "background:var(--acc);color:#fff\" onclick=\"Ql.openWith()\">"

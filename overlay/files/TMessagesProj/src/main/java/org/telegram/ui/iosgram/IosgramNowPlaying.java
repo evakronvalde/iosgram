@@ -510,7 +510,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         root.addView(lyricsList);
 
         // queue list
-        queueList = new FadeList(context, dp(28));
+        queueList = new FadeList(context, dp(48));
         queueList.setLayoutManager(new LinearLayoutManager(context));
         queueList.setAdapter(queueAdapter = new QueueAdapter());
         queueList.setVisibility(View.GONE);
@@ -706,8 +706,19 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             }
             if (gradH != h) {
                 gradH = h;
-                top = new android.graphics.LinearGradient(0, 0, 0, fade, 0xFF000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP);
-                bottom = new android.graphics.LinearGradient(0, h - fade * 1.6f, 0, h, 0x00000000, 0xFF000000, android.graphics.Shader.TileMode.CLAMP);
+                final int steps = 9;
+                final int[] tc = new int[steps];
+                final int[] bc = new int[steps];
+                final float[] fp = new float[steps];
+                for (int i = 0; i < steps; i++) {
+                    final float t = i / (float) (steps - 1);
+                    final float s = t * t * (3f - 2f * t);
+                    tc[i] = Math.round(255 * (1f - s)) << 24;
+                    bc[i] = Math.round(255 * s) << 24;
+                    fp[i] = t;
+                }
+                top = new android.graphics.LinearGradient(0, 0, 0, fade, tc, fp, android.graphics.Shader.TileMode.CLAMP);
+                bottom = new android.graphics.LinearGradient(0, h - fade * 1.6f, 0, h, bc, fp, android.graphics.Shader.TileMode.CLAMP);
             }
             final int sc = canvas.saveLayer(0, 0, w, h, null);
             super.draw(canvas);
@@ -1687,7 +1698,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         lastUserLyricsScroll = System.currentTimeMillis();
         if (lyricSelCopy != null) {
             final int n = lyricSel.size();
-            lyricSelCopy.setText(n == 0 ? t("Копировать", "Copy") : t("Копировать · " + n, "Copy · " + n));
+            lyricSelCopy.setText(n == 0 ? t("Копировать", "Copy") : t("Копировать (" + n + ")", "Copy (" + n + ")"));
             lyricSelCopy.setAlpha(n == 0 ? 0.4f : 1f);
             lyricSelCopy.setEnabled(n > 0);
         }
