@@ -1186,7 +1186,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                             Intent intent = new Intent("android.intent.action.CREATE_DOCUMENT");
                             intent.addCategory("android.intent.category.OPENABLE");
                             intent.setType("application/json");
-                            intent.putExtra("android.intent.extra.TITLE", "iosgram-settings-33e.json");
+                            intent.putExtra("android.intent.extra.TITLE", "iosgram-settings-" + IosgramConfig.STAGE + ".json");
                             startActivityForResult(intent, REQ_EXPORT_JSON);
                         } catch (Throwable th) {
                             FileLog.e(th);

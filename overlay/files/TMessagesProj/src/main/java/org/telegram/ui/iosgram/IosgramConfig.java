@@ -21,10 +21,10 @@ public final class IosgramConfig {
     /** The app's own name (F0.4). */
     public static final String APP_NAME = "iOSgram";
     /** #72 M4: the build stage, compared with the «version» of an update manifest. Bump with every stage. */
-    public static final String STAGE = "33e";
+    public static final String STAGE = "34.6";
     /** 33h5: версия оригинального Telegram для Android, на котором основан форк (строка «Telegram для Android» в настройках). */
-    public static final String UPSTREAM_VERSION = "13.4.0";
-    public static final int UPSTREAM_CODE = 7371;
+    public static final String UPSTREAM_VERSION = "13.4.6";
+    public static final int UPSTREAM_CODE = 7421;
     /** iOS Telegram release whose UI this build mirrors (33e). */
     public static final String IOS_BASE_VERSION = "13.5";
 

@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build 33e-focused candidate APK
+    name: Build arm64 release APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -268,7 +268,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: iosgram-33e-build-logs
+          name: iosgram-build-logs
           path: ${{ runner.temp }}/build-logs/*.log
           if-no-files-found: ignore
           retention-days: 7
@@ -277,7 +277,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: iosgram-33e-candidate-arm64
+          name: iosgram-arm64
           path: builds/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -296,11 +296,13 @@ jobs:
           fi
           short_sha="${GITHUB_SHA:0:7}"
           branch_slug="$(printf '%s' "${GITHUB_REF_NAME}" | tr '/: ' '---' | tr -cd 'A-Za-z0-9._-')"
-          tag_name="apk-${branch_slug}-${short_sha}"
+          app_ver="$(sed -n 's/.*public static final String STAGE = "\([^"]*\)".*/\1/p' "$IOSGRAM_OVERLAY_DIR/files/TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramConfig.java" | head -n 1)"
+          app_ver="${app_ver:-dev}"
+          tag_name="v${app_ver}-${short_sha}"
           upload_files=()
           notes_file="$RUNNER_TEMP/release-notes.md"
           {
-            echo "### iOSgram 33e arm64 Release Build"
+            echo "### iOSgram ${app_ver} (arm64)"
             echo "- **Branch:** \`${GITHUB_REF_NAME}\`"
             echo "- **Commit:** \`${GITHUB_SHA}\`"
             echo "- **Workflow Run:** [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
@@ -322,14 +324,14 @@ jobs:
           if gh release view "$tag_name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag_name" "${upload_files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$tag_name" \
-              --title "iOSgram 33e (${GITHUB_REF_NAME} @ ${short_sha})" \
+              --title "iOSgram ${app_ver} (${short_sha})" \
               --notes-file "$notes_file" \
               --latest \
               --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$tag_name" "${upload_files[@]}" \
               --target "$GITHUB_SHA" \
-              --title "iOSgram 33e (${GITHUB_REF_NAME} @ ${short_sha})" \
+              --title "iOSgram ${app_ver} (${short_sha})" \
               --notes-file "$notes_file" \
               --latest \
               --repo "$GITHUB_REPOSITORY"

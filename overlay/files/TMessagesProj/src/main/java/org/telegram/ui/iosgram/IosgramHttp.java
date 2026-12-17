@@ -802,7 +802,7 @@ public final class IosgramHttp {
         HttpURLConnection c = null;
         try {
             c = open(url, timeoutMs, timeoutMs);
-            c.setRequestProperty("User-Agent", "iOSgram/33e (Android)");
+            c.setRequestProperty("User-Agent", "iOSgram/" + IosgramConfig.STAGE + " (Android)");
             c.setRequestProperty("Accept", "application/json");
             if (c.getResponseCode() != 200) {
                 return null;
@@ -850,7 +850,7 @@ public final class IosgramHttp {
         try {
             c = open(url, timeoutMs, timeoutMs);
             c.setRequestMethod("GET");
-            c.setRequestProperty("User-Agent", "iOSgram/33e (Android)");
+            c.setRequestProperty("User-Agent", "iOSgram/" + IosgramConfig.STAGE + " (Android)");
             c.setRequestProperty("Accept", "application/json");
             if (headers != null) {
                 for (java.util.Map.Entry<String, String> e : headers.entrySet()) {
@@ -874,7 +874,7 @@ public final class IosgramHttp {
             c = open(url, connectTimeoutMs, readTimeoutMs);
             c.setRequestMethod("POST");
             c.setDoOutput(true);
-            c.setRequestProperty("User-Agent", "iOSgram/33e (Android)");
+            c.setRequestProperty("User-Agent", "iOSgram/" + IosgramConfig.STAGE + " (Android)");
             c.setRequestProperty("Accept", "application/json");
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             if (headers != null) {

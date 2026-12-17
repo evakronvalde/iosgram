@@ -282,7 +282,7 @@ public class IosgramUpdateActivity extends UniversalFragment implements IosgramU
             final int gray = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2);
             name.setTextColor(textColor);
             status.setTextColor(gray);
-            name.setText(IosgramConfig.APP_NAME + " " + IosgramUpdates.versionName() + " (" + IosgramConfig.STAGE + ")");
+            name.setText(IosgramConfig.APP_NAME + " " + IosgramConfig.STAGE + " (" + IosgramUpdates.versionName() + ")");
             final IosgramUpdates.Info info = IosgramUpdates.available();
             String s;
             switch (IosgramUpdates.state()) {

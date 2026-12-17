@@ -61,7 +61,7 @@ public final class IosgramWrappedImageResolver {
     private static final int MAX_GEMINI_SEARCH_PER_DAY = 10;
     private static final int MAX_CF_GEN_PER_RUN = 6;
     private static final int CF_FLUX_NEURONS_EST = 45;
-    private static final String WIKI_UA = "iOSgramWrapped/33e (Android personal app; https://github.com/evakronvalde/iosgram-33e-recovery)";
+    private static final String WIKI_UA = "iOSgramWrapped/" + IosgramConfig.STAGE + " (Android personal app; https://github.com/evakronvalde/iosgram)";
     private static final String GEMINI_SEARCH_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent";
     private static final String TAVILY_URL = "https://api.tavily.com/search";
     private static final String CF_FLUX_MODEL = "@cf/black-forest-labs/flux-1-schnell";
