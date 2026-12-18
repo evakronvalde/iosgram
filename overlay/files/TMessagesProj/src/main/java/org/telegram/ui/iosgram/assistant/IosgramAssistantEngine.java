@@ -818,23 +818,49 @@ public final class IosgramAssistantEngine {
             return;
         }
 
+        // 2b. Explicit request to inspect/analyze/check a website URL (must run before proxy keywords so e.g. "awgconfig.com" is never mistaken for local AWG logs)
+        final String noUrlLow = url != null ? low.replaceAll("https?://\\S+", " ").replaceAll("\\s+", " ").trim() : low;
+        if (url != null && !noUrlLow.isEmpty()
+            && !noUrlLow.contains("скача") && !noUrlLow.contains("загруз") && !noUrlLow.contains("download")) {
+            final boolean asksSafety = noUrlLow.contains("фишинг") || noUrlLow.contains("вирус")
+                || noUrlLow.contains("скам") || noUrlLow.contains("безопас") || noUrlLow.contains("phish")
+                || noUrlLow.contains("safe") || noUrlLow.contains("scam");
+            final boolean asksInspect = noUrlLow.contains("проанализ") || noUrlLow.contains("анализ")
+                || noUrlLow.contains("провер") || noUrlLow.contains("оцен") || noUrlLow.contains("разбер")
+                || noUrlLow.contains("открой") || noUrlLow.contains("посмотр") || noUrlLow.contains("расскаж")
+                || noUrlLow.contains("что за сайт") || noUrlLow.contains("что за ссылк") || noUrlLow.contains("что на сайте")
+                || noUrlLow.contains("о чем сайт") || noUrlLow.contains("о чём сайт")
+                || noUrlLow.contains("analyze") || noUrlLow.contains("analyse") || noUrlLow.contains("inspect")
+                || noUrlLow.contains("review") || noUrlLow.contains("summarize") || noUrlLow.contains("check ");
+            if (asksSafety && !noUrlLow.contains("проанализ") && !noUrlLow.contains("оцен")) {
+                v2.handleUrlCheck(url);
+                return;
+            }
+            if (asksInspect) {
+                runFetchUrlForAi(url, text);
+                return;
+            }
+        }
+
         // 3. Explicit diagnostics & proxy/WARP strategy tuning
         final boolean hasAi = IosgramAssistantConfig.hasAnyAiConfigured();
-        final boolean conversational = isConversationalOrQuestion(text, low);
-        if (!conversational && (low.equals("диагностика") || low.startsWith("диагностик") && text.length() <= 30
-            || low.equals("статус") || low.equals("diag") || low.equals("версия"))) {
+        final boolean localFirst = IosgramAssistantConfig.localFirstMode();
+        final boolean allowLocalCascade = localFirst || !hasAi;
+        final boolean conversational = isConversationalOrQuestion(text, noUrlLow);
+        if (allowLocalCascade && !conversational && (noUrlLow.equals("диагностика") || noUrlLow.startsWith("диагностик") && noUrlLow.length() <= 30
+            || noUrlLow.equals("статус") || noUrlLow.equals("diag") || noUrlLow.equals("версия"))) {
             postDiagnostics();
             return;
         }
-        if ((!conversational || !hasAi) && looksLikeProxyIntent(low)) {
-            if ((low.contains("скинь") || low.contains("отправ") || low.contains("пришли") || low.contains("файл") || low.contains("экспорт") || low.contains("send"))
-                && (low.contains("лог") || low.contains("log"))) {
+        if (allowLocalCascade && (!conversational || !hasAi) && looksLikeProxyIntent(low)) {
+            if ((noUrlLow.contains("скинь") || noUrlLow.contains("отправ") || noUrlLow.contains("пришли") || noUrlLow.contains("файл") || noUrlLow.contains("экспорт") || noUrlLow.contains("send"))
+                && (noUrlLow.contains("лог") || noUrlLow.contains("log"))) {
                 runSendProxyLog();
                 return;
             }
-            final boolean wantsAi = (low.contains("ии") || low.contains("ai") || low.contains("лог") || low.contains("log")
-                || low.contains("анализ") || low.contains("провер") || low.contains("разбер") || low.contains("рабоч")
-                || low.contains("конфиг") || low.contains("стратег"))
+            final boolean wantsAi = (noUrlLow.contains("ии") || noUrlLow.contains("ai") || noUrlLow.contains("лог") || noUrlLow.contains("log")
+                || noUrlLow.contains("анализ") || noUrlLow.contains("провер") || noUrlLow.contains("разбер") || noUrlLow.contains("рабоч")
+                || noUrlLow.contains("конфиг") || noUrlLow.contains("стратег"))
                 && IosgramAssistantConfig.hasAnyAiConfigured();
             if (wantsAi) {
                 runProxyAiAnalysis(text);
@@ -845,7 +871,7 @@ public final class IosgramAssistantEngine {
         }
 
         // 4. Settings query (only if clearly asking about settings/features)
-        if ((!conversational || !hasAi) && IosgramAssistantSettingsCatalog.looksLikeSettingIntent(low)) {
+        if (allowLocalCascade && (!conversational || !hasAi) && IosgramAssistantSettingsCatalog.looksLikeSettingIntent(noUrlLow)) {
             final ArrayList<Entry> hits = IosgramAssistantSettingsCatalog.search(text, 4);
             if (!hits.isEmpty()) {
                 postSettingsHits(hits, text);
@@ -858,7 +884,7 @@ public final class IosgramAssistantEngine {
         final Message lastImage = findLastMedia(IosgramAssistantModels.MEDIA_IMAGE);
         final Message lastVoice = findLastMedia(IosgramAssistantModels.MEDIA_VOICE);
 
-        if (!conversational || !hasAi) {
+        if (allowLocalCascade && (!conversational || !hasAi)) {
             if (lastAudio != null && tryRouteTrackPrompt(text, lastAudio, lastImage)) {
                 return;
             }
@@ -892,8 +918,13 @@ public final class IosgramAssistantEngine {
 
         // 9. Fall back to multimodal LLM
         final String extraCtx = buildLightMediaContext(lastAudio, lastImage);
-        final boolean wantsVision = lastImage != null && (low.contains("фото") || low.contains("картин") || low.contains("изображ")
-            || low.contains("что на ") || low.contains("опиш") || low.contains("прочит") || low.contains("текст с ")
+        final long breakId = IosgramAssistantConfig.getContextBreakId(host.getAccount());
+        final boolean imageIsFresh = lastImage != null && lastImage.id > breakId
+            && (System.currentTimeMillis() - lastImage.timeMs) <= 10L * 60_000L;
+        final boolean genericPhotoHowTo = low.startsWith("как сделат") || low.startsWith("как сфотографир")
+            || low.startsWith("как снят") || low.startsWith("how to take a photo") || low.startsWith("how to edit");
+        final boolean wantsVision = imageIsFresh && !genericPhotoHowTo && (low.contains("фото") || low.contains("картин") || low.contains("изображ")
+            || low.contains("скрин") || low.contains("что на ") || low.contains("опиш") || low.contains("прочит") || low.contains("текст с ")
             || low.contains("ocr") || low.contains("image") || low.contains("picture"));
         askAi(text, wantsVision ? lastImage.mediaPath : null, extraCtx, false);
     }
@@ -949,6 +980,15 @@ public final class IosgramAssistantEngine {
         final String cm = IosgramAssistantFonts.detectCaseFromPrompt(low);
         final boolean clean = (low.contains("очист") || low.contains("убери мусор") || low.contains("clean")) && (mentionsTrack || audioIsVeryRecent);
 
+        if (style == null && low.contains("шрифт") && (cm != null || clean)) {
+            if (hasAi) {
+                // User asked for an unrecognized font name alongside case/clean — let AI handle both instead of dropping the font.
+                return false;
+            }
+            applyTrackTransform(audio, null, cm, clean, null, null, null, null);
+            postTrackFontPicker(audio);
+            return true;
+        }
         if (style != null || cm != null || clean) {
             applyTrackTransform(audio, style, cm, clean, null, null, null, null);
             return true;
@@ -2503,7 +2543,7 @@ public final class IosgramAssistantEngine {
         final long excludeId = lastUserMsgId;
 
         final String promptLow = prompt == null ? "" : prompt.toLowerCase(new Locale("ru")).trim();
-        final boolean promptIsQuestion = isConversationalOrQuestion(prompt == null ? "" : prompt, promptLow);
+        final boolean blocksMutating = shouldBlockMutatingTools(promptLow);
         IosgramAssistantLlm.completeAsync(host.getAccount(), history, excludeId, finalPrompt, imagePath, cancel,
             partial -> {
                 if (cancel.get() || !pending.isPending) return;
@@ -2536,6 +2576,10 @@ public final class IosgramAssistantEngine {
                 final Matcher tm = TOOL_TAG_PAT.matcher(raw);
                 final StringBuffer sb = new StringBuffer();
                 while (tm.find()) {
+                    if (isInsideCodeFence(raw, tm.start())) {
+                        tm.appendReplacement(sb, Matcher.quoteReplacement(tm.group(0)));
+                        continue;
+                    }
                     tags.add(new String[]{tm.group(1), tm.group(2) == null ? "" : tm.group(2).trim()});
                     tm.appendReplacement(sb, "");
                 }
@@ -2557,13 +2601,16 @@ public final class IosgramAssistantEngine {
 
                 if (!untrustedForwarded) {
                     boolean ranUrlTool = false;
+                    int executed = 0;
                     for (String[] tg : tags) {
-                        if (promptIsQuestion && isMutatingToolTag(tg[0])) continue;
+                        if (executed >= 3) break;
+                        if (blocksMutating && isMutatingToolTag(tg[0])) continue;
                         if ("CHECK_URL".equals(tg[0]) || "FETCH_URL".equals(tg[0])
                             || "DOWNLOAD_URL".equals(tg[0]) || "DOWNLOAD_AUDIO".equals(tg[0])) {
                             if (ranUrlTool) continue;
                             ranUrlTool = true;
                         }
+                        executed++;
                         executeAiTag(tg[0], tg[1], clean, pending);
                     }
                 }
@@ -2769,8 +2816,17 @@ public final class IosgramAssistantEngine {
                             } else {
                                 final String dn = mo.getDocumentName();
                                 label = TextUtils.isEmpty(dn) ? local.getName() : dn;
+                                int vw = 0, vh = 0, vdur = (int) Math.max(0, Math.round(mo.getDuration()));
+                                if (isVid) {
+                                    final int[] vi = IosgramAssistantDialog.prewarmVideoThumb(local.getAbsolutePath());
+                                    if (vi != null) {
+                                        vw = vi[0];
+                                        vh = vi[1];
+                                        if (vi[2] > 0) vdur = vi[2];
+                                    }
+                                }
                                 metaJson = IosgramAssistantModels.jstr("name", label, "size", local.length(),
-                                    "duration", (int) Math.max(0, Math.round(mo.getDuration())), "isRound", mo.isRoundVideo());
+                                    "width", vw, "height", vh, "duration", vdur, "isRound", mo.isRoundVideo());
                             }
                             final String finalMeta = metaJson;
                             final String finalLabel = label;
@@ -2920,8 +2976,14 @@ public final class IosgramAssistantEngine {
 
     // ---- Proxy / WARP strategy advisor (local + AI) ----
 
-    private static boolean looksLikeProxyIntent(String low) {
-        if (TextUtils.isEmpty(low)) return false;
+    private static boolean looksLikeProxyIntent(String rawLow) {
+        if (TextUtils.isEmpty(rawLow)) return false;
+        final boolean hadUrl = rawLow.contains("http://") || rawLow.contains("https://");
+        final String low = hadUrl ? rawLow.replaceAll("https?://\\S+", " ").replaceAll("\\s+", " ").trim() : rawLow;
+        if (low.isEmpty()) return false;
+        if (hadUrl && (low.contains("сайт") || low.contains("ссылк") || low.contains("домен") || low.contains("url"))) {
+            return false;
+        }
         final boolean hasNetTopic = low.contains("прокси") || low.contains("proxy")
             || low.contains("warp") || low.contains("варп")
             || low.contains("byedpi") || low.contains("ws-proxy") || low.contains("wsproxy")
@@ -3808,7 +3870,33 @@ public final class IosgramAssistantEngine {
             if (low.contains(c)) return true;
         }
         if (low.equals("нет") || low.equals("да") || low.equals("хм") || low.equals("лол") || low.equals("ау")) return true;
+        if (low.startsWith("это ") && low.split("\\s+").length <= 3) return true;
         return false;
+    }
+
+    /** Blocks AI mutating tools only on explanatory questions, NOT on short follow-ups ("?", "а где", "можешь сделать?"). */
+    private static boolean shouldBlockMutatingTools(String low) {
+        if (TextUtils.isEmpty(low)) return true;
+        if (low.startsWith("почему ") || low.startsWith("зачем ") || low.startsWith("отчего ")
+            || low.startsWith("что такое") || low.startsWith("что значит") || low.startsWith("как работ")
+            || low.startsWith("как это работает") || low.startsWith("объясни") || low.startsWith("расскажи")
+            || low.startsWith("why ") || low.startsWith("how does") || low.startsWith("what is")) {
+            return !low.contains("сделай") && !low.contains("исправь") && !low.contains("поменя")
+                && !low.contains("примен") && !low.contains("отправ") && !low.contains("скачай");
+        }
+        return false;
+    }
+
+    private static boolean isInsideCodeFence(String text, int index) {
+        int count = 0;
+        int pos = 0;
+        while (pos >= 0 && pos < index) {
+            final int next = text.indexOf("```", pos);
+            if (next < 0 || next >= index) break;
+            count++;
+            pos = next + 3;
+        }
+        return (count & 1) == 1;
     }
 
     private static boolean hasActionVerb(String low) {

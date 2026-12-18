@@ -1221,10 +1221,22 @@ public final class IosgramAssistantActivity extends BaseFragment
         scrollToBottom();
     }
 
+    private long lastPendingDbWriteMs;
+
+    private boolean isNearBottom() {
+        if (layoutManager == null || messages.isEmpty()) return true;
+        final int last = layoutManager.findLastVisibleItemPosition();
+        return last == androidx.recyclerview.widget.RecyclerView.NO_POSITION || last >= messages.size() - 2;
+    }
+
     @Override
     public void updateMessage(Message m) {
         if (m == null) return;
-        IosgramAssistantStore.get().update(currentAccount, m);
+        final long now = System.currentTimeMillis();
+        if (!m.isPending || now - lastPendingDbWriteMs >= 1500L) {
+            lastPendingDbWriteMs = now;
+            IosgramAssistantStore.get().update(currentAccount, m);
+        }
         for (int i = messages.size() - 1; i >= 0; i--) {
             if (messages.get(i).id == m.id) {
                 messages.set(i, m);
@@ -1232,7 +1244,9 @@ public final class IosgramAssistantActivity extends BaseFragment
                 break;
             }
         }
-        scrollToBottom();
+        if (!m.isPending || isNearBottom()) {
+            scrollToBottom();
+        }
     }
 
     @Override

@@ -360,9 +360,9 @@ public final class IosgramAssistantWidgets {
                     "Telegram rejected `sendWidget` (`INPUT_MEDIA_WIDGET_NOT_ALLOWED`): Telegram restricts HTML widgets for standard bots since Nov 13, 2026. Export `.html` or save as PNG card instead."
                 );
             }
-            return "Telegram API: " + desc;
+            return "Telegram API: " + IosgramAssistantLlm.redactSecrets(desc);
         } catch (Throwable e) {
-            return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return IosgramAssistantLlm.redactSecrets(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
     }
 }

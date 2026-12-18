@@ -523,6 +523,51 @@ final class IosgramAssistantV2Actions {
                     : IosgramConfig.t("Свой язык выключен", "Custom language disabled"));
                 return true;
             }
+            case "lang_apply_pending": {
+                final String fname = payload == null ? "" : payload.trim();
+                final File dir = IosgramAssistantConfig.mediaDir();
+                final File pf = (dir != null && fname.startsWith("lang_pending_") && fname.endsWith(".json") && !fname.contains("/") && !fname.contains("\\"))
+                    ? new File(dir, fname) : null;
+                if (pf == null || !pf.isFile()) {
+                    host.showToast(IosgramConfig.t("Черновик правок не найден.", "Pending edits file not found."));
+                    return true;
+                }
+                final Message pend = pendingMsg(IosgramConfig.t("Применяю правки языка...", "Applying language edits..."));
+                IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                    final StringBuilder sb = new StringBuilder();
+                    try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(pf), "UTF-8"))) {
+                        String ln;
+                        while ((ln = br.readLine()) != null) sb.append(ln).append('\n');
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                    final LinkedHashMap<String, String> map = IosgramAssistantLangGen.parseJsonMap(sb.toString());
+                    final IosgramAssistantLangGen.ApplyReport rep;
+                    final String title;
+                    if (map.containsKey("__find") && map.containsKey("__replace")) {
+                        final String f = map.get("__find");
+                        final String r = map.get("__replace");
+                        final boolean ic = !"false".equalsIgnoreCase(map.get("__ignoreCase"));
+                        rep = IosgramAssistantLangGen.replaceAll(f, r, ic);
+                        title = IosgramConfig.t("Замена **«" + f + "» -> «" + r + "»** выполнена.", "Replaced **\"" + f + "\" -> \"" + r + "\"**.");
+                    } else {
+                        rep = IosgramAssistantLangGen.applyMap(map, true, false);
+                        title = IosgramConfig.t("Правки от ИИ применены.", "AI language edits applied.");
+                    }
+                    pf.delete();
+                    AndroidUtilities.runOnUIThread(() -> postLangReport(pend, rep, title));
+                });
+                return true;
+            }
+            case "lang_cancel_pending": {
+                final String fname = payload == null ? "" : payload.trim();
+                final File dir = IosgramAssistantConfig.mediaDir();
+                if (dir != null && fname.startsWith("lang_pending_") && fname.endsWith(".json") && !fname.contains("/") && !fname.contains("\\")) {
+                    new File(dir, fname).delete();
+                }
+                host.showToast(IosgramConfig.t("Правки языка отменены.", "Language edits cancelled."));
+                return true;
+            }
             case "lang_undo": {
                 final Message pend = pendingMsg(IosgramConfig.t("Откатываю изменения языка...", "Restoring previous language..."));
                 IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
@@ -798,14 +843,23 @@ final class IosgramAssistantV2Actions {
             case "CREATE_THEME":
                 try {
                     final IosgramAssistantThemeGen.ThemeSpec spec = IosgramAssistantThemeGen.ThemeSpec.fromJson(new JSONObject(arg));
-                    if (spec != null) buildAndPostTheme(spec);
+                    if (spec != null) {
+                        buildAndPostTheme(spec);
+                    } else {
+                        host.addMessage(Message.bot(IosgramConfig.t("Не удалось разобрать JSON темы от ИИ (возможно, ответ обрезан). Попробуй ещё раз.", "Failed to parse AI theme JSON.")));
+                    }
                 } catch (Throwable e) {
                     FileLog.e(e);
+                    host.addMessage(Message.bot(IosgramConfig.t("Не удалось разобрать JSON темы от ИИ (возможно, ответ обрезан). Попробуй ещё раз.", "Failed to parse AI theme JSON.")));
                 }
                 return true;
             case "CREATE_WIDGET": {
                 final String html = extractHtmlFence(fullAiReply);
-                if (!TextUtils.isEmpty(html)) postWidgetCard(html, "ai_widget");
+                if (!TextUtils.isEmpty(html)) {
+                    postWidgetCard(html, "ai_widget");
+                } else {
+                    host.addMessage(Message.bot(IosgramConfig.t("ИИ не завершил HTML-блок виджета (возможно, ответ обрезан лимитом токенов). Напиши «продолжи» или попроси виджет компактнее.", "AI did not emit a complete HTML widget block (reply may have been truncated).")));
+                }
                 return true;
             }
             case "EDIT_LANG": {
@@ -2114,25 +2168,44 @@ final class IosgramAssistantV2Actions {
         IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final IosgramAssistantDownloader.DownloadResult dr = IosgramAssistantDownloader.download(url, audioOnly);
             String imgMeta = "";
+            String vidMeta = "";
             if (dr.file != null && dr.mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
                 final IosgramAssistantMedia.ImageInfo ii = IosgramAssistantMedia.probeImage(dr.file.getAbsolutePath());
                 imgMeta = IosgramAssistantModels.jstr("w", ii.width, "h", ii.height, "size", dr.file.length(), "name", dr.file.getName());
+            } else if (dr.file != null && (dr.mediaType == IosgramAssistantModels.MEDIA_VIDEO || dr.mediaType == IosgramAssistantModels.MEDIA_ROUND)) {
+                final int[] vi = IosgramAssistantDialog.prewarmVideoThumb(dr.file.getAbsolutePath());
+                final int vw = vi != null ? vi[0] : 0;
+                final int vh = vi != null ? vi[1] : 0;
+                final int vd = vi != null ? vi[2] : 0;
+                vidMeta = IosgramAssistantModels.jstr("name", dr.file.getName(), "size", dr.file.length(),
+                    "width", vw, "height", vh, "duration", vd);
             }
             final String finalImgMeta = imgMeta;
+            final String finalVidMeta = vidMeta;
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;
                 pending.buttons.clear();
                 if (dr.file == null) {
                     pending.text = dr.error;
+                    final String retryJson = IosgramAssistantModels.jstr("url", url, "audio", audioOnly);
                     if ("byedpi".equals(dr.actionHint)) {
                         pending.addRow(
                             ActionButton.primary(IosgramConfig.t("Открыть: ByeDPI", "Open: ByeDPI"), "open_setting", "screen_byedpi"),
                             ActionButton.of(IosgramConfig.t("Источники музыки", "Music sources"), "open_setting", "screen_music_sources")
                         );
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Повторить", "Retry"), "dl_url", retryJson));
                     } else if ("music_sources".equals(dr.actionHint)) {
-                        pending.addRow(ActionButton.primary(IosgramConfig.t("Источники музыки", "Music sources"), "open_setting", "screen_music_sources"));
+                        pending.addRow(
+                            ActionButton.primary(IosgramConfig.t("Источники музыки", "Music sources"), "open_setting", "screen_music_sources"),
+                            ActionButton.of(IosgramConfig.t("Повторить", "Retry"), "dl_url", retryJson)
+                        );
                     } else if ("cobalt".equals(dr.actionHint)) {
-                        pending.addRow(ActionButton.of(IosgramConfig.t("Настроить Cobalt URL", "Configure Cobalt"), "open_settings", ""));
+                        pending.addRow(
+                            ActionButton.of(IosgramConfig.t("Повторить", "Retry"), "dl_url", retryJson),
+                            ActionButton.of(IosgramConfig.t("Настроить Cobalt URL", "Configure Cobalt"), "open_settings", "")
+                        );
+                    } else {
+                        pending.addRow(ActionButton.of(IosgramConfig.t("Повторить", "Retry"), "dl_url", retryJson));
                     }
                     host.updateMessage(pending);
                     return;
@@ -2148,6 +2221,8 @@ final class IosgramAssistantV2Actions {
                         dr.title, dr.artist, "", 0, "", 0L, false, IosgramAssistantMedia.extensionOf(dr.file.getName()));
                 } else if (dr.mediaType == IosgramAssistantModels.MEDIA_IMAGE) {
                     pending.mediaMetaJson = finalImgMeta;
+                } else if (!finalVidMeta.isEmpty()) {
+                    pending.mediaMetaJson = finalVidMeta;
                 } else {
                     pending.mediaMetaJson = IosgramAssistantModels.jstr("name", dr.file.getName(), "size", dr.file.length());
                 }
@@ -2778,22 +2853,73 @@ final class IosgramAssistantV2Actions {
 
     private void handleAiEditLang(String arg, String fullReply) {
         final String src = !TextUtils.isEmpty(arg) ? arg : fullReply;
-        final Message pending = pendingMsg(IosgramConfig.t("Применяю правки языка...", "Applying language edits..."));
+        final Message pending = pendingMsg(IosgramConfig.t("Проверяю правки языка...", "Validating language edits..."));
         IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
             final LinkedHashMap<String, String> map = IosgramAssistantLangGen.parseJsonMap(src);
-            final IosgramAssistantLangGen.ApplyReport rep;
-            final String title;
-            if (map.containsKey("__find") && map.containsKey("__replace")) {
-                final String f = map.get("__find");
-                final String r = map.get("__replace");
-                final boolean ic = !"false".equalsIgnoreCase(map.get("__ignoreCase"));
-                rep = IosgramAssistantLangGen.replaceAll(f, r, ic);
-                title = IosgramConfig.t("Замена **«" + f + "» -> «" + r + "»** выполнена.", "Replaced **\"" + f + "\" -> \"" + r + "\"**.");
-            } else {
-                rep = IosgramAssistantLangGen.applyMap(map, true, false);
-                title = IosgramConfig.t("Правки от ИИ применены.", "AI language edits applied.");
+            if (map == null || map.isEmpty()) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    pending.isPending = false;
+                    pending.text = IosgramConfig.t(
+                        "Не удалось разобрать JSON правок языка от ИИ (возможно, ответ обрезан).",
+                        "Could not parse language edits JSON from AI (reply may have been truncated)."
+                    );
+                    host.updateMessage(pending);
+                });
+                return;
             }
-            AndroidUtilities.runOnUIThread(() -> postLangReport(pending, rep, title));
+            final String fname = "lang_pending_" + System.currentTimeMillis() + ".json";
+            final File dir = IosgramAssistantConfig.mediaDir();
+            final File pf = dir != null ? new File(dir, fname) : null;
+            boolean saved = false;
+            if (pf != null) {
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(pf)) {
+                    fos.write(new JSONObject(map).toString().getBytes("UTF-8"));
+                    saved = true;
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            }
+            final boolean isReplace = map.containsKey("__find") && map.containsKey("__replace");
+            final StringBuilder preview = new StringBuilder();
+            if (isReplace) {
+                preview.append(IosgramConfig.t(
+                    "ИИ предлагает массовую замену: **«" + map.get("__find") + "» -> «" + map.get("__replace") + "»**.\n\nПодтвердить?",
+                    "AI proposes bulk replace: **\"" + map.get("__find") + "\" -> \"" + map.get("__replace") + "\"**.\n\nApply?"
+                ));
+            } else {
+                preview.append(IosgramConfig.t(
+                    "ИИ предлагает изменить **" + map.size() + "** строк(и) интерфейса:\n\n",
+                    "AI proposes editing **" + map.size() + "** UI string(s):\n\n"
+                ));
+                int shown = 0;
+                for (java.util.Map.Entry<String, String> e : map.entrySet()) {
+                    if (shown >= 5) {
+                        preview.append(IosgramConfig.t("...и ещё " + (map.size() - shown) + "\n", "...and " + (map.size() - shown) + " more\n"));
+                        break;
+                    }
+                    final String val = e.getValue() == null ? "" : e.getValue();
+                    preview.append("- `").append(e.getKey()).append("`: ")
+                        .append(val.length() > 60 ? val.substring(0, 60) + "..." : val).append('\n');
+                    shown++;
+                }
+            }
+            final boolean finalSaved = saved;
+            final String textOut = preview.toString().trim();
+            AndroidUtilities.runOnUIThread(() -> {
+                pending.isPending = false;
+                pending.providerTag = IosgramConfig.t("Язык", "Language");
+                pending.buttons.clear();
+                if (!finalSaved) {
+                    pending.text = IosgramConfig.t("Не удалось сохранить черновик правок языка.", "Failed to save pending language edits.");
+                } else {
+                    pending.text = textOut;
+                    pending.addRow(
+                        ActionButton.primary(IosgramConfig.t("Применить правки", "Apply edits"), "lang_apply_pending", fname),
+                        ActionButton.of(IosgramConfig.t("Отмена", "Cancel"), "lang_cancel_pending", fname)
+                    );
+                }
+                host.updateMessage(pending);
+            });
         });
     }
 

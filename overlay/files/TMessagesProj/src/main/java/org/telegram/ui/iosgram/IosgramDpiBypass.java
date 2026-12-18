@@ -307,7 +307,10 @@ public final class IosgramDpiBypass {
         "audius.co",
         "kavin.rocks", "nadeko.net", "perennialte.ch", "yewtu.be", "pipedapi", "piped.video",
         "adminforge.de", "private.coffee", "leptons.xyz", "nerdvpn.de",
-        "spotify.com", "scdn.co", "deezer.com", "dzcdn.net"
+        "spotify.com", "scdn.co", "deezer.com", "dzcdn.net",
+        "x.com", "twitter.com", "twimg.com",
+        "instagram.com", "cdninstagram.com", "fbcdn.net",
+        "tiktok.com", "tiktokcdn.com", "tiktokv.com", "tiktokcdn-eu.com", "tiktokcdn-us.com"
     };
 
     // Ordered with RF-accessible DoH resolvers first, then global IP-literal fallbacks

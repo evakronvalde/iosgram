@@ -75,16 +75,14 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
         if (oldVersion < 2) {
             try {
                 db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN is_pending INTEGER NOT NULL DEFAULT 0");
-                return;
             } catch (Throwable e) {
                 FileLog.e(e);
             }
         }
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE);
-        onCreate(db);
+        // Future schema bumps must add incremental migrations here without dropping user history.
     }
 
-    /** Clears orphaned in-flight placeholders left over from an unexpected crash or kill. */
+    /** Clears orphaned in-flight placeholders of all media types left over from an unexpected crash or kill. */
     public synchronized int cleanupStalePending(int account) {
         try {
             final ContentValues cv = new ContentValues();
@@ -94,7 +92,7 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
             return getWritableDatabase().update(
                 TABLE,
                 cv,
-                "account=? AND is_pending=1 AND media_type=0",
+                "account=? AND is_pending=1",
                 new String[]{String.valueOf(account)}
             );
         } catch (Throwable e) {

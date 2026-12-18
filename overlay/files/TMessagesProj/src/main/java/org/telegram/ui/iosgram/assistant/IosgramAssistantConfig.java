@@ -511,7 +511,7 @@ public final class IosgramAssistantConfig {
         }
         if (P_CUSTOM.equals(provider)) {
             final String u = getCustomUrl();
-            return (u.startsWith("https://") || u.startsWith("http://")) && !getEffectiveKey(P_CUSTOM).isEmpty();
+            return isAllowedCustomUrl(u) && !getEffectiveKey(P_CUSTOM).isEmpty();
         }
         return !getEffectiveKey(provider).isEmpty();
     }
@@ -578,6 +578,18 @@ public final class IosgramAssistantConfig {
         return key.substring(0, 4) + "****" + key.substring(key.length() - 4);
     }
 
+    /** Requires HTTPS for remote custom APIs; allows plain HTTP only for localhost / private LAN addresses. */
+    public static boolean isAllowedCustomUrl(String url) {
+        if (TextUtils.isEmpty(url)) return false;
+        final String u = url.trim().toLowerCase(Locale.US);
+        if (u.startsWith("https://")) return u.length() > 8;
+        if (!u.startsWith("http://")) return false;
+        final String rest = u.substring(7);
+        return rest.startsWith("localhost") || rest.startsWith("127.") || rest.startsWith("[::1]")
+            || rest.startsWith("10.") || rest.startsWith("192.168.")
+            || rest.matches("^172\\.(?:1[6-9]|2[0-9]|3[01])\\..*");
+    }
+
     public static boolean supportsVision(String provider, String model) {
         if (P_GEMINI.equals(provider)) return true;
         final String m = model != null ? model.toLowerCase(Locale.US) : "";
@@ -585,7 +597,7 @@ public final class IosgramAssistantConfig {
         if (P_OPENROUTER.equals(provider)) {
             return m.contains("gemma-3") || m.contains("gemma-4") || m.contains("vl")
                 || m.contains("vision") || m.contains("gemini") || m.contains("gpt-4")
-                || m.contains("claude") || m.contains("free");
+                || m.contains("claude") || m.contains("llama-4") || m.contains("pixtral");
         }
         if (P_GROQ.equals(provider)) return m.contains("llama-4") || m.contains("vision");
         if (P_CUSTOM.equals(provider)) return true;

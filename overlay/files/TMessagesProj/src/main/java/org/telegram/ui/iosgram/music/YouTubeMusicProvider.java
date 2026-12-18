@@ -2564,15 +2564,26 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
      * InnerTube chain as music playback (plus optional Piped/Invidious fallback).
      */
     public static YouTubeMedia resolveYouTubeMediaForDownload(String videoId, String token, boolean audioOnly) {
+        return resolveYouTubeMediaForDownload(videoId, token, audioOnly, null);
+    }
+
+    /**
+     * Resolves direct YouTube audio and/or video download URLs locally using the same multi-profile
+     * InnerTube chain as music playback (plus optional Piped fallback), skipping any client IDs
+     * already tried in {@code skipClients}.
+     */
+    public static YouTubeMedia resolveYouTubeMediaForDownload(String videoId, String token, boolean audioOnly,
+                                                              java.util.Set<String> skipClients) {
         final YouTubeMedia out = new YouTubeMedia();
         if (TextUtils.isEmpty(videoId)) {
             out.error = "Invalid YouTube video ID";
             return out;
         }
         final String tok = !TextUtils.isEmpty(token) ? token : IosgramMusicProviders.getToken(ID);
+        final boolean hasSkips = skipClients != null && !skipClients.isEmpty();
 
-        // Fast path for audio-only: reuse the proven audio stream resolver (skip HLS-only results below)
-        if (audioOnly) {
+        // Fast path for audio-only (first attempt only): reuse proven audio resolver
+        if (audioOnly && !hasSkips) {
             try {
                 final IosgramMusicTrack meta = fetchSingleVideoTrack(YouTubeProvider.ID, videoId, tok);
                 if (meta != null) {
@@ -2606,16 +2617,19 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
             // Fall through to InnerTube scan if audio resolver only returned HLS
         }
 
+        final boolean byeDpi = org.telegram.ui.iosgram.IosgramDpiBypass.isByeDpiActive();
         final long startMs = SystemClock.elapsedRealtime();
-        final long deadline = startMs + 24_000L;
+        final long deadline = startMs + (byeDpi ? 38_000L : 26_000L);
+        final int probeMs = byeDpi ? 4_200 : 2_600;
         final StringBuilder trail = new StringBuilder();
-        String visitorData = ensureVisitorData(false, 2800);
+        String visitorData = ensureVisitorData(false, byeDpi ? 3_500 : 2_800);
         trail.append(TextUtils.isEmpty(visitorData) ? "vd=none" : "vd=ok");
 
         // Try each InnerTube client profile directly for video (adaptive H.264 + AAC and/or muxed MP4)
         for (PlayerProfile prof : ALL_PROFILES) {
+            if (hasSkips && skipClients.contains(prof.id)) continue;
             final long rem = deadline - SystemClock.elapsedRealtime();
-            if (rem < 1500L) {
+            if (rem < 2000L) {
                 trail.append(" | BUDGET_END");
                 break;
             }
@@ -2623,7 +2637,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 trail.append(" | ").append(prof.id).append(":skip(no_vd)");
                 continue;
             }
-            final int callTimeout = (int) Math.min(4500L, Math.max(1800L, rem - 400L));
+            final int callTimeout = (int) Math.min(byeDpi ? 6_500L : 4_800L, Math.max(2_200L, rem - 500L));
             try {
                 final String cpn = generateCpn();
                 final JSONObject req = buildPlayerRequest(videoId, prof, visitorData, cpn);
@@ -2742,8 +2756,11 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 if (!audioOnly && !bestVid.isEmpty() && !bestAud.isEmpty() && bestMuxH < bestVidH) {
                     final String vu = appendCpn(bestVid, cpn);
                     final String au = appendCpn(bestAud, cpn);
-                    final int pv = probeStreamUrl(vu, mediaUa, prof.omitMediaUa, prof.verifySecondRange, 2600);
-                    final int pa = pv == 200 ? probeStreamUrl(au, mediaUa, prof.omitMediaUa, false, 2200) : 0;
+                    final int pv = probeStreamUrl(vu, mediaUa, prof.omitMediaUa, prof.verifySecondRange, probeMs);
+                    int pa = pv == 200 ? probeStreamUrl(au, mediaUa, prof.omitMediaUa, false, probeMs) : 0;
+                    if (pv == 200 && pa == 0) {
+                        pa = probeStreamUrl(au, mediaUa, prof.omitMediaUa, false, probeMs + 1_500);
+                    }
                     if (pv == 200 && pa == 200) {
                         out.videoUrl = vu;
                         out.audioUrl = au;
@@ -2758,7 +2775,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 }
                 if (!ok && !bestMux.isEmpty()) {
                     final String mu = appendCpn(bestMux, cpn);
-                    final int pm = probeStreamUrl(mu, mediaUa, prof.omitMediaUa, prof.verifySecondRange, 2600);
+                    final int pm = probeStreamUrl(mu, mediaUa, prof.omitMediaUa, prof.verifySecondRange, probeMs);
                     if (pm == 200) {
                         out.muxedUrl = mu;
                         out.height = bestMuxH;
@@ -2770,7 +2787,7 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
                 }
                 if (!ok && audioOnly && !bestAud.isEmpty()) {
                     final String au = appendCpn(bestAud, cpn);
-                    final int pa = probeStreamUrl(au, mediaUa, prof.omitMediaUa, prof.verifySecondRange, 2400);
+                    final int pa = probeStreamUrl(au, mediaUa, prof.omitMediaUa, prof.verifySecondRange, probeMs);
                     if (pa == 200) {
                         out.audioUrl = au;
                         out.audioMime = bestAudMime;
@@ -2798,6 +2815,10 @@ public final class YouTubeMusicProvider implements IosgramMusicProvider {
         }
 
         // Piped fallback (custom URL first if configured, then public instances)
+        if (hasSkips && skipClients.contains("PIPED")) {
+            out.trail = trail.toString();
+            return out;
+        }
         final ArrayList<String> pipedBases = new ArrayList<>();
         if (!TextUtils.isEmpty(tok) && (tok.trim().startsWith("https://") || tok.trim().startsWith("http://"))) {
             pipedBases.add(tok.trim());

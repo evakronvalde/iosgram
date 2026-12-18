@@ -407,7 +407,9 @@ public final class IosgramAssistantFonts {
         if (p.contains("гротеск") || p.contains("sans")) return STYLE_SANS_BOLD;
         if (p.contains("жирн") || p.contains("bold")) return STYLE_BOLD;
         if (p.contains("контур") || p.contains("double") || p.contains("двойн")) return STYLE_DOUBLE;
-        if (p.contains("моно") || p.contains("печатн") || p.contains("машинк") || p.contains("mono")) return STYLE_MONO;
+        if (p.contains("моно") || p.contains("печатн") || p.contains("машинк") || p.contains("типограф")
+            || p.contains("пишущ") || p.contains("кодов") || p.contains("typewriter")
+            || p.contains("monospace") || p.contains("mono")) return STYLE_MONO;
         if (p.contains("капител") || p.contains("smallcaps") || p.contains("small caps")) return STYLE_SMALLCAPS;
         if (p.contains("широк") || p.contains("fullwidth") || p.contains("vapor")) return STYLE_FULLWIDTH;
         if (p.contains("разряд") || p.contains("пробел") || p.contains("spaced")) return STYLE_SPACED;

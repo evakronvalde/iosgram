@@ -34,7 +34,8 @@ public final class IosgramAssistantReminders {
         "in\\s+(\\d+|an?|half\\s+an?)\\s*(minutes?|mins?|m\\b|hours?|hrs?|h\\b|days?|d\\b|weeks?|w\\b)",
         Pattern.CASE_INSENSITIVE
     );
-    private static final Pattern TIME_PAT = Pattern.compile("(?:в|at)?\\s*(\\d{1,2})[:.](\\d{2})(?:\\s*(am|pm))?", Pattern.CASE_INSENSITIVE);
+    // Require ":" when written without "в"/"at" so prices like "12.50" are not mistaken for 12:50.
+    private static final Pattern TIME_PAT = Pattern.compile("(?:(?:(?:в|во|at)\\s+)(\\d{1,2})[:.](\\d{2})|\\b(\\d{1,2}):(\\d{2}))(?:\\s*(am|pm))?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern TIME_HOUR_PAT = Pattern.compile("(?:в|at)\\s+(\\d{1,2})\\s*(утра|дня|вечера|ночи|am|pm)?\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern DATE_NUM = Pattern.compile("\\b(\\d{1,2})[./-](\\d{1,2})(?:[./-](\\d{2,4}))?\\b");
     private static final Pattern DATE_ISO = Pattern.compile("\\b(20\\d{2})-(\\d{1,2})-(\\d{1,2})\\b");
@@ -194,16 +195,21 @@ public final class IosgramAssistantReminders {
             final Matcher mrm = DATE_RU_MONTH.matcher(low);
             final Matcher mnum = DATE_NUM.matcher(low);
             if (miso.find()) {
-                cal.set(Calendar.YEAR, safeInt(miso.group(1), cal.get(Calendar.YEAR)));
-                cal.set(Calendar.MONTH, Math.max(0, Math.min(11, safeInt(miso.group(2), 1) - 1)));
-                cal.set(Calendar.DAY_OF_MONTH, Math.max(1, Math.min(31, safeInt(miso.group(3), 1))));
+                final int yr = safeInt(miso.group(1), -1);
+                final int mo = safeInt(miso.group(2), -1) - 1;
+                final int dy = safeInt(miso.group(3), -1);
+                if (!isValidCalendarDate(yr, mo, dy)) return null;
+                cal.set(Calendar.YEAR, yr);
+                cal.set(Calendar.MONTH, mo);
+                cal.set(Calendar.DAY_OF_MONTH, dy);
                 dateSet = true;
                 rest = stripSpan(rest, miso.group(0));
             } else if (mrm.find()) {
-                final int day = Math.max(1, Math.min(31, safeInt(mrm.group(1), 1)));
+                final int day = safeInt(mrm.group(1), -1);
                 final int month = parseRuMonth(mrm.group(2));
                 final int yr = mrm.group(3) != null ? safeInt(mrm.group(3), cal.get(Calendar.YEAR)) : cal.get(Calendar.YEAR);
                 if (month >= 0) {
+                    if (!isValidCalendarDate(yr, month, day)) return null;
                     final Calendar now = Calendar.getInstance();
                     cal.set(Calendar.YEAR, yr);
                     cal.set(Calendar.MONTH, month);
@@ -215,15 +221,17 @@ public final class IosgramAssistantReminders {
                     rest = stripSpan(rest, mrm.group(0));
                 }
             } else if (mnum.find()) {
+                final String whole = mnum.group(0);
                 final int a = safeInt(mnum.group(1), 0);
                 final int b = safeInt(mnum.group(2), 0);
-                if (a >= 1 && a <= 31 && b >= 1 && b <= 12) {
+                if (!"24/7".equals(whole) && a >= 1 && a <= 31 && b >= 1 && b <= 12) {
                     final Calendar now = Calendar.getInstance();
                     int yr = now.get(Calendar.YEAR);
                     if (mnum.group(3) != null) {
                         yr = safeInt(mnum.group(3), yr);
                         if (yr < 100) yr += 2000;
                     }
+                    if (!isValidCalendarDate(yr, b - 1, a)) return null;
                     cal.set(Calendar.YEAR, yr);
                     cal.set(Calendar.MONTH, b - 1);
                     cal.set(Calendar.DAY_OF_MONTH, a);
@@ -231,7 +239,7 @@ public final class IosgramAssistantReminders {
                         cal.add(Calendar.YEAR, 1);
                     }
                     dateSet = true;
-                    rest = stripSpan(rest, mnum.group(0));
+                    rest = stripSpan(rest, whole);
                 }
             } else {
                 final int dow = detectWeekday(low);
@@ -245,12 +253,12 @@ public final class IosgramAssistantReminders {
             }
         }
 
-        // 4. Time (HH:MM or "в HH")
+        // 4. Time (HH:MM or "в HH.MM" or "в HH")
         final Matcher mt = TIME_PAT.matcher(rest);
         if (mt.find()) {
-            int hh = safeInt(mt.group(1), -1);
-            final int mm = safeInt(mt.group(2), -1);
-            final String ampm = mt.group(3) == null ? "" : mt.group(3).toLowerCase(Locale.US);
+            int hh = safeInt(mt.group(1) != null ? mt.group(1) : mt.group(3), -1);
+            final int mm = safeInt(mt.group(2) != null ? mt.group(2) : mt.group(4), -1);
+            final String ampm = mt.group(5) == null ? "" : mt.group(5).toLowerCase(Locale.US);
             if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
                 if ("pm".equals(ampm) && hh < 12) hh += 12;
                 if ("am".equals(ampm) && hh == 12) hh = 0;
@@ -284,6 +292,21 @@ public final class IosgramAssistantReminders {
             cal.add(Calendar.DAY_OF_YEAR, 1);
         }
         return new ParsedReminder(cal.getTimeInMillis(), cleanReminderBody(rest), !timeSet);
+    }
+
+    private static boolean isValidCalendarDate(int year, int monthZeroBased, int day) {
+        if (year < 1970 || year > 2200 || monthZeroBased < 0 || monthZeroBased > 11 || day < 1 || day > 31) {
+            return false;
+        }
+        try {
+            final Calendar check = Calendar.getInstance();
+            check.setLenient(false);
+            check.set(year, monthZeroBased, day, 12, 0, 0);
+            check.getTimeInMillis();
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
     }
 
     private static int parseRuMonth(String s) {

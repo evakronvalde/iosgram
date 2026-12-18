@@ -406,83 +406,99 @@ public final class IosgramAssistantDownloader {
 
     private static DownloadResult downloadYouTube(String videoId, boolean isMusicUrl, boolean audioOnly, List<String> diags) {
         final String token = IosgramMusicProviders.getToken(isMusicUrl ? YouTubeMusicProvider.ID : YouTubeProvider.ID);
-        final YouTubeMusicProvider.YouTubeMedia m = YouTubeMusicProvider.resolveYouTubeMediaForDownload(videoId, token, audioOnly);
-        final String title = !m.title.isEmpty() ? m.title : ("YouTube " + videoId);
-        final String safe = IosgramAssistantFonts.sanitizeFilename(title, "yt_" + videoId);
-        final long ts = System.currentTimeMillis() % 100_000L;
+        final java.util.HashSet<String> skipClients = new java.util.HashSet<>();
+        YouTubeMusicProvider.YouTubeMedia lastMedia = null;
+        String title = "YouTube " + videoId;
+        String author = "";
 
-        if (audioOnly) {
-            if (!m.audioUrl.isEmpty()) {
-                final String ext = m.audioMime.contains("webm") ? "webm" : "m4a";
-                final String[] err = new String[1];
-                final File f = fetchToFile(m.audioUrl, m.headers, m.omitDefaultUserAgent, safe + "_" + ts + "." + ext, MAX_DOWNLOAD_BYTES, err);
-                if (f != null) {
-                    return DownloadResult.ok(f, IosgramAssistantModels.MEDIA_AUDIO, title, m.author,
-                        "YouTube (" + (m.clientId.isEmpty() ? "local" : m.clientId) + ")");
-                }
-                diags.add("YT audio: " + err[0]);
+        // Try up to 3 resolved client profiles (e.g. if VR1.65 returns 403 or IOSP0.10 stalls on ByeDPI, move on to next)
+        for (int round = 0; round < 3; round++) {
+            final YouTubeMusicProvider.YouTubeMedia m =
+                YouTubeMusicProvider.resolveYouTubeMediaForDownload(videoId, token, audioOnly, skipClients);
+            lastMedia = m;
+            if (!m.title.isEmpty()) title = m.title;
+            if (!m.author.isEmpty()) author = m.author;
+            final String safe = IosgramAssistantFonts.sanitizeFilename(title, "yt_" + videoId);
+            final String uid = uniqueTag();
+            final String cid = m.clientId.isEmpty() ? "local" : m.clientId;
+            if (!m.hasPlayable(audioOnly)) {
+                break;
             }
-            if (!m.muxedUrl.isEmpty()) {
-                final File tmp = new File(IosgramAssistantConfig.mediaDir(), "tmp_ytm_" + ts + ".mp4");
-                final String[] err = new String[1];
-                final File dl = fetchToFile(m.muxedUrl, m.headers, m.omitDefaultUserAgent, tmp.getName(), MAX_DOWNLOAD_BYTES, err);
-                if (dl != null) {
-                    final File m4a = new File(IosgramAssistantConfig.mediaDir(), safe + "_" + ts + ".m4a");
-                    if (extractSingleTrack(dl, m4a, "audio/")) {
-                        dl.delete();
-                        return DownloadResult.ok(m4a, IosgramAssistantModels.MEDIA_AUDIO, title, m.author, "YouTube (M4A)");
+            if (!m.clientId.isEmpty()) skipClients.add(m.clientId);
+
+            if (audioOnly) {
+                if (!m.audioUrl.isEmpty()) {
+                    final String ext = m.audioMime.contains("webm") ? "webm" : "m4a";
+                    final String[] err = new String[1];
+                    final File f = fetchToFile(m.audioUrl, m.headers, m.omitDefaultUserAgent, safe + "_" + uid + "." + ext, MAX_DOWNLOAD_BYTES, err);
+                    if (f != null) {
+                        return DownloadResult.ok(f, IosgramAssistantModels.MEDIA_AUDIO, title, author, "YouTube (" + cid + ")");
                     }
-                    // Keep muxed file if audio extraction wasn't needed/failed
-                    m4a.delete();
-                    return DownloadResult.ok(dl, IosgramAssistantModels.MEDIA_AUDIO, title, m.author, "YouTube");
+                    diags.add(cid + " aud: " + err[0]);
                 }
-                diags.add("YT mux: " + err[0]);
-            }
-        } else {
-            // Prefer adaptive H.264 MP4 + AAC M4A muxed locally into crisp 720p/1080p MP4
-            if (!m.videoUrl.isEmpty() && !m.audioUrl.isEmpty()) {
-                final String[] ev = new String[1];
-                final String[] ea = new String[1];
-                final File vTmp = fetchToFile(m.videoUrl, m.headers, m.omitDefaultUserAgent, "tmp_ytv_" + ts + ".mp4", 66L * 1024L * 1024L, ev);
-                final File aTmp = vTmp != null
-                    ? fetchToFile(m.audioUrl, m.headers, m.omitDefaultUserAgent, "tmp_yta_" + ts + ".m4a", 22L * 1024L * 1024L, ea)
-                    : null;
-                if (vTmp != null && aTmp != null) {
-                    final File out = new File(IosgramAssistantConfig.mediaDir(), safe + "_" + ts + ".mp4");
-                    final boolean muxed = muxMp4Tracks(vTmp, aTmp, out);
-                    vTmp.delete();
-                    aTmp.delete();
-                    if (muxed && out.length() > 1024L) {
+                if (!m.muxedUrl.isEmpty()) {
+                    final String[] err = new String[1];
+                    final File dl = fetchToFile(m.muxedUrl, m.headers, m.omitDefaultUserAgent, "tmp_ytm_" + uid + ".mp4", MAX_DOWNLOAD_BYTES, err);
+                    if (dl != null) {
+                        final File m4a = new File(IosgramAssistantConfig.mediaDir(), safe + "_" + uid + ".m4a");
+                        if (extractSingleTrack(dl, m4a, "audio/")) {
+                            dl.delete();
+                            return DownloadResult.ok(m4a, IosgramAssistantModels.MEDIA_AUDIO, title, author, "YouTube (M4A)");
+                        }
+                        m4a.delete();
+                        return DownloadResult.ok(dl, IosgramAssistantModels.MEDIA_AUDIO, title, author, "YouTube");
+                    }
+                    diags.add(cid + " mux: " + err[0]);
+                }
+            } else {
+                // Prefer adaptive H.264 MP4 + AAC M4A muxed locally into crisp 720p/1080p MP4
+                if (!m.videoUrl.isEmpty() && !m.audioUrl.isEmpty()) {
+                    final String[] ev = new String[1];
+                    final String[] ea = new String[1];
+                    final File vTmp = fetchToFile(m.videoUrl, m.headers, m.omitDefaultUserAgent, "tmp_ytv_" + uid + ".mp4", 66L * 1024L * 1024L, ev);
+                    final File aTmp = vTmp != null
+                        ? fetchToFile(m.audioUrl, m.headers, m.omitDefaultUserAgent, "tmp_yta_" + uid + ".m4a", 22L * 1024L * 1024L, ea)
+                        : null;
+                    if (vTmp != null && aTmp != null) {
+                        final File out = new File(IosgramAssistantConfig.mediaDir(), safe + "_" + uid + ".mp4");
+                        final boolean muxed = muxMp4Tracks(vTmp, aTmp, out);
+                        vTmp.delete();
+                        aTmp.delete();
+                        if (muxed && out.length() > 1024L) {
+                            final String q = m.height > 0 ? (m.height + "p MP4") : "MP4";
+                            return DownloadResult.ok(out, IosgramAssistantModels.MEDIA_VIDEO, title, author,
+                                "YouTube " + q + " (" + IosgramConfig.t("локально", "local") + ")");
+                        }
+                        if (out.exists()) out.delete();
+                        diags.add(cid + " MediaMuxer fail");
+                    } else {
+                        if (vTmp != null) vTmp.delete();
+                        if (aTmp != null) aTmp.delete();
+                        diags.add(cid + " DASH: v=" + ev[0] + ", a=" + ea[0]);
+                    }
+                }
+                // Fallback to progressive muxed MP4 (itag 22 / 18)
+                if (!m.muxedUrl.isEmpty()) {
+                    final String[] err = new String[1];
+                    final File f = fetchToFile(m.muxedUrl, m.headers, m.omitDefaultUserAgent, safe + "_" + uid + ".mp4", MAX_DOWNLOAD_BYTES, err);
+                    if (f != null) {
                         final String q = m.height > 0 ? (m.height + "p MP4") : "MP4";
-                        return DownloadResult.ok(out, IosgramAssistantModels.MEDIA_VIDEO, title, m.author,
-                            "YouTube " + q + " (" + IosgramConfig.t("локально", "local") + ")");
+                        return DownloadResult.ok(f, IosgramAssistantModels.MEDIA_VIDEO, title, author, "YouTube " + q);
                     }
-                    if (out.exists()) out.delete();
-                    diags.add("MediaMuxer: ошибка склейки");
-                } else {
-                    if (vTmp != null) vTmp.delete();
-                    if (aTmp != null) aTmp.delete();
-                    diags.add("YT DASH: v=" + ev[0] + ", a=" + ea[0]);
+                    diags.add(cid + " mux: " + err[0]);
                 }
             }
-            // Fallback to progressive muxed MP4 (itag 22 / 18)
-            if (!m.muxedUrl.isEmpty()) {
-                final String[] err = new String[1];
-                final File f = fetchToFile(m.muxedUrl, m.headers, m.omitDefaultUserAgent, safe + "_" + ts + ".mp4", MAX_DOWNLOAD_BYTES, err);
-                if (f != null) {
-                    final String q = m.height > 0 ? (m.height + "p MP4") : "MP4";
-                    return DownloadResult.ok(f, IosgramAssistantModels.MEDIA_VIDEO, title, m.author, "YouTube " + q);
-                }
-                diags.add("YT mux: " + err[0]);
-            }
+            if ("PIPED".equals(m.clientId) || m.clientId.isEmpty()) break;
         }
 
+        final YouTubeMusicProvider.YouTubeMedia m = lastMedia != null ? lastMedia : new YouTubeMusicProvider.YouTubeMedia();
         if (!m.error.isEmpty()) diags.add("YT: " + m.error);
         if (!m.trail.isEmpty()) diags.add(m.trail.length() > 140 ? m.trail.substring(0, 140) + "..." : m.trail);
 
         final boolean strict = m.error.toLowerCase(Locale.US).contains("blocked external http")
             || m.trail.toLowerCase(Locale.US).contains("blocked");
-        final boolean noBypass = !IosgramDpiBypass.isByeDpiActive() && !IosgramDpiBypass.isSystemVpnActive();
+        final boolean byeOn = IosgramDpiBypass.isByeDpiActive();
+        final boolean noBypass = !byeOn && !IosgramDpiBypass.isSystemVpnActive();
         final boolean netIssue = m.hasNetworkError || m.trail.contains("NET_") || m.trail.contains("PROBE_0") || m.trail.contains("vd=none");
         if (strict) {
             return DownloadResult.fail(audioOnly,
@@ -501,10 +517,10 @@ public final class IosgramAssistantDownloader {
             IosgramConfig.t(
                 "Не удалось получить поток YouTube для `" + videoId + "`"
                     + (m.error.isEmpty() ? "" : (": " + m.error))
-                    + ". Если включён ByeDPI — попробуй сменить пресет, включить VPN или добавить Cookie в **Источники музыки -> YouTube**.",
+                    + ". Если включён ByeDPI — попробуй сменить пресет (или повторить), включить VPN или добавить Cookie в **Источники музыки -> YouTube**.",
                 "Could not resolve YouTube stream for `" + videoId + "`"
                     + (m.error.isEmpty() ? "" : (": " + m.error)) + "."
-            ) + formatDiags(diags), "music_sources");
+            ) + formatDiags(diags), byeOn ? "byedpi" : "music_sources");
     }
 
     // ---- VK public og:title cross-provider fallback (when user has no VK token) ----
@@ -1048,13 +1064,30 @@ public final class IosgramAssistantDownloader {
 
     // ---- Proxy/ByeDPI-aware HTTP download helper ----
 
+    private static String uniqueTag() {
+        return System.currentTimeMillis() + "_" + (Math.abs(System.nanoTime()) % 1000L);
+    }
+
+    private static boolean isHtmlContentType(HttpURLConnection conn, String fileName) {
+        final String ct = conn.getContentType();
+        if (ct == null) return false;
+        final String low = ct.toLowerCase(Locale.US);
+        final String fn = fileName == null ? "" : fileName.toLowerCase(Locale.US);
+        if (fn.endsWith(".html") || fn.endsWith(".htm") || fn.endsWith(".txt")) return false;
+        return low.contains("text/html") || low.contains("application/xhtml");
+    }
+
     private static File fetchToFile(String urlStr, Map<String, String> headers, boolean omitDefaultUa,
                                     String fileName, long maxBytes, String[] outErr) {
+        if (urlStr != null && urlStr.toLowerCase(Locale.US).contains("googlevideo.com")) {
+            // googlevideo throttles/403s or gets reset by ISP DPI on unbounded single GETs; fetch in Range chunks.
+            return fetchChunkedToFile(urlStr, headers, omitDefaultUa, fileName, maxBytes, outErr);
+        }
         final File out = new File(IosgramAssistantConfig.mediaDir(), fileName);
         for (int attempt = 0; attempt < 2; attempt++) {
             HttpURLConnection conn = null;
             try {
-                conn = IosgramHttp.open(urlStr, 15_000, 35_000);
+                conn = IosgramHttp.open(urlStr, 15_000, 40_000);
                 conn.setInstanceFollowRedirects(true);
                 conn.setRequestProperty("Accept-Encoding", "identity");
                 if (!omitDefaultUa) {
@@ -1068,6 +1101,10 @@ public final class IosgramAssistantDownloader {
                 final int code = conn.getResponseCode();
                 if (code < 200 || code >= 300) {
                     if (outErr != null) outErr[0] = "HTTP " + code;
+                    return null;
+                }
+                if (isHtmlContentType(conn, fileName)) {
+                    if (outErr != null) outErr[0] = "HTML page instead of media";
                     return null;
                 }
                 final String clHdr = conn.getHeaderField("Content-Length");
@@ -1112,6 +1149,157 @@ public final class IosgramAssistantDownloader {
                 if (conn != null) conn.disconnect();
             }
         }
+        return null;
+    }
+
+    /** Downloads a URL in ~1.5 MB HTTP Range chunks with per-chunk retry (matches YouTube player & ByeDPI behavior). */
+    private static File fetchChunkedToFile(String urlStr, Map<String, String> headers, boolean omitDefaultUa,
+                                           String fileName, long maxBytes, String[] outErr) {
+        final File out = new File(IosgramAssistantConfig.mediaDir(), fileName);
+        final long chunkSize = 1_572_864L; // 1.5 MiB
+        long offset = 0L;
+        long totalLen = -1L;
+        final byte[] buf = new byte[32768];
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            while (totalLen < 0L || offset < totalLen) {
+                final long reqEnd = totalLen > 0L ? Math.min(totalLen - 1L, offset + chunkSize - 1L) : (offset + chunkSize - 1L);
+                boolean chunkOk = false;
+                String lastErr = "error";
+                for (int attempt = 0; attempt < 3; attempt++) {
+                    HttpURLConnection conn = null;
+                    try {
+                        conn = IosgramHttp.open(urlStr, 14_000, 35_000);
+                        conn.setRequestMethod("GET");
+                        conn.setInstanceFollowRedirects(true);
+                        conn.setRequestProperty("Connection", "close");
+                        conn.setRequestProperty("Accept-Encoding", "identity");
+                        conn.setRequestProperty("Range", "bytes=" + offset + "-" + reqEnd);
+                        if (!omitDefaultUa) {
+                            conn.setRequestProperty("User-Agent", MOBILE_CHROME_UA);
+                        }
+                        if (headers != null) {
+                            for (Map.Entry<String, String> e : headers.entrySet()) {
+                                if (e.getKey() == null || e.getValue() == null) continue;
+                                if (omitDefaultUa && "User-Agent".equalsIgnoreCase(e.getKey())) continue;
+                                conn.setRequestProperty(e.getKey(), e.getValue());
+                            }
+                        }
+                        final int code = conn.getResponseCode();
+                        if (code == 416 && offset > 512L) {
+                            totalLen = offset;
+                            chunkOk = true;
+                            break;
+                        }
+                        if (code != 200 && code != 206) {
+                            lastErr = "HTTP " + code;
+                            if (code == 403 || code == 404 || code == 410) break;
+                            continue;
+                        }
+                        if (isHtmlContentType(conn, fileName)) {
+                            lastErr = "HTML page instead of media";
+                            break;
+                        }
+                        if (code == 206) {
+                            final String cr = conn.getHeaderField("Content-Range");
+                            if (!TextUtils.isEmpty(cr)) {
+                                final int slash = cr.lastIndexOf('/');
+                                if (slash > 0 && slash + 1 < cr.length()) {
+                                    try {
+                                        final long parsed = Long.parseLong(cr.substring(slash + 1).trim());
+                                        if (parsed > maxBytes) {
+                                            if (outErr != null) outErr[0] = "file too large (" + IosgramAssistantConfig.formatBytes(parsed) + ")";
+                                            out.delete();
+                                            return null;
+                                        }
+                                        totalLen = parsed;
+                                    } catch (Throwable ignore) {}
+                                }
+                            }
+                        } else if (offset > 0L) {
+                            // Server ignored Range after first chunk; fail cleanly
+                            lastErr = "Range ignored (HTTP 200)";
+                            break;
+                        }
+                        if (code == 200) {
+                            // Server ignored Range and sends full body: stream directly to disk to avoid buffering large files in RAM.
+                            long written = 0L;
+                            try (InputStream is = new BufferedInputStream(conn.getInputStream())) {
+                                int n;
+                                while ((n = is.read(buf)) > 0) {
+                                    written += n;
+                                    if (offset + written > maxBytes) {
+                                        if (outErr != null) outErr[0] = "file exceeds " + IosgramAssistantConfig.formatBytes(maxBytes);
+                                        out.delete();
+                                        return null;
+                                    }
+                                    fos.write(buf, 0, n);
+                                }
+                            } catch (Throwable streamErr) {
+                                lastErr = shortErr(streamErr);
+                                if (written > 0L) break; // avoid appending corrupt bytes on retry
+                                throw streamErr;
+                            }
+                            if (written <= 512L) {
+                                lastErr = "empty response";
+                                break;
+                            }
+                            offset += written;
+                            totalLen = offset;
+                            chunkOk = true;
+                            break;
+                        }
+                        final ByteArrayOutputStream chunkBuf = new ByteArrayOutputStream();
+                        try (InputStream is = new BufferedInputStream(conn.getInputStream())) {
+                            int n;
+                            while ((n = is.read(buf)) > 0) {
+                                chunkBuf.write(buf, 0, n);
+                                if (offset + chunkBuf.size() > maxBytes) {
+                                    if (outErr != null) outErr[0] = "file exceeds " + IosgramAssistantConfig.formatBytes(maxBytes);
+                                    out.delete();
+                                    return null;
+                                }
+                            }
+                        }
+                        final byte[] bytes = chunkBuf.toByteArray();
+                        if (bytes.length == 0) {
+                            if (offset > 512L) {
+                                totalLen = offset;
+                                chunkOk = true;
+                                break;
+                            }
+                            lastErr = "empty chunk";
+                            continue;
+                        }
+                        fos.write(bytes);
+                        offset += bytes.length;
+                        if (totalLen < 0L && bytes.length < chunkSize) {
+                            totalLen = offset;
+                        }
+                        chunkOk = true;
+                        break;
+                    } catch (Throwable e) {
+                        lastErr = shortErr(e);
+                        if (attempt == 0 && (e instanceof javax.net.ssl.SSLException || e instanceof java.net.SocketException)) {
+                            IosgramDpiBypass.noteHandshakeFailure(urlStr);
+                        }
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                }
+                if (!chunkOk) {
+                    if (outErr != null) outErr[0] = lastErr;
+                    out.delete();
+                    return null;
+                }
+            }
+        } catch (Throwable e) {
+            if (outErr != null) outErr[0] = shortErr(e);
+            if (out.exists()) out.delete();
+            return null;
+        }
+        if (out.exists() && out.length() > 512L) return out;
+        if (out.exists()) out.delete();
+        if (outErr != null) outErr[0] = "empty file";
         return null;
     }
 

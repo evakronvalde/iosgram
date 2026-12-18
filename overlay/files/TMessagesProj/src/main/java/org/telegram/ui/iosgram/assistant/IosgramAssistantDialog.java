@@ -125,7 +125,56 @@ public final class IosgramAssistantDialog {
     private static final Session[] SESSIONS = new Session[UserConfig.MAX_ACCOUNT_COUNT];
     private static final Set<Long> GENERATING_BANNERS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final Set<Long> GENERATING_AUDIO_THUMBS = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static final Set<Long> GENERATING_VIDEO_THUMBS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final ConcurrentHashMap<String, TLRPC.PhotoSize> AUDIO_THUMB_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, TLRPC.PhotoSize> VIDEO_THUMB_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, int[]> VIDEO_INFO_CACHE = new ConcurrentHashMap<>();
+
+    /** Pre-builds a Telegram PhotoSize thumbnail and probes [width, height, durationSec] for a local video off the UI thread. */
+    static int[] prewarmVideoThumb(String videoPath) {
+        if (TextUtils.isEmpty(videoPath) || "null".equals(videoPath)) return null;
+        final int[] cachedInfo = VIDEO_INFO_CACHE.get(videoPath);
+        if (cachedInfo != null && VIDEO_THUMB_CACHE.containsKey(videoPath)) return cachedInfo;
+        final File vf = new File(videoPath);
+        if (!vf.isFile() || vf.length() <= 0L) return null;
+        MediaMetadataRetriever mmr = null;
+        Bitmap frame = null;
+        int w = 0, h = 0, durSec = 0;
+        try {
+            mmr = new MediaMetadataRetriever();
+            mmr.setDataSource(videoPath);
+            final String ws = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            final String hs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            final String ds = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            final String rs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            if (!TextUtils.isEmpty(ws)) w = Integer.parseInt(ws.trim());
+            if (!TextUtils.isEmpty(hs)) h = Integer.parseInt(hs.trim());
+            if (!TextUtils.isEmpty(ds)) durSec = (int) Math.max(1L, Math.round(Long.parseLong(ds.trim()) / 1000.0));
+            final int rot = !TextUtils.isEmpty(rs) ? Integer.parseInt(rs.trim()) : 0;
+            if ((rot == 90 || rot == 270) && w > 0 && h > 0) {
+                final int tmp = w; w = h; h = tmp;
+            }
+            if (!VIDEO_THUMB_CACHE.containsKey(videoPath)) {
+                frame = mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (frame == null) frame = mmr.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (frame != null) {
+                    if (w <= 0) w = frame.getWidth();
+                    if (h <= 0) h = frame.getHeight();
+                    final TLRPC.PhotoSize thumb = ImageLoader.scaleAndSaveImage(frame, 640f, 640f, 84, false);
+                    if (thumb != null) VIDEO_THUMB_CACHE.put(videoPath, thumb);
+                }
+            }
+        } catch (Throwable ignore) {
+        } finally {
+            if (frame != null) try { frame.recycle(); } catch (Throwable ignore) {}
+            if (mmr != null) try { mmr.release(); } catch (Throwable ignore) {}
+        }
+        if (w <= 0) w = 720;
+        if (h <= 0) h = 1280;
+        final int[] info = new int[]{w, h, durSec};
+        VIDEO_INFO_CACHE.put(videoPath, info);
+        return info;
+    }
 
     /** Pre-builds a Telegram PhotoSize thumbnail for a local audio cover off the UI thread. */
     static boolean prewarmAudioThumb(String coverPath) {
@@ -895,7 +944,7 @@ public final class IosgramAssistantDialog {
             if (msg != null && msg.id > 0L) {
                 opts.add(R.drawable.msg_edit, IosgramConfig.t("Оформить как пост", "Format as post"),
                     () -> s.engine.handleAction("open_post", rawText));
-                opts.add(R.drawable.msg_instant, IosgramConfig.t("Открыть как статью", "Open as article"),
+                opts.add(R.drawable.msg_openin, IosgramConfig.t("Открыть как статью", "Open as article"),
                     () -> s.engine.handleAction("show_html_msg", IosgramAssistantModels.jstr("id", msg.id)));
                 count += 2;
             }
@@ -1350,6 +1399,8 @@ public final class IosgramAssistantDialog {
                         scheduleBannerPreview(account, msg, this);
                     } else if (msg.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
                         scheduleAudioThumb(account, msg);
+                    } else if (msg.mediaType == IosgramAssistantModels.MEDIA_VIDEO || msg.mediaType == IosgramAssistantModels.MEDIA_ROUND) {
+                        scheduleVideoThumb(account, msg);
                     }
                     objects.add(mo);
                     if (lastMsgId == 0) {
@@ -1860,6 +1911,8 @@ public final class IosgramAssistantDialog {
         @Override public BaseFragment getFragment() { return activeChat.get(); }
         @Override public List<Message> getMessages() { return messages; }
 
+        private long lastPendingDbWriteMs;
+
         @Override
         public void addMessage(Message m) {
             if (m == null) return;
@@ -1870,6 +1923,10 @@ public final class IosgramAssistantDialog {
             final MessageObject mo = toMessageObject(account, m);
             if (m.mediaType == IosgramAssistantModels.MEDIA_BANNER_GRID) {
                 scheduleBannerPreview(account, m, this);
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                scheduleAudioThumb(account, m);
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_VIDEO || m.mediaType == IosgramAssistantModels.MEDIA_ROUND) {
+                scheduleVideoThumb(account, m);
             }
             rebuildPreviewAndDialog();
             final ArrayList<MessageObject> arr = new ArrayList<>(1);
@@ -1883,7 +1940,12 @@ public final class IosgramAssistantDialog {
         public void updateMessage(Message m) {
             if (m == null) return;
             ensureMessagesLoaded();
-            IosgramAssistantStore.get().update(account, m);
+            final long now = System.currentTimeMillis();
+            final boolean persistNow = !m.isPending || (now - lastPendingDbWriteMs >= 1500L);
+            if (persistNow) {
+                lastPendingDbWriteMs = now;
+                IosgramAssistantStore.get().update(account, m);
+            }
             boolean isLast = false;
             for (int i = messages.size() - 1; i >= 0; i--) {
                 if (messages.get(i).id == m.id) {
@@ -1895,15 +1957,19 @@ public final class IosgramAssistantDialog {
             final MessageObject mo = toMessageObject(account, m);
             if (m.mediaType == IosgramAssistantModels.MEDIA_BANNER_GRID) {
                 scheduleBannerPreview(account, m, this);
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_AUDIO) {
+                scheduleAudioThumb(account, m);
+            } else if (m.mediaType == IosgramAssistantModels.MEDIA_VIDEO || m.mediaType == IosgramAssistantModels.MEDIA_ROUND) {
+                scheduleVideoThumb(account, m);
             }
-            if (isLast) {
+            if (isLast && persistNow) {
                 rebuildPreviewAndDialog();
             }
             final ArrayList<MessageObject> arr = new ArrayList<>(1);
             arr.add(mo);
             final NotificationCenter nc = NotificationCenter.getInstance(account);
             nc.postNotificationName(NotificationCenter.replaceMessagesObjects, BOT_USER_ID, arr);
-            if (isLast) {
+            if (isLast && persistNow) {
                 nc.postNotificationName(NotificationCenter.dialogsNeedReload);
             }
         }
@@ -2604,10 +2670,23 @@ public final class IosgramAssistantDialog {
             final TLRPC.TL_documentAttributeVideo attr = new TLRPC.TL_documentAttributeVideo();
             attr.round_message = (mediaType == IosgramAssistantModels.MEDIA_ROUND);
             attr.supports_streaming = true;
-            attr.w = meta.optInt("width", attr.round_message ? 384 : 720);
-            attr.h = meta.optInt("height", attr.round_message ? 384 : 1280);
-            attr.duration = meta.optInt("duration", 0);
+            final String vPath = f.getAbsolutePath();
+            final int[] cachedInfo = VIDEO_INFO_CACHE.get(vPath);
+            final int defW = cachedInfo != null && cachedInfo[0] > 0 ? cachedInfo[0] : (attr.round_message ? 384 : 720);
+            final int defH = cachedInfo != null && cachedInfo[1] > 0 ? cachedInfo[1] : (attr.round_message ? 384 : 1280);
+            final int defDur = cachedInfo != null && cachedInfo[2] > 0 ? cachedInfo[2] : 0;
+            final int mw = meta.optInt("width", 0);
+            final int mh = meta.optInt("height", 0);
+            final int md = meta.optInt("duration", 0);
+            attr.w = mw > 0 ? mw : defW;
+            attr.h = mh > 0 ? mh : defH;
+            attr.duration = md > 0 ? md : defDur;
             doc.attributes.add(attr);
+            final TLRPC.PhotoSize vThumb = VIDEO_THUMB_CACHE.get(vPath);
+            if (vThumb != null) {
+                doc.thumbs.add(vThumb);
+                doc.flags |= 1;
+            }
         } else if (mediaType == IosgramAssistantModels.MEDIA_STICKER) {
             final TLRPC.TL_documentAttributeSticker st = new TLRPC.TL_documentAttributeSticker();
             st.alt = meta.optString("emoji", "");
@@ -2643,6 +2722,30 @@ public final class IosgramAssistantDialog {
         if (localMsgId <= 0L) return null;
         final File dir = IosgramAssistantConfig.mediaDir();
         return dir != null ? new File(dir, "banner_grid_preview_" + localMsgId + ".jpg") : null;
+    }
+
+    private static void scheduleVideoThumb(int account, Message m) {
+        if (m == null || m.id <= 0L || TextUtils.isEmpty(m.mediaPath)) return;
+        final String path = m.mediaPath;
+        if (VIDEO_THUMB_CACHE.containsKey(path) && VIDEO_INFO_CACHE.containsKey(path)) return;
+        if (!GENERATING_VIDEO_THUMBS.add(m.id)) return;
+        ASSISTANT_IO_QUEUE.postRunnable(() -> {
+            int[] info = null;
+            try {
+                info = prewarmVideoThumb(path);
+            } finally {
+                GENERATING_VIDEO_THUMBS.remove(m.id);
+            }
+            if (info != null || VIDEO_THUMB_CACHE.containsKey(path)) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    final ArrayList<MessageObject> arr = new ArrayList<>(1);
+                    arr.add(toMessageObject(account, m));
+                    NotificationCenter.getInstance(account).postNotificationName(
+                        NotificationCenter.replaceMessagesObjects, BOT_USER_ID, arr
+                    );
+                });
+            }
+        });
     }
 
     private static void scheduleAudioThumb(int account, Message m) {

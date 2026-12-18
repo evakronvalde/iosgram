@@ -363,7 +363,8 @@ public final class IosgramAssistantLangGen {
             }
             if (v.isEmpty()) continue;
             final String base = dict.get(k);
-            if (base != null && !IosgramLangCustomizer.validatePlaceholders(base, v)) {
+            if (base == null) continue;
+            if (!IosgramLangCustomizer.validatePlaceholders(base, v)) {
                 rep.skippedBadFmt++;
                 continue;
             }
