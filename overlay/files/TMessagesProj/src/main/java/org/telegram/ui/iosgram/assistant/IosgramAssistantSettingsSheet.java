@@ -374,8 +374,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
         dataCard.addView(makeDivider());
         dataCard.addView(makeActionRow(
             IosgramConfig.t("Сбросить счётчик запросов ИИ", "Reset AI usage counter"),
-            IosgramAssistantConfig.getAiRequestCount() + IosgramConfig.t(" запр., ", " req, ")
-                + IosgramAssistantConfig.getAiCharCount() + IosgramConfig.t(" симв.", " chars"),
+            IosgramAssistantConfig.formatAiUsageCompact(),
             false,
             () -> {
                 IosgramAssistantConfig.resetAiUsage();
@@ -488,7 +487,7 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
             )
         ));
         card.addView(makeDivider());
-        final String[] presets = IosgramAssistantConfig.presetModels(provider);
+        final String[] presets = IosgramAssistantModelCatalog.getModelsForUi(provider);
         card.addView(makeActionRow(
             IosgramConfig.t("Модель", "Model"),
             TextUtils.isEmpty(currentModel) ? IosgramConfig.t("Указать", "Set") : currentModel,
@@ -505,6 +504,37 @@ public final class IosgramAssistantSettingsSheet extends IosgramSheet {
                 }
             )
         ));
+        if (IosgramAssistantModelCatalog.supportsRemoteFetch(provider)) {
+            final int cachedCnt = IosgramAssistantModelCatalog.getCachedCount(provider);
+            card.addView(makeActionRow(
+                IosgramConfig.t("Обновить список моделей", "Refresh model list"),
+                cachedCnt > 0
+                    ? IosgramConfig.t("в кэше: " + cachedCnt, "cached: " + cachedCnt)
+                    : IosgramConfig.t("загрузить с сервера", "fetch from API"),
+                false,
+                () -> {
+                    final java.util.concurrent.atomic.AtomicBoolean cf = new java.util.concurrent.atomic.AtomicBoolean(false);
+                    final AlertDialog prog = new AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
+                    prog.setCanCancel(true);
+                    prog.setOnCancelListener(d -> IosgramAssistantLlm.cancelRequest(cf));
+                    prog.show();
+                    IosgramAssistantModelCatalog.fetchModelsAsync(provider, cf, fr -> {
+                        try { prog.dismiss(); } catch (Throwable ignore) {}
+                        if (cf.get()) return;
+                        if (fr != null && fr.ok) {
+                            android.widget.Toast.makeText(ctx,
+                                IosgramConfig.t("Загружено моделей: " + fr.models.size(), "Loaded models: " + fr.models.size()),
+                                android.widget.Toast.LENGTH_SHORT).show();
+                            rebuild();
+                        } else {
+                            final String msg = (fr != null && !TextUtils.isEmpty(fr.error))
+                                ? fr.error : IosgramConfig.t("Не удалось обновить список.", "Failed to refresh list.");
+                            android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            ));
+        }
 
         if (presets.length > 0) {
             final HorizontalScrollView mh = new HorizontalScrollView(ctx);

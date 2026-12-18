@@ -82,6 +82,11 @@ public final class IosgramAssistantEngine {
     private final Host host;
     private final IosgramAssistantV2Actions v2;
     private volatile AtomicBoolean activeCancel;
+    private volatile Message activePending;
+    private volatile String lastAiPrompt;
+    private volatile String lastAiImagePath;
+    private volatile String lastAiExtraContext;
+    private volatile boolean lastAiUntrusted;
     private volatile long lastUserMsgId;
     private volatile String pendingTrackFont;
     private volatile String pendingTrackCase;
@@ -98,7 +103,36 @@ public final class IosgramAssistantEngine {
 
     public void cancelActiveAi() {
         final AtomicBoolean f = activeCancel;
+        activeCancel = null;
         if (f != null) IosgramAssistantLlm.cancelRequest(f);
+        final Message p = activePending;
+        activePending = null;
+        if (p != null && p.isPending) {
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!p.isPending) return;
+                p.isPending = false;
+                p.buttons.clear();
+                final String cur = p.text == null ? "" : p.text.trim();
+                final String thinkingRu = IosgramConfig.t("Думаю...", "Thinking...");
+                if (cur.length() >= 16 && !cur.equals(thinkingRu)) {
+                    p.text = IosgramAssistantPromptTools.formatStreamingPreview(cur)
+                        + "\n\n" + IosgramConfig.t("*(генерация остановлена)*", "*(generation stopped)*");
+                } else {
+                    p.text = IosgramConfig.t("Генерация остановлена.", "Generation stopped.");
+                }
+                p.providerTag = IosgramConfig.t("Остановлено", "Stopped");
+                host.updateMessage(p);
+            });
+        }
+    }
+
+    void retryLastAi() {
+        final String p = lastAiPrompt;
+        if (TextUtils.isEmpty(p) && TextUtils.isEmpty(lastAiImagePath)) {
+            host.showToast(IosgramConfig.t("Нет предыдущего запроса для повтора.", "No previous prompt to retry."));
+            return;
+        }
+        askAi(p == null ? "" : p, lastAiImagePath, lastAiExtraContext, lastAiUntrusted);
     }
 
     void askAiPublic(String prompt, String imagePath) {
@@ -2469,12 +2503,7 @@ public final class IosgramAssistantEngine {
     private static final Pattern FAKE_MEDIA_PAT = Pattern.compile("(?im)^\\s*\\[(?:Audio|Image|File|Video|Voice|Sticker|Аудио|Файл|Фото|Видео):[^\\]\\n]*]\\s*$");
 
     private static String stripPartialToolTags(String s) {
-        if (TextUtils.isEmpty(s)) return "";
-        String out = TOOL_TAG_PAT.matcher(s).replaceAll("");
-        out = FAKE_MEDIA_PAT.matcher(out).replaceAll("");
-        final int open = out.indexOf("[[TOOL:");
-        if (open >= 0) out = out.substring(0, open);
-        return out.replace("``", "").replaceAll("\\n{3,}", "\n\n").trim();
+        return IosgramAssistantPromptTools.formatStreamingPreview(s);
     }
 
     private static boolean looksLikeAccountAgeOrIdQuery(String low) {
@@ -2532,8 +2561,13 @@ public final class IosgramAssistantEngine {
         final AtomicBoolean cancel = new AtomicBoolean(false);
         activeCancel = cancel;
 
+        lastAiPrompt = prompt;
+        lastAiImagePath = imagePath;
+        lastAiExtraContext = extraContext;
+        lastAiUntrusted = untrustedForwarded;
         final Message pending = Message.pending(IosgramConfig.t("Думаю...", "Thinking..."));
         pending.addRow(ActionButton.of(IosgramConfig.t("Остановить", "Stop"), "cancel_ai", ""));
+        activePending = pending;
         host.addMessage(pending);
 
         final String finalPrompt = TextUtils.isEmpty(enrichedCtx)
@@ -2551,41 +2585,37 @@ public final class IosgramAssistantEngine {
                 host.updateMessage(pending);
             },
             resp -> AndroidUtilities.runOnUIThread(() -> {
-                pending.isPending = false;
-                pending.buttons.clear();
+                final boolean wasCancelled = cancel.get() || (resp != null && resp.cancelled);
                 if (activeCancel == cancel) activeCancel = null;
-                if (resp != null && resp.cancelled) {
-                    pending.text = IosgramConfig.t("Генерация остановлена.", "Generation stopped.");
-                    pending.providerTag = IosgramConfig.t("Остановлено", "Stopped");
-                    host.updateMessage(pending);
+                if (activePending == pending) activePending = null;
+                if (wasCancelled) {
+                    if (pending.isPending) {
+                        pending.isPending = false;
+                        pending.buttons.clear();
+                        pending.text = IosgramConfig.t("Генерация остановлена.", "Generation stopped.");
+                        pending.providerTag = IosgramConfig.t("Остановлено", "Stopped");
+                        host.updateMessage(pending);
+                    }
                     return;
                 }
+                pending.isPending = false;
+                pending.buttons.clear();
                 if (resp == null || !resp.ok) {
                     pending.text = (resp != null && !TextUtils.isEmpty(resp.error))
                         ? resp.error
                         : IosgramConfig.t("Не удалось получить ответ от ИИ.", "Failed to get a response from AI.");
                     pending.providerTag = IosgramConfig.t("Ошибка ИИ", "AI Error");
                     pending.addRow(
-                        ActionButton.primary(IosgramConfig.t("Открыть: Настройки ИИ", "Open: AI Settings"), "open_settings", "")
+                        ActionButton.primary(IosgramConfig.t("Повторить", "Retry"), "retry_ai", ""),
+                        ActionButton.of(IosgramConfig.t("Настройки ИИ", "AI Settings"), "open_settings", "")
                     );
                     host.updateMessage(pending);
                     return;
                 }
                 final String raw = IosgramAssistantMarkdown.sanitizeDots(resp.text);
-                final ArrayList<String[]> tags = new ArrayList<>();
-                final Matcher tm = TOOL_TAG_PAT.matcher(raw);
-                final StringBuffer sb = new StringBuffer();
-                while (tm.find()) {
-                    if (isInsideCodeFence(raw, tm.start())) {
-                        tm.appendReplacement(sb, Matcher.quoteReplacement(tm.group(0)));
-                        continue;
-                    }
-                    tags.add(new String[]{tm.group(1), tm.group(2) == null ? "" : tm.group(2).trim()});
-                    tm.appendReplacement(sb, "");
-                }
-                tm.appendTail(sb);
-                final String clean = FAKE_MEDIA_PAT.matcher(sb.toString()).replaceAll("")
-                    .replace("``", "").replace(" .", ".").replaceAll("\\n{3,}", "\n\n").trim();
+                final IosgramAssistantPromptTools.ParsedToolReply parsedReply = IosgramAssistantPromptTools.extractToolTags(raw);
+                final List<String[]> tags = parsedReply.tags;
+                final String clean = parsedReply.cleanText;
                 boolean hasAsyncTool = false;
                 for (String[] tg : tags) {
                     if ("DOWNLOAD_URL".equals(tg[0]) || "DOWNLOAD_AUDIO".equals(tg[0])
@@ -2613,6 +2643,13 @@ public final class IosgramAssistantEngine {
                         executed++;
                         executeAiTag(tg[0], tg[1], clean, pending);
                     }
+                }
+                if (resp.truncated) {
+                    pending.addRow(ActionButton.of(
+                        IosgramConfig.t("Продолжить", "Continue"),
+                        "send_cmd",
+                        IosgramConfig.t("Продолжи с места, где остановился.", "Continue where you left off.")
+                    ));
                 }
                 host.updateMessage(pending);
             }));
@@ -3265,14 +3302,9 @@ public final class IosgramAssistantEngine {
                         return;
                     }
                     final String raw = IosgramAssistantMarkdown.sanitizeDots(resp.text);
-                    final ArrayList<String[]> tags = new ArrayList<>();
-                    final Matcher tm = TOOL_TAG_PAT.matcher(raw);
-                    final StringBuffer sb = new StringBuffer();
-                    while (tm.find()) {
-                        tags.add(new String[]{tm.group(1), tm.group(2) == null ? "" : tm.group(2).trim()});
-                        tm.appendReplacement(sb, "");
-                    }
-                    tm.appendTail(sb);
+                    final IosgramAssistantPromptTools.ParsedToolReply parsedProxy = IosgramAssistantPromptTools.extractToolTags(raw);
+                    final List<String[]> tags = parsedProxy.tags;
+                    final StringBuffer sb = new StringBuffer(parsedProxy.cleanText);
                     final String clean = sb.toString().trim();
                     pending.text = clean.isEmpty() ? IosgramConfig.t("Готово.", "Done.") : clean;
                     pending.providerTag = resp.providerLabel + " / Proxy";

@@ -1151,8 +1151,7 @@ public final class IosgramAssistantDialog {
         void detach(ChatActivity chat) {
             if (activeChat.get() == chat) {
                 activeChat = new WeakReference<>(null);
-                engine.cancelActiveAi();
-                // Keep observers & pendingDownloads alive until in-flight forwarded media finishes downloading.
+                // Keep in-flight AI generation alive: Session persists updates to SQLite and refreshes UI on return.
                 maybeStopObservingDownloads();
             }
         }

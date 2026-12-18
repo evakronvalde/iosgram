@@ -295,9 +295,11 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantLl
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantMarkdown.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantMascotView.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantMedia.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantModelCatalog.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantModels.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantPostSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantProfileActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantPromptTools.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantQuickSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantReminders.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantSettingsCatalog.java
@@ -306,6 +308,7 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantSt
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantStore.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantThemeGen.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantV2Actions.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantVault.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/assistant/IosgramAssistantWidgets.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/AudiusProvider.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/music/BandcampProvider.java

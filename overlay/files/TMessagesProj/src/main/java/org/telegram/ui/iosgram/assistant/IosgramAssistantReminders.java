@@ -25,9 +25,11 @@ import java.util.regex.Pattern;
 public final class IosgramAssistantReminders {
 
     private static final String K_COUNTDOWNS = "countdowns_json";
+    private static final String K_SCHED_KEYS = "countdowns_scheduled_keys";
 
+    // Use Unicode letter/digit lookaround instead of ASCII-only \b for Cyrillic tokens.
     private static final Pattern REL_RU = Pattern.compile(
-        "через\\s+(\\d+|полчаса|полтора|час|минуту|день|неделю)\\s*(минут[уы]?|мин|м\\b|час(?:ов|а)?|ч\\b|дн(?:ей|я)?|день|недел[юиь]|нед)?",
+        "(?<![\\p{L}\\p{N}])через\\s+(\\d+|полчаса|полтора|час|минуту|день|неделю)\\s*(минут[уы]?|мин|м(?![\\p{L}\\p{N}])|час(?:ов|а)?|ч(?![\\p{L}\\p{N}])|дн(?:ей|я)?|день|недел[юиь]|нед)?",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
     private static final Pattern REL_EN = Pattern.compile(
@@ -35,8 +37,8 @@ public final class IosgramAssistantReminders {
         Pattern.CASE_INSENSITIVE
     );
     // Require ":" when written without "в"/"at" so prices like "12.50" are not mistaken for 12:50.
-    private static final Pattern TIME_PAT = Pattern.compile("(?:(?:(?:в|во|at)\\s+)(\\d{1,2})[:.](\\d{2})|\\b(\\d{1,2}):(\\d{2}))(?:\\s*(am|pm))?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern TIME_HOUR_PAT = Pattern.compile("(?:в|at)\\s+(\\d{1,2})\\s*(утра|дня|вечера|ночи|am|pm)?\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIME_PAT = Pattern.compile("(?:(?<![\\p{L}\\p{N}])(?:в|во|at)\\s+(\\d{1,2})[:.](\\d{2})|(?<!\\d)(\\d{1,2}):(\\d{2})(?!\\d))(?:\\s*(am|pm))?", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIME_HOUR_PAT = Pattern.compile("(?<![\\p{L}\\p{N}])(?:в|at)\\s+(\\d{1,2})(?!\\s*[:./-])(?:\\s*(утра|дня|вечера|ночи|am|pm))?(?![\\p{L}\\p{N}])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern DATE_NUM = Pattern.compile("\\b(\\d{1,2})[./-](\\d{1,2})(?:[./-](\\d{2,4}))?\\b");
     private static final Pattern DATE_ISO = Pattern.compile("\\b(20\\d{2})-(\\d{1,2})-(\\d{1,2})\\b");
     private static final Pattern DATE_RU_MONTH = Pattern.compile(
@@ -172,7 +174,7 @@ public final class IosgramAssistantReminders {
         boolean timeSet = false;
 
         // 3. Named holidays / keywords
-        if (low.contains("нового года") || low.contains("новый год") || low.matches(".*\\bнг\\b.*") || low.contains("new year")) {
+        if (low.contains("нового года") || low.contains("новый год") || low.matches(".*(?<![\\p{L}\\p{N}])нг(?![\\p{L}\\p{N}]).*") || low.contains("new year")) {
             final Calendar ny = Calendar.getInstance();
             ny.set(ny.get(Calendar.YEAR) + 1, Calendar.JANUARY, 1, 9, 0, 0);
             ny.set(Calendar.MILLISECOND, 0);
@@ -244,9 +246,7 @@ public final class IosgramAssistantReminders {
             } else {
                 final int dow = detectWeekday(low);
                 if (dow > 0) {
-                    int diff = dow - cal.get(Calendar.DAY_OF_WEEK);
-                    if (diff <= 0) diff += 7;
-                    cal.add(Calendar.DAY_OF_YEAR, diff);
+                    cal.add(Calendar.DAY_OF_YEAR, IosgramAssistantPromptTools.daysUntilNextWeekday(cal.get(Calendar.DAY_OF_WEEK), dow));
                     dateSet = true;
                     rest = rest.replaceAll("(?iu)\\b(в\\s+|во\\s+|on\\s+)?(понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b", "");
                 }
@@ -295,18 +295,7 @@ public final class IosgramAssistantReminders {
     }
 
     private static boolean isValidCalendarDate(int year, int monthZeroBased, int day) {
-        if (year < 1970 || year > 2200 || monthZeroBased < 0 || monthZeroBased > 11 || day < 1 || day > 31) {
-            return false;
-        }
-        try {
-            final Calendar check = Calendar.getInstance();
-            check.setLenient(false);
-            check.set(year, monthZeroBased, day, 12, 0, 0);
-            check.getTimeInMillis();
-            return true;
-        } catch (Throwable e) {
-            return false;
-        }
+        return IosgramAssistantPromptTools.isValidCalendarDate(year, monthZeroBased, day);
     }
 
     private static int parseRuMonth(String s) {
@@ -357,6 +346,12 @@ public final class IosgramAssistantReminders {
 
     // ---- Saved Messages scheduling ----
 
+    private static SendMessagesHelper.SendMessageParams buildScheduledSavedParams(long selfId, String text, int schedSec) {
+        return SendMessagesHelper.SendMessageParams.of(
+            text, selfId, null, null, null, false, null, null, null, true, schedSec, 0, null, false
+        );
+    }
+
     public static boolean scheduleSavedReminder(int account, String text, long triggerMs) {
         if (TextUtils.isEmpty(text)) return false;
         final long selfId = UserConfig.getInstance(account).getClientUserId();
@@ -364,14 +359,21 @@ public final class IosgramAssistantReminders {
         final int nowSec = (int) (System.currentTimeMillis() / 1000L);
         final int schedSec = Math.max(nowSec + 65, (int) (triggerMs / 1000L));
         try {
-            final SendMessagesHelper.SendMessageParams p = SendMessagesHelper.SendMessageParams.of(
-                text, selfId, null, null, null, false, null, null, null, true, schedSec, 0, null, false
-            );
-            AccountInstance.getInstance(account).getSendMessagesHelper().sendMessage(p);
+            AccountInstance.getInstance(account).getSendMessagesHelper()
+                .sendMessage(buildScheduledSavedParams(selfId, text, schedSec));
             return true;
         } catch (Throwable ignore) {
             return false;
         }
+    }
+
+    private static java.util.HashSet<String> loadScheduledKeys() {
+        final java.util.Set<String> raw = IosgramAssistantConfig.prefs().getStringSet(K_SCHED_KEYS, null);
+        return raw == null ? new java.util.HashSet<>() : new java.util.HashSet<>(raw);
+    }
+
+    private static void saveScheduledKeys(java.util.HashSet<String> keys) {
+        IosgramAssistantConfig.prefs().edit().putStringSet(K_SCHED_KEYS, keys).apply();
     }
 
     // ---- Countdowns persistence ----
@@ -407,10 +409,15 @@ public final class IosgramAssistantReminders {
         return c;
     }
 
-    public static void removeCountdown(String id) {
+    public static boolean removeCountdown(String id) {
         final ArrayList<Countdown> list = listCountdowns();
         list.removeIf(c -> c.id.equals(id));
         saveCountdowns(list);
+        final java.util.HashSet<String> keys = loadScheduledKeys();
+        final String prefix = (id == null ? "" : id) + "|";
+        final boolean had = keys.removeIf(k -> k != null && k.startsWith(prefix));
+        if (had) saveScheduledKeys(keys);
+        return had;
     }
 
     public static Countdown getCountdown(String id) {
@@ -436,6 +443,8 @@ public final class IosgramAssistantReminders {
         if (c == null) return 0;
         final long target = c.effectiveTargetMs();
         final int left = c.daysLeft();
+        final java.util.HashSet<String> seen = loadScheduledKeys();
+        boolean seenChanged = false;
         int scheduled = 0;
         if (daily) {
             final int count = Math.min(Math.max(1, left + 1), 14);
@@ -447,12 +456,21 @@ public final class IosgramAssistantReminders {
                 cal.set(Calendar.HOUR_OF_DAY, 9);
                 cal.set(Calendar.MINUTE, 0);
                 cal.set(Calendar.SECOND, 0);
-                if (cal.getTimeInMillis() <= System.currentTimeMillis() + 65_000L) continue;
+                cal.set(Calendar.MILLISECOND, 0);
+                final long whenMs = cal.getTimeInMillis();
+                if (whenMs <= System.currentTimeMillis() + 65_000L) continue;
+                final String dedupKey = c.id + "|" + (whenMs / 60_000L);
+                if (seen.contains(dedupKey)) continue;
                 final String msg = rem == 0
                     ? IosgramConfig.t("Сегодня: " + c.title + "!", "Today: " + c.title + "!")
                     : IosgramConfig.t("До «" + c.title + "» осталось " + formatDaysRu(rem), rem + " day(s) left until " + c.title);
-                if (scheduleSavedReminder(account, msg, cal.getTimeInMillis())) scheduled++;
+                if (scheduleSavedReminder(account, msg, whenMs)) {
+                    seen.add(dedupKey);
+                    seenChanged = true;
+                    scheduled++;
+                }
             }
+            if (seenChanged) saveScheduledKeys(seen);
             return scheduled;
         }
         final int[] offsets = {30, 7, 3, 1, 0};
@@ -463,12 +481,21 @@ public final class IosgramAssistantReminders {
             cal.set(Calendar.HOUR_OF_DAY, 9);
             cal.set(Calendar.MINUTE, 0);
             cal.set(Calendar.SECOND, 0);
-            if (cal.getTimeInMillis() <= System.currentTimeMillis() + 65_000L) continue;
+            cal.set(Calendar.MILLISECOND, 0);
+            final long whenMs = cal.getTimeInMillis();
+            if (whenMs <= System.currentTimeMillis() + 65_000L) continue;
+            final String dedupKey = c.id + "|" + (whenMs / 60_000L);
+            if (seen.contains(dedupKey)) continue;
             final String msg = off == 0
                 ? IosgramConfig.t("Сегодня: " + c.title + "!", "Today: " + c.title + "!")
                 : IosgramConfig.t("Напоминание: до «" + c.title + "» осталось " + formatDaysRu(off), "Reminder: " + off + " day(s) left until " + c.title);
-            if (scheduleSavedReminder(account, msg, cal.getTimeInMillis())) scheduled++;
+            if (scheduleSavedReminder(account, msg, whenMs)) {
+                seen.add(dedupKey);
+                seenChanged = true;
+                scheduled++;
+            }
         }
+        if (seenChanged) saveScheduledKeys(seen);
         return scheduled;
     }
 

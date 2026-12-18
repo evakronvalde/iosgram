@@ -130,13 +130,14 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
     public synchronized ArrayList<Message> search(int account, String query, int limit) {
         final ArrayList<Message> list = new ArrayList<>();
         if (TextUtils.isEmpty(query)) return list;
-        final String like = "%" + query.trim().replace("%", "").replace("_", "") + "%";
+        final String escaped = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        final String like = "%" + escaped + "%";
         Cursor c = null;
         try {
             c = getReadableDatabase().query(
                 TABLE,
                 null,
-                "account=? AND (text LIKE ? OR quote_text LIKE ? OR quote_title LIKE ? OR media_meta LIKE ?)",
+                "account=? AND (text LIKE ? ESCAPE '\\' OR quote_text LIKE ? ESCAPE '\\' OR quote_title LIKE ? ESCAPE '\\' OR media_meta LIKE ? ESCAPE '\\')",
                 new String[]{String.valueOf(account), like, like, like, like},
                 null,
                 null,
@@ -159,6 +160,7 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
         final SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
         final StringBuilder sb = new StringBuilder();
         sb.append("# iOSgram Assistant Export\n\n");
+        sb.append("> Note: this file contains plain-text copies of your assistant chat, including any forwarded messages. Media files are referenced by filename only.\n\n");
         for (Message m : all) {
             if (m == null) continue;
             final String who = m.role == IosgramAssistantModels.ROLE_USER ? "User" : "iOSgram";
@@ -173,7 +175,8 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
                 sb.append(m.text).append("\n");
             }
             if (!TextUtils.isEmpty(m.mediaPath)) {
-                sb.append("_[Media: ").append(m.mediaPath).append("]_\n");
+                final String fname = new java.io.File(m.mediaPath).getName();
+                sb.append("_[Media: ").append(TextUtils.isEmpty(fname) ? m.mediaPath : fname).append("]_\n");
             }
             sb.append("\n");
         }

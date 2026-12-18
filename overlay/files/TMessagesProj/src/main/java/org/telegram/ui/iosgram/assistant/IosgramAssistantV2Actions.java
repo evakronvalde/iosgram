@@ -374,6 +374,9 @@ final class IosgramAssistantV2Actions {
             case "send_cmd":
                 engine.handleUserSend(p, null);
                 return true;
+            case "retry_ai":
+                engine.retryLastAi();
+                return true;
             case "cancel_ai":
                 engine.cancelActiveAi();
                 return true;
@@ -787,15 +790,20 @@ final class IosgramAssistantV2Actions {
                 final IosgramAssistantReminders.Countdown cd = IosgramAssistantReminders.getCountdown(p);
                 if (cd != null) {
                     final int n = IosgramAssistantReminders.scheduleCountdownMilestones(host.getAccount(), cd, "cd_sched_daily".equals(act));
-                    host.showToast(IosgramConfig.t("Запланировано напоминаний в Избранном: " + n, "Scheduled " + n + " reminder(s) in Saved Messages."));
+                    host.showToast(n > 0
+                        ? IosgramConfig.t("Запланировано напоминаний в Избранном: " + n, "Scheduled " + n + " reminder(s) in Saved Messages.")
+                        : IosgramConfig.t("Новых этапов нет (или уже запланированы).", "No new milestones to schedule (already scheduled)."));
                 }
                 return true;
             }
-            case "cd_del":
-                IosgramAssistantReminders.removeCountdown(p);
-                host.showToast(IosgramConfig.t("Отсчёт удалён.", "Countdown deleted."));
+            case "cd_del": {
+                final boolean hadScheduled = IosgramAssistantReminders.removeCountdown(p);
+                host.showToast(hadScheduled
+                    ? IosgramConfig.t("Отсчёт удалён. Уже запланированные отложенные сообщения можно убрать в Избранном.", "Countdown deleted. Remove any previously scheduled messages inside Saved Messages.")
+                    : IosgramConfig.t("Отсчёт удалён.", "Countdown deleted."));
                 handleCountdownCommand("");
                 return true;
+            }
             case "style_add_prompt":
                 host.promptTextInput(IosgramConfig.t("Новый стиль ИИ", "New AI style"), IosgramConfig.t("Название | Инструкция (напр. Пират | Пиши как пират)", "Name | Instruction"), raw -> {
                     if (TextUtils.isEmpty(raw) || !raw.contains("|")) {
@@ -992,7 +1000,12 @@ final class IosgramAssistantV2Actions {
         final Message m = Message.bot(IosgramConfig.t(
             "**Статистика использования ИИ**\n\n"
                 + "- Запросов к ИИ: **" + IosgramAssistantConfig.getAiRequestCount() + "**\n"
-                + "- Символов отправлено/получено: **" + IosgramAssistantConfig.getAiCharCount() + "**\n"
+                + (IosgramAssistantConfig.getAiTotalTokens() > 0L
+                    ? "- Токенов (по API): **" + IosgramAssistantConfig.getAiTotalTokens() + "** (вход: "
+                        + IosgramAssistantConfig.getAiPromptTokens() + ", выход: "
+                        + IosgramAssistantConfig.getAiCompletionTokens() + ")\n"
+                    : "- Токенов (оценка): **~" + (IosgramAssistantConfig.getAiCharCount() / 4L) + "**\n")
+                + "- Символов: **" + IosgramAssistantConfig.getAiCharCount() + "**\n"
                 + "- Бюджет контекста: **" + IosgramAssistantConfig.contextBudget() + "** сообщений\n"
                 + "- Файлы ассистента на диске: **" + IosgramAssistantConfig.formatBytes(IosgramAssistantConfig.mediaDirSizeBytes()) + "**\n\n"
                 + "*Все локальные операции (стикеры, мемы, цитаты, баннеры, теги, темы-пресеты, QR, напоминания) не тратят токены.*",
@@ -1681,7 +1694,7 @@ final class IosgramAssistantV2Actions {
         final Message m = Message.bot(IosgramConfig.t(
             "**Telegram HTML-виджеты (Bot API 10.4)**\n\n"
                 + "Выбери готовый офлайн-шаблон (0 токенов), вставь свой HTML после `/widget` или опиши идею (например `/widget трекер воды на 8 стаканов` — сгенерирую через ИИ).\n\n"
-                + "*Лимиты Telegram:* 1 HTML до **32 КБ**, сжатый `zlib` ур. 9 до **4 КБ**, без сети/форм/iframe. Отправка работает только через серверного бота (`sendWidget`); сейчас Telegram дополнительно ограничивает обычных ботов (`INPUT_MEDIA_WIDGET_NOT_ALLOWED`), поэтому здесь всегда есть интерактивное превью, экспорт `.html` и снимок в PNG-карточку.",
+                + "*Лимиты Telegram (Bot API 10.4):* 1 HTML до **32 КБ** UTF-8, сжатый `zlib` ур. 9 до **4 КБ**, без NUL-байтов, `vh`-единиц, сети, форм и `iframe`. Отправка `sendWidget` работает через токен своего бота (в продакшене — только в личном чате с ботом, сначала нажми `/start` у бота; виджеты защищены от пересылки). Здесь также доступны офлайн-превью, экспорт `.html` и PNG-карточка.",
             "**Telegram HTML Widgets (Bot API 10.4)**\nPick a zero-token template below, paste HTML after `/widget`, or describe an idea for AI generation."
         ));
         m.providerTag = IosgramConfig.t("Локально", "Local");

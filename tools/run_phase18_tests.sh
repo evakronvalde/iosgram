@@ -6,6 +6,7 @@ ANDROID_DIR="${IOSGRAM_ANDROID_DIR:-${REPO:-$HOME/.cache/repos/android}}"
 
 python3 "$PROJECT_DIR/tools/phase18_source_audit.py"
 python3 "$PROJECT_DIR/tools/audio_playback_source_audit.py"
+python3 "$PROJECT_DIR/tools/assistant_source_audit.py"
 
 if command -v javac >/dev/null 2>&1; then
   TEST_OUT="$(mktemp -d)"
@@ -56,6 +57,13 @@ EOF
     "$IOSGRAM_PKG/IosgramMusicPcmTap.java" \
     "$PROJECT_DIR/tools/ProfileV2PcmTapVerificationTest.java"
   java -ea -cp "$PCM_OUT/classes" org.telegram.ui.iosgram.ProfileV2PcmTapVerificationTest
+
+  AST_OUT="$(mktemp -d)"
+  javac -encoding UTF-8 -d "$AST_OUT" \
+    "$IOSGRAM_PKG/assistant/IosgramAssistantPromptTools.java" \
+    "$PROJECT_DIR/tools/AssistantVerificationTest.java"
+  java -ea -cp "$AST_OUT" org.telegram.ui.iosgram.assistant.AssistantVerificationTest
+  rm -rf "$AST_OUT"
 else
   echo "INFO: javac not present in local sandbox; full JVM execution runs in CI workflow."
 fi

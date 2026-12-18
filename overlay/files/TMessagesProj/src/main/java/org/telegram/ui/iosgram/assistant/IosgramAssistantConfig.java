@@ -107,6 +107,9 @@ public final class IosgramAssistantConfig {
     private static final String K_TRACK_SCOPE = "track_edit_scope";
     private static final String K_AI_REQS = "ai_usage_requests";
     private static final String K_AI_CHARS = "ai_usage_chars";
+    private static final String K_AI_TOK_IN = "ai_usage_tokens_in";
+    private static final String K_AI_TOK_OUT = "ai_usage_tokens_out";
+    private static final String K_AI_TOK_TOTAL = "ai_usage_tokens_total";
     private static final String K_PREV_THEME = "prev_theme_key";
 
     private static final String S_GEMINI = "key_gemini";
@@ -232,12 +235,11 @@ public final class IosgramAssistantConfig {
     }
 
     public static String getWidgetBotToken() {
-        final String v = secrets().getString(S_BOT_TOKEN, "");
-        return v != null ? v.trim() : "";
+        return IosgramAssistantVault.read(secrets(), S_BOT_TOKEN);
     }
 
     public static void setWidgetBotToken(String token) {
-        secrets().edit().putString(S_BOT_TOKEN, token != null ? token.trim() : "").apply();
+        IosgramAssistantVault.write(secrets(), S_BOT_TOKEN, token);
     }
 
     public static boolean reuseWrappedKeys() { return prefs().getBoolean(K_REUSE_WRAPPED, true); }
@@ -348,16 +350,47 @@ public final class IosgramAssistantConfig {
     public static void setPrevThemeKey(String key) { prefs().edit().putString(K_PREV_THEME, key == null ? "" : key).apply(); }
 
     public static void recordAiUsage(int chars) {
+        recordAiUsage(chars, 0, 0, 0);
+    }
+
+    public static void recordAiUsage(int chars, int promptTokens, int completionTokens, int totalTokens) {
         final SharedPreferences p = prefs();
-        p.edit()
+        final int addIn = Math.max(0, promptTokens);
+        final int addOut = Math.max(0, completionTokens);
+        final int addTot = totalTokens > 0 ? totalTokens : (addIn + addOut);
+        final SharedPreferences.Editor e = p.edit()
             .putInt(K_AI_REQS, p.getInt(K_AI_REQS, 0) + 1)
-            .putLong(K_AI_CHARS, p.getLong(K_AI_CHARS, 0L) + Math.max(0, chars))
-            .apply();
+            .putLong(K_AI_CHARS, p.getLong(K_AI_CHARS, 0L) + Math.max(0, chars));
+        if (addIn > 0) e.putLong(K_AI_TOK_IN, p.getLong(K_AI_TOK_IN, 0L) + addIn);
+        if (addOut > 0) e.putLong(K_AI_TOK_OUT, p.getLong(K_AI_TOK_OUT, 0L) + addOut);
+        if (addTot > 0) e.putLong(K_AI_TOK_TOTAL, p.getLong(K_AI_TOK_TOTAL, 0L) + addTot);
+        e.apply();
     }
 
     public static int getAiRequestCount() { return prefs().getInt(K_AI_REQS, 0); }
     public static long getAiCharCount() { return prefs().getLong(K_AI_CHARS, 0L); }
-    public static void resetAiUsage() { prefs().edit().putInt(K_AI_REQS, 0).putLong(K_AI_CHARS, 0L).apply(); }
+    public static long getAiPromptTokens() { return prefs().getLong(K_AI_TOK_IN, 0L); }
+    public static long getAiCompletionTokens() { return prefs().getLong(K_AI_TOK_OUT, 0L); }
+    public static long getAiTotalTokens() { return prefs().getLong(K_AI_TOK_TOTAL, 0L); }
+
+    public static String formatAiUsageCompact() {
+        final int reqs = getAiRequestCount();
+        final long tot = getAiTotalTokens();
+        if (tot > 0L) {
+            return reqs + IosgramConfig.t(" запр., ", " req, ") + tot + IosgramConfig.t(" ток.", " tok");
+        }
+        return reqs + IosgramConfig.t(" запр., ", " req, ") + getAiCharCount() + IosgramConfig.t(" симв.", " chars");
+    }
+
+    public static void resetAiUsage() {
+        prefs().edit()
+            .putInt(K_AI_REQS, 0)
+            .putLong(K_AI_CHARS, 0L)
+            .putLong(K_AI_TOK_IN, 0L)
+            .putLong(K_AI_TOK_OUT, 0L)
+            .putLong(K_AI_TOK_TOTAL, 0L)
+            .apply();
+    }
 
     // ---- Custom AI text styles ----
 
@@ -433,23 +466,21 @@ public final class IosgramAssistantConfig {
     public static String getOwnKey(String provider) {
         final String k = secretKeyName(provider);
         if (k == null) return "";
-        final String v = secrets().getString(k, "");
-        return v != null ? v.trim() : "";
+        return IosgramAssistantVault.read(secrets(), k);
     }
 
     public static void setOwnKey(String provider, String value) {
         final String k = secretKeyName(provider);
         if (k == null) return;
-        secrets().edit().putString(k, value != null ? value.trim() : "").apply();
+        IosgramAssistantVault.write(secrets(), k, value);
     }
 
     public static String getOwnCloudflareAccount() {
-        final String v = secrets().getString(S_CF_ACCOUNT, "");
-        return v != null ? v.trim() : "";
+        return IosgramAssistantVault.read(secrets(), S_CF_ACCOUNT);
     }
 
     public static void setOwnCloudflareAccount(String value) {
-        secrets().edit().putString(S_CF_ACCOUNT, value != null ? value.trim() : "").apply();
+        IosgramAssistantVault.write(secrets(), S_CF_ACCOUNT, value);
     }
 
     public static String getEffectiveKey(String provider) {
@@ -607,7 +638,9 @@ public final class IosgramAssistantConfig {
     public static File mediaDir() {
         File dir = null;
         try {
-            dir = ApplicationLoader.applicationContext.getExternalFilesDir("iosgram_assistant");
+            if (ApplicationLoader.applicationContext != null) {
+                dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "iosgram_assistant");
+            }
         } catch (Throwable ignore) {
         }
         if (dir == null) {
@@ -615,6 +648,16 @@ public final class IosgramAssistantConfig {
         }
         if (!dir.exists()) dir.mkdirs();
         return dir;
+    }
+
+    private static File legacyExternalMediaDir() {
+        try {
+            if (ApplicationLoader.applicationContext != null) {
+                return ApplicationLoader.applicationContext.getExternalFilesDir("iosgram_assistant");
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
     }
 
     /** Persistent directory for user-imported TTF/OTF fonts (never pruned with media cache). */
@@ -634,9 +677,8 @@ public final class IosgramAssistantConfig {
         return dir;
     }
 
-    public static long mediaDirSizeBytes() {
-        final File dir = mediaDir();
-        if (!dir.exists()) return 0L;
+    private static long singleDirSizeBytes(File dir) {
+        if (dir == null || !dir.exists()) return 0L;
         long total = 0L;
         final File[] files = dir.listFiles();
         if (files != null) {
@@ -647,9 +689,12 @@ public final class IosgramAssistantConfig {
         return total;
     }
 
-    public static int pruneMediaDirIfNeeded() {
-        final File dir = mediaDir();
-        if (!dir.exists()) return 0;
+    public static long mediaDirSizeBytes() {
+        return singleDirSizeBytes(mediaDir()) + singleDirSizeBytes(legacyExternalMediaDir());
+    }
+
+    private static int pruneSingleDir(File dir) {
+        if (dir == null || !dir.exists()) return 0;
         final File[] files = dir.listFiles();
         if (files == null || files.length == 0) return 0;
         Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
@@ -673,10 +718,13 @@ public final class IosgramAssistantConfig {
         return removed;
     }
 
-    public static int clearMediaDir() {
-        final File dir = mediaDir();
+    public static int pruneMediaDirIfNeeded() {
+        return pruneSingleDir(mediaDir()) + pruneSingleDir(legacyExternalMediaDir());
+    }
+
+    private static int clearSingleDir(File dir) {
+        if (dir == null || !dir.exists()) return 0;
         int removed = 0;
-        if (!dir.exists()) return 0;
         final File[] files = dir.listFiles();
         if (files != null) {
             for (File f : files) {
@@ -684,6 +732,10 @@ public final class IosgramAssistantConfig {
             }
         }
         return removed;
+    }
+
+    public static int clearMediaDir() {
+        return clearSingleDir(mediaDir()) + clearSingleDir(legacyExternalMediaDir());
     }
 
     public static String formatBytes(long bytes) {

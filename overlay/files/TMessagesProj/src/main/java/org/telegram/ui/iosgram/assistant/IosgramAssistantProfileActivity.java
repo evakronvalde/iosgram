@@ -798,10 +798,15 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
         }
         if (aiReqsRow != null) {
             final int reqs = IosgramAssistantConfig.getAiRequestCount();
+            final long totTok = IosgramAssistantConfig.getAiTotalTokens();
             final long chars = IosgramAssistantConfig.getAiCharCount();
-            aiReqsRow.setSubtitleText(chars > 0
-                ? reqs + " (" + AndroidUtilities.formatWholeNumber((int) Math.min(Integer.MAX_VALUE, chars), 0) + " " + IosgramConfig.t("симв.", "chars") + ")"
-                : String.valueOf(reqs));
+            if (totTok > 0L) {
+                aiReqsRow.setSubtitleText(reqs + " (" + AndroidUtilities.formatWholeNumber((int) Math.min(Integer.MAX_VALUE, totTok), 0) + " " + IosgramConfig.t("ток.", "tok") + ")");
+            } else if (chars > 0L) {
+                aiReqsRow.setSubtitleText(reqs + " (" + AndroidUtilities.formatWholeNumber((int) Math.min(Integer.MAX_VALUE, chars), 0) + " " + IosgramConfig.t("симв.", "chars") + ")");
+            } else {
+                aiReqsRow.setSubtitleText(String.valueOf(reqs));
+            }
         }
         if (avatarView != null) {
             avatarView.invalidate();

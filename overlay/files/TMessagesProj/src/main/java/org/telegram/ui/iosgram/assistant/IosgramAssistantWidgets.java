@@ -58,6 +58,8 @@ public final class IosgramAssistantWidgets {
     private static final Pattern FORBIDDEN_TAGS = Pattern.compile("<\\s*(input|select|textarea|iframe|frame|object|embed|video|audio|base|script[^>]+src=|link[^>]+href=[\"']https?)", Pattern.CASE_INSENSITIVE);
     private static final Pattern FORBIDDEN_NET = Pattern.compile("\\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|window\\.open|eval|Function)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern EXT_URL = Pattern.compile("(src|href|url)\\s*[=:(]\\s*['\"]?https?://", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HEIGHT_REL_UNIT = Pattern.compile("\\b\\d+(?:\\.\\d+)?(?:dvh|svh|lvh|vh)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HEAVY_EFFECT = Pattern.compile("\\b(?:backdrop-filter|box-shadow|filter|opacity)\\s*:", Pattern.CASE_INSENSITIVE);
 
     private IosgramAssistantWidgets() {
     }
@@ -94,6 +96,15 @@ public final class IosgramAssistantWidgets {
         }
         if (EXT_URL.matcher(s).find()) {
             r.warnings.add(IosgramConfig.t("Найдены внешние http(s)-ссылки в src/href/url — Telegram блокирует их (используй inline SVG или data:).", "External http(s) URLs in src/href/url are blocked by Telegram; use inline SVG or data: URIs."));
+        }
+        if (HEIGHT_REL_UNIT.matcher(s).find()) {
+            r.warnings.add(IosgramConfig.t("Найдены единицы vh/dvh/svh/lvh — Telegram Widgets не поддерживают высоту относительно окна.", "Height-relative units (vh/dvh/svh/lvh) are not supported by Telegram Widgets."));
+        }
+        final java.util.regex.Matcher hm = HEAVY_EFFECT.matcher(s);
+        int fxCount = 0;
+        while (hm.find()) fxCount++;
+        if (fxCount > 16) {
+            r.warnings.add(IosgramConfig.t("Много blur/shadow/filter/opacity (" + fxCount + " > 16) — Telegram ограничивает до 16 таких элементов одновременно.", "Many shadow/filter/opacity rules (" + fxCount + " > 16); Telegram limits widgets to 16 at once."));
         }
         final ValidationResult out = new ValidationResult(raw.length, zlibLen, errs.isEmpty());
         out.errors.addAll(errs);
@@ -222,7 +233,10 @@ public final class IosgramAssistantWidgets {
         final int acc = IosColors.accent();
         final String btn = String.format(Locale.US, "#%06X", acc & 0xFFFFFF);
         final String btnTxt = IosgramAssistantAvatarDrawable.contrastForeground(acc) == Color.BLACK ? "#000000" : "#FFFFFF";
-        final String inject = "<style>:root{--tg-theme-bg-color:" + bg + ";--tg-theme-secondary-bg-color:" + sec
+        final String inject = "<style>:root{color-scheme:" + (dark ? "dark" : "light")
+            + ";--tg-color-scheme:" + (dark ? "dark" : "light")
+            + ";--tg-text-font-size:15px;--tg-text-line-height:1.35"
+            + ";--tg-theme-bg-color:" + bg + ";--tg-theme-secondary-bg-color:" + sec
             + ";--tg-theme-text-color:" + txt + ";--tg-theme-hint-color:" + hint
             + ";--tg-theme-button-color:" + btn + ";--tg-theme-button-text-color:" + btnTxt
             + ";--tg-theme-link-color:" + btn + ";}html,body{margin:0;overflow:hidden;}</style>";
@@ -344,7 +358,7 @@ public final class IosgramAssistantWidgets {
             final JSONObject body = new JSONObject();
             body.put("chat_id", chatId);
             body.put("html", html);
-            if (!TextUtils.isEmpty(title)) body.put("title", title);
+            if (!TextUtils.isEmpty(title)) body.put("caption", title);
             final IosgramHttp.HttpResult res = IosgramHttp.postJson(url, null, body.toString(), 10_000, 20_000, 128 * 1024);
             final String resp = res != null ? res.body : "";
             if (TextUtils.isEmpty(resp)) {
@@ -353,11 +367,17 @@ public final class IosgramAssistantWidgets {
             final JSONObject jo = new JSONObject(resp);
             if (jo.optBoolean("ok", false)) return "OK";
             final String desc = jo.optString("description", resp);
+            final String safeDesc = IosgramAssistantLlm.redactSecrets(desc);
             if (desc.contains("INPUT_MEDIA_WIDGET_NOT_ALLOWED") || desc.contains("not allowed")) {
                 return IosgramConfig.t(
-                    "Telegram отклонил отправку (`INPUT_MEDIA_WIDGET_NOT_ALLOWED`): с 13 ноября 2026 сервер ограничивает HTML-виджеты для обычных ботов. "
-                        + "Используй превью здесь, экспортируй `.html` или сохрани как PNG-карточку.",
-                    "Telegram rejected `sendWidget` (`INPUT_MEDIA_WIDGET_NOT_ALLOWED`): Telegram restricts HTML widgets for standard bots since Nov 13, 2026. Export `.html` or save as PNG card instead."
+                    "Telegram отклонил `sendWidget` (" + safeDesc + "). Убедись, что ты нажал `/start` в личном чате со своим ботом (в продакшене Bot API 10.4 виджеты разрешены только в личных чатах и не пересылаются). Также можно экспортировать `.html` или PNG-карточку.",
+                    "Telegram rejected `sendWidget` (" + safeDesc + "). Make sure you pressed `/start` in a private chat with your bot (in Bot API 10.4 production, widgets are restricted to private chats and cannot be forwarded). You can also export `.html` or a PNG card."
+                );
+            }
+            if (desc.contains("bot was blocked") || desc.contains("chat not found") || desc.contains("can't initiate")) {
+                return IosgramConfig.t(
+                    "Бот не может написать первым (" + safeDesc + "). Открой чат со своим ботом и нажми `/start`, затем повтори отправку.",
+                    "Bot cannot initiate the chat (" + safeDesc + "). Open your bot, tap `/start`, and try again."
                 );
             }
             return "Telegram API: " + IosgramAssistantLlm.redactSecrets(desc);
