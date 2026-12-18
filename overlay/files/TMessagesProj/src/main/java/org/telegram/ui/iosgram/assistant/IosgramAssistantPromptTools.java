@@ -97,7 +97,7 @@ public final class IosgramAssistantPromptTools {
             i++;
         }
         final String clean = FAKE_MEDIA_PAT.matcher(out.toString()).replaceAll("")
-            .replace("``", "")
+            .replaceAll("(?<!`)``(?!`)", "")
             .replace(" .", ".")
             .replaceAll("\\n{3,}", "\n\n")
             .trim();

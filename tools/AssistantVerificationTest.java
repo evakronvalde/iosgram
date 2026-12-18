@@ -54,6 +54,7 @@ public final class AssistantVerificationTest {
         IosgramAssistantPromptTools.ParsedToolReply r4 =
             IosgramAssistantPromptTools.extractToolTags(fenced);
         check(r4.tags.isEmpty(), "fenced tag must be ignored");
+        check(r4.cleanText.contains("```txt"), "triple backtick code fence preserved");
         check(r4.cleanText.contains("[[TOOL:EDIT_LANG"), "fenced tag kept in code block");
 
         // Multi-line JSON inside tag
