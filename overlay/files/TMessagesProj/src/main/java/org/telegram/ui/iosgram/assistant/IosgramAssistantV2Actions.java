@@ -524,7 +524,7 @@ final class IosgramAssistantV2Actions {
                 return true;
             }
             case "lang_apply_pending": {
-                final String fname = payload == null ? "" : payload.trim();
+                final String fname = p.trim();
                 final File dir = IosgramAssistantConfig.mediaDir();
                 final File pf = (dir != null && fname.startsWith("lang_pending_") && fname.endsWith(".json") && !fname.contains("/") && !fname.contains("\\"))
                     ? new File(dir, fname) : null;
@@ -560,7 +560,7 @@ final class IosgramAssistantV2Actions {
                 return true;
             }
             case "lang_cancel_pending": {
-                final String fname = payload == null ? "" : payload.trim();
+                final String fname = p.trim();
                 final File dir = IosgramAssistantConfig.mediaDir();
                 if (dir != null && fname.startsWith("lang_pending_") && fname.endsWith(".json") && !fname.contains("/") && !fname.contains("\\")) {
                     new File(dir, fname).delete();
