@@ -56420,7 +56420,7 @@ index 3985d89..b38b66a 100644
                          finishFragment();
                      }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
-index a5a3118..a0b5a63 100644
+index a5a3118..078a20e 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
 @@ -110,6 +110,15 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
@@ -56484,7 +56484,7 @@ index a5a3118..a0b5a63 100644
                          LimitReachedBottomSheet limitReachedBottomSheet = new LimitReachedBottomSheet(this, context, LimitReachedBottomSheet.TYPE_CHATS_IN_FOLDER, currentAccount, null);
                          limitReachedBottomSheet.setCurrentValue(selectedCount);
                          showDialog(limitReachedBottomSheet);
-@@ -902,6 +913,30 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+@@ -902,6 +913,33 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
          }
  
          updateHint();
@@ -56507,15 +56507,18 @@ index a5a3118..a0b5a63 100644
 +            root.addView(iosContent, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 +            fragmentView = root;
 +            getBaseSimpleGlass().setViews(root, actionBar, resourceProvider);
-+            getBaseSimpleGlass().setCapture((canvas, position) ->
-+                    org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(iosContent, canvas, position, iosContent, root));
++            getBaseSimpleGlass().setCapture((canvas, position) -> {
++                if (listView != null) {
++                    org.telegram.ui.Components.blur3.utils.Blur3Utils.captureRelativeParent(listView, canvas, position, listView, root);
++                }
++            });
 +        } else {
 +            fragmentView = iosContent;
 +        }
          return fragmentView;
      }
  
-@@ -1042,6 +1077,10 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+@@ -1042,6 +1080,10 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
      }
  
      private void updateHint() {
@@ -56526,7 +56529,7 @@ index a5a3118..a0b5a63 100644
          if (type == TYPE_FILTER) {
              int limit = getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersChatsLimitPremium.get() : getMessagesController().config.dialogFiltersChatsLimitDefault.get();
              if (selectedCount == 0) {
-@@ -1090,7 +1129,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+@@ -1090,7 +1132,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
              context = ctx;
  
              if (noChatTypes) {
@@ -56535,7 +56538,7 @@ index a5a3118..a0b5a63 100644
              } else if (type == TYPE_PRIVATE) {
                  usersStartRow = 5 + (doNotNewChats ? 0 : 1);
              } else if (type == TYPE_FILTER) {
-@@ -1113,6 +1152,9 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+@@ -1113,6 +1155,9 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                  if (DialogObject.isEncryptedDialog(dialog.id)) {
                      continue;
                  }
@@ -56545,7 +56548,7 @@ index a5a3118..a0b5a63 100644
                  if (DialogObject.isUserDialog(dialog.id)) {
                      TLRPC.User user = getMessagesController().getUser(dialog.id);
                      if (user != null) {
-@@ -1174,7 +1216,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+@@ -1174,7 +1219,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                  return count;
              } else {
                  if (noChatTypes) {

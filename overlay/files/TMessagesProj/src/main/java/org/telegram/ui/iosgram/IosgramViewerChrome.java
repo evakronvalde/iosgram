@@ -362,6 +362,7 @@ public final class IosgramViewerChrome {
         private boolean hasLastTint;
         private int type;
         private boolean glass = true;
+        private float insetDp = 3f;
         private float customIconSizeDp = -1f;
         private @Nullable BlurredBackgroundDrawable glassDrawable;
         private @Nullable EdgeBackdrop edgeBackdrop;
@@ -462,6 +463,13 @@ public final class IosgramViewerChrome {
             return this;
         }
 
+        public void setInsetDp(float insetDp) {
+            if (this.insetDp != insetDp) {
+                this.insetDp = insetDp;
+                invalidate();
+            }
+        }
+
         @Override
         public void setEnabled(boolean enabled) {
             super.setEnabled(enabled);
@@ -501,13 +509,13 @@ public final class IosgramViewerChrome {
             final float cx = w / 2f, cy = h / 2f;
             final boolean d = dark();
             if (glass) {
-                final float rad = Math.min(w, h) / 2f - dpf2(3f);
+                final float rad = Math.min(w, h) / 2f - dpf2(insetDp);
                 r.set(cx - rad, cy - rad, cx + rad, cy + rad);
                 drawLiveOrFallbackGlass(canvas, r, rad, glassDrawable, isAttachedToWindow(), fill, rim, this, edgeBackdrop);
             }
             if (press > 0f) {
                 pressPaint.setColor(Theme.multAlpha(d ? 0xFFFFFFFF : 0xFF000000, (d ? 0.16f : 0.10f) * press));
-                final float pr = Math.min(w, h) / 2f - dpf2(glass ? 3f : 2f);
+                final float pr = Math.min(w, h) / 2f - dpf2(glass ? insetDp : Math.max(1f, insetDp - 1f));
                 canvas.drawCircle(cx, cy, pr, pressPaint);
             }
             final int tint = isEnabled() ? label() : (d ? 0x45FFFFFF : 0x40000000);
