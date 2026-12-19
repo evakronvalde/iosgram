@@ -12372,10 +12372,20 @@ index 3a3c8d0..a3a31aa 100644
  
      public CharSequence getText() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-index 270ccb7..ec46063 100644
+index 270ccb7..80f578b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-@@ -1884,6 +1884,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -506,7 +506,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+                         } catch (Exception ignored) {}
+ 
+                         if (getContext() instanceof LaunchActivity) {
+-                            ((LaunchActivity) getContext()).getFireworksOverlay().start();
++                            final boolean starCelebration = messageObject != null && (messageObject.type == MessageObject.TYPE_GIFT_STARS || messageObject.type == MessageObject.TYPE_GIFT_OFFER);
++                            ((LaunchActivity) getContext()).getFireworksOverlay().start(starCelebration);
+                         }
+ 
+                         if (giftEffectAnimation != null && delegate != null) {
+@@ -1884,6 +1885,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText3);
          } else if (currentMessageObject != null && currentMessageObject.drawServiceWithDefaultTypeface) {
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText2);
@@ -12385,7 +12395,52 @@ index 270ccb7..ec46063 100644
          } else {
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
          }
-@@ -3863,6 +3866,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3554,25 +3558,25 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+ 
+             if (giftPremiumButtonLayout != null) {
+                 Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundSelected);
+-                canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), backgroundPaint);
++                canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), backgroundPaint);
+                 if (hasGradientService()) {
+-                    canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), getThemedPaint(Theme.key_paint_chatActionBackgroundDarken));
++                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), getThemedPaint(Theme.key_paint_chatActionBackgroundDarken));
+                 }
+                 if (dimAmount > 0) {
+-                    canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), dimPaint);
++                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), dimPaint);
+                 }
+ 
+                 if (getMessageObject().type == MessageObject.TYPE_GIFT_THEME_UPDATE || getMessageObject().type == MessageObject.TYPE_COMMUNITY_CHANGED || getMessageObject().type == MessageObject.TYPE_GIFT_OFFER) {
+                     final boolean isDark = themeDelegate != null ? themeDelegate.isDark() : Theme.isCurrentThemeDark();
+                     int sC = dimPaint.getColor();
+                     dimPaint.setColor(isDark ? 0x24FFFFFF : 0x10000000);
+-                    canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), dimPaint);
++                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), dimPaint);
+                     dimPaint.setColor(sC);
+                 }
+ 
+                 if (onchainOffer != null && !onchainOffer.buyer || getMessageObject().type != MessageObject.TYPE_GIFT_THEME_UPDATE && getMessageObject().type != MessageObject.TYPE_COMMUNITY_CHANGED&& getMessageObject().type != MessageObject.TYPE_GIFT_OFFER && getMessageObject().type != MessageObject.TYPE_SUGGEST_PHOTO && getMessageObject().type != MessageObject.TYPE_ACTION_WALLPAPER && getMessageObject().type != MessageObject.TYPE_STORY_MENTION) {
+                     starsPath.rewind();
+-                    starsPath.addRoundRect(giftButtonRect, dp(16), dp(16), Path.Direction.CW);
++                    starsPath.addRoundRect(giftButtonRect, dp(17), dp(17), Path.Direction.CW);
+                     canvas.save();
+                     canvas.clipPath(starsPath);
+ 
+@@ -3630,11 +3634,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+                 }
+                 loadingDrawable.resetDisappear();
+                 loadingDrawable.setBounds(giftButtonRect);
+-                loadingDrawable.setRadiiDp(16);
++                loadingDrawable.setRadiiDp(17);
+                 loadingDrawable.draw(canvas);
+             } else if (loadingDrawable != null) {
+                 loadingDrawable.setBounds(giftButtonRect);
+-                loadingDrawable.setRadiiDp(16);
++                loadingDrawable.setRadiiDp(17);
+                 loadingDrawable.disappear();
+                 loadingDrawable.draw(canvas);
+                 if (loadingDrawable.isDisappeared()) {
+@@ -3863,6 +3867,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
          Paint darkenBackgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundDarken);
          textPaint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
@@ -12408,7 +12463,21 @@ index 270ccb7..ec46063 100644
          if (overrideBackground >= 0) {
              int color = getThemedColor(overrideBackground);
              if (overrideBackgroundPaint == null) {
-@@ -4335,8 +4354,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -4022,10 +4042,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+             }
+ 
+             if (!backgroundDrawn) {
+-                canvas.drawRoundRect(backgroundRect, dp(20), dp(20), backgroundPaint);
++                // Match Telegram-iOS ChatMessageGiftBubbleContentNode / Offer card corner radius (24pt).
++                canvas.drawRoundRect(backgroundRect, dp(24), dp(24), backgroundPaint);
+ 
+                 if (hasGradientService()) {
+-                    canvas.drawRoundRect(backgroundRect, dp(20), dp(20), darkenBackgroundPaint);
++                    canvas.drawRoundRect(backgroundRect, dp(24), dp(24), darkenBackgroundPaint);
+                 }
+             }
+         }
+@@ -4335,8 +4356,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          return sideMenuWidth / 2 + right;
      }
  
@@ -28826,6 +28895,322 @@ index b50dd67..52d8077 100644
          }
      }
  
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/FireworksOverlay.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/FireworksOverlay.java
+index 6d55859..b6314ec 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/FireworksOverlay.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/FireworksOverlay.java
+@@ -36,18 +36,19 @@ public class FireworksOverlay extends View {
+     private int fallingDownCount;
+     private static Drawable[] heartDrawable;
+     private static Drawable[] starsDrawable;
+-    private static final int particlesCount = SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW ? 50 : 60;
+-    private static final int fallParticlesCount = SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW ? 20 : 30;
++    private static final int particlesCount = SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW ? 50 : 80;
++    private static final int fallParticlesCount = SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW ? 50 : 70;
+     private boolean isFebruary14;
+     private boolean withStars;
++    private long elapsedMs;
++    private long slowdownStartMs = -1L;
+ 
++    // Exact Telegram-iOS ConfettiView.swift palette (150 total = 70 top rain + 40 left + 40 right).
+     private static int[] colors = new int[]{
+-            0xff2CBCE8,
+-            0xff9E04D0,
+-            0xffFECB02,
+-            0xffFD2357,
+-            0xff278CFE,
+-            0xff59B86C
++            0xff56CE6B,
++            0xffCD89D0,
++            0xff1E9AFF,
++            0xffFF8724
+     };
+ 
+     private static int[] heartColors = new int[]{
+@@ -78,32 +79,37 @@ public class FireworksOverlay extends View {
+         byte type;
+         byte colorType;
+         byte side;
+-        byte typeSize;
++        float sizeScale;
+         byte xFinished;
+         byte finishedStart;
+ 
+         float x;
+         float y;
+-        short rotation;
++        float mass;
++        float rotation;
++        float angularVelocity;
+         float moveX;
+         float moveY;
+ 
+         private void draw(Canvas canvas) {
+             if (type == 0) {
+-                canvas.drawCircle(x, y, dp(typeSize), paint[colorType]);
++                // iOS ConfettiView 8x8pt filled circle scaled by 0.8..1.6x (radius 4 * scale).
++                canvas.drawCircle(x, y, AndroidUtilities.dpf2(4.0f) * sizeScale, paint[colorType % paint.length]);
+             } else if (type == 1) {
+-                rect.set(x - dp(typeSize), y - dp(2), x + dp(typeSize), y + dp(2));
++                // iOS ConfettiView slender 2x6pt capsule (1:3 aspect ratio) scaled by 0.8..1.6x.
++                final float hw = AndroidUtilities.dpf2(1.0f) * sizeScale;
++                final float hh = AndroidUtilities.dpf2(3.0f) * sizeScale;
++                rect.set(x - hw, y - hh, x + hw, y + hh);
+                 canvas.save();
+-                canvas.rotate(rotation, rect.centerX(), rect.centerY());
+-                canvas.drawRoundRect(rect, dp(2), dp(2), paint[colorType]);
++                canvas.rotate(rotation, x, y);
++                canvas.drawRoundRect(rect, hw, hw, paint[colorType % paint.length]);
+                 canvas.restore();
+             } else if (type == 2) {
+                 Drawable drawable = null;
+-                if (starsDrawable != null) {
+-                    drawable = starsDrawable[colorType];
+-                }
+-                if (heartDrawable != null) {
+-                    drawable = heartDrawable[colorType];
++                if (isFebruary14 && heartDrawable != null) {
++                    drawable = heartDrawable[colorType % heartDrawable.length];
++                } else if (withStars && starsDrawable != null) {
++                    drawable = starsDrawable[colorType % starsDrawable.length];
+                 }
+                 if (drawable != null) {
+                     int w = drawable.getIntrinsicWidth() / 2;
+@@ -111,66 +117,67 @@ public class FireworksOverlay extends View {
+                     drawable.setBounds((int) x - w, (int) y - h, (int) x + w, (int) y + h);
+                     canvas.save();
+                     canvas.rotate(rotation, x, y);
+-                    canvas.scale(typeSize / 6.0f, typeSize / 6.0f, x, y);
++                    final float ds = 0.72f * sizeScale;
++                    canvas.scale(ds, ds, x, y);
+                     drawable.draw(canvas);
+                     canvas.restore();
+                 }
+             }
+         }
+ 
+-        private boolean update(int dt) {
+-            float moveCoef = dt / 16.0f;
+-            x += moveX * moveCoef;
+-            y += moveY * moveCoef;
+-            if (xFinished != 0) {
+-                float dp = dp(1) * 0.5f;
+-                if (xFinished == 1) {
+-                    moveX += dp * moveCoef * 0.05f;
+-                    if (moveX >= dp) {
+-                        xFinished = 2;
+-                    }
+-                } else {
+-                    moveX -= dp * moveCoef * 0.05f;
+-                    if (moveX <= -dp) {
+-                        xFinished = 1;
++        private boolean update(float dtSec) {
++            // Smooth iOS ConfettiView 0.7s hang-time slowdown ramp (0.8x dt) at the apex of the burst.
++            float localDt = dtSec;
++            if (slowdownStartMs >= 0L) {
++                final float sTime = (elapsedMs - slowdownStartMs) / 1000f;
++                if (sTime >= 0f && sTime <= 0.7f) {
++                    final float ramp;
++                    if (sTime < 0.05f) {
++                        ramp = sTime / 0.05f;
++                    } else if (sTime >= 0.5f) {
++                        ramp = (0.7f - sTime) / 0.2f;
++                    } else {
++                        ramp = 1.0f;
+                     }
++                    final float t = ramp * ramp;
++                    localDt = dtSec * (0.8f * t + (1.0f - t));
+                 }
++            }
++            final float step60 = localDt * 60f;
++            x += moveX * localDt;
++            y += moveY * localDt;
++
++            final float gravity = AndroidUtilities.dpf2(9.8f) * mass;
++            final boolean wasRising = moveY < 0f;
++            moveY += gravity * localDt;
++
++            if (moveY < 0f) {
++                // Upward drag matching iOS ConfettiView damping = 0.93 per 60Hz tick.
++                final float damp = (float) Math.pow(0.93, step60);
++                moveX *= damp;
++                moveY *= damp;
+             } else {
+-                if (side == 0) {
+-                    if (moveX > 0) {
+-                        moveX -= moveCoef * 0.05f;
+-                        if (moveX <= 0) {
+-                            moveX = 0;
+-                            xFinished = finishedStart;
+-                        }
+-                    }
+-                } else {
+-                    if (moveX < 0) {
+-                        moveX += moveCoef * 0.05f;
+-                        if (moveX >= 0) {
+-                            moveX = 0;
+-                            xFinished = finishedStart;
+-                        }
++                if (wasRising) {
++                    fallingDownCount++;
++                    if (slowdownStartMs < 0L) {
++                        slowdownStartMs = elapsedMs;
+                     }
+                 }
++                // Gentle horizontal turbulence flutter while falling (iOS [-16..16] * 60).
++                moveX += (Utilities.random.nextFloat() * 32f - 16f) * AndroidUtilities.dpf2(60f) * localDt;
++                final float maxDrift = AndroidUtilities.dpf2(160f);
++                if (moveX > maxDrift) moveX = maxDrift;
++                else if (moveX < -maxDrift) moveX = -maxDrift;
++                final float maxFall = AndroidUtilities.dpf2(460f);
++                if (moveY > maxFall) moveY = maxFall;
+             }
+-            float yEdge = -dp(1.0f) / 2.0f;
+-            boolean wasNegative = moveY < yEdge;
+-            if (moveY > yEdge) {
+-                moveY += dp(1.0f) / 3.0f * moveCoef * speedCoef;
+-            } else {
+-                moveY += dp(1.0f) / 3.0f * moveCoef;
+-            }
+-            if (wasNegative && moveY > yEdge) {
+-                fallingDownCount++;
++            rotation += angularVelocity * localDt;
++            if (rotation > 360f) {
++                rotation -= 360f;
++            } else if (rotation < -360f) {
++                rotation += 360f;
+             }
+-            if (type == 1 || type == 2) {
+-                rotation += moveCoef * 10;
+-                if (rotation > 360) {
+-                    rotation -= 360;
+-                }
+-            }
+-            return y >= getHeightForAnimation();
++            return y >= getHeightForAnimation() + dp(30);
+         }
+     }
+ 
+@@ -231,26 +238,36 @@ public class FireworksOverlay extends View {
+             }
+             particle.side = (byte) Utilities.random.nextInt(2);
+             particle.finishedStart = (byte) (1 + Utilities.random.nextInt(2));
+-            if (particle.type == 0 || particle.type == 2) {
+-                particle.typeSize = (byte) (4 + Utilities.random.nextFloat() * 2);
+-            } else {
+-                particle.typeSize = (byte) (4 + Utilities.random.nextFloat() * 4);
+-            }
++            // iOS ConfettiView sizeVariation = 0.8..1.6x, angularVelocity = 1..6 rad/s (~57..344 deg/s).
++            particle.sizeScale = 0.8f + Utilities.random.nextFloat() * 0.8f;
++            particle.angularVelocity = (Utilities.random.nextBoolean() ? 1f : -1f) * (57f + Utilities.random.nextFloat() * 287f);
++            particle.rotation = Utilities.random.nextFloat() * 360f;
++            final int w = Math.max(1, getWidthForAnimation());
++            final int h = Math.max(1, getHeightForAnimation());
+             if (fall) {
+-                particle.y = -Utilities.random.nextFloat() * getHeightForAnimation() * 1.2f;
+-                particle.x = dp(5) + Utilities.random.nextInt(Math.max(1, getWidthForAnimation() - dp(10)));
++                particle.mass = 40f + Utilities.random.nextFloat() * 10f;
++                particle.y = -Utilities.random.nextFloat() * h;
++                particle.x = Utilities.random.nextInt(Math.max(1, w));
++                particle.moveX = 0f;
++                particle.moveY = AndroidUtilities.dpf2(3f + Utilities.random.nextFloat() * 2f);
+                 particle.xFinished = particle.finishedStart;
+             } else {
+-                int xOffset = dp(4 + Utilities.random.nextInt(10));
+-                int yOffset = getHeightForAnimation() / 4;
+-                if (particle.side == 0) {
+-                    particle.x = -xOffset;
+-                } else {
+-                    particle.x = getWidthForAnimation() + xOffset;
+-                }
+-                particle.moveX = (particle.side == 0 ? 1 : -1) * (dp(1.2f) + Utilities.random.nextFloat() * dp(4));
+-                particle.moveY = -(dp(4) + Utilities.random.nextFloat() * dp(4));
+-                particle.y = yOffset / 2 + Utilities.random.nextInt(Math.max(1, yOffset * 2));
++                // Exact Telegram-iOS ConfettiView.swift side emitters: 90% H, radius 115pt, v=1.1..1.3 * 2400 * H/896.
++                particle.mass = 110f + Utilities.random.nextFloat() * 10f;
++                final float ampDiameter = AndroidUtilities.dpf2(230f);
++                final float amp = (ampDiameter * 0.5f) * Utilities.random.nextFloat();
++                final float ang = Utilities.random.nextFloat() * (float) (Math.PI * 2.0);
++                final float baseX = particle.side == 0 ? -ampDiameter * 0.5f : (w + ampDiameter * 0.5f);
++                final float baseY = h * 0.9f;
++                particle.x = baseX + (float) Math.cos(ang) * amp;
++                particle.y = baseY + (float) Math.sin(ang) * amp;
++                final float speedScale = AndroidUtilities.dpf2(2400f) * (h / Math.max(1f, AndroidUtilities.dpf2(896f)));
++                final float speed = (1.1f + Utilities.random.nextFloat() * 0.2f) * speedScale;
++                final float baseAngle = (float) (Math.PI * 0.5 + Math.atan2(baseY, w * 0.8f));
++                final float launchAngle = baseAngle + (Utilities.random.nextFloat() - 0.5f) * 0.18f;
++                final float sign = particle.side == 0 ? 1f : -1f;
++                particle.moveX = sign * speed * (float) Math.sin(launchAngle);
++                particle.moveY = speed * (float) Math.cos(launchAngle);
+             }
+         } catch (Exception e) {
+             FileLog.e(e);
+@@ -264,12 +281,14 @@ public class FireworksOverlay extends View {
+ 
+     public void start(boolean withStars) {
+         this.withStars = withStars;
+-//        particles.clear();
+         setLayerType(View.LAYER_TYPE_HARDWARE, null);
+         started = true;
+         startedFall = false;
+         fallingDownCount = 0;
+         speedCoef = 1.0f;
++        elapsedMs = 0L;
++        slowdownStartMs = -1L;
++        lastUpdateTime = SystemClock.elapsedRealtime();
+         Calendar calendar = Calendar.getInstance();
+         calendar.setTimeInMillis(System.currentTimeMillis());
+         int day = calendar.get(Calendar.DAY_OF_MONTH);
+@@ -280,10 +299,12 @@ public class FireworksOverlay extends View {
+         } else if (withStars) {
+             loadStarsDrawables();
+         }
+-        int particlesToAdd = Utilities.clamp(particlesCount - particles.size(), particlesCount, particlesCount / 3);
++        final int particlesToAdd = Utilities.clamp(particlesCount - particles.size(), particlesCount, particlesCount / 3);
+         for (int a = 0; a < particlesToAdd; a++) {
+             particles.add(createParticle(false));
+         }
++        // Start top confetti rain together with the bottom-corner bursts (iOS ConfettiView fires all 150 at t=0).
++        startFall();
+         invalidate();
+     }
+ 
+@@ -308,27 +329,24 @@ public class FireworksOverlay extends View {
+     @Override
+     protected void onDraw(Canvas canvas) {
+         long newTime = SystemClock.elapsedRealtime();
+-        int dt = (int) (newTime - lastUpdateTime);
++        long rawDt = lastUpdateTime > 0 ? (newTime - lastUpdateTime) : 16L;
+         lastUpdateTime = newTime;
+-        if (dt > 18) {
+-            dt = 16;
++        if (rawDt < 1L) {
++            rawDt = 16L;
++        } else if (rawDt > 34L) {
++            rawDt = 34L;
+         }
++        elapsedMs += rawDt;
++        final float dtSec = rawDt / 1000f;
+         for (int a = 0, N = particles.size(); a < N; a++) {
+             Particle p = particles.get(a);
+             p.draw(canvas);
+-            if (p.update(dt)) {
++            if (p.update(dtSec)) {
+                 particles.remove(a);
+                 a--;
+                 N--;
+             }
+         }
+-        if (fallingDownCount >= particlesCount / 2 && speedCoef > 0.2f) {
+-            startFall();
+-            speedCoef -= dt / 16.0f * 0.15f;
+-            if (speedCoef < 0.2f) {
+-                speedCoef = 0.2f;
+-            }
+-        }
+         if (!particles.isEmpty()) {
+             invalidate();
+         } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingDebug/FloatingDebugView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingDebug/FloatingDebugView.java
 index 4f3b04d..8d3bb5a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/FloatingDebug/FloatingDebugView.java
@@ -42034,6 +42419,53 @@ index e572ccf..ad64f30 100644
          }
  
          @Override
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftMessageDrawable.java b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftMessageDrawable.java
+index 172275c..bac676e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftMessageDrawable.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftMessageDrawable.java
+@@ -49,13 +49,13 @@ public class GiftMessageDrawable extends Drawable {
+     private final ImageReceiver avatarReceiver = new ImageReceiver();
+     private final AvatarDrawable avatarDrawable = new AvatarDrawable();
+ 
+-    private final int avatarRadius = dp(10.66f);
++    private final int avatarRadius = dp(11f);
+     private final int avatarSize = avatarRadius * 2;
+     private final int avatarLeftPadding = dp(4);
+-    private final float firstBaselineTop = dpf2(15.33f);
+-    private final float lastBaselineBottom = dpf2(7.33f);
+-    private final int textPaddingH = dp(8);
+-    private final int minHeight = (int) dpf2(22.66f);
++    private final float firstBaselineTop = dpf2(16.33f);
++    private final float lastBaselineBottom = dpf2(8.33f);
++    private final int textPaddingH = dp(10);
++    private final int minHeight = (int) dpf2(28f);
+ 
+     private boolean hasAvatar;
+     private CharSequence message;
+@@ -70,7 +70,7 @@ public class GiftMessageDrawable extends Drawable {
+     private int measuredHeight;
+ 
+     public GiftMessageDrawable() {
+-        textPaint.setTextSize(dp(12));
++        textPaint.setTextSize(dp(13));
+         textPaint.setColor(0xFFFFFFFF);
+         avatarReceiver.setRoundRadius(avatarRadius);
+     }
+@@ -311,11 +311,12 @@ public class GiftMessageDrawable extends Drawable {
+         drawable.draw(canvas);
+ 
+         final Paint gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        // Match Telegram-iOS GiftMessageBubbleBackground: bright corners (0.5), transparent center (0.0) at 45°.
+         gradientPaint.setShader(new LinearGradient(
+                 width, 0,
+                 0, height,
+-                new int[]{ 0x40FFFFFF, 0xCFFFFFFF, 0x40FFFFFF },
+-                null,
++                new int[]{ 0x80FFFFFF, 0x80FFFFFF, 0x00FFFFFF, 0x80FFFFFF, 0x80FFFFFF },
++                new float[]{ 0.0f, 0.1f, 0.5f, 0.9f, 1.0f },
+                 Shader.TileMode.CLAMP
+         ));
+         gradientPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
 index 4d611fb..0e0e388 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
@@ -53235,6 +53667,203 @@ index d288aba..0ebcfa4 100644
                  from_id = action.from_id;
                  peer = action.peer;
                  prepaid_upgrade = action.prepaid_upgrade;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
+index c9ed2cb..3bb6cee 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
+@@ -112,8 +112,9 @@ public class StarGiftUniqueActionLayout {
+         public final float y;
+         public final Text name, value;
+         public Row(float y, CharSequence name, CharSequence value) {
+-            this.name = new Text(name, 12);
+-            this.value = new Text(value, 12, AndroidUtilities.bold());
++            // Match Telegram-iOS ChatMessageGiftBubbleContentNode attribute rows: Regular 13pt / Semibold 13pt.
++            this.name = new Text(name, 13);
++            this.value = new Text(value, 13, AndroidUtilities.bold());
+             this.y = y + getHeight() / 2.0f;
+         }
+         public float getHeight() {
+@@ -188,7 +189,7 @@ public class StarGiftUniqueActionLayout {
+                 imageReceiver.clearDecorators();
+                 imageReceiver.setAutoRepeat(0);
+             }
+-            setGiftImage(imageReceiver, model.document, 110);
++            setGiftImage(imageReceiver, model.document, 120);
+         }
+         if (burned = gift.burned) {
+             ribbon.setColor(Theme.getColor(Theme.key_text_RedBold, resourcesProvider));
+@@ -200,13 +201,14 @@ public class StarGiftUniqueActionLayout {
+         }
+ 
+         if (repost) {
+-            width = dp(200);
++            width = dp(220);
+         } else {
++            // Match Telegram-iOS ChatMessageGiftBubbleContentNode giftSize (220pt baseline on phones).
+             width = Math.min((int) (AndroidUtilities.isTablet() ?
+                     AndroidUtilities.getMinTabletSide() * 0.6f :
+                     AndroidUtilities.displaySize.x * 0.62f - dp(34)), AndroidUtilities.displaySize.y - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight - dp(64));
+             if (!AndroidUtilities.isTablet()) {
+-                width = (int) (width * 1.2f);
++                width = Math.max(dp(228), Math.min((int) (AndroidUtilities.displaySize.x * 0.72f), (int) (width * 1.2f)));
+             }
+             width -= dp(8);
+         }
+@@ -226,31 +228,31 @@ public class StarGiftUniqueActionLayout {
+         }
+         final String fromName = DialogObject.getShortName(from_id);
+ 
++        h += dp(16);
++        h += dp(120);
+         h += dp(10);
+-        h += dp(110);
+-        h += dp(9.33f);
+         if (repost) {
+-            title = new Text(gift.title, 14, AndroidUtilities.bold());
++            title = new Text(gift.title, 15, AndroidUtilities.bold());
+         } else if (action.peer != null || UserObject.isService(messageObject.getDialogId())) {
+-            title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 14, AndroidUtilities.bold());
++            title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 15, AndroidUtilities.bold());
+         } else if (messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId()) {
+             if (gift.crafted) {
+-                title = new Text(LocaleController.getString(R.string.Gift2ActionCraftedTitle), 14, AndroidUtilities.bold());
++                title = new Text(LocaleController.getString(R.string.Gift2ActionCraftedTitle), 15, AndroidUtilities.bold());
+             } else if (action.resale_amount != null) {
+-                title = new Text(LocaleController.getString(R.string.Gift2ActionPurchasedTitle), 14, AndroidUtilities.bold());
++                title = new Text(LocaleController.getString(R.string.Gift2ActionPurchasedTitle), 15, AndroidUtilities.bold());
+             } else {
+-                title = new Text(LocaleController.getString(R.string.Gift2ActionUpgradedTitle), 14, AndroidUtilities.bold());
++                title = new Text(LocaleController.getString(R.string.Gift2ActionUpgradedTitle), 15, AndroidUtilities.bold());
+             }
+         } else {
+-            title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 14, AndroidUtilities.bold());
++            title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 15, AndroidUtilities.bold());
+         }
+         titleY = h + title.getHeight() / 2.0f;
+         h += title.getHeight();
+         h += dp(3);
+         if (repost) {
+-            subtitle = new Text(formatPluralStringComma("Gift2CollectionNumber", gift.num), 12, AndroidUtilities.bold());
++            subtitle = new Text(formatPluralStringComma("Gift2CollectionNumber", gift.num), 13, AndroidUtilities.bold());
+         } else {
+-            subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 12);
++            subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 13);
+         }
+         subtitleY = h + subtitle.getHeight() / 2.0f;
+         h += subtitle.getHeight();
+@@ -344,8 +346,8 @@ public class StarGiftUniqueActionLayout {
+         h += dp(11.66f);
+         if (!repost) {
+             buttonY = h;
+-            buttonText = new Text(LocaleController.getString(R.string.Gift2UniqueView), 14, AndroidUtilities.bold());
+-            h += (buttonHeight = dp(30));
++            buttonText = new Text(LocaleController.getString(R.string.Gift2UniqueView), 15, AndroidUtilities.bold());
++            h += (buttonHeight = dp(34));
+             h += dp(11);
+         } else {
+             h += dp(10);
+@@ -377,7 +379,7 @@ public class StarGiftUniqueActionLayout {
+             imageReceiver.setAutoRepeatCount(0);
+             imageReceiver.clearDecorators();
+             imageReceiver.setAutoRepeat(0);
+-            setGiftImage(imageReceiver, model.document, 110);
++            setGiftImage(imageReceiver, model.document, 120);
+         }
+         if (burned = gift.burned) {
+             ribbon.setColor(Theme.getColor(Theme.key_text_RedBold, resourcesProvider));
+@@ -396,7 +398,7 @@ public class StarGiftUniqueActionLayout {
+ 
+         width = Math.min((int) (AndroidUtilities.isTablet() ? AndroidUtilities.getMinTabletSide() * 0.6f : AndroidUtilities.displaySize.x * 0.62f - dp(34)), AndroidUtilities.displaySize.y - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight - dp(64));
+         if (!AndroidUtilities.isTablet()) {
+-            width = (int) (width * 1.2f);
++            width = Math.max(dp(228), Math.min((int) (AndroidUtilities.displaySize.x * 0.72f), (int) (width * 1.2f)));
+         }
+         width -= dp(8);
+ 
+@@ -408,17 +410,17 @@ public class StarGiftUniqueActionLayout {
+         final float w = width;
+         float h = 0;
+ 
++        h += dp(16);
++        h += dp(120);
+         h += dp(10);
+-        h += dp(110);
+-        h += dp(9.33f);
+ 
+         final String fromName = DialogObject.getShortName(fromId);
+-        this.title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 14, AndroidUtilities.bold());
++        this.title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 15, AndroidUtilities.bold());
+         titleY = h + this.title.getHeight() / 2.0f;
+         h += this.title.getHeight();
+         h += dp(3);
+ 
+-        subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 12);
++        subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 13);
+         subtitleY = h + subtitle.getHeight() / 2.0f;
+         h += subtitle.getHeight();
+         h += dp(11);
+@@ -464,8 +466,8 @@ public class StarGiftUniqueActionLayout {
+ 
+         h += dp(11.66f);
+         buttonY = h;
+-        buttonText = new Text(button, 14, AndroidUtilities.bold());
+-        h += (buttonHeight = dp(30));
++        buttonText = new Text(button, 15, AndroidUtilities.bold());
++        h += (buttonHeight = dp(34));
+         h += dp(11);
+         this.height = (int) h;
+     }
+@@ -522,7 +524,8 @@ public class StarGiftUniqueActionLayout {
+             backgroundPaint.setShader(gradient);
+         }
+         backgroundPath.rewind();
+-        backgroundPath.addRoundRect(backgroundRect, dp(14), dp(14), Path.Direction.CW);
++        // Match Telegram-iOS ChatMessageGiftBubbleContentNode card corner radius (24pt).
++        backgroundPath.addRoundRect(backgroundRect, dp(24), dp(24), Path.Direction.CW);
+         canvas.save();
+         float s = bounce.getScale(0.0125f);
+         canvas.scale(s, s, backgroundRect.centerX(), backgroundRect.centerY());
+@@ -531,14 +534,14 @@ public class StarGiftUniqueActionLayout {
+         canvas.drawPaint(backgroundPaint);
+ 
+         canvas.save();
+-        canvas.translate(cx, dp(10 + 55));
++        canvas.translate(cx, dp(16 + 60));
+         if (backdrop != null) {
+             emoji.setColor(backdrop.pattern_color | 0xFF000000);
+         }
+         StarGiftPatterns.drawPattern(canvas, StarGiftPatterns.TYPE_ACTION, emoji, backgroundRect.width(), backgroundRect.height(), 1.0f, 1.1f);
+         canvas.restore();
+ 
+-        imageReceiver.setImageCoords(cx - dp(110) / 2.0f, dp(10), dp(110), dp(110));
++        imageReceiver.setImageCoords(cx - dp(120) / 2.0f, dp(16), dp(120), dp(120));
+         imageReceiver.draw(canvas);
+ 
+         int text_color = Theme.multAlpha(0xFFFFFFFF, .60f);
+@@ -572,7 +575,7 @@ public class StarGiftUniqueActionLayout {
+         }
+ 
+         if (!repost) {
+-            buttonRect.set(cx - (buttonText.getCurrentWidth() + dp(30)) / 2, buttonY, cx + (buttonText.getCurrentWidth() + dp(30)) / 2, buttonY + buttonHeight);
++            buttonRect.set(cx - (buttonText.getCurrentWidth() + dp(38)) / 2, buttonY, cx + (buttonText.getCurrentWidth() + dp(38)) / 2, buttonY + buttonHeight);
+             buttonPath.rewind();
+             buttonPath.addRoundRect(buttonRect, buttonHeight / 2, buttonHeight / 2, Path.Direction.CW);
+ 
+@@ -609,10 +612,12 @@ public class StarGiftUniqueActionLayout {
+         buttonParticles.setBounds(buttonRect);
+         buttonParticles.process();
+         buttonParticles.draw(canvas, Theme.multAlpha(0xFFFFFFFF, 0.7f));
+-        buttonText.draw(canvas, buttonRect.left + dp(15), buttonRect.centerY(), 0xFFFFFFFF, 1.0f);
++        buttonText.draw(canvas, buttonRect.left + dp(19), buttonRect.centerY(), 0xFFFFFFFF, 1.0f);
+         canvas.restore();
+ 
+-        invalidate(); // todo: fix every frame invalidation
++        if (attached && org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_PARTICLES)) {
++            invalidate();
++        }
+     }
+ 
+     private void invalidate() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarsController.java b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarsController.java
 index f5cb36f..1df7999 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarsController.java

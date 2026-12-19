@@ -5,13 +5,18 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -46,17 +51,79 @@ import org.telegram.ui.ios.IosGlassForeground;
 public final class IosgramViewerChrome {
 
     private static final Rect TMP_SHADOW_RECT = new Rect();
+    private static final Rect TMP_SRC_RECT = new Rect();
     private static final RectF TMP_INNER_RECT = new RectF();
+    private static final Path TMP_CLIP_PATH = new Path();
     private static final float[] TMP_RADII = new float[4];
     private static final Paint LIFT_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint SHEEN_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint LIGHT_HAIRLINE_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint FALLBACK_SHADOW_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint PROGRESS_TRACK_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final DecelerateInterpolator EASE_OUT = new DecelerateInterpolator(1.8f);
+    private static float cachedSheenTop = Float.NaN;
+    private static float cachedSheenBottom = Float.NaN;
+    private static boolean cachedSheenDark;
 
     static {
         LIFT_PAINT.setStyle(Paint.Style.FILL);
+        SHEEN_PAINT.setStyle(Paint.Style.FILL);
         LIGHT_HAIRLINE_PAINT.setStyle(Paint.Style.STROKE);
         FALLBACK_SHADOW_PAINT.setStyle(Paint.Style.FILL);
+        PROGRESS_TRACK_PAINT.setStyle(Paint.Style.FILL);
+    }
+
+    /**
+     * Blurred downscaled strip of the live WebView edge captured via {@code PixelCopy} (never via
+     * offscreen {@code RenderNode} capture of {@code WebView}), mapped per-column behind floating glass chrome.
+     */
+    static final class EdgeBackdrop {
+        final Bitmap bitmap;
+        private final int screenW;
+        private final int originX;
+        private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        private final int[] loc = new int[2];
+
+        EdgeBackdrop(Bitmap bitmap, int screenW, int originX) {
+            this.bitmap = bitmap;
+            this.screenW = Math.max(1, screenW);
+            this.originX = originX;
+            final ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(1.38f);
+            paint.setColorFilter(new ColorMatrixColorFilter(cm));
+        }
+
+        boolean draw(Canvas canvas, View host, RectF bounds, float radius) {
+            if (bitmap == null || bitmap.isRecycled() || host == null) {
+                return false;
+            }
+            final int bw = bitmap.getWidth();
+            final int bh = bitmap.getHeight();
+            if (bw <= 0 || bh <= 0 || bounds.width() <= 0f || bounds.height() <= 0f) {
+                return false;
+            }
+            host.getLocationOnScreen(loc);
+            final float scale = bw / (float) screenW;
+            final float screenLeft = loc[0] + bounds.left - originX;
+            final float screenRight = loc[0] + bounds.right - originX;
+            final int srcL = Math.max(0, Math.min(bw - 1, Math.round(screenLeft * scale)));
+            final int srcR = Math.max(srcL + 1, Math.min(bw, Math.round(screenRight * scale)));
+            TMP_SRC_RECT.set(srcL, 0, srcR, bh);
+            canvas.save();
+            TMP_CLIP_PATH.reset();
+            TMP_CLIP_PATH.addRoundRect(bounds, radius, radius, Path.Direction.CW);
+            canvas.clipPath(TMP_CLIP_PATH);
+            paint.setAlpha(255);
+            canvas.drawBitmap(bitmap, TMP_SRC_RECT, bounds, paint);
+            canvas.restore();
+            return true;
+        }
+
+        void recycle() {
+            if (bitmap != null && !bitmap.isRecycled()) {
+                bitmap.recycle();
+            }
+        }
     }
 
     private IosgramViewerChrome() {
@@ -75,9 +142,20 @@ public final class IosgramViewerChrome {
     }
 
     public static int glassFill() {
+        return glassFill(false);
+    }
+
+    private static int glassFill(boolean hasBackdrop) {
         final boolean d = dark();
-        // Over a live WebView without backdrop blur, slightly denser optical frost keeps chrome crisp over text.
-        return d ? 0xE21F1F22 : 0xEBF6F6F9;
+        if (IosgramMaterial.isSolid()) {
+            return d ? 0xF21E1E20 : 0xF5F6F6F9;
+        }
+        if (hasBackdrop) {
+            // Real Liquid Glass: let the blurred live webpage edge bleed cleanly through the frosted capsule.
+            return d ? 0x961C1C20 : 0xA4FFFFFF;
+        }
+        // Optical fallback before the first PixelCopy edge snapshot arrives (noticeably glassier than solid pills).
+        return d ? 0xC61F1F24 : 0xD2F7F7FA;
     }
 
     public static int background() {
@@ -85,44 +163,72 @@ public final class IosgramViewerChrome {
     }
 
     /**
-     * Draws an iOS 26 Liquid Glass capsule / circle: baked dual outer shadow, optical fill,
-     * subtle inner lens lift, and directional specular rim.
+     * Draws an iOS 26 Liquid Glass capsule / circle: baked dual outer shadow, optional live blurred
+     * edge backdrop, translucent optical fill, vertical Fresnel sheen, inner lens lift, and specular rim.
      * Signature kept for {@link IosgramTabEditor}.
      */
     static void drawGlass(Canvas canvas, RectF r, float radius, Paint fill, Paint rim) {
+        drawGlass(canvas, r, radius, fill, rim, null, null);
+    }
+
+    private static void drawGlass(Canvas canvas, RectF r, float radius, Paint fill, Paint rim,
+                                  @Nullable View host, @Nullable EdgeBackdrop edgeBackdrop) {
         final float w = r.width();
         final float h = r.height();
         if (w <= 0f || h <= 0f) {
             return;
         }
         final boolean d = dark();
-        final int base = glassFill();
         final float clampedR = Math.min(radius, Math.min(w, h) * 0.5f);
         final boolean isCapsule = clampedR >= Math.min(w, h) * 0.48f;
 
         // 1. Baked dual outer shadow (30 pt / 20 pt, cached ALPHA_8 9-slice, hardware-accelerated)
         TMP_SHADOW_RECT.set(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom));
-        if (!IosGlassForeground.drawShadowsBaked(canvas, TMP_SHADOW_RECT, clampedR, d ? 1.45f : 1.25f)) {
-            FALLBACK_SHADOW_PAINT.setColor(d ? 0x1F000000 : 0x0F000000);
-            TMP_INNER_RECT.set(r.left - dpf2(0.5f), r.top + dpf2(0.8f), r.right + dpf2(0.5f), r.bottom + dpf2(1.4f));
+        if (!IosGlassForeground.drawShadowsBaked(canvas, TMP_SHADOW_RECT, clampedR, d ? 1.55f : 1.35f)) {
+            FALLBACK_SHADOW_PAINT.setColor(d ? 0x24000000 : 0x12000000);
+            TMP_INNER_RECT.set(r.left - dpf2(0.5f), r.top + dpf2(0.9f), r.right + dpf2(0.5f), r.bottom + dpf2(1.8f));
             canvas.drawRoundRect(TMP_INNER_RECT, clampedR + dpf2(0.6f), clampedR + dpf2(0.6f), FALLBACK_SHADOW_PAINT);
         }
 
-        // 2. Optical fill (no setShadowLayer)
+        // 2. Live blurred edge backdrop (when available & not in Reduce Transparency mode)
+        final boolean drewBackdrop = !IosgramMaterial.isSolid()
+            && edgeBackdrop != null
+            && edgeBackdrop.draw(canvas, host, r, clampedR);
+
+        // 3. Optical translucent fill (no setShadowLayer)
+        final int base = glassFill(drewBackdrop);
         fill.setStyle(Paint.Style.FILL);
         fill.clearShadowLayer();
         fill.setColor(base);
         canvas.drawRoundRect(r, clampedR, clampedR, fill);
 
-        // 3. Subtle inner lens lift matching IosLiquidPillDrawable
+        // 4. Vertical top-to-bottom optical specular sheen (gives the convex iOS 26 glass curvature)
+        if (!IosgramMaterial.isSolid()) {
+            if (cachedSheenTop != r.top || cachedSheenBottom != r.bottom || cachedSheenDark != d) {
+                cachedSheenTop = r.top;
+                cachedSheenBottom = r.bottom;
+                cachedSheenDark = d;
+                SHEEN_PAINT.setShader(new LinearGradient(
+                    0f, r.top, 0f, r.bottom,
+                    d
+                        ? new int[]{0x24FFFFFF, 0x05FFFFFF, 0x00000000, 0x12FFFFFF}
+                        : new int[]{0x66FFFFFF, 0x14FFFFFF, 0x00FFFFFF, 0x24FFFFFF},
+                    new float[]{0f, 0.28f, 0.62f, 1f},
+                    Shader.TileMode.CLAMP
+                ));
+            }
+            canvas.drawRoundRect(r, clampedR, clampedR, SHEEN_PAINT);
+        }
+
+        // 5. Subtle inner lens lift matching IosLiquidPillDrawable
         final float liftInset = dpf2(0.75f);
         if (w > liftInset * 2f && h > liftInset * 2f) {
-            LIFT_PAINT.setColor(d ? 0x0DFFFFFF : 0x22FFFFFF);
+            LIFT_PAINT.setColor(d ? 0x12FFFFFF : 0x2BFFFFFF);
             TMP_INNER_RECT.set(r.left + liftInset, r.top + liftInset, r.right - liftInset, r.bottom - liftInset);
             canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - liftInset), Math.max(0f, clampedR - liftInset), LIFT_PAINT);
         }
 
-        // 4. Directional asymmetric specular rim from IosGlassForeground
+        // 6. Directional asymmetric specular rim from IosGlassForeground
         TMP_RADII[0] = TMP_RADII[1] = TMP_RADII[2] = TMP_RADII[3] = clampedR;
         IosGlassForeground.drawRim(
             canvas,
@@ -132,13 +238,13 @@ public final class IosgramViewerChrome {
             IosGlass.rimWidthPt(IosGlass.Kind.PANEL),
             base,
             d,
-            1f
+            1.15f
         );
 
-        // 5. Hairline separation contour so white glass never dissolves into a pure white web page
-        final float stroke = Math.max(0.75f, dpf2(0.5f));
+        // 7. Hairline separation contour so light glass never dissolves into a pure white web page
+        final float stroke = Math.max(0.75f, dpf2(0.55f));
         LIGHT_HAIRLINE_PAINT.setStrokeWidth(stroke);
-        LIGHT_HAIRLINE_PAINT.setColor(d ? 0x1AFFFFFF : 0x14000000);
+        LIGHT_HAIRLINE_PAINT.setColor(d ? 0x26FFFFFF : 0x1C000000);
         final float half = stroke * 0.5f;
         TMP_INNER_RECT.set(r.left + half, r.top + half, r.right - half, r.bottom - half);
         canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - half), Math.max(0f, clampedR - half), LIGHT_HAIRLINE_PAINT);
@@ -146,11 +252,12 @@ public final class IosgramViewerChrome {
 
     /**
      * Draws live {@link BlurredBackgroundDrawable} Liquid Glass when wired and hardware-accelerated,
-     * falling back to {@link #drawGlass} otherwise.
+     * falling back to {@link #drawGlass} (with optional {@link EdgeBackdrop}) otherwise.
      */
     static void drawLiveOrFallbackGlass(Canvas canvas, RectF r, float radius,
                                         @Nullable BlurredBackgroundDrawable glassDrawable,
-                                        boolean attached, Paint fill, Paint rim) {
+                                        boolean attached, Paint fill, Paint rim,
+                                        @Nullable View host, @Nullable EdgeBackdrop edgeBackdrop) {
         final float w = r.width();
         final float h = r.height();
         if (w <= 0f || h <= 0f) {
@@ -180,7 +287,7 @@ public final class IosgramViewerChrome {
             canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - half), Math.max(0f, clampedR - half), LIGHT_HAIRLINE_PAINT);
             return;
         }
-        drawGlass(canvas, r, radius, fill, rim);
+        drawGlass(canvas, r, radius, fill, rim, host, edgeBackdrop);
     }
 
     public static final int CLOSE = 0, MORE = 1, BACK = 2, FORWARD = 3, SHARE = 4, RELOAD = 5, COMPASS = 6, UP = 7, DOWN = 8, SEARCH = 9, STOP = 10, CHECK = 11;
@@ -219,29 +326,29 @@ public final class IosgramViewerChrome {
     private static float iconSizeDpFor(int type) {
         switch (type) {
             case MORE:
-                return 32f; // 40 dp viewport with generous outer padding
+                return 34f; // 40 dp viewport with generous outer padding
             case BACK:
             case FORWARD:
-                return 25f; // 30 dp viewport (ios_navigation_back bold)
+                return 27f; // 30 dp viewport (ios_navigation_back bold)
             case CLOSE:
             case CHECK:
             case SEARCH:
             case SHARE:
             case COMPASS:
-                return 24f; // 30 dp viewport
+                return 26f; // 30 dp viewport
             case UP:
             case DOWN:
-                return 23f; // 30 dp viewport
+                return 25f; // 30 dp viewport
             case RELOAD:
-                return 19f;
+                return 21f;
             case STOP:
-                return 18f; // crisp compact 'x' inside address bar
+                return 19f; // crisp compact 'x' inside address bar
             default:
-                return 24f;
+                return 26f;
         }
     }
 
-    /** 44 pt glass circle (inside a 52 pt touch frame) with an official Telegram-iOS monochrome vector glyph. */
+    /** 44 pt glass circle (inside a 50 pt touch frame) with an official Telegram-iOS monochrome vector glyph. */
     public static class GlassButton extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -257,6 +364,7 @@ public final class IosgramViewerChrome {
         private boolean glass = true;
         private float customIconSizeDp = -1f;
         private @Nullable BlurredBackgroundDrawable glassDrawable;
+        private @Nullable EdgeBackdrop edgeBackdrop;
         private float press;
         private ValueAnimator pressAnimator;
 
@@ -273,6 +381,13 @@ public final class IosgramViewerChrome {
             this.customIconSizeDp = sizeDp;
             invalidate();
             return this;
+        }
+
+        void setEdgeBackdrop(@Nullable EdgeBackdrop backdrop) {
+            if (this.edgeBackdrop != backdrop) {
+                this.edgeBackdrop = backdrop;
+                invalidate();
+            }
         }
 
         public void setGlassFactory(@Nullable BlurredBackgroundDrawableViewFactory factory,
@@ -386,13 +501,13 @@ public final class IosgramViewerChrome {
             final float cx = w / 2f, cy = h / 2f;
             final boolean d = dark();
             if (glass) {
-                final float rad = Math.min(w, h) / 2f - dp(4);
+                final float rad = Math.min(w, h) / 2f - dpf2(3f);
                 r.set(cx - rad, cy - rad, cx + rad, cy + rad);
-                drawLiveOrFallbackGlass(canvas, r, rad, glassDrawable, isAttachedToWindow(), fill, rim);
+                drawLiveOrFallbackGlass(canvas, r, rad, glassDrawable, isAttachedToWindow(), fill, rim, this, edgeBackdrop);
             }
             if (press > 0f) {
                 pressPaint.setColor(Theme.multAlpha(d ? 0xFFFFFFFF : 0xFF000000, (d ? 0.16f : 0.10f) * press));
-                final float pr = Math.min(w, h) / 2f - dp(glass ? 4 : 2);
+                final float pr = Math.min(w, h) / 2f - dpf2(glass ? 3f : 2f);
                 canvas.drawCircle(cx, cy, pr, pressPaint);
             }
             final int tint = isEnabled() ? label() : (d ? 0x45FFFFFF : 0x40000000);
@@ -452,6 +567,7 @@ public final class IosgramViewerChrome {
         private final RectF r = new RectF();
         private final Path clip = new Path();
         private @Nullable BlurredBackgroundDrawable glassDrawable;
+        private @Nullable EdgeBackdrop edgeBackdrop;
         private float progress = -1f;
         private float progressAlpha = 0f;
         private ValueAnimator progressFadeAnimator;
@@ -471,6 +587,13 @@ public final class IosgramViewerChrome {
         public void setInsetDp(float insetDp) {
             if (this.insetDp != insetDp) {
                 this.insetDp = insetDp;
+                invalidate();
+            }
+        }
+
+        void setEdgeBackdrop(@Nullable EdgeBackdrop backdrop) {
+            if (this.edgeBackdrop != backdrop) {
+                this.edgeBackdrop = backdrop;
                 invalidate();
             }
         }
@@ -576,18 +699,21 @@ public final class IosgramViewerChrome {
             }
             r.set(inset, inset, getWidth() - inset, getHeight() - inset);
             final float rad = r.height() / 2f;
-            drawLiveOrFallbackGlass(canvas, r, rad, glassDrawable, isAttachedToWindow(), fill, rim);
+            drawLiveOrFallbackGlass(canvas, r, rad, glassDrawable, isAttachedToWindow(), fill, rim, this, edgeBackdrop);
             if (press > 0f) {
                 pressPaint.setColor(Theme.multAlpha(label(), 0.10f * press));
                 canvas.drawRoundRect(r, rad, rad, pressPaint);
             }
             if (progress >= 0f && progressAlpha > 0f) {
+                final float barH = dpf2(2.4f);
                 canvas.save();
                 clip.reset();
                 clip.addRoundRect(r, rad, rad, Path.Direction.CW);
                 canvas.clipPath(clip);
+                PROGRESS_TRACK_PAINT.setColor(Theme.multAlpha(label(), (dark() ? 0.14f : 0.08f) * progressAlpha));
+                canvas.drawRect(r.left, r.bottom - barH, r.right, r.bottom, PROGRESS_TRACK_PAINT);
                 progressPaint.setColor(Theme.multAlpha(IosColors.accent(), progressAlpha));
-                canvas.drawRect(r.left, r.bottom - dpf2(2.2f), r.left + r.width() * progress, r.bottom, progressPaint);
+                canvas.drawRect(r.left, r.bottom - barH, r.left + r.width() * progress, r.bottom, progressPaint);
                 canvas.restore();
             }
         }
