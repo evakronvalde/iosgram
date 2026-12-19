@@ -43025,7 +43025,7 @@ index c1f80c1..9c72b5b 100644
                      return VIEW_TYPE_SHADOW;
                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-index 52638cf..ed770e4 100644
+index 52638cf..a6ef319 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 @@ -469,6 +469,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
@@ -43136,6 +43136,15 @@ index 52638cf..ed770e4 100644
              }
              rebuildAllFragments(last);
          } else if (id == NotificationCenter.suggestedLangpack) {
+@@ -7703,7 +7732,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+                             themeSwitchImageView.clearMask();
+                             themeSwitchImageView.setVisibility(View.GONE);
+                             themeSwitchSunView.setVisibility(View.GONE);
+-                            if (darkThemeView != null) {
++                            if (darkThemeView != null && drawable != null) {
+                                 darkThemeView.setImageDrawable(drawable);
+                             }
+                             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeAccentListUpdated);
 @@ -8578,6 +8607,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                          outState.putBundle("args", args);
                          outState.putString("fragment", "chat_profile");
@@ -51470,7 +51479,7 @@ index b24af06..d896e64 100644
                  invalidate();
          
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 6c90195..2117650 100644
+index 6c90195..a9157ab 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 @@ -64,10 +64,12 @@ import androidx.recyclerview.widget.RecyclerView;
@@ -52789,7 +52798,7 @@ index 6c90195..2117650 100644
              );
          }
  
-@@ -1376,24 +2274,60 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1376,24 +2274,66 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                  paint.setShader(gradient);
              }
  
@@ -52834,15 +52843,22 @@ index 6c90195..2117650 100644
                  matrix.reset();
                  matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
 -                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
+-
+-                if (border) {
 +                final Paint fp = fillPaint();
 +                final Shader fs = fp.getShader();
 +                if (fs != null) {
 +                    fs.setLocalMatrix(matrix);
 +                }
 +                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, fp);
- 
--                if (border) {
-+                if (autoThemeBorder ? Theme.isCurrentThemeDark() : border) {
++
++                final boolean accentMode = !ignoreAccentOverride && org.telegram.ui.iosgram.IosgramAccent.accentIcons();
++                final int bgCol = Theme.getColor(Theme.key_windowBackgroundWhite) | 0xFF000000;
++                final int fgCol = accentMode ? accentPaintColor : paint.getColor();
++                final boolean lowContrast = accentMode && Math.abs(
++                    androidx.core.graphics.ColorUtils.calculateLuminance(fgCol | 0xFF000000)
++                    - androidx.core.graphics.ColorUtils.calculateLuminance(bgCol)) < 0.16;
++                if ((autoThemeBorder ? Theme.isCurrentThemeDark() : border) || lowContrast) {
                      final float sw = dp(1);
                      strokePaint.setStrokeWidth(sw);
                      matrix.reset();
@@ -52853,7 +52869,7 @@ index 6c90195..2117650 100644
                      AndroidUtilities.rectTmp.inset(sw / 2.0f, sw / 2.0f);
                      canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, strokePaint);
                  }
-@@ -1421,6 +2355,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1421,6 +2361,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                  int iconColorTop    = (int) item.longValue;
                  int iconColorBottom = (int) (item.longValue >>> 32);
@@ -52861,7 +52877,7 @@ index 6c90195..2117650 100644
                  ((SettingCell) view).set(
                      iconColorTop, iconColorBottom, item.iconResId,
                      item.text,
-@@ -1436,6 +2371,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1436,6 +2377,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                  return of(id, iconColorTop, iconColorBottom, icon, title, subtitle, null);
              }
              public static UItem of(int id, int iconColorTop, int iconColorBottom, int icon, CharSequence title, CharSequence subtitle, CharSequence value) {
@@ -52875,7 +52891,7 @@ index 6c90195..2117650 100644
                  final UItem item = UItem.ofFactory(Factory.class);
                  item.id = id;
                  item.iconResId = icon;
-@@ -1471,6 +2413,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1471,6 +2419,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
  
              setOrientation(VERTICAL);
  
@@ -52887,7 +52903,7 @@ index 6c90195..2117650 100644
              titleView = TextHelper.makeLinkTextView(context, 15, Theme.key_windowBackgroundWhiteBlackText, true, resourcesProvider);
              titleView.setGravity(Gravity.CENTER);
              addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, 32, 20, 32, 0));
-@@ -1490,9 +2437,79 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1490,9 +2443,79 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              addView(buttons, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, 24, 18, 24, 16));
          }
  
@@ -52967,7 +52983,7 @@ index 6c90195..2117650 100644
          }
          @Override
          public void addColorKeys(HashSet<Integer> colors) {
-@@ -1507,6 +2524,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1507,6 +2530,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
          ) {
              titleView.setText(Emoji.replaceEmoji(title, titleView.getPaint().getFontMetricsInt(), false));
              textView.setText(Emoji.replaceEmoji(text, textView.getPaint().getFontMetricsInt(), false));
@@ -52985,7 +53001,7 @@ index 6c90195..2117650 100644
              no.setVisibility(TextUtils.isEmpty(noText) ? View.GONE : View.VISIBLE);
              no.setText(noText);
              no.setOnClickListener(noListener);
-@@ -1762,6 +2790,73 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1762,6 +2796,73 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
          listView.smoothScrollToPosition(0);
      }
  
@@ -53059,7 +53075,7 @@ index 6c90195..2117650 100644
      @Override
      public boolean isSwipeBackEnabled(MotionEvent event) {
          return !animatorSearchPageVisible.getValue();
-@@ -1796,4 +2891,61 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1796,4 +2897,61 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
          });
          showDialog(builder.create());
      }

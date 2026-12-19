@@ -126,13 +126,13 @@ public final class IosgramWrappedArtLoader {
             accentRingColor != 0 ? 2f : 0f));
 
         if (!cleanArtist.isEmpty()) {
-            final String key = "artist_v5:" + cleanArtist.toLowerCase(Locale.ROOT);
+            final String key = "artist_v6:" + cleanArtist.toLowerCase(Locale.ROOT);
             bindOrFetch(iv, key, true, account, cleanArtist, "", Math.max(200, AndroidUtilities.dp(sizeDp * 2f)));
         }
         return wrap;
     }
 
-    /** Fetches an artist portrait bitmap asynchronously (reuses artist_v4 RAM & disk cache). */
+    /** Fetches an artist portrait bitmap asynchronously (reuses artist_v6 RAM & disk cache). */
     public static void fetchArtistBitmapAsync(int account, String artist, int targetPx,
                                               Utilities.Callback<Bitmap> cb) {
         if (cb == null) return;
@@ -141,7 +141,7 @@ public final class IosgramWrappedArtLoader {
             AndroidUtilities.runOnUIThread(() -> cb.run(null));
             return;
         }
-        final String key = "artist_v5:" + clean.toLowerCase(Locale.ROOT);
+        final String key = "artist_v6:" + clean.toLowerCase(Locale.ROOT);
         synchronized (MEM_CACHE) {
             final Bitmap hit = MEM_CACHE.get(key);
             if (hit != null && !hit.isRecycled()) {
@@ -400,6 +400,10 @@ public final class IosgramWrappedArtLoader {
             }
         } catch (Throwable ignore) {
         }
+        try {
+            out.addAll(IosgramWrappedStore.getInstance(account).findTrackTitlesByArtist(artist));
+        } catch (Throwable ignore) {
+        }
         return out;
     }
 
@@ -457,7 +461,7 @@ public final class IosgramWrappedArtLoader {
         //    (and when user has local tracks for this artist, disambiguate homonyms like "Korn" by checking top tracks)
         try {
             final String q = URLEncoder.encode(artist, "UTF-8");
-            final String json = fetchJson("https://api.deezer.com/search/artist?limit=25&q=" + q);
+            final String json = fetchJson("https://api.deezer.com/search/artist?limit=50&q=" + q);
             if (!TextUtils.isEmpty(json)) {
                 final JSONObject root = new JSONObject(json);
                 final JSONArray data = root.optJSONArray("data");
@@ -479,12 +483,12 @@ public final class IosgramWrappedArtLoader {
                             bestCand = cand;
                         }
                     }
-                    // If multiple artists share the exact same name (e.g. "Korn"), cross-check user's saved track titles
+                    // If multiple artists share the exact same name (e.g. "Korn"), cross-check user's saved/chat track titles
                     if (exacts.size() >= 2 && !userTitles.isEmpty()) {
                         java.util.Collections.sort(exacts, (a, b) -> Integer.compare(b.optInt("nb_fan", 0), a.optInt("nb_fan", 0)));
                         JSONObject verified = null;
                         int bestHits = 0;
-                        final int lim = Math.min(3, exacts.size());
+                        final int lim = Math.min(5, exacts.size());
                         for (int i = 0; i < lim; i++) {
                             final JSONObject c = exacts.get(i);
                             final long aid = c.optLong("id", 0L);
@@ -544,6 +548,7 @@ public final class IosgramWrappedArtLoader {
     private static String lookupWikipediaArtistImageUrl(String artist) {
         if (TextUtils.isEmpty(artist) || artist.length() < 2) return null;
         final boolean cyr = hasCyrillicChars(artist);
+        final String wantNorm = normalizeArtistMatchKey(artist);
         final String[] langs = cyr ? new String[]{"ru", "en"} : new String[]{"en", "ru"};
         final String[] suffixes = new String[]{" (band)", "", " (musician)", " (singer)"};
         final String musicDescRe = "(?is).*(band|singer|rapper|musician|group|duo|trio|dj|producer|composer|rock|metal|pop|hip.?hop|electronic|punk|indie|artist|songwriter|певец|певица|группа|музыкант|рэпер|исполнител|диджей|композитор).*";
@@ -556,6 +561,10 @@ public final class IosgramWrappedArtLoader {
                     if (TextUtils.isEmpty(json)) continue;
                     final JSONObject obj = new JSONObject(json);
                     if ("disambiguation".equals(obj.optString("type", ""))) continue;
+                    final String titleNorm = normalizeArtistMatchKey(obj.optString("title", "").replaceAll("\\s*\\([^)]*\\)\\s*$", ""));
+                    if (!wantNorm.isEmpty() && !titleNorm.isEmpty() && !titleNorm.equals(wantNorm) && !("the " + wantNorm).equals(titleNorm)) {
+                        continue;
+                    }
                     final String desc = obj.optString("description", "") + " " + obj.optString("extract", "");
                     if (!desc.matches(musicDescRe)) continue;
                     final JSONObject thumb = obj.optJSONObject("thumbnail");
@@ -877,7 +886,7 @@ public final class IosgramWrappedArtLoader {
         return s.trim();
     }
 
-    private static String normalizeTrackTitleForMatch(String s) {
+    static String normalizeTrackTitleForMatch(String s) {
         if (s == null) return "";
         return s.toLowerCase(Locale.ROOT)
             .replaceAll("['\u2018\u2019`]", "")

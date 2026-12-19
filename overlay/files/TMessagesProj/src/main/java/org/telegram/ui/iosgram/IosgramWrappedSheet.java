@@ -752,8 +752,9 @@ public class IosgramWrappedSheet extends BottomSheet {
             renderLoadingScreen();
             Utilities.globalQueue.postRunnable(() -> {
                 IosgramWrappedCoordinator.PreparedYear cached = coordinator.loadCachedOffline(year);
-                if (cached == null && (!org.telegram.messenger.ApplicationLoader.isNetworkOnline()
-                        || !IosgramWrappedSecrets.isAiEnabled() || !IosgramWrappedSecrets.hasAnyLlmKey())) {
+                if (cached == null) {
+                    // Keep an already created Wrapped run (and its frozen music snapshot) static across re-opens;
+                    // users can explicitly tap Rebuild (forceRebuild=true) when they want fresh numbers.
                     cached = coordinator.loadCachedOffline(year, true);
                 }
                 final IosgramWrappedCoordinator.PreparedYear finalCached = cached;

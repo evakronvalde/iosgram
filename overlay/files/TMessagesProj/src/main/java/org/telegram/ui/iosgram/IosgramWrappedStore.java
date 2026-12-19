@@ -1105,6 +1105,38 @@ public final class IosgramWrappedStore {
         return IosgramWrappedTopics.analyzeYearEvolution(monthlyTopics, sampleFreqs);
     }
 
+    /** Returns normalized track titles associated with {@code artist} from Wrapped SQLite history (chats + profile). */
+    public java.util.Set<String> findTrackTitlesByArtist(String artist) {
+        final java.util.HashSet<String> out = new java.util.HashSet<>();
+        final String want = IosgramWrappedMusic.normalizeArtistMatchKey(artist);
+        if (want.isEmpty()) return out;
+        synchronized (dbLock) {
+            if (!dbFile.exists()) return out;
+            try {
+                final SQLiteDatabase d = db();
+                try (Cursor c = d.rawQuery(
+                    "SELECT artist, title FROM daily_music WHERE title != '' LIMIT 2000", null)) {
+                    while (c.moveToNext()) {
+                        if (IosgramWrappedMusic.isExactArtistMatch(artist, c.getString(0))) {
+                            final String nt = IosgramWrappedArtLoader.normalizeTrackTitleForMatch(c.getString(1));
+                            if (nt.length() >= 3) out.add(nt);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+                try (Cursor c = d.rawQuery(
+                    "SELECT artist, title FROM profile_music_cache WHERE title != '' LIMIT 500", null)) {
+                    while (c.moveToNext()) {
+                        if (IosgramWrappedMusic.isExactArtistMatch(artist, c.getString(0))) {
+                            final String nt = IosgramWrappedArtLoader.normalizeTrackTitleForMatch(c.getString(1));
+                            if (nt.length() >= 3) out.add(nt);
+                        }
+                    }
+                } catch (Throwable ignore) {}
+            } catch (Throwable ignore) {}
+        }
+        return out;
+    }
+
     private IosgramWrappedMusic.MusicYearSummary loadMusicSummary(String startKey, String endKey, int targetYear) {
         final List<IosgramWrappedMusic.RawMusicEvent> events = new ArrayList<>();
         final HashMap<Long, Integer> datedPlayerPlaysByDoc = new HashMap<>();

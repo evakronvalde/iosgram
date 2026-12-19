@@ -149,12 +149,34 @@ public final class IosgramAppIcon {
                     editorPutString.putString(KEY_CUSTOM_BG, str).putString(KEY_CUSTOM_GLYPH, str2);
                 }
                 editorPutString.apply();
+                notifyWidgetsUpdated(context);
                 return true;
             } catch (Exception e2) {
                 FileLog.e(e2);
             }
         }
         return false;
+    }
+
+    private static void notifyWidgetsUpdated(Context context) {
+        try {
+            final android.appwidget.AppWidgetManager awm = android.appwidget.AppWidgetManager.getInstance(context);
+            final Class<?>[] providers = new Class<?>[] {
+                org.telegram.messenger.ChatsWidgetProvider.class,
+                org.telegram.messenger.ContactsWidgetProvider.class
+            };
+            for (Class<?> cls : providers) {
+                final ComponentName cn = new ComponentName(context, cls);
+                final int[] ids = awm.getAppWidgetIds(cn);
+                if (ids != null && ids.length > 0) {
+                    final android.content.Intent intent = new android.content.Intent(context, cls);
+                    intent.setAction(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE);
+                    intent.putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
+                    context.sendBroadcast(intent);
+                }
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     private static void disableOtherAliases(Context context, PackageManager packageManager, ComponentName componentName) {

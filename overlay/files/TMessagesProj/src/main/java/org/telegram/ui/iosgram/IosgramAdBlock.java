@@ -38,7 +38,7 @@ public final class IosgramAdBlock {
     private static final byte[] EMPTY_BYTES = new byte[0];
     private static final byte[] EMPTY_JS_BYTES = "/* blocked */".getBytes(StandardCharsets.UTF_8);
     private static final byte[] EMPTY_JSON_BYTES = "{}".getBytes(StandardCharsets.UTF_8);
-    private static final byte[] EMPTY_HTML_BYTES = "<!doctype html><html><head><style>html,body{margin:0;padding:0;background:transparent!important;overflow:hidden}</style></head><body></body></html>".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] EMPTY_HTML_BYTES = "<!doctype html><html><head><style>html,body{margin:0;padding:0;height:0!important;max-height:0!important;background:transparent!important;overflow:hidden}</style></head><body></body></html>".getBytes(StandardCharsets.UTF_8);
     private static final byte[] EMPTY_XML_BYTES = "<empty/>".getBytes(StandardCharsets.UTF_8);
     // 1x1 transparent GIF (43 bytes)
     private static final byte[] PIXEL_GIF_BYTES = new byte[] {
@@ -84,24 +84,26 @@ public final class IosgramAdBlock {
     private static final String COSMETIC_JS =
         "(function(){try{" +
         "var d=document;" +
-        "if(!d.getElementById('iosgram_ab')){" +
-        "var s=d.createElement('style');s.id='iosgram_ab';" +
-        "s.textContent=" +
-        "'ins.adsbygoogle,.adsbygoogle,amp-ad,amp-embed,amp-sticky-ad,amp-fx-flying-carpet," +
-        "[id^=\"div-gpt-ad\"],[id^=\"google_ads_iframe\"],[id^=\"aswift_\"]," +
+        "var SEL='ins.adsbygoogle,.adsbygoogle,amp-ad,amp-embed,amp-sticky-ad,amp-fx-flying-carpet," +
+        "[id^=\"div-gpt-ad\"],[id^=\"google_ads_iframe\"],[id^=\"google_ads_\"],[id^=\"aswift_\"]," +
         "[id^=\"yandex_rtb\"],[id*=\"yandex_rtb\"],[id^=\"yandex_ad\"],[class^=\"yandex_rtb\"],[class*=\"yandex_rtb\"],[data-yandex-rtb]," +
-        "[id^=\"adfox_\"],[class^=\"adfox_\"],[class*=\"adfox_\"],[id^=\"adriver_\"]," +
-        ".ya-partner,[class*=\"ya-partner\"],.yatag,.mgbox,.mgline,.trc_rbox,.trc_related_container,.OUTBRAIN," +
+        "[id^=\"adfox_\"],[id*=\"adfox\"],[class^=\"adfox_\"],[class*=\"adfox_\"],[id^=\"adriver_\"],[id*=\"adriver\"]," +
+        ".ya-partner,.ya_partner,[class*=\"ya-partner\"],.yandex_direct,.yatag,.mgbox,.mgline,.trc_rbox,.trc_related_container,.OUTBRAIN," +
         ".taboola-widget,.relap-default,.smi2-teaser,.directadvert,.teads-inread,.teads-ui-components-credits-wrapper," +
-        ".buzzoola-inread,.criteo-ad,.adsbox,.ad-banner,.ad-slot,.ad-container,.ad-wrapper,.ad-placeholder," +
+        ".buzzoola-inread,.criteo-ad,.adsbox,.ad-banner,.banner-ad,.b-banner,.ads-banner,.ad-slot,.ad-container,.ad-wrapper,.ad-placeholder," +
+        ".ad-block,.ad_block,.ad-box,.ad_box,.ad-wrap,.ad-section,.ad-holder,.ad-space,.rtb-block,.dsp-banner,.promo-banner,.sponsor-box," +
+        ".adv,[class^=\"adv-\"],[class*=\" adv-\"],[id^=\"adv-\"],[class*=\"reklama\"],[id*=\"reklama\"]," +
         ".sticky-ads,.sticky-ad,.interstitial-ad,.sponsored-ad," +
-        "[data-ad-slot],[data-ad-client],[data-google-query-id],[data-ads-loaded]," +
+        "[data-ad-slot],[data-ad-client],[data-google-query-id],[data-ads-loaded],[data-ad-name],[data-ad-region],[data-ad],[data-ads],[data-adv]," +
         "iframe[src*=\"doubleclick.net\"],iframe[src*=\"googlesyndication.com\"],iframe[src*=\"googleadservices.com\"]," +
         "iframe[src*=\"yandexadexchange.net\"],iframe[src*=\"an.yandex.ru\"],iframe[src*=\"adfox.ru\"]," +
         "iframe[src*=\"adriver.ru\"],iframe[src*=\"criteo.\"],iframe[src*=\"taboola.com\"]," +
         "iframe[src*=\"outbrain.com\"],iframe[src*=\"mgid.com\"],iframe[src*=\"exoclick.com\"]," +
-        "iframe[src*=\"adsterra\"],iframe[src*=\"propellerads\"]" +
-        "{display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;max-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;pointer-events:none!important;}';" +
+        "iframe[src*=\"adsterra\"],iframe[src*=\"propellerads\"],iframe[id^=\"aswift_\"],iframe[id^=\"google_ads_\"]';" +
+        "var HIDE='display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;max-height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:hidden!important;pointer-events:none!important;';" +
+        "if(!d.getElementById('iosgram_ab')){" +
+        "var s=d.createElement('style');s.id='iosgram_ab';" +
+        "s.textContent=SEL+'{'+HIDE+'}';" +
         "(d.head||d.documentElement).appendChild(s);" +
         "}" +
         "if(!window.__iosgramAbPop){" +
@@ -110,15 +112,41 @@ public final class IosgramAdBlock {
         "var bad=/(?:^|\\.|\\/\\/)(?:propellerads\\.com|popads\\.net|popcash\\.net|clickadu\\.com|adsterra\\.com|adsterratools\\.com|highperformanceformat\\.com|profitablecpmrate\\.com|hilltopads\\.net|admaven\\.com|exoclick\\.com|exosrv\\.com|juicyads\\.com|trafficjunky\\.net|trafficstars\\.com|ero-advertising\\.com|plugrush\\.com|onclickalgo\\.com|onclickmax\\.com|onclickperformance\\.com|onclkds\\.com|monetag\\.com|galaksion\\.com|rollerads\\.com|mondiad\\.com|evadav\\.com|richads\\.com|push\\.house|pemsrv\\.com|magsrv\\.com|realsrv\\.com|tsyndicate\\.com|betterbannerscloud\\.com|topcreativeformat\\.com|effectivegatecpm\\.com|highcpmgate\\.com)(?:[:\\/]|$)/i;" +
         "window.open=function(u,n,f){try{if(typeof u==='string'&&bad.test(u))return null;}catch(e){}return origOpen?origOpen.apply(this,arguments):null;};" +
         "}" +
+        "var collapseEmptyParent=function(el){" +
+        "var p=el.parentElement;" +
+        "for(var lvl=0;lvl<2&&p&&p!==d.body&&p!==d.documentElement;lvl++){" +
+        "var txt=(p.textContent||'').replace(/\\s+/g,'');" +
+        "if(txt.length>0||p.querySelector('img,video,canvas,input,button,a[href]'))break;" +
+        "var r=p.getBoundingClientRect();" +
+        "if(r.height>=20||p.style.minHeight||p.style.height){" +
+        "p.style.setProperty('display','none','important');" +
+        "p.style.setProperty('height','0','important');" +
+        "p.style.setProperty('min-height','0','important');" +
+        "p.style.setProperty('background','transparent','important');" +
+        "}" +
+        "p=p.parentElement;" +
+        "}" +
+        "};" +
+        "var sweep=function(){try{" +
+        "var list=d.querySelectorAll(SEL);" +
+        "for(var i=0;i<list.length;i++){" +
+        "var el=list[i];" +
+        "if(el&&el.style){" +
+        "el.style.setProperty('display','none','important');" +
+        "el.style.setProperty('height','0','important');" +
+        "el.style.setProperty('min-height','0','important');" +
+        "el.style.setProperty('background','transparent','important');" +
+        "collapseEmptyParent(el);" +
+        "}" +
+        "}" +
+        "}catch(e){}};" +
+        "sweep();setTimeout(sweep,150);setTimeout(sweep,600);setTimeout(sweep,1600);" +
         "if(!window.__iosgramAbObs&&typeof MutationObserver!=='undefined'){" +
         "window.__iosgramAbObs=true;" +
         "var timer=null;" +
-        "var sweep=function(){timer=null;try{" +
-        "var list=d.querySelectorAll('ins.adsbygoogle,[id^=\"div-gpt-ad\"],[id^=\"yandex_rtb\"],[id^=\"adfox_\"],[data-google-query-id]');" +
-        "for(var i=0;i<list.length;i++){var el=list[i];if(el&&el.style&&el.style.display!=='none'){el.style.setProperty('display','none','important');el.style.setProperty('height','0','important');}}" +
-        "}catch(e){}};" +
+        "var run=function(){timer=null;sweep();};" +
         "var root=d.body||d.documentElement;" +
-        "if(root){new MutationObserver(function(muts){if(timer)return;for(var i=0;i<muts.length;i++){if(muts[i].addedNodes&&muts[i].addedNodes.length){timer=setTimeout(sweep,260);break;}}}).observe(root,{childList:true,subtree:true});}" +
+        "if(root){new MutationObserver(function(muts){if(timer)return;for(var i=0;i<muts.length;i++){if(muts[i].addedNodes&&muts[i].addedNodes.length){timer=setTimeout(run,220);break;}}}).observe(root,{childList:true,subtree:true});}" +
         "}" +
         "}catch(e){}})();";
 

@@ -2047,20 +2047,29 @@ public class IosgramStatsSheet extends BottomSheet {
         }
         linearLayoutCard.addView(textViewText4, LayoutHelper.createLinear(-2, -2, android.view.Gravity.CENTER_HORIZONTAL, 0, 12, 0, 6));
         if (!this.encrypted && !this.loadingServer && result.archived > 0) {
-            if (!result.fromServer || !result.archiveComplete) {
-                if (result.archiveComplete) {
-                    str3 = "Загрузить новые сообщения";
-                    str4 = "Load New Messages";
-                } else {
-                    str3 = "Продолжить загрузку истории";
-                    str4 = "Continue Loading History";
-                }
-                linearLayoutCard.addView(heroButton(IosgramConfig.t(str3, str4), accent(), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda10
+            final int knownCount = Math.max(result.total, result.archived);
+            final boolean hasNewServerMsgs = this.serverTotal > knownCount;
+            if (!result.archiveComplete) {
+                linearLayoutCard.addView(heroButton(IosgramConfig.t("Продолжить загрузку истории", "Continue Loading History"), accent(), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda10
                     @Override // java.lang.Runnable
                     public final void run() {
                         IosgramStatsSheet.this.loadServer();
                     }
                 }), LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 0f));
+            } else if (hasNewServerMsgs) {
+                final int delta = this.serverTotal - knownCount;
+                linearLayoutCard.addView(heroButton(
+                    IosgramConfig.t("Загрузить новые сообщения (+" + formatNumber(delta) + ")", "Load New Messages (+" + formatNumber(delta) + ")"),
+                    accent(), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda10
+                        @Override // java.lang.Runnable
+                        public final void run() {
+                            IosgramStatsSheet.this.loadServer();
+                        }
+                    }), LayoutHelper.createLinear(-1, -2, 0f, 8f, 0f, 0f));
+            } else if (this.serverTotal > 0) {
+                final TextView upToDate = text(12.5f, Typeface.DEFAULT, secondaryColor());
+                upToDate.setText(IosgramConfig.t("История актуальна — новых сообщений нет", "History is up to date — no new messages"));
+                linearLayoutCard.addView(upToDate, LayoutHelper.createLinear(-2, -2, android.view.Gravity.CENTER_HORIZONTAL, 0, 4, 0, 4));
             }
             linearLayoutCard.addView(heroButton(IosgramConfig.t("Удалить сохранённую историю", "Delete Saved History"), -47814, new Runnable() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda12
                 @Override // java.lang.Runnable
