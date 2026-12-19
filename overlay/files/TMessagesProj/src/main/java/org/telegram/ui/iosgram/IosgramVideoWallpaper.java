@@ -276,7 +276,7 @@ public final class IosgramVideoWallpaper {
                 boolean valid = false;
                 try {
                     probe = new AnimatedFileDrawable(dst, true, 0, 0, null, null, null, 0, 0, true, 128, 128, null);
-                    valid = probe.getIntrinsicWidth() > 0 || probe.hasBitmap() || total > 512;
+                    valid = probe.hasBitmap() || probe.getDurationMs() > 0;
                 } catch (Throwable ignore) {
                     valid = false;
                 } finally {
@@ -473,6 +473,10 @@ public final class IosgramVideoWallpaper {
             final int vw = getWidth();
             final int vh = getHeight();
             if (vw <= 0 || vh <= 0) return;
+            // Do not draw a dark scrim over the stock wallpaper before FFmpeg produces a real decoded frame
+            if (!drawable.hasBitmap()) {
+                return;
+            }
 
             final int dw = Math.max(1, drawable.getIntrinsicWidth());
             final int dh = Math.max(1, drawable.getIntrinsicHeight());

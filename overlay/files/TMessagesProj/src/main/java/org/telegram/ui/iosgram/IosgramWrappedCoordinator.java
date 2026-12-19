@@ -157,12 +157,19 @@ public final class IosgramWrappedCoordinator {
 
     /** Loads a fully cached year offline if available and fresh (returns null if collection is needed). */
     public PreparedYear loadCachedOffline(int year) {
+        return loadCachedOffline(year, false);
+    }
+
+    /** Loads a cached year; when {@code allowStale} is true, returns a valid saved narrative even if pipeline_rev or pending dialogs differ. */
+    public PreparedYear loadCachedOffline(int year, boolean allowStale) {
         final IosgramWrappedStore base = IosgramWrappedStore.getInstance(account);
         final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
         final IosgramWrappedV3Store.CachedRun run = v3.loadRun(year);
         if (run == null || run.narrative == null || run.narrative.cards.isEmpty()) return null;
-        if (!PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year))) return null;
-        if (base.getPendingDialogsCount(year) > 0) return null;
+        if (!allowStale) {
+            if (!PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year))) return null;
+            if (base.getPendingDialogsCount(year) > 0) return null;
+        }
         final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
         if (stats == null || stats.sentMessages == 0) return null;
         applyFrozenMusicSnapshot(v3, year, stats);

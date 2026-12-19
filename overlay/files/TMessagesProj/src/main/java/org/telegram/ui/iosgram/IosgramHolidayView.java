@@ -190,8 +190,8 @@ public class IosgramHolidayView extends View {
         final int m = cal.get(Calendar.MONTH); // 0-based
         final int d = cal.get(Calendar.DAY_OF_MONTH);
 
-        // Dec 1 .. Jan 20: New Year / Christmas winter season
-        if ((m == Calendar.DECEMBER && d >= 1) || (m == Calendar.JANUARY && d <= 20)) {
+        // Dec 20 .. Jan 10: New Year / Christmas winter season
+        if ((m == Calendar.DECEMBER && d >= 20) || (m == Calendar.JANUARY && d <= 10)) {
             return EFFECT_SNOW;
         }
         // Feb 13 .. Feb 15: Valentine's Day
@@ -326,30 +326,41 @@ public class IosgramHolidayView extends View {
         @Override
         public void run() {
             frameTickScheduled = false;
-            if (isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
-                    && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused) {
+            if (canAnimateNow()) {
                 invalidate();
             }
         }
     };
     private boolean frameTickScheduled;
+    private boolean scrollPaused;
     private final float[] cobwebSx = new float[6];
     private final float[] cobwebSy = new float[6];
     private static final float[] COBWEB_RINGS = {0.26f, 0.50f, 0.74f, 0.94f};
 
-    private static final long FRAME_INTERVAL_MS = 33L;
-    private static final long FRAME_INTERVAL_LOW_MS = 42L;
+    private static final long FRAME_INTERVAL_MS = 50L;
+    private static final long FRAME_INTERVAL_LOW_MS = 66L;
+
+    public void setScrollPaused(boolean paused) {
+        if (scrollPaused == paused) return;
+        scrollPaused = paused;
+        if (paused) {
+            cancelScheduledHolidayFrame();
+        } else if (canAnimateNow()) {
+            invalidate();
+        }
+    }
 
     private int lastRequestedRateState = -1;
 
     private void applyRequestedFrameRate(boolean active) {
+        // Do NOT call setRequestedFrameRate(30f): on Android 15/16/17 it clamps the whole 120 Hz surface
+        // (including chat scrolling, blur, and animations) down to 30 fps. Use CATEGORY_DEFAULT only.
+        if (Build.VERSION.SDK_INT < 34) return;
         final int state = active ? 1 : 0;
         if (lastRequestedRateState == state) return;
         lastRequestedRateState = state;
         if (Build.VERSION.SDK_INT >= 35) {
-            setRequestedFrameRate(active ? 30f : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
-        } else if (Build.VERSION.SDK_INT >= 34) {
-            setRequestedFrameRate(active ? View.REQUESTED_FRAME_RATE_CATEGORY_LOW : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
+            setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
         }
     }
 
@@ -361,7 +372,8 @@ public class IosgramHolidayView extends View {
     }
 
     private boolean canAnimateNow() {
-        return isAttachedToWindow() && isShown() && getWindowVisibility() == View.VISIBLE
+        return !scrollPaused && isAttachedToWindow() && isShown() && hasWindowFocus()
+                && getWindowVisibility() == View.VISIBLE
                 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused
                 && resolveActiveEffect() != EFFECT_NONE && isAllowedIn(headerOnly);
     }
@@ -372,10 +384,10 @@ public class IosgramHolidayView extends View {
     }
 
     private void scheduleNextHolidayFrame() {
-        if (frameTickScheduled) return;
+        if (frameTickScheduled || scrollPaused) return;
         frameTickScheduled = true;
         applyRequestedFrameRate(true);
-        // 30 FPS cap (24 FPS on low-end) so seasonal overlay does not pin 120 Hz LTPO/high-refresh displays
+        // Self-throttled to ~20 FPS (~15 FPS on low-end) without lowering the host Window refresh rate
         final long delay = org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW
                 ? FRAME_INTERVAL_LOW_MS
                 : FRAME_INTERVAL_MS;
@@ -417,6 +429,8 @@ public class IosgramHolidayView extends View {
         super.onWindowFocusChanged(hasWindowFocus);
         if (hasWindowFocus && !frameTickScheduled && canAnimateNow()) {
             invalidate();
+        } else if (!hasWindowFocus) {
+            cancelScheduledHolidayFrame();
         }
     }
 
@@ -456,7 +470,9 @@ public class IosgramHolidayView extends View {
         } else {
             drawChatBackgroundComposition(canvas, w, h, effect, now, tSec, dt, dark);
         }
-        scheduleNextHolidayFrame();
+        if (canAnimateNow()) {
+            scheduleNextHolidayFrame();
+        }
     }
 
     // =========================================================================

@@ -145,6 +145,12 @@ public class IosChatListNavBar extends FrameLayout {
         return foldersEditing;
     }
 
+    public void setHolidayScrollPaused(boolean paused) {
+        if (holidayView != null) {
+            holidayView.setScrollPaused(paused);
+        }
+    }
+
     private ImageView addIcon(Capsule capsule, int res, @Nullable Runnable action) {
         ImageView iv = new PressAlphaImageView(getContext());
         iv.setScaleType(ImageView.ScaleType.CENTER);

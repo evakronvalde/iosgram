@@ -751,11 +751,16 @@ public class IosgramWrappedSheet extends BottomSheet {
             }
             renderLoadingScreen();
             Utilities.globalQueue.postRunnable(() -> {
-                final IosgramWrappedCoordinator.PreparedYear cached = coordinator.loadCachedOffline(year);
+                IosgramWrappedCoordinator.PreparedYear cached = coordinator.loadCachedOffline(year);
+                if (cached == null && (!org.telegram.messenger.ApplicationLoader.isNetworkOnline()
+                        || !IosgramWrappedSecrets.isAiEnabled() || !IosgramWrappedSecrets.hasAnyLlmKey())) {
+                    cached = coordinator.loadCachedOffline(year, true);
+                }
+                final IosgramWrappedCoordinator.PreparedYear finalCached = cached;
                 AndroidUtilities.runOnUIThread(() -> {
                     if (dismissed || targetYear != year) return;
-                    if (cached != null) {
-                        applyPreparedYear(cached);
+                    if (finalCached != null) {
+                        applyPreparedYear(finalCached);
                     } else {
                         coordinator.startPrepare(year, false);
                     }
@@ -3406,6 +3411,12 @@ public class IosgramWrappedSheet extends BottomSheet {
         dismissed = true;
         stopTrackPreview();
         if (winterBackdrop != null) winterBackdrop.release();
+        if (simpleGlass != null) {
+            try { simpleGlass.release(); } catch (Throwable ignore) {}
+        }
+        if (glassEngine != null) {
+            try { glassEngine.setRoot(null); } catch (Throwable ignore) {}
+        }
         coordinator.removeListener(coordListener);
         NotificationCenter.getGlobalInstance().removeObserver(emojiDelegate, NotificationCenter.emojiLoaded);
         super.dismiss();

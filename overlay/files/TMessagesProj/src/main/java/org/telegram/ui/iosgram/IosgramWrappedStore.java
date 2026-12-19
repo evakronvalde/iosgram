@@ -112,6 +112,34 @@ public final class IosgramWrappedStore {
         return INSTANCES[idx];
     }
 
+    public static void trimMemoryAll() {
+        for (int i = 0; i < INSTANCES.length; i++) {
+            final IosgramWrappedStore s;
+            synchronized (IosgramWrappedStore.class) {
+                s = INSTANCES[i];
+            }
+            if (s != null) {
+                s.trimMemory();
+            }
+        }
+    }
+
+    public void trimMemory() {
+        cachedYearStats = null;
+        cachedYearKey = Integer.MIN_VALUE;
+        cachedYearRev = -1;
+        synchronized (dbLock) {
+            if (dbHelper != null) {
+                try {
+                    final SQLiteDatabase d = dbHelper.getWritableDatabase();
+                    if (d != null && d.isOpen()) {
+                        d.execSQL("PRAGMA shrink_memory");
+                    }
+                } catch (Throwable ignore) {}
+            }
+        }
+    }
+
     /** Called once from ApplicationLoader.postInitApplication() with deferred background delay. */
     public static void scheduleDeferredAutoSync() {
         scheduleDeferredAutoSync(90_000L);

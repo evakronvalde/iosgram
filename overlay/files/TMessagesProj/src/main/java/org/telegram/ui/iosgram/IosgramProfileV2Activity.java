@@ -515,16 +515,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         }
         ImageReceiver imageReceiver = this.avatarReceiver;
         if (imageReceiver != null) {
+            imageReceiver.clearImage();
             imageReceiver.onDetachedFromWindow();
         }
         ImageReceiver imageReceiver2 = this.fullPhotoReceiver;
         if (imageReceiver2 != null) {
+            imageReceiver2.clearImage();
             imageReceiver2.onDetachedFromWindow();
         }
         if (this.prevPhotoReceiver != null) {
+            this.prevPhotoReceiver.clearImage();
             this.prevPhotoReceiver.onDetachedFromWindow();
         }
         if (this.nextPhotoReceiver != null) {
+            this.nextPhotoReceiver.clearImage();
             this.nextPhotoReceiver.onDetachedFromWindow();
         }
         try {
@@ -541,7 +545,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             this.headerBlurDrawable = null;
             this.headerFadeDrawable = null;
             org.telegram.utils.glass.BaseFragmentSimpleGlass sg = getBaseSimpleGlass();
-            if (sg != null) sg.setCapture((c, b) -> {});
+            if (sg != null) sg.release();
         } catch (Throwable ignore) {
         }
     }

@@ -38,7 +38,7 @@ public final class IosgramAdBlock {
     private static final byte[] EMPTY_BYTES = new byte[0];
     private static final byte[] EMPTY_JS_BYTES = "/* blocked */".getBytes(StandardCharsets.UTF_8);
     private static final byte[] EMPTY_JSON_BYTES = "{}".getBytes(StandardCharsets.UTF_8);
-    private static final byte[] EMPTY_HTML_BYTES = "<!doctype html><html><head></head><body></body></html>".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] EMPTY_HTML_BYTES = "<!doctype html><html><head><style>html,body{margin:0;padding:0;background:transparent!important;overflow:hidden}</style></head><body></body></html>".getBytes(StandardCharsets.UTF_8);
     private static final byte[] EMPTY_XML_BYTES = "<empty/>".getBytes(StandardCharsets.UTF_8);
     // 1x1 transparent GIF (43 bytes)
     private static final byte[] PIXEL_GIF_BYTES = new byte[] {
@@ -89,9 +89,9 @@ public final class IosgramAdBlock {
         "s.textContent=" +
         "'ins.adsbygoogle,.adsbygoogle,amp-ad,amp-embed,amp-sticky-ad,amp-fx-flying-carpet," +
         "[id^=\"div-gpt-ad\"],[id^=\"google_ads_iframe\"],[id^=\"aswift_\"]," +
-        "[id^=\"yandex_rtb\"],[id^=\"yandex_ad\"],[class^=\"yandex_rtb\"],[data-yandex-rtb]," +
-        "[id^=\"adfox_\"],[class^=\"adfox_\"],[id^=\"adriver_\"]," +
-        ".ya-partner,.yatag,.mgbox,.mgline,.trc_rbox,.trc_related_container,.OUTBRAIN," +
+        "[id^=\"yandex_rtb\"],[id*=\"yandex_rtb\"],[id^=\"yandex_ad\"],[class^=\"yandex_rtb\"],[class*=\"yandex_rtb\"],[data-yandex-rtb]," +
+        "[id^=\"adfox_\"],[class^=\"adfox_\"],[class*=\"adfox_\"],[id^=\"adriver_\"]," +
+        ".ya-partner,[class*=\"ya-partner\"],.yatag,.mgbox,.mgline,.trc_rbox,.trc_related_container,.OUTBRAIN," +
         ".taboola-widget,.relap-default,.smi2-teaser,.directadvert,.teads-inread,.teads-ui-components-credits-wrapper," +
         ".buzzoola-inread,.criteo-ad,.adsbox,.ad-banner,.ad-slot,.ad-container,.ad-wrapper,.ad-placeholder," +
         ".sticky-ads,.sticky-ad,.interstitial-ad,.sponsored-ad," +

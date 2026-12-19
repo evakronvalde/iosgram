@@ -437,7 +437,10 @@ public class IosgramStatsSheet extends BottomSheet {
     public void dismiss() {
         this.statsDismissed = true;
         if (this.statsSimpleGlass != null) {
-            try { this.statsSimpleGlass.setCapture((c, b) -> {}); } catch (Throwable ignore) {}
+            try { this.statsSimpleGlass.release(); } catch (Throwable ignore) {}
+        }
+        if (this.statsGlassEngine != null) {
+            try { this.statsGlassEngine.setRoot(null); } catch (Throwable ignore) {}
         }
         this.tldrCancelled.set(true);
         Job job = JOBS.get(jobKey());
@@ -869,8 +872,7 @@ public class IosgramStatsSheet extends BottomSheet {
 
     private String chatTldrCacheKey(IosgramDialogStats.Result r) {
         final String lang = IosgramConfig.isRussian() ? "ru" : "en";
-        final String raw = "chat:" + this.account + ":" + this.dialogId + ":" + lang
-            + ":" + r.total + ":" + r.mine + ":" + r.theirs;
+        final String raw = "chat:v2:" + this.account + ":" + this.dialogId + ":" + lang;
         return "ct_" + IosgramWrappedCore.sha256Hex(raw).substring(0, 20);
     }
 
@@ -1084,15 +1086,17 @@ public class IosgramStatsSheet extends BottomSheet {
 
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
             IosgramWrappedLlm.TldrResult raw = hasLlm
-                ? IosgramWrappedLlm.generateCompactTldr(cacheKey + "_v2", sysPrompt, json, ru, force, this.tldrCancelled)
+                ? IosgramWrappedLlm.generateCompactTldr(cacheKey, sysPrompt, json, ru, force, this.tldrCancelled, false)
                 : null;
             IosgramWrappedLlm.TldrResult resolved = raw;
-            if (raw != null && raw.ok && !tokenMap.isEmpty()) {
-                final String hl = IosgramWrappedLlm.applyTokens(raw.headline, tokenMap);
-                final String sm = IosgramWrappedLlm.applyTokens(raw.summary, tokenMap);
-                final java.util.List<String> pts = new java.util.ArrayList<>();
-                for (String pt : raw.points) pts.add(IosgramWrappedLlm.applyTokens(pt, tokenMap));
-                resolved = new IosgramWrappedLlm.TldrResult(hl, sm, pts, raw.providerId, raw.modelId, true, "", raw.createdAtMs);
+            if (raw != null && raw.ok) {
+                if (!tokenMap.isEmpty()) {
+                    final String hl = IosgramWrappedLlm.applyTokens(raw.headline, tokenMap);
+                    final String sm = IosgramWrappedLlm.applyTokens(raw.summary, tokenMap);
+                    final java.util.List<String> pts = new java.util.ArrayList<>();
+                    for (String pt : raw.points) pts.add(IosgramWrappedLlm.applyTokens(pt, tokenMap));
+                    resolved = new IosgramWrappedLlm.TldrResult(hl, sm, pts, raw.providerId, raw.modelId, true, "", raw.createdAtMs);
+                }
                 IosgramWrappedLlm.saveCachedTldr(cacheKey, resolved);
             } else if (raw == null || !raw.ok) {
                 resolved = buildLocalChatTldr(r, pName, isDm, finalPeakH, ru);

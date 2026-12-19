@@ -512,7 +512,7 @@ public final class IosgramWrappedArtLoader {
                     }
                     if (bestCand != null) {
                         final int fans = bestCand.optInt("nb_fan", 0);
-                        if (fans < 100_000 && (!hasCyrillicChars(artist) || exacts.size() > 1)) {
+                        if (exacts.size() > 1 || (fans < 100_000 && !hasCyrillicChars(artist))) {
                             final String wikiEarly = lookupWikipediaArtistImageUrl(artist);
                             if (!TextUtils.isEmpty(wikiEarly)) return wikiEarly;
                         }
@@ -1126,6 +1126,17 @@ public final class IosgramWrappedArtLoader {
             }
         } catch (Throwable ignore) {}
         return sum;
+    }
+
+    public static void trimMemory() {
+        try {
+            MEM_CACHE.evictAll();
+            PREVIEW_CACHE.clear();
+            synchronized (NEGATIVE_CACHE) {
+                NEGATIVE_CACHE.clear();
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     public static void clearCache() {

@@ -524,7 +524,7 @@ public final class IosgramProfileV2Views {
         private void scheduleEqTick() {
             if (!this.eqTickerPosted && isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
                 this.eqTickerPosted = true;
-                postDelayed(this.eqTickRunnable, 16L);
+                postDelayed(this.eqTickRunnable, 33L);
             }
         }
 

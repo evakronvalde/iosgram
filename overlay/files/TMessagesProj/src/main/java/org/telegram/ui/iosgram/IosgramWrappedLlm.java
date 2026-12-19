@@ -851,6 +851,13 @@ public final class IosgramWrappedLlm {
     public static TldrResult generateCompactTldr(String cacheKey, String sysPrompt,
                                                  String compactDataJson, boolean ru,
                                                  boolean forceRefresh, AtomicBoolean cancelled) {
+        return generateCompactTldr(cacheKey, sysPrompt, compactDataJson, ru, forceRefresh, cancelled, true);
+    }
+
+    public static TldrResult generateCompactTldr(String cacheKey, String sysPrompt,
+                                                 String compactDataJson, boolean ru,
+                                                 boolean forceRefresh, AtomicBoolean cancelled,
+                                                 boolean saveRawToCache) {
         if (!forceRefresh) {
             final TldrResult cached = loadCachedTldr(cacheKey);
             if (cached != null) return cached;
@@ -886,7 +893,9 @@ public final class IosgramWrappedLlm {
             final String raw = callProvider(spec, sysPrompt, safeData, outBudget, runReqs, diag, null);
             final TldrResult parsed = parseTldrJson(raw, spec.providerId, mid);
             if (parsed != null && parsed.ok) {
-                saveCachedTldr(cacheKey, parsed);
+                if (saveRawToCache) {
+                    saveCachedTldr(cacheKey, parsed);
+                }
                 return parsed;
             }
         }

@@ -167,9 +167,18 @@ public class IosgramQuickLook extends BaseFragment {
         root.setBackgroundColor(IosgramViewerChrome.background());
         fragmentView = root;
 
-        webView = new WebView(context);
+        final boolean dark = org.telegram.ui.ActionBar.Theme.isCurrentThemeDark();
+        webView = new WebView(dark ? new android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault) : context);
         webView.setBackgroundColor(IosgramViewerChrome.background());
         final WebSettings s = webView.getSettings();
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
+                androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, dark);
+            } else if (dark && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.FORCE_DARK)) {
+                androidx.webkit.WebSettingsCompat.setForceDark(s, androidx.webkit.WebSettingsCompat.FORCE_DARK_ON);
+            }
+        } catch (Throwable ignore) {
+        }
         // 32b FORK-02: disable universal/file-from-file access; enable local file access only when loading trusted PDF/image URLs
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);

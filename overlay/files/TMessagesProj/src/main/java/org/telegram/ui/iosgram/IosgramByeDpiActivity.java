@@ -418,7 +418,7 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             sb.append(t("Результат проверки (порт ", "Probe result (port ")).append(port).append("):\n");
             int okCount = 0;
             for (String u : TEST_URLS) {
-                final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2600, 4);
+                final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2000, 3);
                 if (r.ok) {
                     okCount++;
                     sb.append("✓ ").append(r.host).append(" — HTTP ").append(r.httpCode)
@@ -492,13 +492,18 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                 }
                 int ok = 0;
                 long sumMs = 0L;
+                final int attempts = p.args != null && (p.args.contains("-A") || p.args.contains("--auto")) ? 2 : 1;
+                int tried = 0;
                 for (String u : AUTO_PICK_URLS) {
                     if (autoPickCancel.get()) break;
-                    final int attempts = p.args != null && (p.args.contains("-A") || p.args.contains("--auto")) ? 4 : 2;
-                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2200, attempts);
+                    tried++;
+                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 1500, attempts);
                     if (r.ok) {
                         ok++;
                         sumMs += r.elapsedMs;
+                    } else if (tried >= 2 && ok == 0) {
+                        // Fail-fast: if the first 2 sites both fail under this preset, skip the 3rd probe
+                        break;
                     }
                 }
                 if (autoPickCancel.get()) break;
@@ -510,6 +515,9 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                     bestPreset = p;
                 }
                 AndroidUtilities.runOnUIThread(this::refreshList);
+                if (ok == AUTO_PICK_URLS.length && avgMs < 550L) {
+                    break;
+                }
             }
 
             final boolean cancelled = autoPickCancel.get();
