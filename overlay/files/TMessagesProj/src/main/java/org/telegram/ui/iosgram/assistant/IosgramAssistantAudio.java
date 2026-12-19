@@ -914,7 +914,17 @@ public final class IosgramAssistantAudio {
         return transcodeAudio(srcPath, 0L, Long.MAX_VALUE, safeSpeed, safeSpeed < 1f ? "slowed" : "fast");
     }
 
+    private static final ThreadLocal<Boolean> LAST_HIT_CAP = new ThreadLocal<>();
+
+    /** Returns and clears whether the last {@link #transcodeAudio} call on this thread hit the 8-minute cap. */
+    public static boolean consumeLastCapHit() {
+        final Boolean b = LAST_HIT_CAP.get();
+        LAST_HIT_CAP.remove();
+        return Boolean.TRUE.equals(b);
+    }
+
     private static File transcodeAudio(String srcPath, long startUs, long endUs, float speed, String tag) {
+        LAST_HIT_CAP.set(Boolean.FALSE);
         final File out = new File(IosgramAssistantConfig.mediaDir(), tag + "_" + System.currentTimeMillis() + ".m4a");
         MediaExtractor ex = null;
         MediaCodec dec = null;
@@ -1106,6 +1116,7 @@ public final class IosgramAssistantAudio {
                 }
             }
             if (hitDurationCap) {
+                LAST_HIT_CAP.set(Boolean.TRUE);
                 FileLog.e("IosgramAssistantAudio: transcodeAudio hit 8-minute safety cap for " + tag);
             }
             if (muxStarted) mux.stop();

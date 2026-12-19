@@ -125,6 +125,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
     private LruCache<String, Bitmap> thumbCache;
+    private final LruCache<String, CharSequence> markdownCache = new LruCache<>(64);
     private IosgramAssistantEngine engine;
     private RecyclerView listView;
     private LinearLayoutManager layoutManager;
@@ -250,6 +251,7 @@ public final class IosgramAssistantActivity extends BaseFragment
         pendingDownloads.clear();
         stopAudio();
         if (thumbCache != null) thumbCache.evictAll();
+        markdownCache.evictAll();
         if (prevSoftInputMode != -1 && getParentActivity() != null && getParentActivity().getWindow() != null) {
             getParentActivity().getWindow().setSoftInputMode(prevSoftInputMode);
         }
@@ -1214,7 +1216,12 @@ public final class IosgramAssistantActivity extends BaseFragment
     public void addMessage(Message m) {
         if (m == null) return;
         final boolean wasEmpty = messages.isEmpty();
-        IosgramAssistantStore.get().insert(currentAccount, m);
+        if (m.id <= 0L) {
+            m.id = IosgramAssistantStore.get().allocateId();
+        }
+        final Message snap = m.copyForDb();
+        final int acc = currentAccount;
+        IosgramAssistantDialog.ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().insert(acc, snap));
         messages.add(m);
         if (adapter != null) adapter.notifyItemInserted(messages.size() - 1);
         if (wasEmpty) updateEmptyState();
@@ -1232,17 +1239,23 @@ public final class IosgramAssistantActivity extends BaseFragment
     @Override
     public void updateMessage(Message m) {
         if (m == null) return;
-        final long now = System.currentTimeMillis();
-        if (!m.isPending || now - lastPendingDbWriteMs >= 1500L) {
-            lastPendingDbWriteMs = now;
-            IosgramAssistantStore.get().update(currentAccount, m);
-        }
+        // Ignore stale background updates for messages removed by clearMessages()/deleteMessage().
+        boolean exists = false;
         for (int i = messages.size() - 1; i >= 0; i--) {
             if (messages.get(i).id == m.id) {
                 messages.set(i, m);
+                exists = true;
                 if (adapter != null) adapter.notifyItemChanged(i);
                 break;
             }
+        }
+        if (!exists) return;
+        final long now = System.currentTimeMillis();
+        if (!m.isPending || now - lastPendingDbWriteMs >= 1500L) {
+            lastPendingDbWriteMs = now;
+            final Message snap = m.copyForDb();
+            final int acc = currentAccount;
+            IosgramAssistantDialog.ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().update(acc, snap));
         }
         if (!m.isPending || isNearBottom()) {
             scrollToBottom();
@@ -1252,13 +1265,20 @@ public final class IosgramAssistantActivity extends BaseFragment
     @Override
     public void deleteMessage(long id) {
         if (playingMessageId == id) stopAudio();
-        IosgramAssistantStore.get().delete(currentAccount, id);
+        final int acc = currentAccount;
+        IosgramAssistantDialog.ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().delete(acc, id));
+        String fileToDelete = null;
         for (int i = 0; i < messages.size(); i++) {
             if (messages.get(i).id == id) {
+                fileToDelete = messages.get(i).mediaPath;
                 messages.remove(i);
                 if (adapter != null) adapter.notifyItemRemoved(i);
                 break;
             }
+        }
+        if (!TextUtils.isEmpty(fileToDelete)) {
+            final String p = fileToDelete;
+            IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> IosgramAssistantConfig.deleteOwnedMediaFile(p));
         }
         if (messages.isEmpty()) updateEmptyState();
     }
@@ -1266,8 +1286,19 @@ public final class IosgramAssistantActivity extends BaseFragment
     @Override
     public void clearMessages() {
         stopAudio();
-        IosgramAssistantStore.get().clear(currentAccount);
+        final ArrayList<String> filesToDelete = new ArrayList<>();
+        for (Message m : messages) {
+            if (m != null && !TextUtils.isEmpty(m.mediaPath)) filesToDelete.add(m.mediaPath);
+        }
+        final int acc = currentAccount;
+        IosgramAssistantDialog.ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().clear(acc));
+        if (!filesToDelete.isEmpty()) {
+            IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                for (String p : filesToDelete) IosgramAssistantConfig.deleteOwnedMediaFile(p);
+            });
+        }
         messages.clear();
+        markdownCache.evictAll();
         if (adapter != null) adapter.notifyDataSetChanged();
         updateEmptyState();
     }
@@ -1948,7 +1979,19 @@ public final class IosgramAssistantActivity extends BaseFragment
             // Text (Markdown) — with animated cat mascot while the bot is working
             if (!TextUtils.isEmpty(m.text)) {
                 final TextView tv = new TextView(ctx);
-                tv.setText(IosgramAssistantMarkdown.render(m.text, fg, isUser ? Color.WHITE : accent, codeBg));
+                final int linkColor = isUser ? Color.WHITE : accent;
+                CharSequence rendered;
+                if (!m.isPending) {
+                    final String ck = m.id + ":" + m.text.hashCode() + ":" + fg + ":" + linkColor + ":" + codeBg;
+                    rendered = markdownCache.get(ck);
+                    if (rendered == null) {
+                        rendered = IosgramAssistantMarkdown.render(m.text, fg, linkColor, codeBg);
+                        markdownCache.put(ck, rendered);
+                    }
+                } else {
+                    rendered = IosgramAssistantMarkdown.render(m.text, fg, linkColor, codeBg);
+                }
+                tv.setText(rendered);
                 tv.setTextColor(fg);
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
                 tv.setLineSpacing(dp(2), 1f);

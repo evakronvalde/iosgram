@@ -2310,7 +2310,7 @@ public final class IosgramAssistantEngine {
     private void runExtractVideoAudio(Message v) {
         final Message pending = Message.pending(IosgramConfig.t("Извлекаю аудиодорожку...", "Extracting audio track..."));
         host.addMessage(pending);
-        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_HEAVY_QUEUE.postRunnable(() -> {
             final File f = IosgramAssistantAudio.extractAudioFromVideo(v.mediaPath);
             AndroidUtilities.runOnUIThread(() -> {
                 pending.isPending = false;

@@ -224,19 +224,25 @@ public final class IosgramAssistantReminders {
                 }
             } else if (mnum.find()) {
                 final String whole = mnum.group(0);
-                final int a = safeInt(mnum.group(1), 0);
-                final int b = safeInt(mnum.group(2), 0);
-                if (!"24/7".equals(whole) && a >= 1 && a <= 31 && b >= 1 && b <= 12) {
+                int day = safeInt(mnum.group(1), 0);
+                int mon = safeInt(mnum.group(2), 0);
+                // Prefer mm/dd only for slash-separated dates in English locale when unambiguous or ambiguous <=12/<=12.
+                if (whole.indexOf('/') >= 0 && !IosgramConfig.isRussian() && day <= 12 && mon <= 31) {
+                    final int tmp = day;
+                    day = mon;
+                    mon = tmp;
+                }
+                if (!"24/7".equals(whole) && day >= 1 && day <= 31 && mon >= 1 && mon <= 12) {
                     final Calendar now = Calendar.getInstance();
                     int yr = now.get(Calendar.YEAR);
                     if (mnum.group(3) != null) {
                         yr = safeInt(mnum.group(3), yr);
                         if (yr < 100) yr += 2000;
                     }
-                    if (!isValidCalendarDate(yr, b - 1, a)) return null;
+                    if (!isValidCalendarDate(yr, mon - 1, day)) return null;
                     cal.set(Calendar.YEAR, yr);
-                    cal.set(Calendar.MONTH, b - 1);
-                    cal.set(Calendar.DAY_OF_MONTH, a);
+                    cal.set(Calendar.MONTH, mon - 1);
+                    cal.set(Calendar.DAY_OF_MONTH, day);
                     if (mnum.group(3) == null && daysBetween(now, cal) < 0) {
                         cal.add(Calendar.YEAR, 1);
                     }
@@ -415,14 +421,60 @@ public final class IosgramAssistantReminders {
     }
 
     public static boolean removeCountdown(String id) {
+        return removeCountdown(-1, id);
+    }
+
+    /** Removes the countdown record, clears dedup keys, and deletes matching scheduled messages in Saved Messages. */
+    public static boolean removeCountdown(int account, String id) {
         final ArrayList<Countdown> list = listCountdowns();
+        Countdown removedCd = null;
+        for (Countdown c : list) {
+            if (c.id.equals(id)) {
+                removedCd = c;
+                break;
+            }
+        }
         list.removeIf(c -> c.id.equals(id));
         saveCountdowns(list);
         final java.util.HashSet<String> keys = loadScheduledKeys();
         final String prefix = (id == null ? "" : id) + "|";
         final boolean had = keys.removeIf(k -> k != null && k.startsWith(prefix));
         if (had) saveScheduledKeys(keys);
+        if (had && account >= 0 && removedCd != null && !TextUtils.isEmpty(removedCd.title)) {
+            deleteMatchingScheduledInSaved(account, removedCd.title);
+        }
         return had;
+    }
+
+    private static void deleteMatchingScheduledInSaved(int account, String countdownTitle) {
+        try {
+            final long selfId = UserConfig.getInstance(account).getClientUserId();
+            if (selfId == 0L || TextUtils.isEmpty(countdownTitle)) return;
+            final AccountInstance ai = AccountInstance.getInstance(account);
+            final org.telegram.tgnet.TLRPC.TL_messages_getScheduledHistory req = new org.telegram.tgnet.TLRPC.TL_messages_getScheduledHistory();
+            req.peer = ai.getMessagesController().getInputPeer(selfId);
+            req.hash = 0L;
+            ai.getConnectionsManager().sendRequest(req, (resp, err) -> {
+                if (err != null || !(resp instanceof org.telegram.tgnet.TLRPC.messages_Messages)) return;
+                final org.telegram.tgnet.TLRPC.messages_Messages mm = (org.telegram.tgnet.TLRPC.messages_Messages) resp;
+                if (mm.messages == null || mm.messages.isEmpty()) return;
+                final ArrayList<Integer> delIds = new ArrayList<>();
+                final String needle = countdownTitle.trim();
+                for (org.telegram.tgnet.TLRPC.Message msg : mm.messages) {
+                    if (msg != null && !TextUtils.isEmpty(msg.message) && msg.message.contains(needle)
+                        && (msg.message.contains("осталось") || msg.message.contains("Сегодня:")
+                            || msg.message.contains("left until") || msg.message.contains("Today:"))) {
+                        delIds.add(msg.id);
+                    }
+                }
+                if (delIds.isEmpty()) return;
+                final org.telegram.tgnet.TLRPC.TL_messages_deleteScheduledMessages delReq = new org.telegram.tgnet.TLRPC.TL_messages_deleteScheduledMessages();
+                delReq.peer = ai.getMessagesController().getInputPeer(selfId);
+                delReq.id = delIds;
+                ai.getConnectionsManager().sendRequest(delReq, null);
+            });
+        } catch (Throwable ignore) {
+        }
     }
 
     public static Countdown getCountdown(String id) {

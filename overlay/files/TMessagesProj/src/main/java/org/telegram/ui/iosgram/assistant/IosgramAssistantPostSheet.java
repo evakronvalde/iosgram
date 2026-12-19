@@ -707,8 +707,9 @@ public final class IosgramAssistantPostSheet {
             if (idx >= 12) break;
             if (quiz && t.startsWith("*")) {
                 t = t.substring(1).trim();
-                // Quiz mode allows a single correct option.
-                if (correct.isEmpty()) correct.add(idx);
+                // Quiz mode allows exactly one correct option; reject ambiguous multiple '*' markers.
+                if (!correct.isEmpty()) return null;
+                correct.add(idx);
             }
             if (t.isEmpty()) continue;
             if (t.length() > 100) t = t.substring(0, 100);

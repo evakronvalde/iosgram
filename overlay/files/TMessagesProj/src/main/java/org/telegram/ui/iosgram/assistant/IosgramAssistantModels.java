@@ -136,6 +136,29 @@ public final class IosgramAssistantModels {
             this.mediaMetaJson = o == null ? "" : o.toString();
         }
 
+        public Message copyForDb() {
+            final Message c = new Message();
+            c.id = this.id;
+            c.role = this.role;
+            c.timeMs = this.timeMs;
+            c.text = this.text;
+            c.quoteTitle = this.quoteTitle;
+            c.quoteText = this.quoteText;
+            c.quoteExpanded = this.quoteExpanded;
+            c.mediaType = this.mediaType;
+            c.mediaPath = this.mediaPath;
+            c.mediaMetaJson = this.mediaMetaJson;
+            c.providerTag = this.providerTag;
+            c.isPending = this.isPending;
+            c.buttons = new ArrayList<>();
+            if (this.buttons != null) {
+                for (ArrayList<ActionButton> row : this.buttons) {
+                    c.buttons.add(row == null ? new ArrayList<>() : new ArrayList<>(row));
+                }
+            }
+            return c;
+        }
+
         public Message addRow(ActionButton... row) {
             if (row == null || row.length == 0) return this;
             final ArrayList<ActionButton> list = new ArrayList<>();

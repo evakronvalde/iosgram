@@ -289,11 +289,69 @@ public final class IosgramAssistantStore extends SQLiteOpenHelper {
         return null;
     }
 
+    private final java.util.concurrent.atomic.AtomicLong idSeq = new java.util.concurrent.atomic.AtomicLong(0L);
+
+    /** Allocates a monotonically increasing local message id without blocking on SQLite inserts. */
+    public synchronized long allocateId() {
+        long cur = idSeq.get();
+        if (cur <= 0L) {
+            Cursor c = null;
+            try {
+                c = getReadableDatabase().rawQuery("SELECT MAX(id) FROM " + TABLE, null);
+                if (c.moveToFirst()) cur = c.getLong(0);
+            } catch (Throwable e) {
+                FileLog.e(e);
+            } finally {
+                if (c != null) try { c.close(); } catch (Throwable ignore) {}
+            }
+            if (cur < 0L) cur = 0L;
+            idSeq.set(cur);
+        }
+        return idSeq.incrementAndGet();
+    }
+
+    public synchronized ArrayList<Message> loadBefore(int account, long maxId, int limit) {
+        final ArrayList<Message> list = new ArrayList<>();
+        if (maxId <= 0L) return list;
+        Cursor c = null;
+        try {
+            c = getReadableDatabase().query(
+                TABLE,
+                null,
+                "account=? AND id<?",
+                new String[]{String.valueOf(account), String.valueOf(maxId)},
+                null,
+                null,
+                "id DESC",
+                String.valueOf(Math.max(1, limit))
+            );
+            while (c.moveToNext()) {
+                list.add(readRow(c));
+            }
+            Collections.reverse(list);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignore) {}
+        }
+        return list;
+    }
+
     public synchronized long insert(int account, Message m) {
         if (m == null) return -1L;
         try {
-            final long id = getWritableDatabase().insert(TABLE, null, toValues(account, m));
-            m.id = id;
+            final ContentValues cv = toValues(account, m);
+            if (m.id > 0L) {
+                cv.put("id", m.id);
+                long prev;
+                do { prev = idSeq.get(); } while (m.id > prev && !idSeq.compareAndSet(prev, m.id));
+            }
+            final long id = getWritableDatabase().insertWithOnConflict(TABLE, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            if (id > 0L) {
+                m.id = id;
+                long prev;
+                do { prev = idSeq.get(); } while (id > prev && !idSeq.compareAndSet(prev, id));
+            }
             return id;
         } catch (Throwable e) {
             FileLog.e(e);

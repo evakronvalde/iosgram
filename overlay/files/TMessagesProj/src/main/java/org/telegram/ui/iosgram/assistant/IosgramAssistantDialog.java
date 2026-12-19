@@ -120,6 +120,9 @@ public final class IosgramAssistantDialog {
     /** Separate queue for heavy transcodes/slicing/video-sticker encoding so light IO never stalls. */
     static final DispatchQueue ASSISTANT_HEAVY_QUEUE = new DispatchQueue("iosgram_assistant_heavy");
 
+    /** Dedicated FIFO queue for assistant SQLite writes so the UI thread never blocks on disk IO. */
+    static final DispatchQueue ASSISTANT_DB_QUEUE = new DispatchQueue("iosgram_assistant_db");
+
     /** Activity result code for assistant file picker invoked from {@link ChatActivity}. */
     public static final int REQ_PICK_FILES = 9412;
 
@@ -1415,6 +1418,37 @@ public final class IosgramAssistantDialog {
                         lastDate = mo.messageOwner.date;
                     }
                 }
+            } else if (mode == ChatActivity.MODE_DEFAULT && maxId != 0) {
+                final long olderThanLocal = toLocalId(maxId);
+                final int pageSize = Math.max(1, Math.min(count > 0 ? count : 50, 100));
+                if (olderThanLocal > 0L) {
+                    final int acc = account;
+                    ASSISTANT_DB_QUEUE.postRunnable(() -> {
+                        final ArrayList<Message> older = IosgramAssistantStore.get().loadBefore(acc, olderThanLocal, pageSize);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            final ArrayList<MessageObject> olderObjs = new ArrayList<>(older.size());
+                            int lId = 0;
+                            int lDate = 0;
+                            for (int i = older.size() - 1; i >= 0; i--) {
+                                final Message om = older.get(i);
+                                final MessageObject mo = toMessageObject(acc, om);
+                                olderObjs.add(mo);
+                                if (lId == 0) {
+                                    lId = mo.getId();
+                                    lDate = mo.messageOwner.date;
+                                }
+                            }
+                            final boolean isEnd = older.size() < pageSize;
+                            NotificationCenter.getInstance(acc).postNotificationName(
+                                NotificationCenter.messagesDidLoad,
+                                BOT_USER_ID, olderObjs.size(), olderObjs, false,
+                                0, lId, 0, lDate,
+                                loadType, isEnd, classGuid, loadIndex, maxId, 0, mode
+                            );
+                        });
+                    });
+                    return;
+                }
             }
             final int finalLastId = lastMsgId;
             final int finalLastDate = lastDate;
@@ -1516,7 +1550,8 @@ public final class IosgramAssistantDialog {
                     if (tid == null) continue;
                     final long lid = toLocalId(tid);
                     if (lid <= 0L) continue;
-                    IosgramAssistantStore.get().delete(account, lid);
+                    final int acc = account;
+                    ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().delete(acc, lid));
                     for (int i = messages.size() - 1; i >= 0; i--) {
                         if (messages.get(i).id == lid) {
                             final String mp = messages.get(i).mediaPath;
@@ -1932,8 +1967,12 @@ public final class IosgramAssistantDialog {
         public void addMessage(Message m) {
             if (m == null) return;
             ensureMessagesLoaded();
-            final long id = IosgramAssistantStore.get().insert(account, m);
-            m.id = id;
+            if (m.id <= 0L) {
+                m.id = IosgramAssistantStore.get().allocateId();
+            }
+            final Message snap = m.copyForDb();
+            final int acc = account;
+            ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().insert(acc, snap));
             messages.add(m);
             final MessageObject mo = toMessageObject(account, m);
             if (m.mediaType == IosgramAssistantModels.MEDIA_BANNER_GRID) {
@@ -1955,19 +1994,25 @@ public final class IosgramAssistantDialog {
         public void updateMessage(Message m) {
             if (m == null) return;
             ensureMessagesLoaded();
-            final long now = System.currentTimeMillis();
-            final boolean persistNow = !m.isPending || (now - lastPendingDbWriteMs >= 1500L);
-            if (persistNow) {
-                lastPendingDbWriteMs = now;
-                IosgramAssistantStore.get().update(account, m);
-            }
+            // Do not resurrect stale background updates for messages removed by clearMessages().
+            boolean exists = false;
             boolean isLast = false;
             for (int i = messages.size() - 1; i >= 0; i--) {
                 if (messages.get(i).id == m.id) {
                     messages.set(i, m);
+                    exists = true;
                     isLast = (i == messages.size() - 1);
                     break;
                 }
+            }
+            if (!exists) return;
+            final long now = System.currentTimeMillis();
+            final boolean persistNow = !m.isPending || (now - lastPendingDbWriteMs >= 1500L);
+            if (persistNow) {
+                lastPendingDbWriteMs = now;
+                final Message snap = m.copyForDb();
+                final int acc = account;
+                ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().update(acc, snap));
             }
             final MessageObject mo = toMessageObject(account, m);
             if (m.mediaType == IosgramAssistantModels.MEDIA_BANNER_GRID) {
@@ -2005,7 +2050,8 @@ public final class IosgramAssistantDialog {
                     filesToDelete.add(m.mediaPath);
                 }
             }
-            IosgramAssistantStore.get().clear(account);
+            final int acc = account;
+            ASSISTANT_DB_QUEUE.postRunnable(() -> IosgramAssistantStore.get().clear(acc));
             if (!filesToDelete.isEmpty()) {
                 ASSISTANT_IO_QUEUE.postRunnable(() -> {
                     for (String p : filesToDelete) IosgramAssistantConfig.deleteOwnedMediaFile(p);

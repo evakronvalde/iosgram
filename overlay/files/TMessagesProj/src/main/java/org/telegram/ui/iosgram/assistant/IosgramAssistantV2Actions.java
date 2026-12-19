@@ -797,9 +797,9 @@ final class IosgramAssistantV2Actions {
                 return true;
             }
             case "cd_del": {
-                final boolean hadScheduled = IosgramAssistantReminders.removeCountdown(p);
+                final boolean hadScheduled = IosgramAssistantReminders.removeCountdown(host.getAccount(), p);
                 host.showToast(hadScheduled
-                    ? IosgramConfig.t("Отсчёт удалён. Уже запланированные отложенные сообщения можно убрать в Избранном.", "Countdown deleted. Remove any previously scheduled messages inside Saved Messages.")
+                    ? IosgramConfig.t("Отсчёт и связанные отложенные напоминания удалены.", "Countdown and matching scheduled reminders deleted.")
                     : IosgramConfig.t("Отсчёт удалён.", "Countdown deleted."));
                 handleCountdownCommand("");
                 return true;
@@ -2116,9 +2116,11 @@ final class IosgramAssistantV2Actions {
         final int e = IosgramAssistantAudio.parseTimeToSec(parts[1]);
         if (s < 0 || e <= s) return;
         final Message pending = pendingMsg(IosgramConfig.t("Обрезаю аудио (" + parts[0] + " - " + parts[1] + ")...", "Trimming audio..."));
-        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_HEAVY_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantAudio.trimAudio(aud.mediaPath, s, e);
-            AndroidUtilities.runOnUIThread(() -> finishAudioFile(pending, out, aud.meta().optString("title", "Trimmed"), aud.meta().optString("artist", "")));
+            final boolean hitCap = IosgramAssistantAudio.consumeLastCapHit();
+            final String title = aud.meta().optString("title", "Trimmed") + (hitCap ? IosgramConfig.t(" (лимит 8 мин)", " (capped at 8 min)") : "");
+            AndroidUtilities.runOnUIThread(() -> finishAudioFile(pending, out, title, aud.meta().optString("artist", "")));
         });
     }
 
@@ -2137,9 +2139,11 @@ final class IosgramAssistantV2Actions {
         }
         final float speed = Math.max(0.55f, Math.min(1.65f, sp));
         final Message pending = pendingMsg(IosgramConfig.t("Меняю скорость аудио (" + speed + "x)...", "Changing audio speed..."));
-        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_HEAVY_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantAudio.changeSpeedAudio(aud.mediaPath, speed);
-            final String suffix = speed < 0.98f ? " (slowed)" : (speed > 1.02f ? " (nightcore)" : "");
+            final boolean hitCap = IosgramAssistantAudio.consumeLastCapHit();
+            final String suffix = (speed < 0.98f ? " (slowed)" : (speed > 1.02f ? " (nightcore)" : ""))
+                + (hitCap ? IosgramConfig.t(" (лимит 8 мин)", " (capped at 8 min)") : "");
             AndroidUtilities.runOnUIThread(() -> finishAudioFile(pending, out, aud.meta().optString("title", "Track") + suffix, aud.meta().optString("artist", "")));
         });
     }

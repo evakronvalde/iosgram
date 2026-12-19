@@ -865,7 +865,7 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
                     onClear.run();
                 } else {
                     final int acc = currentAccount;
-                    IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                    IosgramAssistantDialog.ASSISTANT_DB_QUEUE.postRunnable(() -> {
                         IosgramAssistantStore.get().clear(acc);
                         AndroidUtilities.runOnUIThread(this::refreshDynamicInfo);
                     });

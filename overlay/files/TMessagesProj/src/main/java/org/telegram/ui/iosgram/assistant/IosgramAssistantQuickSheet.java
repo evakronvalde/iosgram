@@ -2,13 +2,16 @@ package org.telegram.ui.iosgram.assistant;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -17,6 +20,7 @@ import org.telegram.ui.iosgram.IosgramConfig;
 import org.telegram.ui.iosgram.IosgramSheet;
 
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Compact draft-only AI rewrite & reply helper invoked directly from another chat's composer.
@@ -50,8 +54,8 @@ public final class IosgramAssistantQuickSheet {
                 sub.setTextSize(13);
                 sub.setTextColor(secondaryText());
                 sub.setText(draft.isEmpty()
-                    ? IosgramConfig.t("Подготовить вариант ответа (вставит только в черновик):", "Draft a reply (never auto-sends):")
-                    : IosgramConfig.t("Изменить черновик (вставит обратно, не отправляя):", "Transform draft (never auto-sends):"));
+                    ? IosgramConfig.t("Подготовить вариант ответа (не отправляется; текст уйдёт выбранному ИИ):", "Draft a reply (never auto-sends; text goes to your selected AI):")
+                    : IosgramConfig.t("Изменить черновик (не отправляется; текст уйдёт выбранному ИИ):", "Transform draft (never auto-sends; text goes to your selected AI):"));
                 headerRow.addView(sub, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
                 content.addView(headerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 18, 10));
 
@@ -134,11 +138,38 @@ public final class IosgramAssistantQuickSheet {
             Toast.makeText(context, IosgramConfig.t("Настройте API-ключ в боте iOSgram.", "Configure an AI API key in the iOSgram bot."), Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(context, IosgramConfig.t("iOSgram обрабатывает...", "iOSgram is thinking..."), Toast.LENGTH_SHORT).show();
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        AlertDialog progressDialog = null;
+        try {
+            final LinearLayout box = new LinearLayout(context);
+            box.setOrientation(LinearLayout.HORIZONTAL);
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setPadding(dp(20), dp(18), dp(20), dp(8));
+            box.addView(new ProgressBar(context), LayoutHelper.createLinear(28, 28, 0, 0, 14, 0));
+            final TextView lbl = new TextView(context);
+            lbl.setText(IosgramConfig.t("iOSgram обрабатывает...", "iOSgram is thinking..."));
+            lbl.setTextSize(15);
+            box.addView(lbl, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            progressDialog = new AlertDialog.Builder(context)
+                .setView(box)
+                .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), (d, w) -> cancelled.set(true))
+                .setOnCancelListener(d -> cancelled.set(true))
+                .create();
+            progressDialog.show();
+        } catch (Throwable ignore) {
+            Toast.makeText(context, IosgramConfig.t("iOSgram обрабатывает...", "iOSgram is thinking..."), Toast.LENGTH_SHORT).show();
+        }
+        final AlertDialog dlgRef = progressDialog;
         final String prompt = TextUtils.isEmpty(draft)
             ? "Quoted message:\n" + replyContext + "\n\nTask: " + instruction
             : (TextUtils.isEmpty(replyContext) ? draft : ("Replying to: " + replyContext + "\n\nDraft:\n" + draft));
-        IosgramAssistantLlm.completeAsyncWithSystem(account, instruction, null, -1L, prompt, null, null, null, res -> {
+        IosgramAssistantLlm.completeAsyncWithSystem(account, instruction, null, -1L, prompt, null, cancelled, null, res -> AndroidUtilities.runOnUIThread(() -> {
+            if (dlgRef != null) {
+                try {
+                    if (dlgRef.isShowing()) dlgRef.dismiss();
+                } catch (Throwable ignore) {}
+            }
+            if (cancelled.get() || (res != null && res.cancelled)) return;
             if (res != null && res.ok && !TextUtils.isEmpty(res.text)) {
                 onApply.run(IosgramAssistantMarkdown.sanitizeDots(res.text).trim());
             } else {
@@ -146,6 +177,6 @@ public final class IosgramAssistantQuickSheet {
                     ? res.error
                     : IosgramConfig.t("Ошибка запроса к ИИ", "AI request error"), Toast.LENGTH_LONG).show();
             }
-        });
+        }));
     }
 }
