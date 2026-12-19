@@ -12372,7 +12372,7 @@ index 3a3c8d0..a3a31aa 100644
  
      public CharSequence getText() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-index 270ccb7..80f578b 100644
+index 270ccb7..644754a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 @@ -506,7 +506,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
@@ -12385,7 +12385,25 @@ index 270ccb7..80f578b 100644
                          }
  
                          if (giftEffectAnimation != null && delegate != null) {
-@@ -1884,6 +1885,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -747,6 +748,17 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+         }
+         if (starGiftLayout != null) {
+             starGiftLayout.set(messageObject, !messageIdChanged);
++            if (!messageObject.playedGiftAnimation && (messageObject.wasUnread || forceWasUnread)) {
++                messageObject.playedGiftAnimation = true;
++                forceWasUnread = messageObject.wasUnread = false;
++                try {
++                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
++                } catch (Exception ignored) {
++                }
++                if (getContext() instanceof LaunchActivity) {
++                    ((LaunchActivity) getContext()).getFireworksOverlay().start(true);
++                }
++            }
+         }
+         imageReceiver.setAutoRepeatCount(0);
+         imageReceiver.clearDecorators();
+@@ -1884,6 +1896,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText3);
          } else if (currentMessageObject != null && currentMessageObject.drawServiceWithDefaultTypeface) {
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText2);
@@ -12395,7 +12413,7 @@ index 270ccb7..80f578b 100644
          } else {
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
          }
-@@ -3554,25 +3558,25 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3554,25 +3569,25 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
  
              if (giftPremiumButtonLayout != null) {
                  Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundSelected);
@@ -12426,7 +12444,7 @@ index 270ccb7..80f578b 100644
                      canvas.save();
                      canvas.clipPath(starsPath);
  
-@@ -3630,11 +3634,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3630,11 +3645,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                  }
                  loadingDrawable.resetDisappear();
                  loadingDrawable.setBounds(giftButtonRect);
@@ -12440,7 +12458,7 @@ index 270ccb7..80f578b 100644
                  loadingDrawable.disappear();
                  loadingDrawable.draw(canvas);
                  if (loadingDrawable.isDisappeared()) {
-@@ -3863,6 +3867,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3863,6 +3878,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
          Paint darkenBackgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundDarken);
          textPaint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
@@ -12463,7 +12481,7 @@ index 270ccb7..80f578b 100644
          if (overrideBackground >= 0) {
              int color = getThemedColor(overrideBackground);
              if (overrideBackgroundPaint == null) {
-@@ -4022,10 +4042,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -4022,10 +4053,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
              }
  
              if (!backgroundDrawn) {
@@ -12477,7 +12495,7 @@ index 270ccb7..80f578b 100644
                  }
              }
          }
-@@ -4335,8 +4356,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -4335,8 +4367,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          return sideMenuWidth / 2 + right;
      }
  
@@ -53668,10 +53686,39 @@ index d288aba..0ebcfa4 100644
                  peer = action.peer;
                  prepaid_upgrade = action.prepaid_upgrade;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
-index c9ed2cb..3bb6cee 100644
+index c9ed2cb..c49a563 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
-@@ -112,8 +112,9 @@ public class StarGiftUniqueActionLayout {
+@@ -7,6 +7,7 @@ import static org.telegram.ui.Stars.StarsController.findAttribute;
+ import static org.telegram.ui.Stars.StarsIntroActivity.setGiftImage;
+ 
+ import android.graphics.Canvas;
++import android.graphics.LinearGradient;
+ import android.graphics.Matrix;
+ import android.graphics.Paint;
+ import android.graphics.Path;
+@@ -14,6 +15,7 @@ import android.graphics.RadialGradient;
+ import android.graphics.RectF;
+ import android.graphics.Shader;
+ import android.graphics.drawable.Drawable;
++import android.os.SystemClock;
+ import android.text.SpannableStringBuilder;
+ import android.text.Spanned;
+ import android.text.TextPaint;
+@@ -97,6 +99,12 @@ public class StarGiftUniqueActionLayout {
+     private final RectF buttonRect = new RectF();
+     private final Path buttonPath = new Path();
+     private final Paint buttonBackgroundPaint = new Paint();
++    private final Paint buttonShimmerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Matrix buttonShimmerMatrix = new Matrix();
++    private LinearGradient buttonShimmerGradient;
++    private float buttonShimmerWidth;
++    private boolean buttonPressedVisual;
++    private long buttonReleaseTimeMs;
+     private final StarsReactionsSheet.Particles buttonParticles = new StarsReactionsSheet.Particles(StarsReactionsSheet.Particles.TYPE_RADIAL, 25);
+     private final ButtonBounce buttonBounce;
+ 
+@@ -112,8 +120,9 @@ public class StarGiftUniqueActionLayout {
          public final float y;
          public final Text name, value;
          public Row(float y, CharSequence name, CharSequence value) {
@@ -53683,7 +53730,7 @@ index c9ed2cb..3bb6cee 100644
              this.y = y + getHeight() / 2.0f;
          }
          public float getHeight() {
-@@ -188,7 +189,7 @@ public class StarGiftUniqueActionLayout {
+@@ -188,7 +197,7 @@ public class StarGiftUniqueActionLayout {
                  imageReceiver.clearDecorators();
                  imageReceiver.setAutoRepeat(0);
              }
@@ -53692,7 +53739,7 @@ index c9ed2cb..3bb6cee 100644
          }
          if (burned = gift.burned) {
              ribbon.setColor(Theme.getColor(Theme.key_text_RedBold, resourcesProvider));
-@@ -200,13 +201,14 @@ public class StarGiftUniqueActionLayout {
+@@ -200,13 +209,14 @@ public class StarGiftUniqueActionLayout {
          }
  
          if (repost) {
@@ -53709,7 +53756,7 @@ index c9ed2cb..3bb6cee 100644
              }
              width -= dp(8);
          }
-@@ -226,31 +228,31 @@ public class StarGiftUniqueActionLayout {
+@@ -226,31 +236,31 @@ public class StarGiftUniqueActionLayout {
          }
          final String fromName = DialogObject.getShortName(from_id);
  
@@ -53751,7 +53798,7 @@ index c9ed2cb..3bb6cee 100644
          }
          subtitleY = h + subtitle.getHeight() / 2.0f;
          h += subtitle.getHeight();
-@@ -344,8 +346,8 @@ public class StarGiftUniqueActionLayout {
+@@ -344,8 +354,8 @@ public class StarGiftUniqueActionLayout {
          h += dp(11.66f);
          if (!repost) {
              buttonY = h;
@@ -53762,7 +53809,7 @@ index c9ed2cb..3bb6cee 100644
              h += dp(11);
          } else {
              h += dp(10);
-@@ -377,7 +379,7 @@ public class StarGiftUniqueActionLayout {
+@@ -377,7 +387,7 @@ public class StarGiftUniqueActionLayout {
              imageReceiver.setAutoRepeatCount(0);
              imageReceiver.clearDecorators();
              imageReceiver.setAutoRepeat(0);
@@ -53771,7 +53818,7 @@ index c9ed2cb..3bb6cee 100644
          }
          if (burned = gift.burned) {
              ribbon.setColor(Theme.getColor(Theme.key_text_RedBold, resourcesProvider));
-@@ -396,7 +398,7 @@ public class StarGiftUniqueActionLayout {
+@@ -396,7 +406,7 @@ public class StarGiftUniqueActionLayout {
  
          width = Math.min((int) (AndroidUtilities.isTablet() ? AndroidUtilities.getMinTabletSide() * 0.6f : AndroidUtilities.displaySize.x * 0.62f - dp(34)), AndroidUtilities.displaySize.y - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight - dp(64));
          if (!AndroidUtilities.isTablet()) {
@@ -53780,7 +53827,7 @@ index c9ed2cb..3bb6cee 100644
          }
          width -= dp(8);
  
-@@ -408,17 +410,17 @@ public class StarGiftUniqueActionLayout {
+@@ -408,17 +418,17 @@ public class StarGiftUniqueActionLayout {
          final float w = width;
          float h = 0;
  
@@ -53802,7 +53849,7 @@ index c9ed2cb..3bb6cee 100644
          subtitleY = h + subtitle.getHeight() / 2.0f;
          h += subtitle.getHeight();
          h += dp(11);
-@@ -464,8 +466,8 @@ public class StarGiftUniqueActionLayout {
+@@ -464,8 +474,8 @@ public class StarGiftUniqueActionLayout {
  
          h += dp(11.66f);
          buttonY = h;
@@ -53813,7 +53860,7 @@ index c9ed2cb..3bb6cee 100644
          h += dp(11);
          this.height = (int) h;
      }
-@@ -522,7 +524,8 @@ public class StarGiftUniqueActionLayout {
+@@ -522,7 +532,8 @@ public class StarGiftUniqueActionLayout {
              backgroundPaint.setShader(gradient);
          }
          backgroundPath.rewind();
@@ -53823,7 +53870,7 @@ index c9ed2cb..3bb6cee 100644
          canvas.save();
          float s = bounce.getScale(0.0125f);
          canvas.scale(s, s, backgroundRect.centerX(), backgroundRect.centerY());
-@@ -531,14 +534,14 @@ public class StarGiftUniqueActionLayout {
+@@ -531,14 +542,14 @@ public class StarGiftUniqueActionLayout {
          canvas.drawPaint(backgroundPaint);
  
          canvas.save();
@@ -53840,7 +53887,7 @@ index c9ed2cb..3bb6cee 100644
          imageReceiver.draw(canvas);
  
          int text_color = Theme.multAlpha(0xFFFFFFFF, .60f);
-@@ -572,7 +575,7 @@ public class StarGiftUniqueActionLayout {
+@@ -572,11 +583,12 @@ public class StarGiftUniqueActionLayout {
          }
  
          if (!repost) {
@@ -53849,21 +53896,125 @@ index c9ed2cb..3bb6cee 100644
              buttonPath.rewind();
              buttonPath.addRoundRect(buttonRect, buttonHeight / 2, buttonHeight / 2, Path.Direction.CW);
  
-@@ -609,10 +612,12 @@ public class StarGiftUniqueActionLayout {
+-            buttonBackgroundPaint.setColor(Theme.multAlpha(0xFF000000, .13f));
++            final float pressAlpha = getButtonPressAlpha();
++            buttonBackgroundPaint.setColor(Theme.multAlpha(0xFF000000, .13f * pressAlpha));
+ 
+             s = buttonBounce.getScale(0.075f);
+             canvas.scale(s, s, buttonRect.centerX(), buttonRect.centerY());
+@@ -591,11 +603,29 @@ public class StarGiftUniqueActionLayout {
+         canvas.restore();
+     }
+ 
++    private float getButtonPressAlpha() {
++        // Match Telegram-iOS ChatMessageGiftBubbleContentNode: 0.4 while pressed, 0.2s fade back to 1.0.
++        if (buttonPressedVisual) {
++            return 0.4f;
++        }
++        if (buttonReleaseTimeMs > 0L) {
++            final long elapsed = SystemClock.uptimeMillis() - buttonReleaseTimeMs;
++            if (elapsed < 200L) {
++                final float t = Math.max(0f, elapsed / 200f);
++                return 0.4f + 0.6f * t;
++            }
++            buttonReleaseTimeMs = 0L;
++        }
++        return 1.0f;
++    }
++
+     public void drawOutbounds(Canvas canvas) {
+         if (repost) {
+             return;
+         }
+ 
++        final float pressAlpha = getButtonPressAlpha();
++        final boolean particlesOn = attached && org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_PARTICLES);
+ 
+         canvas.save();
+ 
+@@ -606,13 +636,37 @@ public class StarGiftUniqueActionLayout {
+         canvas.scale(s, s, buttonRect.centerX(), buttonRect.centerY());
+ 
+         canvas.clipPath(buttonPath);
++        if (particlesOn) {
++            final float bw = buttonRect.width();
++            if (bw > 0f) {
++                if (buttonShimmerGradient == null || Math.abs(buttonShimmerWidth - bw) > 1f) {
++                    buttonShimmerWidth = bw;
++                    // Match Telegram-iOS horizontal shimmer overlay: white 0.15 alpha band across cornerRadius=17 button.
++                    buttonShimmerGradient = new LinearGradient(
++                        0f, 0f, bw * 0.65f, 0f,
++                        new int[]{0x00FFFFFF, 0x26FFFFFF, 0x00FFFFFF},
++                        new float[]{0f, 0.5f, 1f},
++                        Shader.TileMode.CLAMP
++                    );
++                    buttonShimmerPaint.setShader(buttonShimmerGradient);
++                }
++                final float phase = (SystemClock.uptimeMillis() % 2600L) / 2600f;
++                final float shift = buttonRect.left - bw * 0.65f + phase * (bw * 2.3f);
++                buttonShimmerMatrix.reset();
++                buttonShimmerMatrix.setTranslate(shift, buttonRect.top);
++                buttonShimmerGradient.setLocalMatrix(buttonShimmerMatrix);
++                canvas.drawRect(buttonRect, buttonShimmerPaint);
++            }
++        }
          buttonParticles.setBounds(buttonRect);
          buttonParticles.process();
-         buttonParticles.draw(canvas, Theme.multAlpha(0xFFFFFFFF, 0.7f));
+-        buttonParticles.draw(canvas, Theme.multAlpha(0xFFFFFFFF, 0.7f));
 -        buttonText.draw(canvas, buttonRect.left + dp(15), buttonRect.centerY(), 0xFFFFFFFF, 1.0f);
-+        buttonText.draw(canvas, buttonRect.left + dp(19), buttonRect.centerY(), 0xFFFFFFFF, 1.0f);
++        buttonParticles.draw(canvas, Theme.multAlpha(0xFFFFFFFF, 0.7f * pressAlpha));
++        buttonText.draw(canvas, buttonRect.left + dp(19), buttonRect.centerY(), 0xFFFFFFFF, pressAlpha);
          canvas.restore();
  
 -        invalidate(); // todo: fix every frame invalidation
-+        if (attached && org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_PARTICLES)) {
++        if (particlesOn || buttonReleaseTimeMs > 0L) {
 +            invalidate();
 +        }
      }
  
      private void invalidate() {
+@@ -645,10 +699,20 @@ public class StarGiftUniqueActionLayout {
+         if (e.getAction() == MotionEvent.ACTION_DOWN) {
+             bounce.setPressed(hit && !buttonHit && !messageHit);
+             buttonBounce.setPressed(buttonHit);
++            if (buttonHit) {
++                buttonPressedVisual = true;
++                buttonReleaseTimeMs = 0L;
++                invalidate();
++            }
+             messageBounce.setPressed(messageHit);
+         } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+             if (buttonBounce.isPressed() && !buttonHit) {
+                 buttonBounce.setPressed(false);
++                if (buttonPressedVisual) {
++                    buttonPressedVisual = false;
++                    buttonReleaseTimeMs = SystemClock.uptimeMillis();
++                    invalidate();
++                }
+             } else if (messageBounce.isPressed() && !messageHit) {
+                 messageBounce.setPressed(false);
+             } else if (bounce.isPressed() && !hit) {
+@@ -675,10 +739,20 @@ public class StarGiftUniqueActionLayout {
+                     .set(currentMessageObject)
+                     .show();
+             }
++            if (buttonPressedVisual) {
++                buttonPressedVisual = false;
++                buttonReleaseTimeMs = SystemClock.uptimeMillis();
++                invalidate();
++            }
+             buttonBounce.setPressed(false);
+             bounce.setPressed(false);
+             return true;
+         } else if (e.getAction() == MotionEvent.ACTION_CANCEL && (buttonBounce.isPressed() || bounce.isPressed() || messageBounce.isPressed())) {
++            if (buttonPressedVisual) {
++                buttonPressedVisual = false;
++                buttonReleaseTimeMs = SystemClock.uptimeMillis();
++                invalidate();
++            }
+             buttonBounce.setPressed(false);
+             bounce.setPressed(false);
+             messageBounce.setPressed(false);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarsController.java b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarsController.java
 index f5cb36f..1df7999 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarsController.java

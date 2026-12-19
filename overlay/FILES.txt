@@ -149,6 +149,8 @@ TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramAppIconPalette.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramAppIconSheet.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramBotTerminalView.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramBrowser.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramBrowserExtras.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramBrowserStore.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramByeDpiActivity.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramCatalogUi.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramChatMenu.java

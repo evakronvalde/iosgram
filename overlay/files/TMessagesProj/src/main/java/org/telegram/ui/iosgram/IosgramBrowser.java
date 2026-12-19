@@ -13,6 +13,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -30,6 +31,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.PixelCopy;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -68,10 +70,12 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 
+import java.util.ArrayList;
 import java.util.Locale;
 
 /**
@@ -100,16 +104,20 @@ public class IosgramBrowser extends BaseFragment {
     private IosgramViewerChrome.GlassButton closeBtn;
     private IosgramViewerChrome.GlassButton reload;
     private IosgramViewerChrome.GlassButton back;
+    private IosgramViewerChrome.GlassButton forward;
     private IosgramViewerChrome.GlassButton moreBtn;
     private IosgramViewerChrome.GlassButton cancelEditBtn;
     private IosgramViewerChrome.GlassCapsule compactPill;
     private ImageView compactLock;
     private TextView compactDomain;
+    private IosgramViewerChrome.GlassCapsule pullPill;
+    private RadialProgressView pullProgress;
     private FrameLayout bottomBg;
     private LinearLayout bottomBar;
     private WebChromeClient.CustomViewCallback customCallback;
     private View customView;
     private FrameLayout root;
+    private final View[] readerOverlayHolder = new View[1];
     private LinearLayout searchBar;
     private IosgramViewerChrome.GlassCapsule searchCapsule;
     private IosgramViewerChrome.GlassButton searchDoneBtn;
@@ -122,7 +130,11 @@ public class IosgramBrowser extends BaseFragment {
     private TextView errorDetailView;
 
     private final String startUrl;
+    private final ArrayList<IosgramBrowserExtras.TabEntry> tabs = new ArrayList<>();
+    private int activeTabIndex;
     private volatile String currentPageHost = "";
+    private String currentTitle = "";
+    private int currentZoom = 100;
     private String lastKnownUrl;
     private String lastFailedUrl;
     private String upgradedFromHttpUrl;
@@ -131,6 +143,11 @@ public class IosgramBrowser extends BaseFragment {
     private boolean loading;
     private boolean searching;
     private boolean bottomHidden;
+    private boolean pullTracking;
+    private boolean pullTriggered;
+    private float pullStartY;
+    private float pullDistance;
+    private int touchSlop;
     private int pageThemeBg = IosgramViewerChrome.background();
     private int lastKnownBlocked = -1;
     private int scrollAccum;
@@ -188,6 +205,12 @@ public class IosgramBrowser extends BaseFragment {
         this.bottomHidden = false;
         this.editing = false;
         this.searching = false;
+        this.currentZoom = IosgramBrowserStore.getPageZoom();
+        this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        if (this.tabs.isEmpty()) {
+            this.tabs.add(new IosgramBrowserExtras.TabEntry(this.startUrl, "", this.desktop, this.currentZoom));
+            this.activeTabIndex = 0;
+        }
 
         this.root = new FrameLayout(context);
         this.root.setBackgroundColor(this.pageThemeBg);
@@ -201,6 +224,7 @@ public class IosgramBrowser extends BaseFragment {
         this.statusBarBg.setBackgroundColor(this.pageThemeBg);
         this.root.addView(this.statusBarBg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(0, insetTop), Gravity.TOP));
 
+        buildPullToRefresh(context);
         buildBottom(context);
         buildCompactPill(context);
         buildSearch(context);
@@ -279,6 +303,7 @@ public class IosgramBrowser extends BaseFragment {
         settings.setAllowFileAccess(false);
         settings.setSupportMultipleWindows(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setTextZoom(this.currentZoom);
         if (this.desktop) {
             settings.setUserAgentString(DESKTOP_UA);
         }
@@ -359,8 +384,13 @@ public class IosgramBrowser extends BaseFragment {
             @Override
             public void onPageFinished(WebView view, String url) {
                 loading = false;
+                hidePullSpinner();
                 if (!TextUtils.isEmpty(url)) {
                     lastKnownUrl = url;
+                    syncActiveTab(url, currentTitle);
+                    if (IosgramBrowserStore.isStorableUrl(url)) {
+                        IosgramBrowserStore.recordHistory(IosgramAdBlock.stripTrackingParams(url), currentTitle);
+                    }
                 }
                 if (url != null && upgradedFromHttpUrl != null && url.startsWith("https://")) {
                     upgradedFromHttpUrl = null;
@@ -374,6 +404,7 @@ public class IosgramBrowser extends BaseFragment {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
+                    hidePullSpinner();
                     final String failed = request.getUrl() != null ? request.getUrl().toString() : "";
                     final CharSequence desc = (Build.VERSION.SDK_INT >= 23 && error != null) ? error.getDescription() : null;
                     final int code = (Build.VERSION.SDK_INT >= 23 && error != null) ? error.getErrorCode() : -1;
@@ -388,6 +419,7 @@ public class IosgramBrowser extends BaseFragment {
             @SuppressWarnings("deprecation")
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
                 if (Build.VERSION.SDK_INT >= 23) return;
+                hidePullSpinner();
                 if (tryFallbackToHttp(failingUrl)) {
                     return;
                 }
@@ -418,6 +450,16 @@ public class IosgramBrowser extends BaseFragment {
 
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onReceivedTitle(WebView view, String title) {
+                currentTitle = title != null ? title.trim() : "";
+                final String url = view != null ? view.getUrl() : lastKnownUrl;
+                syncActiveTab(url, currentTitle);
+                if (!TextUtils.isEmpty(currentTitle) && IosgramBrowserStore.isStorableUrl(url)) {
+                    IosgramBrowserStore.recordHistory(IosgramAdBlock.stripTrackingParams(url), currentTitle);
+                }
+            }
+
+            @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 final float p = newProgress >= 100 ? -1.0f : newProgress / 100.0f;
                 if (address != null) {
@@ -425,6 +467,9 @@ public class IosgramBrowser extends BaseFragment {
                 }
                 if (compactPill != null) {
                     compactPill.setProgress(p);
+                }
+                if (newProgress >= 95 && !loading) {
+                    hidePullSpinner();
                 }
             }
 
@@ -532,6 +577,72 @@ public class IosgramBrowser extends BaseFragment {
                 scrollAccum = 0;
             }
             scheduleBackdropRefresh(200L);
+        });
+
+        wv.setOnTouchListener((v, ev) -> {
+            if (editing || searching || readerOverlayHolder[0] != null || customView != null) {
+                pullTracking = false;
+                return false;
+            }
+            final int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                pullTracking = v.getScrollY() == 0 && !loading;
+                pullTriggered = false;
+                pullDistance = 0f;
+                pullStartY = ev.getRawY();
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                if (pullTracking && v.getScrollY() == 0) {
+                    final float dy = ev.getRawY() - pullStartY;
+                    if (dy > touchSlop) {
+                        final float triggerPx = AndroidUtilities.dp(68f);
+                        // Gentle rubber-band curve matching iOS Safari pull-to-refresh
+                        final float damped = Math.min(AndroidUtilities.dp(92f), (dy - touchSlop) * 0.48f);
+                        pullDistance = damped;
+                        final float progress = Math.min(1f, damped / triggerPx);
+                        if (pullPill != null) {
+                            pullPill.setVisibility(View.VISIBLE);
+                            pullPill.setAlpha(Math.min(1f, progress * 1.25f));
+                            pullPill.setTranslationY(insetTop + AndroidUtilities.dp(6f) + damped * 0.65f);
+                            final float sc = 0.72f + 0.28f * progress;
+                            pullPill.setScaleX(sc);
+                            pullPill.setScaleY(sc);
+                        }
+                        if (damped >= triggerPx && !pullTriggered) {
+                            pullTriggered = true;
+                            performChromeHaptic(v);
+                        } else if (damped < triggerPx) {
+                            pullTriggered = false;
+                        }
+                    } else if (dy < -touchSlop) {
+                        pullTracking = false;
+                        hidePullSpinner();
+                    }
+                } else if (pullTracking && v.getScrollY() > 0) {
+                    pullTracking = false;
+                    hidePullSpinner();
+                }
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                final boolean fire = act == MotionEvent.ACTION_UP && pullTriggered && pullDistance >= AndroidUtilities.dp(68f);
+                pullTracking = false;
+                pullTriggered = false;
+                pullDistance = 0f;
+                if (fire && webView != null) {
+                    if (pullPill != null) {
+                        pullPill.animate().cancel();
+                        pullPill.animate()
+                            .translationY(insetTop + AndroidUtilities.dp(20f))
+                            .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(180L)
+                            .start();
+                    }
+                    webView.reload();
+                } else {
+                    hidePullSpinner();
+                }
+            }
+            return false;
         });
 
         wv.setDownloadListener(this::onDownloadRequested);
@@ -960,10 +1071,12 @@ public class IosgramBrowser extends BaseFragment {
     private void applyEdgeBackdrop(IosgramViewerChrome.EdgeBackdrop bd) {
         if (this.closeBtn != null) this.closeBtn.setEdgeBackdrop(bd);
         if (this.back != null) this.back.setEdgeBackdrop(bd);
+        if (this.forward != null) this.forward.setEdgeBackdrop(bd);
         if (this.address != null) this.address.setEdgeBackdrop(bd);
         if (this.moreBtn != null) this.moreBtn.setEdgeBackdrop(bd);
         if (this.cancelEditBtn != null) this.cancelEditBtn.setEdgeBackdrop(bd);
         if (this.compactPill != null) this.compactPill.setEdgeBackdrop(bd);
+        if (this.pullPill != null) this.pullPill.setEdgeBackdrop(bd);
         if (this.searchCapsule != null) this.searchCapsule.setEdgeBackdrop(bd);
         if (this.searchDoneBtn != null) this.searchDoneBtn.setEdgeBackdrop(bd);
     }
@@ -1184,6 +1297,42 @@ public class IosgramBrowser extends BaseFragment {
         this.searchCount.setText((activeMatchOrdinal + 1) + IosgramConfig.t(" из ", " of ") + numberOfMatches);
     }
 
+    private void buildPullToRefresh(Context context) {
+        this.pullPill = new IosgramViewerChrome.GlassCapsule(context);
+        this.pullPill.setInsetDp(2.5f);
+        this.pullPill.setOrientation(LinearLayout.HORIZONTAL);
+        this.pullPill.setGravity(Gravity.CENTER);
+        this.pullPill.setPadding(0, 0, 0, 0);
+        this.pullPill.setVisibility(View.GONE);
+        this.pullPill.setAlpha(0f);
+
+        this.pullProgress = new RadialProgressView(context);
+        this.pullProgress.setSize(AndroidUtilities.dp(20f));
+        this.pullProgress.setProgressColor(IosgramViewerChrome.label());
+        this.pullPill.addView(this.pullProgress, LayoutHelper.createLinear(28, 28, Gravity.CENTER));
+        this.root.addView(this.pullPill, LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+    }
+
+    private void hidePullSpinner() {
+        if (this.pullPill == null || this.pullPill.getVisibility() == View.GONE) {
+            return;
+        }
+        this.pullPill.animate().cancel();
+        this.pullPill.animate()
+            .alpha(0f)
+            .scaleX(0.7f)
+            .scaleY(0.7f)
+            .translationY(insetTop)
+            .setDuration(170L)
+            .setInterpolator(CHROME_EASE)
+            .withEndAction(() -> {
+                if (this.pullPill != null) {
+                    this.pullPill.setVisibility(View.GONE);
+                }
+            })
+            .start();
+    }
+
     private void buildBottom(Context context) {
         // Soft bottom edge scrim keeps page copy comfortable beneath floating Safari chrome without hard bars
         this.bottomScrim = new View(context);
@@ -1205,14 +1354,16 @@ public class IosgramBrowser extends BaseFragment {
         this.bottomBg.addView(this.bottomBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54f));
 
         this.closeBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
+        this.closeBtn.setInsetDp(1.5f);
         this.closeBtn.setContentDescription(IosgramConfig.t("Закрыть", "Close"));
         this.closeBtn.setOnClickListener(v -> {
             performChromeHaptic(v);
             finishFragment();
         });
-        this.bottomBar.addView(this.closeBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 10, 0, 2, 0));
+        this.bottomBar.addView(this.closeBtn, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 6, 0, 1, 0));
 
         this.back = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.BACK);
+        this.back.setInsetDp(1.5f);
         this.back.setContentDescription(IosgramConfig.t("Назад", "Back"));
         this.back.setVisibility(View.GONE);
         this.back.setOnClickListener(v -> {
@@ -1221,7 +1372,19 @@ public class IosgramBrowser extends BaseFragment {
                 this.webView.goBack();
             }
         });
-        this.bottomBar.addView(this.back, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
+        this.bottomBar.addView(this.back, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 0, 0, 1, 0));
+
+        this.forward = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.FORWARD);
+        this.forward.setInsetDp(1.5f);
+        this.forward.setContentDescription(IosgramConfig.t("Вперёд", "Forward"));
+        this.forward.setVisibility(View.GONE);
+        this.forward.setOnClickListener(v -> {
+            performChromeHaptic(v);
+            if (this.webView != null && this.webView.canGoForward()) {
+                this.webView.goForward();
+            }
+        });
+        this.bottomBar.addView(this.forward, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 0, 0, 1, 0));
 
         this.address = new IosgramViewerChrome.GlassCapsule(context);
         this.address.setOrientation(LinearLayout.HORIZONTAL);
@@ -1251,7 +1414,13 @@ public class IosgramBrowser extends BaseFragment {
         this.lockView.setImageResource(R.drawable.ios_chat_input_media_panelbadgelock);
         this.lockView.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
         this.lockView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        this.titleGroup.addView(this.lockView, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL, 0, 0, 5, 0));
+        this.lockView.setPadding(AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f));
+        this.lockView.setContentDescription(IosgramConfig.t("Сведения о соединении", "Connection Info"));
+        this.lockView.setOnClickListener(v -> {
+            performChromeHaptic(v);
+            showConnectionInfo();
+        });
+        this.titleGroup.addView(this.lockView, LayoutHelper.createLinear(24, 24, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
 
         this.addressText = IosgramViewerChrome.text(context, 15.5f, IosFonts.medium(), IosgramViewerChrome.label());
         this.addressText.setEllipsize(TextUtils.TruncateAt.END);
@@ -1332,21 +1501,23 @@ public class IosgramBrowser extends BaseFragment {
         this.bottomBar.addView(this.address, LayoutHelper.createLinear(0, 52, 1.0f, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
 
         this.moreBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.MORE);
+        this.moreBtn.setInsetDp(1.5f);
         this.moreBtn.setContentDescription(IosgramConfig.t("Ещё", "More"));
         this.moreBtn.setOnClickListener(v -> {
             performChromeHaptic(v);
             showMenu(v);
         });
-        this.bottomBar.addView(this.moreBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 2, 0, 10, 0));
+        this.bottomBar.addView(this.moreBtn, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 1, 0, 6, 0));
 
         this.cancelEditBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
+        this.cancelEditBtn.setInsetDp(1.5f);
         this.cancelEditBtn.setContentDescription(IosgramConfig.t("Отмена", "Cancel"));
         this.cancelEditBtn.setVisibility(View.GONE);
         this.cancelEditBtn.setOnClickListener(v -> {
             performChromeHaptic(v);
             stopEdit();
         });
-        this.bottomBar.addView(this.cancelEditBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 2, 0, 10, 0));
+        this.bottomBar.addView(this.cancelEditBtn, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 1, 0, 6, 0));
     }
 
     private void buildCompactPill(Context context) {
@@ -1521,6 +1692,12 @@ public class IosgramBrowser extends BaseFragment {
             this.back.setEnabled(canBack);
             this.back.setClickable(canBack);
         }
+        if (this.forward != null) {
+            final boolean canForward = this.webView != null && this.webView.canGoForward();
+            this.forward.setVisibility(!this.editing && canForward ? View.VISIBLE : View.GONE);
+            this.forward.setEnabled(canForward);
+            this.forward.setClickable(canForward);
+        }
         updateShieldIndicator();
     }
 
@@ -1537,6 +1714,7 @@ public class IosgramBrowser extends BaseFragment {
         this.clearAddressBtn.setVisibility(this.addressEdit.length() > 0 ? View.VISIBLE : View.GONE);
         if (this.closeBtn != null) this.closeBtn.setVisibility(View.GONE);
         if (this.back != null) this.back.setVisibility(View.GONE);
+        if (this.forward != null) this.forward.setVisibility(View.GONE);
         if (this.moreBtn != null) this.moreBtn.setVisibility(View.GONE);
         if (this.cancelEditBtn != null) this.cancelEditBtn.setVisibility(View.VISIBLE);
         final LinearLayout.LayoutParams alp = (LinearLayout.LayoutParams) this.address.getLayoutParams();
@@ -1711,46 +1889,297 @@ public class IosgramBrowser extends BaseFragment {
         }
     }
 
+    private void showConnectionInfo() {
+        final String url = currentUrl();
+        IosgramBrowserExtras.showConnectionInfo(
+            this,
+            this.webView,
+            url,
+            this.currentPageHost,
+            IosgramAdBlock.pageBlockedCount(),
+            new IosgramBrowserExtras.ConnectionCallbacks() {
+                @Override
+                public void onOpenProtection() {
+                    showProtectionMenu(shieldView != null ? shieldView : address);
+                }
+
+                @Override
+                public void onCopyLink() {
+                    if (!TextUtils.isEmpty(url)) {
+                        AndroidUtilities.addToClipboard(IosgramAdBlock.stripTrackingParams(url));
+                        BulletinFactory.of(IosgramBrowser.this).createCopyLinkBulletin().show();
+                    }
+                }
+            }
+        );
+    }
+
+    private void applyPageZoom(int zoom) {
+        this.currentZoom = zoom;
+        IosgramBrowserStore.setPageZoom(zoom);
+        if (this.activeTabIndex >= 0 && this.activeTabIndex < this.tabs.size()) {
+            this.tabs.get(this.activeTabIndex).zoom = zoom;
+        }
+        if (this.webView != null) {
+            this.webView.getSettings().setTextZoom(zoom);
+        }
+    }
+
+    private void openReaderMode() {
+        if (this.webView == null || this.root == null) return;
+        final String url = currentUrl();
+        this.webView.evaluateJavascript(IosgramBrowserExtras.READER_EXTRACT_JS, result -> {
+            if (this.root == null || getParentActivity() == null) return;
+            if (!IosgramBrowserExtras.hasReadableBlocks(result)) {
+                BulletinFactory.of(this)
+                    .createSimpleBulletin(R.raw.info, IosgramConfig.t("Режим чтения недоступен для этой страницы", "Reader is not available on this page"))
+                    .show();
+                return;
+            }
+            IosgramBrowserExtras.showReaderView(
+                getParentActivity(),
+                this.root,
+                this.readerOverlayHolder,
+                insetTop,
+                insetBottom,
+                insetLeft,
+                insetRight,
+                result,
+                url,
+                () -> scheduleBackdropRefresh(100L)
+            );
+        });
+    }
+
+    private void syncActiveTab(String url, String title) {
+        if (this.activeTabIndex < 0 || this.activeTabIndex >= this.tabs.size()) return;
+        final IosgramBrowserExtras.TabEntry t = this.tabs.get(this.activeTabIndex);
+        if (!TextUtils.isEmpty(url)) t.url = url;
+        if (!TextUtils.isEmpty(title)) t.title = title;
+        t.desktop = this.desktop;
+        t.zoom = this.currentZoom;
+    }
+
+    private void saveActiveTabState() {
+        if (this.webView == null || this.activeTabIndex < 0 || this.activeTabIndex >= this.tabs.size()) return;
+        final IosgramBrowserExtras.TabEntry t = this.tabs.get(this.activeTabIndex);
+        t.url = currentUrl();
+        t.title = this.currentTitle;
+        t.desktop = this.desktop;
+        t.zoom = this.currentZoom;
+        final Bundle b = new Bundle();
+        try {
+            this.webView.saveState(b);
+            t.state = b;
+        } catch (Throwable ignore) {
+            t.state = null;
+        }
+    }
+
+    private void showTabs() {
+        saveActiveTabState();
+        IosgramBrowserExtras.showTabsSheet(this, this.tabs, this.activeTabIndex, new IosgramBrowserExtras.TabCallbacks() {
+            @Override
+            public void onSelect(int index) {
+                switchToTab(index);
+            }
+
+            @Override
+            public void onClose(int index) {
+                closeTab(index);
+            }
+
+            @Override
+            public void onNewTab() {
+                openNewTab();
+            }
+        });
+    }
+
+    private void switchToTab(int index) {
+        if (index < 0 || index >= this.tabs.size() || index == this.activeTabIndex) return;
+        IosgramBrowserExtras.dismissOverlay(this.root, this.readerOverlayHolder);
+        saveActiveTabState();
+        this.activeTabIndex = index;
+        final IosgramBrowserExtras.TabEntry next = this.tabs.get(index);
+        this.desktop = next.desktop;
+        this.currentZoom = next.zoom;
+        this.currentTitle = next.title != null ? next.title : "";
+        this.lastKnownUrl = next.url;
+        if (this.webView != null) {
+            this.webView.getSettings().setUserAgentString(this.desktop ? DESKTOP_UA : null);
+            this.webView.getSettings().setTextZoom(this.currentZoom);
+            boolean restored = false;
+            if (next.state != null) {
+                try {
+                    restored = this.webView.restoreState(next.state) != null;
+                } catch (Throwable ignore) {
+                    restored = false;
+                }
+            }
+            if (!restored && !TextUtils.isEmpty(next.url)) {
+                this.webView.loadUrl(next.url);
+            }
+        }
+        hideIosErrorPage();
+        updateChrome(next.url);
+        scheduleBackdropRefresh(160L);
+    }
+
+    private void openNewTab() {
+        IosgramBrowserExtras.dismissOverlay(this.root, this.readerOverlayHolder);
+        saveActiveTabState();
+        final String home = "https://www.google.com";
+        final IosgramBrowserExtras.TabEntry tab = new IosgramBrowserExtras.TabEntry(home, "", false, IosgramBrowserStore.getPageZoom());
+        this.tabs.add(tab);
+        this.activeTabIndex = this.tabs.size() - 1;
+        this.desktop = false;
+        this.currentZoom = tab.zoom;
+        this.currentTitle = "";
+        this.lastKnownUrl = home;
+        if (this.webView != null) {
+            this.webView.clearHistory();
+            this.webView.getSettings().setUserAgentString(null);
+            this.webView.getSettings().setTextZoom(this.currentZoom);
+            this.webView.loadUrl(home);
+        }
+        hideIosErrorPage();
+        updateChrome(home);
+        startEdit();
+    }
+
+    private void closeTab(int index) {
+        if (this.tabs.size() <= 1 || index < 0 || index >= this.tabs.size()) return;
+        this.tabs.remove(index);
+        if (index < this.activeTabIndex) {
+            this.activeTabIndex--;
+        } else if (index == this.activeTabIndex) {
+            this.activeTabIndex = Math.min(this.activeTabIndex, this.tabs.size() - 1);
+            final IosgramBrowserExtras.TabEntry next = this.tabs.get(this.activeTabIndex);
+            this.desktop = next.desktop;
+            this.currentZoom = next.zoom;
+            this.currentTitle = next.title != null ? next.title : "";
+            this.lastKnownUrl = next.url;
+            if (this.webView != null) {
+                this.webView.getSettings().setUserAgentString(this.desktop ? DESKTOP_UA : null);
+                this.webView.getSettings().setTextZoom(this.currentZoom);
+                boolean restored = false;
+                if (next.state != null) {
+                    try {
+                        restored = this.webView.restoreState(next.state) != null;
+                    } catch (Throwable ignore) {
+                        restored = false;
+                    }
+                }
+                if (!restored && !TextUtils.isEmpty(next.url)) {
+                    this.webView.loadUrl(next.url);
+                }
+            }
+            hideIosErrorPage();
+            updateChrome(next.url);
+        }
+    }
+
     private void showProtectionMenu(View anchor) {
         final String host = this.currentPageHost;
         final int pageCount = IosgramAdBlock.pageBlockedCount();
         final boolean allowed = IosgramAdBlock.isHostAllowed(host);
-        final ItemOptions opts = ItemOptions.makeOptions(this, anchor);
-        if (!TextUtils.isEmpty(host)) {
-            opts.add(
-                allowed ? R.drawable.ios_chat_context_menu_check : R.drawable.ios_chat_list_proxyshieldicon,
-                allowed
-                    ? IosgramConfig.t("Включить защиту для " + host, "Enable Protection for " + host)
-                    : IosgramConfig.t("Отключить защиту для " + host, "Pause Protection for " + host),
-                () -> {
+        IosgramBrowserExtras.showPageSettingsSheet(
+            this,
+            host,
+            pageCount,
+            allowed,
+            this.desktop,
+            this.currentZoom,
+            new IosgramBrowserExtras.PageSettingsCallbacks() {
+                @Override
+                public void onZoom(int zoom) {
+                    applyPageZoom(zoom);
+                }
+
+                @Override
+                public void onReader() {
+                    openReaderMode();
+                }
+
+                @Override
+                public void onToggleDesktop() {
+                    desktop = !desktop;
+                    if (webView != null) {
+                        webView.getSettings().setUserAgentString(desktop ? DESKTOP_UA : null);
+                        webView.reload();
+                    }
+                }
+
+                @Override
+                public void onToggleSiteAdBlock() {
                     IosgramAdBlock.setHostAllowed(host, !allowed);
                     IosgramAdBlock.resetPage(host);
-                    if (this.webView != null) this.webView.reload();
+                    if (webView != null) webView.reload();
                     updateShieldIndicator();
                 }
-            );
-        }
-        opts.add(
-            R.drawable.ios_item_list_icons_noads,
-            IosgramConfig.t("На странице заблокировано: " + pageCount, "Blocked on page: " + pageCount),
-            () -> {}
+            }
         );
-        opts.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        opts.show();
     }
 
     private void showMenu(View anchor) {
         final ItemOptions opts = ItemOptions.makeOptions(this, anchor);
-        if (this.webView != null && this.webView.canGoForward()) {
-            opts.add(R.drawable.ios_instant_view_forward, IosgramConfig.t("Вперёд", "Forward"), () -> {
-                if (this.webView != null && this.webView.canGoForward()) {
-                    this.webView.goForward();
+        final String url = currentUrl();
+        final boolean storable = IosgramBrowserStore.isStorableUrl(url);
+
+        opts.add(
+            R.drawable.ios_chat_list_tableicon,
+            IosgramConfig.t("Вкладки", "Tabs") + " (" + Math.max(1, this.tabs.size()) + ")",
+            this::showTabs
+        );
+        opts.add(
+            R.drawable.ios_instant_view_newtab,
+            IosgramConfig.t("Новая вкладка", "New Tab"),
+            this::openNewTab
+        );
+        opts.add(
+            R.drawable.ios_instant_view_opendocument,
+            IosgramConfig.t("Режим чтения", "Show Reader"),
+            this::openReaderMode
+        );
+        opts.add(
+            R.drawable.ios_instant_view_settings,
+            IosgramConfig.t("Настройки страницы (Aa)", "Page Settings (Aa)"),
+            () -> showProtectionMenu(anchor)
+        );
+        if (storable) {
+            final boolean isBm = IosgramBrowserStore.isBookmarked(url);
+            opts.add(
+                R.drawable.ios_item_list_icons_stars,
+                isBm ? IosgramConfig.t("Убрать из закладок", "Remove Bookmark") : IosgramConfig.t("Добавить в закладки", "Add Bookmark"),
+                () -> {
+                    final boolean added = IosgramBrowserStore.toggleBookmark(IosgramAdBlock.stripTrackingParams(url), this.currentTitle);
+                    BulletinFactory.of(this).createSimpleBulletin(
+                        R.raw.saved_messages,
+                        added ? IosgramConfig.t("Добавлено в закладки", "Added to Bookmarks") : IosgramConfig.t("Удалено из закладок", "Removed from Bookmarks")
+                    ).show();
                 }
-            });
+            );
+            final boolean inRl = IosgramBrowserStore.isInReadingList(url);
+            opts.add(
+                R.drawable.ios_instant_view_bookmark,
+                inRl ? IosgramConfig.t("Убрать из списка для чтения", "Remove from Reading List") : IosgramConfig.t("Добавить в список для чтения", "Add to Reading List"),
+                () -> {
+                    final boolean added = IosgramBrowserStore.toggleReadingList(IosgramAdBlock.stripTrackingParams(url), this.currentTitle);
+                    BulletinFactory.of(this).createSimpleBulletin(
+                        R.raw.saved_messages,
+                        added ? IosgramConfig.t("Добавлено в список для чтения", "Added to Reading List") : IosgramConfig.t("Удалено из списка для чтения", "Removed from Reading List")
+                    ).show();
+                }
+            );
         }
+        opts.add(
+            R.drawable.ios_item_list_icons_clock,
+            IosgramConfig.t("Закладки и история", "Bookmarks & History"),
+            () -> IosgramBrowserExtras.showLibrarySheet(this, 0, target -> go(target))
+        );
         opts.add(R.drawable.ios_navigation_share, IosgramConfig.t("Поделиться", "Share"), this::share);
         opts.add(R.drawable.ios_chat_context_menu_copy, IosgramConfig.t("Скопировать ссылку", "Copy Link"), () -> {
-            final String url = currentUrl();
             if (!TextUtils.isEmpty(url)) {
                 AndroidUtilities.addToClipboard(IosgramAdBlock.stripTrackingParams(url));
                 BulletinFactory.of(this).createCopyLinkBulletin().show();
@@ -1781,23 +2210,6 @@ public class IosgramBrowser extends BaseFragment {
             if (this.webView != null) this.webView.reload();
             updateShieldIndicator();
         });
-
-        final String host = this.currentPageHost;
-        if (enabled && !TextUtils.isEmpty(host)) {
-            final boolean allowed = IosgramAdBlock.isHostAllowed(host);
-            opts.add(
-                allowed ? R.drawable.ios_chat_context_menu_check : R.drawable.ios_chat_list_proxyshieldicon,
-                allowed
-                    ? IosgramConfig.t("Включить AdBlock на этом сайте", "Enable AdBlock on This Site")
-                    : IosgramConfig.t("Отключить AdBlock на этом сайте", "Disable AdBlock on This Site"),
-                () -> {
-                    IosgramAdBlock.setHostAllowed(host, !allowed);
-                    IosgramAdBlock.resetPage(host);
-                    if (this.webView != null) this.webView.reload();
-                    updateShieldIndicator();
-                }
-            );
-        }
 
         opts.add(R.drawable.ios_chat_context_menu_browser, IosgramConfig.t("Открыть в браузере", "Open in Browser"), this::openExternal);
         opts.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
@@ -1859,6 +2271,13 @@ public class IosgramBrowser extends BaseFragment {
             if (invoked) hideCustomView();
             return false;
         }
+        if (this.readerOverlayHolder[0] != null) {
+            if (invoked) {
+                IosgramBrowserExtras.dismissOverlay(this.root, this.readerOverlayHolder);
+                scheduleBackdropRefresh(100L);
+            }
+            return false;
+        }
         if (this.searching) {
             if (invoked) closeSearch();
             return false;
@@ -1914,6 +2333,8 @@ public class IosgramBrowser extends BaseFragment {
             this.root.removeCallbacks(this.refreshBlockedRunnable);
         }
         releaseEdgeBackdrop();
+        IosgramBrowserExtras.dismissOverlay(this.root, this.readerOverlayHolder);
+        if (this.pullPill != null) this.pullPill.animate().cancel();
         if (this.bottomBg != null) this.bottomBg.animate().cancel();
         if (this.compactPill != null) this.compactPill.animate().cancel();
         if (this.bottomScrim != null) this.bottomScrim.animate().cancel();
