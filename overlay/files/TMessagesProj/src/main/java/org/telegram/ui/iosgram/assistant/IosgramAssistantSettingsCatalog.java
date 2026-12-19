@@ -656,6 +656,14 @@ public final class IosgramAssistantSettingsCatalog {
             || lower.contains("проверь сеть") || lower.contains("по лог") || lower.contains("логи ")) {
             return false;
         }
+        // Avoid hijacking everyday chat or media-playback phrases into local settings search.
+        if (lower.contains("как дела") || lower.contains("как ты") || lower.contains("как жизнь")
+            || lower.contains("как сам") || lower.contains("как настроение") || lower.contains("как погода")
+            || lower.contains("как приготовить") || lower.contains("как написать")
+            || lower.contains("включи музык") || lower.contains("включи трек") || lower.contains("включи песн")
+            || lower.contains("how are you") || lower.contains("how's it going") || lower.contains("play music")) {
+            return false;
+        }
         return lower.contains("как ") || lower.contains("где ") || lower.contains("включ")
             || lower.contains("выключ") || lower.contains("отключ") || lower.contains("убрат")
             || lower.contains("убери") || lower.contains("скрой") || lower.contains("скрыть")

@@ -356,8 +356,13 @@ public final class IosgramAssistantReminders {
         if (TextUtils.isEmpty(text)) return false;
         final long selfId = UserConfig.getInstance(account).getClientUserId();
         if (selfId == 0L) return false;
-        final int nowSec = (int) (System.currentTimeMillis() / 1000L);
-        final int schedSec = Math.max(nowSec + 65, (int) (triggerMs / 1000L));
+        final long nowSec = System.currentTimeMillis() / 1000L;
+        final long rawSec = triggerMs / 1000L;
+        // Guard against 32-bit int overflow (>2038) and silently clamping far-past/far-future dates.
+        final long minSec = nowSec + 65L;
+        final long maxSec = nowSec + 365L * 86400L;
+        if (rawSec <= 0L || rawSec < nowSec - 60L || rawSec > maxSec) return false;
+        final int schedSec = (int) Math.max(minSec, Math.min(maxSec, rawSec));
         try {
             AccountInstance.getInstance(account).getSendMessagesHelper()
                 .sendMessage(buildScheduledSavedParams(selfId, text, schedSec));

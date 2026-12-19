@@ -2,8 +2,10 @@ package org.telegram.ui.iosgram.assistant;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -27,6 +29,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.ios.IosColors;
+import org.telegram.ui.iosgram.IosgramConfig;
 import org.telegram.ui.iosgram.IosgramMarkdown;
 import org.telegram.ui.iosgram.IosgramSheet;
 
@@ -308,7 +311,7 @@ public final class IosgramAssistantMarkdown {
                 out.setSpan(new URLSpan(url) {
                     @Override
                     public void onClick(android.view.View widget) {
-                        Browser.openUrl(widget.getContext(), url);
+                        openExternalUrlConfirmed(widget.getContext(), label, url);
                     }
                 }, st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new ForegroundColorSpan(accentColor), st, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -374,7 +377,7 @@ public final class IosgramAssistantMarkdown {
                         if (request != null && request.getUrl() != null) {
                             final String u = request.getUrl().toString();
                             if (u.startsWith("https://") || u.startsWith("http://")) {
-                                Browser.openUrl(context, u);
+                                openExternalUrlConfirmed(context, "", u);
                             }
                         }
                         return true;
@@ -383,8 +386,48 @@ public final class IosgramAssistantMarkdown {
                 wv.loadDataWithBaseURL("https://assistant.iosgram.local/", doc, "text/html", StandardCharsets.UTF_8.name(), null);
                 final int h = Math.max(dp(260), Math.min(dp(560), (int) (AndroidUtilities.displaySize.y * 0.62f)));
                 content.addView(wv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (h / AndroidUtilities.density), 0, 0, 0, 8));
+                setOnDismissListener(d -> {
+                    try {
+                        wv.stopLoading();
+                        wv.removeAllViews();
+                        wv.destroy();
+                    } catch (Throwable ignore) {
+                    }
+                });
             }
         };
         sheet.show();
+    }
+
+    static void openExternalUrlConfirmed(Context context, String label, String url) {
+        if (context == null || TextUtils.isEmpty(url)) return;
+        final String trimmed = url.trim();
+        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) return;
+        String host = trimmed;
+        try {
+            final Uri uri = Uri.parse(trimmed);
+            if (uri != null && !TextUtils.isEmpty(uri.getHost())) {
+                host = uri.getHost();
+            }
+        } catch (Throwable ignore) {
+        }
+        final String cleanLabel = label == null ? "" : label.trim().toLowerCase(java.util.Locale.US);
+        final String cleanHost = host.toLowerCase(java.util.Locale.US);
+        // When the link text exactly matches the destination host (or full URL), open directly;
+        // otherwise confirm so spoofed labels like "[google.com](https://evil.example)" are caught.
+        if (!cleanLabel.isEmpty() && (cleanLabel.equals(cleanHost) || cleanLabel.equals(trimmed.toLowerCase(java.util.Locale.US)))) {
+            Browser.openUrl(context, trimmed);
+            return;
+        }
+        try {
+            new AlertDialog.Builder(context)
+                .setTitle(IosgramConfig.t("Открыть ссылку?", "Open link?"))
+                .setMessage(IosgramConfig.t("Домен: ", "Host: ") + host + "\n\n" + trimmed)
+                .setNegativeButton(IosgramConfig.t("Отмена", "Cancel"), null)
+                .setPositiveButton(IosgramConfig.t("Открыть", "Open"), (d, w) -> Browser.openUrl(context, trimmed))
+                .show();
+        } catch (Throwable ignore) {
+            Browser.openUrl(context, trimmed);
+        }
     }
 }

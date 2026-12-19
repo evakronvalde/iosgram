@@ -1173,7 +1173,7 @@ final class IosgramAssistantV2Actions {
 
     private void makeAnimatedVideoSticker(String path, boolean isEmoji, boolean circle) {
         final Message pending = pendingMsg(IosgramConfig.t("Конвертирую видео в WebM (до 3 сек)...", "Converting video to WebM..."));
-        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_HEAVY_QUEUE.postRunnable(() -> {
             final File out = IosgramAssistantStickers.videoToWebm(path, isEmoji, circle);
             finishWebmSticker(pending, out, isEmoji);
         });
@@ -1969,7 +1969,7 @@ final class IosgramAssistantV2Actions {
             return;
         }
         final Message pending = pendingMsg(IosgramConfig.t("Вырезаю фон (ML Kit)...", "Removing background..."));
-        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_HEAVY_QUEUE.postRunnable(() -> {
             final Bitmap src = IosgramAssistantCreative.decodeSampled(target, 1280);
             final Bitmap fg = src != null ? IosgramAssistantStickers.removeBackground(src) : null;
             if (src != null) src.recycle();

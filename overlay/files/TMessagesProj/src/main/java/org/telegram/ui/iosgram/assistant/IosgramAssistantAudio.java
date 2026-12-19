@@ -253,7 +253,8 @@ public final class IosgramAssistantAudio {
 
     private static void writeMp3WithId3v23(File src, File dst, String title, String artist, String album,
                                            int durationSec, byte[] coverJpeg) throws IOException {
-        final byte[] tagBytes = buildId3v23Tag(title, artist, album, durationSec, coverJpeg);
+        final byte[] preservedFrames = extractPreservedId3v23Frames(src);
+        final byte[] tagBytes = buildId3v23Tag(title, artist, album, durationSec, coverJpeg, preservedFrames);
         final long fileLen = src.length();
         long skipBytes = 0L;
         boolean hasId3v1Tail = false;
@@ -327,13 +328,69 @@ public final class IosgramAssistantAudio {
         return off;
     }
 
+    private static byte[] extractPreservedId3v23Frames(File src) {
+        try (FileInputStream fis = new FileInputStream(src)) {
+            final byte[] hdr = new byte[10];
+            if (readFully(fis, hdr) != 10 || hdr[0] != 'I' || hdr[1] != 'D' || hdr[2] != '3') return null;
+            final int ver = hdr[3] & 0xFF;
+            if (ver != 3 && ver != 4) return null;
+            final int tagFlags = hdr[5] & 0xFF;
+            if ((tagFlags & 0x80) != 0) return null; // skip tag-level unsync safely
+            final int tagSize = readSyncsafe(hdr, 6);
+            if (tagSize <= 0 || tagSize > 8 * 1024 * 1024) return null;
+            final byte[] body = new byte[tagSize];
+            if (readFully(fis, body) != tagSize) return null;
+            int pos = 0;
+            if ((tagFlags & 0x40) != 0 && body.length >= 4) {
+                final int extSize = ver >= 4 ? readSyncsafe(body, 0) : readBe32(body, 0) + 4;
+                if (extSize > 0 && extSize < body.length) pos = extSize;
+            }
+            final ByteArrayOutputStream kept = new ByteArrayOutputStream();
+            while (pos + 10 <= body.length) {
+                final byte b0 = body[pos];
+                if (b0 == 0) break; // padding
+                final String id = new String(body, pos, 4, StandardCharsets.ISO_8859_1);
+                int fSize = ver >= 4 ? readSyncsafe(body, pos + 4) : readBe32(body, pos + 4);
+                if (ver >= 4 && (fSize < 0 || pos + 10 + fSize > body.length)) {
+                    final int alt = readBe32(body, pos + 4);
+                    if (alt > 0 && pos + 10 + alt <= body.length) fSize = alt;
+                }
+                final int fFlags2 = body[pos + 9] & 0xFF;
+                pos += 10;
+                if (fSize <= 0 || pos + fSize > body.length) break;
+                final boolean overwrite = "TIT2".equals(id) || "TPE1".equals(id) || "TALB".equals(id)
+                    || "TLEN".equals(id) || "APIC".equals(id);
+                if (!overwrite && id.matches("[A-Z0-9]{4}") && fSize <= 512 * 1024) {
+                    // Only carry forward standard uncompressed/unencrypted frames valid as ID3v2.3.
+                    final boolean v23Skip = (ver == 3 && (fFlags2 & 0xC0) != 0)
+                        || (ver >= 4 && ((fFlags2 & 0x0E) != 0 || "TDRC".equals(id)));
+                    if (!v23Skip) {
+                        writeFrameHeader(kept, id, fSize);
+                        kept.write(body, pos, fSize);
+                    } else if (ver >= 4 && "TDRC".equals(id) && fSize >= 5) {
+                        // Map ID3v2.4 TDRC year (e.g. "2024-05-01") into ID3v2.3 TYER.
+                        final String raw = new String(body, pos + 1, fSize - 1, StandardCharsets.ISO_8859_1).trim();
+                        if (raw.length() >= 4 && raw.substring(0, 4).matches("\\d{4}")) {
+                            writeLatinTextFrame(kept, "TYER", raw.substring(0, 4));
+                        }
+                    }
+                }
+                pos += fSize;
+            }
+            return kept.size() > 0 ? kept.toByteArray() : null;
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
     private static byte[] buildId3v23Tag(String title, String artist, String album,
-                                         int durationSec, byte[] coverJpeg) throws IOException {
+                                         int durationSec, byte[] coverJpeg, byte[] preservedFrames) throws IOException {
         final ByteArrayOutputStream frames = new ByteArrayOutputStream();
         if (!TextUtils.isEmpty(title)) writeTextFrame(frames, "TIT2", title);
         if (!TextUtils.isEmpty(artist)) writeTextFrame(frames, "TPE1", artist);
         if (!TextUtils.isEmpty(album)) writeTextFrame(frames, "TALB", album);
         if (durationSec > 0) writeLatinTextFrame(frames, "TLEN", String.valueOf(durationSec * 1000L));
+        if (preservedFrames != null && preservedFrames.length > 0) frames.write(preservedFrames);
         if (coverJpeg != null && coverJpeg.length > 0) writeApicFrame(frames, coverJpeg);
 
         final byte[] body = frames.toByteArray();
@@ -882,8 +939,9 @@ public final class IosgramAssistantAudio {
             if (startUs > 0L) ex.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
 
             final String inMime = inFmt.getString(MediaFormat.KEY_MIME);
-            final int sampleRate = inFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? inFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
-            final int channels = Math.max(1, Math.min(2, inFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? inFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2));
+            int sampleRate = inFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? inFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
+            int channels = Math.max(1, Math.min(2, inFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? inFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2));
+            int rawChannels = inFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? inFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
 
             dec = MediaCodec.createDecoderByType(inMime);
             dec.configure(inFmt, null, null, 0);
@@ -905,12 +963,14 @@ public final class IosgramAssistantAudio {
             final MediaCodec.BufferInfo eInfo = new MediaCodec.BufferInfo();
             boolean inDone = false;
             boolean decDone = false;
+            boolean encInputDone = false;
             boolean encDone = false;
+            boolean hitDurationCap = false;
             double resamplePos = 0.0;
             long writtenFrames = 0L;
             final long maxTotalFrames = (long) sampleRate * 480L; // cap 8 minutes for safety
             final ByteArrayOutputStream pcmQueue = new ByteArrayOutputStream(32768);
-            final int bytesPerFrame = channels * 2;
+            int bytesPerFrame = channels * 2;
             final long timeoutUs = 5000L;
 
             while (!encDone) {
@@ -933,34 +993,59 @@ public final class IosgramAssistantAudio {
                 }
                 if (!decDone && pcmQueue.size() < 65536) {
                     final int outIdx = dec.dequeueOutputBuffer(dInfo, timeoutUs);
-                    if (outIdx >= 0) {
+                    if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        final MediaFormat outFmt = dec.getOutputFormat();
+                        if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                            sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                        }
+                        if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                            rawChannels = Math.max(1, outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+                            channels = Math.min(2, rawChannels);
+                            bytesPerFrame = channels * 2;
+                        }
+                    } else if (outIdx >= 0) {
                         final ByteBuffer ob = dec.getOutputBuffer(outIdx);
                         if (ob != null && dInfo.size > 0 && dInfo.presentationTimeUs >= startUs - 50_000L) {
                             ob.position(dInfo.offset);
                             ob.limit(dInfo.offset + dInfo.size);
-                            final int inFrames = dInfo.size / bytesPerFrame;
-                            if (Math.abs(speed - 1.0f) < 0.005f) {
-                                final byte[] raw = new byte[dInfo.size];
-                                ob.get(raw);
-                                pcmQueue.write(raw);
-                            } else {
-                                final short[] samples = new short[inFrames * channels];
-                                ob.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
-                                final byte[] pair = new byte[bytesPerFrame];
-                                while (resamplePos < inFrames - 1) {
-                                    final int i0 = (int) resamplePos;
-                                    final float frac = (float) (resamplePos - i0);
-                                    for (int ch = 0; ch < channels; ch++) {
-                                        final short s0 = samples[i0 * channels + ch];
-                                        final short s1 = samples[(i0 + 1) * channels + ch];
-                                        final short val = (short) Math.max(-32768, Math.min(32767, Math.round(s0 + (s1 - s0) * frac)));
-                                        pair[ch * 2] = (byte) (val & 0xFF);
-                                        pair[ch * 2 + 1] = (byte) ((val >> 8) & 0xFF);
+                            final int inBytesPerFrame = rawChannels * 2;
+                            final int inFrames = dInfo.size / inBytesPerFrame;
+                            if (inFrames > 0) {
+                                final short[] rawSamples = new short[inFrames * rawChannels];
+                                ob.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(rawSamples);
+                                // Downmix multi-channel PCM (>2ch) cleanly to stereo when needed.
+                                final short[] samples;
+                                if (rawChannels == channels) {
+                                    samples = rawSamples;
+                                } else {
+                                    samples = new short[inFrames * channels];
+                                    for (int f = 0; f < inFrames; f++) {
+                                        for (int ch = 0; ch < channels; ch++) {
+                                            samples[f * channels + ch] = rawSamples[f * rawChannels + ch];
+                                        }
                                     }
-                                    pcmQueue.write(pair);
-                                    resamplePos += speed;
                                 }
-                                resamplePos -= Math.max(1, inFrames - 1);
+                                if (Math.abs(speed - 1.0f) < 0.005f) {
+                                    final byte[] pcm = new byte[samples.length * 2];
+                                    ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples);
+                                    pcmQueue.write(pcm);
+                                } else if (inFrames > 1) {
+                                    final byte[] pair = new byte[bytesPerFrame];
+                                    while (resamplePos < inFrames - 1) {
+                                        final int i0 = (int) resamplePos;
+                                        final float frac = (float) (resamplePos - i0);
+                                        for (int ch = 0; ch < channels; ch++) {
+                                            final short s0 = samples[i0 * channels + ch];
+                                            final short s1 = samples[(i0 + 1) * channels + ch];
+                                            final short val = (short) Math.max(-32768, Math.min(32767, Math.round(s0 + (s1 - s0) * frac)));
+                                            pair[ch * 2] = (byte) (val & 0xFF);
+                                            pair[ch * 2 + 1] = (byte) ((val >> 8) & 0xFF);
+                                        }
+                                        pcmQueue.write(pair);
+                                        resamplePos += speed;
+                                    }
+                                    resamplePos -= (inFrames - 1);
+                                }
                             }
                         }
                         dec.releaseOutputBuffer(outIdx, false);
@@ -969,7 +1054,7 @@ public final class IosgramAssistantAudio {
                         }
                     }
                 }
-                if (pcmQueue.size() > 0 || decDone) {
+                if (!encInputDone && (pcmQueue.size() > 0 || decDone)) {
                     final int eInIdx = enc.dequeueInputBuffer(timeoutUs);
                     if (eInIdx >= 0) {
                         final ByteBuffer eb = enc.getInputBuffer(eInIdx);
@@ -985,8 +1070,12 @@ public final class IosgramAssistantAudio {
                                 writtenFrames += take / bytesPerFrame;
                                 enc.queueInputBuffer(eInIdx, 0, take, ptsUs, 0);
                             } else {
+                                if (writtenFrames >= maxTotalFrames && pcmQueue.size() > 0) {
+                                    hitDurationCap = true;
+                                }
                                 enc.queueInputBuffer(eInIdx, 0, 0, (writtenFrames * 1_000_000L) / sampleRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                                 pcmQueue.reset();
+                                encInputDone = true;
                                 decDone = true;
                             }
                         }
@@ -1016,6 +1105,9 @@ public final class IosgramAssistantAudio {
                     eOutIdx = enc.dequeueOutputBuffer(eInfo, 0);
                 }
             }
+            if (hitDurationCap) {
+                FileLog.e("IosgramAssistantAudio: transcodeAudio hit 8-minute safety cap for " + tag);
+            }
             if (muxStarted) mux.stop();
             return (out.exists() && out.length() > 512) ? out : null;
         } catch (Throwable e) {
@@ -1023,8 +1115,14 @@ public final class IosgramAssistantAudio {
             if (out.exists()) out.delete();
             return null;
         } finally {
-            if (dec != null) try { dec.stop(); dec.release(); } catch (Throwable ignore) {}
-            if (enc != null) try { enc.stop(); enc.release(); } catch (Throwable ignore) {}
+            if (dec != null) {
+                try { dec.stop(); } catch (Throwable ignore) {}
+                try { dec.release(); } catch (Throwable ignore) {}
+            }
+            if (enc != null) {
+                try { enc.stop(); } catch (Throwable ignore) {}
+                try { enc.release(); } catch (Throwable ignore) {}
+            }
             if (mux != null) try { mux.release(); } catch (Throwable ignore) {}
             if (ex != null) try { ex.release(); } catch (Throwable ignore) {}
         }

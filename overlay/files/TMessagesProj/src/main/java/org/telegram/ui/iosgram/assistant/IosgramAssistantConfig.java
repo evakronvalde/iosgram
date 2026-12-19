@@ -225,12 +225,14 @@ public final class IosgramAssistantConfig {
 
     public static String getCobaltUrl() {
         final String v = prefs().getString(K_COBALT_URL, "");
-        return v != null ? v.trim() : "";
+        final String clean = v != null ? v.trim() : "";
+        return isAllowedCustomUrl(clean) ? clean : "";
     }
 
     public static void setCobaltUrl(String url) {
         String clean = url != null ? url.trim() : "";
         while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+        if (!clean.isEmpty() && !isAllowedCustomUrl(clean)) return;
         prefs().edit().putString(K_COBALT_URL, clean).apply();
     }
 
@@ -648,6 +650,54 @@ public final class IosgramAssistantConfig {
         }
         if (!dir.exists()) dir.mkdirs();
         return dir;
+    }
+
+    /** Returns true only when {@code path} resolves canonically inside assistant mediaDir or Telegram cache/media dirs. */
+    public static boolean isAllowedLocalMediaPath(String path) {
+        if (TextUtils.isEmpty(path)) return false;
+        try {
+            final File target = new File(path);
+            final String canon = target.getCanonicalPath();
+            final File mDir = mediaDir();
+            if (isInsideCanonicalDir(canon, mDir)) return true;
+            if (ApplicationLoader.applicationContext != null) {
+                if (isInsideCanonicalDir(canon, ApplicationLoader.applicationContext.getCacheDir())) return true;
+                final File extCache = ApplicationLoader.applicationContext.getExternalCacheDir();
+                if (extCache != null && isInsideCanonicalDir(canon, extCache)) return true;
+            }
+            if (isInsideCanonicalDir(canon, FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE))) return true;
+            if (isInsideCanonicalDir(canon, FileLoader.checkDirectory(FileLoader.MEDIA_DIR_IMAGE))) return true;
+            if (isInsideCanonicalDir(canon, FileLoader.checkDirectory(FileLoader.MEDIA_DIR_VIDEO))) return true;
+            if (isInsideCanonicalDir(canon, FileLoader.checkDirectory(FileLoader.MEDIA_DIR_AUDIO))) return true;
+            if (isInsideCanonicalDir(canon, FileLoader.checkDirectory(FileLoader.MEDIA_DIR_DOCUMENT))) return true;
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
+    private static boolean isInsideCanonicalDir(String targetCanon, File dir) {
+        if (TextUtils.isEmpty(targetCanon) || dir == null) return false;
+        try {
+            String base = dir.getCanonicalPath();
+            if (!base.endsWith(File.separator)) base = base + File.separator;
+            return targetCanon.startsWith(base);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    /** Deletes a media file only if it lives canonically inside assistant's own {@link #mediaDir()}. */
+    public static void deleteOwnedMediaFile(String path) {
+        if (TextUtils.isEmpty(path)) return;
+        try {
+            final File target = new File(path);
+            if (!target.exists() || !target.isFile()) return;
+            if (isInsideCanonicalDir(target.getCanonicalPath(), mediaDir())) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     private static File legacyExternalMediaDir() {

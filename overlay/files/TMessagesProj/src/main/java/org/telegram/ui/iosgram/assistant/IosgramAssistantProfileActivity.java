@@ -794,7 +794,15 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
             aiModeRow.setValue(providerLabel);
         }
         if (msgCountRow != null) {
-            msgCountRow.setSubtitleText(String.valueOf(IosgramAssistantStore.get().count(currentAccount)));
+            final int acc = currentAccount;
+            IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                final int cnt = IosgramAssistantStore.get().count(acc);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (msgCountRow != null) {
+                        msgCountRow.setSubtitleText(String.valueOf(cnt));
+                    }
+                });
+            });
         }
         if (aiReqsRow != null) {
             final int reqs = IosgramAssistantConfig.getAiRequestCount();
@@ -856,7 +864,11 @@ public final class IosgramAssistantProfileActivity extends BaseFragment {
                 if (onClear != null) {
                     onClear.run();
                 } else {
-                    IosgramAssistantStore.get().clear(currentAccount);
+                    final int acc = currentAccount;
+                    IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                        IosgramAssistantStore.get().clear(acc);
+                        AndroidUtilities.runOnUIThread(this::refreshDynamicInfo);
+                    });
                 }
                 refreshDynamicInfo();
                 if (getParentActivity() != null) {

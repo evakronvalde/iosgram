@@ -300,7 +300,9 @@ public final class IosgramAssistantCreative {
             bubbleH[i] = bubblePadY + 28 + replyH + sl.getHeight() + (q.time.isEmpty() ? 10 : 22);
             totalH += Math.max(avSize, bubbleH[i]) + 14;
         }
-        totalH = Math.max(120, Math.min(512, totalH + 10));
+        // Render at full natural height so multi-reply quotes are never clipped; scale down to 512 px afterwards.
+        final int naturalH = Math.max(120, Math.min(2048, totalH + 10));
+        totalH = naturalH;
 
         final Bitmap bmp = Bitmap.createBitmap(canvasW, totalH, Bitmap.Config.ARGB_8888);
         final Canvas c = new Canvas(bmp);
@@ -350,7 +352,14 @@ public final class IosgramAssistantCreative {
         }
 
         final File out = new File(IosgramAssistantConfig.mediaDir(), "quote_" + System.currentTimeMillis() + ".webp");
-        IosgramAssistantMedia.saveWebp(bmp, out, 94, false);
+        Bitmap toSave = bmp;
+        if (bmp.getHeight() > 512) {
+            final float s = 512f / bmp.getHeight();
+            final int sw = Math.max(1, Math.round(bmp.getWidth() * s));
+            toSave = Bitmap.createScaledBitmap(bmp, sw, 512, true);
+        }
+        IosgramAssistantMedia.saveWebp(toSave, out, 94, false);
+        if (toSave != bmp) toSave.recycle();
         bmp.recycle();
         return out;
     }
@@ -832,12 +841,14 @@ public final class IosgramAssistantCreative {
 
     public static File imagesToPdf(List<String> paths) {
         if (paths == null || paths.isEmpty()) return null;
+        final int maxPages = 20;
+        final List<String> limited = paths.size() > maxPages ? paths.subList(0, maxPages) : paths;
         final PdfDocument pdf = new PdfDocument();
         int added = 0;
         try {
             final int pageW = 1240;
             final int pageH = 1754; // A4 @ 150dpi
-            for (String path : paths) {
+            for (String path : limited) {
                 final Bitmap b = decodeSampled(path, 1600);
                 if (b == null) continue;
                 try {
@@ -971,26 +982,8 @@ public final class IosgramAssistantCreative {
     // ---- Helpers ----
 
     public static Bitmap decodeSampled(String path, int maxDim) {
-        try {
-            final BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(path, opts);
-            if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
-            int sample = 1;
-            while (Math.max(opts.outWidth, opts.outHeight) / sample > maxDim * 2) sample *= 2;
-            opts.inJustDecodeBounds = false;
-            opts.inSampleSize = sample;
-            final Bitmap b = BitmapFactory.decodeFile(path, opts);
-            if (b == null) return null;
-            final int m = Math.max(b.getWidth(), b.getHeight());
-            if (m <= maxDim) return b;
-            final float s = (float) maxDim / m;
-            final Bitmap scaled = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * s)), Math.max(1, Math.round(b.getHeight() * s)), true);
-            if (scaled != b) b.recycle();
-            return scaled;
-        } catch (Throwable ignore) {
-            return null;
-        }
+        // Delegate to Media.decodeScaled so EXIF orientation is applied uniformly across Creative & LLM.
+        return IosgramAssistantMedia.decodeScaled(path, maxDim);
     }
 
     private static void drawAvatarCircle(Canvas c, String avatarPath, String name, int bgColor, float x, float y, float size) {

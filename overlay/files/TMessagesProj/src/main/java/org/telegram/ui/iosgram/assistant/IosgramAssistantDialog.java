@@ -114,8 +114,11 @@ public final class IosgramAssistantDialog {
     /** Synthetic message ID carrying the persistent reply keyboard markup. */
     private static final int KEYBOARD_MSG_ID = MSG_ID_OFFSET - 2;
 
-    /** Dedicated queue for assistant media/file IO so Utilities.globalQueue never stalls. */
+    /** Dedicated queue for light assistant IO (thumbnails, previews, metadata, DB cleanup). */
     static final DispatchQueue ASSISTANT_IO_QUEUE = new DispatchQueue("iosgram_assistant_io");
+
+    /** Separate queue for heavy transcodes/slicing/video-sticker encoding so light IO never stalls. */
+    static final DispatchQueue ASSISTANT_HEAVY_QUEUE = new DispatchQueue("iosgram_assistant_heavy");
 
     /** Activity result code for assistant file picker invoked from {@link ChatActivity}. */
     public static final int REQ_PICK_FILES = 9412;
@@ -1168,8 +1171,8 @@ public final class IosgramAssistantDialog {
         }
 
         void consumePendingFromBridge() {
-            final IncomingPayload payload = IosgramAssistantBridge.consumePendingPayload();
-            final String prompt = IosgramAssistantBridge.consumePendingPrompt();
+            final IncomingPayload payload = IosgramAssistantBridge.consumePendingPayload(account);
+            final String prompt = IosgramAssistantBridge.consumePendingPrompt(account);
             if (payload != null) {
                 ensureMessagesLoaded();
                 engine.handleIncomingPayload(payload);
@@ -1182,11 +1185,16 @@ public final class IosgramAssistantDialog {
 
         void ensureMessagesLoaded() {
             if (messagesLoaded) return;
-            messagesLoaded = true;
-            IosgramAssistantStore.get().cleanupStalePending(account);
-            messages.clear();
-            messages.addAll(IosgramAssistantStore.get().loadRecent(account, 200));
-            rebuildPreviewAndDialog();
+            try {
+                IosgramAssistantStore.get().cleanupStalePending(account);
+                final List<Message> loaded = IosgramAssistantStore.get().loadRecent(account, 200);
+                messages.clear();
+                messages.addAll(loaded);
+                messagesLoaded = true;
+                rebuildPreviewAndDialog();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
         }
 
         synchronized void ensureRegisteredInMemory() {
@@ -1503,6 +1511,7 @@ public final class IosgramAssistantDialog {
             AndroidUtilities.runOnUIThread(() -> {
                 ensureMessagesLoaded();
                 final ArrayList<Integer> removed = new ArrayList<>();
+                final ArrayList<String> filesToDelete = new ArrayList<>();
                 for (Integer tid : tgIds) {
                     if (tid == null) continue;
                     final long lid = toLocalId(tid);
@@ -1510,11 +1519,18 @@ public final class IosgramAssistantDialog {
                     IosgramAssistantStore.get().delete(account, lid);
                     for (int i = messages.size() - 1; i >= 0; i--) {
                         if (messages.get(i).id == lid) {
+                            final String mp = messages.get(i).mediaPath;
+                            if (!TextUtils.isEmpty(mp)) filesToDelete.add(mp);
                             messages.remove(i);
                             break;
                         }
                     }
                     removed.add(tid);
+                }
+                if (!filesToDelete.isEmpty()) {
+                    ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                        for (String p : filesToDelete) IosgramAssistantConfig.deleteOwnedMediaFile(p);
+                    });
                 }
                 if (removed.isEmpty()) return;
                 rebuildPreviewAndDialog();
@@ -1908,7 +1924,7 @@ public final class IosgramAssistantDialog {
 
         @Override public int getAccount() { return account; }
         @Override public BaseFragment getFragment() { return activeChat.get(); }
-        @Override public List<Message> getMessages() { return messages; }
+        @Override public List<Message> getMessages() { return new ArrayList<>(messages); }
 
         private long lastPendingDbWriteMs;
 
@@ -1983,7 +1999,18 @@ public final class IosgramAssistantDialog {
         @Override
         public void clearMessages() {
             engine.cancelActiveAi();
+            final ArrayList<String> filesToDelete = new ArrayList<>();
+            for (Message m : messages) {
+                if (m != null && !TextUtils.isEmpty(m.mediaPath)) {
+                    filesToDelete.add(m.mediaPath);
+                }
+            }
             IosgramAssistantStore.get().clear(account);
+            if (!filesToDelete.isEmpty()) {
+                ASSISTANT_IO_QUEUE.postRunnable(() -> {
+                    for (String p : filesToDelete) IosgramAssistantConfig.deleteOwnedMediaFile(p);
+                });
+            }
             messages.clear();
             messagesLoaded = true;
             rebuildPreviewAndDialog();
@@ -2059,6 +2086,10 @@ public final class IosgramAssistantDialog {
             final ChatActivity chat = activeChat.get();
             final Context ctx = chat != null ? chat.getParentActivity() : null;
             if (ctx == null || TextUtils.isEmpty(path)) return;
+            if (!IosgramAssistantConfig.isAllowedLocalMediaPath(path)) {
+                showToast(IosgramConfig.t("Недопустимый путь к файлу", "Invalid file path"));
+                return;
+            }
             final int type = mediaType == IosgramAssistantModels.MEDIA_IMAGE ? 0
                 : (mediaType == IosgramAssistantModels.MEDIA_VIDEO ? 1
                 : (mediaType == IosgramAssistantModels.MEDIA_AUDIO ? 3 : 2));
@@ -2074,18 +2105,28 @@ public final class IosgramAssistantDialog {
             final Context ctx = chat != null ? chat.getParentActivity() : null;
             if (ctx == null || paths == null || paths.isEmpty()) return;
             final int type = mediaType == IosgramAssistantModels.MEDIA_IMAGE ? 0 : 2;
+            int saved = 0;
             for (int i = 0; i < paths.size(); i++) {
                 final String p = paths.get(i);
+                if (!IosgramAssistantConfig.isAllowedLocalMediaPath(p)) continue;
                 final String n = (names != null && i < names.size()) ? names.get(i) : new File(p).getName();
                 MediaController.saveFile(p, ctx, type, n, guessMime(p, mediaType));
+                saved++;
             }
-            showToast(IosgramConfig.t("Сохранено файлов: ", "Saved files: ") + paths.size());
+            showToast(IosgramConfig.t("Сохранено файлов: ", "Saved files: ") + saved);
         }
 
         @Override
         public void shareToChat(String text, String path, int mediaType, String metaJson) {
             final ChatActivity chat = activeChat.get();
-            if (chat == null) return;
+            if (chat == null) {
+                showToast(IosgramConfig.t("Открой чат ассистента ещё раз", "Please reopen the assistant chat"));
+                return;
+            }
+            if (!TextUtils.isEmpty(path) && !IosgramAssistantConfig.isAllowedLocalMediaPath(path)) {
+                showToast(IosgramConfig.t("Недопустимый путь к файлу", "Invalid file path"));
+                return;
+            }
             final Bundle args = new Bundle();
             args.putBoolean("onlySelect", true);
             args.putInt("dialogsType", 0);

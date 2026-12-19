@@ -11,6 +11,7 @@ import org.telegram.messenger.FileLog;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -25,7 +26,7 @@ import javax.crypto.spec.GCMParameterSpec;
  * Encrypted values are prefixed with {@value #PREFIX}. Legacy plaintext entries are read
  * seamlessly and migrated to ciphertext on first access.
  */
-final class IosgramAssistantVault {
+public final class IosgramAssistantVault {
 
     private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
     private static final String KEY_ALIAS = "iosgram_assistant_vault_v1";
@@ -35,41 +36,83 @@ final class IosgramAssistantVault {
     private static final int GCM_TAG_BITS = 128;
 
     private static final Object LOCK = new Object();
+    private static final ConcurrentHashMap<String, String> CACHE = new ConcurrentHashMap<>();
+    private static volatile boolean lastDecryptFailed;
+    private static volatile boolean lastPlaintextFallback;
 
     private IosgramAssistantVault() {
     }
 
-    static String read(SharedPreferences prefs, String key) {
+    public static boolean didLastDecryptFail() {
+        return lastDecryptFailed;
+    }
+
+    public static boolean didUsePlaintextFallback() {
+        return lastPlaintextFallback;
+    }
+
+    private static String cacheKey(SharedPreferences prefs, String key) {
+        return System.identityHashCode(prefs) + ":" + key;
+    }
+
+    public static String read(SharedPreferences prefs, String key) {
         if (prefs == null || TextUtils.isEmpty(key)) return "";
         final String raw = prefs.getString(key, "");
-        if (TextUtils.isEmpty(raw)) return "";
+        if (TextUtils.isEmpty(raw)) {
+            CACHE.remove(cacheKey(prefs, key));
+            return "";
+        }
         final String trimmed = raw.trim();
-        if (trimmed.isEmpty()) return "";
+        if (trimmed.isEmpty()) {
+            CACHE.remove(cacheKey(prefs, key));
+            return "";
+        }
+        final String ck = cacheKey(prefs, key);
         if (!trimmed.startsWith(PREFIX)) {
             // Transparently migrate legacy plaintext value into Keystore-encrypted ciphertext.
             final String enc = encrypt(trimmed);
             if (enc != null) {
                 prefs.edit().putString(key, enc).apply();
+                CACHE.put(ck, trimmed);
+                lastPlaintextFallback = false;
+            } else {
+                lastPlaintextFallback = true;
             }
             return trimmed;
         }
+        final String cached = CACHE.get(ck);
+        if (cached != null) return cached;
         final String plain = decrypt(trimmed);
-        return plain != null ? plain.trim() : "";
+        if (plain == null) {
+            lastDecryptFailed = true;
+            FileLog.e("IosgramAssistantVault: failed to decrypt key '" + key + "' (Keystore key lost or invalidated)");
+            return "";
+        }
+        final String out = plain.trim();
+        lastDecryptFailed = false;
+        CACHE.put(ck, out);
+        return out;
     }
 
-    static void write(SharedPreferences prefs, String key, String value) {
+    public static void write(SharedPreferences prefs, String key, String value) {
         if (prefs == null || TextUtils.isEmpty(key)) return;
+        final String ck = cacheKey(prefs, key);
         final String clean = value == null ? "" : value.trim();
         if (clean.isEmpty()) {
+            CACHE.remove(ck);
             prefs.edit().remove(key).apply();
             return;
         }
         final String enc = encrypt(clean);
+        CACHE.put(ck, clean);
         if (enc != null) {
+            lastPlaintextFallback = false;
             prefs.edit().putString(key, enc).apply();
         } else {
             // Fallback to MODE_PRIVATE SharedPreferences if Keystore is unavailable on a device;
             // next successful read() will migrate it to ciphertext automatically.
+            lastPlaintextFallback = true;
+            FileLog.e("IosgramAssistantVault: Keystore unavailable, storing key '" + key + "' in MODE_PRIVATE prefs");
             prefs.edit().putString(key, clean).apply();
         }
     }

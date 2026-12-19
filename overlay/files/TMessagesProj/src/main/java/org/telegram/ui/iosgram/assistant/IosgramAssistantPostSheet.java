@@ -591,6 +591,13 @@ public final class IosgramAssistantPostSheet {
                         showError.run(IosgramConfig.t("Введите текст для черновика.", "Enter text for the draft."));
                         return;
                     }
+                    if (attachPhoto[0] && !TextUtils.isEmpty(photoPath[0])) {
+                        android.widget.Toast.makeText(
+                            context,
+                            IosgramConfig.t("Черновик сохранит только текст (фото не прикрепляется).", "Draft saves text only (attached photo is omitted)."),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show();
+                    }
                     dismiss();
                     cb.onSendPost(txt, null, silent[0], scheduleDate[0], true);
                 });
@@ -605,8 +612,9 @@ public final class IosgramAssistantPostSheet {
                             return;
                         }
                         final int limit = p != null ? 1024 : 4096;
-                        if (bodyTxt.length() > limit) {
-                            showError.run(IosgramConfig.t("Превышен лимит символов (" + bodyTxt.length() + "/" + limit + ").", "Character limit exceeded (" + bodyTxt.length() + "/" + limit + ")."));
+                        final int parsedLen = IosgramAssistantMarkdown.toTelegramEntities(bodyTxt).text.length();
+                        if (parsedLen > limit) {
+                            showError.run(IosgramConfig.t("Превышен лимит символов (" + parsedLen + "/" + limit + ").", "Character limit exceeded (" + parsedLen + "/" + limit + ")."));
                             return;
                         }
                         dismiss();
@@ -617,16 +625,25 @@ public final class IosgramAssistantPostSheet {
                             showError.run(IosgramConfig.t("Введите вопрос опроса.", "Enter a poll question."));
                             return;
                         }
+                        if (q.length() > 255) {
+                            showError.run(IosgramConfig.t("Вопрос опроса длиннее 255 символов (" + q.length() + ").", "Poll question exceeds 255 chars (" + q.length() + ")."));
+                            return;
+                        }
                         final String sol = solutionInput.getText().toString().trim();
                         final PollSendParams psp = buildPoll(q, bodyTxt, quiz[0], multi[0], pub[0], sol);
                         if (psp == null) {
-                            showError.run(IosgramConfig.t("Укажите от 2 до 12 вариантов (по одному на строку).", "Provide 2 to 12 options (one per line)."));
+                            showError.run(IosgramConfig.t("Укажите от 2 до 12 вариантов (до 100 симв., в викторине один *верный).", "Provide 2 to 12 options (<=100 chars, one *correct in quiz)."));
                             return;
                         }
                         dismiss();
                         cb.onSendPoll(psp, silent[0], scheduleDate[0]);
                     } else if (mode[0] == 2) {
-                        final TLRPC.TodoList todo = buildTodo(titleInput.getText().toString().trim(), bodyTxt, todoCanComplete[0], todoCanAppend[0]);
+                        final String todoTitle = titleInput.getText().toString().trim();
+                        if (todoTitle.length() > 255) {
+                            showError.run(IosgramConfig.t("Название списка длиннее 255 символов.", "Checklist title exceeds 255 chars."));
+                            return;
+                        }
+                        final TLRPC.TodoList todo = buildTodo(todoTitle, bodyTxt, todoCanComplete[0], todoCanAppend[0]);
                         if (todo == null) {
                             showError.run(IosgramConfig.t("Добавьте хотя бы один пункт (по одному на строку).", "Add at least one item (one per line)."));
                             return;
@@ -690,9 +707,11 @@ public final class IosgramAssistantPostSheet {
             if (idx >= 12) break;
             if (quiz && t.startsWith("*")) {
                 t = t.substring(1).trim();
-                correct.add(idx);
+                // Quiz mode allows a single correct option.
+                if (correct.isEmpty()) correct.add(idx);
             }
             if (t.isEmpty()) continue;
+            if (t.length() > 100) t = t.substring(0, 100);
             final TLRPC.TL_pollAnswer ans = new TLRPC.TL_pollAnswer();
             ans.text = new TLRPC.TL_textWithEntities();
             ans.text.text = t;
@@ -722,13 +741,13 @@ public final class IosgramAssistantPostSheet {
         todo.others_can_append = canAppend;
         int id = 1;
         for (String ln : rawItems.split("\n")) {
-            final String t = ln.replaceFirst("^[-*\\u2022\\s\\[\\]xX]+", "").trim();
+            final String t = ln.trim().replaceFirst("^(?:[-*\\u2022]\\s*)?(?:\\[[ xX]?\\]\\s*)?", "").trim();
             if (t.isEmpty()) continue;
             if (id > 30) break;
             final TLRPC.TodoItem it = new TLRPC.TodoItem();
             it.id = id++;
             it.title = new TLRPC.TL_textWithEntities();
-            it.title.text = t;
+            it.title.text = t.length() > 100 ? t.substring(0, 100) : t;
             todo.list.add(it);
         }
         return todo.list.isEmpty() ? null : todo;

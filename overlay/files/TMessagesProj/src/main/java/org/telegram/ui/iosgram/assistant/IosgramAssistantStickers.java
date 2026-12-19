@@ -165,8 +165,8 @@ public final class IosgramAssistantStickers {
                 final long us = (frame * clipMs * 1000L) / Math.max(1, totalFrames - 1);
                 Bitmap fr = null;
                 try {
-                    fr = retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-                    if (fr == null) fr = retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST);
+                    fr = retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST);
+                    if (fr == null) fr = retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                 } catch (Throwable ignore) {
                 }
                 if (fr == null) return;

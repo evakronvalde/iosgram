@@ -528,8 +528,25 @@ public final class IosgramAssistantFonts {
 
     public static String sanitizeFilename(String name) {
         if (TextUtils.isEmpty(name)) return "file";
-        String s = name.replaceAll("[\\\\/:*?\"<>|\\r\\n\\t]+", "_").trim();
-        if (s.length() > 80) s = s.substring(0, 80).trim();
+        String s = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", "_").trim();
+        // Truncate by UTF-8 bytes (<= 120 bytes) so 4-byte mathematical font symbols never exceed
+        // the 255-byte filesystem component limit when combined with prefixes/timestamps/extensions.
+        final byte[] utf8 = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (utf8.length > 120) {
+            final StringBuilder sb = new StringBuilder();
+            int used = 0;
+            int i = 0;
+            while (i < s.length()) {
+                final int cp = s.codePointAt(i);
+                final String ch = new String(Character.toChars(cp));
+                final int bytes = ch.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                if (used + bytes > 120) break;
+                sb.append(ch);
+                used += bytes;
+                i += Character.charCount(cp);
+            }
+            s = sb.toString().trim();
+        }
         return s.isEmpty() ? "file" : s;
     }
 }

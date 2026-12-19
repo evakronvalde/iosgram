@@ -494,9 +494,16 @@ public final class IosgramAssistantLlm {
             final String cfKey = IosgramAssistantConfig.getEffectiveKey(IosgramAssistantConfig.P_CLOUDFLARE);
             final String cfAcc = IosgramAssistantConfig.getEffectiveCloudflareAccount();
             if (!TextUtils.isEmpty(cfKey) && !TextUtils.isEmpty(cfAcc)) {
+                final String cfAccTrim = cfAcc.trim();
+                if (!cfAccTrim.matches("^[0-9a-fA-F]{16,64}$")) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (onErr != null) onErr.run(IosgramConfig.t("Некорректный Account ID Cloudflare (ожидаются hex-символы).", "Invalid Cloudflare Account ID (hex characters expected)."));
+                    });
+                    return;
+                }
                 String apiErr = null;
                 try {
-                    final String url = "https://api.cloudflare.com/client/v4/accounts/" + cfAcc.trim()
+                    final String url = "https://api.cloudflare.com/client/v4/accounts/" + cfAccTrim
                         + "/ai/run/@cf/black-forest-labs/flux-1-schnell";
                     final Map<String, String> h = new HashMap<>();
                     h.put("Authorization", "Bearer " + cfKey.trim());
@@ -1226,7 +1233,7 @@ public final class IosgramAssistantLlm {
     }
 
     private static String encodeImageBase64(String path) {
-        final Bitmap bmp = IosgramAssistantCreative.decodeSampled(path, 1440);
+        final Bitmap bmp = IosgramAssistantMedia.decodeScaled(path, 1440);
         if (bmp == null) return null;
         try {
             final ByteArrayOutputStream baos = new ByteArrayOutputStream();

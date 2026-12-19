@@ -142,7 +142,9 @@ public final class IosgramAssistantQuickSheet {
             if (res != null && res.ok && !TextUtils.isEmpty(res.text)) {
                 onApply.run(IosgramAssistantMarkdown.sanitizeDots(res.text).trim());
             } else {
-                Toast.makeText(context, res != null && !TextUtils.isEmpty(res.error) ? res.error : "Error", Toast.LENGTH_LONG).show();
+                Toast.makeText(context, res != null && !TextUtils.isEmpty(res.error)
+                    ? res.error
+                    : IosgramConfig.t("Ошибка запроса к ИИ", "AI request error"), Toast.LENGTH_LONG).show();
             }
         });
     }

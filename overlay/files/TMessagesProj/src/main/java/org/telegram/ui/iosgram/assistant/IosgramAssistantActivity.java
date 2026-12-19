@@ -527,11 +527,11 @@ public final class IosgramAssistantActivity extends BaseFragment
     }
 
     void consumePendingFromBridge() {
-        final IncomingPayload payload = IosgramAssistantBridge.consumePendingPayload();
+        final IncomingPayload payload = IosgramAssistantBridge.consumePendingPayload(currentAccount);
         if (payload != null && engine != null) {
             AndroidUtilities.runOnUIThread(() -> engine.handleIncomingPayload(payload), 80);
         }
-        final String prompt = IosgramAssistantBridge.consumePendingPrompt();
+        final String prompt = IosgramAssistantBridge.consumePendingPrompt(currentAccount);
         if (!TextUtils.isEmpty(prompt) && engine != null) {
             AndroidUtilities.runOnUIThread(() -> engine.handleUserSend(prompt, null), 120);
         }
@@ -781,7 +781,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     private void startBot() {
         IosgramAssistantStore.get().ensureWelcome(currentAccount);
         messages.clear();
-        messages.addAll(IosgramAssistantStore.get().loadRecent(currentAccount, 50));
+        messages.addAll(IosgramAssistantStore.get().loadRecent(currentAccount, 200));
         if (adapter != null) adapter.notifyDataSetChanged();
         updateEmptyState();
         scrollToBottom();
@@ -1208,7 +1208,7 @@ public final class IosgramAssistantActivity extends BaseFragment
 
     @Override public int getAccount() { return currentAccount; }
     @Override public BaseFragment getFragment() { return this; }
-    @Override public List<Message> getMessages() { return messages; }
+    @Override public List<Message> getMessages() { return new ArrayList<>(messages); }
 
     @Override
     public void addMessage(Message m) {
@@ -1327,6 +1327,10 @@ public final class IosgramAssistantActivity extends BaseFragment
     public void saveFileToDevice(String path, int mediaType, String displayName) {
         final Context ctx = getParentActivity();
         if (ctx == null || TextUtils.isEmpty(path)) return;
+        if (!IosgramAssistantConfig.isAllowedLocalMediaPath(path)) {
+            showToast(IosgramConfig.t("Недопустимый путь к файлу", "Invalid file path"));
+            return;
+        }
         final int type = mediaType == IosgramAssistantModels.MEDIA_IMAGE ? 0
             : (mediaType == IosgramAssistantModels.MEDIA_VIDEO ? 1
             : (mediaType == IosgramAssistantModels.MEDIA_AUDIO ? 3 : 2));
@@ -1341,16 +1345,23 @@ public final class IosgramAssistantActivity extends BaseFragment
         final Context ctx = getParentActivity();
         if (ctx == null || paths == null || paths.isEmpty()) return;
         final int type = mediaType == IosgramAssistantModels.MEDIA_IMAGE ? 0 : 2;
+        int saved = 0;
         for (int i = 0; i < paths.size(); i++) {
             final String p = paths.get(i);
+            if (!IosgramAssistantConfig.isAllowedLocalMediaPath(p)) continue;
             final String n = (names != null && i < names.size()) ? names.get(i) : new File(p).getName();
             MediaController.saveFile(p, ctx, type, n, guessMime(p, mediaType));
+            saved++;
         }
-        showToast(IosgramConfig.t("Сохранено файлов: ", "Saved files: ") + paths.size());
+        showToast(IosgramConfig.t("Сохранено файлов: ", "Saved files: ") + saved);
     }
 
     @Override
     public void shareToChat(String text, String path, int mediaType, String metaJson) {
+        if (!TextUtils.isEmpty(path) && !IosgramAssistantConfig.isAllowedLocalMediaPath(path)) {
+            showToast(IosgramConfig.t("Недопустимый путь к файлу", "Invalid file path"));
+            return;
+        }
         final Bundle args = new Bundle();
         args.putBoolean("onlySelect", true);
         args.putInt("dialogsType", 0);

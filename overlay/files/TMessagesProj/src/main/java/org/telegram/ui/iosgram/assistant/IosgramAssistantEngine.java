@@ -286,7 +286,7 @@ public final class IosgramAssistantEngine {
                     final String userCaption = text;
                     IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() ->
                         AndroidUtilities.runOnUIThread(() ->
-                            askAi(userCaption, null, buildLightMediaContext(audioRef, null), false)
+                            askAi(userCaption, null, buildLightMediaContext(audioRef, null), true)
                         )
                     );
                 }
@@ -298,7 +298,7 @@ public final class IosgramAssistantEngine {
             if (text.isEmpty()) {
                 postImageMenu(attachedImage);
             } else if (!tryRouteImagePrompt(text, attachedImage, true)) {
-                askAi(text, attachedImage.mediaPath, "", false);
+                askAi(text, attachedImage.mediaPath, "", true);
             }
             return;
         }
@@ -960,7 +960,8 @@ public final class IosgramAssistantEngine {
         final boolean wantsVision = imageIsFresh && !genericPhotoHowTo && (low.contains("фото") || low.contains("картин") || low.contains("изображ")
             || low.contains("скрин") || low.contains("что на ") || low.contains("опиш") || low.contains("прочит") || low.contains("текст с ")
             || low.contains("ocr") || low.contains("image") || low.contains("picture"));
-        askAi(text, wantsVision ? lastImage.mediaPath : null, extraCtx, false);
+        final boolean hasUntrustedCtx = wantsVision || !TextUtils.isEmpty(extraCtx);
+        askAi(text, wantsVision ? lastImage.mediaPath : null, extraCtx, hasUntrustedCtx);
     }
 
     private boolean tryRouteTrackPrompt(String text, Message audio, Message maybeImage) {
@@ -1299,7 +1300,7 @@ public final class IosgramAssistantEngine {
                     if ("ocr".equals(mode)) q = IosgramConfig.t("Выпиши весь текст с этого изображения максимально точно.", "Extract all text from this image accurately.");
                     else if ("tr".equals(mode)) q = IosgramConfig.t("Переведи весь текст с этого изображения на русский язык.", "Translate all text on this image to English.");
                     else q = IosgramConfig.t("Кратко и по делу опиши, что изображено на картинке.", "Describe concisely what is shown in this image.");
-                    askAi(q, img.mediaPath, "", false);
+                    askAi(q, img.mediaPath, "", true);
                 }
                 return;
             }
@@ -1434,6 +1435,18 @@ public final class IosgramAssistantEngine {
                 return;
             case "proxy_apply":
                 runApplyProxyPreset(p);
+                return;
+            case "ai_url_check":
+                v2.handleUrlCheck(payload);
+                return;
+            case "ai_url_fetch":
+                runFetchUrlForAi(payload, "");
+                return;
+            case "ai_url_dl":
+                v2.handleDownload(payload, false);
+                return;
+            case "ai_url_dla":
+                v2.handleDownload(payload, true);
                 return;
             case "proxy_retune":
                 runRetuneWarp();
@@ -1925,7 +1938,7 @@ public final class IosgramAssistantEngine {
         ));
         host.addMessage(pending);
 
-        IosgramAssistantDialog.ASSISTANT_IO_QUEUE.postRunnable(() -> {
+        IosgramAssistantDialog.ASSISTANT_HEAVY_QUEUE.postRunnable(() -> {
             final IosgramAssistantMedia.BannerResult res = IosgramAssistantMedia.sliceBanner(
                 img.mediaPath, cols, rows, mode, gap, rightFirst, offsetY
             );
@@ -2634,14 +2647,32 @@ public final class IosgramAssistantEngine {
                     int executed = 0;
                     for (String[] tg : tags) {
                         if (executed >= 3) break;
+                        final boolean isUrlTool = "CHECK_URL".equals(tg[0]) || "FETCH_URL".equals(tg[0])
+                            || "DOWNLOAD_URL".equals(tg[0]) || "DOWNLOAD_AUDIO".equals(tg[0]);
                         if (blocksMutating && isMutatingToolTag(tg[0])) continue;
-                        if ("CHECK_URL".equals(tg[0]) || "FETCH_URL".equals(tg[0])
-                            || "DOWNLOAD_URL".equals(tg[0]) || "DOWNLOAD_AUDIO".equals(tg[0])) {
+                        if (isUrlTool) {
                             if (ranUrlTool) continue;
                             ranUrlTool = true;
+                            if (!promptContainsUrlVerbatim(prompt, tg[1])) {
+                                addUrlConfirmButton(pending, tg[0], tg[1]);
+                                executed++;
+                                continue;
+                            }
                         }
                         executed++;
                         executeAiTag(tg[0], tg[1], clean, pending);
+                    }
+                } else {
+                    // On untrusted context (images/tags/forwarded text), never auto-run tools,
+                    // but still offer explicit tap-to-confirm buttons for URL actions.
+                    boolean offeredUrl = false;
+                    for (String[] tg : tags) {
+                        if ("CHECK_URL".equals(tg[0]) || "FETCH_URL".equals(tg[0])
+                            || "DOWNLOAD_URL".equals(tg[0]) || "DOWNLOAD_AUDIO".equals(tg[0])) {
+                            if (offeredUrl) break;
+                            offeredUrl = true;
+                            addUrlConfirmButton(pending, tg[0], tg[1]);
+                        }
                     }
                 }
                 if (resp.truncated) {
@@ -3324,7 +3355,8 @@ public final class IosgramAssistantEngine {
 
     private void runApplyProxyPreset(JSONObject cfg) {
         if (cfg == null) return;
-        final String label = !jStr(cfg, "label").isEmpty() ? jStr(cfg, "label") : describeProxyPreset(cfg);
+        final String rawLabel = !jStr(cfg, "label").isEmpty() ? jStr(cfg, "label") : describeProxyPreset(cfg);
+        final String label = rawLabel.replaceAll("[*_`\\[\\]()\\r\\n]+", " ").trim();
         final Message status = Message.pending(IosgramConfig.t("Применяю стратегию «" + label + "»...", "Applying strategy \"" + label + "\"..."));
         status.providerTag = IosgramConfig.t("Прокси", "Proxy");
         host.addMessage(status);
@@ -3335,9 +3367,11 @@ public final class IosgramAssistantEngine {
             final String mode = jStr(cfg, "mode").toLowerCase(Locale.ROOT);
             final String validMode = isAllowedProxyMode(mode) ? mode : "";
             final ArrayList<String> applied = new ArrayList<>();
+            boolean touchedProxy = false;
             if (!validMode.isEmpty()) {
                 ed.putString("mode", validMode);
                 applied.add("mode=" + validMode);
+                touchedProxy = true;
                 if ("warp".equals(validMode) || "warp_first".equals(validMode)) {
                     if (TextUtils.isEmpty(sp.getString("frontend", ""))) {
                         ed.putString("frontend", "mtproto");
@@ -3348,18 +3382,23 @@ public final class IosgramAssistantEngine {
             if ("chunk_relay".equals(wt) || "legacy_websocket".equals(wt)) {
                 ed.putString("worker_transport", wt);
                 applied.add("transport=" + wt);
+                touchedProxy = true;
             }
             if (cfg.has("worker_use_byedpi") && !cfg.isNull("worker_use_byedpi")) {
                 final boolean wb = cfg.optBoolean("worker_use_byedpi", false);
                 ed.putBoolean("worker_use_byedpi", wb);
                 applied.add("worker_byedpi=" + wb);
+                touchedProxy = true;
             }
             if (cfg.has("cf_no_tls") && !cfg.isNull("cf_no_tls")) {
                 final boolean nt = cfg.optBoolean("cf_no_tls", false);
                 ed.putBoolean("cf_no_tls", nt);
                 applied.add("cf_no_tls=" + nt);
+                touchedProxy = true;
             }
-            ed.putBoolean("enabled", true);
+            if (touchedProxy) {
+                ed.putBoolean("enabled", true);
+            }
             ed.commit();
 
             if (cfg.has("mtu") && !cfg.isNull("mtu")) {
@@ -3378,9 +3417,12 @@ public final class IosgramAssistantEngine {
             }
             final String bp = jStr(cfg, "byedpi_preset");
             if (!bp.isEmpty()) {
-                IosgramConfig.setByeDpiPresetId(bp);
-                applied.add("byedpi_preset=" + bp);
-                touchedByeDpi = true;
+                final IosgramDpiBypass.Preset validPreset = IosgramDpiBypass.findPreset(bp);
+                if (validPreset != null && bp.equals(validPreset.id)) {
+                    IosgramConfig.setByeDpiPresetId(validPreset.id);
+                    applied.add("byedpi_preset=" + validPreset.id);
+                    touchedByeDpi = true;
+                }
             }
             if (touchedByeDpi) {
                 try { IosgramDpiBypass.restartByeDpi(); } catch (Throwable ignore) {}
@@ -3869,12 +3911,50 @@ public final class IosgramAssistantEngine {
         return low.endsWith("?") || low.contains("?") || low.split("\\s+").length > 6;
     }
 
+    private static boolean promptContainsUrlVerbatim(String userPrompt, String rawUrl) {
+        if (TextUtils.isEmpty(userPrompt) || TextUtils.isEmpty(rawUrl)) return false;
+        String u = rawUrl.trim();
+        while (!u.isEmpty() && ".,);]}>'\"!".indexOf(u.charAt(u.length() - 1)) >= 0) {
+            u = u.substring(0, u.length() - 1);
+        }
+        return !u.isEmpty() && userPrompt.contains(u);
+    }
+
+    private static void addUrlConfirmButton(Message targetMsg, String toolName, String rawUrl) {
+        if (targetMsg == null || TextUtils.isEmpty(rawUrl)) return;
+        final String u = rawUrl.trim();
+        if (!u.startsWith("https://") && !u.startsWith("http://")) return;
+        String host = u;
+        try {
+            final android.net.Uri parsed = android.net.Uri.parse(u);
+            if (parsed != null && !TextUtils.isEmpty(parsed.getHost())) host = parsed.getHost();
+        } catch (Throwable ignore) {}
+        final String action;
+        final String label;
+        if ("CHECK_URL".equals(toolName)) {
+            action = "ai_url_check";
+            label = IosgramConfig.t("Проверить: ", "Check: ") + host;
+        } else if ("FETCH_URL".equals(toolName)) {
+            action = "ai_url_fetch";
+            label = IosgramConfig.t("Открыть превью: ", "Fetch preview: ") + host;
+        } else if ("DOWNLOAD_AUDIO".equals(toolName)) {
+            action = "ai_url_dla";
+            label = IosgramConfig.t("Скачать аудио: ", "Download audio: ") + host;
+        } else {
+            action = "ai_url_dl";
+            label = IosgramConfig.t("Скачать: ", "Download: ") + host;
+        }
+        targetMsg.addRow(ActionButton.of(label, action, u));
+    }
+
     private static boolean isMutatingToolTag(String name) {
         return "EDIT_LAST_TRACK".equals(name) || "FIND_TRACK".equals(name)
             || "CREATE_FILE".equals(name) || "CREATE_THEME".equals(name)
             || "EDIT_LANG".equals(name) || "CREATE_WIDGET".equals(name)
             || "APPLY_PROXY".equals(name) || "RETUNE_WARP".equals(name)
-            || "SEND_PROXY_LOG".equals(name) || "SEND_LAST_FILE".equals(name);
+            || "SEND_PROXY_LOG".equals(name) || "SEND_LAST_FILE".equals(name)
+            || "CHECK_URL".equals(name) || "FETCH_URL".equals(name)
+            || "DOWNLOAD_URL".equals(name) || "DOWNLOAD_AUDIO".equals(name);
     }
 
     /** Returns true when text looks like a question, correction, complaint, or casual chat rather than a direct local command. */

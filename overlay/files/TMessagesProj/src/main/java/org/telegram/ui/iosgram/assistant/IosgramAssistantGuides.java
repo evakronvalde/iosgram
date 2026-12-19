@@ -501,11 +501,16 @@ public final class IosgramAssistantGuides {
                 if (b.length == 4) {
                     final int b0 = b[0] & 0xFF;
                     final int b1 = b[1] & 0xFF;
-                    // 100.64.0.0/10 (CGNAT) and 0.0.0.0/8
-                    if (b0 == 0 || (b0 == 100 && b1 >= 64 && b1 <= 127)) return 0;
+                    final int b2 = b[2] & 0xFF;
+                    // 0.0.0.0/8, 100.64.0.0/10 (CGNAT), 192.0.0.0/24 (IETF protocol), 198.18.0.0/15 (benchmark)
+                    if (b0 == 0
+                        || (b0 == 100 && b1 >= 64 && b1 <= 127)
+                        || (b0 == 192 && b1 == 0 && b2 == 0)
+                        || (b0 == 198 && (b1 == 18 || b1 == 19))) return 0;
                 } else if (b.length == 16) {
-                    // fc00::/7 (IPv6 ULA)
+                    // fc00::/7 (IPv6 ULA) and 64:ff9b::/96 (NAT64 well-known prefix)
                     if ((b[0] & 0xFE) == 0xFC) return 0;
+                    if (b[0] == 0x00 && b[1] == 0x64 && (b[2] & 0xFF) == 0xFF && (b[3] & 0xFF) == 0x9B) return 0;
                 }
             }
             return 1;

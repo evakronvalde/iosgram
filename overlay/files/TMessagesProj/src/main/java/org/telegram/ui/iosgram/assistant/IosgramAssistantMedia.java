@@ -675,7 +675,19 @@ public final class IosgramAssistantMedia {
             }
             final File f = new File(IosgramAssistantConfig.mediaDir(), "conv_" + System.currentTimeMillis() + "." + ext);
             try (FileOutputStream fos = new FileOutputStream(f)) {
-                src.compress(cf, Math.max(40, Math.min(100, quality)), fos);
+                if (cf == Bitmap.CompressFormat.JPEG && src.hasAlpha()) {
+                    final Bitmap flat = Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.ARGB_8888);
+                    try {
+                        final Canvas c = new Canvas(flat);
+                        c.drawColor(Color.WHITE);
+                        c.drawBitmap(src, 0, 0, null);
+                        flat.compress(cf, Math.max(40, Math.min(100, quality)), fos);
+                    } finally {
+                        flat.recycle();
+                    }
+                } else {
+                    src.compress(cf, Math.max(40, Math.min(100, quality)), fos);
+                }
             }
             return f;
         } catch (Throwable e) {
@@ -773,6 +785,7 @@ public final class IosgramAssistantMedia {
 
     public static CopiedUri copyFromUri(Context ctx, Uri uri) {
         if (ctx == null || uri == null) return null;
+        File dest = null;
         try {
             final ContentResolver cr = ctx.getContentResolver();
             String mime = cr.getType(uri);
@@ -801,7 +814,7 @@ public final class IosgramAssistantMedia {
                 name = "attach_" + System.currentTimeMillis() + (ext.isEmpty() ? "" : "." + ext);
             }
             final String safeExt = ext.isEmpty() ? "" : "." + ext;
-            final File dest = new File(IosgramAssistantConfig.mediaDir(), "in_" + System.currentTimeMillis() + "_" + (Math.abs(name.hashCode()) % 10000) + safeExt);
+            dest = new File(IosgramAssistantConfig.mediaDir(), "in_" + System.currentTimeMillis() + "_" + (Math.abs(name.hashCode()) % 10000) + safeExt);
             try (InputStream in = cr.openInputStream(uri); FileOutputStream out = new FileOutputStream(dest)) {
                 if (in == null) return null;
                 final byte[] buf = new byte[32768];
@@ -818,6 +831,11 @@ public final class IosgramAssistantMedia {
             return new CopiedUri(dest, name, mime == null ? "" : mime, mediaType);
         } catch (Throwable e) {
             FileLog.e(e);
+            if (dest != null && dest.exists()) {
+                // Remove partially written file (e.g., >80 MB abort) so it does not linger in mediaDir.
+                //noinspection ResultOfMethodCallIgnored
+                dest.delete();
+            }
             return null;
         }
     }
