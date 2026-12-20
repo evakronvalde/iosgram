@@ -573,6 +573,91 @@ def cmd_wizard(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+def _ns(args: argparse.Namespace, **kw: Any) -> argparse.Namespace:
+    """Копия аргументов с добавками — чтобы пункты меню вызывали те же команды."""
+    data = vars(args).copy()
+    data.update(kw)
+    return argparse.Namespace(**data)
+
+
+MENU_ITEMS: tuple[tuple[str, str], ...] = (
+    ("1", "Мастер настройки (первый запуск: компьютер, телефон, профиль)"),
+    ("2", "Проверить компьютер, ADB и диск"),
+    ("3", "Подключить телефон по Wi-Fi (сопряжение по коду)"),
+    ("4", "Запустить диагностику (выбрать профиль)"),
+    ("5", "Восстановить состояние после тестов"),
+    ("6", "История прогонов"),
+    ("7", "Сравнить последние два прогона"),
+    ("8", "Опубликовать отчёт в приватный GitHub"),
+    ("9", "Графический интерфейс"),
+    ("10", "Автотесты комплекса (телефон не нужен)"),
+    ("0", "Выход"),
+)
+
+
+def cmd_menu(args: argparse.Namespace) -> int:
+    """Единая точка входа: одно окно консоли, понятные пункты на русском."""
+    _banner()
+    while True:
+        print("\nЧто делаем?")
+        for key, title in MENU_ITEMS:
+            print(f"  {key:>2}. {title}")
+        choice = input("Номер пункта [1]: ").strip() or "1"
+        try:
+            if choice in ("0", "q", "й", "выход"):
+                print("До встречи.")
+                return 0
+            if choice == "1":
+                rc = cmd_wizard(_ns(args))
+            elif choice == "2":
+                rc = cmd_doctor(_ns(args, json=False))
+            elif choice == "3":
+                addr = input("Адрес сопряжения с телефона (пример 192.168.1.5:37123): ").strip()
+                code = input("Шестизначный код: ").strip()
+                connect = input("Адрес для подключения (пример 192.168.1.5:5555): ").strip()
+                if not addr or not code:
+                    print("Без адреса и кода сопряжение невозможно.")
+                    continue
+                rc = cmd_pair(_ns(args, addr=addr, code=code, connect=connect or None))
+            elif choice == "4":
+                names = list(PROFILES)
+                print("\nПрофили:")
+                for i, name in enumerate(names, 1):
+                    print(f"  {i}. {PROFILES[name]['title']} — {PROFILES[name]['description']}")
+                raw = input("Номер профиля [1]: ").strip() or "1"
+                profile = names[int(raw) - 1] if raw.isdigit() and 1 <= int(raw) <= len(names) \
+                    else names[0]
+                rc = cmd_run(_ns(args, profile=profile, steps=None, autopilot=False,
+                                 open_report=True))
+            elif choice == "5":
+                dry = input("Сначала показать план без изменений? [y/N]: ").strip().lower()
+                rc = cmd_restore(_ns(args, snapshot=None, dry_run=dry in ("y", "н", "да")))
+            elif choice == "6":
+                rc = cmd_history(_ns(args, limit=10))
+            elif choice == "7":
+                rc = cmd_compare(_ns(args, old=None, new=None, save=True))
+            elif choice == "8":
+                repo = input("Репозиторий вида «владелец/имя» (Enter — взять из настроек): ").strip()
+                rc = cmd_publish(_ns(args, run=None, github_repo=repo or None,
+                                     github_branch=None))
+            elif choice == "9":
+                rc = cmd_gui(_ns(args))
+            elif choice == "10":
+                rc = cmd_selftest(_ns(args))
+            else:
+                print("Нет такого пункта. Введите число из списка.")
+                continue
+            if rc not in (0, None):
+                print(f"\nКоманда завершилась с кодом {rc}. Подробности выше.")
+        except KeyboardInterrupt:
+            print("\nПрервано. Возврат в меню.")
+        except SafeStop as e:
+            print(f"\nБЕЗОПАСНАЯ ОСТАНОВКА: {e}")
+        except EnvProblem as e:
+            print(f"\nОшибка: {e}")
+        input("\nНажмите Enter, чтобы вернуться в меню…")
+
+
 def build_parser() -> argparse.ArgumentParser:
     # Общие ключи можно писать и до, и после команды: пользователи пишут по-разному,
     # и «run --profile сеть» не должно падать с ошибкой разбора.
@@ -652,8 +737,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("gui", parents=[common], help="графический интерфейс")
     sp.set_defaults(func=cmd_gui)
 
-    sp = sub.add_parser("wizard", parents=[common], help="мастер настройки (по умолчанию)")
+    sp = sub.add_parser("wizard", parents=[common], help="мастер настройки")
     sp.set_defaults(func=cmd_wizard)
+
+    sp = sub.add_parser("menu", parents=[common],
+                        help="меню: все действия в одном окне (по умолчанию)")
+    sp.set_defaults(func=cmd_menu)
     return p
 
 
@@ -662,7 +751,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "cmd", None):
-        args = parser.parse_args((argv or []) + ["wizard"])
+        # Без аргументов — меню: пользователю не нужно помнить имена команд.
+        args = parser.parse_args((argv or []) + ["menu"])
     try:
         return args.func(args)
     except KeyboardInterrupt:

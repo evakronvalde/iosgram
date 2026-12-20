@@ -156,7 +156,8 @@ class CliParserTest(unittest.TestCase):
     def test_all_commands_have_handlers(self) -> None:
         parser = build_parser()
         for cmd in ("doctor", "devices", "pair", "run", "calibrate", "restore",
-                    "history", "compare", "publish", "report", "selftest", "gui", "wizard"):
+                    "history", "compare", "publish", "report", "selftest", "gui",
+                    "wizard", "menu"):
             sub = parser._subparsers._group_actions[0].choices[cmd]  # type: ignore[attr-defined]
             self.assertTrue(callable(getattr(sub, "get_default", lambda x: None)("func")))
 
