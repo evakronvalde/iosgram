@@ -1,0 +1,45 @@
+name: Diagnostics tests
+
+on:
+  push:
+    paths:
+      - 'tools/diagnostics/**'
+      - '.github/workflows/diagnostics-tests.yml'
+  pull_request:
+    paths:
+      - 'tools/diagnostics/**'
+      - '.github/workflows/diagnostics-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnostics-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Unit tests (no device)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
+    defaults:
+      run:
+        working-directory: tools/diagnostics
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Byte-compile package
+        run: python -m compileall -q iosgram_diag
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -t . -v

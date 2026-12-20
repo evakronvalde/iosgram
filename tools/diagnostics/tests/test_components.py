@@ -192,3 +192,44 @@ class VersionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutotuneProfilesTest(unittest.TestCase):
+    def make_tuner(self):
+        log = Logger(echo=False)
+        tuner = Autotuner(FakeByeDpi(), None, log, load_settings())
+        return tuner
+
+    @staticmethod
+    def candidate(cid, successes, total, latencies, cpu):
+        c = Candidate(id=cid, label=f"кандидат {cid}", kind="flag", args=f"-{cid}")
+        c.checks = [{} for _ in range(total)]
+        c.success_count = successes
+        c.latencies_ms = list(latencies)
+        c.cpu_pct = list(cpu)
+        return c
+
+    def test_profiles_choose_predictably(self) -> None:
+        tuner = self.make_tuner()
+        full = self.candidate("stable", 4, 4, [1500, 1600, 1400, 1550], [5.0])
+        fast = self.candidate("fast", 3, 4, [400, 420, 380, 390], [4.0])
+        cheap = self.candidate("cheap", 2, 4, [2000, 2100, 1900, 2050], [0.5])
+        tuner.result.candidates = [full, fast, cheap]
+        profiles = tuner._build_profiles({"success": True})
+        self.assertEqual(profiles["stability"]["chosen"]["id"], "stable")
+        self.assertEqual(profiles["speed"]["chosen"]["id"], "fast")
+        self.assertEqual(profiles["battery"]["chosen"]["id"], "cheap")
+        self.assertIn("интегральный", profiles["balanced"]["reason"])
+        self.assertEqual(profiles["comparison"]["candidates_tested"], 3)
+
+    def test_profile_requires_full_success_for_stability(self) -> None:
+        tuner = self.make_tuner()
+        tuner.result.candidates = [self.candidate("partial", 1, 4, [1000], [1.0])]
+        profiles = tuner._build_profiles({})
+        self.assertIsNone(profiles["stability"]["chosen"])
+        self.assertEqual(profiles["speed"]["chosen"]["id"], "partial")
+
+    def test_no_candidates_note(self) -> None:
+        tuner = self.make_tuner()
+        profiles = tuner._build_profiles({})
+        self.assertIn("не построены", profiles["note"])

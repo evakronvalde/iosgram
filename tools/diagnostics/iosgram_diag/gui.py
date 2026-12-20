@@ -661,7 +661,7 @@ class DiagApp:
                     break
             report = Restorer(adb, log, nav, ws, bye, pdns, procs=procs).run(
                 snapshot, dry_run=dry, interaction=interaction)
-            md, _js = write_restore_files(report, self.settings.workdir / "restore")
+            _js, md = write_restore_files(report, self.settings.workdir / "restore")
             self.log_line(f"Восстановление: {'успешно' if report.success else 'есть замечания'} → {md}")
             self.mb.showinfo("Восстановление",
                              ("План сохранён: " if dry else "Отчёт: ") + str(md) +

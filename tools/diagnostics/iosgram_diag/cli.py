@@ -321,7 +321,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
     restorer = Restorer(adb, log, nav, ws, bye, pdns, procs=procs)
     report = restorer.run(snapshot, dry_run=args.dry_run, interaction=interaction)
     out_dir = settings.workdir / "restore"
-    md, js = write_restore_files(report, out_dir)
+    js, md = write_restore_files(report, out_dir)
     print(f"\n{'[ТОЛЬКО ПОКАЗ] ' if args.dry_run else ''}"
           f"Восстановление: {'успешно' if report.success else 'есть замечания'}")
     print(f"Отчёт: {md}")
