@@ -1,0 +1,19 @@
+# Рабочие данные комплекса: журналы, прогоны, снимки, публикация.
+# Результаты прогонов НЕ коммитятся в репозиторий приложения — они уходят
+# только в отдельный приватный репозиторий диагностики (ветка diagnostics/diag).
+work/
+config/local.json
+config/selectors.local.json
+config/device.local.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Крупные артефакты, которые при необходимости режутся на части
+*.perfetto-trace
+*.pftrace
+bugreport*.zip

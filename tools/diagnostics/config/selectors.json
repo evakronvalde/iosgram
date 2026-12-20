@@ -1,0 +1,106 @@
+{
+  "_comment": [
+    "Карта элементов интерфейса. Все тексты взяты ИЗ ИСХОДНИКОВ Release v34.7 (IosgramFeaturesActivity,",
+    "IosgramWsProxyActivity, IosgramByeDpiActivity). Русский интерфейс — основной, английский — запасной.",
+    "Если в вашей сборке текст отличается, запустите калибровку: python -m iosgram_diag.cli calibrate",
+    "Калибровка пишет config/selectors.local.json и НЕ трогает этот файл."
+  ],
+  "app": {
+    "package": "org.telegram.messenger",
+    "launch_component": "org.telegram.messenger/org.telegram.ui.LaunchActivity",
+    "dialogs_ok": ["Готово", "Done", "Сохранить", "Save", "Применить", "Apply", "OK", "ОК", "Понятно"],
+    "dialogs_cancel": ["Отмена", "Cancel"]
+  },
+  "screens": {
+    "launcher": {"any": ["Все приложения", "All apps"]},
+    "main": {"any": ["Чаты", "Chats", "Сообщения"]},
+    "settings": {"any": ["Настройки", "Settings", "Избранное"]},
+    "features": {"any": ["Функции iOSgram", "iOSgram Features", "Сеть и прокси", "Network & Proxy"]},
+    "ws_proxy": {"any": ["Локальный прокси", "Local Proxy", "WS-прокси"]},
+    "byedpi": {"any": ["Обход блокировок (ByeDPI)", "DPI Bypass (ByeDPI)", "Состояние"]},
+    "proxy_list": {"any": ["Прокси", "Proxy", "Добавить прокси"]}
+  },
+  "nav": {
+    "open_settings": {
+      "steps": [
+        {"tap_any": ["Настройки", "Settings"]},
+        {"wait_any": ["Настройки", "Settings"], "timeout_s": 8}
+      ]
+    },
+    "open_features": {
+      "search_first": {"enabled": true, "query": "iOSgram"},
+      "tap_any": ["Функции iOSgram", "iOSgram Features"],
+      "wait_any": ["Функции iOSgram", "iOSgram Features"],
+      "scroll": true
+    },
+    "open_ws_proxy": {
+      "tap_any": ["WS-прокси", "WS Proxy"],
+      "wait_any": ["Локальный прокси", "Local Proxy"]
+    },
+    "open_byedpi": {
+      "tap_any": ["Обход блокировок (ByeDPI)", "DPI Bypass (ByeDPI)"],
+      "wait_any": ["Состояние", "Status", "Пресеты", "Presets"]
+    }
+  },
+  "elements": {
+    "ws_toggle": {"texts": ["WS-прокси", "WS Proxy"], "kind": "switch"},
+    "ws_disable_on_vpn": {"texts": ["Отключать прокси при активном VPN",
+                                    "Disable Proxy When VPN is Active"], "kind": "switch"},
+    "ws_route": {"texts": ["Маршрут", "Route"], "kind": "value_row",
+                 "values": {
+                   "auto": ["Авто", "Auto"],
+                   "warp": ["Только WARP (AmneziaWG)", "WARP only (AmneziaWG)"],
+                   "warp_first": ["Сначала WARP, затем запасные", "WARP first, then fallbacks"],
+                   "cf_first": ["Сначала Cloudflare", "Cloudflare first"],
+                   "cf_only": ["Только Cloudflare", "Cloudflare only"],
+                   "worker_first": ["Сначала CF Worker", "CF Worker first"],
+                   "worker_only": ["Только CF Worker", "CF Worker only"],
+                   "direct_with_fallback": ["WebSocket, затем запасные", "WebSocket, then fallbacks"],
+                   "direct_only": ["Только WebSocket", "WebSocket only"]
+                 }},
+    "ws_type": {"texts": ["Тип", "Type"], "kind": "value_row",
+                "values": {"mtproto": ["MTProto"], "socks5": ["SOCKS5"]}},
+    "ws_port": {"texts": ["Порт", "Port"], "kind": "value_row"},
+    "ws_pool": {"texts": ["Соединений в запасе", "Pooled Connections"], "kind": "value_row"},
+    "ws_test_connection": {"texts": ["Проверить соединение", "Test Connection"], "kind": "button"},
+    "ws_cf_domains": {"texts": ["Свои домены", "Own Domains"], "kind": "button"},
+    "ws_worker": {"texts": ["Cloudflare Worker", "Worker"], "kind": "button"},
+    "ws_worker_protocol": {"texts": ["Протокол Worker", "Worker Protocol"], "kind": "button"},
+    "ws_worker_check": {"texts": ["Проверить CF Worker", "Check CF Worker"], "kind": "button"},
+    "ws_worker_byedpi": {"texts": ["Worker через встроенный ByeDPI", "Worker via built-in ByeDPI"],
+                         "kind": "switch"},
+    "ws_cf_no_tls": {"texts": ["CF без TLS (порт 80)", "CF without TLS (port 80)"], "kind": "switch"},
+    "ws_worker_edge_ip": {"texts": ["Cloudflare IP для Worker", "Worker Cloudflare IP"], "kind": "button"},
+    "ws_warp_create": {"texts": ["Создать профиль WARP", "Create WARP Profile"], "kind": "button"},
+    "ws_warp_probe": {"texts": ["Проверить и автоподобрать", "Check & Auto-Tune"], "kind": "button"},
+    "ws_warp_endpoint": {"texts": ["Эндпоинт", "Endpoint"], "kind": "button"},
+    "ws_warp_obf": {"texts": ["Маскировка", "Obfuscation"], "kind": "button"},
+    "ws_diag_capture": {"texts": ["Перезапустить и записать лог", "Restart & Capture Log"],
+                        "kind": "button"},
+    "ws_diag_report": {"texts": ["Просмотр отчёта и причин", "View Report & Causes"], "kind": "button"},
+    "ws_diag_save": {"texts": ["Сохранить лог в файл (.txt)", "Save Log to File (.txt)"],
+                     "kind": "button"},
+    "byedpi_status": {"texts": ["ciadpi", "Состояние", "Status"], "kind": "value_row"},
+    "byedpi_mode": {"texts": ["Режим", "Mode"], "kind": "value_row",
+                    "values": {
+                      "auto": ["Авто (ByeDPI)", "Auto (ByeDPI)"],
+                      "oob": ["TCP OOB + TLS Split"],
+                      "record": ["TLS Record Split"],
+                      "tcp": ["SNI TCP Split"],
+                      "off": ["Выкл.", "Off"]
+                    }},
+    "byedpi_test_strategy": {"texts": ["Проверить стратегию", "Test Strategy"], "kind": "button"},
+    "byedpi_autopick": {"texts": ["Автоподбор", "Auto-Pick"], "kind": "button"},
+    "byedpi_custom_enable": {"texts": ["Своя команда", "Custom Command"], "kind": "switch"},
+    "byedpi_custom_args": {"texts": ["Аргументы", "Arguments"], "kind": "button"},
+    "byedpi_ipv4_only": {"texts": ["Только IPv4 (-X)", "IPv4 Only (-X)"], "kind": "switch"},
+    "byedpi_doh": {"texts": ["DoH при подмене DNS", "DoH DNS Fallback"], "kind": "switch"},
+    "byedpi_debug_log": {"texts": ["Отладочный лог (-x1)", "Debug log (-x1)"], "kind": "switch"}
+  },
+  "status_patterns": {
+    "ws_status": ["Работает (127.0.0.1:", "Running (127.0.0.1:", "Выключен", "Off", "Запуск…", "Starting…"],
+    "ws_running": ["Работает (127.0.0.1:", "Running (127.0.0.1:"],
+    "byedpi_running": ["127.0.0.1:1089 ✓", "127.0.0.1:10"],
+    "byedpi_off": ["Выкл.", "Off", "Java-режим", "Java mode"]
+  }
+}

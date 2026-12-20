@@ -1,0 +1,680 @@
+"""Командная строка и мастер настройки.
+
+Запуск (из каталога tools/diagnostics):
+    python -m iosgram_diag.cli            # мастер настройки (простой путь для пользователя)
+    python -m iosgram_diag.cli doctor     # проверить среду
+    python -m iosgram_diag.cli run        # полный прогон
+    python -m iosgram_diag.cli gui        # графический интерфейс
+
+Команды не требуют прав администратора и ничего не меняют в системе, кроме временного
+включения/выключения механизмов приложения, которое затем восстанавливается.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from . import version as V
+from .config import PROFILES, Settings, find_adb_candidates, load_settings
+from .errors import EnvProblem, SafeStop, UserAbort
+from .interaction import ConsoleInteraction, HeadlessInteraction
+from .log import Logger, ensure_utf8_console
+
+CONSENT_KEYS = ("wifi_cycle", "airplane", "reboot", "settings_write", "app_permissions")
+
+
+# ---------------------------------------------------------------------------
+# вспомогательное
+# ---------------------------------------------------------------------------
+def _banner() -> None:
+    print("=" * 74)
+    print(f"  {V.SUITE_NAME} {V.SUITE_VERSION} — {V.SUITE_STAGE}")
+    print(f"  исследование: {V.RELEASE_NAME} (тег {V.RELEASE_TAG})")
+    print("=" * 74)
+
+
+def _make_logger(settings: Settings, quiet: bool) -> Logger:
+    logs_dir = settings.logs_dir
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    stamp = __import__("datetime").datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    return Logger(run_dir=logs_dir / f"session_{stamp}",
+                  echo=not quiet,
+                  min_level=("WARN" if quiet else settings.get("logging.level", "INFO")))
+
+
+def _settings_from_args(args: argparse.Namespace) -> Settings:
+    overrides: dict[str, Any] = {}
+    if getattr(args, "profile", None):
+        overrides.setdefault("run", {})["profile"] = args.profile
+    if getattr(args, "serial", None):
+        overrides.setdefault("adb", {})["serial"] = args.serial
+    if getattr(args, "adb", None):
+        overrides.setdefault("adb", {})["path"] = args.adb
+    if getattr(args, "workdir", None):
+        overrides.setdefault("paths", {})["workdir"] = args.workdir
+    if getattr(args, "github_repo", None):
+        overrides.setdefault("github", {})["repo"] = args.github_repo
+    if getattr(args, "github_branch", None):
+        overrides.setdefault("github", {})["branch"] = args.github_branch
+    if getattr(args, "github", False):
+        overrides.setdefault("github", {})["enabled"] = True
+    if getattr(args, "yes", False):
+        overrides.setdefault("safety", {})["consents"] = list(CONSENT_KEYS)
+    return load_settings(overrides)
+
+
+def _print_env(report) -> None:
+    print("\nПроверка среды:")
+    for c in report.checks:
+        mark = "✓" if c.ok else ("!" if c.severity != "required" else "✗")
+        print(f"  {mark} {c.title}: {c.detail}")
+        if c.fix and not c.ok:
+            print(f"      → {c.fix}")
+    print(f"\nИтог: {'среда готова' if report.ok else 'есть проблемы, мешающие запуску'}")
+
+
+def _ensure_utf8() -> None:
+    ensure_utf8_console()
+
+
+# ---------------------------------------------------------------------------
+# команды
+# ---------------------------------------------------------------------------
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from .envcheck import run_env_check
+
+    _make_logger(_settings_from_args(args), quiet=False)  # создаёт каталог журналов
+    settings = _settings_from_args(args)
+    settings.workdir.mkdir(parents=True, exist_ok=True)
+    report = run_env_check(settings)
+    _print_env(report)
+    print("\nНайденные adb:")
+    cands = find_adb_candidates()
+    if not cands:
+        print("  (не найдено — установите Platform-Tools и выполните мастер настройки)")
+    for c in cands:
+        print(f"  · {c}")
+    print(f"\nРабочий каталог: {settings.workdir}")
+    if args.json:
+        out = settings.workdir / "logs" / "environment.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps({"checks": [c.as_dict() for c in report.checks],
+                                   "facts": report.facts}, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        print(f"Подробности: {out}")
+    return 0 if report.ok else 2
+
+
+def cmd_devices(args: argparse.Namespace) -> int:
+    from .adb import Adb, find_adb
+
+    settings = _settings_from_args(args)
+    path = find_adb(settings.get("adb.path"))
+    if not path:
+        raise EnvProblem("ADB не найден. Укажите путь: --adb <путь к adb.exe>")
+    adb = Adb(str(path))
+    devices = adb.devices()
+    if not devices:
+        print("Подключённых устройств нет. Включите отладку по USB и разрешите доступ на телефоне.")
+        return 1
+    for d in devices:
+        print(f"  {d.get('serial')}  {d.get('state')}")
+        if d.get("state") == "device":
+            model = adb.raw(["-s", d["serial"], "shell", "getprop", "ro.product.model"]).out.strip()
+            rel = adb.raw(["-s", d["serial"], "shell", "getprop", "ro.build.version.release"]).out
+            print(f"      {model}, Android {rel.strip()}")
+    return 0
+
+
+def cmd_pair(args: argparse.Namespace) -> int:
+    from .adb import Adb, find_adb
+
+    settings = _settings_from_args(args)
+    path = find_adb(settings.get("adb.path"))
+    if not path:
+        raise EnvProblem("ADB не найден.")
+    adb = Adb(str(path))
+    res = adb.pair(args.addr, args.code)
+    print(res.out or res.err)
+    if not res.ok:
+        print("Не удалось сопрячься. Проверьте, что на телефоне открыт экран "
+              "«Беспроводная отладка → Сопряжение по коду», и код введён верно.")
+        return 1
+    if args.connect:
+        res2 = adb.connect(args.connect)
+        print(res2.out or res2.err)
+        if not res2.ok:
+            return 1
+    print("Готово. Теперь укажите устройство командой: run --serial <адрес:порт>")
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    from .runner import Runner
+
+    settings = _settings_from_args(args)
+    settings.workdir.mkdir(parents=True, exist_ok=True)
+    if args.steps:
+        steps = [s.strip() for s in args.steps.split(",") if s.strip()]
+    else:
+        steps = None
+    interaction = HeadlessInteraction() if args.autopilot else ConsoleInteraction()
+    runner = Runner(settings, interaction, progress=_console_progress)
+    try:
+        result = runner.run(steps)
+    except SafeStop as e:
+        print(f"\nБЕЗОПАСНАЯ ОСТАНОВКА: {e}")
+        print("Диагностика прервана, состояние не изменялось.")
+        return 90
+    except UserAbort:
+        print("\nПрогон остановлен пользователем.")
+        return 130
+    except EnvProblem as e:
+        print(f"\nНе удалось начать: {e}")
+        return 2
+    counts: dict[str, int] = {}
+    for step in result.steps:
+        counts[step.status] = counts.get(step.status, 0) + 1
+    print(f"\nПрогон завершён: {result.run_dir}")
+    print("  " + ", ".join(f"{k}: {v}" for k, v in counts.items()))
+    for step in result.steps:
+        print(f"  {step.status:<22} {step.title}")
+    report_md = result.run_dir / "report.md"
+    if report_md.exists():
+        print(f"\nОтчёт: {report_md}")
+        print(f"HTML:  {result.run_dir / 'report.html'}")
+        if args.open_report:
+            _open_path(result.run_dir / "report.html")
+    return 0 if result.ok_count else 1
+
+
+def _console_progress(title: str, fraction: float, status: str = "") -> None:
+    bar = "█" * int(fraction * 30)
+    print(f"\r  [{bar:<30}] {int(fraction * 100):3d}%  {title} {status}          ",
+          end="", flush=True)
+    if fraction >= 1.0:
+        print()
+
+
+def _open_path(path: Path) -> None:
+    try:
+        if os.name == "nt":
+            os.startfile(str(path))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            import subprocess
+
+            subprocess.run(["open", str(path)], check=False)
+        else:
+            import subprocess
+
+            subprocess.run(["xdg-open", str(path)], check=False)
+    except OSError:
+        pass
+
+
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    """Калибровка карты селекторов: показать, что сейчас на экране."""
+    from .adb import Adb, find_adb
+    from .selectors import load_selectors
+    from .ui import Ui
+
+    settings = _settings_from_args(args)
+    log = Logger(echo=True)
+    path = find_adb(settings.get("adb.path"))
+    if not path:
+        raise EnvProblem("ADB не найден.")
+    serial = settings.get("adb.serial") or None
+    adb = Adb(str(path), serial=serial, log=log)
+    if not adb.connected():
+        print("Телефон не подключён. Проверьте кабель/отладку.")
+        return 1
+    sel = load_selectors(log)
+    ui = Ui(adb, log)
+    print("Откройте на телефоне нужный экран iOSGram и нажмите Enter "
+          "(пустая строка — выход).")
+    changed = False
+    screens = list(sel.screens) or ["main", "features", "ws_proxy", "byedpi"]
+    for screen in screens:
+        answer = input(f"\n[{screen}] Enter — снять экран, «s» — пропустить, «q» — выход: ").strip()
+        if answer.lower() in ("q", "й"):
+            break
+        if answer.lower() in ("s", "ы", ""):
+            continue
+        dump = ui.dump()
+        texts = [t for t in dump.visible_texts() if t.strip()]
+        print("  Видимые тексты:")
+        for t in texts[:40]:
+            print(f"    · {t}")
+        matches = [t for t in texts
+                   if any(t.lower() == pat.lower() for pat in sel.screen(screen).any)]
+        if matches:
+            print(f"  ✓ Экран распознан: {matches[:3]}")
+        else:
+            print("  ✗ Экран НЕ распознан по текущим правилам.")
+            new = input("      Введите подстроку для распознавания (или Enter — пропустить): ").strip()
+            if new:
+                data = sel.to_dict()
+                data.setdefault("screens", {}).setdefault(screen, {"any": []})
+                data["screens"][screen]["any"].append(new)
+                sel = type(sel)(data)
+                changed = True
+                print("      Правило добавлено (будет сохранено локально).")
+        if args.write and changed:
+            p = sel.save_local()
+            print(f"  Сохранено: {p}")
+            changed = False
+    if changed and not args.write:
+        print("\nЕсть несохранённые правки. Повторите с --write, чтобы сохранить.")
+    print("\nГотово. Локальные правки не затрагивают основной selectors.json.")
+    return 0
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    from .adb import Adb, find_adb
+    from .byedpi import ByeDpi
+    from .nav import Navigator
+    from .privatedns import PrivateDns
+    from .procs import ProcProbe
+    from .restore import Restorer, write_restore_files
+    from .selectors import load_selectors
+    from .snapshot import StateSnapshot
+    from .ui import Ui
+    from .wsproxy import WsProxy
+
+    settings = _settings_from_args(args)
+    log = _make_logger(settings, quiet=False)
+    path = find_adb(settings.get("adb.path"))
+    if not path:
+        raise EnvProblem("ADB не найден.")
+    adb = Adb(str(path), serial=settings.get("adb.serial") or None, log=log,
+              default_timeout=float(settings.get("adb.timeout_s", 60)))
+    if not adb.connected():
+        print("Телефон не подключён.")
+        return 1
+    sel = load_selectors(log)
+    ui = Ui(adb, log, pause=float(settings.get("ui.pause_s", 0.9)))
+    interaction = ConsoleInteraction()
+    nav = Navigator(adb, ui, sel, log, interaction=interaction)
+    procs = ProcProbe(adb, log)
+    ws = WsProxy(nav, ui, adb, log, sel, procs=procs)
+    bye = ByeDpi(nav, ui, adb, log, sel, procs=procs)
+    pdns = PrivateDns(adb, log)
+    snapshot = None
+    if args.snapshot:
+        snapshot = StateSnapshot.load(Path(args.snapshot))
+    else:
+        candidates: list[Path] = []
+        if settings.snapshots_dir.exists():
+            candidates += sorted(settings.snapshots_dir.glob("*.json"))
+        if settings.runs_dir.exists():
+            candidates += sorted(settings.runs_dir.glob("*/configurations/state_snapshot.json"))
+        if candidates:
+            snapshot = StateSnapshot.load(candidates[-1])
+            print(f"Использую последний снимок: {candidates[-1]}")
+    if snapshot is None:
+        print("Снимок не найден: будет только остановка механизмов и проверка настроек.")
+    restorer = Restorer(adb, log, nav, ws, bye, pdns, procs=procs)
+    report = restorer.run(snapshot, dry_run=args.dry_run, interaction=interaction)
+    out_dir = settings.workdir / "restore"
+    md, js = write_restore_files(report, out_dir)
+    print(f"\n{'[ТОЛЬКО ПОКАЗ] ' if args.dry_run else ''}"
+          f"Восстановление: {'успешно' if report.success else 'есть замечания'}")
+    print(f"Отчёт: {md}")
+    return 0 if report.success or args.dry_run else 1
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    from .compare import digest_run, list_runs
+
+    settings = _settings_from_args(args)
+    runs = list_runs(settings.runs_dir, limit=args.limit)
+    if not runs:
+        print(f"Прогонов пока нет ({settings.runs_dir}).")
+        return 0
+    print(f"Прогоны в {settings.runs_dir}:\n")
+    for run_dir in runs:
+        d = digest_run(run_dir)
+        print(f"  {run_dir.name}")
+        print(f"      профиль: {d.profile}; устройство: {d.device or '—'}; "
+              f"сеть: {d.network or '—'}")
+        print(f"      шагов: {len(d.steps)}; есть отчёт: {'да' if d.has_report else 'нет'}")
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    from .compare import compare_two, digest_run, list_runs
+
+    settings = _settings_from_args(args)
+    runs = list_runs(settings.runs_dir, limit=50)
+    if args.old and args.new:
+        old, new = Path(args.old), Path(args.new)
+    elif len(runs) >= 2:
+        old, new = runs[1], runs[0]
+    else:
+        print("Нужно минимум два прогона (или укажите --old и --new).")
+        return 1
+    data = compare_two(digest_run(old), digest_run(new))
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    if args.save:
+        out = new / "analysis" / "manual_compare.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Сохранено: {out}")
+    return 0
+
+
+def cmd_publish(args: argparse.Namespace) -> int:
+    from .githubsync import GithubSync
+
+    settings = _settings_from_args(args)
+    settings.set("github.enabled", True)
+    log = _make_logger(settings, quiet=False)
+    run_dir = Path(args.run) if args.run else _latest_run(settings)
+    if run_dir is None or not run_dir.exists():
+        print("Не найден прогон для публикации.")
+        return 1
+    sync = GithubSync(log, settings)
+    info = sync.check_environment()
+    print(json.dumps(info, ensure_ascii=False, indent=2))
+    if not info.get("git") or not info.get("gh") or not info.get("gh_auth"):
+        print("\nПубликация невозможна: не выполнены предварительные условия (см. выше).")
+        return 1
+    if info.get("private") is not True:
+        print("\nПубликация запрещена: репозиторий не подтверждён как приватный.")
+        return 1
+    report = sync.publish_run(run_dir)
+    print(f"\nОпубликовано: {'да' if report.published else 'нет'}; "
+          f"commit {report.commit_sha[:12]}; подтверждено файлов {report.verified_files}")
+    for note in report.notes:
+        print(f"  · {note}")
+    return 0 if report.published else 1
+
+
+def _latest_run(settings: Settings) -> Path | None:
+    from .compare import list_runs
+
+    runs = list_runs(settings.runs_dir, limit=1)
+    return runs[0] if runs else None
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    from . import report as report_mod
+
+    settings = _settings_from_args(args)
+    run_dir = Path(args.run) if args.run else _latest_run(settings)
+    if run_dir is None or not run_dir.exists():
+        print("Прогон не найден.")
+        return 1
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    steps = manifest.get("steps", [])
+    result = report_mod.build_report(run_dir, manifest, steps, settings=settings)
+    print(f"Отчёт: {run_dir / 'report.md'}\nHTML: {run_dir / 'report.html'}")
+    print(f"Сводка: {json.dumps(result['summary'], ensure_ascii=False)[:600]}…")
+    return 0
+
+
+def cmd_selftest(args: argparse.Namespace) -> int:
+    import unittest
+
+    here = Path(__file__).resolve().parent
+    tests_dir = here.parent / "tests"
+    loader = unittest.TestLoader()
+    suite = loader.discover(str(tests_dir), pattern="test_*.py") if tests_dir.exists() else None
+    if suite is None or suite.countTestCases() == 0:
+        print(f"Автотесты не найдены в {tests_dir}")
+        return 1
+    runner = unittest.TextTestRunner(verbosity=2)
+    res = runner.run(suite)
+    return 0 if res.wasSuccessful() else 1
+
+
+def cmd_gui(args: argparse.Namespace) -> int:
+    from .gui import main as gui_main
+
+    return gui_main(settings=_settings_from_args(args))
+
+
+def cmd_wizard(args: argparse.Namespace) -> int:
+    """Мастер настройки: вопросы простыми словами, ничего не нужно редактировать руками."""
+    from .adb import Adb, find_adb
+    from .device import DeviceProbe
+    from .envcheck import run_env_check
+
+    _banner()
+    print("\nЭтот мастер настроит комплекс и проверит, что всё готово к работе.")
+    print("Он ничего не меняет на телефоне: только смотрит и запоминает настройки.\n")
+    settings = _settings_from_args(args)
+
+    # 1. среда
+    report = run_env_check(settings)
+    _print_env(report)
+    if not report.ok:
+        print("\nСначала устраните отмеченные проблемы (✗), затем запустите мастер снова.")
+        print("Подсказки по установке есть в docs/УСТАНОВКА.md.")
+        return 2
+
+    # 2. adb
+    adb_path = find_adb(settings.get("adb.path"))
+    if not adb_path:
+        print("\nADB не найден автоматически.")
+        manual = input("Вставьте полный путь к adb.exe (или Enter — выйти): ").strip().strip('"')
+        if not manual:
+            print("Без ADB работа невозможна. Установите Platform-Tools и повторите.")
+            return 2
+        settings.save_local({"adb": {"path": manual}})
+        settings = load_settings()
+        adb_path = find_adb(manual)
+        if not adb_path:
+            print("По этому пути adb не найден.")
+            return 2
+    adb = Adb(str(adb_path))
+    adb.start_server()
+    devices = adb.devices()
+    if not devices:
+        print("\nТелефон не виден. Проверьте:")
+        print("  1) кабель подключён, на телефоне выбран режим «Передача файлов»;")
+        print("  2) «Настройки → О телефоне → Номер сборки» нажато 7 раз;")
+        print("  3) «Параметры разработчика → Отладка по USB» включена;")
+        print("  4) на экране телефона появился запрос — нажмите «Разрешить».")
+        input("Когда сделаете — нажмите Enter, чтобы проверить снова…")
+        devices = adb.devices()
+        if not devices:
+            print("Телефон всё ещё не виден. Мастер остановлен — запустите его снова, "
+                  "когда подключите телефон.")
+            return 2
+    online = [d for d in devices if d.get("state") == "device"]
+    if not online:
+        print(f"Устройства есть, но не готовы: {devices}")
+        print("На телефоне подтвердите отладку (окно «Разрешить отладку по USB»).")
+        return 2
+    serial = online[0]["serial"]
+    if len(online) > 1:
+        print("\nНайдено несколько устройств:")
+        for i, d in enumerate(online, 1):
+            print(f"  {i}. {d['serial']}")
+        choice = input("Выберите номер: ").strip()
+        if choice.isdigit() and 1 <= int(choice) <= len(online):
+            serial = online[int(choice) - 1]["serial"]
+    settings.save_local({"adb": {"path": str(adb_path), "serial": serial}})
+    settings = load_settings()
+    print(f"\nИспользую устройство: {serial}")
+
+    # 3. телефон и приложение
+    print("\nСобираю сведения о телефоне (10–20 секунд)…")
+    log = Logger(echo=False)
+    adb2 = Adb(str(adb_path), serial=serial, log=log)
+    probe = DeviceProbe(adb2, log)
+    try:
+        info = probe.collect(V.APP_PACKAGE)
+    except EnvProblem as e:
+        print(f"Не удалось собрать сведения: {e}")
+        return 1
+    print()
+    print(info.summary_ru())
+    if not info.app_installed:
+        print("\nПриложение iOSGram не установлено. Установите APK релиза и запустите мастер снова.")
+        return 2
+    if info.app_version_code and info.app_version_code != V.APP_VERSION_CODE:
+        print(f"\nВнимание: версия приложения {info.app_version_code}, ожидался "
+              f"{V.APP_VERSION_CODE} ({V.APP_VERSION_NAME}).")
+        if input("Продолжить всё равно? [y/N]: ").strip().lower() not in ("y", "н", "да"):
+            return 2
+
+    # 4. профиль
+    print("\nЧто будете делать комплексом?")
+    for i, (key, prof) in enumerate(PROFILES.items(), 1):
+        print(f"  {i}. {prof['title']} — {prof['description']}")
+    raw = input("Номер профиля [1 — полная диагностика]: ").strip()
+    profile = list(PROFILES)[0]
+    if raw.isdigit() and 1 <= int(raw) <= len(PROFILES):
+        profile = list(PROFILES)[int(raw) - 1]
+    settings.save_local({"run": {"profile": profile}})
+    settings = load_settings()
+
+    # 5. GitHub (необязательно)
+    print("\nПубликовать результаты в приватный GitHub? (необязательно)")
+    print("  1. Нет, только локально")
+    print("  2. Да, в приватный репозиторий (ветка diagnostics/diag)")
+    gh = input("Номер [1]: ").strip()
+    if gh == "2":
+        repo = input("Репозиторий вида «владелец/имя»: ").strip()
+        branch = input("Ветка [diagnostics/diag]: ").strip() or "diagnostics/diag"
+        if not branch.startswith("diagnostics"):
+            print("Ветка должна начинаться с «diagnostics» — это защита от попадания "
+                  "в основную ветку. Использую diagnostics/diag.")
+            branch = "diagnostics/diag"
+        settings.save_local({"github": {"enabled": True, "repo": repo, "branch": branch}})
+        print("Проверю доступ к GitHub (нужен установленный gh и вход `gh auth login`).")
+        print("Если проверка не пройдёт — результаты останутся локально, "
+              "публикацию можно запустить позже командой publish.")
+        settings = load_settings()
+
+    # 6. запомнить «паспорт» телефона
+    settings.save_local({"device": {"model": info.model, "android": info.android_release,
+                                    "note": "заполнено мастером"}})
+    print("\nНастройки сохранены в config/local.json (его можно не трогать руками).")
+    print(f"Рабочий каталог: {settings.workdir}")
+    print("\nВсё готово. Что дальше?")
+    print("  1. Запустить диагностику сейчас")
+    print("  2. Открыть графический интерфейс")
+    print("  3. Выйти (запущу позже)")
+    action = input("Номер [1]: ").strip()
+    if action == "2":
+        return cmd_gui(argparse.Namespace(**{**vars(args), "profile": profile}))
+    if action == "3":
+        return 0
+    return cmd_run(argparse.Namespace(**{**vars(args), "profile": profile, "autopilot": False,
+                                         "steps": None, "open_report": True}))
+
+
+# ---------------------------------------------------------------------------
+def build_parser() -> argparse.ArgumentParser:
+    # Общие ключи можно писать и до, и после команды: пользователи пишут по-разному,
+    # и «run --profile сеть» не должно падать с ошибкой разбора.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--profile", choices=list(PROFILES), help="профиль прогона",
+                        default=argparse.SUPPRESS)
+    common.add_argument("--serial", help="серийный номер/адрес устройства (adb)",
+                        default=argparse.SUPPRESS)
+    common.add_argument("--adb", help="путь к adb.exe", default=argparse.SUPPRESS)
+    common.add_argument("--workdir", help="рабочий каталог для результатов",
+                        default=argparse.SUPPRESS)
+    common.add_argument("--yes", action="store_true",
+                        help="разрешить действия, требующие подтверждения "
+                             "(перезагрузка, Wi-Fi и т.п.)", default=argparse.SUPPRESS)
+
+    p = argparse.ArgumentParser(
+        prog="iosgram-diag", parents=[common],
+        description="Диагностический комплекс для iOSGram (Android, Samsung A55). "
+                    "Работает без root, не меняет Private DNS и не включает VPN.")
+    sub = p.add_subparsers(dest="cmd")
+
+    sp = sub.add_parser("doctor", parents=[common], help="проверить среду и adb")
+    sp.add_argument("--json", action="store_true", help="сохранить отчёт в workdir/logs")
+    sp.set_defaults(func=cmd_doctor)
+
+    sp = sub.add_parser("devices", parents=[common], help="список подключённых устройств")
+    sp.set_defaults(func=cmd_devices)
+
+    sp = sub.add_parser("pair", parents=[common], help="сопряжение по Wi-Fi (Android 11+: код)")
+    sp.add_argument("--addr", required=True, help="адрес: порт сопряжения (например 192.168.1.5:37123)")
+    sp.add_argument("--code", required=True, help="шестизначный код с телефона")
+    sp.add_argument("--connect", help="адрес: порт для подключения после сопряжения")
+    sp.set_defaults(func=cmd_pair)
+
+    sp = sub.add_parser("run", parents=[common], help="запустить прогон")
+    sp.add_argument("--steps", help="свой список шагов через запятую (для отладки)")
+    sp.add_argument("--autopilot", action="store_true",
+                    help="без вопросов: ручные шаги помечаются как «ожидает пользователя»")
+    sp.add_argument("--open-report", action="store_true", help="открыть отчёт после прогона")
+    sp.add_argument("--github", action="store_true", help="включить публикацию")
+    sp.add_argument("--github-repo", help="владелец/имя приватного репозитория")
+    sp.add_argument("--github-branch", help="ветка публикации (начинается с diagnostics)")
+    sp.set_defaults(func=cmd_run)
+
+    sp = sub.add_parser("calibrate", parents=[common], help="калибровка карты селекторов")
+    sp.add_argument("--write", action="store_true", help="сохранить правки в selectors.local.json")
+    sp.set_defaults(func=cmd_calibrate)
+
+    sp = sub.add_parser("restore", parents=[common], help="вернуть состояние после тестов")
+    sp.add_argument("--snapshot", help="путь к снимку состояния")
+    sp.add_argument("--dry-run", action="store_true", help="только показать план, ничего не менять")
+    sp.set_defaults(func=cmd_restore)
+
+    sp = sub.add_parser("history", parents=[common], help="список прогонов")
+    sp.add_argument("--limit", type=int, default=10)
+    sp.set_defaults(func=cmd_history)
+
+    sp = sub.add_parser("compare", parents=[common], help="сравнить два прогона")
+    sp.add_argument("--old")
+    sp.add_argument("--new")
+    sp.add_argument("--save", action="store_true")
+    sp.set_defaults(func=cmd_compare)
+
+    sp = sub.add_parser("publish", parents=[common], help="опубликовать результаты в приватный GitHub")
+    sp.add_argument("--run", help="каталог прогона (по умолчанию последний)")
+    sp.add_argument("--github-repo")
+    sp.add_argument("--github-branch")
+    sp.set_defaults(func=cmd_publish)
+
+    sp = sub.add_parser("report", parents=[common], help="пересобрать отчёт по прогону")
+    sp.add_argument("--run", help="каталог прогона")
+    sp.set_defaults(func=cmd_report)
+
+    sp = sub.add_parser("selftest", parents=[common], help="прогнать автотесты комплекса")
+    sp.set_defaults(func=cmd_selftest)
+
+    sp = sub.add_parser("gui", parents=[common], help="графический интерфейс")
+    sp.set_defaults(func=cmd_gui)
+
+    sp = sub.add_parser("wizard", parents=[common], help="мастер настройки (по умолчанию)")
+    sp.set_defaults(func=cmd_wizard)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "cmd", None):
+        args = parser.parse_args((argv or []) + ["wizard"])
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        print("\nПрервано пользователем.")
+        return 130
+    except SafeStop as e:
+        print(f"\nБЕЗОПАСНАЯ ОСТАНОВКА: {e}")
+        return 90
+    except EnvProblem as e:
+        print(f"\nОшибка: {e}")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,168 @@
+{
+  "suite": {
+    "name": "iOSGram Diagnostic Suite",
+    "version": "1.0.0",
+    "stage": "этап 5 (разработка)"
+  },
+  "paths": {
+    "workdir": "work",
+    "reports_subdir": "runs"
+  },
+  "run": {
+    "profile": "полный",
+    "stop_on_safe_stop": true,
+    "keep_screenshots": true
+  },
+  "adb": {
+    "path": "",
+    "serial": "",
+    "timeout_s": 60,
+    "enterprise_wsa": false
+  },
+  "device": {
+    "model": "",
+    "android": "",
+    "note": ""
+  },
+  "app": {
+    "package": "org.telegram.messenger",
+    "expected_version_code": 7430,
+    "expected_version_name": "13.4.6",
+    "uid": 0
+  },
+  "ui": {
+    "pause_s": 0.9,
+    "action_pause_s": [2, 4],
+    "tap_retries": 3,
+    "dialog_timeout_s": 20
+  },
+  "safety": {
+    "consents": [],
+    "allow_settings_keys": [],
+    "never_touch_private_dns": true,
+    "never_enable_vpn": true,
+    "never_root": true,
+    "never_clear_app_data": true,
+    "confirm_actions": [
+      "wifi_cycle",
+      "airplane",
+      "reboot",
+      "settings_write",
+      "app_permissions"
+    ]
+  },
+  "collection": {
+    "bugreport": false,
+    "bugreport_timeout_s": 900,
+    "keep_raw_bugreport": false,
+    "pull_prefs": false,
+    "logcat_lines": 4000,
+    "logcat_filters": [
+      "IosgramDpiBypass",
+      "IosgramWsProxy",
+      "IosgramDiag",
+      "IosgramPerf",
+      "proxy",
+      "tgwsproxy",
+      "GoLog",
+      "AndroidRuntime",
+      "ActivityManager"
+    ],
+    "screenshots": true,
+    "screenshot_on_failure": true
+  },
+  "network": {
+    "observe_s": 12,
+    "rounds": 3,
+    "dns_hosts": [
+      "www.google.com",
+      "cloudflare.com",
+      "api.telegram.org",
+      "web.telegram.org"
+    ],
+    "tcp_targets": [
+      "149.154.167.51:443",
+      "91.108.56.130:443",
+      "1.1.1.1:443",
+      "104.16.132.229:443"
+    ],
+    "routes": [
+      "auto",
+      "warp",
+      "cf_first",
+      "worker_only",
+      "direct_with_fallback"
+    ],
+    "route_observe_s": 25,
+    "route_confirm_window_s": 20
+  },
+  "byedpi": {
+    "autotune_max_minutes": 45,
+    "start_wait_s": 12,
+    "strategy_test_wait_s": 30,
+    "preferred_port": 1089
+  },
+  "performance": {
+    "series_s": 30,
+    "series": ["базовый", "ws_прокси", "byedpi", "оба", "маршрут_worker"],
+    "sample_interval_s": 2,
+    "top_threads": 8
+  },
+  "battery": {
+    "series_s": 60,
+    "series": ["базовый", "ws_прокси", "byedpi", "оба"],
+    "settle_s": 20
+  },
+  "perfetto": {
+    "durations_s": [20, 30],
+    "categories": [
+      "sched",
+      "gfx",
+      "view",
+      "am",
+      "wm",
+      "binder_driver",
+      "freq",
+      "power"
+    ],
+    "buffer_kb": 32768
+  },
+  "stress": {
+    "proxy_cycles": 3,
+    "byedpi_cycles": 3,
+    "route_rounds": 1,
+    "session_minutes": 10,
+    "session_interval_s": 60,
+    "open_close_times": 2
+  },
+  "privatedns": {
+    "mode": "",
+    "specifier": "",
+    "fingerprint": ""
+  },
+  "github": {
+    "enabled": false,
+    "repo": "",
+    "branch": "diagnostics/diag",
+    "remote": "origin",
+    "require_private": true,
+    "confirm_before_push": true
+  },
+  "privacy": {
+    "redact_public_ips": true,
+    "redact_private_data": true,
+    "mask_ip_last_octet": false,
+    "remove_account_names": true,
+    "keep_logcat_tail_lines": 400
+  },
+  "report": {
+    "language": "ru",
+    "include_full_steps": true,
+    "attach_evidence_links": true
+  },
+  "logging": {
+    "level": "INFO",
+    "mirror_console": true,
+    "timestamps": "local"
+  }
+}
