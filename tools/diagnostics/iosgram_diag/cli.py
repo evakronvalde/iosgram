@@ -57,6 +57,8 @@ def _settings_from_args(args: argparse.Namespace) -> Settings:
         overrides.setdefault("adb", {})["path"] = args.adb
     if getattr(args, "workdir", None):
         overrides.setdefault("paths", {})["workdir"] = args.workdir
+    if getattr(args, "package", None):
+        overrides.setdefault("app", {})["package"] = args.package
     if getattr(args, "github_repo", None):
         overrides.setdefault("github", {})["repo"] = args.github_repo
     if getattr(args, "github_branch", None):
@@ -65,7 +67,10 @@ def _settings_from_args(args: argparse.Namespace) -> Settings:
         overrides.setdefault("github", {})["enabled"] = True
     if getattr(args, "yes", False):
         overrides.setdefault("safety", {})["consents"] = list(CONSENT_KEYS)
-    return load_settings(overrides)
+    settings = load_settings(overrides)
+    # пакет приложения может быть другим (форк/другая сборка) — он в настройках
+    V.set_package(settings.get("app.package", V.APP_PACKAGE))
+    return settings
 
 
 def _print_env(report) -> None:
@@ -328,6 +333,44 @@ def cmd_restore(args: argparse.Namespace) -> int:
     return 0 if report.success or args.dry_run else 1
 
 
+def cmd_apps(args: argparse.Namespace) -> int:
+    """Показывает профили телефона и похожие приложения — если имя пакета неизвестно."""
+    from .adb import Adb, find_adb
+    from .device import DeviceProbe
+
+    settings = _settings_from_args(args)
+    path = find_adb(settings.get("adb.path"))
+    if not path:
+        raise EnvProblem("ADB не найден.")
+    adb = Adb(str(path), serial=settings.get("adb.serial") or None,
+              default_timeout=float(settings.get("adb.timeout_s", 60)))
+    if not adb.connected():
+        print("Телефон не подключён.")
+        return 1
+    probe = DeviceProbe(adb, _make_logger(settings, quiet=True))
+    configured = settings.get("app.package") or V.APP_PACKAGE
+    print(f"Настроенный пакет: {configured} — "
+          + ("установлен" if probe.package_installed(configured) else "не найден"))
+    print("\nПрофили:")
+    for user in probe.users():
+        print(f"  • {user['id']}: {user['name']}")
+    related = probe.find_related()
+    if related:
+        print("\nПохожие приложения на телефоне:")
+        for item in related:
+            print(f"  • {item['package']} — профиль {item['user_id']} ({item['user_name']})")
+        print("\nЧтобы комплекс работал с другим пакетом, укажите его в config/local.json:")
+        print('  {"app": {"package": "%s"}}' % related[0]["package"])
+    else:
+        print("\nПохожих приложений (telegram/iosgram/messenger) не найдено.")
+    third = probe.third_party_packages(limit=40)
+    if third:
+        print("\nСторонние приложения (до 40):")
+        for name in third:
+            print(f"  • {name}")
+    return 0
+
+
 def cmd_history(args: argparse.Namespace) -> int:
     from .compare import digest_run, list_runs
 
@@ -439,6 +482,51 @@ def cmd_gui(args: argparse.Namespace) -> int:
     return gui_main(settings=_settings_from_args(args))
 
 
+def _resolve_package(probe, settings: Settings) -> str | None:
+    """Определяет пакет приложения: настроенный, найденный похожий или введённый вручную."""
+    configured = settings.get("app.package") or V.APP_PACKAGE
+    if probe.package_installed(configured):
+        print(f"Приложение найдено: {configured}")
+        return configured
+
+    found = probe.find_related()
+    names: list[str] = []
+    for item in found:
+        if item["package"] not in names:
+            names.append(item["package"])
+
+    if names:
+        print(f"\nПакет {configured} на телефоне не найден, но есть похожие приложения.")
+        if len(names) == 1:
+            name = names[0]
+            where = ", ".join(f"профиль {i['user_id']} ({i['user_name']})"
+                              for i in found if i["package"] == name)
+            answer = input(f"Использовать {name} ({where})? [Y/n]: ").strip().lower()
+            if answer in ("", "y", "yes", "н", "да"):
+                return name
+        else:
+            for i, name in enumerate(names, 1):
+                where = ", ".join(f"профиль {x['user_id']}" for x in found
+                                  if x["package"] == name)
+                print(f"  {i}. {name} ({where})")
+            raw = input("Номер приложения (Enter — ввести имя пакета вручную): ").strip()
+            if raw.isdigit() and 1 <= int(raw) <= len(names):
+                return names[int(raw) - 1]
+
+    manual = input("\nИмя пакета приложения (например org.telegram.messenger), "
+                   "Enter — выйти: ").strip()
+    if manual:
+        if probe.package_installed(manual):
+            return manual
+        print(f"Пакет {manual} на телефоне не найден.")
+    hint = probe.third_party_packages(limit=25)
+    if hint:
+        print("\nУстановленные сторонние приложения (для справки):")
+        for name in hint:
+            print(f"  • {name}")
+    return None
+
+
 def cmd_wizard(args: argparse.Namespace) -> int:
     """Мастер настройки: вопросы простыми словами, ничего не нужно редактировать руками."""
     from .adb import Adb, find_adb
@@ -512,19 +600,38 @@ def cmd_wizard(args: argparse.Namespace) -> int:
     print(f"\nИспользую устройство: {serial}")
 
     # 3. телефон и приложение
-    print("\nСобираю сведения о телефоне (10–20 секунд)…")
     log = Logger(echo=False)
     adb2 = Adb(str(adb_path), serial=serial, log=log)
     probe = DeviceProbe(adb2, log)
+    package = _resolve_package(probe, settings)
+    if not package:
+        print("\nБез установленного приложения работать не с чем. Мастер остановлен.")
+        return 2
+    if package != settings.get("app.package"):
+        settings.save_local({"app": {"package": package}})
+        settings = load_settings()
+        print(f"Запомнил пакет приложения: {package}")
+    V.set_package(package)
+    print("\nСобираю сведения о телефоне (10–20 секунд)…")
     try:
-        info = probe.collect(V.APP_PACKAGE)
+        info = probe.collect(package)
     except EnvProblem as e:
         print(f"Не удалось собрать сведения: {e}")
         return 1
     print()
     print(info.summary_ru())
     if not info.app_installed:
-        print("\nПриложение iOSGram не установлено. Установите APK релиза и запустите мастер снова.")
+        if info.app_in_other_profiles:
+            print("\nПриложение есть на телефоне, но не в основном профиле:")
+            for line in info.app_in_other_profiles:
+                print(f"  • {line}")
+            print("Комплекс управляет тем профилем, где рабочий стол и «Настройки» (основной).")
+            print("Поставьте APK в основной профиль — или продублируйте приложение туда "                   "и запустите мастер снова.")
+        else:
+            print("\nПриложение iOSGram не найдено ни в одном профиле телефона.")
+            print("Установите APK релиза и запустите мастер снова.")
+            print("Если приложение точно установлено — пришлите вывод команды:")
+            print("  adb shell pm list packages | findstr /i telegram")
         return 2
     if info.app_version_code and info.app_version_code != V.APP_VERSION_CODE:
         print(f"\nВнимание: версия приложения {info.app_version_code}, ожидался "
@@ -598,6 +705,7 @@ MENU_ITEMS: tuple[tuple[str, str], ...] = (
     ("8", "Опубликовать отчёт в приватный GitHub"),
     ("9", "Графический интерфейс"),
     ("10", "Автотесты комплекса (телефон не нужен)"),
+    ("11", "Приложения на телефоне: профили и похожие пакеты"),
     ("0", "Выход"),
 )
 
@@ -651,6 +759,8 @@ def cmd_menu(args: argparse.Namespace) -> int:
                 rc = cmd_gui(_ns(args))
             elif choice == "10":
                 rc = cmd_selftest(_ns(args))
+            elif choice == "11":
+                rc = cmd_apps(_ns(args))
             else:
                 print("Нет такого пункта. Введите число из списка.")
                 continue
@@ -674,6 +784,8 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--serial", help="серийный номер/адрес устройства (adb)",
                         default=argparse.SUPPRESS)
     common.add_argument("--adb", help="путь к adb.exe", default=argparse.SUPPRESS)
+    common.add_argument("--package", help="имя пакета приложения, если оно отличается "
+                                          "от org.telegram.messenger", default=argparse.SUPPRESS)
     common.add_argument("--workdir", help="рабочий каталог для результатов",
                         default=argparse.SUPPRESS)
     common.add_argument("--yes", action="store_true",
@@ -717,6 +829,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--snapshot", help="путь к снимку состояния")
     sp.add_argument("--dry-run", action="store_true", help="только показать план, ничего не менять")
     sp.set_defaults(func=cmd_restore)
+
+    sp = sub.add_parser("apps", parents=[common],
+                        help="профили телефона и похожие приложения")
+    sp.set_defaults(func=cmd_apps)
 
     sp = sub.add_parser("history", parents=[common], help="список прогонов")
     sp.add_argument("--limit", type=int, default=10)

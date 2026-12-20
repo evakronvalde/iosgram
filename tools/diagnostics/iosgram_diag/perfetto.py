@@ -25,7 +25,7 @@ from typing import Any
 
 from .config import CONFIG_DIR
 from .errors import AdbError
-from .version import APP_PACKAGE
+from .version import APP_PACKAGE, get_package
 
 REMOTE_DIR = "/data/misc/perfetto-traces"
 REMOTE_FALLBACK_DIR = "/data/local/tmp"
@@ -33,7 +33,8 @@ REMOTE_CFG = "/data/local/tmp/iosgram_perfetto.cfg"
 
 
 def default_config_text(duration_ms: int = 15000, buffers_kb: int = 24576,
-                        package: str = APP_PACKAGE) -> str:
+                        package: str | None = None) -> str:
+    package = package or get_package()
     """Текстовая конфигурация Perfetto (proto-text), проверенная на Android 10+."""
     return f"""
 buffers: {{

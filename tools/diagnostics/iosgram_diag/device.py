@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import AdbError, AdbLost
-from .version import APP_PACKAGE
+from .version import APP_PACKAGE, get_package
 
 # Команды/утилиты, наличие которых определяет, какие тесты можно выполнить.
 CAPABILITY_PROBES: dict[str, str] = {
@@ -99,6 +99,7 @@ class DeviceInfo:
     app_target_sdk: int = 0
     app_debuggable: bool = False
     app_installed: bool = False
+    app_in_other_profiles: list[str] = field(default_factory=list)
     native_libs: list[str] = field(default_factory=list)
     battery: dict[str, Any] = field(default_factory=dict)
     network: dict[str, Any] = field(default_factory=dict)
@@ -124,8 +125,9 @@ class DeviceInfo:
             "abis": self.abis,
             "screen": self.screen,
             "app": {
-                "package": APP_PACKAGE,
+                "package": get_package(),
                 "installed": self.app_installed,
+                "in_other_profiles": self.app_in_other_profiles,
                 "version_name": self.app_version_name,
                 "version_code": self.app_version_code,
                 "target_sdk": self.app_target_sdk,
@@ -151,10 +153,13 @@ class DeviceInfo:
             f"Android: {self.android_release} (API {self.sdk})"
             + (f", One UI {self.oneui}" if self.oneui else ""),
             f"Сборка: {self.build_id}",
-            f"Приложение: {APP_PACKAGE} "
+            f"Приложение: {get_package()} "
             + (f"версия {self.app_version_name} ({self.app_version_code})"
-               if self.app_installed else "НЕ УСТАНОВЛЕНО"),
+               if self.app_installed else "НЕ УСТАНОВЛЕНО в основном профиле"),
         ]
+        if self.app_in_other_profiles:
+            lines.append("Найдено в других профилях: " + ", ".join(self.app_in_other_profiles)
+                         + " — комплекс работает с основным профилем.")
         if self.native_libs:
             lines.append("Встроенные библиотеки: " + ", ".join(sorted(self.native_libs)))
         if self.app_installed and not self.app_debuggable:
@@ -164,6 +169,44 @@ class DeviceInfo:
 
 
 # --- разбор (чистые функции) ------------------------------------------------
+
+def parse_users(text: str) -> list[dict[str, Any]]:
+    """Разбирает `pm list users`: идентификатор и имя профиля (Secure Folder и т. п.)."""
+    users: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        m = re.search(r"UserInfo\{(\d+):([^:}]*):", line)
+        if not m:
+            continue
+        flags = ""
+        fm = re.search(r"flags=([0-9a-fA-Fx]+)", line)
+        if fm:
+            flags = fm.group(1)
+        users.append({"id": int(m.group(1)), "name": m.group(2).strip(), "flags": flags})
+    return users
+
+
+def parse_packages(text: str) -> list[str]:
+    """Разбирает вывод `pm list packages` в список имён пакетов."""
+    out: list[str] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("package:"):
+            name = line[len("package:"):].strip()
+            if name:
+                out.append(name)
+    return out
+
+
+def related_packages(packages: list[str], needles: tuple[str, ...] = ("telegram", "iosgram",
+                                                                     "messenger")) -> list[str]:
+    """Пакеты, похожие на целевое приложение (другой пакет, другой профиль)."""
+    found: list[str] = []
+    for name in packages:
+        low = name.lower()
+        if any(n in low for n in needles) and name not in found:
+            found.append(name)
+    return found
+
 
 def parse_package_dump(text: str) -> dict[str, Any]:
     """Достаёт версию/uid/targetSdk/debuggable из `dumpsys package <pkg>`."""
@@ -288,7 +331,8 @@ class DeviceProbe:
             self.log.debug(f"не удалось выполнить «{cmd[:80]}»: {e}")
             return default
 
-    def collect(self, package: str = APP_PACKAGE) -> DeviceInfo:
+    def collect(self, package: str | None = None) -> DeviceInfo:
+        package = package or get_package()
         info = DeviceInfo(serial=self.adb.serial or "")
         info.collected_at_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         props_raw = self._shell("getprop", timeout=40)
@@ -314,7 +358,10 @@ class DeviceProbe:
         info.app_uid = 0
         pkg = self._shell(f"dumpsys package {package}", timeout=60)
         pinfo = parse_package_dump(pkg)
-        info.app_installed = pinfo.get("installed", False) or f"Package [{package}]" in pkg
+        # pm path — самый надёжный признак установки: работает и на новых версиях Android.
+        path_out = self._shell(f"pm path {package}", timeout=30)
+        info.app_installed = (pinfo.get("installed", False) or "package:" in path_out
+                              or f"Package [{package}]" in pkg)
         info.app_version_name = pinfo.get("version_name", "")
         info.app_version_code = pinfo.get("version_code", 0)
         info.app_target_sdk = pinfo.get("target_sdk", 0)
@@ -333,12 +380,69 @@ class DeviceProbe:
             "build_tags": _prop(props, "ro.build.tags"),
             "adb_enabled": self._shell("settings get global adb_enabled", timeout=15).strip(),
         }
+        if not info.app_installed:
+            info.app_in_other_profiles = self._search_other_profiles(package)
         info.capabilities = self._probe_capabilities()
         if info.app_installed:
             info.native_libs = self._native_libs(package)
         self.log.info(f"Устройство: {info.model}, Android {info.android_release} (API {info.sdk}), "
                       f"One UI {info.oneui or '?'}")
         return info
+
+    def users(self) -> list[dict[str, Any]]:
+        """Профили телефона: основной, рабочий, Secure Folder и т. п."""
+        return parse_users(self._shell("pm list users", timeout=30)) or [{"id": 0,
+                                                                         "name": "owner"}]
+
+    def package_installed(self, package: str) -> bool:
+        """`pm path` — самый надёжный признак установки (dumpsys меняется от версии к версии)."""
+        if not package:
+            return False
+        out = self._shell(f"pm path {package}", timeout=30)
+        return "package:" in out
+
+    def find_related(self) -> list[dict[str, Any]]:
+        """Похожие приложения по всем профилям: [{'user_id', 'user_name', 'package'}]."""
+        found: list[dict[str, Any]] = []
+        users = parse_users(self._shell("pm list users", timeout=30)) or [{"id": 0,
+                                                                          "name": "owner"}]
+        for user in users:
+            listing = self._shell(f"pm list packages --user {user['id']}", timeout=60)
+            for name in related_packages(parse_packages(listing)):
+                found.append({"user_id": user["id"], "user_name": user["name"],
+                              "package": name})
+        return found
+
+    def third_party_packages(self, limit: int = 40) -> list[str]:
+        """Сторонние приложения: подсказка, если имя пакета неизвестно."""
+        names = parse_packages(self._shell("pm list packages -3", timeout=60))
+        return sorted(names)[:limit]
+
+    def _search_other_profiles(self, package: str) -> list[str]:
+        """Ищет приложение в других профилях: рабочий профиль, Secure Folder, клон приложения.
+
+        Возвращает строки вида «профиль 150 (Secure Folder): org.telegram.messenger».
+        """
+        found: list[str] = []
+        try:
+            users = parse_users(self._shell("pm list users", timeout=30)) or [{"id": 0,
+                                                                              "name": "owner"}]
+        except (AdbError, AdbLost):
+            return found
+        for user in users:
+            uid = user["id"]
+            try:
+                listing = self._shell(f"pm list packages --user {uid}", timeout=60)
+            except (AdbError, AdbLost):
+                continue
+            names = parse_packages(listing)
+            if package in names:
+                found.append(f"профиль {uid} ({user['name']})")
+                continue
+            near = related_packages(names)
+            for name in near[:3]:
+                found.append(f"профиль {uid} ({user['name']}): похожий пакет {name}")
+        return found
 
     def _probe_capabilities(self) -> dict[str, bool]:
         raw: dict[str, str] = {}

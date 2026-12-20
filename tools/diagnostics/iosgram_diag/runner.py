@@ -326,12 +326,12 @@ class Runner:
         self.pdns = self.pdns or PrivateDns(adb, self.log)
         uid = self.device.app_uid if self.device else (self.settings.get("app.uid", 0) or 0)
         self.net = NetProbe(adb, self.log, self.device.capabilities if self.device else {},
-                            package=V.APP_PACKAGE, uid=int(uid or 0))
-        self.perf = PerfProbe(adb, self.log, V.APP_PACKAGE, metrics=self.metrics, uid=int(uid or 0))
-        self.battery = BatteryProbe(adb, self.log, V.APP_PACKAGE, metrics=self.metrics,
+                            package=V.get_package(), uid=int(uid or 0))
+        self.perf = PerfProbe(adb, self.log, V.get_package(), metrics=self.metrics, uid=int(uid or 0))
+        self.battery = BatteryProbe(adb, self.log, V.get_package(), metrics=self.metrics,
                                     uid=int(uid or 0))
         self.perfetto = Perfetto(adb, self.log, self.run_dir / "traces")
-        self.stability = StabilityWatcher(adb=adb, log=self.log, package=V.APP_PACKAGE,
+        self.stability = StabilityWatcher(adb=adb, log=self.log, package=V.get_package(),
                                           logcat=self.logcat)
         self.probes = AppProbes(self.nav, self.ui, adb, self.log, self.sel, self.settings)
 
@@ -395,7 +395,7 @@ class Runner:
     def step_device(self) -> StepOutcome:
         adb = self._ensure_adb()
         probe = DeviceProbe(adb, self.log)
-        self.device = probe.collect(V.APP_PACKAGE)
+        self.device = probe.collect(V.get_package())
         self.settings.set("device.model", self.device.model)
         self.settings.set("device.android", self.device.android_release)
         self.settings.set("app.uid", self.device.app_uid)
@@ -412,7 +412,7 @@ class Runner:
         if not self.device.app_installed:
             return StepOutcome(step="device", title=STEP_TITLES["device"], status=STATUS_FAIL,
                                detail=detail,
-                               error=f"{V.APP_PACKAGE} не установлен на устройстве")
+                               error=f"{V.get_package()} не установлен на устройстве")
         return StepOutcome(step="device", title=STEP_TITLES["device"], status=status,
                            detail=detail, artifacts=["runs_meta/device.json",
                                                      "runs_meta/device_summary.txt"])
@@ -486,7 +486,7 @@ class Runner:
         state = {}
         if self.net:
             self.net = NetProbe(adb, self.log, self.device.capabilities if self.device else {},
-                                package=V.APP_PACKAGE,
+                                package=V.get_package(),
                                 uid=int((self.device.app_uid if self.device else 0) or 0))
             state = self.net.network_state()
         self._save_json("network/network_state.json", state)
@@ -497,7 +497,7 @@ class Runner:
                 "deviceidle": self.battery.deviceidle(), "power": self.battery.power()})
         proc = ProcProbe(adb, self.log)
         self._save_json("logs/proc_sockets_initial.json",
-                        proc.snapshot(V.APP_PACKAGE, self.device.app_uid if self.device else None).as_dict())
+                        proc.snapshot(V.get_package(), self.device.app_uid if self.device else None).as_dict())
         logtail = adb.logcat_dump(2000)
         (self.run_dir / "logs" / "logcat_initial.txt").write_text(logtail, encoding="utf-8")
         want_bugreport = bool(self.settings.get("collection.bugreport", False))
@@ -751,7 +751,7 @@ class Runner:
         self._start_logcat()
         tests = FunctionalTests(adb, self.log, self.nav, self.ws, self.bye, self.ui, self.sel,
                                 stability=self.stability,
-                                shots_dir=self.run_dir / "screenshots", package=V.APP_PACKAGE)
+                                shots_dir=self.run_dir / "screenshots", package=V.get_package())
         report = tests.run_all(include_proxy=True)
         self._save_json("functional/report.json", report.as_dict())
         self.artifacts["functional"] = report.as_dict()
@@ -883,7 +883,7 @@ class Runner:
         durations = self.settings.get("perfetto.durations_s", [12, 12])
         # 1) трасса запуска приложения
         try:
-            self.adb.am_force_stop(V.APP_PACKAGE)
+            self.adb.am_force_stop(V.get_package())
             time.sleep(1)
             traces.append(self.perfetto.capture("startup", duration_s=durations[0]).as_dict())
             self.nav.launch_app()
@@ -954,7 +954,7 @@ class Runner:
         self._start_logcat()
         cfg = self.settings.get("stress", {}) or {}
         tests = StressTests(adb, self.log, self.ws, self.bye, self.procs, perf=self.perf,
-                            battery=self.battery, metrics=self.metrics, package=V.APP_PACKAGE)
+                            battery=self.battery, metrics=self.metrics, package=V.get_package())
         report = tests.run(proxy_cycles=int(cfg.get("proxy_cycles", 3)),
                            byedpi_cycles=int(cfg.get("byedpi_cycles", 3)),
                            route_cycles=int(cfg.get("route_rounds", 1)),

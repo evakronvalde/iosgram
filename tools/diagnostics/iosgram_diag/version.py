@@ -23,6 +23,20 @@ RELEASE_APK_SHA256 = "943aea3b099d7cfc21e0f3e421a31e76f3e27214ab781aad656e538214
 
 # --- приложение -----------------------------------------------------------
 APP_PACKAGE = "org.telegram.messenger"
+
+# Пакет может отличаться (форк, другая сборка). Мастер определяет его на телефоне
+# и вызывает set_package(); по умолчанию — эталонный org.telegram.messenger.
+_active_package = APP_PACKAGE
+
+
+def set_package(name: str | None) -> None:
+    """Запоминает пакет приложения на этот запуск (после проверки на телефоне)."""
+    global _active_package
+    _active_package = (name or "").strip() or APP_PACKAGE
+
+
+def get_package() -> str:
+    return _active_package
 APP_STAGE = "34.7"
 APP_UPSTREAM_VERSION = "13.4.6"
 APP_UPSTREAM_CODE = 7421

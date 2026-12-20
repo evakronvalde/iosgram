@@ -293,3 +293,39 @@ class AppReportParseTest(unittest.TestCase):
         self.assertEqual(stage_from_key("DNS"), "dns")
         self.assertEqual(stage_from_key("WebSocket"), "ws")
         self.assertIsNone(stage_from_key("Комментарий"))
+
+class ProfilesAndPackagesTest(unittest.TestCase):
+    """Приложение могло оказаться в другом профиле: разбор профилей и поиск пакетов."""
+
+    def test_parse_users(self):
+        from iosgram_diag.device import parse_users
+
+        text = ("Users:\n"
+                "\tUserInfo{0:Owner:10} running\n"
+                "\tUserInfo{10:Рабочий профиль:30}\n"
+                "\tUserInfo{150:Secure Folder:100c0130}\n")
+        users = parse_users(text)
+        self.assertEqual([u["id"] for u in users], [0, 10, 150])
+        self.assertEqual(users[2]["name"], "Secure Folder")
+
+    def test_parse_users_empty(self):
+        from iosgram_diag.device import parse_users
+
+        self.assertEqual(parse_users("Error: no users"), [])
+
+    def test_parse_packages(self):
+        from iosgram_diag.device import parse_packages
+
+        text = "package:org.telegram.messenger\npackage:com.android.settings\n\n"
+        self.assertEqual(parse_packages(text),
+                         ["org.telegram.messenger", "com.android.settings"])
+
+    def test_related_packages(self):
+        from iosgram_diag.device import related_packages
+
+        names = ["org.telegram.messenger", "com.android.settings", "org.telegram.messenger.web"]
+        found = related_packages(names)
+        self.assertIn("org.telegram.messenger", found)
+        self.assertIn("org.telegram.messenger.web", found)
+        self.assertNotIn("com.android.settings", found)
+        self.assertEqual(related_packages(["com.android.settings"]), [])

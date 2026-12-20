@@ -439,7 +439,7 @@ class DiagApp:
         log = Logger(echo=False)
         adb2 = Adb(str(adb_path), serial=serial, log=log)
         try:
-            info = DeviceProbe(adb2, log).collect(V.APP_PACKAGE)
+            info = DeviceProbe(adb2, log).collect(V.get_package())
         except EnvProblem as e:
             self.mb.showerror("Не удалось собрать сведения", str(e))
             return
