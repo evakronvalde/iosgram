@@ -217,29 +217,31 @@ final class IosgramBrowserExtras {
         );
 
         final IosgramViewerChrome.GlassCapsule capsule = new IosgramViewerChrome.GlassCapsule(context);
+        capsule.setInsetDp(2f);
         capsule.setOrientation(LinearLayout.HORIZONTAL);
         capsule.setGravity(Gravity.CENTER_VERTICAL);
-        capsule.setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f), AndroidUtilities.dp(4f));
+        capsule.setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(2f), AndroidUtilities.dp(8f), AndroidUtilities.dp(2f));
 
         final TextView smallerBtn = makeReaderChip(context, "A−", 14f);
         final TextView largerBtn = makeReaderChip(context, "A+", 16f);
         final TextView fontBtn = makeReaderChip(context, "Serif", 13.5f);
         final TextView themeBtn = makeReaderChip(context, IosgramConfig.t("Бумага", "Paper"), 13.5f);
 
-        capsule.addView(smallerBtn, LayoutHelper.createLinear(0, 42, 1f, Gravity.CENTER_VERTICAL));
-        capsule.addView(largerBtn, LayoutHelper.createLinear(0, 42, 1f, Gravity.CENTER_VERTICAL));
-        capsule.addView(fontBtn, LayoutHelper.createLinear(0, 42, 1f, Gravity.CENTER_VERTICAL));
-        capsule.addView(themeBtn, LayoutHelper.createLinear(0, 42, 1.2f, Gravity.CENTER_VERTICAL));
+        capsule.addView(smallerBtn, LayoutHelper.createLinear(0, 40, 1f, Gravity.CENTER_VERTICAL));
+        capsule.addView(largerBtn, LayoutHelper.createLinear(0, 40, 1f, Gravity.CENTER_VERTICAL));
+        capsule.addView(fontBtn, LayoutHelper.createLinear(0, 40, 1f, Gravity.CENTER_VERTICAL));
+        capsule.addView(themeBtn, LayoutHelper.createLinear(0, 40, 1.2f, Gravity.CENTER_VERTICAL));
 
         final IosgramViewerChrome.GlassButton closeBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
+        closeBtn.setInsetDp(2f);
         closeBtn.setContentDescription(IosgramConfig.t("Закрыть режим чтения", "Close Reader"));
         closeBtn.setOnClickListener(v -> {
             dismissOverlay(root, holder);
             if (onClose != null) onClose.run();
         });
 
-        barWrap.addView(capsule, LayoutHelper.createLinear(0, 52, 1f, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
-        barWrap.addView(closeBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL));
+        barWrap.addView(capsule, LayoutHelper.createLinear(0, 48, 1f, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
+        barWrap.addView(closeBtn, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL));
         overlay.addView(barWrap, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
         final Runnable applyStyle = () -> {

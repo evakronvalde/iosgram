@@ -562,6 +562,7 @@ public class IosgramBrowser extends BaseFragment {
             if (scrollY <= AndroidUtilities.dp(8)) {
                 scrollAccum = 0;
                 setBottomHidden(false);
+                scheduleBackdropRefresh(120L);
                 return;
             }
             final int dy = scrollY - oldScrollY;
@@ -712,13 +713,13 @@ public class IosgramBrowser extends BaseFragment {
         if (this.bottomScrim != null) {
             final int rgb = this.pageThemeBg & 0x00FFFFFF;
             final boolean dark = Theme.isCurrentThemeDark();
-            // Soft Safari edge fade so webpage hues stay visible underneath the floating Liquid Glass bar.
+            // Soft iOS EdgeEffect scrim separating page text smoothly beneath dense frosted glass chrome.
             this.bottomScrim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{
                     rgb,
-                    rgb | (dark ? 0x36000000 : 0x26000000),
-                    rgb | (dark ? 0x5E000000 : 0x4C000000)
+                    rgb | (dark ? 0x45000000 : 0x32000000),
+                    rgb | (dark ? 0x80000000 : 0x62000000)
                 }
             ));
         }
@@ -1021,8 +1022,8 @@ public class IosgramBrowser extends BaseFragment {
         final int[] rootScreen = new int[2];
         this.root.getLocationOnScreen(rootScreen);
         final Rect srcRect = new Rect(0, srcTop, dw, srcBottom);
-        final int bw = Math.max(16, dw / 6);
-        final int bh = Math.max(8, (srcBottom - srcTop) / 6);
+        final int bw = Math.max(24, dw / 12);
+        final int bh = Math.max(8, (srcBottom - srcTop) / 10);
         final Bitmap bmp;
         try {
             bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
@@ -1040,7 +1041,11 @@ public class IosgramBrowser extends BaseFragment {
                 }
                 Utilities.globalQueue.postRunnable(() -> {
                     try {
-                        Utilities.stackBlurBitmap(bmp, Math.max(4, Math.min(18, bw / 14)));
+                        // Two-pass heavy stack blur on the strongly downscaled edge strip produces smooth,
+                        // artifact-free iOS frosted color diffusion without harsh stretched page lines.
+                        final int r1 = Math.max(12, Math.min(28, bw / 4));
+                        Utilities.stackBlurBitmap(bmp, r1);
+                        Utilities.stackBlurBitmap(bmp, Math.max(8, r1 * 2 / 3));
                         final IosgramViewerChrome.EdgeBackdrop next =
                             new IosgramViewerChrome.EdgeBackdrop(bmp, dw, rootScreen[0]);
                         AndroidUtilities.runOnUIThread(() -> {
@@ -1299,7 +1304,7 @@ public class IosgramBrowser extends BaseFragment {
 
     private void buildPullToRefresh(Context context) {
         this.pullPill = new IosgramViewerChrome.GlassCapsule(context);
-        this.pullPill.setInsetDp(2.5f);
+        this.pullPill.setInsetDp(2f);
         this.pullPill.setOrientation(LinearLayout.HORIZONTAL);
         this.pullPill.setGravity(Gravity.CENTER);
         this.pullPill.setPadding(0, 0, 0, 0);
@@ -1307,10 +1312,10 @@ public class IosgramBrowser extends BaseFragment {
         this.pullPill.setAlpha(0f);
 
         this.pullProgress = new RadialProgressView(context);
-        this.pullProgress.setSize(AndroidUtilities.dp(20f));
+        this.pullProgress.setSize(AndroidUtilities.dp(19f));
         this.pullProgress.setProgressColor(IosgramViewerChrome.label());
         this.pullPill.addView(this.pullProgress, LayoutHelper.createLinear(28, 28, Gravity.CENTER));
-        this.root.addView(this.pullPill, LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        this.root.addView(this.pullPill, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     }
 
     private void hidePullSpinner() {
@@ -1354,16 +1359,16 @@ public class IosgramBrowser extends BaseFragment {
         this.bottomBg.addView(this.bottomBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54f));
 
         this.closeBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
-        this.closeBtn.setInsetDp(1.5f);
+        this.closeBtn.setInsetDp(2f);
         this.closeBtn.setContentDescription(IosgramConfig.t("Закрыть", "Close"));
         this.closeBtn.setOnClickListener(v -> {
             performChromeHaptic(v);
             finishFragment();
         });
-        this.bottomBar.addView(this.closeBtn, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 6, 0, 1, 0));
+        this.bottomBar.addView(this.closeBtn, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL, 6, 0, 1, 0));
 
         this.back = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.BACK);
-        this.back.setInsetDp(1.5f);
+        this.back.setInsetDp(2f);
         this.back.setContentDescription(IosgramConfig.t("Назад", "Back"));
         this.back.setVisibility(View.GONE);
         this.back.setOnClickListener(v -> {
@@ -1372,10 +1377,10 @@ public class IosgramBrowser extends BaseFragment {
                 this.webView.goBack();
             }
         });
-        this.bottomBar.addView(this.back, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 0, 0, 1, 0));
+        this.bottomBar.addView(this.back, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL, 0, 0, 1, 0));
 
         this.forward = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.FORWARD);
-        this.forward.setInsetDp(1.5f);
+        this.forward.setInsetDp(2f);
         this.forward.setContentDescription(IosgramConfig.t("Вперёд", "Forward"));
         this.forward.setVisibility(View.GONE);
         this.forward.setOnClickListener(v -> {
@@ -1384,12 +1389,13 @@ public class IosgramBrowser extends BaseFragment {
                 this.webView.goForward();
             }
         });
-        this.bottomBar.addView(this.forward, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 0, 0, 1, 0));
+        this.bottomBar.addView(this.forward, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL, 0, 0, 1, 0));
 
         this.address = new IosgramViewerChrome.GlassCapsule(context);
+        this.address.setInsetDp(2f);
         this.address.setOrientation(LinearLayout.HORIZONTAL);
         this.address.setGravity(Gravity.CENTER_VERTICAL);
-        this.address.setPadding(AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f));
+        this.address.setPadding(AndroidUtilities.dp(4f), AndroidUtilities.dp(2f), AndroidUtilities.dp(4f), AndroidUtilities.dp(2f));
 
         final FrameLayout addressInner = new FrameLayout(context);
         addressInner.setPadding(AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(2f), 0);
@@ -1398,7 +1404,8 @@ public class IosgramBrowser extends BaseFragment {
         this.shieldView.setImageResource(R.drawable.ios_chat_list_proxyshieldicon);
         this.shieldView.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
         this.shieldView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        this.shieldView.setPadding(AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f));
+        // 32 dp touch target with 5 dp padding -> 22 dp drawable -> 12.5x15.1 dp shield (matches reload/stop)
+        this.shieldView.setPadding(AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f));
         this.shieldView.setVisibility(View.VISIBLE);
         this.shieldView.setOnClickListener(v -> {
             performChromeHaptic(v);
@@ -1414,13 +1421,14 @@ public class IosgramBrowser extends BaseFragment {
         this.lockView.setImageResource(R.drawable.ios_chat_input_media_panelbadgelock);
         this.lockView.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
         this.lockView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        this.lockView.setPadding(AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f));
+        // 22 dp box with 2 dp padding -> 18 dp drawable -> 9.0x12.0 dp lock (matches 15.5 sp domain cap height)
+        this.lockView.setPadding(AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f));
         this.lockView.setContentDescription(IosgramConfig.t("Сведения о соединении", "Connection Info"));
         this.lockView.setOnClickListener(v -> {
             performChromeHaptic(v);
             showConnectionInfo();
         });
-        this.titleGroup.addView(this.lockView, LayoutHelper.createLinear(24, 24, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
+        this.titleGroup.addView(this.lockView, LayoutHelper.createLinear(22, 22, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
 
         this.addressText = IosgramViewerChrome.text(context, 15.5f, IosFonts.medium(), IosgramViewerChrome.label());
         this.addressText.setEllipsize(TextUtils.TruncateAt.END);
@@ -1429,7 +1437,7 @@ public class IosgramBrowser extends BaseFragment {
 
         addressInner.addView(this.titleGroup, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 38, 0, 38, 0));
 
-        this.reload = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.RELOAD).plain().setIconSizeDp(21f);
+        this.reload = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.RELOAD).plain().setIconSizeDp(20f);
         this.reload.setContentDescription(IosgramConfig.t("Обновить", "Reload"));
         this.reload.setOnClickListener(v -> {
             performChromeHaptic(v);
@@ -1444,7 +1452,7 @@ public class IosgramBrowser extends BaseFragment {
                 this.webView.reload();
             }
         });
-        addressInner.addView(this.reload, LayoutHelper.createFrame(36, 36, Gravity.END | Gravity.CENTER_VERTICAL));
+        addressInner.addView(this.reload, LayoutHelper.createFrame(32, 32, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
 
         this.editRow = new LinearLayout(context);
         this.editRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1485,48 +1493,49 @@ public class IosgramBrowser extends BaseFragment {
         this.clearAddressBtn = new ImageView(context);
         this.clearAddressBtn.setImageResource(R.drawable.ios_components_search_bar_clear);
         this.clearAddressBtn.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
-        this.clearAddressBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        this.clearAddressBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        this.clearAddressBtn.setPadding(AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f));
         this.clearAddressBtn.setContentDescription(IosgramConfig.t("Очистить", "Clear"));
         this.clearAddressBtn.setVisibility(View.GONE);
         this.clearAddressBtn.setOnClickListener(v -> {
             this.addressEdit.setText("");
             this.addressEdit.requestFocus();
         });
-        this.editRow.addView(this.clearAddressBtn, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
+        this.editRow.addView(this.clearAddressBtn, LayoutHelper.createLinear(26, 26, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
 
         addressInner.addView(this.editRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         this.address.addView(addressInner, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         this.address.setOnClickListener(v -> startEdit());
-        this.bottomBar.addView(this.address, LayoutHelper.createLinear(0, 52, 1.0f, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
+        this.bottomBar.addView(this.address, LayoutHelper.createLinear(0, 48, 1.0f, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
 
         this.moreBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.MORE);
-        this.moreBtn.setInsetDp(1.5f);
+        this.moreBtn.setInsetDp(2f);
         this.moreBtn.setContentDescription(IosgramConfig.t("Ещё", "More"));
         this.moreBtn.setOnClickListener(v -> {
             performChromeHaptic(v);
             showMenu(v);
         });
-        this.bottomBar.addView(this.moreBtn, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 1, 0, 6, 0));
+        this.bottomBar.addView(this.moreBtn, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL, 1, 0, 6, 0));
 
         this.cancelEditBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CLOSE);
-        this.cancelEditBtn.setInsetDp(1.5f);
+        this.cancelEditBtn.setInsetDp(2f);
         this.cancelEditBtn.setContentDescription(IosgramConfig.t("Отмена", "Cancel"));
         this.cancelEditBtn.setVisibility(View.GONE);
         this.cancelEditBtn.setOnClickListener(v -> {
             performChromeHaptic(v);
             stopEdit();
         });
-        this.bottomBar.addView(this.cancelEditBtn, LayoutHelper.createLinear(46, 46, Gravity.CENTER_VERTICAL, 1, 0, 6, 0));
+        this.bottomBar.addView(this.cancelEditBtn, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL, 1, 0, 6, 0));
     }
 
     private void buildCompactPill(Context context) {
         // Dedicated undistorted compact pill shown while scrolling down (avoids non-uniform scaleX/scaleY distortion)
         this.compactPill = new IosgramViewerChrome.GlassCapsule(context);
-        this.compactPill.setInsetDp(2.5f);
+        this.compactPill.setInsetDp(2f);
         this.compactPill.setOrientation(LinearLayout.HORIZONTAL);
         this.compactPill.setGravity(Gravity.CENTER);
-        this.compactPill.setPadding(AndroidUtilities.dp(15f), 0, AndroidUtilities.dp(15f), 0);
+        this.compactPill.setPadding(AndroidUtilities.dp(14f), 0, AndroidUtilities.dp(14f), 0);
         this.compactPill.setVisibility(View.GONE);
         this.compactPill.setAlpha(0f);
 
@@ -1534,7 +1543,7 @@ public class IosgramBrowser extends BaseFragment {
         this.compactLock.setImageResource(R.drawable.ios_chat_input_media_panelbadgelock);
         this.compactLock.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
         this.compactLock.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        this.compactPill.addView(this.compactLock, LayoutHelper.createLinear(15, 15, Gravity.CENTER_VERTICAL, 0, 0, 5, 0));
+        this.compactPill.addView(this.compactLock, LayoutHelper.createLinear(16, 16, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
 
         this.compactDomain = IosgramViewerChrome.text(context, 13.5f, IosFonts.semibold(), IosgramViewerChrome.label());
         this.compactDomain.setEllipsize(TextUtils.TruncateAt.END);
@@ -1546,7 +1555,7 @@ public class IosgramBrowser extends BaseFragment {
             performChromeHaptic(v);
             setBottomHidden(false);
         });
-        this.root.addView(this.compactPill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 38, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        this.root.addView(this.compactPill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
     }
 
     private void buildSearch(Context context) {
@@ -1559,9 +1568,10 @@ public class IosgramBrowser extends BaseFragment {
 
         final IosgramViewerChrome.GlassCapsule capsule = new IosgramViewerChrome.GlassCapsule(context);
         this.searchCapsule = capsule;
+        capsule.setInsetDp(2f);
         capsule.setOrientation(LinearLayout.HORIZONTAL);
         capsule.setGravity(Gravity.CENTER_VERTICAL);
-        capsule.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(4f), AndroidUtilities.dp(6f), AndroidUtilities.dp(4f));
+        capsule.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(2f), AndroidUtilities.dp(6f), AndroidUtilities.dp(2f));
 
         this.searchField = new EditText(context);
         this.searchField.setBackground(null);
@@ -1599,11 +1609,12 @@ public class IosgramBrowser extends BaseFragment {
         this.clearSearchBtn = new ImageView(context);
         this.clearSearchBtn.setImageResource(R.drawable.ios_components_search_bar_clear);
         this.clearSearchBtn.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
-        this.clearSearchBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        this.clearSearchBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        this.clearSearchBtn.setPadding(AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f));
         this.clearSearchBtn.setContentDescription(IosgramConfig.t("Очистить", "Clear"));
         this.clearSearchBtn.setVisibility(View.GONE);
         this.clearSearchBtn.setOnClickListener(v -> this.searchField.setText(""));
-        capsule.addView(this.clearSearchBtn, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
+        capsule.addView(this.clearSearchBtn, LayoutHelper.createLinear(26, 26, Gravity.CENTER_VERTICAL, 2, 0, 2, 0));
 
         this.searchCount = IosgramViewerChrome.text(context, 13.5f, IosFonts.regular(), IosgramViewerChrome.secondary());
         capsule.addView(this.searchCount, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 4, 0, 2, 0));
@@ -1614,7 +1625,7 @@ public class IosgramBrowser extends BaseFragment {
             performChromeHaptic(v);
             if (this.webView != null) this.webView.findNext(false);
         });
-        capsule.addView(upBtn, LayoutHelper.createLinear(40, 40, Gravity.CENTER_VERTICAL));
+        capsule.addView(upBtn, LayoutHelper.createLinear(36, 36, Gravity.CENTER_VERTICAL));
 
         final IosgramViewerChrome.GlassButton downBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.DOWN).plain();
         downBtn.setContentDescription(IosgramConfig.t("Следующее", "Next"));
@@ -1622,18 +1633,19 @@ public class IosgramBrowser extends BaseFragment {
             performChromeHaptic(v);
             if (this.webView != null) this.webView.findNext(true);
         });
-        capsule.addView(downBtn, LayoutHelper.createLinear(40, 40, Gravity.CENTER_VERTICAL));
+        capsule.addView(downBtn, LayoutHelper.createLinear(36, 36, Gravity.CENTER_VERTICAL));
 
-        this.searchBar.addView(capsule, LayoutHelper.createLinear(0, 52, 1.0f, Gravity.CENTER_VERTICAL, 10, 0, 2, 0));
+        this.searchBar.addView(capsule, LayoutHelper.createLinear(0, 48, 1.0f, Gravity.CENTER_VERTICAL, 8, 0, 2, 0));
 
         final IosgramViewerChrome.GlassButton doneBtn = new IosgramViewerChrome.GlassButton(context, IosgramViewerChrome.CHECK);
+        doneBtn.setInsetDp(2f);
         this.searchDoneBtn = doneBtn;
         doneBtn.setContentDescription(IosgramConfig.t("Готово", "Done"));
         doneBtn.setOnClickListener(v -> {
             performChromeHaptic(v);
             closeSearch();
         });
-        this.searchBar.addView(doneBtn, LayoutHelper.createLinear(50, 50, Gravity.CENTER_VERTICAL, 2, 0, 10, 0));
+        this.searchBar.addView(doneBtn, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL, 2, 0, 8, 0));
 
         this.root.addView(this.searchBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
     }
@@ -1683,7 +1695,7 @@ public class IosgramBrowser extends BaseFragment {
         }
         if (this.reload != null) {
             this.reload.setType(this.loading ? IosgramViewerChrome.STOP : IosgramViewerChrome.RELOAD);
-            this.reload.setIconSizeDp(this.loading ? 19f : 21f);
+            this.reload.setIconSizeDp(this.loading ? 24f : 20f);
             this.reload.setContentDescription(this.loading ? IosgramConfig.t("Остановить", "Stop") : IosgramConfig.t("Обновить", "Reload"));
         }
         if (this.back != null) {

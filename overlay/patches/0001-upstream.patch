@@ -12372,7 +12372,7 @@ index 3a3c8d0..a3a31aa 100644
  
      public CharSequence getText() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-index 270ccb7..644754a 100644
+index 270ccb7..a5d5b55 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 @@ -506,7 +506,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
@@ -12413,7 +12413,143 @@ index 270ccb7..644754a 100644
          } else {
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
          }
-@@ -3554,25 +3569,25 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -1987,7 +2002,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+             if (!AndroidUtilities.isTablet() && (messageObject.type == MessageObject.TYPE_GIFT_PREMIUM || messageObject.type == MessageObject.TYPE_GIFT_STARS || isMessageActionSuggestedPostApproval()) || messageObject.type == MessageObject.TYPE_SHARING_OFFER) {
+                 giftRectSize = (int) (giftRectSize * 1.2f);
+             }
+-            stickerSize = giftRectSize - dp(106);
++            if (messageObject.type == MessageObject.TYPE_GIFT_STARS && !AndroidUtilities.isTablet()) {
++                // Match Telegram-iOS ChatMessageGiftBubbleContentNode giftSize width (220pt)
++                giftRectSize = Math.min(giftRectSize, dp(220));
++            }
++            stickerSize = messageObject.type == MessageObject.TYPE_GIFT_STARS ? dp(120) : (giftRectSize - dp(106));
+             if (messageObject.type == MessageObject.TYPE_GIFT_THEME_UPDATE) {
+                 giftRectSize = Math.min(giftRectSize, dp(192));
+                 stickerSize = dp(78);
+@@ -2396,17 +2415,35 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+                 } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique && ((TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action).refunded) {
+                     final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
+                     final TLRPC.TL_messageActionStarGiftUnique action = (TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action;
+-                    final long fromId = messageObject.isOutOwner() == !action.upgrade ? selfId : messageObject.getDialogId();
+-                    final TLRPC.User fromUser = MessagesController.getInstance(currentAccount).getUser(fromId);
+                     final SpannableStringBuilder sb = new SpannableStringBuilder();
+-                    sb.append(LocaleController.getString(action.prepaid_upgrade ? R.string.Gift2ActionUpgradeTitle : R.string.Gift2ActionTitle)).append(" ");
+-                    if (fromUser != null && fromUser.photo != null) {
+-                        sb.append("a ");
+-                        final AvatarSpan avatarSpan = new AvatarSpan(this, currentAccount, 18);
+-                        avatarSpan.setUser(fromUser);
+-                        sb.setSpan(avatarSpan, sb.length() - 2, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++                    final long explicitFromId = action.from_id != null ? DialogObject.getPeerDialogId(action.from_id) : 0;
++                    if (explicitFromId != 0 && explicitFromId != selfId) {
++                        final TLObject senderObj = MessagesController.getInstance(currentAccount).getUserOrChat(explicitFromId);
++                        final String senderName = DialogObject.getShortName(senderObj);
++                        if (!TextUtils.isEmpty(senderName)) {
++                            sb.append(LocaleController.getString(action.prepaid_upgrade ? R.string.Gift2ActionUpgradeTitle : R.string.Gift2ActionTitle).trim()).append(" ").append(senderName);
++                        } else {
++                            sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
++                        }
++                    } else if (messageObject.isOutOwner() && !action.upgrade) {
++                        final TLObject recipientObj = MessagesController.getInstance(currentAccount).getUserOrChat(messageObject.getDialogId());
++                        final String recipientName = DialogObject.getShortName(recipientObj);
++                        if (!TextUtils.isEmpty(recipientName)) {
++                            sb.append(getString(R.string.Gift2ActionTitleTo).trim()).append(" ").append(recipientName);
++                        } else {
++                            sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
++                        }
++                    } else if (!messageObject.isOutOwner()) {
++                        final TLObject senderObj = MessagesController.getInstance(currentAccount).getUserOrChat(messageObject.getDialogId());
++                        final String senderName = DialogObject.getShortName(senderObj);
++                        if (!TextUtils.isEmpty(senderName)) {
++                            sb.append(LocaleController.getString(action.prepaid_upgrade ? R.string.Gift2ActionUpgradeTitle : R.string.Gift2ActionTitle).trim()).append(" ").append(senderName);
++                        } else {
++                            sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
++                        }
++                    } else {
++                        sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
+                     }
+-                    sb.append(UserObject.getForcedFirstName(fromUser));
+                     createGiftPremiumLayouts(
+                         sb,
+                         null,
+@@ -2424,39 +2461,45 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+                     final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
+                     final boolean isForChannel = action.peer != null && (!action.prepaid_upgrade || action.peer instanceof TLRPC.TL_peerChannel);
+                     final boolean self = messageObject.getDialogId() == selfId && !isForChannel;
+-                    long fromId = messageObject.getFromChatId();
+-                    if (!action.prepaid_upgrade && action.from_id != null) {
+-                        fromId = DialogObject.getPeerDialogId(action.from_id);
+-                    }
++                    // Match Telegram-iOS ChatMessageGiftBubbleContentNode.swift:753-774:
++                    // never show own name in outgoing gift cards; use "Gift for <recipient>" (or "Gift"),
++                    // and keep the title pure semibold text without an inline avatar span.
++                    final long explicitFromId = (!action.prepaid_upgrade && action.from_id != null)
++                        ? DialogObject.getPeerDialogId(action.from_id) : 0;
++                    final long channelPeerId = action.peer != null ? DialogObject.getPeerDialogId(action.peer) : 0;
+                     final SpannableStringBuilder sb = new SpannableStringBuilder();
+-                    final TLObject sender = MessagesController.getInstance(currentAccount).getUserOrChat(fromId);
+-                    long toId = DialogObject.getPeerDialogId(action.to_id);
+-                    final TLObject recipient = MessagesController.getInstance(currentAccount).getUserOrChat(toId);
++                    final TLObject sender = explicitFromId != 0 ? MessagesController.getInstance(currentAccount).getUserOrChat(explicitFromId) : null;
++                    final long toId = DialogObject.getPeerDialogId(action.to_id);
++                    final TLObject recipient = toId != 0 ? MessagesController.getInstance(currentAccount).getUserOrChat(toId) : null;
+                     final boolean freeUpgrade = action.can_upgrade && !action.converted && action.upgrade_stars > 0 && !action.upgraded;
+                     if (toId != 0 && action.auction_acquired && recipient != null) {
+-                        sb.append(getString(R.string.Gift2ActionTitleTo)).append(" ");
+-                        if (DialogObject.hasPhoto(recipient)) {
+-                            sb.append("a ");
+-                            final AvatarSpan avatarSpan = new AvatarSpan(this, currentAccount, 18);
+-                            avatarSpan.setObject(recipient);
+-                            sb.setSpan(avatarSpan, sb.length() - 2, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++                        final String rName = DialogObject.getShortName(recipient);
++                        if (!TextUtils.isEmpty(rName)) {
++                            sb.append(getString(R.string.Gift2ActionTitleTo).trim()).append(" ").append(rName);
++                        } else {
++                            sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
+                         }
+-                        sb.append(DialogObject.getShortName(recipient));
+                     } else if (self) {
+                         if (action.gift_num > 0 && action.gift != null && action.gift.title != null) {
+                             sb.append(action.gift.title).append(" #").append(formatNumber(action.gift_num, ','));
+                         } else {
+                             sb.append(getString(R.string.Gift2ActionSelfTitle));
+                         }
+-                    } else {
+-                        sb.append(LocaleController.getString(action.prepaid_upgrade ? R.string.Gift2ActionUpgradeTitle : R.string.Gift2ActionTitle)).append(" ");
+-                        if (DialogObject.hasPhoto(sender)) {
+-                            sb.append("a ");
+-                            final AvatarSpan avatarSpan = new AvatarSpan(this, currentAccount, 18);
+-                            avatarSpan.setObject(sender);
+-                            sb.setSpan(avatarSpan, sb.length() - 2, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++                    } else if (action.prepaid_upgrade && explicitFromId != 0 && explicitFromId == channelPeerId) {
++                        sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
++                    } else if (explicitFromId != 0 && explicitFromId != selfId && sender != null && !TextUtils.isEmpty(DialogObject.getShortName(sender))) {
++                        sb.append(LocaleController.getString(action.prepaid_upgrade ? R.string.Gift2ActionUpgradeTitle : R.string.Gift2ActionTitle).trim()).append(" ").append(DialogObject.getShortName(sender));
++                    } else if (messageObject.isOutOwner()) {
++                        final long recipientId = toId != 0 ? toId : messageObject.getDialogId();
++                        final TLObject recipientObj = recipient != null ? recipient : MessagesController.getInstance(currentAccount).getUserOrChat(recipientId);
++                        final String rName = DialogObject.getShortName(recipientObj);
++                        if (!TextUtils.isEmpty(rName)) {
++                            sb.append(getString(R.string.Gift2ActionTitleTo).trim()).append(" ").append(rName);
++                        } else {
++                            sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
+                         }
+-                        sb.append(DialogObject.getShortName(sender));
++                    } else {
++                        sb.append(LocaleController.getString(R.string.Gift2UniqueTitle2));
+                     }
+                     final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - messageObject.messageOwner.date);
+                     final boolean canConvert = (messageObject.isOutOwner() && !self || !action.converted) && action.convert_stars > 0 && within > 0 && !action.refunded;
+@@ -3010,7 +3053,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+         }
+         if (title != null) {
+             if (currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_GIFT_STARS) {
+-                giftTitlePaint.setTextSize(dp(14));
++                // Match Telegram-iOS ChatMessageGiftBubbleContentNode title font (Semibold 15pt)
++                giftTitlePaint.setTextSize(dp(15));
+             } else {
+                 giftTitlePaint.setTextSize(dp(16));
+             }
+@@ -3554,25 +3598,25 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
  
              if (giftPremiumButtonLayout != null) {
                  Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundSelected);
@@ -12444,7 +12580,7 @@ index 270ccb7..644754a 100644
                      canvas.save();
                      canvas.clipPath(starsPath);
  
-@@ -3630,11 +3645,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3630,11 +3674,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                  }
                  loadingDrawable.resetDisappear();
                  loadingDrawable.setBounds(giftButtonRect);
@@ -12458,7 +12594,7 @@ index 270ccb7..644754a 100644
                  loadingDrawable.disappear();
                  loadingDrawable.draw(canvas);
                  if (loadingDrawable.isDisappeared()) {
-@@ -3863,6 +3878,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3863,6 +3907,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
          Paint darkenBackgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundDarken);
          textPaint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
@@ -12481,7 +12617,7 @@ index 270ccb7..644754a 100644
          if (overrideBackground >= 0) {
              int color = getThemedColor(overrideBackground);
              if (overrideBackgroundPaint == null) {
-@@ -4022,10 +4053,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -4022,10 +4082,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
              }
  
              if (!backgroundDrawn) {
@@ -12495,7 +12631,7 @@ index 270ccb7..644754a 100644
                  }
              }
          }
-@@ -4335,8 +4367,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -4335,8 +4396,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          return sideMenuWidth / 2 + right;
      }
  
@@ -53686,7 +53822,7 @@ index d288aba..0ebcfa4 100644
                  peer = action.peer;
                  prepaid_upgrade = action.prepaid_upgrade;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
-index c9ed2cb..c49a563 100644
+index c9ed2cb..6615ea5 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Stars/StarGiftUniqueActionLayout.java
 @@ -7,6 +7,7 @@ import static org.telegram.ui.Stars.StarsController.findAttribute;
@@ -53756,7 +53892,20 @@ index c9ed2cb..c49a563 100644
              }
              width -= dp(8);
          }
-@@ -226,31 +236,31 @@ public class StarGiftUniqueActionLayout {
+@@ -219,38 +229,52 @@ public class StarGiftUniqueActionLayout {
+         final float w = width;
+         float h = 0;
+ 
+-        boolean out = messageObject.isOutOwner();
+-        long from_id = (!action.upgrade == out) ? UserConfig.getInstance(currentAccount).getClientUserId() : messageObject.getDialogId();
+-        if (action.from_id != null) {
+-            from_id = DialogObject.getPeerDialogId(action.from_id);
++        final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
++        final boolean out = messageObject.isOutOwner();
++        final long explicitFromId = action.from_id != null ? DialogObject.getPeerDialogId(action.from_id) : 0;
++        long from_id = (!action.upgrade == out) ? selfId : messageObject.getDialogId();
++        if (explicitFromId != 0) {
++            from_id = explicitFromId;
          }
          final String fromName = DialogObject.getShortName(from_id);
  
@@ -53770,8 +53919,9 @@ index c9ed2cb..c49a563 100644
 +            title = new Text(gift.title, 15, AndroidUtilities.bold());
          } else if (action.peer != null || UserObject.isService(messageObject.getDialogId())) {
 -            title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 14, AndroidUtilities.bold());
+-        } else if (messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId()) {
 +            title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 15, AndroidUtilities.bold());
-         } else if (messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId()) {
++        } else if (messageObject.getDialogId() == selfId) {
              if (gift.crafted) {
 -                title = new Text(LocaleController.getString(R.string.Gift2ActionCraftedTitle), 14, AndroidUtilities.bold());
 +                title = new Text(LocaleController.getString(R.string.Gift2ActionCraftedTitle), 15, AndroidUtilities.bold());
@@ -53782,9 +53932,21 @@ index c9ed2cb..c49a563 100644
 -                title = new Text(LocaleController.getString(R.string.Gift2ActionUpgradedTitle), 14, AndroidUtilities.bold());
 +                title = new Text(LocaleController.getString(R.string.Gift2ActionUpgradedTitle), 15, AndroidUtilities.bold());
              }
++        } else if (explicitFromId != 0 && explicitFromId != selfId && !TextUtils.isEmpty(DialogObject.getShortName(explicitFromId))) {
++            title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, DialogObject.getShortName(explicitFromId)), 15, AndroidUtilities.bold());
++        } else if (out && !action.upgrade) {
++            // Never show own name on outgoing gift cards; match iOS "Gift for <recipient>" (or "Gift")
++            final String recipientName = DialogObject.getShortName(messageObject.getDialogId());
++            if (!TextUtils.isEmpty(recipientName)) {
++                title = new Text(LocaleController.getString(R.string.Gift2ActionTitleTo).trim() + " " + recipientName, 15, AndroidUtilities.bold());
++            } else {
++                title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 15, AndroidUtilities.bold());
++            }
++        } else if (from_id != selfId && !TextUtils.isEmpty(fromName)) {
++            title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 15, AndroidUtilities.bold());
          } else {
 -            title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 14, AndroidUtilities.bold());
-+            title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 15, AndroidUtilities.bold());
++            title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 15, AndroidUtilities.bold());
          }
          titleY = h + title.getHeight() / 2.0f;
          h += title.getHeight();
@@ -53798,7 +53960,7 @@ index c9ed2cb..c49a563 100644
          }
          subtitleY = h + subtitle.getHeight() / 2.0f;
          h += subtitle.getHeight();
-@@ -344,8 +354,8 @@ public class StarGiftUniqueActionLayout {
+@@ -344,8 +368,8 @@ public class StarGiftUniqueActionLayout {
          h += dp(11.66f);
          if (!repost) {
              buttonY = h;
@@ -53809,7 +53971,7 @@ index c9ed2cb..c49a563 100644
              h += dp(11);
          } else {
              h += dp(10);
-@@ -377,7 +387,7 @@ public class StarGiftUniqueActionLayout {
+@@ -377,7 +401,7 @@ public class StarGiftUniqueActionLayout {
              imageReceiver.setAutoRepeatCount(0);
              imageReceiver.clearDecorators();
              imageReceiver.setAutoRepeat(0);
@@ -53818,7 +53980,7 @@ index c9ed2cb..c49a563 100644
          }
          if (burned = gift.burned) {
              ribbon.setColor(Theme.getColor(Theme.key_text_RedBold, resourcesProvider));
-@@ -396,7 +406,7 @@ public class StarGiftUniqueActionLayout {
+@@ -396,7 +420,7 @@ public class StarGiftUniqueActionLayout {
  
          width = Math.min((int) (AndroidUtilities.isTablet() ? AndroidUtilities.getMinTabletSide() * 0.6f : AndroidUtilities.displaySize.x * 0.62f - dp(34)), AndroidUtilities.displaySize.y - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight - dp(64));
          if (!AndroidUtilities.isTablet()) {
@@ -53827,7 +53989,7 @@ index c9ed2cb..c49a563 100644
          }
          width -= dp(8);
  
-@@ -408,17 +418,17 @@ public class StarGiftUniqueActionLayout {
+@@ -408,17 +432,22 @@ public class StarGiftUniqueActionLayout {
          final float w = width;
          float h = 0;
  
@@ -53837,9 +53999,14 @@ index c9ed2cb..c49a563 100644
 -        h += dp(110);
 -        h += dp(9.33f);
  
++        final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
          final String fromName = DialogObject.getShortName(fromId);
 -        this.title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 14, AndroidUtilities.bold());
-+        this.title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 15, AndroidUtilities.bold());
++        if (fromId != 0 && fromId != selfId && !TextUtils.isEmpty(fromName)) {
++            this.title = new Text(LocaleController.formatString(R.string.Gift2UniqueTitle, fromName), 15, AndroidUtilities.bold());
++        } else {
++            this.title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 15, AndroidUtilities.bold());
++        }
          titleY = h + this.title.getHeight() / 2.0f;
          h += this.title.getHeight();
          h += dp(3);
@@ -53849,7 +54016,7 @@ index c9ed2cb..c49a563 100644
          subtitleY = h + subtitle.getHeight() / 2.0f;
          h += subtitle.getHeight();
          h += dp(11);
-@@ -464,8 +474,8 @@ public class StarGiftUniqueActionLayout {
+@@ -464,8 +493,8 @@ public class StarGiftUniqueActionLayout {
  
          h += dp(11.66f);
          buttonY = h;
@@ -53860,7 +54027,7 @@ index c9ed2cb..c49a563 100644
          h += dp(11);
          this.height = (int) h;
      }
-@@ -522,7 +532,8 @@ public class StarGiftUniqueActionLayout {
+@@ -522,7 +551,8 @@ public class StarGiftUniqueActionLayout {
              backgroundPaint.setShader(gradient);
          }
          backgroundPath.rewind();
@@ -53870,7 +54037,7 @@ index c9ed2cb..c49a563 100644
          canvas.save();
          float s = bounce.getScale(0.0125f);
          canvas.scale(s, s, backgroundRect.centerX(), backgroundRect.centerY());
-@@ -531,14 +542,14 @@ public class StarGiftUniqueActionLayout {
+@@ -531,14 +561,14 @@ public class StarGiftUniqueActionLayout {
          canvas.drawPaint(backgroundPaint);
  
          canvas.save();
@@ -53887,7 +54054,7 @@ index c9ed2cb..c49a563 100644
          imageReceiver.draw(canvas);
  
          int text_color = Theme.multAlpha(0xFFFFFFFF, .60f);
-@@ -572,11 +583,12 @@ public class StarGiftUniqueActionLayout {
+@@ -572,11 +602,12 @@ public class StarGiftUniqueActionLayout {
          }
  
          if (!repost) {
@@ -53902,7 +54069,7 @@ index c9ed2cb..c49a563 100644
  
              s = buttonBounce.getScale(0.075f);
              canvas.scale(s, s, buttonRect.centerX(), buttonRect.centerY());
-@@ -591,11 +603,29 @@ public class StarGiftUniqueActionLayout {
+@@ -591,11 +622,29 @@ public class StarGiftUniqueActionLayout {
          canvas.restore();
      }
  
@@ -53932,7 +54099,7 @@ index c9ed2cb..c49a563 100644
  
          canvas.save();
  
-@@ -606,13 +636,37 @@ public class StarGiftUniqueActionLayout {
+@@ -606,13 +655,37 @@ public class StarGiftUniqueActionLayout {
          canvas.scale(s, s, buttonRect.centerX(), buttonRect.centerY());
  
          canvas.clipPath(buttonPath);
@@ -53973,7 +54140,7 @@ index c9ed2cb..c49a563 100644
      }
  
      private void invalidate() {
-@@ -645,10 +699,20 @@ public class StarGiftUniqueActionLayout {
+@@ -645,10 +718,20 @@ public class StarGiftUniqueActionLayout {
          if (e.getAction() == MotionEvent.ACTION_DOWN) {
              bounce.setPressed(hit && !buttonHit && !messageHit);
              buttonBounce.setPressed(buttonHit);
@@ -53994,7 +54161,7 @@ index c9ed2cb..c49a563 100644
              } else if (messageBounce.isPressed() && !messageHit) {
                  messageBounce.setPressed(false);
              } else if (bounce.isPressed() && !hit) {
-@@ -675,10 +739,20 @@ public class StarGiftUniqueActionLayout {
+@@ -675,10 +758,20 @@ public class StarGiftUniqueActionLayout {
                      .set(currentMessageObject)
                      .show();
              }

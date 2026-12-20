@@ -89,7 +89,7 @@ public final class IosgramViewerChrome {
             this.screenW = Math.max(1, screenW);
             this.originX = originX;
             final ColorMatrix cm = new ColorMatrix();
-            cm.setSaturation(1.38f);
+            cm.setSaturation(1.22f);
             paint.setColorFilter(new ColorMatrixColorFilter(cm));
         }
 
@@ -148,14 +148,14 @@ public final class IosgramViewerChrome {
     private static int glassFill(boolean hasBackdrop) {
         final boolean d = dark();
         if (IosgramMaterial.isSolid()) {
-            return d ? 0xF21E1E20 : 0xF5F6F6F9;
+            return d ? 0xF51C1C1E : 0xF8F7F7FA;
         }
         if (hasBackdrop) {
-            // Real Liquid Glass: let the blurred live webpage edge bleed cleanly through the frosted capsule.
-            return d ? 0x961C1C20 : 0xA4FFFFFF;
+            // Frosted glass (iOS systemChromeMaterial): dense matte fill over a strongly blurred edge sample.
+            return d ? 0xCC1E1E22 : 0xD4F6F6F9;
         }
-        // Optical fallback before the first PixelCopy edge snapshot arrives (noticeably glassier than solid pills).
-        return d ? 0xC61F1F24 : 0xD2F7F7FA;
+        // Matte frosted fallback before the first PixelCopy snapshot arrives.
+        return d ? 0xE01E1E22 : 0xE6F6F6F9;
     }
 
     public static int background() {
@@ -184,25 +184,25 @@ public final class IosgramViewerChrome {
 
         // 1. Baked dual outer shadow (30 pt / 20 pt, cached ALPHA_8 9-slice, hardware-accelerated)
         TMP_SHADOW_RECT.set(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom));
-        if (!IosGlassForeground.drawShadowsBaked(canvas, TMP_SHADOW_RECT, clampedR, d ? 1.55f : 1.35f)) {
-            FALLBACK_SHADOW_PAINT.setColor(d ? 0x24000000 : 0x12000000);
+        if (!IosGlassForeground.drawShadowsBaked(canvas, TMP_SHADOW_RECT, clampedR, d ? 1.25f : 1.05f)) {
+            FALLBACK_SHADOW_PAINT.setColor(d ? 0x20000000 : 0x10000000);
             TMP_INNER_RECT.set(r.left - dpf2(0.5f), r.top + dpf2(0.9f), r.right + dpf2(0.5f), r.bottom + dpf2(1.8f));
             canvas.drawRoundRect(TMP_INNER_RECT, clampedR + dpf2(0.6f), clampedR + dpf2(0.6f), FALLBACK_SHADOW_PAINT);
         }
 
-        // 2. Live blurred edge backdrop (when available & not in Reduce Transparency mode)
+        // 2. Live strongly blurred frosted backdrop (when available & not in Reduce Transparency mode)
         final boolean drewBackdrop = !IosgramMaterial.isSolid()
             && edgeBackdrop != null
             && edgeBackdrop.draw(canvas, host, r, clampedR);
 
-        // 3. Optical translucent fill (no setShadowLayer)
+        // 3. Dense frosted-glass tint (iOS systemChromeMaterial feel — not overly transparent)
         final int base = glassFill(drewBackdrop);
         fill.setStyle(Paint.Style.FILL);
         fill.clearShadowLayer();
         fill.setColor(base);
         canvas.drawRoundRect(r, clampedR, clampedR, fill);
 
-        // 4. Vertical top-to-bottom optical specular sheen (gives the convex iOS 26 glass curvature)
+        // 4. Subtle matte frosted sheen (avoids fake shiny-plastic glare)
         if (!IosgramMaterial.isSolid()) {
             if (cachedSheenTop != r.top || cachedSheenBottom != r.bottom || cachedSheenDark != d) {
                 cachedSheenTop = r.top;
@@ -211,24 +211,24 @@ public final class IosgramViewerChrome {
                 SHEEN_PAINT.setShader(new LinearGradient(
                     0f, r.top, 0f, r.bottom,
                     d
-                        ? new int[]{0x24FFFFFF, 0x05FFFFFF, 0x00000000, 0x12FFFFFF}
-                        : new int[]{0x66FFFFFF, 0x14FFFFFF, 0x00FFFFFF, 0x24FFFFFF},
-                    new float[]{0f, 0.28f, 0.62f, 1f},
+                        ? new int[]{0x14FFFFFF, 0x04FFFFFF, 0x00000000, 0x08FFFFFF}
+                        : new int[]{0x38FFFFFF, 0x0EFFFFFF, 0x00FFFFFF, 0x12FFFFFF},
+                    new float[]{0f, 0.30f, 0.65f, 1f},
                     Shader.TileMode.CLAMP
                 ));
             }
             canvas.drawRoundRect(r, clampedR, clampedR, SHEEN_PAINT);
         }
 
-        // 5. Subtle inner lens lift matching IosLiquidPillDrawable
+        // 5. Hairline inner frosted rim lift
         final float liftInset = dpf2(0.75f);
         if (w > liftInset * 2f && h > liftInset * 2f) {
-            LIFT_PAINT.setColor(d ? 0x12FFFFFF : 0x2BFFFFFF);
+            LIFT_PAINT.setColor(d ? 0x0CFFFFFF : 0x1EFFFFFF);
             TMP_INNER_RECT.set(r.left + liftInset, r.top + liftInset, r.right - liftInset, r.bottom - liftInset);
             canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - liftInset), Math.max(0f, clampedR - liftInset), LIFT_PAINT);
         }
 
-        // 6. Directional asymmetric specular rim from IosGlassForeground
+        // 6. Subtle directional specular rim
         TMP_RADII[0] = TMP_RADII[1] = TMP_RADII[2] = TMP_RADII[3] = clampedR;
         IosGlassForeground.drawRim(
             canvas,
@@ -238,13 +238,13 @@ public final class IosgramViewerChrome {
             IosGlass.rimWidthPt(IosGlass.Kind.PANEL),
             base,
             d,
-            1.15f
+            0.55f
         );
 
-        // 7. Hairline separation contour so light glass never dissolves into a pure white web page
+        // 7. Crisp matte hairline contour so frosted chrome stays distinct over any page
         final float stroke = Math.max(0.75f, dpf2(0.55f));
         LIGHT_HAIRLINE_PAINT.setStrokeWidth(stroke);
-        LIGHT_HAIRLINE_PAINT.setColor(d ? 0x26FFFFFF : 0x1C000000);
+        LIGHT_HAIRLINE_PAINT.setColor(d ? 0x24FFFFFF : 0x1A000000);
         final float half = stroke * 0.5f;
         TMP_INNER_RECT.set(r.left + half, r.top + half, r.right - half, r.bottom - half);
         canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - half), Math.max(0f, clampedR - half), LIGHT_HAIRLINE_PAINT);
@@ -322,29 +322,50 @@ public final class IosgramViewerChrome {
         }
     }
 
-    /** Optically matched sizes across 24/30/40 dp Telegram-iOS vector template viewports (iOS 26 nav weight). */
+    /**
+     * Optically matched sizes calibrated from exact XML path bounding boxes so every glyph renders
+     * at a uniform ~15–16.5 dp visual height inside 44 dp chrome circles (~13.5–15 dp inside capsules).
+     */
     private static float iconSizeDpFor(int type) {
         switch (type) {
+            case CLOSE:
+                return 28f; // 17.0x17.1 in 30 vp -> 15.9x16.0 dp
             case MORE:
-                return 34f; // 40 dp viewport with generous outer padding
+                return 28f; // 21.0x5.0 in 40 vp -> 14.7x3.5 dp (matches hairline stroke weight)
             case BACK:
             case FORWARD:
-                return 27f; // 30 dp viewport (ios_navigation_back bold)
-            case CLOSE:
+                return 26f; // 10.6x18.5 in 30 vp -> 9.2x16.0 dp
             case CHECK:
-            case SEARCH:
-            case SHARE:
+                return 26f; // 18.6x18.4 in 30 vp -> 16.1x15.9 dp
             case COMPASS:
-                return 26f; // 30 dp viewport
+                return 23f; // 21.7x21.7 in 30 vp -> 16.6x16.6 dp
+            case SEARCH:
+                return 23f; // 21.0x21.2 in 30 vp -> 16.1x16.3 dp
+            case SHARE:
+                return 21f; // 20.4x24.9 in 30 vp -> 14.3x17.4 dp
             case UP:
             case DOWN:
-                return 25f; // 30 dp viewport
+                return 22f; // 17.8x9.8 in 30 vp -> 13.1x7.2 dp
             case RELOAD:
-                return 21f;
+                return 20f; // arc diameter = 0.72 * 20 = 14.4 dp
             case STOP:
-                return 19f; // crisp compact 'x' inside address bar
+                return 24f; // 17.0x17.1 in 30 vp -> 13.6x13.7 dp (matches RELOAD inside address bar)
             default:
-                return 26f;
+                return 24f;
+        }
+    }
+
+    /** Optical X offset in dp for asymmetric vector templates (e.g. chevron '<' bbox centered at x=13.6 in 30). */
+    private static float iconOffsetXDpFor(int type) {
+        switch (type) {
+            case BACK:
+                return 1.2f;
+            case FORWARD:
+                return -1.2f;
+            case SEARCH:
+                return 0.4f;
+            default:
+                return 0f;
         }
     }
 
@@ -524,7 +545,8 @@ public final class IosgramViewerChrome {
             if (dr != null) {
                 final int size = Math.round(dpf2(iconDp));
                 final int half = size / 2;
-                final int icx = Math.round(cx);
+                final float ox = dpf2(iconOffsetXDpFor(type));
+                final int icx = Math.round(cx + (type == FORWARD ? -ox : ox));
                 final int icy = Math.round(cy);
                 dr.setBounds(icx - half, icy - half, icx - half + size, icy - half + size);
                 if (type == FORWARD) {
@@ -541,7 +563,7 @@ public final class IosgramViewerChrome {
             glyph.setStyle(Paint.Style.STROKE);
             if (type == RELOAD) {
                 final float rad = dpf2(iconDp * 0.36f);
-                final float sw = dpf2(Math.max(1.8f, iconDp * 0.105f));
+                final float sw = dpf2(1.65f);
                 glyph.setStrokeWidth(sw);
                 r.set(cx - rad, cy - rad + dpf2(0.4f), cx + rad, cy + rad + dpf2(0.4f));
                 // Clockwise SF Symbols `arrow.clockwise`: starts near 3 o'clock (-10 deg), sweeps 315 deg to ~1 o'clock (-55 deg)
