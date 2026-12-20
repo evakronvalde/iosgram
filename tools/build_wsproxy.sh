@@ -600,6 +600,15 @@ func ClearPromotedAWGWarp() C.int {
 	return 0
 }
 
+//export SetWorkerSocks5
+func SetWorkerSocks5(addr *C.char) {
+	if addr == nil {
+		setIosgramWorkerSocks5("")
+		return
+	}
+	setIosgramWorkerSocks5(C.GoString(addr))
+}
+
 //export ValidateAWGWarpConfigDetail
 func ValidateAWGWarpConfigDetail(configPath *C.char) (result *C.char) {
 	defer func() {
@@ -1543,8 +1552,10 @@ GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$CC" "$GO_BIN" build -buildmode=c-sh
 rm -f "$OUT/libtgwsproxy.h"
 "$CC" -shared -fPIC -O2 -Wl,-z,max-page-size=16384 -o "$OUT/libiosgramws.so" "$PROJECT/tools/wsproxy_jni.c" -L"$OUT" -ltgwsproxy -llog
 
-# Embedded ByeDPI (hufrea/byedpi, ciadpi) HTTP CONNECT + SOCKS5 library for RF music/web DPI bypass (YouTube, SoundCloud)
-BYEDPI_COMMIT=${IOSGRAM_BYEDPI_COMMIT:-97bdf6b4735ae0d004bed76aee4af0372cd55ab7}
+# Embedded ByeDPI (hufrea/byedpi, ciadpi v0.17.3+38, ba53229) HTTP CONNECT + SOCKS5 library for RF DPI bypass.
+# Pinned to ba532298de7b28cfe854aea83d061369d13ca290 (exact same submodule commit used by romanvht/ByeByeDPI 1.7.5-1.8.3),
+# keeping original on_fin(), -T timeout auto-trigger, and full ssl_err detection intact.
+BYEDPI_COMMIT=${IOSGRAM_BYEDPI_COMMIT:-ba532298de7b28cfe854aea83d061369d13ca290}
 BYEDPI_DIR=${IOSGRAM_BYEDPI_SOURCE_DIR:-$CACHE/ext/byedpi}
 if [ ! -d "$BYEDPI_DIR/.git" ]; then
   mkdir -p "$(dirname "$BYEDPI_DIR")"
@@ -1552,16 +1563,28 @@ if [ ! -d "$BYEDPI_DIR/.git" ]; then
 fi
 git -C "$BYEDPI_DIR" fetch --depth 1 origin "$BYEDPI_COMMIT"
 git -C "$BYEDPI_DIR" checkout --detach "$BYEDPI_COMMIT"
-git -C "$BYEDPI_DIR" checkout -- desync.c conev.c 2>/dev/null || true
+git -C "$BYEDPI_DIR" checkout -- . 2>/dev/null || true
 
 BYEDPI_OBJ=$(mktemp -d)
 trap 'rm -rf "$BYEDPI_OBJ"' EXIT
-for f in packets.c conev.c desync.c mpool.c extend.c; do
-  "$CC" -D_DEFAULT_SOURCE -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$BYEDPI_DIR/$f" -o "$BYEDPI_OBJ/${f%.c}.o"
+# Compile all *.c except win_service.c (matching ByeByeDPI CMakeLists.txt) with -DANDROID_APP so
+# ciadpi LOG()/uniperror() write directly to Android logcat under tag "proxy".
+for src in "$BYEDPI_DIR"/*.c; do
+  base="$(basename "$src")"
+  case "$base" in
+    win_service.c) continue ;;
+    main.c)
+      "$CC" -D_DEFAULT_SOURCE -DANDROID_APP -Dmain=ciadpi_main -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$src" -o "$BYEDPI_OBJ/${base%.c}.o"
+      ;;
+    proxy.c)
+      "$CC" -D_DEFAULT_SOURCE -DANDROID_APP -Dsignal=ciadpi_noop_signal -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$src" -o "$BYEDPI_OBJ/${base%.c}.o"
+      ;;
+    *)
+      "$CC" -D_DEFAULT_SOURCE -DANDROID_APP -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$src" -o "$BYEDPI_OBJ/${base%.c}.o"
+      ;;
+  esac
 done
-"$CC" -D_DEFAULT_SOURCE -Dmain=ciadpi_main -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$BYEDPI_DIR/main.c" -o "$BYEDPI_OBJ/main.o"
-"$CC" -D_DEFAULT_SOURCE -Dsignal=ciadpi_noop_signal -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused -Wno-unused-parameter -c "$BYEDPI_DIR/proxy.c" -o "$BYEDPI_OBJ/proxy.o"
-"$CC" -D_DEFAULT_SOURCE -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused-function -c "$PROJECT/tools/byedpi_jni.c" -o "$BYEDPI_OBJ/byedpi_jni.o"
+"$CC" -D_DEFAULT_SOURCE -DANDROID_APP -I"$BYEDPI_DIR" -std=c99 -O2 -fPIC -Wno-unused-function -c "$PROJECT/tools/byedpi_jni.c" -o "$BYEDPI_OBJ/byedpi_jni.o"
 "$CC" -shared -fPIC -O2 -Wl,-z,max-page-size=16384 -Wl,--strip-all -o "$OUT/libiosgramdpi.so" "$BYEDPI_OBJ"/*.o -llog
 rm -rf "$BYEDPI_OBJ"
 trap - EXIT

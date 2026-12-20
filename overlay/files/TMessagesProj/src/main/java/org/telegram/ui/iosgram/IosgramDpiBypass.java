@@ -61,7 +61,7 @@ public final class IosgramDpiBypass {
 
     public static final String DEFAULT_PRESET_ID = "universal_rf";
 
-    /** Immutable ByeDPI (ciadpi v0.17.3) CLI strategy preset verified directly against hufrea/byedpi@97bdf6b4. */
+    /** Immutable ByeDPI (ciadpi v0.17.3+38) CLI strategy preset for hufrea/byedpi@ba53229 (same commit as ByeByeDPI 1.7.5-1.8.3). */
     public static final class Preset {
         public final String id;
         public final String nameRu;
@@ -88,7 +88,7 @@ public final class IosgramDpiBypass {
         }
     }
 
-    /** 14 popular working ciadpi v0.17.3 strategies sourced from ByeDPIAndroid, ByeByeDPI, Better-ByeDpi &amp; hufrea/byedpi. */
+    /** 16 ciadpi v0.17.3+38 strategies sourced from ByeDPIAndroid, ByeByeDPI, Better-ByeDpi &amp; hufrea/byedpi (parse_args verified on ba53229). */
     private static final Preset[] PRESETS = {
         new Preset("universal_rf",
             "Универсальная (6 групп, авто)", "Universal RF (6-group auto)",
@@ -276,22 +276,30 @@ public final class IosgramDpiBypass {
 
     private static String[] buildFinalArgv(int port, String strategyCmd, boolean ipv4Only) {
         final ArrayList<String> out = new ArrayList<>();
+        // Use standard ciadpi dual-scheme flags so upstream ciadpi_main enables both SOCKS5 and HTTP CONNECT natively
         out.add("-i");
-        out.add("127.0.0.1");
+        out.add("socks5://127.0.0.1");
+        out.add("-i");
+        out.add("http://127.0.0.1");
         out.add("-p");
         out.add(String.valueOf(port));
         out.add("-c");
         out.add("256");
         final List<String> user = tokenizeArgs(strategyCmd);
         boolean hasX = false;
+        boolean hasDebug = false;
         for (String t : user) {
             if ("-X".equals(t) || "--no-ipv6".equals(t)) {
                 hasX = true;
-                break;
+            } else if ("-x".equals(t) || t.startsWith("-x") || "--debug".equals(t) || t.startsWith("--debug=")) {
+                hasDebug = true;
             }
         }
         if (ipv4Only && !hasX) {
             out.add("-X");
+        }
+        if (IosgramConfig.byeDpiDebugLog() && !hasDebug) {
+            out.add("-x1");
         }
         out.addAll(user);
         return out.toArray(new String[0]);
@@ -349,21 +357,30 @@ public final class IosgramDpiBypass {
     private static final ConcurrentHashMap<String, StrategyEntry> hostStrategy = new ConcurrentHashMap<>();
     private static final SSLSocketFactory DEFAULT_SSL = (SSLSocketFactory) SSLSocketFactory.getDefault();
 
+    private static final String LOG_TAG = "IosgramByeDPI";
+
     // Native embedded ByeDPI (ciadpi) state
     private static final Object BYEDPI_LOCK = new Object();
     private static volatile boolean sLibAttempted;
     private static volatile boolean sLibLoaded;
     private static volatile int sByeDpiPort;
-    private static volatile int sLastPort;
     private static volatile boolean sProbeMode;
     private static volatile long sLastStartFailMs;
     private static volatile String sActiveSignature = "";
     private static volatile String sLastStartError = "";
     private static final ConcurrentHashMap<String, String> poisonedHostDohIp = new ConcurrentHashMap<>();
 
-    /** Marks an active ByeDPI strategy test / auto-pick so WS-Proxy won't fight over the embedded ciadpi instance. */
+    /**
+     * Marks an active ByeDPI strategy test / auto-pick so WS-Proxy pauses forwarding through ByeDPI
+     * and immediately resumes on the updated port once testing finishes.
+     */
     public static void setProbeMode(boolean active) {
         sProbeMode = active;
+        try {
+            IosgramWsProxy.notifyByeDpiPortChanged(active ? 0 : activePort());
+        } catch (Throwable ignore) {
+        }
+        android.util.Log.i(LOG_TAG, "probeMode=" + active + " port=" + activePort());
     }
 
     public static boolean isProbeMode() {
@@ -374,6 +391,7 @@ public final class IosgramDpiBypass {
     private static native void nativeStopByeDpi();
     private static native boolean nativeIsByeDpiRunning();
     private static native boolean nativeIsByeDpiStarting();
+    private static native int nativeValidateArgs(String[] args);
     private static native String nativeGetLastError();
     private static native String nativeGetByeDpiVersion();
 
@@ -410,10 +428,10 @@ public final class IosgramDpiBypass {
         return sLibLoaded;
     }
 
-    private static int pickFreeLoopbackPort(int excludePort) {
-        // Prefer deterministic range 1089..1109, rotating past excludePort so pooled sockets never hit a restarted strategy
+    private static int pickFreeLoopbackPort() {
+        // Keep a deterministic stable port (prefer 1089) so Go's @worker_socks5 never drifts to a dead port.
+        // ciadpi binds with SO_REUSEADDR, and raw probe sockets bypass OkHttp pooling.
         for (int p = 1089; p <= 1109; p++) {
-            if (p == excludePort) continue;
             try (ServerSocket ss = new ServerSocket()) {
                 ss.setReuseAddress(true);
                 ss.bind(new InetSocketAddress("127.0.0.1", p));
@@ -424,7 +442,7 @@ public final class IosgramDpiBypass {
         try (ServerSocket ss = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             return ss.getLocalPort();
         } catch (IOException ignore) {
-            return excludePort == 1089 ? 1090 : 1089;
+            return 1089;
         }
     }
 
@@ -439,9 +457,9 @@ public final class IosgramDpiBypass {
     }
 
     /**
-     * Ensures the embedded ByeDPI (ciadpi v0.17.3) SOCKS5 + HTTP CONNECT proxy is listening on
+     * Ensures the embedded ByeDPI (ciadpi 0.17.3+38, ba53229) SOCKS5 + HTTP CONNECT proxy is listening on
      * {@code 127.0.0.1:<port>} with the active preset or user custom strategy.
-     * Automatically restarts if the strategy or IPv4-only flag changed.
+     * Never restarts the engine while a probe/auto-pick owns it.
      */
     public static int ensureByeDpiPort() {
         if (sProbeMode || IosgramConfig.musicDpiBypassMode() != MODE_AUTO) {
@@ -449,7 +467,8 @@ public final class IosgramDpiBypass {
         }
         final String strategy = activeStrategyString();
         final boolean ipv4 = IosgramConfig.byeDpiIpv4Only();
-        final String sig = (ipv4 ? "4|" : "6|") + strategy;
+        final boolean debugLog = IosgramConfig.byeDpiDebugLog();
+        final String sig = (ipv4 ? "4" : "6") + (debugLog ? "D|" : "|") + strategy;
         final int cur = sByeDpiPort;
         if (cur > 0 && sLibLoaded && sig.equals(sActiveSignature)) {
             try {
@@ -468,15 +487,18 @@ public final class IosgramDpiBypass {
 
     /** Starts (or cleanly restarts) the embedded ciadpi instance using the supplied strategy string. */
     public static int startByeDpiWithStrategy(String strategyCmd, boolean ipv4Only) {
-        final String sig = (ipv4Only ? "4|" : "6|") + (strategyCmd != null ? strategyCmd : "");
+        final boolean debugLog = IosgramConfig.byeDpiDebugLog();
+        final String sig = (ipv4Only ? "4" : "6") + (debugLog ? "D|" : "|") + (strategyCmd != null ? strategyCmd : "");
         synchronized (BYEDPI_LOCK) {
             if (!loadNativeLocked()) {
                 sLastStartError = "libiosgramdpi.so not loaded";
                 sLastStartFailMs = System.currentTimeMillis();
                 sActiveSignature = sig;
+                if (!sProbeMode) {
+                    try { IosgramWsProxy.notifyByeDpiPortChanged(0); } catch (Throwable ignore) {}
+                }
                 return 0;
             }
-            final int prevPort = sByeDpiPort > 0 ? sByeDpiPort : sLastPort;
             if (sByeDpiPort > 0) {
                 try {
                     nativeStopByeDpi();
@@ -484,8 +506,7 @@ public final class IosgramDpiBypass {
                 }
                 sByeDpiPort = 0;
             }
-            final int port = pickFreeLoopbackPort(prevPort);
-            sLastPort = port;
+            final int port = pickFreeLoopbackPort();
             final String[] args = buildFinalArgv(port, strategyCmd, ipv4Only);
             sActiveSignature = sig;
             sLastStartError = "";
@@ -494,15 +515,21 @@ public final class IosgramDpiBypass {
                 if (rc <= 0) {
                     sLastStartError = readNativeErrorSafe();
                     sLastStartFailMs = System.currentTimeMillis();
+                    if (!sProbeMode) {
+                        try { IosgramWsProxy.notifyByeDpiPortChanged(0); } catch (Throwable ignore) {}
+                    }
                     return 0;
                 }
-                // Wait up to ~600 ms for worker_thread to parse_args + bind + listen
-                for (int attempt = 0; attempt < 30; attempt++) {
+                // Wait up to ~700 ms for ciadpi_main() to parse_args + bind + listen
+                for (int attempt = 0; attempt < 35; attempt++) {
                     if (nativeIsByeDpiRunning() && isLoopbackListening(rc)) {
                         sByeDpiPort = rc;
                         sLastStartFailMs = 0L;
                         sLastStartError = "";
-                        FileLog.d("iosgram dpi: embedded ciadpi listening on 127.0.0.1:" + rc + " args=" + strategyCmd);
+                        android.util.Log.i(LOG_TAG, "listening 127.0.0.1:" + rc + " ipv4=" + ipv4Only + " debug=" + debugLog + " args=" + strategyCmd);
+                        if (!sProbeMode) {
+                            try { IosgramWsProxy.notifyByeDpiPortChanged(rc); } catch (Throwable ignore) {}
+                        }
                         return rc;
                     }
                     boolean stillStarting = false;
@@ -516,7 +543,7 @@ public final class IosgramDpiBypass {
                         if (TextUtils.isEmpty(sLastStartError)) {
                             sLastStartError = "ciadpi exited during startup";
                         }
-                        FileLog.e("iosgram dpi: " + sLastStartError);
+                        android.util.Log.e(LOG_TAG, "start failed: " + sLastStartError);
                         break;
                     }
                     try {
@@ -530,6 +557,9 @@ public final class IosgramDpiBypass {
                     sByeDpiPort = rc;
                     sLastStartFailMs = 0L;
                     sLastStartError = "";
+                    if (!sProbeMode) {
+                        try { IosgramWsProxy.notifyByeDpiPortChanged(rc); } catch (Throwable ignore) {}
+                    }
                     return rc;
                 }
             } catch (Throwable t) {
@@ -537,6 +567,9 @@ public final class IosgramDpiBypass {
                 FileLog.e(t);
             }
             sLastStartFailMs = System.currentTimeMillis();
+            if (!sProbeMode) {
+                try { IosgramWsProxy.notifyByeDpiPortChanged(0); } catch (Throwable ignore) {}
+            }
             return 0;
         }
     }
@@ -550,6 +583,18 @@ public final class IosgramDpiBypass {
             return 0;
         }
         return startByeDpiWithStrategy(activeStrategyString(), IosgramConfig.byeDpiIpv4Only());
+    }
+
+    /** Validates a strategy string via native parse_args() (only active while stopped; returns 0 if valid). */
+    public static int validateStrategyArgs(String strategyCmd) {
+        synchronized (BYEDPI_LOCK) {
+            if (!loadNativeLocked()) return 0;
+            try {
+                return nativeValidateArgs(buildFinalArgv(1089, strategyCmd, IosgramConfig.byeDpiIpv4Only()));
+            } catch (Throwable ignore) {
+                return 0;
+            }
+        }
     }
 
     private static String readNativeErrorSafe() {
@@ -573,9 +618,9 @@ public final class IosgramDpiBypass {
         }
         try {
             final String v = nativeGetByeDpiVersion();
-            return !TextUtils.isEmpty(v) ? v : "ciadpi 0.17.3";
+            return !TextUtils.isEmpty(v) ? v : "ciadpi 0.17.3+38 (ba53229)";
         } catch (Throwable ignore) {
-            return "ciadpi 0.17.3";
+            return "ciadpi 0.17.3+38 (ba53229)";
         }
     }
 
@@ -600,6 +645,10 @@ public final class IosgramDpiBypass {
             }
             sByeDpiPort = 0;
             sActiveSignature = "";
+        }
+        try {
+            IosgramWsProxy.notifyByeDpiPortChanged(0);
+        } catch (Throwable ignore) {
         }
     }
 
@@ -696,115 +745,305 @@ public final class IosgramDpiBypass {
         }
     }
 
-    /** Single host probe result for the in-app ByeDPI tester. */
+    /** Single host probe result for the in-app ByeDPI tester, carrying exact failure stage &amp; timing. */
     public static final class ProbeResult {
         public final String host;
         public final boolean ok;
         public final int httpCode;
         public final long elapsedMs;
         public final String error;
+        public final String stage;
         public final boolean usedDoh;
 
-        ProbeResult(String host, boolean ok, int httpCode, long elapsedMs, String error, boolean usedDoh) {
+        ProbeResult(String host, boolean ok, int httpCode, long elapsedMs, String error, String stage, boolean usedDoh) {
             this.host = host;
             this.ok = ok;
             this.httpCode = httpCode;
             this.elapsedMs = elapsedMs;
             this.error = error;
+            this.stage = stage != null ? stage : "";
             this.usedDoh = usedDoh;
+        }
+
+        public String code() {
+            return ok ? ("HTTP " + httpCode) : shortProbeErrorCode(stage, error);
         }
     }
 
-    /** Probes one HTTPS URL directly through a running local ByeDPI HTTP CONNECT port (with DoH retry). */
+    private static final class StageException extends IOException {
+        final String stage;
+        final boolean proxyProtocolError;
+
+        StageException(String stage, Throwable cause) {
+            super(stage + ": " + (cause != null && !TextUtils.isEmpty(cause.getMessage())
+                ? cause.getMessage()
+                : (cause != null ? cause.getClass().getSimpleName() : "failed")), cause);
+            this.stage = stage;
+            this.proxyProtocolError = false;
+        }
+
+        StageException(String stage, String msg, boolean proxyProtocolError) {
+            super(stage + ": " + msg);
+            this.stage = stage;
+            this.proxyProtocolError = proxyProtocolError;
+        }
+    }
+
+    /** Probes one HTTPS URL directly without any proxy (control probe). */
+    public static ProbeResult probeDirectUrl(String urlStr, int timeoutMs) {
+        final long t0 = System.currentTimeMillis();
+        final URL u;
+        try {
+            u = new URL(urlStr);
+        } catch (Throwable badUrl) {
+            return new ProbeResult(urlStr, false, 0, 0, badUrl.getMessage(), "URL", false);
+        }
+        final String host = u.getHost();
+        final int realPort = u.getPort() > 0 ? u.getPort() : ("https".equalsIgnoreCase(u.getProtocol()) ? 443 : 80);
+        final String path = TextUtils.isEmpty(u.getFile()) ? "/" : u.getFile();
+        final Socket raw = new Socket();
+        SSLSocket tls = null;
+        String stage = "SOCK";
+        try {
+            raw.setTcpNoDelay(true);
+            raw.connect(new InetSocketAddress(host, realPort), timeoutMs);
+            raw.setSoTimeout(timeoutMs);
+            stage = "TLS";
+            tls = wrapAndVerifyTls(raw, host, realPort, timeoutMs);
+            stage = "HTTP";
+            final int code = sendHeadAndReadStatus(tls, host, path);
+            final long dt = System.currentTimeMillis() - t0;
+            final boolean ok = code > 0 && code < 500;
+            android.util.Log.i(LOG_TAG, "probe direct host=" + host + " ok=" + ok + " code=" + code + " ms=" + dt);
+            return new ProbeResult(host, ok, code, dt, ok ? null : ("HTTP " + code), "HTTP", false);
+        } catch (Throwable err) {
+            final long dt = System.currentTimeMillis() - t0;
+            final String msg = err.getMessage() != null ? err.getMessage() : err.getClass().getSimpleName();
+            android.util.Log.i(LOG_TAG, "probe direct FAIL host=" + host + " stage=" + stage + " ms=" + dt + " err=" + msg);
+            return new ProbeResult(host, false, 0, dt, msg, stage, false);
+        } finally {
+            if (tls != null) {
+                try { tls.close(); } catch (Throwable ignore) {}
+            }
+            try { raw.close(); } catch (Throwable ignore) {}
+        }
+    }
+
+    /** Probes one HTTPS URL through a running local ByeDPI port (SOCKS5 ATYP=0x03 primary, HTTP CONNECT fallback). */
     public static ProbeResult probeUrlViaPort(String urlStr, int byePort, int timeoutMs) {
         return probeUrlViaPort(urlStr, byePort, timeoutMs, 3);
     }
 
     /**
-     * Phase 32 #1: Probes a URL through the given ciadpi port using {@code Connection: close} and up to
-     * {@code maxAttempts} sequential fresh TCP connections against the SAME host key so ciadpi's
-     * {@code -At,r,s} auto-group rotation can advance past a blocked first group instead of returning 0/2.
+     * Probes a URL through {@code 127.0.0.1:byePort} using raw SOCKS5 (ATYP=0x03, matching ByeByeDPI's
+     * SiteCheckUtils) with HTTP CONNECT fallback only on proxy protocol refusal.
+     * No multi-resolver DoH loop runs inside the probe so each strategy finishes quickly and surfaces
+     * its real failure stage (TO-SOCK, TO-S5, TO-TLS, TO-HTTP, RST-TLS, DNS, etc.).
      */
     public static ProbeResult probeUrlViaPort(String urlStr, int byePort, int timeoutMs, int maxAttempts) {
+        return probeUrlViaPort(urlStr, byePort, timeoutMs, maxAttempts, System.currentTimeMillis() + 8500L);
+    }
+
+    public static ProbeResult probeUrlViaPort(String urlStr, int byePort, int timeoutMs, int maxAttempts, long hardDeadlineMs) {
         final long t0 = System.currentTimeMillis();
-        String host = urlStr;
-        final int attempts = Math.max(1, Math.min(6, maxAttempts));
-        final int perAttemptMs = attempts > 1 ? Math.max(1600, Math.min(2800, timeoutMs)) : timeoutMs;
-        final long deadline = t0 + Math.max(timeoutMs, (long) perAttemptMs * attempts);
-        Throwable lastErr = null;
-        int lastCode = 0;
         final URL u;
         try {
             u = new URL(urlStr);
-            host = u.getHost();
         } catch (Throwable badUrl) {
-            return new ProbeResult(host, false, 0, 0, badUrl.getMessage(), false);
+            return new ProbeResult(urlStr, false, 0, 0, badUrl.getMessage(), "URL", false);
         }
+        final String host = u.getHost();
+        final int attempts = Math.max(1, Math.min(4, maxAttempts));
+        final int perAttemptMs = Math.max(1000, Math.min(2500, timeoutMs));
+        final long deadline = Math.min(hardDeadlineMs, t0 + (long) perAttemptMs * attempts + 400L);
+        String firstErr = null;
+        String firstStage = "";
+        String lastErr = null;
+        String lastStage = "";
+        int lastCode = 0;
 
         for (int attempt = 0; attempt < attempts; attempt++) {
-            final int rem = (int) (deadline - System.currentTimeMillis());
-            if (attempt > 0 && rem < 700) break;
-            final int to = Math.min(perAttemptMs, Math.max(700, rem));
+            final long rem = deadline - System.currentTimeMillis();
+            if (attempt > 0 && rem < 650L) break;
+            final int to = (int) Math.min(perAttemptMs, Math.max(650L, rem));
+            final long at0 = System.currentTimeMillis();
             try {
-                final int code = probeOnceRawHttpConnect(u, byePort, to, null);
-                lastCode = code;
+                final int code = probeOnceRawSocks5(u, byePort, to);
+                final long adt = System.currentTimeMillis() - at0;
                 final long dt = System.currentTimeMillis() - t0;
+                lastCode = code;
+                android.util.Log.i(LOG_TAG, "probe s5 host=" + host + " port=" + byePort + " try=" + (attempt + 1) + "/" + attempts
+                    + " code=" + code + " ms=" + adt);
                 if (code > 0 && code < 500) {
-                    clearDohIpv4(host);
-                    return new ProbeResult(host, true, code, dt, null, false);
+                    return new ProbeResult(host, true, code, dt, null, "HTTP", false);
                 }
-            } catch (Throwable err) {
-                lastErr = err;
-                if (attempt + 1 < attempts) {
-                    try { Thread.sleep(60L); } catch (InterruptedException ie) {
+                lastStage = "HTTP";
+                lastErr = "HTTP " + code;
+                if (firstErr == null) { firstErr = lastErr; firstStage = lastStage; }
+            } catch (StageException se) {
+                final long adt = System.currentTimeMillis() - at0;
+                android.util.Log.i(LOG_TAG, "probe s5 FAIL host=" + host + " port=" + byePort + " try=" + (attempt + 1) + "/" + attempts
+                    + " stage=" + se.stage + " ms=" + adt + " err=" + se.getMessage());
+                lastStage = se.stage;
+                lastErr = se.getMessage();
+                if (firstErr == null) { firstErr = lastErr; firstStage = lastStage; }
+
+                // Fallback to HTTP CONNECT only if the proxy itself rejected SOCKS5 protocol
+                if (se.proxyProtocolError && (deadline - System.currentTimeMillis()) >= 700L) {
+                    try {
+                        final int cto = (int) Math.min(perAttemptMs, Math.max(700L, deadline - System.currentTimeMillis()));
+                        final int code = probeOnceRawHttpConnect(u, byePort, cto, null);
+                        final long dt = System.currentTimeMillis() - t0;
+                        android.util.Log.i(LOG_TAG, "probe connect fallback host=" + host + " code=" + code + " ms=" + dt);
+                        if (code > 0 && code < 500) {
+                            return new ProbeResult(host, true, code, dt, null, "HTTP", false);
+                        }
+                        lastCode = code;
+                        lastStage = "HTTP";
+                        lastErr = "HTTP " + code;
+                    } catch (StageException ce) {
+                        android.util.Log.i(LOG_TAG, "probe connect FAIL host=" + host + " stage=" + ce.stage + " err=" + ce.getMessage());
+                        lastStage = ce.stage;
+                        lastErr = ce.getMessage();
+                    } catch (Throwable ce) {
+                        lastStage = "CONNECT";
+                        lastErr = ce.getMessage();
+                    }
+                    break;
+                }
+                // Don't retry if local proxy port itself is unreachable or refusing connections
+                if ("SOCK".equals(se.stage)) {
+                    break;
+                }
+                if (attempt + 1 < attempts && (deadline - System.currentTimeMillis()) > 750L) {
+                    try { Thread.sleep(50L); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
                     }
                 }
-            }
-        }
-
-        if (IosgramConfig.byeDpiDohEnabled()) {
-            final String dohIp = resolveCleanDohIpv4(host, Math.min(2200, perAttemptMs));
-            if (!TextUtils.isEmpty(dohIp)) {
-                final int dohAttempts = Math.min(2, attempts);
-                for (int a = 0; a < dohAttempts; a++) {
-                    try {
-                        final int code2 = probeOnceRawHttpConnect(u, byePort, perAttemptMs, dohIp);
-                        final long dt2 = System.currentTimeMillis() - t0;
-                        if (code2 > 0 && code2 < 500) {
-                            cacheVerifiedDohIpv4(host, dohIp);
-                            return new ProbeResult(host, true, code2, dt2, null, true);
-                        }
-                        lastCode = code2;
-                    } catch (Throwable secondErr) {
-                        lastErr = secondErr;
-                    }
-                }
-                clearDohIpv4(host);
-                final long dt = System.currentTimeMillis() - t0;
-                return new ProbeResult(host, false, lastCode, dt, lastErr != null ? lastErr.getMessage() : "DoH probe failed", true);
+            } catch (Throwable err) {
+                lastStage = "ERR";
+                lastErr = err.getMessage() != null ? err.getMessage() : err.getClass().getSimpleName();
+                if (firstErr == null) { firstErr = lastErr; firstStage = lastStage; }
             }
         }
         final long dt = System.currentTimeMillis() - t0;
-        return new ProbeResult(host, false, lastCode, dt, lastErr != null ? lastErr.getMessage() : (lastCode > 0 ? ("HTTP " + lastCode) : "HTTP 5xx"), false);
+        final String useStage = !TextUtils.isEmpty(firstStage) ? firstStage : lastStage;
+        final String useErr = !TextUtils.isEmpty(firstErr) ? firstErr : (lastErr != null ? lastErr : (lastCode > 0 ? ("HTTP " + lastCode) : "failed"));
+        return new ProbeResult(host, false, lastCode, dt, useErr, useStage, false);
+    }
+
+    /**
+     * Raw SOCKS5 (ATYP=0x03 remote domain) tunnel directly to {@code 127.0.0.1:byePort}, matching
+     * ByeByeDPI's SiteCheckUtils while bypassing OkHttp ConnectionPool, ProxySelector, and any Telegram proxy.
+     */
+    private static int probeOnceRawSocks5(URL url, int byePort, int timeoutMs) throws StageException {
+        final String realHost = url.getHost();
+        final int realPort = url.getPort() > 0 ? url.getPort() : ("https".equalsIgnoreCase(url.getProtocol()) ? 443 : 80);
+        final String path = TextUtils.isEmpty(url.getFile()) ? "/" : url.getFile();
+        final Socket raw = new Socket();
+        SSLSocket tls = null;
+        String stage = "SOCK";
+        try {
+            raw.setTcpNoDelay(true);
+            raw.connect(new InetSocketAddress("127.0.0.1", byePort), Math.min(timeoutMs, 1000));
+            raw.setSoTimeout(timeoutMs);
+
+            stage = "S5";
+            final OutputStream out = raw.getOutputStream();
+            final InputStream in = raw.getInputStream();
+            out.write(new byte[]{0x05, 0x01, 0x00});
+            out.flush();
+            final byte[] greet = readFully(in, 2);
+            if (greet == null) {
+                throw new StageException("S5", "EOF on greeting", true);
+            }
+            if ((greet[0] & 0xFF) != 0x05 || (greet[1] & 0xFF) != 0x00) {
+                throw new StageException("S5", "bad greeting " + (greet[0] & 0xFF) + "/" + (greet[1] & 0xFF), true);
+            }
+
+            final byte[] hostBytes = realHost.getBytes(StandardCharsets.US_ASCII);
+            if (hostBytes.length > 255) {
+                throw new StageException("S5", "host too long", true);
+            }
+            final byte[] req = new byte[7 + hostBytes.length];
+            req[0] = 0x05;
+            req[1] = 0x01; // CONNECT
+            req[2] = 0x00;
+            req[3] = 0x03; // ATYP=DOMAINNAME (resolved inside ciadpi)
+            req[4] = (byte) hostBytes.length;
+            System.arraycopy(hostBytes, 0, req, 5, hostBytes.length);
+            req[5 + hostBytes.length] = (byte) ((realPort >>> 8) & 0xFF);
+            req[6 + hostBytes.length] = (byte) (realPort & 0xFF);
+            out.write(req);
+            out.flush();
+
+            final byte[] hdr = readFully(in, 4);
+            if (hdr == null) {
+                throw new StageException("S5", "EOF on connect reply", false);
+            }
+            if ((hdr[0] & 0xFF) != 0x05) {
+                throw new StageException("S5", "bad reply ver=" + (hdr[0] & 0xFF), true);
+            }
+            final int rep = hdr[1] & 0xFF;
+            if (rep != 0x00) {
+                if (rep == 0x04) {
+                    throw new StageException("DNS", "SOCKS5 host unreachable (rep=4)", false);
+                }
+                throw new StageException("S5", "SOCKS5 rep=" + rep, false);
+            }
+            final int atyp = hdr[3] & 0xFF;
+            final int skip;
+            if (atyp == 0x01) {
+                skip = 6;
+            } else if (atyp == 0x04) {
+                skip = 18;
+            } else if (atyp == 0x03) {
+                final int dlen = in.read();
+                if (dlen < 0) throw new StageException("S5", "EOF on atyp=3 len", false);
+                skip = dlen + 2;
+            } else {
+                throw new StageException("S5", "bad atyp=" + atyp, true);
+            }
+            if (readFully(in, skip) == null) {
+                throw new StageException("S5", "EOF on bind addr", false);
+            }
+
+            stage = "TLS";
+            tls = wrapAndVerifyTls(raw, realHost, realPort, timeoutMs);
+
+            stage = "HTTP";
+            return sendHeadAndReadStatus(tls, realHost, path);
+        } catch (StageException se) {
+            throw se;
+        } catch (Throwable err) {
+            throw new StageException(stage, err);
+        } finally {
+            if (tls != null) {
+                try { tls.close(); } catch (Throwable ignore) {}
+            }
+            try { raw.close(); } catch (Throwable ignore) {}
+        }
     }
 
     /**
      * Raw HTTP CONNECT tunnel directly to {@code 127.0.0.1:byePort} bypassing Android's OkHttp
      * ConnectionPool, ProxySelector, Authenticator, and any Telegram proxy settings.
      */
-    private static int probeOnceRawHttpConnect(URL url, int byePort, int timeoutMs, String dohIpv4Override) throws IOException {
+    private static int probeOnceRawHttpConnect(URL url, int byePort, int timeoutMs, String dohIpv4Override) throws StageException {
         final String realHost = url.getHost();
         final int realPort = url.getPort() > 0 ? url.getPort() : ("https".equalsIgnoreCase(url.getProtocol()) ? 443 : 80);
         final String target = !TextUtils.isEmpty(dohIpv4Override) ? dohIpv4Override : realHost;
         final String path = TextUtils.isEmpty(url.getFile()) ? "/" : url.getFile();
         final Socket raw = new Socket();
         SSLSocket tls = null;
+        String stage = "SOCK";
         try {
             raw.setTcpNoDelay(true);
-            raw.connect(new InetSocketAddress("127.0.0.1", byePort), timeoutMs);
+            raw.connect(new InetSocketAddress("127.0.0.1", byePort), Math.min(timeoutMs, 1000));
             raw.setSoTimeout(timeoutMs);
+
+            stage = "CONNECT";
             final OutputStream rawOut = raw.getOutputStream();
             final String connectReq = "CONNECT " + target + ":" + realPort + " HTTP/1.1\r\n"
                 + "Host: " + target + ":" + realPort + "\r\n"
@@ -814,54 +1053,80 @@ public final class IosgramDpiBypass {
             final InputStream rawIn = raw.getInputStream();
             final String connectLine = readHttpStatusLine(rawIn);
             if (TextUtils.isEmpty(connectLine)) {
-                throw new IOException("CONNECT EOF");
+                throw new StageException("CONNECT", "EOF", false);
             }
             if (!connectLine.contains(" 200")) {
-                throw new IOException("CONNECT " + connectLine);
+                throw new StageException("CONNECT", connectLine, true);
             }
-            // Drain remaining CONNECT response headers until blank line
             drainHttpHeaders(rawIn);
 
-            tls = (SSLSocket) DEFAULT_SSL.createSocket(raw, realHost, realPort, true);
-            tls.setSoTimeout(timeoutMs);
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= 24 && !isIpLiteral(realHost)) {
-                    final javax.net.ssl.SSLParameters params = tls.getSSLParameters();
-                    if (params != null) {
-                        final java.util.ArrayList<javax.net.ssl.SNIServerName> snis = new java.util.ArrayList<>(1);
-                        snis.add(new javax.net.ssl.SNIHostName(realHost));
-                        params.setServerNames(snis);
-                        tls.setSSLParameters(params);
-                    }
-                }
-            } catch (Throwable ignore) {
-            }
-            tls.startHandshake();
-            if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(realHost, tls.getSession())) {
-                throw new javax.net.ssl.SSLHandshakeException("Hostname mismatch: " + realHost);
-            }
-            final OutputStream out = tls.getOutputStream();
-            final String req = "HEAD " + path + " HTTP/1.1\r\n"
-                + "Host: " + realHost + "\r\n"
-                + "User-Agent: " + SAFARI_UA + "\r\n"
-                + "Connection: close\r\n\r\n";
-            out.write(req.getBytes(StandardCharsets.US_ASCII));
-            out.flush();
-            final String statusLine = readHttpStatusLine(tls.getInputStream());
-            if (TextUtils.isEmpty(statusLine)) {
-                throw new IOException("HTTP EOF");
-            }
-            final int sp = statusLine.indexOf(' ');
-            if (sp > 0 && sp + 4 <= statusLine.length()) {
-                return Integer.parseInt(statusLine.substring(sp + 1, sp + 4).trim());
-            }
-            throw new IOException("Bad HTTP status: " + statusLine);
+            stage = "TLS";
+            tls = wrapAndVerifyTls(raw, realHost, realPort, timeoutMs);
+
+            stage = "HTTP";
+            return sendHeadAndReadStatus(tls, realHost, path);
+        } catch (StageException se) {
+            throw se;
+        } catch (Throwable err) {
+            throw new StageException(stage, err);
         } finally {
             if (tls != null) {
                 try { tls.close(); } catch (Throwable ignore) {}
             }
             try { raw.close(); } catch (Throwable ignore) {}
         }
+    }
+
+    private static SSLSocket wrapAndVerifyTls(Socket raw, String realHost, int realPort, int timeoutMs) throws IOException {
+        final SSLSocket tls = (SSLSocket) DEFAULT_SSL.createSocket(raw, realHost, realPort, true);
+        tls.setSoTimeout(timeoutMs);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 24 && !isIpLiteral(realHost)) {
+                final javax.net.ssl.SSLParameters params = tls.getSSLParameters();
+                if (params != null) {
+                    final java.util.ArrayList<javax.net.ssl.SNIServerName> snis = new java.util.ArrayList<>(1);
+                    snis.add(new javax.net.ssl.SNIHostName(realHost));
+                    params.setServerNames(snis);
+                    tls.setSSLParameters(params);
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        tls.startHandshake();
+        if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(realHost, tls.getSession())) {
+            throw new javax.net.ssl.SSLHandshakeException("Hostname mismatch: " + realHost);
+        }
+        return tls;
+    }
+
+    private static int sendHeadAndReadStatus(SSLSocket tls, String realHost, String path) throws IOException {
+        final OutputStream out = tls.getOutputStream();
+        final String req = "HEAD " + path + " HTTP/1.1\r\n"
+            + "Host: " + realHost + "\r\n"
+            + "User-Agent: " + SAFARI_UA + "\r\n"
+            + "Connection: close\r\n\r\n";
+        out.write(req.getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        final String statusLine = readHttpStatusLine(tls.getInputStream());
+        if (TextUtils.isEmpty(statusLine)) {
+            throw new IOException("HTTP EOF");
+        }
+        final int sp = statusLine.indexOf(' ');
+        if (sp > 0 && sp + 4 <= statusLine.length()) {
+            return Integer.parseInt(statusLine.substring(sp + 1, sp + 4).trim());
+        }
+        throw new IOException("Bad HTTP status: " + statusLine);
+    }
+
+    private static byte[] readFully(InputStream in, int n) throws IOException {
+        final byte[] buf = new byte[n];
+        int off = 0;
+        while (off < n) {
+            final int r = in.read(buf, off, n - off);
+            if (r < 0) return null;
+            off += r;
+        }
+        return buf;
     }
 
     private static String readHttpStatusLine(InputStream in) throws IOException {
@@ -895,19 +1160,26 @@ public final class IosgramDpiBypass {
         }
     }
 
-    /** Short diagnostic code for ByeDPI preset probe badges (e.g. TO, RST, TLS, DNS, EOF, ERR). */
+    /** Short diagnostic code showing failure type and exact stage (e.g. TO-TLS, TO-S5, RST-TLS, DNS). */
     public static String shortProbeErrorCode(String error) {
-        if (TextUtils.isEmpty(error)) return "ERR";
+        return shortProbeErrorCode("", error);
+    }
+
+    public static String shortProbeErrorCode(String stage, String error) {
+        final String st = !TextUtils.isEmpty(stage) ? stage.toUpperCase(Locale.ROOT) : "";
+        if ("DNS".equals(st)) return "DNS";
+        if (TextUtils.isEmpty(error)) return !st.isEmpty() ? st : "ERR";
         final String e = error.toLowerCase(Locale.ROOT);
-        if (e.contains("timed out") || e.contains("timeout")) return "TO";
-        if (e.contains("reset")) return "RST";
-        if (e.contains("refused")) return "REF";
+        final String suffix = (!st.isEmpty() && !"ERR".equals(st) && !"URL".equals(st)) ? ("-" + st) : "";
+        if (e.contains("timed out") || e.contains("timeout")) return "TO" + suffix;
+        if (e.contains("reset") || e.contains("broken pipe")) return "RST" + suffix;
+        if (e.contains("refused")) return "REF" + suffix;
         if (e.contains("ssl") || e.contains("handshake") || e.contains("cert") || e.contains("hostname")) return "TLS";
-        if (e.contains("connect ")) return "PRX";
-        if (e.contains("eof") || e.contains("closed")) return "EOF";
-        if (e.contains("host") || e.contains("dns")) return "DNS";
-        if (e.contains("5")) return "5xx";
-        return "ERR";
+        if (e.contains("host unreachable") || e.contains("unknownhost") || e.contains("dns")) return "DNS";
+        if (e.contains("eof") || e.contains("closed")) return "EOF" + suffix;
+        if (e.contains("rep=") || e.contains("bad greeting") || e.contains("connect ")) return "PRX";
+        if (e.startsWith("http 5")) return "5xx";
+        return !st.isEmpty() ? st : "ERR";
     }
 
     /** Returns true if this host should be routed through our embedded ByeDPI proxy. */

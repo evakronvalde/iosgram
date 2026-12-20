@@ -614,6 +614,7 @@ public final class IosgramConfig {
     private static final String KEY_BYEDPI_IPV4_ONLY = "byedpi_ipv4_only";
     private static final String KEY_BYEDPI_DOH_ENABLED = "byedpi_doh_enabled";
     private static final String KEY_BYEDPI_PROXY_ALL = "byedpi_proxy_all";
+    private static final String KEY_BYEDPI_DEBUG_LOG = "byedpi_debug_log";
 
     /** Built-in DPI bypass mode (0=Auto/ByeDPI, 1=TLS Record Split, 2=SNI TCP Split, 3=Off, 4=OOB+TLS Split). */
     public static int musicDpiBypassMode() {
@@ -706,6 +707,18 @@ public final class IosgramConfig {
 
     public static void setByeDpiProxyAllHosts(boolean v) {
         prefs().edit().putBoolean(KEY_BYEDPI_PROXY_ALL, v).apply();
+    }
+
+    public static boolean byeDpiDebugLog() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_DEBUG_LOG, false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    public static void setByeDpiDebugLog(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_DEBUG_LOG, v).apply();
     }
 
     public static boolean strictNoDirectHttpUnderMtproto() {

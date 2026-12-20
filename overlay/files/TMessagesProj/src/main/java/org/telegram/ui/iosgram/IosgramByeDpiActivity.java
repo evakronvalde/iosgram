@@ -37,17 +37,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Phase 9 #6: Full iOS 26 Inset Grouped configuration screen for the embedded ByeDPI
- * ({@code hufrea/byedpi}, {@code ciadpi} v0.17.3, {@code libiosgramdpi.so}) DPI-bypass core.
+ * ({@code hufrea/byedpi}, {@code ciadpi 0.17.3+38}, commit {@code ba53229}, {@code libiosgramdpi.so}) DPI-bypass core.
  *
  * Features:
  * <ul>
- *   <li>Live engine status, port, version, and last native {@code parse_args} / socket error.</li>
+ *   <li>Live engine status, port, honest version string, and last native {@code parse_args} / socket error.</li>
  *   <li>Engine mode selector (Embedded ByeDPI, Java TLS/OOB fallbacks, Off).</li>
- *   <li>14 curated &amp; verified RF/TSPU {@code ciadpi} presets (long-press any preset to copy/edit its CLI flags).</li>
+ *   <li>16 RF/TSPU {@code ciadpi} presets (parse_args verified on {@code ba53229}; long-press to copy/edit flags).</li>
  *   <li>Custom user {@code ciadpi} CLI strategy editor (accepts quoted args and pasted full commands).</li>
- *   <li>One-tap live connectivity test (YouTube Music, YouTube API, SoundCloud, Bandcamp).</li>
- *   <li>One-tap automatic strategy picker that starts real {@code ciadpi} per preset and selects the fastest working one.</li>
- *   <li>IPv4-only ({@code -X}), DNS-over-HTTPS sinkhole fallback, and proxy-all-external-hosts toggles.</li>
+ *   <li>One-tap live connectivity test (SOCKS5 ATYP=0x03 primary, HTTP CONNECT fallback) with stage diagnostics.</li>
+ *   <li>One-tap automatic strategy picker with direct + bare-ciadpi control probes and strict per-strategy time budget.</li>
+ *   <li>IPv4-only ({@code -X}), DNS-over-HTTPS sinkhole fallback, and debug log ({@code -x1}, logcat tag {@code proxy}) toggles.</li>
  * </ul>
  */
 public class IosgramByeDpiActivity extends UniversalFragment {
@@ -62,6 +62,7 @@ public class IosgramByeDpiActivity extends UniversalFragment {
     private static final int ID_IPV4_ONLY = 8;
     private static final int ID_DOH_FALLBACK = 9;
     private static final int ID_PROXY_ALL = 10;
+    private static final int ID_DEBUG_LOG = 11;
     private static final int ID_PRESET_BASE = 100;
 
     private static final String[] TEST_URLS = {
@@ -191,7 +192,7 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             statusVal = t("Запуск…", "Starting…");
         }
         items.add(UItem.asButton(ID_STATUS, R.drawable.ios_item_list_icons_proxy,
-            version.startsWith("ciadpi ") ? "ciadpi 0.17.3" : version, statusVal));
+            version, statusVal));
         items.add(UItem.asButton(ID_MODE, R.drawable.ios_item_list_icons_settings,
             t("Режим", "Mode"),
             IosgramDpiBypass.modeLabel(mode)));
@@ -213,8 +214,8 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             statusNote.append(liveTestSummary).append("\n\n");
         }
         statusNote.append(t(
-            "Встроенный ByeDPI (ciadpi) работает локально без root и VPN, через HTTP CONNECT (127.0.0.1). Нажмите на строку статуса, чтобы перезапустить ядро. Telegram WS-прокси не затрагивается.",
-            "Embedded ByeDPI (ciadpi) runs locally without root or VPN over HTTP CONNECT (127.0.0.1). Tap the status row to restart the engine. Telegram WS-Proxy stays untouched."));
+            "Встроенный ByeDPI (ciadpi 0.17.3+38, ba53229) работает локально без root и VPN (SOCKS5 + HTTP CONNECT на 127.0.0.1). Нажмите на статус для перезапуска ядра. На время тестов WS-прокси приостанавливает маршрут через ByeDPI.",
+            "Embedded ByeDPI (ciadpi 0.17.3+38, ba53229) runs locally without root or VPN (SOCKS5 + HTTP CONNECT on 127.0.0.1). Tap status to restart. WS-Proxy pauses its ByeDPI route during probes."));
         items.add(UItem.asShadow(statusNote.toString()));
 
         if (isByeDpi) {
@@ -270,9 +271,12 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             items.add(icon(UItem.asCheck(ID_DOH_FALLBACK,
                 t("DoH при подмене DNS", "DoH DNS Fallback")),
                 R.drawable.ios_item_list_icons_language).setChecked(IosgramConfig.byeDpiDohEnabled()));
+            items.add(icon(UItem.asCheck(ID_DEBUG_LOG,
+                t("Отладочный лог (-x1)", "Debug log (-x1)")),
+                R.drawable.ios_item_list_icons_view).setChecked(IosgramConfig.byeDpiDebugLog()));
             items.add(UItem.asShadow(t(
-                "«Только IPv4» обходит сломанный IPv6 у операторов. «DoH» подставляет чистый IP при подмене DNS (SNI и проверка сертификата сохраняются).",
-                "«IPv4 Only» avoids broken mobile IPv6 routes. «DoH» resolves clean IPv4 addresses if your ISP poisons DNS (TLS SNI and certs stay verified).")));
+                "«Только IPv4» обходит сломанный IPv6 у операторов. «DoH» подставляет чистый IP при подмене DNS (SNI и проверка сертификата сохраняются). «Отладочный лог» добавляет -x1; сообщения ядра пишутся в logcat с тегом proxy.",
+                "«IPv4 Only» avoids broken mobile IPv6 routes. «DoH» resolves clean IPv4 addresses if your ISP poisons DNS (TLS SNI and certs stay verified). «Debug log» adds -x1; engine logs appear in logcat under tag proxy.")));
         }
     }
 
@@ -401,11 +405,14 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             "Testing YouTube Music, YouTube API, SoundCloud, and Bandcamp…");
         refreshList();
         Utilities.globalQueue.postRunnable(() -> {
-            int port = IosgramDpiBypass.ensureByeDpiPort();
+            IosgramDpiBypass.setProbeMode(true);
+            int port = IosgramDpiBypass.activePort();
             if (port <= 0) {
-                port = IosgramDpiBypass.restartByeDpi();
+                port = IosgramDpiBypass.startByeDpiWithStrategy(
+                    IosgramDpiBypass.activeStrategyString(), IosgramConfig.byeDpiIpv4Only());
             }
             if (port <= 0) {
+                IosgramDpiBypass.setProbeMode(false);
                 final String err = IosgramDpiBypass.lastError();
                 AndroidUtilities.runOnUIThread(() -> {
                     busyTesting = false;
@@ -415,20 +422,27 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                 return;
             }
             final StringBuilder sb = new StringBuilder();
-            sb.append(t("Результат проверки (порт ", "Probe result (port ")).append(port).append("):\n");
             int okCount = 0;
-            IosgramDpiBypass.setProbeMode(true);
             try {
+                // Control probe without proxy to distinguish "network/site works directly" or "no network"
+                final IosgramDpiBypass.ProbeResult ctrlDirect = IosgramDpiBypass.probeDirectUrl(TEST_URLS[0], 1800);
+                sb.append(t("Контроль (напрямую): ", "Control (direct): "))
+                    .append(ctrlDirect.ok ? ("✓ HTTP " + ctrlDirect.httpCode + " (" + ctrlDirect.elapsedMs + " ms)")
+                        : ("✕ " + ctrlDirect.code() + " (" + ctrlDirect.elapsedMs + " ms)"))
+                    .append("\n");
+                sb.append(t("Проверка (SOCKS5, порт ", "Probe (SOCKS5, port ")).append(port).append("):\n");
+                final boolean isAutoChain = IosgramDpiBypass.activeStrategyString().contains("-A")
+                    || IosgramDpiBypass.activeStrategyString().contains("--auto");
+                final int attempts = isAutoChain ? 3 : 1;
                 for (String u : TEST_URLS) {
-                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2200, 3);
+                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(
+                        u, port, isAutoChain ? 1700 : 2000, attempts, System.currentTimeMillis() + 6500L);
                     if (r.ok) {
                         okCount++;
                         sb.append("✓ ").append(r.host).append(" — HTTP ").append(r.httpCode)
-                            .append(" (").append(r.elapsedMs).append(" ms")
-                            .append(r.usedDoh ? ", DoH" : "").append(")\n");
+                            .append(" (").append(r.elapsedMs).append(" ms)\n");
                     } else {
-                        sb.append("✕ ").append(r.host).append(" — ")
-                            .append(!TextUtils.isEmpty(r.error) ? r.error : t("таймаут", "timeout"))
+                        sb.append("✕ ").append(r.host).append(" — ").append(r.code())
                             .append(" (").append(r.elapsedMs).append(" ms)\n");
                     }
                 }
@@ -452,8 +466,8 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                                 finalOk + " of " + TEST_URLS.length + " reachable — try Auto-Pick")).show();
                     } else {
                         BulletinFactory.of(this).createErrorBulletin(
-                            t("Стратегия не подошла — запустите «Автоподбор лучшей стратегии»",
-                                "Strategy blocked — tap Auto-Pick Best Strategy")).show();
+                            t("Стратегия не подошла — запустите «Автоподбор»",
+                                "Strategy failed — run Auto-Pick")).show();
                     }
                 }
             });
@@ -470,58 +484,82 @@ public class IosgramByeDpiActivity extends UniversalFragment {
         autoPickCancel.set(false);
         presetProbeBadges.clear();
         final IosgramDpiBypass.Preset[] presets = IosgramDpiBypass.presets();
-        liveTestSummary = t("Автоподбор: проверяем пресет 1 / " + presets.length + "…",
-            "Auto-pick: probing preset 1 / " + presets.length + "…");
+        liveTestSummary = t("Автоподбор: контрольные пробы…",
+            "Auto-pick: running control probes…");
         refreshList();
 
         Utilities.globalQueue.postRunnable(() -> {
             final boolean ipv4 = IosgramConfig.byeDpiIpv4Only();
+            final boolean vpnActive = IosgramDpiBypass.isSystemVpnActive();
             IosgramDpiBypass.Preset bestPreset = null;
             int bestOk = -1;
             long bestMs = Long.MAX_VALUE;
+            String controlSummary = "";
 
             IosgramDpiBypass.setProbeMode(true);
             try {
+                // Control 1: direct without ByeDPI
+                final IosgramDpiBypass.ProbeResult ctrlDirect = IosgramDpiBypass.probeDirectUrl(AUTO_PICK_URLS[0], 1800);
+                // Control 2: bare ciadpi without any desync flags (catches DNS/bind/-X/engine failures)
+                String ctrlBareStr;
+                final int barePort = IosgramDpiBypass.startByeDpiWithStrategy("", ipv4);
+                if (barePort > 0) {
+                    final IosgramDpiBypass.ProbeResult ctrlBare = IosgramDpiBypass.probeUrlViaPort(
+                        AUTO_PICK_URLS[0], barePort, 1800, 1, System.currentTimeMillis() + 2500L);
+                    ctrlBareStr = ctrlBare.ok ? ("✓ " + ctrlBare.elapsedMs + "ms") : ("✕ " + ctrlBare.code());
+                } else {
+                    ctrlBareStr = "✕ START";
+                }
+                final String ctrlDirectStr = ctrlDirect.ok ? ("✓ " + ctrlDirect.elapsedMs + "ms") : ("✕ " + ctrlDirect.code());
+                controlSummary = t("Контроль: напрямую ", "Control: direct ") + ctrlDirectStr
+                    + t(", ciadpi без флагов ", ", bare ciadpi ") + ctrlBareStr
+                    + (vpnActive ? t(" (активен системный VPN)", " (system VPN active)") : "");
+                final String ctrlLine = controlSummary;
+                android.util.Log.i("IosgramByeDPI", ctrlLine);
+
                 for (int i = 0; i < presets.length; i++) {
                     if (autoPickCancel.get()) break;
                     final IosgramDpiBypass.Preset p = presets[i];
                     final int idx = i + 1;
                     AndroidUtilities.runOnUIThread(() -> {
-                        liveTestSummary = t("Автоподбор (" + idx + "/" + presets.length + "): " + p.name() + "…",
-                            "Auto-pick (" + idx + "/" + presets.length + "): " + p.name() + "…");
+                        liveTestSummary = ctrlLine + "\n"
+                            + t("Автоподбор (" + idx + "/" + presets.length + "): " + p.name() + "…",
+                                "Auto-pick (" + idx + "/" + presets.length + "): " + p.name() + "…");
                         refreshList();
                     });
 
+                    // Hard per-strategy budget <= 8.5s total (including startup)
+                    final long stratDeadline = System.currentTimeMillis() + 8500L;
                     final int port = IosgramDpiBypass.startByeDpiWithStrategy(p.args, ipv4);
                     if (port <= 0) {
-                        presetProbeBadges.put(p.id, "ERR");
+                        presetProbeBadges.put(p.id, "START");
                         continue;
                     }
                     int ok = 0;
                     long sumMs = 0L;
-                    String lastFailCode = "";
+                    String firstFailCode = "";
                     final boolean isAutoChain = p.args != null && (p.args.contains("-A") || p.args.contains("--auto"));
-                    final int attempts = isAutoChain ? 4 : 2;
-                    int tried = 0;
+                    final int attempts = isAutoChain ? 3 : 1;
+                    final int perAttemptMs = isAutoChain ? 1600 : 1900;
                     for (String u : AUTO_PICK_URLS) {
-                        if (autoPickCancel.get()) break;
-                        tried++;
-                        final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2200, attempts);
+                        if (autoPickCancel.get() || System.currentTimeMillis() >= stratDeadline - 650L) break;
+                        final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(
+                            u, port, perAttemptMs, attempts, stratDeadline);
                         if (r.ok) {
                             ok++;
                             sumMs += r.elapsedMs;
-                        } else {
-                            lastFailCode = IosgramDpiBypass.shortProbeErrorCode(r.error);
-                            if (!isAutoChain && tried >= 2 && ok == 0) {
-                                break;
-                            }
+                        } else if (TextUtils.isEmpty(firstFailCode)) {
+                            firstFailCode = r.code();
+                        }
+                        if (!isAutoChain && ok == 0 && "SOCK".equals(r.stage)) {
+                            break;
                         }
                     }
                     if (autoPickCancel.get()) break;
                     final long avgMs = ok > 0 ? (sumMs / ok) : 9999L;
-                    final String failBadge = TextUtils.isEmpty(lastFailCode)
+                    final String failBadge = TextUtils.isEmpty(firstFailCode)
                         ? ("0/" + AUTO_PICK_URLS.length)
-                        : ("0/" + AUTO_PICK_URLS.length + " " + lastFailCode);
+                        : ("0/" + AUTO_PICK_URLS.length + " " + firstFailCode);
                     presetProbeBadges.put(p.id, ok > 0 ? (ok + "/" + AUTO_PICK_URLS.length + ", " + avgMs + "ms") : failBadge);
                     if (ok > bestOk || (ok == bestOk && ok > 0 && avgMs < bestMs)) {
                         bestOk = ok;
@@ -533,7 +571,15 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                         break;
                     }
                 }
+
+                final boolean cancelled = autoPickCancel.get();
+                if (!cancelled && bestPreset != null && bestOk > 0) {
+                    IosgramConfig.setByeDpiPresetId(bestPreset.id);
+                    IosgramConfig.setByeDpiUseCustomArgs(false);
+                }
+                IosgramDpiBypass.restartByeDpi();
             } finally {
+                // Restores WS-Proxy forwarding on the freshly started active port
                 IosgramDpiBypass.setProbeMode(false);
             }
 
@@ -541,20 +587,14 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             final IosgramDpiBypass.Preset winner = bestPreset;
             final int winOk = bestOk;
             final long winMs = bestMs;
-            if (!cancelled && winner != null && winOk > 0) {
-                IosgramConfig.setByeDpiPresetId(winner.id);
-                IosgramConfig.setByeDpiUseCustomArgs(false);
-                IosgramDpiBypass.restartByeDpi();
-            } else {
-                IosgramDpiBypass.restartByeDpi();
-            }
+            final String finalCtrl = controlSummary;
 
             AndroidUtilities.runOnUIThread(() -> {
                 busyAutoPick = false;
                 if (cancelled) {
-                    liveTestSummary = t("Автоподбор остановлен.", "Auto-pick stopped.");
+                    liveTestSummary = finalCtrl + "\n" + t("Автоподбор остановлен.", "Auto-pick stopped.");
                 } else if (winner != null && winOk > 0) {
-                    liveTestSummary = String.format(Locale.US,
+                    liveTestSummary = finalCtrl + "\n" + String.format(Locale.US,
                         t("Выбрана лучшая стратегия: %s (%d/%d сайтов, ~%d ms)",
                             "Best strategy selected: %s (%d/%d sites, ~%d ms)"),
                         winner.name(), winOk, AUTO_PICK_URLS.length, winMs);
@@ -563,9 +603,9 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                             t("Применено: ", "Applied: ") + winner.name()).show();
                     }
                 } else {
-                    liveTestSummary = t(
-                        "Ни один стандартный пресет не ответил на оба тестовых сайта. Попробуйте ввести свою стратегию ciadpi для вашего оператора или проверьте DNS/интернет.",
-                        "No preset passed the live probes. Try entering a custom ciadpi strategy for your ISP or check network/DNS.");
+                    liveTestSummary = finalCtrl + "\n" + t(
+                        "Ни один пресет не прошёл проверку. Посмотрите код стадии (TO-S5/DNS/TO-TLS/RST-TLS) и, при необходимости, включите «Отладочный лог (-x1)» и снимите logcat (теги IosgramByeDPI proxy TgWsProxy).",
+                        "No preset passed the live probes. Check the stage code (TO-S5/DNS/TO-TLS/RST-TLS); if needed enable «Debug log (-x1)» and capture logcat (tags IosgramByeDPI proxy TgWsProxy).");
                 }
                 if (onChanged != null) onChanged.run();
                 refreshList();
@@ -622,6 +662,14 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                 IosgramConfig.setByeDpiDohEnabled(next);
                 if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(next);
                 refreshList();
+                return;
+            }
+            case ID_DEBUG_LOG: {
+                final boolean next = !IosgramConfig.byeDpiDebugLog();
+                IosgramConfig.setByeDpiDebugLog(next);
+                if (view instanceof TextCheckCell) ((TextCheckCell) view).setChecked(next);
+                restartAsync(next ? t("Отладочный лог (-x1) включён", "Debug log (-x1) enabled")
+                    : t("Отладочный лог (-x1) выключен", "Debug log (-x1) disabled"));
                 return;
             }
             case ID_PROXY_ALL: {

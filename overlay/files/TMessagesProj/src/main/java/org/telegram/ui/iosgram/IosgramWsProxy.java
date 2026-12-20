@@ -1079,6 +1079,8 @@ public final class IosgramWsProxy {
 
     private static native int nativeClearPromotedWarp();
 
+    private static native void nativeSetWorkerSocks5(String str);
+
     private static native int nativeConfigureWarp(String str, int i, int i2, int i3);
 
     private static native String nativeKeyPair();
@@ -1207,6 +1209,19 @@ public final class IosgramWsProxy {
 
     public static boolean workerUseByeDpi() {
         return prefs().getBoolean("worker_use_byedpi", true);
+    }
+
+    /** Immediately updates Go's @worker_socks5 target (and resets sticky direct fallback) when ByeDPI restarts/pauses. */
+    public static void notifyByeDpiPortChanged(int port) {
+        if (!loaded) {
+            return;
+        }
+        final String addr = (port > 0 && workerUseByeDpi() && !IosgramDpiBypass.isProbeMode())
+            ? ("127.0.0.1:" + port) : "";
+        try {
+            nativeSetWorkerSocks5(addr);
+        } catch (Throwable ignore) {
+        }
     }
 
     public static String workerEdgeIp() {
@@ -4624,9 +4639,11 @@ public final class IosgramWsProxy {
 
         // B. Embedded ByeDPI probe (only if direct didn't already give full TLS success)
         int dpiPort = 0;
-        try {
-            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
-        } catch (Throwable ignore) {
+        if (!IosgramDpiBypass.isProbeMode()) {
+            try {
+                dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+            } catch (Throwable ignore) {
+            }
         }
         r.byeDpiAvailable = dpiPort > 0;
         if (dpiPort > 0 && !r.chunkRelayOk && !r.legacyWsOk && !r.dnsFailed) {
@@ -5060,9 +5077,11 @@ public final class IosgramWsProxy {
     private static SSLSocket openWarpApiSocket() throws Exception {
         String[] hosts = {WARP_API, "104.16.123.96", "104.16.124.96", "162.159.192.1"};
         int dpiPort = 0;
-        try {
-            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
-        } catch (Throwable ignore) {
+        if (!IosgramDpiBypass.isProbeMode()) {
+            try {
+                dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+            } catch (Throwable ignore) {
+            }
         }
         Exception lastErr = null;
         // Prefer direct with short timeout first; if TSPU drops api.cloudflareclient.com, fall back to built-in ByeDPI SOCKS5.

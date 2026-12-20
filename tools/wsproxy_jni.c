@@ -15,6 +15,7 @@ extern char *RegisterConsumerWARPWithAWG(char *configPath, char *publicKey, long
 extern char *ProbeAWGWarpConfig(char *configPath, char *target, long long timeoutMillis);
 extern char *ProbeAWGWarpBatch(char *pathsJson, char *target, char *confirmTarget, long long fastTimeoutMs, long long totalTimeoutMs, int requireReuse);
 extern int ClearPromotedAWGWarp(void);
+extern void SetWorkerSocks5(char *addr);
 extern int ValidateAWGWarpConfig(char *configPath);
 extern char *ValidateAWGWarpConfigDetail(char *configPath);
 extern char *GetAWGWarpDiag(void);
@@ -100,6 +101,11 @@ JNIEXPORT jstring JNICALL JS(nativeProbeWarpBatch)(JNIEnv *env, jclass c, jstrin
 }
 
 JNIEXPORT jint JNICALL JS(nativeClearPromotedWarp)(JNIEnv *env, jclass c) { return ClearPromotedAWGWarp(); }
+JNIEXPORT void JNICALL JS(nativeSetWorkerSocks5)(JNIEnv *env, jclass c, jstring addr) {
+    const char *a = addr ? (*env)->GetStringUTFChars(env, addr, 0) : NULL;
+    SetWorkerSocks5((char *) (a ? a : ""));
+    if (addr && a) (*env)->ReleaseStringUTFChars(env, addr, a);
+}
 JNIEXPORT jstring JNICALL JS(nativeWarpDiag)(JNIEnv *env, jclass c) { return take(env, GetAWGWarpDiag()); }
 
 JNIEXPORT jint JNICALL JS(nativeStartMt)(JNIEnv *env, jclass c, jstring host, jint port, jstring secret, jstring cfg, jint verbose) {
