@@ -604,8 +604,42 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             );
         }
         if (!glass) return BG;
-        if (glassNoBlur) return darkTheme ? 0xD81C1C1E : 0xE0F2F2F7;
-        return darkTheme ? 0xA61C1C1E : 0xBFF2F2F7;
+        if (glassNoBlur) return darkTheme ? 0xD81C1C1C : 0xE0F2F2F2;
+        return darkTheme ? 0xA61C1C1C : 0xBFF2F2F2;
+    }
+
+    private int backdropCaptureGen;
+
+    private void requestBackdropCapture(int attempt, int gen) {
+        if (gen != backdropCaptureGen || !isShowing() || root == null) return;
+        final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
+        if (activity == null) return;
+        IosgramMaterial.capture(activity, 1.6f, b -> {
+            if (gen != backdropCaptureGen || !isShowing() || root == null) {
+                if (b != null) b.recycle();
+                return;
+            }
+            if (b == null) {
+                // Retry while the host window / decor finishes its first frame so the player never stays on fallback tint.
+                if (attempt < 3) {
+                    final long delay = attempt == 0 ? 80L : (attempt == 1 ? 180L : 360L);
+                    root.postDelayed(() -> requestBackdropCapture(attempt + 1, gen), delay);
+                }
+                return;
+            }
+            final IosgramMaterial.Backdrop prev = backdrop;
+            backdrop = b;
+            if (prev != null && prev != b) prev.recycle();
+            IosgramMaterial.watchLocation(root);
+            if (backdropFadeAnimator != null) backdropFadeAnimator.cancel();
+            backdropFadeAnimator = ValueAnimator.ofFloat(backdropAlpha, 1f);
+            backdropFadeAnimator.setDuration(backdropAlpha > 0.5f ? 80 : 180);
+            backdropFadeAnimator.addUpdateListener(v -> {
+                backdropAlpha = (float) v.getAnimatedValue();
+                if (root != null) root.invalidate();
+            });
+            backdropFadeAnimator.start();
+        });
     }
 
     private void enableGlass() {
@@ -614,29 +648,11 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
             glass = false;
             glassNoBlur = true;
             if (MENU_BLUR) {
-                final IosgramMaterial.Backdrop old = backdrop;
-                backdrop = null;
-                if (old != null) old.recycle();
-                backdropAlpha = 0f;
-                IosgramMaterial.capture(AndroidUtilities.findActivity(getContext()), 1.6f, b -> {
-                    if (b == null) return;
-                    if (!isShowing() || root == null) {
-                        b.recycle();
-                        return;
-                    }
-                    final IosgramMaterial.Backdrop prev = backdrop;
-                    backdrop = b;
-                    if (prev != null && prev != b) prev.recycle();
-                    IosgramMaterial.watchLocation(root);
-                    if (backdropFadeAnimator != null) backdropFadeAnimator.cancel();
-                    backdropFadeAnimator = ValueAnimator.ofFloat(0f, 1f);
-                    backdropFadeAnimator.setDuration(180);
-                    backdropFadeAnimator.addUpdateListener(v -> {
-                        backdropAlpha = (float) v.getAnimatedValue();
-                        if (root != null) root.invalidate();
-                    });
-                    backdropFadeAnimator.start();
-                });
+                final int gen = ++backdropCaptureGen;
+                if (backdrop == null) {
+                    backdropAlpha = 0f;
+                }
+                requestBackdropCapture(0, gen);
             }
             if (root != null) root.invalidate();
             return;
@@ -787,6 +803,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
 
     @Override
     public void dismissInternal() {
+        backdropCaptureGen++;
         final NotificationCenter nc = NotificationCenter.getInstance(account);
         nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
         nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);

@@ -1539,7 +1539,7 @@ public final class IosgramWsProxy {
         }
 
         String socksToken = "";
-        if (workerReady && allowWorker && workerUseByeDpi()) {
+        if (workerReady && allowWorker && workerUseByeDpi() && !IosgramDpiBypass.isProbeMode()) {
             try {
                 int dpiPort = IosgramDpiBypass.ensureByeDpiPort();
                 if (dpiPort > 0) {
@@ -2486,9 +2486,11 @@ public final class IosgramWsProxy {
 
     private static boolean checkBootstrapWorkerHealth(String host) {
         int dpiPort = 0;
-        try {
-            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
-        } catch (Throwable ignore) {
+        if (!IosgramDpiBypass.isProbeMode()) {
+            try {
+                dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+            } catch (Throwable ignore) {
+            }
         }
         int[] ports = dpiPort > 0 ? new int[]{dpiPort, 0} : new int[]{0};
         for (int sp : ports) {
@@ -2521,9 +2523,11 @@ public final class IosgramWsProxy {
 
     private static String httpsViaBootstrapWorker(String host, String method, String path, String jsonBody, String bearer) throws Exception {
         int dpiPort = 0;
-        try {
-            dpiPort = IosgramDpiBypass.ensureByeDpiPort();
-        } catch (Throwable ignore) {
+        if (!IosgramDpiBypass.isProbeMode()) {
+            try {
+                dpiPort = IosgramDpiBypass.ensureByeDpiPort();
+            } catch (Throwable ignore) {
+            }
         }
         int[] ports = dpiPort > 0 ? new int[]{dpiPort, 0} : new int[]{0};
         Exception lastErr = null;

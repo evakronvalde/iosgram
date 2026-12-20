@@ -3552,8 +3552,8 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             clip.rewind();
             clip.addRoundRect(rect, r, r, android.graphics.Path.Direction.CW);
             if (glass == null) {
-                // fallback: translucent glass fill with a thin rim (no blur source)
-                final int f = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, dark(), 0);
+                // fallback: neutral frosted glass fill with a thin rim (matches Now Playing)
+                final int f = IosgramMaterial.fallbackTint(dark());
                 plate.setColor(f);
                 canvas.drawPath(clip, plate);
                 rim.setStyle(Paint.Style.STROKE);
@@ -3815,6 +3815,13 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
                     glass.setRadius(getHeight() * 0.5f);
                     glass.setPadding(0);
                     setBackground(glass);
+                    setClipToOutline(true);
+                    setOutlineProvider(new ViewOutlineProvider() {
+                        @Override
+                        public void getOutline(View view, Outline outline) {
+                            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.5f);
+                        }
+                    });
                     setElevation(0);
                 }
             } catch (Throwable ignore) {
@@ -4026,7 +4033,7 @@ public class IosgramMyMusicActivity extends BaseFragment implements IosgramMusic
             clip.addRoundRect(rect, r, r, android.graphics.Path.Direction.CW);
             final boolean d = Theme.isCurrentThemeDark();
             if (glass == null) {
-                final int f = org.telegram.ui.ios.IosGlass.legacyFill(org.telegram.ui.ios.IosGlass.Kind.PANEL, d, 0);
+                final int f = IosgramMaterial.fallbackTint(d);
                 plate.setColor(f);
                 canvas.drawPath(clip, plate);
                 rim.setStyle(Paint.Style.STROKE);

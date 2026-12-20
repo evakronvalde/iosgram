@@ -12372,7 +12372,7 @@ index 3a3c8d0..a3a31aa 100644
  
      public CharSequence getText() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-index 270ccb7..a5d5b55 100644
+index 270ccb7..e0a4e6d 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 @@ -506,7 +506,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
@@ -12403,7 +12403,29 @@ index 270ccb7..a5d5b55 100644
          }
          imageReceiver.setAutoRepeatCount(0);
          imageReceiver.clearDecorators();
-@@ -1884,6 +1896,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -1426,10 +1438,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+                     imagePressed = true;
+                     result = true;
+                 }
+-                // the whole card of an offer opens its gift, all but its button
+-                if (messageObject.type == MessageObject.TYPE_GIFT_OFFER && backgroundRect.contains(x, y) && !(giftPremiumButtonLayout != null && giftButtonRect.contains(x, y))) {
++                // the whole card of an offer or gift opens/highlights its gift card, all but its button
++                if ((messageObject.type == MessageObject.TYPE_GIFT_OFFER || messageObject.type == MessageObject.TYPE_GIFT_STARS || messageObject.type == MessageObject.TYPE_GIFT_PREMIUM) && backgroundRect != null && backgroundRect.contains(x, y) && !(giftPremiumButtonLayout != null && giftButtonRect.contains(x, y))) {
+                     imagePressed = true;
+                     result = true;
++                    invalidate();
+                 }
+                 if (radialProgress.getIcon() == MediaActionDrawable.ICON_NONE && (messageObject.type == MessageObject.TYPE_SUGGEST_PHOTO || messageObject.type == MessageObject.TYPE_ACTION_WALLPAPER) && backgroundRect.contains(x, y)) {
+                     imagePressed = true;
+@@ -1616,6 +1629,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+                         break;
+                     case MotionEvent.ACTION_CANCEL:
+                         imagePressed = false;
++                        invalidate();
+                         break;
+                     case MotionEvent.ACTION_MOVE:
+                         if (isNewStyleButtonLayout()) {
+@@ -1884,6 +1898,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText3);
          } else if (currentMessageObject != null && currentMessageObject.drawServiceWithDefaultTypeface) {
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText2);
@@ -12413,7 +12435,7 @@ index 270ccb7..a5d5b55 100644
          } else {
              paint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
          }
-@@ -1987,7 +2002,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -1987,7 +2004,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
              if (!AndroidUtilities.isTablet() && (messageObject.type == MessageObject.TYPE_GIFT_PREMIUM || messageObject.type == MessageObject.TYPE_GIFT_STARS || isMessageActionSuggestedPostApproval()) || messageObject.type == MessageObject.TYPE_SHARING_OFFER) {
                  giftRectSize = (int) (giftRectSize * 1.2f);
              }
@@ -12426,7 +12448,7 @@ index 270ccb7..a5d5b55 100644
              if (messageObject.type == MessageObject.TYPE_GIFT_THEME_UPDATE) {
                  giftRectSize = Math.min(giftRectSize, dp(192));
                  stickerSize = dp(78);
-@@ -2396,17 +2415,35 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -2396,17 +2417,35 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                  } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique && ((TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action).refunded) {
                      final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
                      final TLRPC.TL_messageActionStarGiftUnique action = (TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action;
@@ -12471,7 +12493,7 @@ index 270ccb7..a5d5b55 100644
                      createGiftPremiumLayouts(
                          sb,
                          null,
-@@ -2424,39 +2461,45 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -2424,39 +2463,45 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                      final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
                      final boolean isForChannel = action.peer != null && (!action.prepaid_upgrade || action.peer instanceof TLRPC.TL_peerChannel);
                      final boolean self = messageObject.getDialogId() == selfId && !isForChannel;
@@ -12539,7 +12561,7 @@ index 270ccb7..a5d5b55 100644
                      }
                      final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - messageObject.messageOwner.date);
                      final boolean canConvert = (messageObject.isOutOwner() && !self || !action.converted) && action.convert_stars > 0 && within > 0 && !action.refunded;
-@@ -3010,7 +3053,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3010,7 +3055,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          }
          if (title != null) {
              if (currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_GIFT_STARS) {
@@ -12549,22 +12571,33 @@ index 270ccb7..a5d5b55 100644
              } else {
                  giftTitlePaint.setTextSize(dp(16));
              }
-@@ -3554,25 +3598,25 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3553,26 +3599,35 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+             canvas.scale(S, S, giftButtonRect.centerX(), giftButtonRect.centerY());
  
              if (giftPremiumButtonLayout != null) {
++                final int msgType = getMessageObject().type;
++                final boolean isIosGiftButton = msgType == MessageObject.TYPE_GIFT_STARS || msgType == MessageObject.TYPE_GIFT_PREMIUM;
                  Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundSelected);
 -                canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), backgroundPaint);
-+                canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), backgroundPaint);
-                 if (hasGradientService()) {
+-                if (hasGradientService()) {
 -                    canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), getThemedPaint(Theme.key_paint_chatActionBackgroundDarken));
+-                }
+-                if (dimAmount > 0) {
+-                    canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), dimPaint);
++                canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), backgroundPaint);
++                if (hasGradientService() && !isIosGiftButton) {
 +                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), getThemedPaint(Theme.key_paint_chatActionBackgroundDarken));
                  }
-                 if (dimAmount > 0) {
--                    canvas.drawRoundRect(giftButtonRect, dp(15), dp(15), dimPaint);
-+                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), dimPaint);
-                 }
  
-                 if (getMessageObject().type == MessageObject.TYPE_GIFT_THEME_UPDATE || getMessageObject().type == MessageObject.TYPE_COMMUNITY_CHANGED || getMessageObject().type == MessageObject.TYPE_GIFT_OFFER) {
+-                if (getMessageObject().type == MessageObject.TYPE_GIFT_THEME_UPDATE || getMessageObject().type == MessageObject.TYPE_COMMUNITY_CHANGED || getMessageObject().type == MessageObject.TYPE_GIFT_OFFER) {
++                if (isIosGiftButton) {
++                    // Match Telegram-iOS ChatMessageGiftBubbleContentNode.swift:1384 overlayColor (white/black 0.12 alpha)
++                    final boolean isDark = themeDelegate != null ? themeDelegate.isDark() : Theme.isCurrentThemeDark();
++                    int sC = dimPaint.getColor();
++                    dimPaint.setColor(isDark ? 0x1FFFFFFF : 0x1F000000);
++                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), dimPaint);
++                    dimPaint.setColor(sC);
++                } else if (msgType == MessageObject.TYPE_GIFT_THEME_UPDATE || msgType == MessageObject.TYPE_COMMUNITY_CHANGED || msgType == MessageObject.TYPE_GIFT_OFFER) {
                      final boolean isDark = themeDelegate != null ? themeDelegate.isDark() : Theme.isCurrentThemeDark();
                      int sC = dimPaint.getColor();
                      dimPaint.setColor(isDark ? 0x24FFFFFF : 0x10000000);
@@ -12572,6 +12605,9 @@ index 270ccb7..a5d5b55 100644
 +                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), dimPaint);
                      dimPaint.setColor(sC);
                  }
++                if (dimAmount > 0) {
++                    canvas.drawRoundRect(giftButtonRect, dp(17), dp(17), dimPaint);
++                }
  
                  if (onchainOffer != null && !onchainOffer.buyer || getMessageObject().type != MessageObject.TYPE_GIFT_THEME_UPDATE && getMessageObject().type != MessageObject.TYPE_COMMUNITY_CHANGED&& getMessageObject().type != MessageObject.TYPE_GIFT_OFFER && getMessageObject().type != MessageObject.TYPE_SUGGEST_PHOTO && getMessageObject().type != MessageObject.TYPE_ACTION_WALLPAPER && getMessageObject().type != MessageObject.TYPE_STORY_MENTION) {
                      starsPath.rewind();
@@ -12580,7 +12616,7 @@ index 270ccb7..a5d5b55 100644
                      canvas.save();
                      canvas.clipPath(starsPath);
  
-@@ -3630,11 +3674,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3630,11 +3685,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                  }
                  loadingDrawable.resetDisappear();
                  loadingDrawable.setBounds(giftButtonRect);
@@ -12594,7 +12630,7 @@ index 270ccb7..a5d5b55 100644
                  loadingDrawable.disappear();
                  loadingDrawable.draw(canvas);
                  if (loadingDrawable.isDisappeared()) {
-@@ -3863,6 +3907,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3863,6 +3918,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
          Paint darkenBackgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundDarken);
          textPaint = (TextPaint) getThemedPaint(Theme.key_paint_chatActionText);
@@ -12617,7 +12653,29 @@ index 270ccb7..a5d5b55 100644
          if (overrideBackground >= 0) {
              int color = getThemedColor(overrideBackground);
              if (overrideBackgroundPaint == null) {
-@@ -4022,10 +4082,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -3975,6 +4046,21 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+             if (hasGradientService()) {
+                 canvas.drawRoundRect(backgroundRect, dp(16), dp(16), darkenBackgroundPaint);
+             }
++            if (imagePressed || actionPressed || isPressed() || isSelected()) {
++                final boolean isDarkCard = themeDelegate != null ? themeDelegate.isDark() : Theme.isCurrentThemeDark();
++                int sC = dimPaint.getColor();
++                dimPaint.setColor(isDarkCard ? 0x1EFFFFFF : 0x12000000);
++                canvas.drawRoundRect(backgroundRect, dp(16), dp(16), dimPaint);
++                dimPaint.setColor(sC);
++            }
++            if (dimAmount > 0) {
++                int wasAlpha = dimPaint.getAlpha();
++                if (fromParent) {
++                    dimPaint.setAlpha((int) (wasAlpha * getAlpha()));
++                }
++                canvas.drawRoundRect(backgroundRect, dp(16), dp(16), dimPaint);
++                dimPaint.setAlpha(wasAlpha);
++            }
+         } else if (birthdayLayout != null) {
+             final float w = birthdayLayout.width();
+             final float h = birthdayLayout.height();
+@@ -4022,10 +4108,26 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
              }
  
              if (!backgroundDrawn) {
@@ -12628,10 +12686,25 @@ index 270ccb7..a5d5b55 100644
                  if (hasGradientService()) {
 -                    canvas.drawRoundRect(backgroundRect, dp(20), dp(20), darkenBackgroundPaint);
 +                    canvas.drawRoundRect(backgroundRect, dp(24), dp(24), darkenBackgroundPaint);
++                }
++                if (imagePressed || actionPressed || isPressed() || isSelected()) {
++                    final boolean isDarkCard = themeDelegate != null ? themeDelegate.isDark() : Theme.isCurrentThemeDark();
++                    int sC = dimPaint.getColor();
++                    dimPaint.setColor(isDarkCard ? 0x1EFFFFFF : 0x12000000);
++                    canvas.drawRoundRect(backgroundRect, dp(24), dp(24), dimPaint);
++                    dimPaint.setColor(sC);
++                }
++                if (dimAmount > 0) {
++                    int wasAlpha = dimPaint.getAlpha();
++                    if (fromParent) {
++                        dimPaint.setAlpha((int) (wasAlpha * getAlpha()));
++                    }
++                    canvas.drawRoundRect(backgroundRect, dp(24), dp(24), dimPaint);
++                    dimPaint.setAlpha(wasAlpha);
                  }
              }
          }
-@@ -4335,8 +4396,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
+@@ -4335,8 +4437,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
          return sideMenuWidth / 2 + right;
      }
  

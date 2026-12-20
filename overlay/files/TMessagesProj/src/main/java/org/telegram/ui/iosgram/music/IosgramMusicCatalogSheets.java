@@ -37,6 +37,7 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.SectionsScrollView;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.iosgram.IosgramConfig;
@@ -515,7 +516,7 @@ public final class IosgramMusicCatalogSheets {
         private IosgramMusicAlbum current;
         private boolean destroyed;
         private boolean loadingMore;
-        private ScrollView scroll;
+        private SectionsScrollView scroll;
         private LinearLayout root;
         private int lastTopInset;
         private int lastBottomInset;
@@ -528,6 +529,21 @@ public final class IosgramMusicCatalogSheets {
         @Override
         protected boolean useSimpleActionBar() {
             return true;
+        }
+
+        @Override
+        protected SectionsScrollView getScrollViewForSimpleGlass() {
+            return scroll;
+        }
+
+        @Override
+        public boolean isSupportEdgeToEdge() {
+            return true;
+        }
+
+        @Override
+        protected int getSimpleGlassBackgroundColor() {
+            return pageBg();
         }
 
         @Override
@@ -603,13 +619,14 @@ public final class IosgramMusicCatalogSheets {
             frame.setBackgroundColor(pageBg());
             fragmentView = frame;
 
-            scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
-            scroll.setVerticalScrollBarEnabled(false);
-
             root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
             root.setGravity(Gravity.CENTER_HORIZONTAL);
+
+            scroll = new SectionsScrollView(context, root, getResourceProvider(), false);
+            scroll.setDrawBackground(false);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
             applyInsets();
 
             // Responsive square cover matching HeroCell: min(270dp, 66% width), radius 16dp, elev 14dp
@@ -819,6 +836,7 @@ public final class IosgramMusicCatalogSheets {
         private final int account;
         private IosgramMusicArtist current;
         private boolean destroyed;
+        private SectionsScrollView scroll;
         private LinearLayout root;
         private int lastTopInset;
         private int lastBottomInset;
@@ -831,6 +849,21 @@ public final class IosgramMusicCatalogSheets {
         @Override
         protected boolean useSimpleActionBar() {
             return true;
+        }
+
+        @Override
+        protected SectionsScrollView getScrollViewForSimpleGlass() {
+            return scroll;
+        }
+
+        @Override
+        public boolean isSupportEdgeToEdge() {
+            return true;
+        }
+
+        @Override
+        protected int getSimpleGlassBackgroundColor() {
+            return pageBg();
         }
 
         @Override
@@ -945,14 +978,15 @@ public final class IosgramMusicCatalogSheets {
             frame.setBackgroundColor(pageBg());
             fragmentView = frame;
 
-            final ScrollView scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
-            scroll.setVerticalScrollBarEnabled(false);
-
             root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
             root.setGravity(Gravity.CENTER_HORIZONTAL);
             root.setClipChildren(false);
+
+            scroll = new SectionsScrollView(context, root, getResourceProvider(), false);
+            scroll.setDrawBackground(false);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
             applyInsets();
 
             final BackupImageView avatar = makeArtwork(context, current.avatarUrl, 360, 90, true);

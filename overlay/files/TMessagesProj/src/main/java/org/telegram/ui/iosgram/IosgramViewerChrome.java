@@ -89,7 +89,8 @@ public final class IosgramViewerChrome {
             this.screenW = Math.max(1, screenW);
             this.originX = originX;
             final ColorMatrix cm = new ColorMatrix();
-            cm.setSaturation(1.22f);
+            // Match IosgramMaterial (Now Playing) saturation so page colors breathe through the neutral blur.
+            cm.setSaturation(1.35f);
             paint.setColorFilter(new ColorMatrixColorFilter(cm));
         }
 
@@ -148,14 +149,14 @@ public final class IosgramViewerChrome {
     private static int glassFill(boolean hasBackdrop) {
         final boolean d = dark();
         if (IosgramMaterial.isSolid()) {
-            return d ? 0xF51C1C1E : 0xF8F7F7FA;
+            return IosgramMaterial.solid(d);
         }
         if (hasBackdrop) {
-            // Frosted glass (iOS systemChromeMaterial): dense matte fill over a strongly blurred edge sample.
-            return d ? 0xCC1E1E22 : 0xD4F6F6F9;
+            // Exact same neutral frosted-blur tint as Now Playing (0xAD252525 / 0xADF9F9F9, ≤ 68% alpha).
+            return IosgramMaterial.blurTint(d);
         }
-        // Matte frosted fallback before the first PixelCopy snapshot arrives.
-        return d ? 0xE01E1E22 : 0xE6F6F6F9;
+        // Neutral frosted fallback before the first PixelCopy snapshot arrives.
+        return IosgramMaterial.fallbackTint(d);
     }
 
     public static int background() {
@@ -190,61 +191,22 @@ public final class IosgramViewerChrome {
             canvas.drawRoundRect(TMP_INNER_RECT, clampedR + dpf2(0.6f), clampedR + dpf2(0.6f), FALLBACK_SHADOW_PAINT);
         }
 
-        // 2. Live strongly blurred frosted backdrop (when available & not in Reduce Transparency mode)
+        // 2. Live blurred frosted backdrop (matches IosgramNowPlaying material pipeline)
         final boolean drewBackdrop = !IosgramMaterial.isSolid()
             && edgeBackdrop != null
             && edgeBackdrop.draw(canvas, host, r, clampedR);
 
-        // 3. Dense frosted-glass tint (iOS systemChromeMaterial feel — not overly transparent)
+        // 3. Exact same neutral-gray blur tint as Now Playing (no dark-blue cast, no heavy darkening)
         final int base = glassFill(drewBackdrop);
         fill.setStyle(Paint.Style.FILL);
         fill.clearShadowLayer();
         fill.setColor(base);
         canvas.drawRoundRect(r, clampedR, clampedR, fill);
 
-        // 4. Subtle matte frosted sheen (avoids fake shiny-plastic glare)
-        if (!IosgramMaterial.isSolid()) {
-            if (cachedSheenTop != r.top || cachedSheenBottom != r.bottom || cachedSheenDark != d) {
-                cachedSheenTop = r.top;
-                cachedSheenBottom = r.bottom;
-                cachedSheenDark = d;
-                SHEEN_PAINT.setShader(new LinearGradient(
-                    0f, r.top, 0f, r.bottom,
-                    d
-                        ? new int[]{0x14FFFFFF, 0x04FFFFFF, 0x00000000, 0x08FFFFFF}
-                        : new int[]{0x38FFFFFF, 0x0EFFFFFF, 0x00FFFFFF, 0x12FFFFFF},
-                    new float[]{0f, 0.30f, 0.65f, 1f},
-                    Shader.TileMode.CLAMP
-                ));
-            }
-            canvas.drawRoundRect(r, clampedR, clampedR, SHEEN_PAINT);
-        }
-
-        // 5. Hairline inner frosted rim lift
-        final float liftInset = dpf2(0.75f);
-        if (w > liftInset * 2f && h > liftInset * 2f) {
-            LIFT_PAINT.setColor(d ? 0x0CFFFFFF : 0x1EFFFFFF);
-            TMP_INNER_RECT.set(r.left + liftInset, r.top + liftInset, r.right - liftInset, r.bottom - liftInset);
-            canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - liftInset), Math.max(0f, clampedR - liftInset), LIFT_PAINT);
-        }
-
-        // 6. Subtle directional specular rim
-        TMP_RADII[0] = TMP_RADII[1] = TMP_RADII[2] = TMP_RADII[3] = clampedR;
-        IosGlassForeground.drawRim(
-            canvas,
-            r.left, r.top, r.right, r.bottom,
-            TMP_RADII,
-            isCapsule,
-            IosGlass.rimWidthPt(IosGlass.Kind.PANEL),
-            base,
-            d,
-            0.55f
-        );
-
-        // 7. Crisp matte hairline contour so frosted chrome stays distinct over any page
-        final float stroke = Math.max(0.75f, dpf2(0.55f));
+        // 4. Crisp subtle rim contour (no fake shiny gradient sheen)
+        final float stroke = Math.max(0.75f, dpf2(0.5f));
         LIGHT_HAIRLINE_PAINT.setStrokeWidth(stroke);
-        LIGHT_HAIRLINE_PAINT.setColor(d ? 0x24FFFFFF : 0x1A000000);
+        LIGHT_HAIRLINE_PAINT.setColor(d ? 0x1EFFFFFF : 0x14000000);
         final float half = stroke * 0.5f;
         TMP_INNER_RECT.set(r.left + half, r.top + half, r.right - half, r.bottom - half);
         canvas.drawRoundRect(TMP_INNER_RECT, Math.max(0f, clampedR - half), Math.max(0f, clampedR - half), LIGHT_HAIRLINE_PAINT);

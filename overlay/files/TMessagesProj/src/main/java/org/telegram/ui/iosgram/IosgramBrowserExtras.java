@@ -2,17 +2,24 @@ package org.telegram.ui.iosgram;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.http.SslCertificate;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -25,6 +32,7 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -255,14 +263,14 @@ final class IosgramBrowserExtras {
                 sub = 0xFF7D6E59;
                 divColor = 0x223A2F22;
             } else if (paperMode[0] == 2) {
-                bg = 0xFF141416;
-                fg = 0xFFEBEBF0;
-                sub = 0xFF98989F;
+                bg = 0xFF141414;
+                fg = 0xFFEBEBEB;
+                sub = 0xFF9E9E9E;
                 divColor = 0x28FFFFFF;
             } else {
                 bg = 0xFFFBFBF8;
-                fg = 0xFF1C1C1E;
-                sub = 0xFF6E6E73;
+                fg = 0xFF1C1C1C;
+                sub = 0xFF6E6E6E;
                 divColor = 0x1A000000;
             }
             overlay.setBackgroundColor(bg);
@@ -302,21 +310,125 @@ final class IosgramBrowserExtras {
             }
         };
 
+        final IosgramViewerChrome.EdgeBackdrop[] readerBackdrop = new IosgramViewerChrome.EdgeBackdrop[1];
+        final boolean[] readerCaptureInFlight = {false};
+        final long[] readerLastCaptureMs = {0L};
+        final Handler readerHandler = new Handler(Looper.getMainLooper());
+        final Runnable[] captureReaderBackdrop = new Runnable[1];
+        captureReaderBackdrop[0] = () -> {
+            if (readerCaptureInFlight[0] || Build.VERSION.SDK_INT < 26 || IosgramMaterial.isSolid()
+                    || !overlay.isAttachedToWindow() || barWrap.getWidth() <= 0) {
+                return;
+            }
+            final long now = android.os.SystemClock.elapsedRealtime();
+            if (now - readerLastCaptureMs[0] < 140L) {
+                return;
+            }
+            final Activity activity = AndroidUtilities.findActivity(context);
+            final Window window = activity != null ? activity.getWindow() : null;
+            if (window == null) return;
+            final View decor = window.getDecorView();
+            final int dw = decor.getWidth();
+            final int dh = decor.getHeight();
+            if (dw <= 0 || dh <= 0) return;
+            final int[] loc = new int[2];
+            barWrap.getLocationInWindow(loc);
+            final int bandH = AndroidUtilities.dp(64f);
+            final int srcBottom = Math.max(insetTop + AndroidUtilities.dp(24f), Math.min(dh, loc[1]));
+            final int srcTop = Math.max(insetTop, srcBottom - bandH);
+            if (srcBottom <= srcTop + 8) return;
+            final int[] overlayScreen = new int[2];
+            overlay.getLocationOnScreen(overlayScreen);
+            final int bw = Math.max(24, dw / 6);
+            final int bh = Math.max(8, (srcBottom - srcTop) / 6);
+            final Bitmap bmp;
+            try {
+                bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            } catch (Throwable ignore) {
+                return;
+            }
+            readerCaptureInFlight[0] = true;
+            readerLastCaptureMs[0] = now;
+            try {
+                PixelCopy.request(window, new Rect(0, srcTop, dw, srcBottom), bmp, result -> {
+                    if (result != PixelCopy.SUCCESS || !overlay.isAttachedToWindow()) {
+                        readerCaptureInFlight[0] = false;
+                        if (!bmp.isRecycled()) bmp.recycle();
+                        return;
+                    }
+                    Utilities.globalQueue.postRunnable(() -> {
+                        try {
+                            Utilities.stackBlurBitmap(bmp, Math.max(12, Math.min(28, Math.round(18f * 1.4f))));
+                            final IosgramViewerChrome.EdgeBackdrop next =
+                                new IosgramViewerChrome.EdgeBackdrop(bmp, dw, overlayScreen[0]);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                readerCaptureInFlight[0] = false;
+                                if (!overlay.isAttachedToWindow()) {
+                                    next.recycle();
+                                    return;
+                                }
+                                final IosgramViewerChrome.EdgeBackdrop prev = readerBackdrop[0];
+                                readerBackdrop[0] = next;
+                                capsule.setEdgeBackdrop(next);
+                                closeBtn.setEdgeBackdrop(next);
+                                if (prev != null) prev.recycle();
+                            });
+                        } catch (Throwable ignore) {
+                            if (!bmp.isRecycled()) bmp.recycle();
+                            AndroidUtilities.runOnUIThread(() -> readerCaptureInFlight[0] = false);
+                        }
+                    });
+                }, readerHandler);
+            } catch (Throwable ignore) {
+                readerCaptureInFlight[0] = false;
+                if (!bmp.isRecycled()) bmp.recycle();
+            }
+        };
+        final Runnable scheduleReaderBackdrop = () -> {
+            readerHandler.removeCallbacks(captureReaderBackdrop[0]);
+            readerHandler.postDelayed(captureReaderBackdrop[0], 110L);
+        };
+        final android.view.ViewTreeObserver.OnScrollChangedListener readerScrollListener = scheduleReaderBackdrop::run;
+        scroll.getViewTreeObserver().addOnScrollChangedListener(readerScrollListener);
+        overlay.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                scheduleReaderBackdrop.run();
+            }
+            @Override public void onViewDetachedFromWindow(View v) {
+                readerHandler.removeCallbacks(captureReaderBackdrop[0]);
+                try {
+                    if (scroll.getViewTreeObserver().isAlive()) {
+                        scroll.getViewTreeObserver().removeOnScrollChangedListener(readerScrollListener);
+                    }
+                } catch (Throwable ignore) {
+                }
+                final IosgramViewerChrome.EdgeBackdrop prev = readerBackdrop[0];
+                readerBackdrop[0] = null;
+                capsule.setEdgeBackdrop(null);
+                closeBtn.setEdgeBackdrop(null);
+                if (prev != null) prev.recycle();
+            }
+        });
+
         smallerBtn.setOnClickListener(v -> {
             fontSp[0] = Math.max(14f, fontSp[0] - 1.5f);
             applyStyle.run();
+            scheduleReaderBackdrop.run();
         });
         largerBtn.setOnClickListener(v -> {
             fontSp[0] = Math.min(26f, fontSp[0] + 1.5f);
             applyStyle.run();
+            scheduleReaderBackdrop.run();
         });
         fontBtn.setOnClickListener(v -> {
             useSerif[0] = !useSerif[0];
             applyStyle.run();
+            scheduleReaderBackdrop.run();
         });
         themeBtn.setOnClickListener(v -> {
             paperMode[0] = (paperMode[0] + 1) % 3;
             applyStyle.run();
+            scheduleReaderBackdrop.run();
         });
 
         applyStyle.run();
@@ -483,7 +595,7 @@ final class IosgramBrowserExtras {
             chip.setTextColor(z == currentZoom ? 0xFFFFFFFF : IosgramViewerChrome.label());
             final GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(AndroidUtilities.dp(10f));
-            bg.setColor(z == currentZoom ? IosColors.accent() : (dark ? 0xFF2C2C2E : 0xFFE5E5EA));
+            bg.setColor(z == currentZoom ? IosColors.accent() : (dark ? 0xFF2C2C2C : 0xFFEAEAEA));
             chip.setBackground(bg);
             chip.setOnClickListener(v -> {
                 if (callbacks != null) callbacks.onZoom(z);
@@ -574,7 +686,7 @@ final class IosgramBrowserExtras {
                 tabViews[i].setTextColor(sel ? 0xFFFFFFFF : IosgramViewerChrome.label());
                 final GradientDrawable bg = new GradientDrawable();
                 bg.setCornerRadius(AndroidUtilities.dp(17f));
-                bg.setColor(sel ? IosColors.accent() : (dark ? 0xFF2C2C2E : 0xFFE5E5EA));
+                bg.setColor(sel ? IosColors.accent() : (dark ? 0xFF2C2C2C : 0xFFEAEAEA));
                 tabViews[i].setBackground(bg);
             }
             listBox.removeAllViews();
@@ -707,7 +819,7 @@ final class IosgramBrowserExtras {
             card.setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(11f), AndroidUtilities.dp(6f), AndroidUtilities.dp(11f));
             final GradientDrawable cardBg = new GradientDrawable();
             cardBg.setCornerRadius(AndroidUtilities.dp(14f));
-            cardBg.setColor(dark ? 0xFF2C2C2E : 0xFFF2F2F7);
+            cardBg.setColor(dark ? 0xFF2C2C2C : 0xFFF2F2F2);
             if (isActive) {
                 cardBg.setStroke(AndroidUtilities.dp(2f), IosColors.accent());
             }

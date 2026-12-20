@@ -417,18 +417,23 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             final StringBuilder sb = new StringBuilder();
             sb.append(t("Результат проверки (порт ", "Probe result (port ")).append(port).append("):\n");
             int okCount = 0;
-            for (String u : TEST_URLS) {
-                final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2000, 3);
-                if (r.ok) {
-                    okCount++;
-                    sb.append("✓ ").append(r.host).append(" — HTTP ").append(r.httpCode)
-                        .append(" (").append(r.elapsedMs).append(" ms")
-                        .append(r.usedDoh ? ", DoH" : "").append(")\n");
-                } else {
-                    sb.append("✕ ").append(r.host).append(" — ")
-                        .append(!TextUtils.isEmpty(r.error) ? r.error : t("таймаут", "timeout"))
-                        .append(" (").append(r.elapsedMs).append(" ms)\n");
+            IosgramDpiBypass.setProbeMode(true);
+            try {
+                for (String u : TEST_URLS) {
+                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2200, 3);
+                    if (r.ok) {
+                        okCount++;
+                        sb.append("✓ ").append(r.host).append(" — HTTP ").append(r.httpCode)
+                            .append(" (").append(r.elapsedMs).append(" ms")
+                            .append(r.usedDoh ? ", DoH" : "").append(")\n");
+                    } else {
+                        sb.append("✕ ").append(r.host).append(" — ")
+                            .append(!TextUtils.isEmpty(r.error) ? r.error : t("таймаут", "timeout"))
+                            .append(" (").append(r.elapsedMs).append(" ms)\n");
+                    }
                 }
+            } finally {
+                IosgramDpiBypass.setProbeMode(false);
             }
             final int finalOk = okCount;
             final String resultText = sb.toString().trim();
@@ -475,49 +480,61 @@ public class IosgramByeDpiActivity extends UniversalFragment {
             int bestOk = -1;
             long bestMs = Long.MAX_VALUE;
 
-            for (int i = 0; i < presets.length; i++) {
-                if (autoPickCancel.get()) break;
-                final IosgramDpiBypass.Preset p = presets[i];
-                final int idx = i + 1;
-                AndroidUtilities.runOnUIThread(() -> {
-                    liveTestSummary = t("Автоподбор (" + idx + "/" + presets.length + "): " + p.name() + "…",
-                        "Auto-pick (" + idx + "/" + presets.length + "): " + p.name() + "…");
-                    refreshList();
-                });
-
-                final int port = IosgramDpiBypass.startByeDpiWithStrategy(p.args, ipv4);
-                if (port <= 0) {
-                    presetProbeBadges.put(p.id, "ERR");
-                    continue;
-                }
-                int ok = 0;
-                long sumMs = 0L;
-                final int attempts = p.args != null && (p.args.contains("-A") || p.args.contains("--auto")) ? 2 : 1;
-                int tried = 0;
-                for (String u : AUTO_PICK_URLS) {
+            IosgramDpiBypass.setProbeMode(true);
+            try {
+                for (int i = 0; i < presets.length; i++) {
                     if (autoPickCancel.get()) break;
-                    tried++;
-                    final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 1500, attempts);
-                    if (r.ok) {
-                        ok++;
-                        sumMs += r.elapsedMs;
-                    } else if (tried >= 2 && ok == 0) {
-                        // Fail-fast: if the first 2 sites both fail under this preset, skip the 3rd probe
+                    final IosgramDpiBypass.Preset p = presets[i];
+                    final int idx = i + 1;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        liveTestSummary = t("Автоподбор (" + idx + "/" + presets.length + "): " + p.name() + "…",
+                            "Auto-pick (" + idx + "/" + presets.length + "): " + p.name() + "…");
+                        refreshList();
+                    });
+
+                    final int port = IosgramDpiBypass.startByeDpiWithStrategy(p.args, ipv4);
+                    if (port <= 0) {
+                        presetProbeBadges.put(p.id, "ERR");
+                        continue;
+                    }
+                    int ok = 0;
+                    long sumMs = 0L;
+                    String lastFailCode = "";
+                    final boolean isAutoChain = p.args != null && (p.args.contains("-A") || p.args.contains("--auto"));
+                    final int attempts = isAutoChain ? 4 : 2;
+                    int tried = 0;
+                    for (String u : AUTO_PICK_URLS) {
+                        if (autoPickCancel.get()) break;
+                        tried++;
+                        final IosgramDpiBypass.ProbeResult r = IosgramDpiBypass.probeUrlViaPort(u, port, 2200, attempts);
+                        if (r.ok) {
+                            ok++;
+                            sumMs += r.elapsedMs;
+                        } else {
+                            lastFailCode = IosgramDpiBypass.shortProbeErrorCode(r.error);
+                            if (!isAutoChain && tried >= 2 && ok == 0) {
+                                break;
+                            }
+                        }
+                    }
+                    if (autoPickCancel.get()) break;
+                    final long avgMs = ok > 0 ? (sumMs / ok) : 9999L;
+                    final String failBadge = TextUtils.isEmpty(lastFailCode)
+                        ? ("0/" + AUTO_PICK_URLS.length)
+                        : ("0/" + AUTO_PICK_URLS.length + " " + lastFailCode);
+                    presetProbeBadges.put(p.id, ok > 0 ? (ok + "/" + AUTO_PICK_URLS.length + ", " + avgMs + "ms") : failBadge);
+                    if (ok > bestOk || (ok == bestOk && ok > 0 && avgMs < bestMs)) {
+                        bestOk = ok;
+                        bestMs = avgMs;
+                        bestPreset = p;
+                    }
+                    AndroidUtilities.runOnUIThread(this::refreshList);
+                    if (ok == AUTO_PICK_URLS.length && avgMs < 550L) {
                         break;
                     }
                 }
-                if (autoPickCancel.get()) break;
-                final long avgMs = ok > 0 ? (sumMs / ok) : 9999L;
-                presetProbeBadges.put(p.id, ok > 0 ? (ok + "/" + AUTO_PICK_URLS.length + ", " + avgMs + "ms") : "0/" + AUTO_PICK_URLS.length);
-                if (ok > bestOk || (ok == bestOk && ok > 0 && avgMs < bestMs)) {
-                    bestOk = ok;
-                    bestMs = avgMs;
-                    bestPreset = p;
-                }
-                AndroidUtilities.runOnUIThread(this::refreshList);
-                if (ok == AUTO_PICK_URLS.length && avgMs < 550L) {
-                    break;
-                }
+            } finally {
+                IosgramDpiBypass.setProbeMode(false);
             }
 
             final boolean cancelled = autoPickCancel.get();

@@ -711,17 +711,9 @@ public class IosgramBrowser extends BaseFragment {
             this.statusBarBg.setBackgroundColor(this.pageThemeBg);
         }
         if (this.bottomScrim != null) {
-            final int rgb = this.pageThemeBg & 0x00FFFFFF;
-            final boolean dark = Theme.isCurrentThemeDark();
-            // Soft iOS EdgeEffect scrim separating page text smoothly beneath dense frosted glass chrome.
-            this.bottomScrim.setBackground(new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{
-                    rgb,
-                    rgb | (dark ? 0x45000000 : 0x32000000),
-                    rgb | (dark ? 0x80000000 : 0x62000000)
-                }
-            ));
+            // No heavy gradient scrim under browser chrome — keep clean floating frosted glass like Now Playing.
+            this.bottomScrim.setBackground(null);
+            this.bottomScrim.setVisibility(View.GONE);
         }
         final Activity activity = getParentActivity();
         final Window window = activity != null ? activity.getWindow() : null;
@@ -845,12 +837,8 @@ public class IosgramBrowser extends BaseFragment {
             ? (insetImeBottom + AndroidUtilities.dp(8f))
             : (navFloor + AndroidUtilities.dp(6f));
         if (this.bottomScrim != null) {
-            final FrameLayout.LayoutParams bslp = (FrameLayout.LayoutParams) this.bottomScrim.getLayoutParams();
-            final int scrimH = navFloor + AndroidUtilities.dp(84f);
-            if (bslp != null && bslp.height != scrimH) {
-                bslp.height = scrimH;
-                this.bottomScrim.setLayoutParams(bslp);
-            }
+            this.bottomScrim.setBackground(null);
+            this.bottomScrim.setVisibility(View.GONE);
         }
         if (this.bottomBg != null) {
             this.bottomBg.setPadding(insetLeft, AndroidUtilities.dp(4f), insetRight, extraBottom);
@@ -915,7 +903,7 @@ public class IosgramBrowser extends BaseFragment {
 
             if (this.bottomScrim != null) {
                 this.bottomScrim.animate().cancel();
-                this.bottomScrim.animate().alpha(0.42f).setDuration(200L).start();
+                this.bottomScrim.setVisibility(View.GONE);
             }
         } else {
             this.compactPill.animate().cancel();
@@ -942,7 +930,7 @@ public class IosgramBrowser extends BaseFragment {
 
             if (this.bottomScrim != null) {
                 this.bottomScrim.animate().cancel();
-                this.bottomScrim.animate().alpha(1f).setDuration(200L).start();
+                this.bottomScrim.setVisibility(View.GONE);
             }
         }
     }
@@ -1012,8 +1000,8 @@ public class IosgramBrowser extends BaseFragment {
         }
         final int[] loc = new int[2];
         chromeAnchor.getLocationInWindow(loc);
-        // Sample the live webpage band immediately above the floating chrome so capsule pixels never pollute the blur.
-        final int bandH = Math.max(AndroidUtilities.dp(24f), AndroidUtilities.dp(72f));
+        // Sample the live webpage band immediately above the floating chrome (SCALE = 6, matching IosgramMaterial / Now Playing).
+        final int bandH = Math.max(AndroidUtilities.dp(32f), AndroidUtilities.dp(64f));
         final int srcBottom = Math.max(insetTop + AndroidUtilities.dp(24f), Math.min(dh, loc[1]));
         final int srcTop = Math.max(insetTop, srcBottom - bandH);
         if (srcBottom <= srcTop + 8) {
@@ -1022,8 +1010,8 @@ public class IosgramBrowser extends BaseFragment {
         final int[] rootScreen = new int[2];
         this.root.getLocationOnScreen(rootScreen);
         final Rect srcRect = new Rect(0, srcTop, dw, srcBottom);
-        final int bw = Math.max(24, dw / 12);
-        final int bh = Math.max(8, (srcBottom - srcTop) / 10);
+        final int bw = Math.max(24, dw / 6);
+        final int bh = Math.max(8, (srcBottom - srcTop) / 6);
         final Bitmap bmp;
         try {
             bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
@@ -1041,11 +1029,8 @@ public class IosgramBrowser extends BaseFragment {
                 }
                 Utilities.globalQueue.postRunnable(() -> {
                     try {
-                        // Two-pass heavy stack blur on the strongly downscaled edge strip produces smooth,
-                        // artifact-free iOS frosted color diffusion without harsh stretched page lines.
-                        final int r1 = Math.max(12, Math.min(28, bw / 4));
-                        Utilities.stackBlurBitmap(bmp, r1);
-                        Utilities.stackBlurBitmap(bmp, Math.max(8, r1 * 2 / 3));
+                        // Single smooth stack blur matching IosgramMaterial.capture (radius ~25 on 1/6 scale).
+                        Utilities.stackBlurBitmap(bmp, Math.max(12, Math.min(28, Math.round(18f * 1.4f))));
                         final IosgramViewerChrome.EdgeBackdrop next =
                             new IosgramViewerChrome.EdgeBackdrop(bmp, dw, rootScreen[0]);
                         AndroidUtilities.runOnUIThread(() -> {
@@ -1180,7 +1165,7 @@ public class IosgramBrowser extends BaseFragment {
             final FrameLayout badge = new FrameLayout(ctx);
             final GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(dark ? 0xFF1C1C1E : 0xFFE5E5EA);
+            bg.setColor(dark ? 0xFF1C1C1C : 0xFFEAEAEA);
             badge.setBackground(bg);
             badge.addView(icon, LayoutHelper.createFrame(30, 30, Gravity.CENTER));
             this.errorOverlay.addView(badge, LayoutHelper.createLinear(68, 68, 0, 0, 0, 18));
@@ -1343,7 +1328,8 @@ public class IosgramBrowser extends BaseFragment {
         this.bottomScrim = new View(context);
         this.bottomScrim.setClickable(false);
         this.bottomScrim.setFocusable(false);
-        this.root.addView(this.bottomScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 96, Gravity.BOTTOM));
+        this.bottomScrim.setVisibility(View.GONE);
+        this.root.addView(this.bottomScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1, Gravity.BOTTOM));
 
         // iOS 26 Safari compact floating bottom row: [ x ] [ < ] [ shield | lock domain | reload ] [ ... ]
         this.bottomBg = new FrameLayout(context);
@@ -1398,14 +1384,14 @@ public class IosgramBrowser extends BaseFragment {
         this.address.setPadding(AndroidUtilities.dp(4f), AndroidUtilities.dp(2f), AndroidUtilities.dp(4f), AndroidUtilities.dp(2f));
 
         final FrameLayout addressInner = new FrameLayout(context);
-        addressInner.setPadding(AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(2f), 0);
+        addressInner.setPadding(AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(4f), 0);
 
         this.shieldView = new ImageView(context);
         this.shieldView.setImageResource(R.drawable.ios_chat_list_proxyshieldicon);
         this.shieldView.setColorFilter(new PorterDuffColorFilter(IosgramViewerChrome.secondary(), PorterDuff.Mode.SRC_IN));
         this.shieldView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        // 32 dp touch target with 5 dp padding -> 22 dp drawable -> 12.5x15.1 dp shield (matches reload/stop)
-        this.shieldView.setPadding(AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f));
+        // 32 dp touch target with 2 dp padding -> 28 dp drawable -> 15.9x19.2 dp shield (balances reload ring weight)
+        this.shieldView.setPadding(AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), AndroidUtilities.dp(2f));
         this.shieldView.setVisibility(View.VISIBLE);
         this.shieldView.setOnClickListener(v -> {
             performChromeHaptic(v);
