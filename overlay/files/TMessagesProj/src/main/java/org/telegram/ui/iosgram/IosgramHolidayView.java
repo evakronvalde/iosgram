@@ -4,9 +4,13 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.ui.iosgram.IosgramConfig.t;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -14,15 +18,20 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.Calendar;
 import java.util.Random;
 
 /**
- * Cohesive, battery-friendly (~16-18 fps, zero per-frame allocations) vector holiday compositions
+ * Cohesive, battery-friendly (vsync-smooth on average/high, ~30 fps on low-end, zero per-frame allocations,
+ * cached snowflake sprites, gated on {@link LiteMode#FLAG_CHAT_BACKGROUND}) vector holiday compositions
  * for both navigation headers ({@code headerOnly = true}, tucked behind pills along top edge/corners)
  * and chat backgrounds ({@code headerOnly = false}, rendered strictly BEHIND message bubbles).
+ *
+ * Keeps animating smoothly through chat scrolling (matching upstream Telegram {@code SnowflakesEffect}).
  *
  * Calendar schedule (plus manual preview override in «Функции iOSgram»):
  * - Dec 20 – Jan 10 : New Year (glowing top garland + shaped 6-pointed crystalline snowflakes)
@@ -240,7 +249,14 @@ public class IosgramHolidayView extends View {
     private final int[] pVariant;
     private final Random rnd = new Random();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint snowBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Matrix snowMatrix = new Matrix();
     private final Path workPath = new Path();
+    private Bitmap snowSimpleBmp;
+    private Bitmap snowDetailedBmp;
+    private float snowSpriteRadius;
+    private int snowTintRgb = -1;
+    private boolean snowSpriteFailed;
     private boolean initialized;
     private long lastFrameMs;
 
@@ -332,21 +348,20 @@ public class IosgramHolidayView extends View {
         }
     };
     private boolean frameTickScheduled;
-    private boolean scrollPaused;
     private final float[] cobwebSx = new float[6];
     private final float[] cobwebSy = new float[6];
     private static final float[] COBWEB_RINGS = {0.26f, 0.50f, 0.74f, 0.94f};
 
-    private static final long FRAME_INTERVAL_MS = 50L;
-    private static final long FRAME_INTERVAL_LOW_MS = 66L;
+    private static final long FRAME_INTERVAL_LOW_MS = 33L;
 
+    /**
+     * Kept for callers in ChatActivity / DialogsActivity / IosChatListNavBar.
+     * Like upstream Telegram's SnowflakesEffect, ambient holiday effects keep animating smoothly
+     * during scrolling using cached bitmap sprites instead of freezing mid-scroll.
+     */
     public void setScrollPaused(boolean paused) {
-        if (scrollPaused == paused) return;
-        scrollPaused = paused;
-        if (paused) {
-            cancelScheduledHolidayFrame();
-        } else if (canAnimateNow()) {
-            invalidate();
+        if (!paused && !frameTickScheduled && canAnimateNow()) {
+            scheduleNextHolidayFrame();
         }
     }
 
@@ -372,9 +387,10 @@ public class IosgramHolidayView extends View {
     }
 
     private boolean canAnimateNow() {
-        return !scrollPaused && isAttachedToWindow() && isShown() && hasWindowFocus()
+        return isAttachedToWindow() && isShown() && hasWindowFocus()
                 && getWindowVisibility() == View.VISIBLE
                 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePaused
+                && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
                 && resolveActiveEffect() != EFFECT_NONE && isAllowedIn(headerOnly);
     }
 
@@ -384,14 +400,16 @@ public class IosgramHolidayView extends View {
     }
 
     private void scheduleNextHolidayFrame() {
-        if (frameTickScheduled || scrollPaused) return;
+        if (frameTickScheduled) return;
         frameTickScheduled = true;
         applyRequestedFrameRate(true);
-        // Self-throttled to ~20 FPS (~15 FPS on low-end) without lowering the host Window refresh rate
-        final long delay = org.telegram.messenger.SharedConfig.getDevicePerformanceClass() == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW
-                ? FRAME_INTERVAL_LOW_MS
-                : FRAME_INTERVAL_MS;
-        postOnAnimationDelayed(frameInvalidateTask, delay);
+        // Match upstream Telegram SnowflakesEffect: native vsync cadence on average/high devices
+        // (no stutter against 60/120 Hz scrolling); gently throttle to ~30 fps on low-end devices.
+        if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW) {
+            postOnAnimationDelayed(frameInvalidateTask, FRAME_INTERVAL_LOW_MS);
+        } else {
+            postOnAnimation(frameInvalidateTask);
+        }
     }
 
     @Override
@@ -437,6 +455,7 @@ public class IosgramHolidayView extends View {
     @Override
     protected void onDetachedFromWindow() {
         cancelScheduledHolidayFrame();
+        releaseSnowSprites();
         lastRequestedRateState = -1;
         super.onDetachedFromWindow();
     }
@@ -446,7 +465,8 @@ public class IosgramHolidayView extends View {
         final int effect = resolveActiveEffect();
         if (effect == EFFECT_NONE || !isAllowedIn(headerOnly) || !isAttachedToWindow() || !isShown()
                 || getWindowVisibility() != View.VISIBLE || !ApplicationLoader.isScreenOn
-                || ApplicationLoader.mainInterfacePaused) {
+                || ApplicationLoader.mainInterfacePaused
+                || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
             applyRequestedFrameRate(false);
             return;
         }
@@ -460,7 +480,7 @@ public class IosgramHolidayView extends View {
         }
 
         final long now = SystemClock.uptimeMillis();
-        final float dt = lastFrameMs == 0 ? (1f / 30f) : Math.min(0.080f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
+        final float dt = lastFrameMs == 0 ? (1f / 60f) : Math.min(0.050f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
         lastFrameMs = now;
         final boolean dark = Theme.isCurrentThemeDark();
         final float tSec = now * 0.001f;
@@ -841,15 +861,15 @@ public class IosgramHolidayView extends View {
             switch (effect) {
                 case EFFECT_SNOW: {
                     final int rgb = dark ? 0x00FFFFFF : 0x007FA3D4;
-                    final int col = rgb | (alpha << 24);
                     if (pVariant[i] == 0) {
                         // Soft bokeh snow mote (far depth)
                         paint.setStyle(Paint.Style.FILL);
                         paint.setColor(rgb | ((alpha / 2) << 24));
                         canvas.drawCircle(px[i], py[i], pSize[i] * 0.52f, paint);
                     } else {
-                        // Shaped 6-pointed crystalline geometric snowflake (lightweight on far layer)
-                        drawSnowflakeCrystal(canvas, px[i], py[i], pSize[i] * 1.02f, angle, col, (i % 3 != 0) && pVariant[i] == 1);
+                        // Cached 6-pointed crystalline snowflake sprite (like upstream Telegram SnowflakesEffect)
+                        final boolean detailed = (i % 3 != 0) && pVariant[i] == 1;
+                        drawSnowflakeSprite(canvas, px[i], py[i], pSize[i] * 1.02f, angle, rgb, alpha, detailed);
                     }
                     break;
                 }
@@ -911,6 +931,64 @@ public class IosgramHolidayView extends View {
     // =========================================================================
     // CRISP VECTOR SHAPE HELPERS (zero allocations!)
     // =========================================================================
+
+    private void ensureSnowSprites() {
+        if (snowSpriteFailed || (snowSimpleBmp != null && !snowSimpleBmp.isRecycled()
+                && snowDetailedBmp != null && !snowDetailedBmp.isRecycled())) {
+            return;
+        }
+        try {
+            final int sizePx = Math.max(24, Math.min(96, dp(18f)));
+            snowSpriteRadius = sizePx * 0.44f;
+            snowSimpleBmp = buildSnowflakeSprite(sizePx, false);
+            snowDetailedBmp = buildSnowflakeSprite(sizePx, true);
+        } catch (OutOfMemoryError oom) {
+            releaseSnowSprites();
+            snowSpriteFailed = true;
+        }
+    }
+
+    private Bitmap buildSnowflakeSprite(int sizePx, boolean detailed) {
+        final Bitmap bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+        final Canvas c = new Canvas(bmp);
+        drawSnowflakeCrystal(c, sizePx * 0.5f, sizePx * 0.5f, snowSpriteRadius, 0f, 0xFFFFFFFF, detailed);
+        return bmp;
+    }
+
+    private void releaseSnowSprites() {
+        if (snowSimpleBmp != null) {
+            snowSimpleBmp.recycle();
+            snowSimpleBmp = null;
+        }
+        if (snowDetailedBmp != null) {
+            snowDetailedBmp.recycle();
+            snowDetailedBmp = null;
+        }
+        snowSpriteRadius = 0f;
+        snowSpriteFailed = false;
+    }
+
+    private void drawSnowflakeSprite(Canvas canvas, float cx, float cy, float r, float angleDeg, int rgb, int alpha, boolean detailed) {
+        ensureSnowSprites();
+        final Bitmap bmp = detailed ? snowDetailedBmp : snowSimpleBmp;
+        if (bmp == null || bmp.isRecycled() || snowSpriteRadius <= 0f) {
+            drawSnowflakeCrystal(canvas, cx, cy, r, angleDeg, rgb | (alpha << 24), detailed);
+            return;
+        }
+        if (snowTintRgb != rgb) {
+            snowTintRgb = rgb;
+            snowBitmapPaint.setColorFilter(new PorterDuffColorFilter(0xFF000000 | rgb, PorterDuff.Mode.SRC_IN));
+        }
+        snowBitmapPaint.setAlpha(alpha);
+        final float half = bmp.getWidth() * 0.5f;
+        final float scale = r / snowSpriteRadius;
+        snowMatrix.reset();
+        snowMatrix.postTranslate(-half, -half);
+        snowMatrix.postScale(scale, scale);
+        snowMatrix.postRotate(angleDeg);
+        snowMatrix.postTranslate(cx, cy);
+        canvas.drawBitmap(bmp, snowMatrix, snowBitmapPaint);
+    }
 
     /** 6-pointed symmetrical crystalline snowflake with side chevron branches. */
     private void drawSnowflakeCrystal(Canvas canvas, float cx, float cy, float r, float angleDeg, int color, boolean detailed) {
