@@ -652,8 +652,8 @@ def cmd_wizard(args: argparse.Namespace) -> int:
 
     # 5. GitHub (необязательно)
     print("\nПубликовать результаты в приватный GitHub? (необязательно)")
-    print("  1. Нет, только локально")
-    print("  2. Да, в приватный репозиторий (ветка diagnostics/diag)")
+    print("  1. Нет, только локально — отчёт останется в work\\runs\\<дата>")
+    print("  2. Да, в ветку diagnostics/diag репозитория (отдельный репозиторий не нужен)")
     gh = input("Номер [1]: ").strip()
     if gh == "2":
         repo = input("Репозиторий вида «владелец/имя»: ").strip()
