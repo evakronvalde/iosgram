@@ -66,16 +66,14 @@ def parse_capabilities(results: dict[str, str]) -> dict[str, bool]:
     Правило: команда считается доступной, если её вывод НЕ содержит типичных сообщений
     «not found / inaccessible / unknown».
     """
-    bad = ("not found", "inaccessible or not found", "unknown option", "no such file",
-           "usage: ", "unrecognized", "/system/bin/sh:")
+    # «usage:» и «unknown option» — это подсказка самого инструмента, значит он ЕСТЬ.
+    # Отсутствие доказывают только явные сообщения об ошибке поиска команды.
+    bad = ("not found", "inaccessible", "no such file", "cannot find", "can't find",
+           "unrecognized command", "unknown command", "/system/bin/sh:")
     caps: dict[str, bool] = {}
     for key, out in results.items():
         low = (out or "").lower()
         caps[key] = bool(low.strip()) and not any(b in low for b in bad)
-    # отдельные исключения: у --help код возврата часто ненулевой, но текст полезный
-    for key in ("perfetto", "uiautomator", "bugreport", "nc", "curl", "wget", "ss", "ip"):
-        if key in results and results[key].strip():
-            caps[key] = "not found" not in results[key].lower()
     return caps
 
 
@@ -306,6 +304,50 @@ def parse_root_state(text: str) -> dict[str, Any]:
     return out
 
 
+def parse_unzip_listing(text: str) -> list[str]:
+    """Имена файлов из вывода `unzip -l` на устройстве."""
+    names: list[str] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("Archive:", "Length", "-----", "End-of-central")):
+            continue
+        parts = line.split()
+        if len(parts) < 4 or not parts[0].isdigit():
+            continue
+        names.append(parts[-1])
+    return names
+
+
+def parse_central_directory(data: bytes) -> list[str]:
+    """Имена файлов из центрального каталога ZIP (нужно только чтение, без распаковки)."""
+    names: list[str] = []
+    pos = 0
+    while True:
+        i = data.find(b"PK\x01\x02", pos)
+        if i < 0 or i + 46 > len(data):
+            break
+        name_len = int.from_bytes(data[i + 28:i + 30], "little")
+        extra_len = int.from_bytes(data[i + 30:i + 32], "little")
+        comment_len = int.from_bytes(data[i + 32:i + 34], "little")
+        raw = data[i + 46:i + 46 + name_len]
+        if raw:
+            names.append(raw.decode("utf-8", "replace"))
+        pos = i + 46 + name_len + extra_len + comment_len
+    return names
+
+
+def parse_eocd(tail: bytes) -> tuple[int, int] | None:
+    """Смещение и размер центрального каталога из записи End of Central Directory."""
+    i = tail.rfind(b"PK\x05\x06")
+    if i < 0 or i + 22 > len(tail):
+        return None
+    cd_size = int.from_bytes(tail[i + 12:i + 16], "little")
+    cd_offset = int.from_bytes(tail[i + 16:i + 20], "little")
+    if cd_offset == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
+        return None  # ZIP64 (для APK не встречается)
+    return cd_offset, cd_size
+
+
 def parse_native_libs(apk_entries: list[str]) -> list[str]:
     """Выбирает из списка файлов APK интересующие нас .so."""
     interesting = ("libtgwsproxy.so", "libiosgramdpi.so", "libgojni.so", "libtmessages")
@@ -460,6 +502,43 @@ class DeviceProbe:
             self.log.info("Все диагностические инструменты на устройстве доступны")
         return caps
 
+    _READ_BLOCK = 65536
+
+    def _read_range(self, remote: str, offset: int, count: int) -> bytes:
+        """Читает кусок файла с телефона через dd (без adb pull)."""
+        block = self._READ_BLOCK
+        skip_blocks = offset // block
+        shift = offset % block
+        blocks = (shift + count + block - 1) // block
+        data = self.adb.exec_out(f"dd if='{remote}' bs={block} skip={skip_blocks} "
+                                 f"count={blocks} 2>/dev/null", timeout=180)
+        return data[shift:shift + count]
+
+    def _remote_zip_names(self, remote: str) -> list[str] | None:
+        """Список файлов APK на телефоне: unzip -l, иначе чтение центрального каталога."""
+        listing = self._shell(f"unzip -l '{remote}'", timeout=120)
+        names = parse_unzip_listing(listing)
+        if names:
+            self.log.debug(f"unzip -l дал {len(names)} файлов")
+            return names
+        size_out = self._shell(f"stat -c %s '{remote}'", timeout=30).strip()
+        if not size_out.isdigit():
+            return None
+        size = int(size_out)
+        tail = self._read_range(remote, max(0, size - 131072), min(size, 131072))
+        eocd = parse_eocd(tail)
+        if not eocd:
+            return None
+        offset, cd_size = eocd
+        if cd_size <= 0 or cd_size > 64 * 1024 * 1024:
+            return None
+        data = self._read_range(remote, offset, cd_size)
+        names = parse_central_directory(data)
+        if names:
+            self.log.debug(f"центральный каталог дал {len(names)} файлов")
+            return names
+        return None
+
     def _native_libs(self, package: str) -> list[str]:
         """Список .so в APK. Так мы подтверждаем наличие libtgwsproxy/libiosgramdpi БЕЗ root."""
         try:
@@ -475,6 +554,21 @@ class DeviceProbe:
         libs: set[str] = set()
         with tempfile.TemporaryDirectory() as tmp:
             for idx, remote in enumerate(apk_paths[:4]):
+                names = None
+                try:
+                    names = self._remote_zip_names(remote)
+                except (AdbError, AdbLost) as e:
+                    self.log.debug(f"не удалось прочитать список файлов APK: {e}")
+                if names is not None:
+                    lib_names = [n for n in names if n.startswith("lib/")]
+                    libs.update(parse_native_libs(lib_names))
+                    abis = {n.split("/")[1] for n in lib_names if n.count("/") > 1}
+                    self.log.debug(f"ABI в APK: {sorted(abis)} (без скачивания)")
+                    continue
+                size_out = self._shell(f"stat -c %s '{remote}'", timeout=30).strip()
+                if size_out.isdigit() and int(size_out) > 200 * 1024 * 1024:
+                    self.log.warn(f"APK больше 200 МБ — скачивание пропущено: {remote}")
+                    continue
                 local = Path(tmp) / f"part{idx}.apk"
                 try:
                     self.adb.pull(remote, local, timeout=600)

@@ -329,3 +329,29 @@ class ProfilesAndPackagesTest(unittest.TestCase):
         self.assertIn("org.telegram.messenger.web", found)
         self.assertNotIn("com.android.settings", found)
         self.assertEqual(related_packages(["com.android.settings"]), [])
+
+class CapabilitiesTest(unittest.TestCase):
+    """«usage:» — признак того, что инструмент есть; отсутствие — только «not found»."""
+
+    def test_usage_means_available(self):
+        from iosgram_diag.device import parse_capabilities
+
+        caps = parse_capabilities({"screencap": "usage: screencap [-hp] [FILENAME]",
+                                   "monkey": "usage: monkey [-p PORT] ...",
+                                   "ss": "Usage: ss [ OPTIONS ]"})
+        self.assertTrue(caps["screencap"])
+        self.assertTrue(caps["monkey"])
+        self.assertTrue(caps["ss"])
+
+    def test_missing_tool_is_detected(self):
+        from iosgram_diag.device import parse_capabilities
+
+        caps = parse_capabilities({"perfetto": "/system/bin/sh: perfetto: not found",
+                                   "nc": "toybox: Unknown command nc"})
+        self.assertFalse(caps["perfetto"])
+        self.assertFalse(caps["nc"])
+
+    def test_empty_output_is_unavailable(self):
+        from iosgram_diag.device import parse_capabilities
+
+        self.assertFalse(parse_capabilities({"ip": "   "})["ip"])
