@@ -150,7 +150,7 @@ def check_adb(configured_path: str | None) -> tuple[Check, dict[str, Any]]:
     path = find_adb(configured_path)
     if not path:
         return (Check(key="adb", title="ADB (Android Debug Bridge)", ok=False,
-                      detail="не найден ни в PATH, ни в стандартных папках",
+                      detail="не найден: PATH, стандартные папки, реестр, дерево рядом с комплексом",
                       fix=INSTRUCTIONS["adb"]), {})
     info = adb_doctor(str(path))
     ok = bool(info.get("ok"))

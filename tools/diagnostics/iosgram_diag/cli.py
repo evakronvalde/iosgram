@@ -454,15 +454,22 @@ def cmd_wizard(args: argparse.Namespace) -> int:
     report = run_env_check(settings)
     _print_env(report)
     if not report.ok:
-        print("\nСначала устраните отмеченные проблемы (✗), затем запустите мастер снова.")
-        print("Подсказки по установке есть в docs/УСТАНОВКА.md.")
-        return 2
+        # ADB — единственная проблема, которую можно решить прямо здесь: спросим путь.
+        blocking = report.blocking
+        if not all(c.key == "adb" for c in blocking):
+            print("\nСначала устраните отмеченные проблемы (✗), затем запустите мастер снова.")
+            print("Подсказки по установке есть в docs/УСТАНОВКА.md.")
+            return 2
+        print("\nВсё готово, кроме ADB. Укажу путь вручную — остальное мастер сделает сам.")
 
     # 2. adb
     adb_path = find_adb(settings.get("adb.path"))
     if not adb_path:
         print("\nADB не найден автоматически.")
-        manual = input("Вставьте полный путь к adb.exe (или Enter — выйти): ").strip().strip('"')
+        manual = input("Вставьте путь к adb.exe или к папке platform-tools (Enter — выйти): ").strip()
+        manual = manual.strip('"').strip("'")
+        if manual and Path(manual).is_dir():
+            manual = str(Path(manual) / ("adb.exe" if os.name == "nt" else "adb"))
         if not manual:
             print("Без ADB работа невозможна. Установите Platform-Tools и повторите.")
             return 2
@@ -470,7 +477,7 @@ def cmd_wizard(args: argparse.Namespace) -> int:
         settings = load_settings()
         adb_path = find_adb(manual)
         if not adb_path:
-            print("По этому пути adb не найден.")
+            print("По этому пути adb не найден. Проверьте, что внутри папки есть adb.exe.")
             return 2
     adb = Adb(str(adb_path))
     adb.start_server()

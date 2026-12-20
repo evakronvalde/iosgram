@@ -7,7 +7,10 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 
 from iosgram_diag import version as V
 from iosgram_diag.config import (CONFIG_DIR, PROFILES, STEP_TITLES, load_settings,
@@ -116,3 +119,48 @@ class ConfigFilesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class FindAdbTest(unittest.TestCase):
+    """ADB, распакованный рядом с комплексом, должен находиться без правки PATH."""
+
+    def test_scan_finds_adb_in_sibling_folder(self):
+        from iosgram_diag.config import _scan_for_adb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tools = base / "platform-tools"
+            tools.mkdir()
+            adb = tools / ("adb.exe" if os.name == "nt" else "adb")
+            adb.write_text("", encoding="utf-8")
+            found = _scan_for_adb(base, max_depth=3)
+            self.assertIn(adb, found)
+
+    def test_scan_skips_system_folders_and_depth(self):
+        from iosgram_diag.config import _scan_for_adb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            deep = base / "Windows" / "platform-tools"
+            deep.mkdir(parents=True)
+            (deep / "adb.exe").write_text("", encoding="utf-8")
+            self.assertEqual(_scan_for_adb(base, max_depth=3), [])
+
+    def test_scan_respects_depth_limit(self):
+        from iosgram_diag.config import _scan_for_adb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            far = base / "a" / "b" / "platform-tools"
+            far.mkdir(parents=True)
+            (far / "adb.exe").write_text("", encoding="utf-8")
+            self.assertEqual(_scan_for_adb(base, max_depth=1), [])
+            self.assertTrue(_scan_for_adb(base, max_depth=4))
+
+    def test_hints_are_existing_directories(self):
+        from iosgram_diag.config import _adb_scan_hints
+
+        hints = _adb_scan_hints()
+        self.assertTrue(hints)
+        for root, depth in hints:
+            self.assertTrue(root.is_dir())
+            self.assertGreaterEqual(depth, 1)

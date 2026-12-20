@@ -211,8 +211,101 @@ def load_settings(overrides: dict[str, Any] | None = None) -> Settings:
     return Settings(data=data)
 
 
+_SCAN_SKIP = {
+    "windows", "program files", "program files (x86)", "programdata", "appdata", "$recycle.bin",
+    "system volume information", "recovery", "perflogs", "$windows.~bt", "node_modules",
+    "temp", "tmp", "windows.old", "intel", "amd",
+}
+
+
+def _scan_for_adb(root: Path, max_depth: int = 3, limit: int = 3000) -> list[Path]:
+    """Ищет adb.exe в дереве каталогов, не заходя в системные и слишком глубоко.
+
+    Нужен для случая «platform-tools распакован рядом, но в PATH его нет».
+    """
+    found: list[Path] = []
+    try:
+        root = root.resolve()
+    except OSError:
+        return found
+    if not root.is_dir():
+        return found
+    visited = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        visited += 1
+        if visited > limit or len(found) >= 5:
+            break
+        try:
+            depth = len(Path(dirpath).relative_to(root).parts)
+        except ValueError:
+            depth = 0
+        if depth >= max_depth:
+            dirnames[:] = []
+        dirnames[:] = [d for d in dirnames
+                       if d.lower() not in _SCAN_SKIP and not d.startswith("$")]
+        for name in ("adb.exe", "adb"):
+            if name in filenames:
+                found.append(Path(dirpath) / name)
+    return found
+
+
+def _sdk_from_registry() -> list[Path]:
+    """Android SDK, прописанный установщиком Android Studio (Windows)."""
+    if os.name != "nt":
+        return []
+    try:
+        import winreg
+    except ImportError:
+        return []
+    out: list[Path] = []
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for key in (r"Software\Android SDK", r"Software\Android\Sdk"):
+            try:
+                with winreg.OpenKey(hive, key) as handle:
+                    value, _ = winreg.QueryValueEx(handle, "SdkPath")
+            except OSError:
+                continue
+            out.append(Path(value) / "platform-tools" / "adb.exe")
+    return out
+
+
+def _adb_scan_hints() -> list[tuple[Path, int]]:
+    """Где ещё искать adb.exe: рядом с комплексом, дома, на дисках."""
+    here = Path(__file__).resolve().parent.parent  # tools/diagnostics
+    hints: list[tuple[Path, int]] = [(here.parent, 3), (here.parent.parent, 2)]
+    home = Path.home()
+    hints.append((home, 3))
+    for env in ("LOCALAPPDATA", "ANDROID_HOME", "ANDROID_SDK_ROOT", "USERPROFILE"):
+        value = os.environ.get(env)
+        if value:
+            hints.append((Path(value), 3))
+    if os.name == "nt":
+        try:
+            import string
+
+            for letter in string.ascii_uppercase:
+                drive = Path(f"{letter}:/")
+                if drive.exists():
+                    hints.append((drive, 3))
+        except OSError:
+            pass
+    # без повторов и без вложенных друг в друга корней
+    seen: set[str] = set()
+    out: list[tuple[Path, int]] = []
+    for root, depth in hints:
+        try:
+            key = str(root.resolve()).lower()
+        except OSError:
+            continue
+        if key in seen or not root.is_dir():
+            continue
+        seen.add(key)
+        out.append((root, depth))
+    return out
+
+
 def find_adb_candidates() -> list[Path]:
-    """Ищет adb.exe в типичных местах Windows и в PATH."""
+    """Ищет adb: известные каталоги, реестр, дерево рядом с комплексом, затем PATH."""
     cands: list[Path] = []
     env_local = os.environ.get("LOCALAPPDATA")
     env_prog = os.environ.get("ProgramFiles")
@@ -228,9 +321,15 @@ def find_adb_candidates() -> list[Path]:
     if env_prog86:
         patterns += [Path(env_prog86) / "Android" / "platform-tools" / "adb.exe"]
     patterns += [Path("C:/Android/platform-tools/adb.exe"), Path("C:/adb/adb.exe")]
+    patterns += _sdk_from_registry()
     for p in patterns:
         if p.exists():
             cands.append(p)
+    for root, depth in _adb_scan_hints():
+        for found in _scan_for_adb(root, max_depth=depth):
+            cands.append(found)
+        if cands:
+            break
     for p in os.environ.get("PATH", "").split(os.pathsep):
         if not p:
             continue
