@@ -1,0 +1,384 @@
+[
+ {
+  "id": "F-RESTART",
+  "severity": "HIGH",
+  "status": "CONFIRMED",
+  "title": "Процесс приложения завершался без команды инструмента (краш/убит системой)",
+  "evidence": {
+   "events": [
+    {
+     "t": 1797866895.738,
+     "iso": "2026-12-21T18:28:15",
+     "kind": "pid_changed",
+     "scenario": "S12",
+     "old": 28956,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    },
+    {
+     "t": 1797867453.253,
+     "iso": "2026-12-21T18:37:33",
+     "kind": "pid_changed",
+     "old": 25152,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    }
+   ],
+   "see": "logs/logcat_errors.txt, timeline.jsonl"
+  },
+  "code_pointers": null,
+  "repro": "смотри строки logcat за ±10 с от t"
+ },
+ {
+  "id": "F-NET-FLAKY",
+  "severity": "MEDIUM",
+  "status": "CONFIRMED",
+  "title": "Нестабильные пробы (иногда проходят, иногда нет)",
+  "evidence": {
+   "https/https_web.telegram.org": {
+    "ok": 19,
+    "fail": 1,
+    "fails": {
+     "tls:reset": 1
+    }
+   },
+   "via_app_ws_proxy/app_mtproto_dc2": {
+    "ok": 14,
+    "fail": 2,
+    "fails": {
+     "mtproto:closed_by_peer": 2
+    }
+   },
+   "via_app_ws_proxy/app_mtproto_dc4": {
+    "ok": 15,
+    "fail": 1,
+    "fails": {
+     "mtproto:closed_by_peer": 1
+    }
+   }
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-CPU",
+  "severity": "MEDIUM",
+  "status": "CONFIRMED",
+  "title": "Высокая средняя нагрузка CPU процесса: 63.7% (от одного ядра)",
+  "evidence": {
+   "avg": 63.7,
+   "max": 170.3,
+   "samples": 578
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-KILLS",
+  "severity": "INFO",
+  "status": "CONFIRMED",
+  "title": "В системном логе есть записи об остановке/убийстве процесса приложения",
+  "evidence": {
+   "lines": [
+    "         1797866893.200  1256  1415 I ActivityManager: Killing 28956:org.telegram.messenger.iosui/u0a658 (adj 900): remove task",
+    "         1797866978.307 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+    "         1797866978.389  1256  7675 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 19278",
+    "         1797866978.397  1256  7675 I ActivityManager: Killing 17938:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 19278",
+    "         1797867051.810 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+    "         1797867051.903  1256  5062 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 20455",
+    "         1797867051.911  1256  5062 I ActivityManager: Killing 19439:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 20455",
+    "         1797867060.018 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'"
+   ],
+   "file": "logs/logcat_errors.txt"
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-NET-STAGES",
+  "severity": "INFO",
+  "status": "CONFIRMED",
+  "title": "Пробы, не прошедшие ни разу (с указанием стадии)",
+  "evidence": {
+   "direct/dc1_tcp443": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "direct/dc2_tcp443": {
+    "fails": {
+     "tcp:timeout": 20
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "direct/dc3_tcp443": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "direct/dc4_tcp443": {
+    "fails": {
+     "tcp:timeout": 20
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "direct/dc5_tcp443": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "ws/dc1_ws_pluto": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "ws/dc1_ws_kws1": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "ws/dc2_ws_venus": {
+    "fails": {
+     "mtproto:timeout": 20
+    },
+    "hint(гипотеза)": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake."
+   },
+   "ws/dc2_ws_kws2": {
+    "fails": {
+     "mtproto:timeout": 1
+    },
+    "hint(гипотеза)": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake."
+   },
+   "ws/dc3_ws_aurora": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "ws/dc3_ws_kws3": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "ws/dc4_ws_vesta": {
+    "fails": {
+     "mtproto:timeout": 20
+    },
+    "hint(гипотеза)": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake."
+   },
+   "ws/dc4_ws_kws4": {
+    "fails": {
+     "mtproto:timeout": 1
+    },
+    "hint(гипотеза)": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake."
+   },
+   "ws/dc5_ws_flora": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "ws/dc5_ws_kws5": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "via_byedpi/byedpi_https_web.telegram.org": {
+    "fails": {
+     "socks5_connect:refused": 12
+    },
+    "hint(гипотеза)": null
+   },
+   "via_byedpi/byedpi_https_telegram.org": {
+    "fails": {
+     "socks5_connect:refused": 12
+    },
+    "hint(гипотеза)": null
+   },
+   "via_byedpi/byedpi_dc2_tcp": {
+    "fails": {
+     "socks5_connect:refused": 12
+    },
+    "hint(гипотеза)": null
+   }
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-WS-EFFECT",
+  "severity": "INFO",
+  "status": "CONFIRMED",
+  "title": "Эффект WS-прокси: MTProto-handshake напрямую vs через локальный прокси приложения",
+  "evidence": {
+   "baseline_direct_dc_tcp_ok": 0,
+   "via_app_ws_proxy_ok": 2,
+   "frontend": "mtproto/other",
+   "note": "Если via_app_ws_proxy=None - не задан --mt-secret (для MTProto-фронтенда) или порт не найден."
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-ORDER",
+  "severity": "INFO",
+  "status": "NOT_REPRODUCED",
+  "title": "Влияние порядка включения WS-прокси и ByeDPI: различий в этом прогоне нет (не доказывает отсутствие проблемы - повтори)",
+  "evidence": {
+   "WS_then_DPI": {
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": 1089,
+     "unattributed": []
+    },
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": {
+      "ok": 0,
+      "total": 3
+     },
+     "failed_stages": [
+      "byedpi_dc2_tcp:socks5_connect",
+      "byedpi_https_telegram.org:socks5_connect",
+      "byedpi_https_web.telegram.org:socks5_connect",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    }
+   },
+   "DPI_then_WS": {
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": 1089,
+     "unattributed": []
+    },
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": {
+      "ok": 0,
+      "total": 3
+     },
+     "failed_stages": [
+      "byedpi_dc2_tcp:socks5_connect",
+      "byedpi_https_telegram.org:socks5_connect",
+      "byedpi_https_web.telegram.org:socks5_connect",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    }
+   },
+   "result_diffs": {},
+   "port_diffs(порт ByeDPI случаен, различие нормально)": {}
+  },
+  "code_pointers": "IosgramWsProxy.notifyByeDpiPortChanged() - единственный канал передачи нового порта ByeDPI в Go-ядро (@worker_socks5); IosgramDpiBypass.java: ensureByeDpiPort() ~464 (порт выбирается случайно: pickFreeLoopbackPort), startByeDpiWithStrategy(); build_wsproxy.sh -> worker_port80_iosgram.go: iosgramWorkerSocks5Addr, iosgramWorkerSocksSticky, dialWorkerTLSWithBypass()",
+  "repro": "Повторить S04/S05 3 раза; смотреть logs/logcat_proxy.txt вокруг переключения: 'listening 127.0.0.1:', 'Worker TLS switched path', 'Policy changed'."
+ },
+ {
+  "id": "F-CHAIN",
+  "severity": "INFO",
+  "status": "CONFIRMED",
+  "title": "Реальная схема трафика (не по переключателям): все компоненты в ОДНОМ процессе; ByeDPI получает трафик только если Go-ядро открывает соединения на его SOCKS5-порт",
+  "evidence": {
+   "pids_seen": [
+    17938,
+    19439,
+    21208,
+    28956
+   ],
+   "loopback_connections_into_byedpi": [
+    {
+     "snapshot": "S03_byedpi_only",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    },
+    {
+     "snapshot": "probe:S03_byedpi_only",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    },
+    {
+     "snapshot": "S04b_ws_then_byedpi_both",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    },
+    {
+     "snapshot": "probe:S04b_ws_then_byedpi_both",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    },
+    {
+     "snapshot": "S05a_byedpi_then_ws_dpi_up",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    },
+    {
+     "snapshot": "probe:S05a_byedpi_then_ws_dpi_up",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    },
+    {
+     "snapshot": "S05b_byedpi_then_ws_both",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    },
+    {
+     "snapshot": "probe:S05b_byedpi_then_ws_both",
+     "byedpi_port": 1089,
+     "loopback_conns_to_byedpi_port": 0
+    }
+   ],
+   "static_facts": "ByeDPI не стоит перед MTProto-потоком Telegram. Он используется (а) музыкой/веб-запросами IosgramHttp и (б) как SOCKS5-апстрим Go-ядра для маршрута Worker (@worker_socks5). См. docs/APP_ARCHITECTURE_FOR_AI.md"
+  },
+  "code_pointers": "build_wsproxy.sh -> worker_port80_iosgram.go: iosgramWorkerSocks5Addr, iosgramWorkerSocksSticky, dialWorkerTLSWithBypass()",
+  "repro": null
+ }
+]

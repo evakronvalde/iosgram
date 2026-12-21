@@ -1,0 +1,8 @@
+{
+ "extra_redactions_before_upload": {
+  "secret_kv": 99,
+  "lan_ip": 206
+ },
+ "files_changed_by_rescan": 36,
+ "split_files": []
+}

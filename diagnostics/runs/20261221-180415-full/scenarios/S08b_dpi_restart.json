@@ -1,0 +1,487 @@
+{
+ "name": "S08b_dpi_restart",
+ "snapshot_ref": "S08b_dpi_restart",
+ "pids": [
+  28956
+ ],
+ "ports": {
+  "all_listen_ports": [
+   1080,
+   1089
+  ],
+  "ws_proxy": 1080,
+  "byedpi": 1089,
+  "unattributed": []
+ },
+ "listeners": [
+  {
+   "local": "127.0.0.1",
+   "lport": 1080,
+   "remote": "0.0.0.0",
+   "rport": 0,
+   "state": "LISTEN",
+   "uid": 10658,
+   "inode": "66870467"
+  },
+  {
+   "local": "127.0.0.1",
+   "lport": 1089,
+   "remote": "0.0.0.0",
+   "rport": 0,
+   "state": "LISTEN",
+   "uid": 10658,
+   "inode": "66877702"
+  }
+ ],
+ "conn_summary": {
+  "loopback/ESTABLISHED": 16,
+  "cloudflare/ESTABLISHED": 8,
+  "loopback/CLOSE_WAIT": 3,
+  "other/ESTABLISHED": 1
+ },
+ "vpn_active": false,
+ "foreground": true,
+ "thread_total": "129",
+ "thread_names": "15 iosgram_proxy_c\n      4 PlayBillingLibr\n      4 Firebase Backgr\n      4 DispatchQueuePo\n      3 iosgram_assista\n      3 Firebase-Messag\n      3 DefaultDispatch\n      3 ConscryptStatsL\n      2 pool-13-thread-\n      2 iosgramWalRead-\n      2 iosgramArtworkH\n      2 globalQueue\n      2 binder:28956_1\n      2 GrallocUploadTh\n      1 writeFileQueue\n      1 thumbGenerating\n      1 themeQueue\n      1 storageQueue_4\n      1 storageQueue_3\n      1 storageQueue_2\n      1 storageQueue_1\n      1 storageQueue_0\n      1 statsSaveQueue\n      1 stageQueue\n      1 searchQueue\n      1 recordQueue\n      1 queued-work-loo\n      1 pool-15-thread-\n      1 phoneBookQueue\n      1 perfetto_hprof_\n      1 notificationsQu\n      1 messenger.iosui\n      1 mediaSendQueue\n      1 iosgram_warp_pr\n      1 iosgramVoskSpee\n      1 iosgramSafMusic\n      1 iosgramMusicEng\n      1 iosgramMusic\n      1 iosgramCovers\n      1 imageLoadQueue",
+ "meminfo": {
+  "pss_kb": 489410,
+  "rss_kb": 605893,
+  "swap_pss_kb": 79,
+  "java_heap_kb": 58836,
+  "native_heap_kb": 166848,
+  "code_kb": 64452,
+  "graphics_kb": 153861,
+  "stack_kb": 3008,
+  "private_other_kb": 35340,
+  "views": 867,
+  "activities": 1
+ },
+ "probes": {
+  "label": "S08b_dpi_restart",
+  "vantage_note": "TCP/TLS/WS/MTProto пробы без пометки via=... идут с ПК (та же сеть, но НЕ Private DNS телефона); via=127.0.0.1 идут через локальные порты приложения по adb forward.",
+  "device_dns": [
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "web.telegram.org"
+   },
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "venus.web.telegram.org"
+   },
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "kws2.web.telegram.org"
+   },
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "telegram.org"
+   },
+   {
+    "resolved_ip": "104.16.132.229",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 1,
+    "rtt_ms": 30.1,
+    "host": "cloudflare.com"
+   }
+  ],
+  "direct": [
+   {
+    "name": "dc2_tcp443",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.0,
+      "ip": "149.154.167.51"
+     },
+     {
+      "stage": "tcp",
+      "ok": false,
+      "ms": 8004.6,
+      "err": "timeout",
+      "err_detail": "timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "tcp",
+    "hint": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса.",
+    "kind": "dc_tcp",
+    "target": "149.154.167.51:443",
+    "dc": 2,
+    "via": "direct"
+   },
+   {
+    "name": "dc4_tcp443",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.0,
+      "ip": "149.154.167.91"
+     },
+     {
+      "stage": "tcp",
+      "ok": false,
+      "ms": 8008.1,
+      "err": "timeout",
+      "err_detail": "timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "tcp",
+    "hint": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса.",
+    "kind": "dc_tcp",
+    "target": "149.154.167.91:443",
+    "dc": 4,
+    "via": "direct"
+   }
+  ],
+  "ws": [
+   {
+    "name": "dc2_ws_venus",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.7,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 254.9,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tls",
+      "ok": true,
+      "ms": 229.4,
+      "version": "TLSv1.2",
+      "cipher": "ECDHE-RSA-AES128-GCM-SHA256"
+     },
+     {
+      "stage": "ws",
+      "ok": true,
+      "ms": 297.0,
+      "status": "HTTP/1.1 101 Switching Protocols"
+     },
+     {
+      "stage": "mtproto",
+      "ok": false,
+      "ms": 8201.1,
+      "err": "timeout",
+      "err_detail": "The read operation timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "mtproto",
+    "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+    "kind": "ws",
+    "target": "venus.web.telegram.org",
+    "dc": 2,
+    "via": "direct"
+   },
+   {
+    "name": "dc4_ws_vesta",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 3.2,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 264.7,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tls",
+      "ok": true,
+      "ms": 205.3,
+      "version": "TLSv1.2",
+      "cipher": "ECDHE-RSA-AES128-GCM-SHA256"
+     },
+     {
+      "stage": "ws",
+      "ok": true,
+      "ms": 102.5,
+      "status": "HTTP/1.1 101 Switching Protocols"
+     },
+     {
+      "stage": "mtproto",
+      "ok": false,
+      "ms": 8292.9,
+      "err": "timeout",
+      "err_detail": "The read operation timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "mtproto",
+    "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+    "kind": "ws",
+    "target": "vesta.web.telegram.org",
+    "dc": 4,
+    "via": "direct"
+   }
+  ],
+  "https": [
+   {
+    "name": "https_web.telegram.org",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.7,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 54.4,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tls",
+      "ok": true,
+      "ms": 67.0,
+      "version": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384"
+     },
+     {
+      "stage": "http",
+      "ok": true,
+      "ms": 136.9,
+      "status": "HTTP/1.1 200 OK"
+     }
+    ],
+    "ok": true,
+    "failed_stage": null,
+    "hint": null,
+    "kind": "https",
+    "target": "web.telegram.org",
+    "via": "direct"
+   }
+  ],
+  "via_app_ws_proxy": [
+   {
+    "name": "app_mtproto_dc2",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.0,
+      "ip": "127.0.0.1"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 15.4,
+      "ip": "127.0.0.1"
+     },
+     {
+      "stage": "mtproto",
+      "ok": true,
+      "ms": 911.3,
+      "detail": "resPQ"
+     }
+    ],
+    "ok": true,
+    "failed_stage": null,
+    "hint": null,
+    "kind": "app_mtproto",
+    "target": "127.0.0.1:41080 (adb forward)",
+    "dc": 2
+   },
+   {
+    "name": "app_mtproto_dc4",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.0,
+      "ip": "127.0.0.1"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 0.5,
+      "ip": "127.0.0.1"
+     },
+     {
+      "stage": "mtproto",
+      "ok": true,
+      "ms": 608.4,
+      "detail": "resPQ"
+     }
+    ],
+    "ok": true,
+    "failed_stage": null,
+    "hint": null,
+    "kind": "app_mtproto",
+    "target": "127.0.0.1:41080 (adb forward)",
+    "dc": 4
+   }
+  ],
+  "via_byedpi": [
+   {
+    "name": "byedpi_https_web.telegram.org",
+    "stages": [
+     {
+      "stage": "proxy_tcp",
+      "ok": true,
+      "ms": 0.4
+     },
+     {
+      "stage": "socks5_connect",
+      "ok": false,
+      "ms": 3371.3,
+      "err": "refused",
+      "err_detail": "SOCKS5 rep=0x04"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "socks5_connect",
+    "hint": null,
+    "kind": "https",
+    "target": "web.telegram.org",
+    "via": "socks5://127.0.0.1:41089"
+   },
+   {
+    "name": "byedpi_https_telegram.org",
+    "stages": [
+     {
+      "stage": "proxy_tcp",
+      "ok": true,
+      "ms": 0.3
+     },
+     {
+      "stage": "socks5_connect",
+      "ok": false,
+      "ms": 3176.1,
+      "err": "refused",
+      "err_detail": "SOCKS5 rep=0x04"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "socks5_connect",
+    "hint": null,
+    "kind": "https",
+    "target": "telegram.org",
+    "via": "socks5://127.0.0.1:41089"
+   },
+   {
+    "name": "byedpi_dc2_tcp",
+    "stages": [
+     {
+      "stage": "proxy_tcp",
+      "ok": true,
+      "ms": 22.6
+     },
+     {
+      "stage": "socks5_connect",
+      "ok": false,
+      "ms": 3048.0,
+      "err": "refused",
+      "err_detail": "SOCKS5 rep=0x04"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "socks5_connect",
+    "hint": null,
+    "kind": "dc_tcp",
+    "target": "149.154.167.51:443",
+    "dc": 2,
+    "via": "socks5://127.0.0.1:41089"
+   }
+  ],
+  "ports": {
+   "all_listen_ports": [
+    1080,
+    1089
+   ],
+   "ws_proxy": 1080,
+   "byedpi": 1089,
+   "unattributed": []
+  },
+  "ws_proxy_frontend_guess": "mtproto/other",
+  "duration_s": 61.2,
+  "summary": {
+   "direct_dc_tcp": {
+    "ok": 0,
+    "total": 2
+   },
+   "ws": {
+    "ok": 0,
+    "total": 2
+   },
+   "https": {
+    "ok": 1,
+    "total": 1
+   },
+   "via_app_ws_proxy": {
+    "ok": 2,
+    "total": 2
+   },
+   "via_byedpi": {
+    "ok": 0,
+    "total": 3
+   },
+   "failed_stages": [
+    "byedpi_dc2_tcp:socks5_connect",
+    "byedpi_https_telegram.org:socks5_connect",
+    "byedpi_https_web.telegram.org:socks5_connect",
+    "dc2_tcp443:tcp",
+    "dc2_ws_venus:mtproto",
+    "dc4_tcp443:tcp",
+    "dc4_ws_vesta:mtproto"
+   ]
+  }
+ },
+ "perf_window": {
+  "cpu_pct": {
+   "avg": 15.6,
+   "max": 77.7,
+   "min": 6.1,
+   "n": 22
+  },
+  "rss_kb": {
+   "avg": 445673.1,
+   "max": 453576,
+   "min": 443580,
+   "n": 22
+  },
+  "pss_kb": {
+   "avg": 435329.0,
+   "max": 502266,
+   "min": 411886,
+   "n": 22
+  },
+  "threads": {
+   "avg": 126.5,
+   "max": 131,
+   "min": 123,
+   "n": 22
+  },
+  "temp_c": {
+   "avg": 29.9,
+   "max": 29.9,
+   "min": 29.9,
+   "n": 22
+  }
+ }
+}

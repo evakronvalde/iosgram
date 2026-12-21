@@ -1,0 +1,137 @@
+{"t": 1797865455.491, "iso": "2026-12-21T18:04:15", "kind": "private_dns_before", "mode": "hostname", "specifier": "free.pereval.top"}
+{"t": 1797865457.676, "iso": "2026-12-21T18:04:17", "kind": "session_start", "mode": "full"}
+{"t": 1797865457.677, "iso": "2026-12-21T18:04:17", "kind": "scenario_start", "scenario": "S01", "title": "Все механизмы выключены (baseline)"}
+{"t": 1797865460.098, "iso": "2026-12-21T18:04:20", "kind": "pid_changed", "scenario": "S01", "old": null, "new": 28956, "note": "процесс появился"}
+{"t": 1797865473.005, "iso": "2026-12-21T18:04:33", "kind": "probe_start", "scenario": "S01", "label": "S01_all_off"}
+{"t": 1797865520.862, "iso": "2026-12-21T18:05:20", "kind": "probe_done", "scenario": "S01", "label": "S01_all_off", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": null, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797865520.863, "iso": "2026-12-21T18:05:20", "kind": "scenario_end", "scenario": "S01", "status": "done"}
+{"t": 1797865520.864, "iso": "2026-12-21T18:05:20", "kind": "scenario_start", "scenario": "S02", "title": "Только WS-прокси"}
+{"t": 1797865547.964, "iso": "2026-12-21T18:05:47", "kind": "probe_start", "scenario": "S02", "label": "S02_ws_only"}
+{"t": 1797865599.489, "iso": "2026-12-21T18:06:39", "kind": "probe_done", "scenario": "S02", "label": "S02_ws_only", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797865599.496, "iso": "2026-12-21T18:06:39", "kind": "scenario_end", "scenario": "S02", "status": "done"}
+{"t": 1797865599.496, "iso": "2026-12-21T18:06:39", "kind": "scenario_start", "scenario": "S03", "title": "Только ByeDPI"}
+{"t": 1797865625.573, "iso": "2026-12-21T18:07:05", "kind": "probe_start", "scenario": "S03", "label": "S03_byedpi_only"}
+{"t": 1797865683.701, "iso": "2026-12-21T18:08:03", "kind": "probe_done", "scenario": "S03", "label": "S03_byedpi_only", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": null, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797865683.704, "iso": "2026-12-21T18:08:03", "kind": "scenario_end", "scenario": "S03", "status": "done"}
+{"t": 1797865683.705, "iso": "2026-12-21T18:08:03", "kind": "scenario_start", "scenario": "S04", "title": "WS-прокси, затем ByeDPI"}
+{"t": 1797865739.074, "iso": "2026-12-21T18:08:59", "kind": "action", "scenario": "S04", "what": "ws_on_first"}
+{"t": 1797865745.444, "iso": "2026-12-21T18:09:05", "kind": "probe_start", "scenario": "S04", "label": "S04a_ws_then_byedpi_ws_up"}
+{"t": 1797865797.612, "iso": "2026-12-21T18:09:57", "kind": "probe_done", "scenario": "S04", "label": "S04a_ws_then_byedpi_ws_up", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797865819.209, "iso": "2026-12-21T18:10:19", "kind": "action", "scenario": "S04", "what": "byedpi_on_second"}
+{"t": 1797865825.632, "iso": "2026-12-21T18:10:25", "kind": "probe_start", "scenario": "S04", "label": "S04b_ws_then_byedpi_both"}
+{"t": 1797865887.561, "iso": "2026-12-21T18:11:27", "kind": "probe_done", "scenario": "S04", "label": "S04b_ws_then_byedpi_both", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797865887.565, "iso": "2026-12-21T18:11:27", "kind": "scenario_end", "scenario": "S04", "status": "done"}
+{"t": 1797865887.566, "iso": "2026-12-21T18:11:27", "kind": "scenario_start", "scenario": "S05", "title": "ByeDPI, затем WS-прокси"}
+{"t": 1797865923.985, "iso": "2026-12-21T18:12:03", "kind": "action", "scenario": "S05", "what": "byedpi_on_first"}
+{"t": 1797865930.772, "iso": "2026-12-21T18:12:10", "kind": "probe_start", "scenario": "S05", "label": "S05a_byedpi_then_ws_dpi_up"}
+{"t": 1797865989.992, "iso": "2026-12-21T18:13:09", "kind": "probe_done", "scenario": "S05", "label": "S05a_byedpi_then_ws_dpi_up", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": null, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866006.366, "iso": "2026-12-21T18:13:26", "kind": "action", "scenario": "S05", "what": "ws_on_second"}
+{"t": 1797866013.687, "iso": "2026-12-21T18:13:33", "kind": "probe_start", "scenario": "S05", "label": "S05b_byedpi_then_ws_both"}
+{"t": 1797866076.103, "iso": "2026-12-21T18:14:36", "kind": "probe_done", "scenario": "S05", "label": "S05b_byedpi_then_ws_both", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866076.107, "iso": "2026-12-21T18:14:36", "kind": "scenario_end", "scenario": "S05", "status": "done"}
+{"t": 1797866076.108, "iso": "2026-12-21T18:14:36", "kind": "scenario_start", "scenario": "S06", "title": "Почти одновременный запуск"}
+{"t": 1797866102.155, "iso": "2026-12-21T18:15:02", "kind": "action", "scenario": "S06", "what": "both_on_fast"}
+{"t": 1797866108.598, "iso": "2026-12-21T18:15:08", "kind": "probe_start", "scenario": "S06", "label": "S06_simultaneous"}
+{"t": 1797866173.724, "iso": "2026-12-21T18:16:13", "kind": "probe_done", "scenario": "S06", "label": "S06_simultaneous", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 0, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto", "https_web.telegram.org:tls"]}}
+{"t": 1797866173.729, "iso": "2026-12-21T18:16:13", "kind": "scenario_end", "scenario": "S06", "status": "done"}
+{"t": 1797866173.729, "iso": "2026-12-21T18:16:13", "kind": "scenario_start", "scenario": "S07", "title": "Выключение одного при работающем втором"}
+{"t": 1797866208.141, "iso": "2026-12-21T18:16:48", "kind": "probe_start", "scenario": "S07", "label": "S07a_ws_off_dpi_on"}
+{"t": 1797866266.532, "iso": "2026-12-21T18:17:46", "kind": "probe_done", "scenario": "S07", "label": "S07a_ws_off_dpi_on", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": null, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866299.1, "iso": "2026-12-21T18:18:19", "kind": "probe_start", "scenario": "S07", "label": "S07b_dpi_off_ws_on"}
+{"t": 1797866353.662, "iso": "2026-12-21T18:19:13", "kind": "probe_done", "scenario": "S07", "label": "S07b_dpi_off_ws_on", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866353.665, "iso": "2026-12-21T18:19:13", "kind": "scenario_end", "scenario": "S07", "status": "done"}
+{"t": 1797866353.666, "iso": "2026-12-21T18:19:13", "kind": "scenario_start", "scenario": "S08", "title": "Перезапуск одного при работающем втором"}
+{"t": 1797866384.209, "iso": "2026-12-21T18:19:44", "kind": "probe_start", "scenario": "S08", "label": "S08a_ws_restart"}
+{"t": 1797866450.534, "iso": "2026-12-21T18:20:50", "kind": "probe_done", "scenario": "S08", "label": "S08a_ws_restart", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866469.05, "iso": "2026-12-21T18:21:09", "kind": "probe_start", "scenario": "S08", "label": "S08b_dpi_restart"}
+{"t": 1797866530.219, "iso": "2026-12-21T18:22:10", "kind": "probe_done", "scenario": "S08", "label": "S08b_dpi_restart", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866530.223, "iso": "2026-12-21T18:22:10", "kind": "scenario_end", "scenario": "S08", "status": "done"}
+{"t": 1797866530.224, "iso": "2026-12-21T18:22:10", "kind": "scenario_start", "scenario": "S09", "title": "Оба остановлены и запущены повторно"}
+{"t": 1797866572.619, "iso": "2026-12-21T18:22:52", "kind": "probe_start", "scenario": "S09", "label": "S09_both_restart"}
+{"t": 1797866636.575, "iso": "2026-12-21T18:23:56", "kind": "probe_done", "scenario": "S09", "label": "S09_both_restart", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866636.58, "iso": "2026-12-21T18:23:56", "kind": "scenario_end", "scenario": "S09", "status": "done"}
+{"t": 1797866636.581, "iso": "2026-12-21T18:23:56", "kind": "scenario_start", "scenario": "S11", "title": "Фон и возврат"}
+{"t": 1797866654.893, "iso": "2026-12-21T18:24:14", "kind": "probe_start", "scenario": "S11", "label": "S11a_before_background"}
+{"t": 1797866722.244, "iso": "2026-12-21T18:25:22", "kind": "probe_done", "scenario": "S11", "label": "S11a_before_background", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866722.363, "iso": "2026-12-21T18:25:22", "kind": "action", "scenario": "S11", "what": "HOME"}
+{"t": 1797866722.363, "iso": "2026-12-21T18:25:22", "kind": "action", "scenario": "S11", "what": "background_20s"}
+{"t": 1797866745.677, "iso": "2026-12-21T18:25:45", "kind": "probe_start", "scenario": "S11", "label": "S11b_in_background"}
+{"t": 1797866803.194, "iso": "2026-12-21T18:26:43", "kind": "probe_done", "scenario": "S11", "label": "S11b_in_background", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 0, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["app_mtproto_dc2:mtproto", "app_mtproto_dc4:mtproto", "byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866805.128, "iso": "2026-12-21T18:26:45", "kind": "action", "scenario": "S11", "what": "launch"}
+{"t": 1797866815.746, "iso": "2026-12-21T18:26:55", "kind": "probe_start", "scenario": "S11", "label": "S11c_after_return"}
+{"t": 1797866880.152, "iso": "2026-12-21T18:28:00", "kind": "probe_done", "scenario": "S11", "label": "S11c_after_return", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 1, "total": 2}, "via_byedpi": {"ok": 0, "total": 3}, "failed_stages": ["app_mtproto_dc2:mtproto", "byedpi_dc2_tcp:socks5_connect", "byedpi_https_telegram.org:socks5_connect", "byedpi_https_web.telegram.org:socks5_connect", "dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866880.158, "iso": "2026-12-21T18:28:00", "kind": "scenario_end", "scenario": "S11", "status": "done"}
+{"t": 1797866880.159, "iso": "2026-12-21T18:28:00", "kind": "scenario_start", "scenario": "S12", "title": "Восстановление после завершения процесса"}
+{"t": 1797866895.738, "iso": "2026-12-21T18:28:15", "kind": "pid_changed", "scenario": "S12", "old": 28956, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797866898.864, "iso": "2026-12-21T18:28:18", "kind": "pid_changed", "scenario": "S12", "old": null, "new": 17938, "note": "процесс появился"}
+{"t": 1797866922.141, "iso": "2026-12-21T18:28:42", "kind": "probe_start", "scenario": "S12", "label": "S12a_before_kill"}
+{"t": 1797866979.634, "iso": "2026-12-21T18:29:39", "kind": "probe_done", "scenario": "S12", "label": "S12a_before_kill", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797866979.638, "iso": "2026-12-21T18:29:39", "kind": "change", "scenario": "S12", "time": "18:29:39", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797866979.924, "iso": "2026-12-21T18:29:39", "kind": "action", "scenario": "S12", "what": "force-stop"}
+{"t": 1797866980.779, "iso": "2026-12-21T18:29:40", "kind": "pid_changed", "scenario": "S12", "old": 17938, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797866983.605, "iso": "2026-12-21T18:29:43", "kind": "action", "scenario": "S12", "what": "launch"}
+{"t": 1797866985.807, "iso": "2026-12-21T18:29:45", "kind": "pid_changed", "scenario": "S12", "old": null, "new": 19439, "note": "процесс появился"}
+{"t": 1797866993.582, "iso": "2026-12-21T18:29:53", "kind": "probe_start", "scenario": "S12", "label": "S12b_after_kill_recovery"}
+{"t": 1797867046.366, "iso": "2026-12-21T18:30:46", "kind": "probe_done", "scenario": "S12", "label": "S12b_after_kill_recovery", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797867046.371, "iso": "2026-12-21T18:30:46", "kind": "scenario_end", "scenario": "S12", "status": "done"}
+{"t": 1797867046.372, "iso": "2026-12-21T18:30:46", "kind": "scenario_start", "scenario": "S13", "title": "Перезапуск самого приложения"}
+{"t": 1797867053.15, "iso": "2026-12-21T18:30:53", "kind": "change", "scenario": "S13", "time": "18:30:53", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797867053.344, "iso": "2026-12-21T18:30:53", "kind": "action", "scenario": "S13", "what": "force-stop"}
+{"t": 1797867054.792, "iso": "2026-12-21T18:30:54", "kind": "pid_changed", "scenario": "S13", "old": 19439, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797867056.995, "iso": "2026-12-21T18:30:56", "kind": "action", "scenario": "S13", "what": "launch"}
+{"t": 1797867057.95, "iso": "2026-12-21T18:30:57", "kind": "pid_changed", "scenario": "S13", "old": null, "new": 20572, "note": "процесс появился"}
+{"t": 1797867061.358, "iso": "2026-12-21T18:31:01", "kind": "change", "scenario": "S13", "time": "18:31:01", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797867061.609, "iso": "2026-12-21T18:31:01", "kind": "action", "scenario": "S13", "what": "force-stop"}
+{"t": 1797867064.31, "iso": "2026-12-21T18:31:04", "kind": "pid_changed", "scenario": "S13", "old": 20572, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797867065.174, "iso": "2026-12-21T18:31:05", "kind": "action", "scenario": "S13", "what": "launch"}
+{"t": 1797867067.461, "iso": "2026-12-21T18:31:07", "kind": "pid_changed", "scenario": "S13", "old": null, "new": 20912, "note": "процесс появился"}
+{"t": 1797867069.556, "iso": "2026-12-21T18:31:09", "kind": "change", "scenario": "S13", "time": "18:31:09", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797867069.747, "iso": "2026-12-21T18:31:09", "kind": "action", "scenario": "S13", "what": "force-stop"}
+{"t": 1797867071.005, "iso": "2026-12-21T18:31:11", "kind": "pid_changed", "scenario": "S13", "old": 20912, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797867073.358, "iso": "2026-12-21T18:31:13", "kind": "action", "scenario": "S13", "what": "launch"}
+{"t": 1797867074.369, "iso": "2026-12-21T18:31:14", "kind": "pid_changed", "scenario": "S13", "old": null, "new": 21208, "note": "процесс появился"}
+{"t": 1797867083.238, "iso": "2026-12-21T18:31:23", "kind": "probe_start", "scenario": "S13", "label": "S13_after_restarts"}
+{"t": 1797867136.517, "iso": "2026-12-21T18:32:16", "kind": "probe_done", "scenario": "S13", "label": "S13_after_restarts", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797867136.521, "iso": "2026-12-21T18:32:16", "kind": "scenario_end", "scenario": "S13", "status": "done"}
+{"t": 1797867140.799, "iso": "2026-12-21T18:32:20", "kind": "probe_start", "label": "NET_full_final"}
+{"t": 1797867294.503, "iso": "2026-12-21T18:34:54", "kind": "probe_done", "label": "NET_full_final", "summary": {"direct_dc_tcp": {"ok": 0, "total": 5}, "ws": {"ok": 0, "total": 10}, "https": {"ok": 3, "total": 3}, "via_app_ws_proxy": {"ok": 5, "total": 5}, "via_byedpi": null, "failed_stages": ["dc1_tcp443:tcp", "dc1_ws_kws1:tcp", "dc1_ws_pluto:tcp", "dc2_tcp443:tcp", "dc2_ws_kws2:mtproto", "dc2_ws_venus:mtproto", "dc3_tcp443:tcp", "dc3_ws_aurora:tcp", "dc3_ws_kws3:tcp", "dc4_tcp443:tcp", "dc4_ws_kws4:mtproto", "dc4_ws_vesta:mtproto", "dc5_tcp443:tcp", "dc5_ws_flora:tcp", "dc5_ws_kws5:tcp"]}}
+{"t": 1797867295.006, "iso": "2026-12-21T18:34:55", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867298.567, "iso": "2026-12-21T18:34:58", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867302.843, "iso": "2026-12-21T18:35:02", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867306.423, "iso": "2026-12-21T18:35:06", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867310.715, "iso": "2026-12-21T18:35:10", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867314.251, "iso": "2026-12-21T18:35:14", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867318.46, "iso": "2026-12-21T18:35:18", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867322.039, "iso": "2026-12-21T18:35:22", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867326.388, "iso": "2026-12-21T18:35:26", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867329.899, "iso": "2026-12-21T18:35:29", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867334.139, "iso": "2026-12-21T18:35:34", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867337.701, "iso": "2026-12-21T18:35:37", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867341.965, "iso": "2026-12-21T18:35:41", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867345.568, "iso": "2026-12-21T18:35:45", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867349.909, "iso": "2026-12-21T18:35:49", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867353.498, "iso": "2026-12-21T18:35:53", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867359.312, "iso": "2026-12-21T18:35:59", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867362.973, "iso": "2026-12-21T18:36:02", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867367.241, "iso": "2026-12-21T18:36:07", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797867370.812, "iso": "2026-12-21T18:36:10", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867380.431, "iso": "2026-12-21T18:36:20", "kind": "change", "scenario": "STRESS", "time": "18:36:20", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797867380.71, "iso": "2026-12-21T18:36:20", "kind": "action", "scenario": "STRESS", "what": "force-stop"}
+{"t": 1797867383.963, "iso": "2026-12-21T18:36:23", "kind": "pid_changed", "scenario": "STRESS", "old": 21208, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797867384.306, "iso": "2026-12-21T18:36:24", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867387.124, "iso": "2026-12-21T18:36:27", "kind": "pid_changed", "scenario": "STRESS", "old": null, "new": 24440, "note": "процесс появился"}
+{"t": 1797867388.746, "iso": "2026-12-21T18:36:28", "kind": "change", "scenario": "STRESS", "time": "18:36:28", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797867388.943, "iso": "2026-12-21T18:36:28", "kind": "action", "scenario": "STRESS", "what": "force-stop"}
+{"t": 1797867390.273, "iso": "2026-12-21T18:36:30", "kind": "pid_changed", "scenario": "STRESS", "old": 24440, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797867392.536, "iso": "2026-12-21T18:36:32", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867393.498, "iso": "2026-12-21T18:36:33", "kind": "pid_changed", "scenario": "STRESS", "old": null, "new": 24734, "note": "процесс появился"}
+{"t": 1797867396.987, "iso": "2026-12-21T18:36:36", "kind": "change", "scenario": "STRESS", "time": "18:36:36", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797867397.149, "iso": "2026-12-21T18:36:37", "kind": "action", "scenario": "STRESS", "what": "force-stop"}
+{"t": 1797867400.243, "iso": "2026-12-21T18:36:40", "kind": "pid_changed", "scenario": "STRESS", "old": 24734, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797867400.686, "iso": "2026-12-21T18:36:40", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797867403.401, "iso": "2026-12-21T18:36:43", "kind": "pid_changed", "scenario": "STRESS", "old": null, "new": 25152, "note": "процесс появился"}
+{"t": 1797867405.183, "iso": "2026-12-21T18:36:45", "kind": "perfetto_start", "seconds": 30}
+{"t": 1797867453.253, "iso": "2026-12-21T18:37:33", "kind": "pid_changed", "old": 25152, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797867453.254, "iso": "2026-12-21T18:37:33", "kind": "session_stop"}
+{"t": 1797867457.366, "iso": "2026-12-21T18:37:37", "kind": "adb_lost", "serial": "adb-RRCY105C75R-pacmhi._adb-tls-connect._tcp"}
+{"t": 1797867457.367, "iso": "2026-12-21T18:37:37", "kind": "private_dns_after", "unchanged": null}

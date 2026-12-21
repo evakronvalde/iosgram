@@ -1,0 +1,147 @@
+{
+ "label": "probe:S04a_ws_then_byedpi_ws_up",
+ "t": 1797865791.322,
+ "iso": "2026-12-21T18:09:51",
+ "pids": [
+  28956
+ ],
+ "private_dns": {
+  "mode": "hostname",
+  "specifier": "free.pereval.top"
+ },
+ "battery": {
+  "level": 52,
+  "temperature": 302,
+  "status": 3,
+  "voltage": 3805,
+  "ac_powered": "false",
+  "usb_powered": "false",
+  "wireless_powered": "false",
+  "charge_counter": 2630000,
+  "health": 2,
+  "temp_c": 30.2
+ },
+ "net": {
+  "app_uid": 10658,
+  "listeners": [
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "0.0.0.0",
+    "rport": 0,
+    "state": "LISTEN",
+    "uid": 10658,
+    "inode": "66800434"
+   }
+  ],
+  "connections": [
+   {
+    "local": "127.0.0.1",
+    "lport": 52844,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66802081",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 37268,
+    "remote": "188.114.96.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66802839",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 52844,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66771249",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 56596,
+    "remote": "188.114.97.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66768707",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 52848,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66800438",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 52848,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66771250",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 47736,
+    "remote": "172.217.119.4",
+    "rport": 443,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66768060",
+    "class": "other"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 56234,
+    "remote": "8.8.4.4",
+    "rport": 443,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66727298",
+    "class": "other"
+   }
+  ],
+  "conn_summary": {
+   "loopback/ESTABLISHED": 4,
+   "cloudflare/ESTABLISHED": 2,
+   "other/ESTABLISHED": 2
+  },
+  "other_apps_loopback_listeners_count": 0,
+  "ok": true
+ },
+ "meminfo": {
+  "pss_kb": 399429,
+  "rss_kb": 516541,
+  "swap_pss_kb": 79,
+  "java_heap_kb": 57156,
+  "native_heap_kb": 153992,
+  "code_kb": 62248,
+  "graphics_kb": 81813,
+  "stack_kb": 2776,
+  "private_other_kb": 34376,
+  "views": 468,
+  "activities": 1
+ },
+ "threads": {
+  "top_threads": "Threads: 124 total,   1 running, 123 sleeping,   0 stopped,   0 zombie\n  Mem:    11433M total,    11014M used,      419M free,        2M buffers\n Swap:    12287M total,     4367M used,     7920M free,     3096M cached\n800%cpu 207%user   4%nice  78%sys 485%idle   0%iow  19%irq   7%sirq   0%host\n  TID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ THREAD          PROCESS\n29066 u0_a658      10 -10  22G 416M 172M S 59.2   3.6   6:51.54 RenderThread    org.telegram.messenger.iosui\n28956 u0_a658      10 -10  22G 416M 172M S 14.8   3.6   2:20.78 messenger.iosui org.telegram.messenger.iosui\n 5871 u0_a658      16  -4  22G 416M 172M S  3.7   3.6   0:04.77 DispatchQueuePo org.telegram.messenger.iosui\n 5728 u0_a658      16  -4  22G 416M 172M S  3.7   3.6   0:04.86 DispatchQueuePo org.telegram.messenger.iosui\n 5726 u0_a658      16  -4  22G 416M 172M S  3.7   3.6   0:05.51 DispatchQueuePo org.telegram.messenger.iosui\n 5727 u0_a658      16  -4  22G 416M 172M S  3.7   3.6   0:06.17 DispatchQueuePo org.telegram.messenger.iosui\n30639 u0_a658      20   0  22G 416M 172M R  3.7   3.6   0:05.10 binder:28956_8  org.telegram.messenger.iosui\n30538 u0_a658      20   0  22G 416M 172M S  3.7   3.6   0:42.10 LottieLow-1     org.telegram.messenger.iosui\n29010 u0_a658      16  -4  22G 416M 172M S  3.7   3.6   0:30.92 globalQueue     org.telegram.messenger.iosui\n 5870 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 AsyncTask #13   org.telegram.messenger.iosui\n 3191 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.02 iosgram_proxy_c org.telegram.messenger.iosui\n32604 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.13 iosgram_proxy_c org.telegram.messenger.iosui\n31768 u0_a658      30  10  22G 416M 172M S  0.0   3.6   0:00.00 android.bg      org.telegram.messenger.iosui\n31748 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.01 iosgramCovers   org.telegram.messenger.iosui\n31743 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.17 iosgramWalRead- org.telegram.messenger.iosui\n31742 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 iosgramSafMusic org.telegram.messenger.iosui\n31504 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:06.58 binder:28956_A  org.telegram.messenger.iosui\n30893 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:09.16 binder:28956_9  org.telegram.messenger.iosui\n30617 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.42 binder:28956_7  org.telegram.messenger.iosui\n30614 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:11.61 binder:28956_6  org.telegram.messenger.iosui\n30514 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:42.09 LottieLow-0     org.telegram.messenger.iosui\n30511 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.08 binder:28956_5  org.telegram.messenger.iosui\n30510 u0_a658      24   4  22G 416M 172M S  0.0   3.6   0:00.05 cache generator org.telegram.messenger.iosui\n30402 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 ExoPlayer:Backg org.telegram.messenger.iosui\n30355 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.15 iosgram_proxy_c org.telegram.messenger.iosui\n30350 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.06 writeFileQueue  org.telegram.messenger.iosui\n30349 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:07.20 binder:28956_1  org.telegram.messenger.iosui\n30335 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30332 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30327 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.01 iosgram_proxy_c org.telegram.messenger.iosui\n30330 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.03 iosgram_proxy_c org.telegram.messenger.iosui\n30334 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30323 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.07 iosgram_proxy_c org.telegram.messenger.iosui\n30318 u0_a658      15  -5  22G 416M 172M S  0.0   3.6   0:00.10 statsSaveQueue  org.telegram.messenger.iosui\n30319 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.10 iosgram_proxy_c org.telegram.messenger.iosui\n30317 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 SurfaceSyncGrou org.telegram.messenger.iosui\n30311 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.13 iosgram_proxy_c org.telegram.messenger.iosui\n30312 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.17 iosgram_proxy_c org.telegram.messenger.iosui\n30309 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.43 iosgram_proxy_c org.telegram.messenger.iosui\n30310 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.10 iosgram_proxy_c org.telegram.messenger.iosui\n30313 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 iosgram_proxy_c org.telegram.messenger.iosui\n30307 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.13 iosgram_proxy_c org.telegram.messenger.iosui\n30306 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30303 u0_a658      18  -2  22G 416M 172M S  0.0   3.6   0:09.62 hwuiTask1       org.telegram.messenger.iosui\n30301 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 ProtoLogBackgro org.telegram.messenger.iosui\n30302 u0_a658      18  -2  22G 416M 172M S  0.0   3.6   0:09.61 hwuiTask0       org.telegram.messenger.iosui\n30300 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.34 pool-13-thread- org.telegram.messenger.iosui\n30299 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.02 Lottie-3        org.telegram.messenger.iosui\n30297 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 dialogsDiffQueu org.telegram.messenger.iosui\n30295 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.01 Lottie-1        org.telegram.messenger.iosui\n30296 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.02 Lottie-2        org.telegram.messenger.iosui\n30294 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 iosgram_assista org.telegram.messenger.iosui\n30293 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 iosgram_assista org.telegram.messenger.iosui\n30292 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.00 iosgram_assista org.telegram.messenger.iosui\n30289 u0_a658      20   0  22G 416M 172M S  0.0   3.6   0:00.03 Lottie-0        org.telegram.messenger.iosui\n30284 u0_a658      12  -8  22G 416M 172M S  0.0   3.6   0:00.00 fileEncodingQue org.telegram.messenger.iosui\n30282 u0_a658      15  -5  22G 416M 172M S  0.0   3.6   0:00.29 Thread-35       org.telegram.messenger.iosui\n30283 u0_a658      12  -8  22G 416M 172M S  0.0   3.6   0:00.00 recordQueue     org.telegram.messenger.iosui\n30275 u0_a658      15  -5  22G 416M 172M S  0.0   3.6   0:00.30 Thread-33       org.telegram.messenger.iosui\n30279 u0_a658      15  -5  22G 416M 172M S  0.0   3.6   0:00.00 storageQueue_4  org.telegram.messenger.iosui",
+  "thread_name_counts": "14 iosgram_proxy_c\n      4 PlayBillingLibr\n      4 Firebase Backgr\n      4 DispatchQueuePo\n      3 iosgram_assista\n      3 Firebase-Messag\n      3 DefaultDispatch\n      3 ConscryptStatsL\n      2 pool-13-thread-\n      2 binder:28956_1\n      2 GrallocUploadTh\n      1 writeFileQueue\n      1 thumbGenerating\n      1 themeQueue\n      1 storageQueue_4\n      1 storageQueue_3\n      1 storageQueue_2\n      1 storageQueue_1\n      1 storageQueue_0\n      1 statsSaveQueue\n      1 stageQueue\n      1 searchQueue\n      1 recordQueue\n      1 queued-work-loo\n      1 pool-15-thread-\n      1 phoneBookQueue\n      1 perfetto_hprof_\n      1 notificationsQu\n      1 messenger.iosui\n      1 mediaSendQueue\n      1 iosgram_warp_pr\n      1 iosgramWalRead-\n      1 iosgramVoskSpee\n      1 iosgramSafMusic\n      1 iosgramMusicEng\n      1 iosgramMusic\n      1 iosgramCovers\n      1 imageLoadQueue\n      1 hwuiTask1\n      1 hwuiTask0",
+  "thread_total": "124"
+ },
+ "fd_count": null,
+ "cpu_ticks": 102187
+}

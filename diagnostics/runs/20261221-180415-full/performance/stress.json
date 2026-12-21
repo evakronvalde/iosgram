@@ -1,0 +1,117 @@
+{
+ "bg_fg_cycles": [
+  {
+   "cycle": 1,
+   "pss_kb": 351477,
+   "native_kb": 140324,
+   "java_kb": 53908,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 2,
+   "pss_kb": 356243,
+   "native_kb": 141928,
+   "java_kb": 54144,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 3,
+   "pss_kb": 353276,
+   "native_kb": 140704,
+   "java_kb": 54236,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 4,
+   "pss_kb": 356480,
+   "native_kb": 142536,
+   "java_kb": 54148,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 5,
+   "pss_kb": 352982,
+   "native_kb": 140308,
+   "java_kb": 52876,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 6,
+   "pss_kb": 355803,
+   "native_kb": 142412,
+   "java_kb": 54096,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 7,
+   "pss_kb": 353287,
+   "native_kb": 140760,
+   "java_kb": 52844,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 8,
+   "pss_kb": 356320,
+   "native_kb": 142588,
+   "java_kb": 54108,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 9,
+   "pss_kb": 353927,
+   "native_kb": 141320,
+   "java_kb": 52820,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  },
+  {
+   "cycle": 10,
+   "pss_kb": 357369,
+   "native_kb": 143384,
+   "java_kb": 54092,
+   "threads": "113",
+   "views": 326,
+   "activities": 1
+  }
+ ],
+ "baseline_pss_kb": 352089,
+ "pss_slope_kb_per_cycle": 274.4,
+ "pss_after_trim_kb": 354933,
+ "restarts": [
+  {
+   "i": 1,
+   "time_to_pid_s": 0.1,
+   "time_to_listener_s": 1.3
+  },
+  {
+   "i": 2,
+   "time_to_pid_s": 0.1,
+   "time_to_listener_s": 1.4
+  },
+  {
+   "i": 3,
+   "time_to_pid_s": 0.1,
+   "time_to_listener_s": 1.4
+  }
+ ],
+ "duration_s": 110.3,
+ "method": "Тренд PSS по линейной регрессии на 10 циклах + падение PSS после am send-trim-memory. Один прогон - не доказательство утечки.",
+ "interpretation_hint": "slope > ~500 КБ/цикл И PSS не падает после trim -> подозрение на утечку (гипотеза, требует повтора); падение после trim -> кэш."
+}

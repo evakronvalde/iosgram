@@ -1,0 +1,318 @@
+{
+ "label": "S07b_dpi_off_ws_on",
+ "vantage_note": "TCP/TLS/WS/MTProto пробы без пометки via=... идут с ПК (та же сеть, но НЕ Private DNS телефона); via=127.0.0.1 идут через локальные порты приложения по adb forward.",
+ "device_dns": [
+  {
+   "resolved_ip": "149.154.167.99",
+   "unknown_host": false,
+   "tx": 1,
+   "rx": 0,
+   "host": "web.telegram.org"
+  },
+  {
+   "resolved_ip": "149.154.167.99",
+   "unknown_host": false,
+   "tx": 1,
+   "rx": 0,
+   "host": "venus.web.telegram.org"
+  },
+  {
+   "resolved_ip": "149.154.167.99",
+   "unknown_host": false,
+   "tx": 1,
+   "rx": 0,
+   "host": "kws2.web.telegram.org"
+  },
+  {
+   "resolved_ip": "149.154.167.99",
+   "unknown_host": false,
+   "tx": 1,
+   "rx": 0,
+   "host": "telegram.org"
+  },
+  {
+   "resolved_ip": "104.16.132.229",
+   "unknown_host": false,
+   "tx": 1,
+   "rx": 1,
+   "rtt_ms": 28.5,
+   "host": "cloudflare.com"
+  }
+ ],
+ "direct": [
+  {
+   "name": "dc2_tcp443",
+   "stages": [
+    {
+     "stage": "dns",
+     "ok": true,
+     "ms": 0.0,
+     "ip": "149.154.167.51"
+    },
+    {
+     "stage": "tcp",
+     "ok": false,
+     "ms": 8005.9,
+     "err": "timeout",
+     "err_detail": "timed out"
+    }
+   ],
+   "ok": false,
+   "failed_stage": "tcp",
+   "hint": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса.",
+   "kind": "dc_tcp",
+   "target": "149.154.167.51:443",
+   "dc": 2,
+   "via": "direct"
+  },
+  {
+   "name": "dc4_tcp443",
+   "stages": [
+    {
+     "stage": "dns",
+     "ok": true,
+     "ms": 0.0,
+     "ip": "149.154.167.91"
+    },
+    {
+     "stage": "tcp",
+     "ok": false,
+     "ms": 8001.4,
+     "err": "timeout",
+     "err_detail": "timed out"
+    }
+   ],
+   "ok": false,
+   "failed_stage": "tcp",
+   "hint": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса.",
+   "kind": "dc_tcp",
+   "target": "149.154.167.91:443",
+   "dc": 4,
+   "via": "direct"
+  }
+ ],
+ "ws": [
+  {
+   "name": "dc2_ws_venus",
+   "stages": [
+    {
+     "stage": "dns",
+     "ok": true,
+     "ms": 5.5,
+     "ip": "149.154.167.220"
+    },
+    {
+     "stage": "tcp",
+     "ok": true,
+     "ms": 330.9,
+     "ip": "149.154.167.220"
+    },
+    {
+     "stage": "tls",
+     "ok": true,
+     "ms": 136.0,
+     "version": "TLSv1.2",
+     "cipher": "ECDHE-RSA-AES128-GCM-SHA256"
+    },
+    {
+     "stage": "ws",
+     "ok": true,
+     "ms": 70.8,
+     "status": "HTTP/1.1 101 Switching Protocols"
+    },
+    {
+     "stage": "mtproto",
+     "ok": false,
+     "ms": 8055.6,
+     "err": "timeout",
+     "err_detail": "The read operation timed out"
+    }
+   ],
+   "ok": false,
+   "failed_stage": "mtproto",
+   "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+   "kind": "ws",
+   "target": "venus.web.telegram.org",
+   "dc": 2,
+   "via": "direct"
+  },
+  {
+   "name": "dc4_ws_vesta",
+   "stages": [
+    {
+     "stage": "dns",
+     "ok": true,
+     "ms": 4.6,
+     "ip": "149.154.167.220"
+    },
+    {
+     "stage": "tcp",
+     "ok": true,
+     "ms": 233.2,
+     "ip": "149.154.167.220"
+    },
+    {
+     "stage": "tls",
+     "ok": true,
+     "ms": 508.5,
+     "version": "TLSv1.2",
+     "cipher": "ECDHE-RSA-AES128-GCM-SHA256"
+    },
+    {
+     "stage": "ws",
+     "ok": true,
+     "ms": 65.8,
+     "status": "HTTP/1.1 101 Switching Protocols"
+    },
+    {
+     "stage": "mtproto",
+     "ok": false,
+     "ms": 8136.5,
+     "err": "timeout",
+     "err_detail": "The read operation timed out"
+    }
+   ],
+   "ok": false,
+   "failed_stage": "mtproto",
+   "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+   "kind": "ws",
+   "target": "vesta.web.telegram.org",
+   "dc": 4,
+   "via": "direct"
+  }
+ ],
+ "https": [
+  {
+   "name": "https_web.telegram.org",
+   "stages": [
+    {
+     "stage": "dns",
+     "ok": true,
+     "ms": 5.6,
+     "ip": "149.154.167.220"
+    },
+    {
+     "stage": "tcp",
+     "ok": true,
+     "ms": 51.5,
+     "ip": "149.154.167.220"
+    },
+    {
+     "stage": "tls",
+     "ok": true,
+     "ms": 135.8,
+     "version": "TLSv1.3",
+     "cipher": "TLS_AES_256_GCM_SHA384"
+    },
+    {
+     "stage": "http",
+     "ok": true,
+     "ms": 195.0,
+     "status": "HTTP/1.1 200 OK"
+    }
+   ],
+   "ok": true,
+   "failed_stage": null,
+   "hint": null,
+   "kind": "https",
+   "target": "web.telegram.org",
+   "via": "direct"
+  }
+ ],
+ "via_app_ws_proxy": [
+  {
+   "name": "app_mtproto_dc2",
+   "stages": [
+    {
+     "stage": "dns",
+     "ok": true,
+     "ms": 0.0,
+     "ip": "127.0.0.1"
+    },
+    {
+     "stage": "tcp",
+     "ok": true,
+     "ms": 0.5,
+     "ip": "127.0.0.1"
+    },
+    {
+     "stage": "mtproto",
+     "ok": true,
+     "ms": 738.5,
+     "detail": "resPQ"
+    }
+   ],
+   "ok": true,
+   "failed_stage": null,
+   "hint": null,
+   "kind": "app_mtproto",
+   "target": "127.0.0.1:41080 (adb forward)",
+   "dc": 2
+  },
+  {
+   "name": "app_mtproto_dc4",
+   "stages": [
+    {
+     "stage": "dns",
+     "ok": true,
+     "ms": 0.0,
+     "ip": "127.0.0.1"
+    },
+    {
+     "stage": "tcp",
+     "ok": true,
+     "ms": 14.3,
+     "ip": "127.0.0.1"
+    },
+    {
+     "stage": "mtproto",
+     "ok": true,
+     "ms": 471.6,
+     "detail": "resPQ"
+    }
+   ],
+   "ok": true,
+   "failed_stage": null,
+   "hint": null,
+   "kind": "app_mtproto",
+   "target": "127.0.0.1:41080 (adb forward)",
+   "dc": 4
+  }
+ ],
+ "via_byedpi": [],
+ "ports": {
+  "all_listen_ports": [
+   1080
+  ],
+  "ws_proxy": 1080,
+  "byedpi": null,
+  "unattributed": []
+ },
+ "ws_proxy_frontend_guess": "mtproto/other",
+ "duration_s": 54.6,
+ "summary": {
+  "direct_dc_tcp": {
+   "ok": 0,
+   "total": 2
+  },
+  "ws": {
+   "ok": 0,
+   "total": 2
+  },
+  "https": {
+   "ok": 1,
+   "total": 1
+  },
+  "via_app_ws_proxy": {
+   "ok": 2,
+   "total": 2
+  },
+  "via_byedpi": null,
+  "failed_stages": [
+   "dc2_tcp443:tcp",
+   "dc2_ws_venus:mtproto",
+   "dc4_tcp443:tcp",
+   "dc4_ws_vesta:mtproto"
+  ]
+ }
+}

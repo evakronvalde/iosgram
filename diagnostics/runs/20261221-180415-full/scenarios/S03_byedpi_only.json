@@ -1,0 +1,412 @@
+{
+ "name": "S03_byedpi_only",
+ "snapshot_ref": "S03_byedpi_only",
+ "pids": [
+  28956
+ ],
+ "ports": {
+  "all_listen_ports": [
+   1089
+  ],
+  "ws_proxy": null,
+  "byedpi": 1089,
+  "unattributed": []
+ },
+ "listeners": [
+  {
+   "local": "127.0.0.1",
+   "lport": 1089,
+   "remote": "0.0.0.0",
+   "rport": 0,
+   "state": "LISTEN",
+   "uid": 10658,
+   "inode": "66760092"
+  }
+ ],
+ "conn_summary": {
+  "telegram_dc/SYN_SENT": 5,
+  "other/SYN_SENT": 1,
+  "other/ESTABLISHED": 5
+ },
+ "vpn_active": false,
+ "foreground": true,
+ "thread_total": "125",
+ "thread_names": "14 iosgram_proxy_c\n      4 PlayBillingLibr\n      4 Firebase Backgr\n      4 DispatchQueuePo\n      3 iosgram_assista\n      3 Firebase-Messag\n      3 DefaultDispatch\n      3 ConscryptStatsL\n      2 pool-13-thread-\n      2 globalQueue\n      2 binder:28956_1\n      2 GrallocUploadTh\n      1 writeFileQueue\n      1 thumbGenerating\n      1 themeQueue\n      1 storageQueue_4\n      1 storageQueue_3\n      1 storageQueue_2\n      1 storageQueue_1\n      1 storageQueue_0\n      1 statsSaveQueue\n      1 stageQueue\n      1 searchQueue\n      1 recordQueue\n      1 queued-work-loo\n      1 pool-15-thread-\n      1 phoneBookQueue\n      1 perfetto_hprof_\n      1 notificationsQu\n      1 messenger.iosui\n      1 mediaSendQueue\n      1 iosgram_warp_pr\n      1 iosgramWalRead-\n      1 iosgramVoskSpee\n      1 iosgramSafMusic\n      1 iosgramMusicEng\n      1 iosgramMusic\n      1 iosgramCovers\n      1 imageLoadQueue\n      1 hwuiTask1",
+ "meminfo": {
+  "pss_kb": 392074,
+  "rss_kb": 508021,
+  "swap_pss_kb": 79,
+  "java_heap_kb": 57892,
+  "native_heap_kb": 152916,
+  "code_kb": 62916,
+  "graphics_kb": 74105,
+  "stack_kb": 2856,
+  "private_other_kb": 34340,
+  "views": 679,
+  "activities": 1
+ },
+ "probes": {
+  "label": "S03_byedpi_only",
+  "vantage_note": "TCP/TLS/WS/MTProto пробы без пометки via=... идут с ПК (та же сеть, но НЕ Private DNS телефона); via=127.0.0.1 идут через локальные порты приложения по adb forward.",
+  "device_dns": [
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "web.telegram.org"
+   },
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "venus.web.telegram.org"
+   },
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "kws2.web.telegram.org"
+   },
+   {
+    "resolved_ip": "149.154.167.99",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 0,
+    "host": "telegram.org"
+   },
+   {
+    "resolved_ip": "104.16.133.229",
+    "unknown_host": false,
+    "tx": 1,
+    "rx": 1,
+    "rtt_ms": 25.6,
+    "host": "cloudflare.com"
+   }
+  ],
+  "direct": [
+   {
+    "name": "dc2_tcp443",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.0,
+      "ip": "149.154.167.51"
+     },
+     {
+      "stage": "tcp",
+      "ok": false,
+      "ms": 8015.1,
+      "err": "timeout",
+      "err_detail": "timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "tcp",
+    "hint": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса.",
+    "kind": "dc_tcp",
+    "target": "149.154.167.51:443",
+    "dc": 2,
+    "via": "direct"
+   },
+   {
+    "name": "dc4_tcp443",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.0,
+      "ip": "149.154.167.91"
+     },
+     {
+      "stage": "tcp",
+      "ok": false,
+      "ms": 8013.9,
+      "err": "timeout",
+      "err_detail": "timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "tcp",
+    "hint": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса.",
+    "kind": "dc_tcp",
+    "target": "149.154.167.91:443",
+    "dc": 4,
+    "via": "direct"
+   }
+  ],
+  "ws": [
+   {
+    "name": "dc2_ws_venus",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 3.0,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 49.0,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tls",
+      "ok": true,
+      "ms": 134.9,
+      "version": "TLSv1.2",
+      "cipher": "ECDHE-RSA-AES128-GCM-SHA256"
+     },
+     {
+      "stage": "ws",
+      "ok": true,
+      "ms": 58.1,
+      "status": "HTTP/1.1 101 Switching Protocols"
+     },
+     {
+      "stage": "mtproto",
+      "ok": false,
+      "ms": 8059.9,
+      "err": "timeout",
+      "err_detail": "The read operation timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "mtproto",
+    "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+    "kind": "ws",
+    "target": "venus.web.telegram.org",
+    "dc": 2,
+    "via": "direct"
+   },
+   {
+    "name": "dc4_ws_vesta",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 3.5,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 94.6,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tls",
+      "ok": true,
+      "ms": 160.4,
+      "version": "TLSv1.2",
+      "cipher": "ECDHE-RSA-AES128-GCM-SHA256"
+     },
+     {
+      "stage": "ws",
+      "ok": true,
+      "ms": 55.8,
+      "status": "HTTP/1.1 101 Switching Protocols"
+     },
+     {
+      "stage": "mtproto",
+      "ok": false,
+      "ms": 8097.7,
+      "err": "timeout",
+      "err_detail": "The read operation timed out"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "mtproto",
+    "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+    "kind": "ws",
+    "target": "vesta.web.telegram.org",
+    "dc": 4,
+    "via": "direct"
+   }
+  ],
+  "https": [
+   {
+    "name": "https_web.telegram.org",
+    "stages": [
+     {
+      "stage": "dns",
+      "ok": true,
+      "ms": 0.7,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tcp",
+      "ok": true,
+      "ms": 53.3,
+      "ip": "149.154.167.220"
+     },
+     {
+      "stage": "tls",
+      "ok": true,
+      "ms": 72.6,
+      "version": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384"
+     },
+     {
+      "stage": "http",
+      "ok": true,
+      "ms": 116.9,
+      "status": "HTTP/1.1 200 OK"
+     }
+    ],
+    "ok": true,
+    "failed_stage": null,
+    "hint": null,
+    "kind": "https",
+    "target": "web.telegram.org",
+    "via": "direct"
+   }
+  ],
+  "via_app_ws_proxy": [],
+  "via_byedpi": [
+   {
+    "name": "byedpi_https_web.telegram.org",
+    "stages": [
+     {
+      "stage": "proxy_tcp",
+      "ok": true,
+      "ms": 0.4
+     },
+     {
+      "stage": "socks5_connect",
+      "ok": false,
+      "ms": 3109.1,
+      "err": "refused",
+      "err_detail": "SOCKS5 rep=0x04"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "socks5_connect",
+    "hint": null,
+    "kind": "https",
+    "target": "web.telegram.org",
+    "via": "socks5://127.0.0.1:41089"
+   },
+   {
+    "name": "byedpi_https_telegram.org",
+    "stages": [
+     {
+      "stage": "proxy_tcp",
+      "ok": true,
+      "ms": 18.6
+     },
+     {
+      "stage": "socks5_connect",
+      "ok": false,
+      "ms": 3051.2,
+      "err": "refused",
+      "err_detail": "SOCKS5 rep=0x04"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "socks5_connect",
+    "hint": null,
+    "kind": "https",
+    "target": "telegram.org",
+    "via": "socks5://127.0.0.1:41089"
+   },
+   {
+    "name": "byedpi_dc2_tcp",
+    "stages": [
+     {
+      "stage": "proxy_tcp",
+      "ok": true,
+      "ms": 14.1
+     },
+     {
+      "stage": "socks5_connect",
+      "ok": false,
+      "ms": 3099.1,
+      "err": "refused",
+      "err_detail": "SOCKS5 rep=0x04"
+     }
+    ],
+    "ok": false,
+    "failed_stage": "socks5_connect",
+    "hint": null,
+    "kind": "dc_tcp",
+    "target": "149.154.167.51:443",
+    "dc": 2,
+    "via": "socks5://127.0.0.1:41089"
+   }
+  ],
+  "ports": {
+   "all_listen_ports": [
+    1089
+   ],
+   "ws_proxy": null,
+   "byedpi": 1089,
+   "unattributed": []
+  },
+  "duration_s": 58.1,
+  "summary": {
+   "direct_dc_tcp": {
+    "ok": 0,
+    "total": 2
+   },
+   "ws": {
+    "ok": 0,
+    "total": 2
+   },
+   "https": {
+    "ok": 1,
+    "total": 1
+   },
+   "via_app_ws_proxy": null,
+   "via_byedpi": {
+    "ok": 0,
+    "total": 3
+   },
+   "failed_stages": [
+    "byedpi_dc2_tcp:socks5_connect",
+    "byedpi_https_telegram.org:socks5_connect",
+    "byedpi_https_web.telegram.org:socks5_connect",
+    "dc2_tcp443:tcp",
+    "dc2_ws_venus:mtproto",
+    "dc4_tcp443:tcp",
+    "dc4_ws_vesta:mtproto"
+   ]
+  }
+ },
+ "perf_window": {
+  "cpu_pct": {
+   "avg": 14.5,
+   "max": 73.2,
+   "min": 6.0,
+   "n": 21
+  },
+  "rss_kb": {
+   "avg": 425702.5,
+   "max": 429356,
+   "min": 424192,
+   "n": 21
+  },
+  "pss_kb": {
+   "avg": 386857.8,
+   "max": 409026,
+   "min": 374062,
+   "n": 21
+  },
+  "threads": {
+   "avg": 122.8,
+   "max": 127,
+   "min": 121,
+   "n": 21
+  },
+  "temp_c": {
+   "avg": 30.1,
+   "max": 30.2,
+   "min": 30.1,
+   "n": 21
+  }
+ }
+}

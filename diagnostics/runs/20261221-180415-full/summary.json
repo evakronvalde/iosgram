@@ -1,0 +1,163 @@
+{
+ "run": "20261221-180415-full",
+ "device": {
+  "manufacturer": "samsung",
+  "model": "SM-A556E",
+  "device": "a55x",
+  "android": "17",
+  "sdk": "37",
+  "build": "CP2A.260605.016.A556EXXUIEZJ1",
+  "oneui_api": "90000",
+  "security_patch": "2026-10-05",
+  "abi": "arm64-v8a",
+  "package": "org.telegram.messenger.iosui",
+  "package_dump": "versionCode=74309 minSdk=23 targetSdk=36\n    versionName=13.4.6\n    lastUpdateTime=2026-12-20 14:03:24\n    installerPackageName=com.google.android.packageinstaller\n      firstInstallTime=2026-12-06 20:56:28",
+  "installed": true,
+  "uid": 10658,
+  "clock_offset_s": -1.62,
+  "uid_method": "pm",
+  "adb_version": "Android Debug Bridge version 1.0.41",
+  "adb_transport": "usb"
+ },
+ "private_dns_unchanged": null,
+ "findings": [
+  {
+   "id": "F-RESTART",
+   "severity": "HIGH",
+   "status": "CONFIRMED",
+   "title": "Процесс приложения завершался без команды инструмента (краш/убит системой)"
+  },
+  {
+   "id": "F-NET-FLAKY",
+   "severity": "MEDIUM",
+   "status": "CONFIRMED",
+   "title": "Нестабильные пробы (иногда проходят, иногда нет)"
+  },
+  {
+   "id": "F-CPU",
+   "severity": "MEDIUM",
+   "status": "CONFIRMED",
+   "title": "Высокая средняя нагрузка CPU процесса: 63.7% (от одного ядра)"
+  },
+  {
+   "id": "F-KILLS",
+   "severity": "INFO",
+   "status": "CONFIRMED",
+   "title": "В системном логе есть записи об остановке/убийстве процесса приложения"
+  },
+  {
+   "id": "F-NET-STAGES",
+   "severity": "INFO",
+   "status": "CONFIRMED",
+   "title": "Пробы, не прошедшие ни разу (с указанием стадии)"
+  },
+  {
+   "id": "F-WS-EFFECT",
+   "severity": "INFO",
+   "status": "CONFIRMED",
+   "title": "Эффект WS-прокси: MTProto-handshake напрямую vs через локальный прокси приложения"
+  },
+  {
+   "id": "F-ORDER",
+   "severity": "INFO",
+   "status": "NOT_REPRODUCED",
+   "title": "Влияние порядка включения WS-прокси и ByeDPI: различий в этом прогоне нет (не доказывает отсутствие проблемы - повтори)"
+  },
+  {
+   "id": "F-CHAIN",
+   "severity": "INFO",
+   "status": "CONFIRMED",
+   "title": "Реальная схема трафика (не по переключателям): все компоненты в ОДНОМ процессе; ByeDPI получает трафик только если Go-ядро открывает соединения на его SOCKS5-порт"
+  }
+ ],
+ "scenarios": {
+  "S01": {
+   "status": "done"
+  },
+  "S02": {
+   "status": "done"
+  },
+  "S03": {
+   "status": "done"
+  },
+  "S04": {
+   "status": "done"
+  },
+  "S05": {
+   "status": "done"
+  },
+  "S06": {
+   "status": "done"
+  },
+  "S07": {
+   "status": "done"
+  },
+  "S08": {
+   "status": "done"
+  },
+  "S09": {
+   "status": "done"
+  },
+  "S11": {
+   "status": "done"
+  },
+  "S12": {
+   "status": "done"
+  },
+  "S13": {
+   "status": "done"
+  }
+ },
+ "limitations": [],
+ "redaction": {
+  "enabled": true,
+  "replacements": {
+   "secret_kv": 99,
+   "lan_ip": 2
+  },
+  "note": "Переписки и медиа не читаются. Публичные IP Telegram/Cloudflare сохранены намеренно - они нужны для анализа."
+ },
+ "log_stats": {
+  "lines": 463738,
+  "fatal": 0,
+  "anr": 0,
+  "native_crash": 0,
+  "proxy_lines": 8576,
+  "byedpi_lines": 17,
+  "pids_seen": {},
+  "kills": [
+   "         1797866893.200  1256  1415 I ActivityManager: Killing 28956:org.telegram.messenger.iosui/u0a658 (adj 900): remove task",
+   "         1797866978.307 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+   "         1797866978.389  1256  7675 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 19278",
+   "         1797866978.397  1256  7675 I ActivityManager: Killing 17938:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 19278",
+   "         1797867051.810 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+   "         1797867051.903  1256  5062 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 20455",
+   "         1797867051.911  1256  5062 I ActivityManager: Killing 19439:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 20455",
+   "         1797867060.018 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+   "         1797867060.085  1256 10892 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 20844",
+   "         1797867060.091  1256 10892 I ActivityManager: Killing 20572:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 20844",
+   "         1797867068.206 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+   "         1797867068.273  1256  6295 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 21164",
+   "         1797867068.276  1256  6295 I ActivityManager: Killing 20912:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 21164",
+   "         1797867380.459 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+   "         1797867380.536  1256 10389 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 24330",
+   "         1797867380.539  1256 10389 I ActivityManager: Killing 21208:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 24330",
+   "         1797867388.768 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+   "         1797867388.826  1256 10677 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 24682",
+   "         1797867388.831  1256 10677 I ActivityManager: Killing 24440:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 24682",
+   "         1797867397.008 29643 29643 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+   "         1797867397.082  1256  5062 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 25088",
+   "         1797867397.085  1256  5062 I ActivityManager: Killing 24734:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 25088"
+  ],
+  "app_pids": [
+   17938,
+   19439,
+   20572,
+   20912,
+   21208,
+   24440,
+   24734,
+   25152
+  ]
+ }
+}

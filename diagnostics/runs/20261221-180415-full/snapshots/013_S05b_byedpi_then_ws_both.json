@@ -1,0 +1,422 @@
+{
+ "label": "S05b_byedpi_then_ws_both",
+ "t": 1797866010.394,
+ "iso": "2026-12-21T18:13:30",
+ "pids": [
+  28956
+ ],
+ "private_dns": {
+  "mode": "hostname",
+  "specifier": "free.pereval.top"
+ },
+ "battery": {
+  "level": 52,
+  "temperature": 302,
+  "status": 3,
+  "voltage": 3823,
+  "ac_powered": "false",
+  "usb_powered": "false",
+  "wireless_powered": "false",
+  "charge_counter": 2600000,
+  "health": 2,
+  "temp_c": 30.2
+ },
+ "net": {
+  "app_uid": 10658,
+  "listeners": [
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "0.0.0.0",
+    "rport": 0,
+    "state": "LISTEN",
+    "uid": 10658,
+    "inode": "66833821"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1089,
+    "remote": "0.0.0.0",
+    "rport": 0,
+    "state": "LISTEN",
+    "uid": 10658,
+    "inode": "66811075"
+   }
+  ],
+  "connections": [
+   {
+    "local": "192.168.31.x",
+    "lport": 58416,
+    "remote": "104.21.33.146",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818869",
+    "class": "cloudflare"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 57848,
+    "remote": "188.114.97.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66832635",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35360,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66835508",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35372,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818783",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35382,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818784",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 57864,
+    "remote": "188.114.97.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818793",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35336,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66817380",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35368,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834569",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35340,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66833822",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35368,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66817383",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35396,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66833846",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35344,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818780",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35360,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66817382",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 57910,
+    "remote": "188.114.97.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66817399",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35340,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818778",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35336,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834564",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35396,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834578",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35394,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818785",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 34748,
+    "remote": "104.21.73.83",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66833850",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35394,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66833837",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 35332,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66817378",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 57876,
+    "remote": "188.114.97.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834587",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35344,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66833827",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 45712,
+    "remote": "188.114.96.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66818868",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35372,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66833833",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 57870,
+    "remote": "188.114.97.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834586",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35332,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834559",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 45698,
+    "remote": "188.114.96.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66833855",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 35382,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834575",
+    "class": "loopback"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 57882,
+    "remote": "188.114.97.1",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66834592",
+    "class": "cloudflare"
+   },
+   {
+    "local": "192.168.31.x",
+    "lport": 56234,
+    "remote": "8.8.4.4",
+    "rport": 443,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "66727298",
+    "class": "other"
+   }
+  ],
+  "conn_summary": {
+   "cloudflare/ESTABLISHED": 10,
+   "loopback/ESTABLISHED": 20,
+   "other/ESTABLISHED": 1
+  },
+  "other_apps_loopback_listeners_count": 0,
+  "ok": true
+ },
+ "vpn": {
+  "vpn_active": false,
+  "vpn_networks": [],
+  "vpn_like_interfaces": [],
+  "ignored_kernel_tunnels": [
+   "erspan0",
+   "gre0",
+   "gretap0",
+   "ip6_vti0",
+   "ip6gre0",
+   "ip6tnl0",
+   "ip_vti0",
+   "sit0",
+   "tunl0"
+  ],
+  "network_agents": [
+   {
+    "network": "705",
+    "iface": "rmnet17",
+    "transports": "CELLULAR"
+   },
+   {
+    "network": "790",
+    "iface": "rmnet1",
+    "transports": "CELLULAR"
+   },
+   {
+    "network": "793",
+    "iface": "wlan0",
+    "transports": "WIFI"
+   }
+  ],
+  "default_network_id": "793",
+  "tun_like_interfaces": []
+ },
+ "foreground": true,
+ "meminfo": {
+  "pss_kb": 459194,
+  "rss_kb": 576485,
+  "swap_pss_kb": 79,
+  "java_heap_kb": 58720,
+  "native_heap_kb": 163644,
+  "code_kb": 63380,
+  "graphics_kb": 128933,
+  "stack_kb": 2976,
+  "private_other_kb": 34440,
+  "views": 774,
+  "activities": 1
+ },
+ "threads": {
+  "top_threads": "Threads: 127 total,   0 running, 127 sleeping,   0 stopped,   0 zombie\n  Mem:    11433M total,    11157M used,      276M free,        2M buffers\n Swap:    12287M total,     4332M used,     7955M free,     3185M cached\n800%cpu  97%user   3%nice  59%sys 624%idle   0%iow  10%irq   7%sirq   0%host\n  TID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ THREAD          PROCESS\n 3191 u0_a658      20   0  22G 427M 173M S  3.4   3.7   0:00.05 iosgram_proxy_c org.telegram.messenger.iosui\n30307 u0_a658      20   0  22G 427M 173M S  3.4   3.7   0:00.19 iosgram_proxy_c org.telegram.messenger.iosui\n30282 u0_a658      15  -5  22G 427M 173M S  3.4   3.7   0:00.41 Thread-35       org.telegram.messenger.iosui\n28956 u0_a658      10 -10  22G 427M 173M S  3.4   3.7   2:38.78 messenger.iosui org.telegram.messenger.iosui\n 8306 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 iosgram_proxy_c org.telegram.messenger.iosui\n 8253 u0_a658      16  -4  22G 427M 173M S  0.0   3.7   0:00.07 DispatchQueuePo org.telegram.messenger.iosui\n 8255 u0_a658      16  -4  22G 427M 173M S  0.0   3.7   0:00.06 DispatchQueuePo org.telegram.messenger.iosui\n 8254 u0_a658      16  -4  22G 427M 173M S  0.0   3.7   0:00.06 DispatchQueuePo org.telegram.messenger.iosui\n 8243 u0_a658      30  10  22G 427M 173M S  0.0   3.7   0:00.00 AsyncTask #16   org.telegram.messenger.iosui\n 8242 u0_a658      30  10  22G 427M 173M S  0.0   3.7   0:00.01 iosgramArtworkH org.telegram.messenger.iosui\n 8239 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.06 iosgramWalRead- org.telegram.messenger.iosui\n 7717 u0_a658      16  -4  22G 427M 173M S  0.0   3.7   0:00.03 globalQueue     org.telegram.messenger.iosui\n32604 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.18 iosgram_proxy_c org.telegram.messenger.iosui\n31768 u0_a658      30  10  22G 427M 173M S  0.0   3.7   0:00.00 android.bg      org.telegram.messenger.iosui\n31748 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.01 iosgramCovers   org.telegram.messenger.iosui\n31743 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.17 iosgramWalRead- org.telegram.messenger.iosui\n31742 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 iosgramSafMusic org.telegram.messenger.iosui\n31504 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:07.80 binder:28956_A  org.telegram.messenger.iosui\n30893 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:09.69 binder:28956_9  org.telegram.messenger.iosui\n30639 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:05.30 binder:28956_8  org.telegram.messenger.iosui\n30617 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.42 binder:28956_7  org.telegram.messenger.iosui\n30614 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:13.28 binder:28956_6  org.telegram.messenger.iosui\n30538 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:42.50 LottieLow-1     org.telegram.messenger.iosui\n30514 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:42.49 LottieLow-0     org.telegram.messenger.iosui\n30511 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.08 binder:28956_5  org.telegram.messenger.iosui\n30510 u0_a658      24   4  22G 427M 173M S  0.0   3.7   0:00.05 cache generator org.telegram.messenger.iosui\n30402 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 ExoPlayer:Backg org.telegram.messenger.iosui\n30355 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.17 iosgram_proxy_c org.telegram.messenger.iosui\n30350 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.06 writeFileQueue  org.telegram.messenger.iosui\n30349 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:07.68 binder:28956_1  org.telegram.messenger.iosui\n30332 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30335 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30327 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.02 iosgram_proxy_c org.telegram.messenger.iosui\n30334 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30330 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.04 iosgram_proxy_c org.telegram.messenger.iosui\n30319 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.11 iosgram_proxy_c org.telegram.messenger.iosui\n30318 u0_a658      15  -5  22G 427M 173M S  0.0   3.7   0:00.14 statsSaveQueue  org.telegram.messenger.iosui\n30323 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.10 iosgram_proxy_c org.telegram.messenger.iosui\n30317 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 SurfaceSyncGrou org.telegram.messenger.iosui\n30313 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 iosgram_proxy_c org.telegram.messenger.iosui\n30311 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.16 iosgram_proxy_c org.telegram.messenger.iosui\n30309 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.60 iosgram_proxy_c org.telegram.messenger.iosui\n30310 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.17 iosgram_proxy_c org.telegram.messenger.iosui\n30312 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.17 iosgram_proxy_c org.telegram.messenger.iosui\n30306 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n30303 u0_a658      18  -2  22G 427M 173M S  0.0   3.7   0:09.73 hwuiTask1       org.telegram.messenger.iosui\n30301 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 ProtoLogBackgro org.telegram.messenger.iosui\n30302 u0_a658      18  -2  22G 427M 173M S  0.0   3.7   0:09.72 hwuiTask0       org.telegram.messenger.iosui\n30300 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.35 pool-13-thread- org.telegram.messenger.iosui\n30299 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.05 Lottie-3        org.telegram.messenger.iosui\n30297 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 dialogsDiffQueu org.telegram.messenger.iosui\n30296 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.06 Lottie-2        org.telegram.messenger.iosui\n30295 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.05 Lottie-1        org.telegram.messenger.iosui\n30294 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 iosgram_assista org.telegram.messenger.iosui\n30293 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 iosgram_assista org.telegram.messenger.iosui\n30292 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.00 iosgram_assista org.telegram.messenger.iosui\n30289 u0_a658      20   0  22G 427M 173M S  0.0   3.7   0:00.05 Lottie-0        org.telegram.messenger.iosui\n30284 u0_a658      12  -8  22G 427M 173M S  0.0   3.7   0:00.00 fileEncodingQue org.telegram.messenger.iosui\n30283 u0_a658      12  -8  22G 427M 173M S  0.0   3.7   0:00.00 recordQueue     org.telegram.messenger.iosui\n30279 u0_a658      15  -5  22G 427M 173M S  0.0   3.7   0:00.00 storageQueue_4  org.telegram.messenger.iosui",
+  "thread_name_counts": "15 iosgram_proxy_c\n      4 PlayBillingLibr\n      4 Firebase Backgr\n      3 iosgram_assista\n      3 Firebase-Messag\n      3 DispatchQueuePo\n      3 DefaultDispatch\n      3 ConscryptStatsL\n      2 pool-13-thread-\n      2 iosgramWalRead-\n      2 globalQueue\n      2 binder:28956_1\n      2 GrallocUploadTh\n      1 writeFileQueue\n      1 thumbGenerating\n      1 themeQueue\n      1 storageQueue_4\n      1 storageQueue_3\n      1 storageQueue_2\n      1 storageQueue_1\n      1 storageQueue_0\n      1 statsSaveQueue\n      1 stageQueue\n      1 searchQueue\n      1 recordQueue\n      1 queued-work-loo\n      1 pool-15-thread-\n      1 phoneBookQueue\n      1 perfetto_hprof_\n      1 notificationsQu\n      1 messenger.iosui\n      1 mediaSendQueue\n      1 iosgram_warp_pr\n      1 iosgramVoskSpee\n      1 iosgramSafMusic\n      1 iosgramMusicEng\n      1 iosgramMusic\n      1 iosgramCovers\n      1 imageLoadQueue\n      1 hwuiTask1",
+  "thread_total": "126"
+ },
+ "fd_count": null,
+ "cpu_ticks": 107258
+}

@@ -1,0 +1,923 @@
+{
+ "S01": {
+  "title": "Все механизмы выключены (baseline)",
+  "status": "done",
+  "state": {
+   "pids": [
+    28956
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "telegram_dc/SYN_SENT": 5,
+    "other/ESTABLISHED": 4
+   }
+  }
+ },
+ "S02": {
+  "title": "Только WS-прокси",
+  "status": "done",
+  "state": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": null,
+   "all_ports": [
+    1080
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 4,
+    "cloudflare/ESTABLISHED": 2,
+    "other/ESTABLISHED": 5
+   }
+  }
+ },
+ "S03": {
+  "title": "Только ByeDPI",
+  "status": "done",
+  "state": {
+   "pids": [
+    28956
+   ],
+   "ws_port": null,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "telegram_dc/SYN_SENT": 5,
+    "other/SYN_SENT": 1,
+    "other/ESTABLISHED": 5
+   }
+  }
+ },
+ "S04": {
+  "title": "WS-прокси, затем ByeDPI",
+  "status": "done",
+  "after_ws": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": null,
+   "all_ports": [
+    1080
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 4,
+    "cloudflare/ESTABLISHED": 2,
+    "other/ESTABLISHED": 5
+   }
+  },
+  "after_both": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 4,
+    "cloudflare/ESTABLISHED": 2,
+    "other/ESTABLISHED": 2
+   }
+  }
+ },
+ "S05": {
+  "title": "ByeDPI, затем WS-прокси",
+  "status": "done",
+  "after_dpi": {
+   "pids": [
+    28956
+   ],
+   "ws_port": null,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "telegram_dc/SYN_SENT": 5,
+    "other/SYN_SENT": 1,
+    "other/CLOSE_WAIT": 1,
+    "other/ESTABLISHED": 1
+   }
+  },
+  "after_both": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "cloudflare/ESTABLISHED": 10,
+    "loopback/ESTABLISHED": 20,
+    "other/ESTABLISHED": 1
+   }
+  }
+ },
+ "S06": {
+  "title": "Почти одновременный запуск",
+  "status": "done",
+  "state": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 0,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto",
+     "https_web.telegram.org:tls"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 12,
+    "cloudflare/ESTABLISHED": 6,
+    "loopback/CLOSE_WAIT": 2,
+    "other/ESTABLISHED": 1
+   }
+  }
+ },
+ "S07": {
+  "title": "Выключение одного при работающем втором",
+  "status": "done",
+  "ws_off": {
+   "pids": [
+    28956
+   ],
+   "ws_port": null,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "telegram_dc/SYN_SENT": 5,
+    "other/SYN_SENT": 1,
+    "loopback/CLOSE_WAIT": 2,
+    "other/ESTABLISHED": 1
+   }
+  },
+  "dpi_off": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": null,
+   "all_ports": [
+    1080
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "cloudflare/ESTABLISHED": 2,
+    "loopback/ESTABLISHED": 4,
+    "loopback/CLOSE_WAIT": 2,
+    "other/ESTABLISHED": 1
+   }
+  }
+ },
+ "S08": {
+  "title": "Перезапуск одного при работающем втором",
+  "status": "done",
+  "ws_restart": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 14,
+    "cloudflare/ESTABLISHED": 5,
+    "other/ESTABLISHED": 3
+   }
+  },
+  "dpi_restart": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 16,
+    "cloudflare/ESTABLISHED": 8,
+    "loopback/CLOSE_WAIT": 3,
+    "other/ESTABLISHED": 1
+   }
+  }
+ },
+ "S09": {
+  "title": "Оба остановлены и запущены повторно",
+  "status": "done",
+  "state": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 2,
+    "cloudflare/ESTABLISHED": 1,
+    "other/ESTABLISHED": 5
+   }
+  }
+ },
+ "S11": {
+  "title": "Фон и возврат",
+  "status": "done",
+  "before": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 2,
+    "cloudflare/ESTABLISHED": 1,
+    "other/ESTABLISHED": 5
+   }
+  },
+  "in_background": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 0,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "app_mtproto_dc2:mtproto",
+     "app_mtproto_dc4:mtproto",
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {}
+  },
+  "after_return": {
+   "pids": [
+    28956
+   ],
+   "ws_port": 1080,
+   "byedpi_port": 1089,
+   "all_ports": [
+    1080,
+    1089
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 1,
+     "total": 2
+    },
+    "via_byedpi": {
+     "ok": 0,
+     "total": 3
+    },
+    "failed_stages": [
+     "app_mtproto_dc2:mtproto",
+     "byedpi_dc2_tcp:socks5_connect",
+     "byedpi_https_telegram.org:socks5_connect",
+     "byedpi_https_web.telegram.org:socks5_connect",
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {}
+  }
+ },
+ "S12": {
+  "title": "Восстановление после завершения процесса",
+  "status": "done",
+  "before": {
+   "pids": [
+    17938
+   ],
+   "ws_port": 1080,
+   "byedpi_port": null,
+   "all_ports": [
+    1080
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 4,
+    "cloudflare/ESTABLISHED": 2,
+    "other/ESTABLISHED": 1
+   }
+  },
+  "time_to_pid_s": 2.2,
+  "time_to_listener_s": 0.7,
+  "auto_recovered": true,
+  "after": {
+   "pids": [
+    19439
+   ],
+   "ws_port": 1080,
+   "byedpi_port": null,
+   "all_ports": [
+    1080
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 10,
+    "cloudflare/ESTABLISHED": 5,
+    "other/ESTABLISHED": 1
+   }
+  }
+ },
+ "S13": {
+  "title": "Перезапуск самого приложения",
+  "status": "done",
+  "runs": [
+   {
+    "i": 1,
+    "time_to_listener_s": 1.4,
+    "ports": [
+     1080
+    ]
+   },
+   {
+    "i": 2,
+    "time_to_listener_s": 1.4,
+    "ports": [
+     1080
+    ]
+   },
+   {
+    "i": 3,
+    "time_to_listener_s": 1.4,
+    "ports": [
+     1080
+    ]
+   }
+  ],
+  "listener_set_consistent": true,
+  "after": {
+   "pids": [
+    21208
+   ],
+   "ws_port": 1080,
+   "byedpi_port": null,
+   "all_ports": [
+    1080
+   ],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": {
+     "ok": 2,
+     "total": 2
+    },
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": false,
+   "conn_summary": {
+    "loopback/ESTABLISHED": 12,
+    "cloudflare/ESTABLISHED": 6,
+    "other/ESTABLISHED": 1
+   }
+  }
+ }
+}
