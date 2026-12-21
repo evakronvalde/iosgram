@@ -1,0 +1,63 @@
+{
+ "label": "probe:route_cf_first_1",
+ "t": 1797868181.209,
+ "iso": "2026-12-21T18:49:49",
+ "pids": [],
+ "private_dns": {
+  "mode": "hostname",
+  "specifier": "timeout"
+ },
+ "battery": {},
+ "net": {
+  "app_uid": 10658,
+  "listeners": [
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "0.0.0.0",
+    "rport": 0,
+    "state": "LISTEN",
+    "uid": 10658,
+    "inode": "67076663"
+   }
+  ],
+  "connections": [
+   {
+    "local": "192.168.31.x",
+    "lport": 58472,
+    "remote": "172.67.189.26",
+    "rport": 80,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "67083151",
+    "class": "cloudflare"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 43492,
+    "remote": "127.0.0.1",
+    "rport": 1080,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "67079541",
+    "class": "loopback"
+   },
+   {
+    "local": "127.0.0.1",
+    "lport": 1080,
+    "remote": "127.0.0.1",
+    "rport": 43492,
+    "state": "ESTABLISHED",
+    "uid": 10658,
+    "inode": "67083146",
+    "class": "loopback"
+   }
+  ],
+  "conn_summary": {
+   "cloudflare/ESTABLISHED": 1,
+   "loopback/ESTABLISHED": 2
+  },
+  "other_apps_loopback_listeners_count": 0,
+  "ok": true
+ }
+}

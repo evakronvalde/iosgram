@@ -1,0 +1,1 @@
+         1797867680.259  1256  1415 I ActivityManager: Killing 25152:org.telegram.messenger.iosui/u0a658 (adj 900): remove task

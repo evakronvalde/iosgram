@@ -1,0 +1,272 @@
+{
+ "tool": "ciadpi (оригинальный hufrea/byedpi) на ПК",
+ "ciadpi": "C:\\iosgram-test\\iosgram-diag\\tools_bin\\ciadpi.exe",
+ "targets": [
+  "web.telegram.org",
+  "telegram.org",
+  "t.me"
+ ],
+ "repeats": 3,
+ "date": "2026-12-21 19:14",
+ "caveat": "Сеть ПК и движок ПК могут отличаться от телефона и встроенного движка приложения - это отбор кандидатов, а не итог.",
+ "baseline": {
+  "n": 9,
+  "success_rate": 1.0,
+  "tls_ms_median": 79.5,
+  "tls_ms_stdev": 328.6,
+  "fails": {}
+ },
+ "presets": [
+  {
+   "id": "universal_rf",
+   "name": "Универсальная (6 групп, авто)",
+   "args": "-T 1 -r1+s -o1 -d1 -s0 -At,r,s -o1 -r-5+se -At,r,s -d1+s -r1+s -At,r,s -q1+s -s25+s -o5+s -At,r,s -s1 -q1 -Y -r1+s -At,r,s -Ku -a1 -An -o1 -d1",
+   "groups": 7,
+   "start_error": "C:\\iosgram-test\\iosgram-diag\\tools_bin\\ciadpi.exe: unknown option -- Y\r\n"
+  },
+  {
+   "id": "classic_t2_big4",
+   "name": "Т2 / Мегафон / Билайн / МТС / Yota",
+   "args": "-T 1 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -d1 -s1+s -r1+s -As",
+   "groups": 4,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 91.3,
+   "tls_ms_stdev": 54.3,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "byebyedpi_default",
+   "name": "ByeByeDPI (по умолчанию)",
+   "args": "-Ku -a1 -An -o1 -At,r,s -d1",
+   "groups": 3,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 125.9,
+   "tls_ms_stdev": 747.4,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "better_byedpi",
+   "name": "Better-ByeDPI (строгий ТСПУ)",
+   "args": "-Kt,h -d1 -s1+s -r1+s -An -Ku -a1 -An",
+   "groups": 3,
+   "n": 9,
+   "success_rate": 0.889,
+   "tls_ms_median": 326.1,
+   "tls_ms_stdev": 83.5,
+   "fails": {
+    "tls:tls_error": 1
+   },
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "rostelecom_end",
+   "name": "Ростелеком (TLS rec end)",
+   "args": "-o1 -r-5+se -T 1 -At,r,s -r1+s",
+   "groups": 2,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 149.2,
+   "tls_ms_stdev": 134.3,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "rostelecom_oob25",
+   "name": "Ростелеком (OOB 25+s)",
+   "args": "-o1 -o25+s -T 1 -At,r,s -r1+s",
+   "groups": 2,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 178.9,
+   "tls_ms_stdev": 87.4,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "megafon_2026",
+   "name": "Мегафон 2026 (disoob + split)",
+   "args": "-q1+s -s25+s -o5+s -As",
+   "groups": 2,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 417.5,
+   "tls_ms_stdev": 122.7,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "megafon_yota_sack",
+   "name": "Мегафон / Yota (drop-sack)",
+   "args": "-s1 -q1 -Y -Ar -s5 -o1+s -At -f-1 -r1+s -As -s1 -o1+s -s-1 -An",
+   "groups": 5,
+   "start_error": "C:\\iosgram-test\\iosgram-diag\\tools_bin\\ciadpi.exe: unknown option -- Y\r\n"
+  },
+  {
+   "id": "mts_fake_tls",
+   "name": "МТС / YouTube 2026 (Fake TLS)",
+   "args": "-o1 -r-5+se -a1 -At,r,s -d1 -n google.com -Qr -f-1 -r2 -a1 -An",
+   "groups": 3,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 140.9,
+   "tls_ms_stdev": 15.8,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "ladder_aggressive",
+   "name": "Лесенка (агрессивный multi-split)",
+   "args": "-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -As",
+   "groups": 2,
+   "start_error": "C:\\iosgram-test\\iosgram-diag\\tools_bin\\ciadpi.exe: unknown option -- S\r\n"
+  },
+  {
+   "id": "fake_sni_ttl5",
+   "name": "Fake SNI google.com (TTL 5)",
+   "args": "-n www.google.com -q1+s -O1 -s25+s -t5",
+   "groups": 1,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 219.2,
+   "tls_ms_stdev": 167.9,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "soundcloud_ttl7",
+   "name": "SoundCloud / Дом.ру (TTL 7)",
+   "args": "-f-1 -t7 -n www.google.com -d1+s -r1+s",
+   "groups": 1,
+   "n": 9,
+   "success_rate": 0.889,
+   "tls_ms_median": 319.1,
+   "tls_ms_stdev": 111.5,
+   "fails": {
+    "tls:reset": 1
+   },
+   "kbps": 2890.7,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "disorder3_split25",
+   "name": "Disorder 3 + Split 25+s",
+   "args": "-d3 -s25+s -r1+s",
+   "groups": 1,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 224.4,
+   "tls_ms_stdev": 257.9,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "oob_http_mix",
+   "name": "OOB 1 + TLS + HTTP Host mix",
+   "args": "-T 1 -o1 -r1+s -M h,d -At,r,s -d1+s -r1+s",
+   "groups": 2,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 215.7,
+   "tls_ms_stdev": 119.5,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "tlsrec_auto_2026",
+   "name": "TLS Record + Fake (авто 2026)",
+   "args": "-T 1 -r1+s -d1+s -At,r,s -o2 -r1+s -d1 -At,r,s -f-1 -t3 -n www.google.com -r1+s -At,r,s -d1 -s1+s -r1+s",
+   "groups": 4,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 417.5,
+   "tls_ms_stdev": 148.6,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  {
+   "id": "disorder_sni_fast",
+   "name": "Disorder SNI + TLS (быстрый)",
+   "args": "-T 1 -d1+s -r1+s -At,r,s -s1+s -r1+s -At,r,s -d2 -r2",
+   "groups": 3,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 331.3,
+   "tls_ms_stdev": 171.5,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  }
+ ],
+ "profiles": {
+  "stability": {
+   "id": "mts_fake_tls",
+   "name": "МТС / YouTube 2026 (Fake TLS)",
+   "args": "-o1 -r-5+se -a1 -At,r,s -d1 -n google.com -Qr -f-1 -r2 -a1 -An",
+   "groups": 3,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 140.9,
+   "tls_ms_stdev": 15.8,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  "speed": {
+   "id": "classic_t2_big4",
+   "name": "Т2 / Мегафон / Билайн / МТС / Yota",
+   "args": "-T 1 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -d1 -s1+s -r1+s -As",
+   "groups": 4,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 91.3,
+   "tls_ms_stdev": 54.3,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  "battery_heuristic": {
+   "id": "fake_sni_ttl5",
+   "name": "Fake SNI google.com (TTL 5)",
+   "args": "-n www.google.com -q1+s -O1 -s25+s -t5",
+   "groups": 1,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 219.2,
+   "tls_ms_stdev": 167.9,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  "balanced": {
+   "id": "classic_t2_big4",
+   "name": "Т2 / Мегафон / Билайн / МТС / Yota",
+   "args": "-T 1 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -d1 -s1+s -r1+s -As",
+   "groups": 4,
+   "n": 9,
+   "success_rate": 1.0,
+   "tls_ms_median": 91.3,
+   "tls_ms_stdev": 54.3,
+   "fails": {},
+   "kbps": null,
+   "proxy_cpu_s": null
+  },
+  "conditions": "baseline успех 100%; цели ['web.telegram.org', 'telegram.org', 't.me']; повторов 3; 2026-12-21 19:14",
+  "disclaimer": "Профиль 'battery' на ПК - эвристика (CPU процесса ciadpi или число групп). Реальный расход батареи измеряется только на телефоне. Профили не универсальны для всех сетей.",
+  "warning": "Без ByeDPI всё доступно с ПК - блокировка в момент проверки не воспроизведена, выбор профилей малоинформативен."
+ }
+}

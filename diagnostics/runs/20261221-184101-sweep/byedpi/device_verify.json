@@ -1,0 +1,475 @@
+[
+ {
+  "id": "universal_rf",
+  "args": "-T 1 -r1+s -o1 -d1 -s0 -At,r,s -o1 -r-5+se -At,r,s -d1+s -r1+s -At,r,s -q1+s -s25+s -o5+s -At,r,s -s1 -q1 -Y -r1+s -At,r,s -Ku -a1 -An -o1 -d1",
+  "args_confirmed_in_log": false,
+  "success_rate": null,
+  "runs": [
+   {
+    "run": 1,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 5
+     },
+     "ws": {
+      "ok": 0,
+      "total": 10
+     },
+     "https": {
+      "ok": 2,
+      "total": 3
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 5
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc1:tcp",
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc3:tcp",
+      "app_mtproto_dc4:tcp",
+      "app_mtproto_dc5:tcp",
+      "dc1_tcp443:tcp",
+      "dc1_ws_kws1:tcp",
+      "dc1_ws_pluto:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_kws2:mtproto",
+      "dc2_ws_venus:mtproto",
+      "dc3_tcp443:tcp",
+      "dc3_ws_aurora:tcp",
+      "dc3_ws_kws3:tcp",
+      "dc4_tcp443:tcp",
+      "dc4_ws_kws4:mtproto",
+      "dc4_ws_vesta:mtproto",
+      "dc5_tcp443:tcp",
+      "dc5_ws_flora:tcp",
+      "dc5_ws_kws5:tcp",
+      "https_web.telegram.org:tcp"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   },
+   {
+    "run": 2,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc4:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "classic_t2_big4",
+  "args": "-T 1 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -d1 -s1+s -r1+s -As",
+  "args_confirmed_in_log": false,
+  "success_rate": null,
+  "runs": [
+   {
+    "run": 1,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 5
+     },
+     "ws": {
+      "ok": 0,
+      "total": 10
+     },
+     "https": {
+      "ok": 3,
+      "total": 3
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 5
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc1:tcp",
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc3:tcp",
+      "app_mtproto_dc4:tcp",
+      "app_mtproto_dc5:tcp",
+      "dc1_tcp443:tcp",
+      "dc1_ws_kws1:tcp",
+      "dc1_ws_pluto:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_kws2:mtproto",
+      "dc2_ws_venus:mtproto",
+      "dc3_tcp443:tcp",
+      "dc3_ws_aurora:tcp",
+      "dc3_ws_kws3:tcp",
+      "dc4_tcp443:tcp",
+      "dc4_ws_kws4:mtproto",
+      "dc4_ws_vesta:mtproto",
+      "dc5_tcp443:tcp",
+      "dc5_ws_flora:tcp",
+      "dc5_ws_kws5:tcp"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   },
+   {
+    "run": 2,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc4:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "byebyedpi_default",
+  "args": "-Ku -a1 -An -o1 -At,r,s -d1",
+  "args_confirmed_in_log": false,
+  "success_rate": null,
+  "runs": [
+   {
+    "run": 1,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 5
+     },
+     "ws": {
+      "ok": 0,
+      "total": 10
+     },
+     "https": {
+      "ok": 3,
+      "total": 3
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 5
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc1:tcp",
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc3:tcp",
+      "app_mtproto_dc4:tcp",
+      "app_mtproto_dc5:tcp",
+      "dc1_tcp443:tcp",
+      "dc1_ws_kws1:tcp",
+      "dc1_ws_pluto:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_kws2:mtproto",
+      "dc2_ws_venus:mtproto",
+      "dc3_tcp443:tcp",
+      "dc3_ws_aurora:tcp",
+      "dc3_ws_kws3:tcp",
+      "dc4_tcp443:tcp",
+      "dc4_ws_kws4:mtproto",
+      "dc4_ws_vesta:mtproto",
+      "dc5_tcp443:tcp",
+      "dc5_ws_flora:tcp",
+      "dc5_ws_kws5:tcp"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   },
+   {
+    "run": 2,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc4:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "better_byedpi",
+  "args": "-Kt,h -d1 -s1+s -r1+s -An -Ku -a1 -An",
+  "args_confirmed_in_log": false,
+  "success_rate": null,
+  "runs": [
+   {
+    "run": 1,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 5
+     },
+     "ws": {
+      "ok": 0,
+      "total": 10
+     },
+     "https": {
+      "ok": 3,
+      "total": 3
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 5
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc1:tcp",
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc3:tcp",
+      "app_mtproto_dc4:tcp",
+      "app_mtproto_dc5:tcp",
+      "dc1_tcp443:tcp",
+      "dc1_ws_kws1:tcp",
+      "dc1_ws_pluto:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_kws2:mtproto",
+      "dc2_ws_venus:mtproto",
+      "dc3_tcp443:tcp",
+      "dc3_ws_aurora:tcp",
+      "dc3_ws_kws3:tcp",
+      "dc4_tcp443:tcp",
+      "dc4_ws_kws4:mtproto",
+      "dc4_ws_vesta:mtproto",
+      "dc5_tcp443:tcp",
+      "dc5_ws_flora:tcp",
+      "dc5_ws_kws5:tcp"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   },
+   {
+    "run": 2,
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc4:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "via_byedpi": [],
+    "ports": {
+     "all_listen_ports": [
+      1080,
+      1089
+     ],
+     "ws_proxy": 1080,
+     "byedpi": null,
+     "unattributed": [
+      1089
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "rostelecom_end",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "rostelecom_oob25",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "megafon_2026",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "megafon_yota_sack",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "mts_fake_tls",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "ladder_aggressive",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "fake_sni_ttl5",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "soundcloud_ttl7",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "disorder3_split25",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "oob_http_mix",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "tlsrec_auto_2026",
+  "status": "skipped_by_user"
+ },
+ {
+  "id": "disorder_sni_fast",
+  "status": "skipped_by_user"
+ }
+]

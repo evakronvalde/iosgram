@@ -1,0 +1,102 @@
+[
+ {
+  "id": "F-RESTART",
+  "severity": "HIGH",
+  "status": "CONFIRMED",
+  "title": "Процесс приложения завершался без команды инструмента (краш/убит системой)",
+  "evidence": {
+   "events": [
+    {
+     "t": 1797867683.04,
+     "iso": "2026-12-21T18:41:23",
+     "kind": "pid_changed",
+     "scenario": "ROUTE_auto",
+     "old": 25152,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    },
+    {
+     "t": 1797868170.303,
+     "iso": "2026-12-21T18:49:30",
+     "kind": "pid_changed",
+     "scenario": "ROUTE_cf_first",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    },
+    {
+     "t": 1797868219.041,
+     "iso": "2026-12-21T18:50:19",
+     "kind": "pid_changed",
+     "scenario": "ROUTE_cf_first",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    },
+    {
+     "t": 1797868353.748,
+     "iso": "2026-12-21T18:52:33",
+     "kind": "pid_changed",
+     "scenario": "ROUTE_cf_first",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    },
+    {
+     "t": 1797869270.294,
+     "iso": "2026-12-21T19:07:50",
+     "kind": "pid_changed",
+     "scenario": "ROUTE_worker_only",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    }
+   ],
+   "see": "logs/logcat_errors.txt, timeline.jsonl"
+  },
+  "code_pointers": null,
+  "repro": "смотри строки logcat за ±10 с от t"
+ },
+ {
+  "id": "F-CPU",
+  "severity": "MEDIUM",
+  "status": "CONFIRMED",
+  "title": "Высокая средняя нагрузка CPU процесса: 32.6% (от одного ядра)",
+  "evidence": {
+   "avg": 32.6,
+   "max": 127.7,
+   "samples": 1189
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-KILLS",
+  "severity": "INFO",
+  "status": "CONFIRMED",
+  "title": "В системном логе есть записи об остановке/убийстве процесса приложения",
+  "evidence": {
+   "lines": [
+    "         1797867680.259  1256  1415 I ActivityManager: Killing 25152:org.telegram.messenger.iosui/u0a658 (adj 900): remove task"
+   ],
+   "file": "logs/logcat_errors.txt"
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-CHAIN",
+  "severity": "INFO",
+  "status": "NOT_MEASURED",
+  "title": "Реальная схема трафика (не по переключателям): все компоненты в ОДНОМ процессе; ByeDPI получает трафик только если Go-ядро открывает соединения на его SOCKS5-порт",
+  "evidence": {
+   "pids_seen": [
+    27613
+   ],
+   "loopback_connections_into_byedpi": [],
+   "static_facts": "ByeDPI не стоит перед MTProto-потоком Telegram. Он используется (а) музыкой/веб-запросами IosgramHttp и (б) как SOCKS5-апстрим Go-ядра для маршрута Worker (@worker_socks5). См. docs/APP_ARCHITECTURE_FOR_AI.md"
+  },
+  "code_pointers": "build_wsproxy.sh -> worker_port80_iosgram.go: iosgramWorkerSocks5Addr, iosgramWorkerSocksSticky, dialWorkerTLSWithBypass()",
+  "repro": null
+ }
+]

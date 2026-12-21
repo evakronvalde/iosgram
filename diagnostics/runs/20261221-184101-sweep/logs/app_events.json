@@ -1,0 +1,6350 @@
+[
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=1 oldRoutes=none newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=2 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws|awg_warp|cf_worker_ws|direct_ws preferred=cf_proxy_ws fallback=true",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=3 oldRoutes=cf_proxy_ws|awg_warp|cf_worker_ws|direct_ws newRoutes=direct_ws|cf_proxy_ws|awg_warp|cf_worker_ws preferred=direct_ws fallback=true",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=4 oldRoutes=direct_ws|cf_proxy_ws|awg_warp|cf_worker_ws newRoutes=direct_ws|cf_proxy_ws|awg_warp|cf_worker_ws preferred=direct_ws fallback=true",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=5 oldRoutes=direct_ws|cf_proxy_ws|awg_warp|cf_worker_ws newRoutes=cf_proxy_ws|awg_warp|cf_worker_ws|direct_ws preferred=cf_proxy_ws fallback=true",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=6 oldRoutes=cf_proxy_ws|awg_warp|cf_worker_ws|direct_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=7 oldRoutes=cf_proxy_ws newRoutes=direct_ws preferred=direct_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=8 oldRoutes=direct_ws newRoutes=direct_ws preferred=direct_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=9 oldRoutes=direct_ws newRoutes=direct_ws preferred=direct_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=10 oldRoutes=direct_ws newRoutes=direct_ws preferred=direct_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=11 oldRoutes=direct_ws newRoutes=cf_worker_ws|cf_proxy_ws|awg_warp|direct_ws preferred=cf_worker_ws fallback=true",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=direct_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=12 oldRoutes=cf_worker_ws|cf_proxy_ws|awg_warp|direct_ws newRoutes=cf_worker_ws preferred=cf_worker_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_worker_ws",
+  "lvl": "?"
+ }
+]

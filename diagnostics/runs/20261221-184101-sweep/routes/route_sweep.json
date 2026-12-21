@@ -1,0 +1,2431 @@
+[
+ {
+  "mode": "auto",
+  "title": "Авто",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     448.6,
+     708.1
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.3,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 448.6,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 24.1,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 708.1,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     825.3,
+     321.1
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 0.3,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 825.3,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 0.4,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 321.1,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     732.0,
+     498.5
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 17.6,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 732.0,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 22.6,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 498.5,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 71.7,
+    "max": 81.9,
+    "min": 62.3,
+    "n": 46
+   },
+   "rss_kb": {
+    "avg": 425778.3,
+    "max": 436108,
+    "min": 422868,
+    "n": 46
+   },
+   "pss_kb": {
+    "avg": 360349.9,
+    "max": 378066,
+    "min": 354847,
+    "n": 46
+   },
+   "threads": {
+    "avg": 107.0,
+    "max": 108,
+    "min": 107,
+    "n": 46
+   },
+   "temp_c": {
+    "avg": 30.7,
+    "max": 30.7,
+    "min": 30.6,
+    "n": 46
+   }
+  },
+  "success": "6/6",
+  "success_rate": 1.0,
+  "mtproto_ms_median": 603.3
+ },
+ {
+  "mode": "direct_with_fallback",
+  "title": "WebSocket, затем запасные",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 1,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc4:mtproto",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     695.8
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.6,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 695.8,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 18.1,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": false,
+        "ms": 10003.1,
+        "err": "timeout",
+        "err_detail": "timed out"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "mtproto",
+      "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     5375.4,
+     637.7
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.1,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 5375.4,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 13.2,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 637.7,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     379.7,
+     329.2
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.2,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 379.7,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 0.5,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 329.2,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 73.6,
+    "max": 86.3,
+    "min": 59.2,
+    "n": 54
+   },
+   "rss_kb": {
+    "avg": 451679.1,
+    "max": 464140,
+    "min": 433360,
+    "n": 54
+   },
+   "pss_kb": {
+    "avg": 382448.2,
+    "max": 391553,
+    "min": 362844,
+    "n": 54
+   },
+   "threads": {
+    "avg": 107.6,
+    "max": 109,
+    "min": 107,
+    "n": 54
+   },
+   "temp_c": {
+    "avg": 30.7,
+    "max": 30.7,
+    "min": 30.6,
+    "n": 54
+   }
+  },
+  "success": "5/6",
+  "success_rate": 0.833,
+  "mtproto_ms_median": 637.7
+ },
+ {
+  "mode": "cf_first",
+  "title": "Сначала Cloudflare",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": null,
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:tls",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:tcp"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [],
+    "frontend": null
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 0,
+      "total": 1
+     },
+     "via_app_ws_proxy": null,
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto",
+      "https_web.telegram.org:tls"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [],
+    "frontend": null
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     448.0,
+     423.4
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.2,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 448.0,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 22.8,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 423.4,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 73.7,
+    "max": 83.8,
+    "min": 57.0,
+    "n": 24
+   },
+   "rss_kb": {
+    "avg": 481832.7,
+    "max": 521148,
+    "min": 474868,
+    "n": 27
+   },
+   "pss_kb": {
+    "avg": 418125.6,
+    "max": 466533,
+    "min": 406572,
+    "n": 26
+   },
+   "threads": {
+    "avg": 106.7,
+    "max": 109,
+    "min": 106,
+    "n": 27
+   },
+   "temp_c": {
+    "avg": 30.8,
+    "max": 30.9,
+    "min": 30.7,
+    "n": 26
+   }
+  },
+  "success": "2/2",
+  "success_rate": 1.0,
+  "mtproto_ms_median": 435.7
+ },
+ {
+  "mode": "cf_only",
+  "title": "Только Cloudflare",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     881.6,
+     287.4
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 14.9,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 881.6,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 11.7,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 287.4,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     531.7,
+     272.7
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.8,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 531.7,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 14.2,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 272.7,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     343.0,
+     696.3
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.7,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 343.0,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 24.3,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 696.3,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 75.2,
+    "max": 85.0,
+    "min": 63.8,
+    "n": 52
+   },
+   "rss_kb": {
+    "avg": 479491.8,
+    "max": 484456,
+    "min": 477364,
+    "n": 52
+   },
+   "pss_kb": {
+    "avg": 409254.4,
+    "max": 427020,
+    "min": 403292,
+    "n": 52
+   },
+   "threads": {
+    "avg": 106.0,
+    "max": 106,
+    "min": 106,
+    "n": 52
+   },
+   "temp_c": {
+    "avg": 30.9,
+    "max": 31.0,
+    "min": 30.9,
+    "n": 52
+   }
+  },
+  "success": "6/6",
+  "success_rate": 1.0,
+  "mtproto_ms_median": 437.4
+ },
+ {
+  "mode": "direct_only",
+  "title": "Только WebSocket",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:mtproto",
+      "app_mtproto_dc4:mtproto",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.8,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": false,
+        "ms": 9642.4,
+        "err": "closed_by_peer",
+        "err_detail": "closed"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "mtproto",
+      "hint": "Сервер/прокси закрыл поток после первого пакета (неверный секрет, режим или маршрут не работает).",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 24.4,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": false,
+        "ms": 10010.6,
+        "err": "timeout",
+        "err_detail": "timed out"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "mtproto",
+      "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:mtproto",
+      "app_mtproto_dc4:mtproto",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 14.5,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": false,
+        "ms": 10011.4,
+        "err": "timeout",
+        "err_detail": "timed out"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "mtproto",
+      "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.4,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": false,
+        "ms": 10005.9,
+        "err": "timeout",
+        "err_detail": "timed out"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "mtproto",
+      "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:mtproto",
+      "app_mtproto_dc4:mtproto",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.5,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": false,
+        "ms": 10013.3,
+        "err": "timeout",
+        "err_detail": "timed out"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "mtproto",
+      "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 14.5,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": false,
+        "ms": 10006.0,
+        "err": "timeout",
+        "err_detail": "timed out"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "mtproto",
+      "hint": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 72.9,
+    "max": 87.0,
+    "min": 51.6,
+    "n": 68
+   },
+   "rss_kb": {
+    "avg": 480556.5,
+    "max": 484864,
+    "min": 478676,
+    "n": 68
+   },
+   "pss_kb": {
+    "avg": 407594.2,
+    "max": 424198,
+    "min": 403292,
+    "n": 68
+   },
+   "threads": {
+    "avg": 106.0,
+    "max": 106,
+    "min": 106,
+    "n": 68
+   },
+   "temp_c": {
+    "avg": 31.0,
+    "max": 31.1,
+    "min": 31.0,
+    "n": 68
+   }
+  },
+  "success": "0/6",
+  "success_rate": 0.0,
+  "mtproto_ms_median": null
+ },
+ {
+  "mode": "worker_first",
+  "title": "Сначала CF Worker",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     790.9,
+     696.4
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.6,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 790.9,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 19.9,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 696.4,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     645.3,
+     1006.0
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 645.3,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 0.4,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 1006.0,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     574.6,
+     688.5
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 14.9,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 574.6,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 14.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 688.5,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 75.6,
+    "max": 113.1,
+    "min": 59.9,
+    "n": 52
+   },
+   "rss_kb": {
+    "avg": 482986.0,
+    "max": 488868,
+    "min": 480224,
+    "n": 52
+   },
+   "pss_kb": {
+    "avg": 411279.9,
+    "max": 431700,
+    "min": 406063,
+    "n": 52
+   },
+   "threads": {
+    "avg": 106.2,
+    "max": 108,
+    "min": 106,
+    "n": 52
+   },
+   "temp_c": {
+    "avg": 31.1,
+    "max": 31.2,
+    "min": 31.1,
+    "n": 52
+   }
+  },
+  "success": "6/6",
+  "success_rate": 1.0,
+  "mtproto_ms_median": 692.5
+ },
+ {
+  "mode": "worker_only",
+  "title": "Только CF Worker",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     760.9,
+     721.9
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 0.3,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 760.9,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 21.5,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 721.9,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 2,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [
+     1105.9,
+     695.6
+    ],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 15.8,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 1105.9,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": true,
+        "ms": 0.5,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "mtproto",
+        "ok": true,
+        "ms": 695.6,
+        "detail": "resPQ"
+       }
+      ],
+      "ok": true,
+      "failed_stage": null,
+      "hint": null,
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 0,
+      "total": 1
+     },
+     "via_app_ws_proxy": null,
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:tls",
+      "https_web.telegram.org:tls"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [],
+    "frontend": null
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 73.1,
+    "max": 87.2,
+    "min": 53.4,
+    "n": 43
+   },
+   "rss_kb": {
+    "avg": 483581.5,
+    "max": 487688,
+    "min": 481296,
+    "n": 43
+   },
+   "pss_kb": {
+    "avg": 410055.4,
+    "max": 413914,
+    "min": 407389,
+    "n": 43
+   },
+   "threads": {
+    "avg": 106.0,
+    "max": 106,
+    "min": 106,
+    "n": 43
+   },
+   "temp_c": {
+    "avg": 31.1,
+    "max": 31.2,
+    "min": 31.1,
+    "n": 43
+   }
+  },
+  "success": "4/4",
+  "success_rate": 1.0,
+  "mtproto_ms_median": 741.4
+ },
+ {
+  "mode": "warp_first",
+  "title": "Сначала WARP, затем запасные",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": null,
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:tls",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [],
+    "frontend": null
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": null,
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [],
+    "frontend": null
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": null,
+     "via_byedpi": null,
+     "failed_stages": [
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [],
+    "frontend": null
+   }
+  ],
+  "perf": {
+   "cpu_pct": null,
+   "rss_kb": null,
+   "pss_kb": null,
+   "threads": null,
+   "temp_c": null
+  },
+  "success": "не измерено (нужен секрет MTProto)",
+  "success_rate": null,
+  "mtproto_ms_median": null
+ },
+ {
+  "mode": "warp",
+  "title": "Только WARP (AmneziaWG)",
+  "policy_change_seen_in_log": false,
+  "applied_routes_from_log": null,
+  "runs": [
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc4:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": false,
+        "ms": 2047.4,
+        "err": "refused",
+        "err_detail": "[WinError 10061] Подключение не установлено, т.к. конечный компьютер отверг запрос на подключение"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "tcp",
+      "hint": "Порт закрыт на стороне назначения/промежуточного узла.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": false,
+        "ms": 2053.1,
+        "err": "refused",
+        "err_detail": "[WinError 10061] Подключение не установлено, т.к. конечный компьютер отверг запрос на подключение"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "tcp",
+      "hint": "Порт закрыт на стороне назначения/промежуточного узла.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc4:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": false,
+        "ms": 2039.8,
+        "err": "refused",
+        "err_detail": "[WinError 10061] Подключение не установлено, т.к. конечный компьютер отверг запрос на подключение"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "tcp",
+      "hint": "Порт закрыт на стороне назначения/промежуточного узла.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": false,
+        "ms": 2035.5,
+        "err": "refused",
+        "err_detail": "[WinError 10061] Подключение не установлено, т.к. конечный компьютер отверг запрос на подключение"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "tcp",
+      "hint": "Порт закрыт на стороне назначения/промежуточного узла.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   },
+   {
+    "summary": {
+     "direct_dc_tcp": {
+      "ok": 0,
+      "total": 2
+     },
+     "ws": {
+      "ok": 0,
+      "total": 2
+     },
+     "https": {
+      "ok": 1,
+      "total": 1
+     },
+     "via_app_ws_proxy": {
+      "ok": 0,
+      "total": 2
+     },
+     "via_byedpi": null,
+     "failed_stages": [
+      "app_mtproto_dc2:tcp",
+      "app_mtproto_dc4:tcp",
+      "dc2_tcp443:tcp",
+      "dc2_ws_venus:mtproto",
+      "dc4_tcp443:tcp",
+      "dc4_ws_vesta:mtproto"
+     ]
+    },
+    "mtproto_ms": [],
+    "via_app": [
+     {
+      "name": "app_mtproto_dc2",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": false,
+        "ms": 2052.0,
+        "err": "refused",
+        "err_detail": "[WinError 10061] Подключение не установлено, т.к. конечный компьютер отверг запрос на подключение"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "tcp",
+      "hint": "Порт закрыт на стороне назначения/промежуточного узла.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 2
+     },
+     {
+      "name": "app_mtproto_dc4",
+      "stages": [
+       {
+        "stage": "dns",
+        "ok": true,
+        "ms": 0.0,
+        "ip": "127.0.0.1"
+       },
+       {
+        "stage": "tcp",
+        "ok": false,
+        "ms": 2034.7,
+        "err": "refused",
+        "err_detail": "[WinError 10061] Подключение не установлено, т.к. конечный компьютер отверг запрос на подключение"
+       }
+      ],
+      "ok": false,
+      "failed_stage": "tcp",
+      "hint": "Порт закрыт на стороне назначения/промежуточного узла.",
+      "kind": "app_mtproto",
+      "target": "127.0.0.1:41080 (adb forward)",
+      "dc": 4
+     }
+    ],
+    "frontend": "mtproto/other"
+   }
+  ],
+  "perf": {
+   "cpu_pct": {
+    "avg": 70.9,
+    "max": 96.3,
+    "min": 51.4,
+    "n": 43
+   },
+   "rss_kb": {
+    "avg": 624074.9,
+    "max": 695856,
+    "min": 619832,
+    "n": 44
+   },
+   "pss_kb": {
+    "avg": 556852.9,
+    "max": 624387,
+    "min": 544509,
+    "n": 44
+   },
+   "threads": {
+    "avg": 108.0,
+    "max": 108,
+    "min": 108,
+    "n": 44
+   },
+   "temp_c": {
+    "avg": 31.0,
+    "max": 31.1,
+    "min": 31.0,
+    "n": 44
+   }
+  },
+  "success": "0/6",
+  "success_rate": 0.0,
+  "mtproto_ms_median": null
+ }
+]
