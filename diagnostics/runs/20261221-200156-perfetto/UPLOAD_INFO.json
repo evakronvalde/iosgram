@@ -1,0 +1,7 @@
+{
+ "extra_redactions_before_upload": {
+  "secret_kv": 1
+ },
+ "files_changed_by_rescan": 0,
+ "split_files": []
+}

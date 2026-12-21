@@ -1,0 +1,62 @@
+{
+ "ai_report.md": {
+  "bytes": 5942,
+  "sha256": "a7f2511d2696b1290b299293f93963ec2c115ff5553164f5d74b132b5cc96bbd"
+ },
+ "findings.json": {
+  "bytes": 2402,
+  "sha256": "14415c2730aa2ed7cefca840d92e6f23dd5e739c04835a82a6f059dd3db97fd9"
+ },
+ "meta.json": {
+  "bytes": 847,
+  "sha256": "d978b92c3c21b8883832b980115138232de1ce0343fc0640728b36e73ce7ec74"
+ },
+ "private_dns_after.json": {
+  "bytes": 4,
+  "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+ },
+ "private_dns_before.json": {
+  "bytes": 60,
+  "sha256": "3f541a265075e32c888d940cc319dcd95ee749ad6a93cd12bb357c3b093e3b83"
+ },
+ "summary.json": {
+  "bytes": 2124,
+  "sha256": "4c98f96b0402772ce0253990a8b3363ee6028b5996d8d6253cb9450711ab64e5"
+ },
+ "timeline.jsonl": {
+  "bytes": 1644,
+  "sha256": "bb1bdfa940ef37c87d0c8b61227722132c383054b2e910fde713c55924f5847c"
+ },
+ "logs\\app_events.json": {
+  "bytes": 21013,
+  "sha256": "28e44abe3296aad0e26066a374444be58bc655fd661f2138e8df7bff2ad08f9a"
+ },
+ "logs\\logcat_app.txt": {
+  "bytes": 4782173,
+  "sha256": "82642bad0f493d9cf36bd7e88a7645be0074add84d094b31cc6eedde9e8f0d1e"
+ },
+ "logs\\logcat_errors.txt": {
+  "bytes": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "logs\\logcat_network.txt": {
+  "bytes": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "logs\\logcat_proxy.txt": {
+  "bytes": 61428,
+  "sha256": "bbde58c5f366a76dd8c40a9560e61fd6635dcba4dcf0a25f76e918cc9821e193"
+ },
+ "performance\\perf_samples.csv": {
+  "bytes": 1469,
+  "sha256": "b68b8352334918f9f3e81475b1e573d2d44572a23766ebd66a69ba782389f731"
+ },
+ "traces\\iosgram_diag.pftrace": {
+  "bytes": 39780352,
+  "sha256": "8ef70318e3a245baa69c8b6b6721cd89a42d49fe05b1eb902a017f590e5390e1"
+ },
+ "traces\\perfetto_result.json": {
+  "bytes": 724,
+  "sha256": "f9e57dd27d0445e4af84047767c777657f31e53bf88e1ff78604206e0a99cad2"
+ }
+}

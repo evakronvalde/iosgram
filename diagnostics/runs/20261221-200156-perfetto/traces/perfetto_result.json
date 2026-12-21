@@ -1,0 +1,7 @@
+{
+ "ok": false,
+ "file": null,
+ "log": "Warning: No PTY. CTRL+C won't gracefully stop the trace. If you are running perfetto via adb shell, use the -tt arg (adb shell -t perfetto ...) or consider using the helper script tools/record_android_trace from the Perfetto repository.\n\n[223.863]    perfetto_cmd.cc:1136 Connected to the Perfetto traced service, TTL: 60s\n[284.345]    perfetto_cmd.cc:1293 Wrote 67866284 bytes into /data/misc/perfetto-traces/iosgram_diag.pftrace\n",
+ "pull": "[ 57%] /data/misc/perfetto-traces/iosgram_diag.pftrace",
+ "how_to_open": "Открой https://ui.perfetto.dev и перетащи файл (анализ локальный, файл никуда не отправляется)."
+}

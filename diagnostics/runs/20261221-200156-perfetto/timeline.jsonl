@@ -1,0 +1,12 @@
+{"t": 1797872516.856, "iso": "2026-12-21T20:01:56", "kind": "private_dns_before", "mode": "hostname", "specifier": "free.pereval.top"}
+{"t": 1797872519.347, "iso": "2026-12-21T20:01:59", "kind": "session_start", "mode": "perfetto"}
+{"t": 1797872519.348, "iso": "2026-12-21T20:01:59", "kind": "perfetto_start", "seconds": 60}
+{"t": 1797872521.325, "iso": "2026-12-21T20:02:01", "kind": "pid_changed", "old": null, "new": 27613, "note": "процесс появился"}
+{"t": 1797872649.07, "iso": "2026-12-21T20:04:09", "kind": "pid_changed", "old": 27613, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797872656.045, "iso": "2026-12-21T20:04:16", "kind": "pid_changed", "old": null, "new": 27613, "note": "процесс появился"}
+{"t": 1797872678.024, "iso": "2026-12-21T20:04:38", "kind": "pid_changed", "old": 27613, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797872688.174, "iso": "2026-12-21T20:04:48", "kind": "pid_changed", "old": null, "new": 27613, "note": "процесс появился"}
+{"t": 1797872713.491, "iso": "2026-12-21T20:05:13", "kind": "pid_changed", "old": 27613, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797872713.491, "iso": "2026-12-21T20:05:13", "kind": "session_stop"}
+{"t": 1797872717.556, "iso": "2026-12-21T20:05:17", "kind": "adb_lost", "serial": "adb-RRCY105C75R-pacmhi._adb-tls-connect._tcp"}
+{"t": 1797872717.557, "iso": "2026-12-21T20:05:17", "kind": "private_dns_after", "unchanged": null}

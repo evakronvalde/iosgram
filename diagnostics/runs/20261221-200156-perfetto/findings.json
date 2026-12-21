@@ -1,0 +1,65 @@
+[
+ {
+  "id": "F-RESTART",
+  "severity": "HIGH",
+  "status": "CONFIRMED",
+  "title": "Процесс приложения завершался без команды инструмента (краш/убит системой)",
+  "evidence": {
+   "events": [
+    {
+     "t": 1797872649.07,
+     "iso": "2026-12-21T20:04:09",
+     "kind": "pid_changed",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    },
+    {
+     "t": 1797872678.024,
+     "iso": "2026-12-21T20:04:38",
+     "kind": "pid_changed",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    },
+    {
+     "t": 1797872713.491,
+     "iso": "2026-12-21T20:05:13",
+     "kind": "pid_changed",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    }
+   ],
+   "see": "logs/logcat_errors.txt, timeline.jsonl"
+  },
+  "code_pointers": null,
+  "repro": "смотри строки logcat за ±10 с от t"
+ },
+ {
+  "id": "F-CPU",
+  "severity": "MEDIUM",
+  "status": "CONFIRMED",
+  "title": "Высокая средняя нагрузка CPU процесса: 111.2% (от одного ядра)",
+  "evidence": {
+   "avg": 111.2,
+   "max": 172.2,
+   "samples": 23
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-CHAIN",
+  "severity": "INFO",
+  "status": "NOT_MEASURED",
+  "title": "Реальная схема трафика (не по переключателям): все компоненты в ОДНОМ процессе; ByeDPI получает трафик только если Go-ядро открывает соединения на его SOCKS5-порт",
+  "evidence": {
+   "pids_seen": [],
+   "loopback_connections_into_byedpi": [],
+   "static_facts": "ByeDPI не стоит перед MTProto-потоком Telegram. Он используется (а) музыкой/веб-запросами IosgramHttp и (б) как SOCKS5-апстрим Go-ядра для маршрута Worker (@worker_socks5). См. docs/APP_ARCHITECTURE_FOR_AI.md"
+  },
+  "code_pointers": "build_wsproxy.sh -> worker_port80_iosgram.go: iosgramWorkerSocks5Addr, iosgramWorkerSocksSticky, dialWorkerTLSWithBypass()",
+  "repro": null
+ }
+]
