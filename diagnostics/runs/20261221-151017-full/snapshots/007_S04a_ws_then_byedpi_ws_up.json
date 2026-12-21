@@ -1,0 +1,60 @@
+{
+ "label": "S04a_ws_then_byedpi_ws_up",
+ "t": 1797855365.752,
+ "iso": "2026-12-21T15:16:05",
+ "pids": [
+  12934
+ ],
+ "private_dns": {
+  "mode": "hostname",
+  "specifier": "free.pereval.top"
+ },
+ "battery": {
+  "level": 80,
+  "temperature": 286,
+  "status": 3,
+  "voltage": 4081,
+  "ac_powered": "false",
+  "usb_powered": "false",
+  "wireless_powered": "false",
+  "charge_counter": 4025000,
+  "health": 2,
+  "temp_c": 28.6
+ },
+ "net": {
+  "app_uid": null,
+  "listeners": [],
+  "connections": [],
+  "conn_summary": {},
+  "other_apps_loopback_listeners_count": 2,
+  "ok": true
+ },
+ "vpn": {
+  "vpn_active": true,
+  "tun_like_interfaces": [
+   "tunl0"
+  ],
+  "raw": "5: VpnNetworkProvider:0\nActive default network: 793\n  NetworkAgentInfo{network{705}  handle{3031357640717}  ni{MOBILE[LTE] CONNECTED extra: ims} created=2026-12-19T17:50:53.375Z Score(Policies : YIELD_TO_BAD_WIFI&EVER_EVALUATED&IS_UNMETERED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 834583882 firstValidated 834584447 lastValidated 834584447  lp{{InterfaceName: rmnet17 LinkAddresses: [ 14.1.80.138/24 ] DnsAddresses: [ ] PcscfAddresses: [ /10.52.170.x,/10.52.169.x ] Domains: null MTU: 1300 TcpBufferSizes: 2097152,4194304,8388608,512000,2097152,4194304 Routes: [ 0.0.0.0/0 -> 14.1.80.1 rmnet17 mtu 1300,14.1.80.0/24 -> 0.0.0.0 rmnet17 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: IMS&NOT_METERED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&MMTEL&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=4675Kbps LinkDnBandwidth>=4675Kbps Specifier: <TelephonyNetworkSpecifier [mSubId = 3]> SubscriptionIds: {3} UnderlyingNetworks: Null]}  factorySerialNumber=11}\n      NetworkRequest [ LISTEN id=115, [ Transports: CELLULAR|WIFI Capabilities: NOT_VPN Forbidden: LOCAL_NETWORK RequestorUid: 10048 RequestorPkg: com.android.systemui UnderlyingNetworks: Null] ]\n      NetworkRequest [ LISTEN id=127, [ Transports: CELLULAR Capabilities: TRUSTED&NOT_VPN&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 1000 RequestorUid: 1000 RequestorPkg: android MatchNonThreadLocalNetworks UnderlyingNetworks: Null] ]\n      NetworkRequest [ LISTEN id=69456"
+ },
+ "foreground": true,
+ "meminfo": {
+  "pss_kb": 491612,
+  "rss_kb": 611233,
+  "swap_pss_kb": 80,
+  "java_heap_kb": 66580,
+  "native_heap_kb": 231524,
+  "code_kb": 69024,
+  "graphics_kb": 60621,
+  "stack_kb": 3048,
+  "private_other_kb": 53832,
+  "views": 959,
+  "activities": 1
+ },
+ "threads": {
+  "top_threads": "Threads: 137 total,   0 running, 137 sleeping,   0 stopped,   0 zombie\n  Mem:    11433M total,    10934M used,      498M free,        2M buffers\n Swap:    12287M total,     3511M used,     8776M free,     3393M cached\n800%cpu  32%user   0%nice  50%sys 696%idle   0%iow  18%irq   4%sirq   0%host\n  TID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ THREAD          PROCESS\n12934 u0_a658      10 -10  22G 521M 184M S  7.1   4.5   3:03.63 messenger.iosui org.telegram.messenger.iosui\n21005 u0_a658      16  -4  22G 521M 184M S  0.0   4.5   0:00.00 globalQueue     org.telegram.messenger.iosui\n20946 u0_a658      16  -4  22G 521M 184M S  0.0   4.5   0:00.15 DispatchQueuePo org.telegram.messenger.iosui\n20944 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 AsyncTask #20   org.telegram.messenger.iosui\n20813 u0_a658      16  -4  22G 521M 184M S  0.0   4.5   0:00.24 DispatchQueuePo org.telegram.messenger.iosui\n20811 u0_a658      16  -4  22G 521M 184M S  0.0   4.5   0:00.23 DispatchQueuePo org.telegram.messenger.iosui\n20812 u0_a658      16  -4  22G 521M 184M S  0.0   4.5   0:00.23 DispatchQueuePo org.telegram.messenger.iosui\n16795 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:08.27 binder:12934_8  org.telegram.messenger.iosui\n16499 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.01 iosgramCovers   org.telegram.messenger.iosui\n16497 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.18 iosgramWalRead- org.telegram.messenger.iosui\n16496 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 iosgramSafMusic org.telegram.messenger.iosui\n16494 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 iosgramMusicEng org.telegram.messenger.iosui\n16493 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.88 iosgramMusic    org.telegram.messenger.iosui\n15208 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 pool-20-thread- org.telegram.messenger.iosui\n15206 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 pool-20-thread- org.telegram.messenger.iosui\n15201 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.01 pool-20-thread- org.telegram.messenger.iosui\n15200 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.01 pool-20-thread- org.telegram.messenger.iosui\n15199 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.02 pool-20-thread- org.telegram.messenger.iosui\n15198 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.01 pool-20-thread- org.telegram.messenger.iosui\n15197 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.02 pool-20-thread- org.telegram.messenger.iosui\n15195 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.03 pool-20-thread- org.telegram.messenger.iosui\n15000 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 iosgram_proxy_c org.telegram.messenger.iosui\n15001 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.50 iosgram_proxy_c org.telegram.messenger.iosui\n14999 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.39 iosgram_proxy_c org.telegram.messenger.iosui\n14973 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.53 iosgram_proxy_c org.telegram.messenger.iosui\n14964 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.09 iosgram_proxy_c org.telegram.messenger.iosui\n14949 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.57 LottieLow-1     org.telegram.messenger.iosui\n13561 u0_a658      29   9  22G 521M 184M S  0.0   4.5   0:00.07 MLHandler       org.telegram.messenger.iosui\n13549 u0_a658      30  10  22G 521M 184M S  0.0   4.5   0:03.55 EarSensorThread org.telegram.messenger.iosui\n13547 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 pool-28-thread- org.telegram.messenger.iosui\n13498 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.05 InteractionJank org.telegram.messenger.iosui\n13495 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:07.57 binder:12934_7  org.telegram.messenger.iosui\n13494 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:05.59 binder:12934_6  org.telegram.messenger.iosui\n13460 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 magnifier pixel org.telegram.messenger.iosui\n13369 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:04.37 binder:12934_5  org.telegram.messenger.iosui\n13348 u0_a658      30  10  22G 521M 184M S  0.0   4.5   0:00.00 android.bg      org.telegram.messenger.iosui\n13198 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.57 LottieLow-0     org.telegram.messenger.iosui\n13197 u0_a658      24   4  22G 521M 184M S  0.0   4.5   0:00.37 cache generator org.telegram.messenger.iosui\n13191 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 Firebase-Messag org.telegram.messenger.iosui\n13182 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 ExoPlayer:Backg org.telegram.messenger.iosui\n13131 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.31 writeFileQueue  org.telegram.messenger.iosui\n13130 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:07.21 binder:12934_4  org.telegram.messenger.iosui\n13115 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 MessengerIpcCli org.telegram.messenger.iosui\n13112 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.34 GrallocUploadTh org.telegram.messenger.iosui\n13111 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n13109 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n13110 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 PlayBillingLibr org.telegram.messenger.iosui\n13108 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 SurfaceSyncGrou org.telegram.messenger.iosui\n13090 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.05 iosgram_proxy_c org.telegram.messenger.iosui\n13092 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.48 iosgram_proxy_c org.telegram.messenger.iosui\n13081 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.35 iosgram_proxy_c org.telegram.messenger.iosui\n13080 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.08 iosgram_proxy_c org.telegram.messenger.iosui\n13073 u0_a658      15  -5  22G 521M 184M S  0.0   4.5   0:00.16 statsSaveQueue  org.telegram.messenger.iosui\n13071 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.59 iosgram_proxy_c org.telegram.messenger.iosui\n13069 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.54 iosgram_proxy_c org.telegram.messenger.iosui\n13067 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:01.14 iosgram_proxy_c org.telegram.messenger.iosui\n13068 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.51 iosgram_proxy_c org.telegram.messenger.iosui\n13072 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 iosgram_proxy_c org.telegram.messenger.iosui\n13066 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.16 iosgram_proxy_c org.telegram.messenger.iosui\n13065 u0_a658      20   0  22G 521M 184M S  0.0   4.5   0:00.00 PlayBillingLibr org.telegram.messenger.iosui",
+  "thread_name_counts": "16 iosgram_proxy_c\n      8 pool-20-thread-\n      4 PlayBillingLibr\n      4 Firebase Backgr\n      4 DispatchQueuePo\n      3 iosgram_assista\n      3 Firebase-Messag\n      3 DefaultDispatch\n      3 ConscryptStatsL\n      2 pool-13-thread-\n      2 globalQueue\n      2 binder:12934_4\n      2 RenderThread\n      1 writeFileQueue\n      1 thumbGenerating\n      1 themeQueue\n      1 storageQueue_4\n      1 storageQueue_3\n      1 storageQueue_2\n      1 storageQueue_1\n      1 storageQueue_0\n      1 statsSaveQueue\n      1 stageQueue\n      1 searchQueue\n      1 recordQueue\n      1 queued-work-loo\n      1 pool-28-thread-\n      1 pool-16-thread-\n      1 phoneBookQueue\n      1 perfetto_hprof_\n      1 notificationsQu\n      1 messenger.iosui\n      1 mediaSendQueue\n      1 magnifier pixel\n      1 iosgram_warp_pr\n      1 iosgramWalRead-\n      1 iosgramSafMusic\n      1 iosgramMusicEng\n      1 iosgramMusic\n      1 iosgramCovers",
+  "thread_total": "137"
+ },
+ "fd_count": null,
+ "cpu_ticks": 92498
+}

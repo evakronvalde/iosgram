@@ -1,0 +1,679 @@
+{
+ "S01": {
+  "title": "Все механизмы выключены (baseline)",
+  "status": "done",
+  "state": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S02": {
+  "title": "Только WS-прокси",
+  "status": "done",
+  "state": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S03": {
+  "title": "Только ByeDPI",
+  "status": "done",
+  "state": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S04": {
+  "title": "WS-прокси, затем ByeDPI",
+  "status": "done",
+  "after_ws": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  },
+  "after_both": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:tls",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S05": {
+  "title": "ByeDPI, затем WS-прокси",
+  "status": "done",
+  "after_dpi": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  },
+  "after_both": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S06": {
+  "title": "Почти одновременный запуск",
+  "status": "done",
+  "state": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S07": {
+  "title": "Выключение одного при работающем втором",
+  "status": "done",
+  "ws_off": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  },
+  "dpi_off": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S08": {
+  "title": "Перезапуск одного при работающем втором",
+  "status": "done",
+  "ws_restart": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  },
+  "dpi_restart": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S09": {
+  "title": "Оба остановлены и запущены повторно",
+  "status": "done",
+  "state": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S11": {
+  "title": "Фон и возврат",
+  "status": "done",
+  "before": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  },
+  "in_background": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  },
+  "after_return": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S12": {
+  "title": "Восстановление после завершения процесса",
+  "status": "done",
+  "before": {
+   "pids": [
+    12934
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  },
+  "time_to_pid_s": 0.2,
+  "time_to_listener_s": null,
+  "auto_recovered": false,
+  "after": {
+   "pids": [
+    31286
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ },
+ "S13": {
+  "title": "Перезапуск самого приложения",
+  "status": "done",
+  "runs": [
+   {
+    "i": 1,
+    "time_to_listener_s": null,
+    "ports": []
+   },
+   {
+    "i": 2,
+    "time_to_listener_s": null,
+    "ports": []
+   },
+   {
+    "i": 3,
+    "time_to_listener_s": null,
+    "ports": []
+   }
+  ],
+  "listener_set_consistent": true,
+  "after": {
+   "pids": [
+    3514
+   ],
+   "ws_port": null,
+   "byedpi_port": null,
+   "all_ports": [],
+   "probe_summary": {
+    "direct_dc_tcp": {
+     "ok": 0,
+     "total": 2
+    },
+    "ws": {
+     "ok": 0,
+     "total": 2
+    },
+    "https": {
+     "ok": 1,
+     "total": 1
+    },
+    "via_app_ws_proxy": null,
+    "via_byedpi": null,
+    "failed_stages": [
+     "dc2_tcp443:tcp",
+     "dc2_ws_venus:mtproto",
+     "dc4_tcp443:tcp",
+     "dc4_ws_vesta:mtproto"
+    ]
+   },
+   "vpn_active": true,
+   "conn_summary": {}
+  }
+ }
+}

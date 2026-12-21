@@ -1,0 +1,7 @@
+{
+ "ok": false,
+ "file": null,
+ "log": "adb.exe: device 'adb-RRCY105C75R-pacmhi._adb-tls-connect._tcp' not found\n",
+ "pull": "adb: error: failed to get feature set: device 'adb-RRCY105C75R-pacmhi._adb-tls-connect._tcp' not found",
+ "how_to_open": "Открой https://ui.perfetto.dev и перетащи файл (анализ локальный, файл никуда не отправляется)."
+}

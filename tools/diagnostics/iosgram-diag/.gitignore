@@ -1,0 +1,5 @@
+results/
+gh_repo/
+state*.json
+platform-tools/
+__pycache__/

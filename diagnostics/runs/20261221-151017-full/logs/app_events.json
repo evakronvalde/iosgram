@@ -1,0 +1,5564 @@
+[
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=4 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=5 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=6 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=7 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=8 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=9 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=10 oldRoutes=cf_proxy_ws newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "byedpi_listen",
+  "match": "listening 127.0.0.1:1089",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=1 oldRoutes=none newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=1 oldRoutes=none newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=1 oldRoutes=none newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=1 oldRoutes=none newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=1 oldRoutes=none newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "policy_changed",
+  "match": "Policy changed generation=1 oldRoutes=none newRoutes=cf_proxy_ws preferred=cf_proxy_ws fallback=false",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ },
+ {
+  "t": null,
+  "kind": "route_selected",
+  "match": "selected_backend=cf_proxy_ws",
+  "lvl": "?"
+ }
+]

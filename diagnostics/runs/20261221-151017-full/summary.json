@@ -1,0 +1,142 @@
+{
+ "run": "20261221-151017-full",
+ "device": {
+  "manufacturer": "samsung",
+  "model": "SM-A556E",
+  "device": "a55x",
+  "android": "17",
+  "sdk": "37",
+  "build": "CP2A.260605.016.A556EXXUIEZJ1",
+  "oneui_api": "90000",
+  "security_patch": "2026-10-05",
+  "abi": "arm64-v8a",
+  "package": "org.telegram.messenger.iosui",
+  "package_dump": "versionCode=74309 minSdk=23 targetSdk=36\n    versionName=13.4.6\n    lastUpdateTime=2026-12-20 14:03:24\n    installerPackageName=com.google.android.packageinstaller\n      firstInstallTime=2026-12-06 20:56:28",
+  "installed": true,
+  "uid": null,
+  "clock_offset_s": -1.38,
+  "adb_version": "Android Debug Bridge version 1.0.41",
+  "adb_transport": "usb"
+ },
+ "private_dns_unchanged": null,
+ "findings": [
+  {
+   "id": "F-RESTART",
+   "severity": "HIGH",
+   "status": "CONFIRMED",
+   "title": "Процесс приложения завершался без команды инструмента (краш/убит системой)"
+  },
+  {
+   "id": "F-ORDER",
+   "severity": "HIGH",
+   "status": "CONFIRMED",
+   "title": "Влияние порядка включения WS-прокси и ByeDPI: РАЗЛИЧИЕ НАБЛЮДАЕТСЯ"
+  },
+  {
+   "id": "F-RECOVERY",
+   "severity": "HIGH",
+   "status": "CONFIRMED",
+   "title": "После принудительного перезапуска локальный прокси не поднялся сам (3 из 3)"
+  },
+  {
+   "id": "F-RECOVERY-S12",
+   "severity": "HIGH",
+   "status": "CONFIRMED",
+   "title": "Нет автовосстановления после завершения процесса (S12)"
+  },
+  {
+   "id": "F-CPU",
+   "severity": "MEDIUM",
+   "status": "CONFIRMED",
+   "title": "Высокая средняя нагрузка CPU процесса: 71.3% (от одного ядра)"
+  },
+  {
+   "id": "F-NET-STAGES",
+   "severity": "INFO",
+   "status": "CONFIRMED",
+   "title": "Пробы, не прошедшие ни разу (с указанием стадии)"
+  },
+  {
+   "id": "F-WS-EFFECT",
+   "severity": "INFO",
+   "status": "NOT_MEASURED",
+   "title": "Эффект WS-прокси: MTProto-handshake напрямую vs через локальный прокси приложения"
+  },
+  {
+   "id": "F-CHAIN",
+   "severity": "INFO",
+   "status": "NOT_MEASURED",
+   "title": "Реальная схема трафика (не по переключателям): все компоненты в ОДНОМ процессе; ByeDPI получает трафик только если Go-ядро открывает соединения на его SOCKS5-порт"
+  },
+  {
+   "id": "F-VPN",
+   "severity": "INFO",
+   "status": "CONFIRMED",
+   "title": "Во время замеров был активен VPN-интерфейс (результаты не отражают режим без VPN)"
+  }
+ ],
+ "scenarios": {
+  "S01": {
+   "status": "done"
+  },
+  "S02": {
+   "status": "done"
+  },
+  "S03": {
+   "status": "done"
+  },
+  "S04": {
+   "status": "done"
+  },
+  "S05": {
+   "status": "done"
+  },
+  "S06": {
+   "status": "done"
+  },
+  "S07": {
+   "status": "done"
+  },
+  "S08": {
+   "status": "done"
+  },
+  "S09": {
+   "status": "done"
+  },
+  "S11": {
+   "status": "done"
+  },
+  "S12": {
+   "status": "done"
+  },
+  "S13": {
+   "status": "done"
+  }
+ },
+ "limitations": [],
+ "redaction": {
+  "enabled": true,
+  "replacements": {
+   "secret_kv": 86,
+   "lan_ip": 1
+  },
+  "note": "Переписки и медиа не читаются. Публичные IP Telegram/Cloudflare сохранены намеренно - они нужны для анализа."
+ },
+ "log_stats": {
+  "lines": 473630,
+  "fatal": 0,
+  "anr": 0,
+  "native_crash": 0,
+  "proxy_lines": 1169,
+  "byedpi_lines": 19,
+  "pids_seen": {},
+  "app_pids": [
+   1143,
+   2578,
+   3514,
+   8095,
+   9010,
+   31286
+  ]
+ }
+}
