@@ -1,0 +1,9 @@
+         1797873158.264  6580  6580 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'
+         1797873158.343  1256 10892 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 9852
+         1797873158.346  1256 10892 I ActivityManager: Killing 27613:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 9852
+         1797873166.465  6580  6580 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'
+         1797873166.555  1256  5252 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 10312
+         1797873166.557  1256  5252 I ActivityManager: Killing 9988:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 10312
+         1797873174.701  6580  6580 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'
+         1797873174.780  1256  1282 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 10706
+         1797873174.782  1256  1282 I ActivityManager: Killing 10401:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 10706

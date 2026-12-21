@@ -1,0 +1,107 @@
+[
+ {
+  "id": "F-RESTART",
+  "severity": "HIGH",
+  "status": "CONFIRMED",
+  "title": "Процесс приложения завершался без команды инструмента (краш/убит системой)",
+  "evidence": {
+   "events": [
+    {
+     "t": 1797873103.942,
+     "iso": "2026-12-21T20:11:43",
+     "kind": "pid_changed",
+     "scenario": "STRESS",
+     "old": 27613,
+     "new": null,
+     "note": "процесс приложения перезапущен/завершён"
+    }
+   ],
+   "see": "logs/logcat_errors.txt, timeline.jsonl"
+  },
+  "code_pointers": null,
+  "repro": "смотри строки logcat за ±10 с от t"
+ },
+ {
+  "id": "F-CPU",
+  "severity": "MEDIUM",
+  "status": "CONFIRMED",
+  "title": "Высокая средняя нагрузка CPU процесса: 121.4% (от одного ядра)",
+  "evidence": {
+   "avg": 121.4,
+   "max": 354.2,
+   "samples": 57
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-KILLS",
+  "severity": "INFO",
+  "status": "CONFIRMED",
+  "title": "В системном логе есть записи об остановке/убийстве процесса приложения",
+  "evidence": {
+   "lines": [
+    "         1797873158.264  6580  6580 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+    "         1797873158.343  1256 10892 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 9852",
+    "         1797873158.346  1256 10892 I ActivityManager: Killing 27613:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 9852",
+    "         1797873166.465  6580  6580 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+    "         1797873166.555  1256  5252 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 10312",
+    "         1797873166.557  1256  5252 I ActivityManager: Killing 9988:org.telegram.messenger.iosui/u0a658 (adj 0): stop org.telegram.messenger.iosui due to from pid 10312",
+    "         1797873174.701  6580  6580 I adbd    : adbd service requested 'shell,v2,raw:am force-stop org.telegram.messenger.iosui'",
+    "         1797873174.780  1256  1282 I ActivityManager: Force stopping org.telegram.messenger.iosui appid=10658 user=0: from pid 10706"
+   ],
+   "file": "logs/logcat_errors.txt"
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-NET-STAGES",
+  "severity": "INFO",
+  "status": "CONFIRMED",
+  "title": "Пробы, не прошедшие ни разу (с указанием стадии)",
+  "evidence": {
+   "direct/dc2_tcp443": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "direct/dc4_tcp443": {
+    "fails": {
+     "tcp:timeout": 1
+    },
+    "hint(гипотеза)": "SYN без ответа: вероятна IP/порт-фильтрация (blackhole) адреса."
+   },
+   "ws/dc2_ws_venus": {
+    "fails": {
+     "mtproto:timeout": 1
+    },
+    "hint(гипотеза)": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake."
+   },
+   "ws/dc4_ws_vesta": {
+    "fails": {
+     "mtproto:timeout": 1
+    },
+    "hint(гипотеза)": "Транспорт установлен, но Telegram не отвечает на req_pq: обрыв/замедление после handshake."
+   }
+  },
+  "code_pointers": null,
+  "repro": null
+ },
+ {
+  "id": "F-CHAIN",
+  "severity": "INFO",
+  "status": "NOT_MEASURED",
+  "title": "Реальная схема трафика (не по переключателям): все компоненты в ОДНОМ процессе; ByeDPI получает трафик только если Go-ядро открывает соединения на его SOCKS5-порт",
+  "evidence": {
+   "pids_seen": [
+    27613
+   ],
+   "loopback_connections_into_byedpi": [],
+   "static_facts": "ByeDPI не стоит перед MTProto-потоком Telegram. Он используется (а) музыкой/веб-запросами IosgramHttp и (б) как SOCKS5-апстрим Go-ядра для маршрута Worker (@worker_socks5). См. docs/APP_ARCHITECTURE_FOR_AI.md"
+  },
+  "code_pointers": "build_wsproxy.sh -> worker_port80_iosgram.go: iosgramWorkerSocks5Addr, iosgramWorkerSocksSticky, dialWorkerTLSWithBypass()",
+  "repro": null
+ }
+]

@@ -1,0 +1,108 @@
+{
+ "bg_fg_cycles": [
+  {
+   "cycle": 1,
+   "pss_kb": 581419,
+   "native_kb": 225184,
+   "java_kb": 94636,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 2,
+   "pss_kb": 581991,
+   "native_kb": 224512,
+   "java_kb": 94792,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 3,
+   "pss_kb": 580046,
+   "native_kb": 224176,
+   "java_kb": 94520,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 4,
+   "pss_kb": 569239,
+   "native_kb": 221616,
+   "java_kb": 95072,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 5,
+   "pss_kb": 576039,
+   "native_kb": 229076,
+   "java_kb": 94672,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 6,
+   "pss_kb": 569046,
+   "native_kb": 223508,
+   "java_kb": 94548,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 7,
+   "pss_kb": 574622,
+   "native_kb": 228456,
+   "java_kb": 94864,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 8,
+   "pss_kb": 564782,
+   "native_kb": 219512,
+   "java_kb": 94524,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  },
+  {
+   "cycle": 9,
+   "pss_kb": 570486,
+   "native_kb": 224192,
+   "java_kb": 94748,
+   "threads": "146",
+   "views": 1213,
+   "activities": 1
+  }
+ ],
+ "baseline_pss_kb": 681607,
+ "pss_slope_kb_per_cycle": -1773.3,
+ "pss_after_trim_kb": 563210,
+ "restarts": [
+  {
+   "i": 1,
+   "time_to_pid_s": 0.1,
+   "time_to_listener_s": 1.4
+  },
+  {
+   "i": 2,
+   "time_to_pid_s": 0.1,
+   "time_to_listener_s": 1.3
+  },
+  {
+   "i": 3,
+   "time_to_pid_s": 0.1,
+   "time_to_listener_s": 1.3
+  }
+ ],
+ "duration_s": 124.7,
+ "method": "Тренд PSS по линейной регрессии на 9 циклах + падение PSS после am send-trim-memory. Один прогон - не доказательство утечки.",
+ "interpretation_hint": "slope > ~500 КБ/цикл И PSS не падает после trim -> подозрение на утечку (гипотеза, требует повтора); падение после trim -> кэш."
+}

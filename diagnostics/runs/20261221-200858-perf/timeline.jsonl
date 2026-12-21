@@ -1,0 +1,42 @@
+{"t": 1797872939.335, "iso": "2026-12-21T20:08:59", "kind": "private_dns_before", "mode": "hostname", "specifier": "free.pereval.top"}
+{"t": 1797872942.642, "iso": "2026-12-21T20:09:02", "kind": "session_start", "mode": "perf"}
+{"t": 1797872945.147, "iso": "2026-12-21T20:09:05", "kind": "pid_changed", "old": null, "new": 27613, "note": "процесс появился"}
+{"t": 1797873006.702, "iso": "2026-12-21T20:10:06", "kind": "probe_start", "label": "NET_after_perf"}
+{"t": 1797873058.673, "iso": "2026-12-21T20:10:58", "kind": "probe_done", "label": "NET_after_perf", "summary": {"direct_dc_tcp": {"ok": 0, "total": 2}, "ws": {"ok": 0, "total": 2}, "https": {"ok": 1, "total": 1}, "via_app_ws_proxy": {"ok": 2, "total": 2}, "via_byedpi": null, "failed_stages": ["dc2_tcp443:tcp", "dc2_ws_venus:mtproto", "dc4_tcp443:tcp", "dc4_ws_vesta:mtproto"]}}
+{"t": 1797873059.186, "iso": "2026-12-21T20:10:59", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873063.335, "iso": "2026-12-21T20:11:03", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873067.669, "iso": "2026-12-21T20:11:07", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873071.238, "iso": "2026-12-21T20:11:11", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873075.604, "iso": "2026-12-21T20:11:15", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873079.183, "iso": "2026-12-21T20:11:19", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873083.514, "iso": "2026-12-21T20:11:23", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873090.914, "iso": "2026-12-21T20:11:30", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873103.942, "iso": "2026-12-21T20:11:43", "kind": "pid_changed", "scenario": "STRESS", "old": 27613, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797873112.115, "iso": "2026-12-21T20:11:52", "kind": "pid_changed", "scenario": "STRESS", "old": null, "new": 27613, "note": "процесс появился"}
+{"t": 1797873114.053, "iso": "2026-12-21T20:11:54", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873117.624, "iso": "2026-12-21T20:11:57", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873122.03, "iso": "2026-12-21T20:12:02", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873125.618, "iso": "2026-12-21T20:12:05", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873130.033, "iso": "2026-12-21T20:12:10", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873133.545, "iso": "2026-12-21T20:12:13", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873137.914, "iso": "2026-12-21T20:12:17", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873141.394, "iso": "2026-12-21T20:12:21", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873145.619, "iso": "2026-12-21T20:12:25", "kind": "action", "scenario": "STRESS", "what": "HOME"}
+{"t": 1797873149.288, "iso": "2026-12-21T20:12:29", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873159.076, "iso": "2026-12-21T20:12:39", "kind": "change", "scenario": "STRESS", "time": "20:12:39", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797873159.253, "iso": "2026-12-21T20:12:39", "kind": "action", "scenario": "STRESS", "what": "force-stop"}
+{"t": 1797873161.218, "iso": "2026-12-21T20:12:41", "kind": "pid_changed", "scenario": "STRESS", "old": 27613, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797873162.802, "iso": "2026-12-21T20:12:42", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873164.412, "iso": "2026-12-21T20:12:44", "kind": "pid_changed", "scenario": "STRESS", "old": null, "new": 9988, "note": "процесс появился"}
+{"t": 1797873167.28, "iso": "2026-12-21T20:12:47", "kind": "change", "scenario": "STRESS", "time": "20:12:47", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797873167.486, "iso": "2026-12-21T20:12:47", "kind": "action", "scenario": "STRESS", "what": "force-stop"}
+{"t": 1797873167.555, "iso": "2026-12-21T20:12:47", "kind": "pid_changed", "scenario": "STRESS", "old": 9988, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797873171.049, "iso": "2026-12-21T20:12:51", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873173.945, "iso": "2026-12-21T20:12:53", "kind": "pid_changed", "scenario": "STRESS", "old": null, "new": 10401, "note": "процесс появился"}
+{"t": 1797873175.513, "iso": "2026-12-21T20:12:55", "kind": "change", "scenario": "STRESS", "time": "20:12:55", "what": "состояние процесса", "before": "запущен", "after": "остановлен (am force-stop)", "initiated_by": "сценарий", "restore": "запускается снова командой launch; настройки приложения не затрагиваются"}
+{"t": 1797873175.732, "iso": "2026-12-21T20:12:55", "kind": "action", "scenario": "STRESS", "what": "force-stop"}
+{"t": 1797873177.489, "iso": "2026-12-21T20:12:57", "kind": "pid_changed", "scenario": "STRESS", "old": 10401, "new": null, "note": "процесс приложения перезапущен/завершён"}
+{"t": 1797873179.294, "iso": "2026-12-21T20:12:59", "kind": "action", "scenario": "STRESS", "what": "launch"}
+{"t": 1797873180.627, "iso": "2026-12-21T20:13:00", "kind": "pid_changed", "scenario": "STRESS", "old": null, "new": 10799, "note": "процесс появился"}
+{"t": 1797873183.738, "iso": "2026-12-21T20:13:03", "kind": "session_stop"}
+{"t": 1797873184.067, "iso": "2026-12-21T20:13:04", "kind": "private_dns_after", "unchanged": true, "mode": "hostname", "specifier": "free.pereval.top"}

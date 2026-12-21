@@ -1,0 +1,82 @@
+{
+ "ai_report.md": {
+  "bytes": 9470,
+  "sha256": "ad21bad38ff188c1a3e6023f7071bbbf5e0231635cc381d120dcfec8b67cb80f"
+ },
+ "changes.log": {
+  "bytes": 981,
+  "sha256": "1a2458a055b7b89010a3c4ead8e9229b72f40430bebad584a03d252273aeb469"
+ },
+ "findings.json": {
+  "bytes": 4710,
+  "sha256": "1adb71e3ddec1505c427b315f930bbcd9ebf5b2feb0241282d0a3ced3ba26229"
+ },
+ "meta.json": {
+  "bytes": 843,
+  "sha256": "0d0bcd5dbf1726e16a7e377f73e59d46c99eb25336a4b917670dc78d272b96da"
+ },
+ "private_dns_after.json": {
+  "bytes": 60,
+  "sha256": "3f541a265075e32c888d940cc319dcd95ee749ad6a93cd12bb357c3b093e3b83"
+ },
+ "private_dns_before.json": {
+  "bytes": 60,
+  "sha256": "3f541a265075e32c888d940cc319dcd95ee749ad6a93cd12bb357c3b093e3b83"
+ },
+ "summary.json": {
+  "bytes": 3977,
+  "sha256": "b9cdc8935a063197a581bbcfe36ec5e38bbea386f79883d7bd502647b5add8d3"
+ },
+ "timeline.jsonl": {
+  "bytes": 6520,
+  "sha256": "df99783ad3e97a2c1f5226499243e4c9e1fb86f70d7c834d2a51c69c8b500c62"
+ },
+ "logs\\app_events.json": {
+  "bytes": 27265,
+  "sha256": "18dfcee61a4de395166c0daff7ba4de2c52ce3ead6c807d0591d04a62d9203b0"
+ },
+ "logs\\logcat_app.txt": {
+  "bytes": 6900569,
+  "sha256": "14dd8f4398d9b3ffc15c661a18e7977d0db9afc8ad1afb81240b40580e62fc4b"
+ },
+ "logs\\logcat_errors.txt": {
+  "bytes": 1305,
+  "sha256": "d84e89380d2c86ebb9c01dca1e8a91b52cf83bdd801bd7981a6459f585e6c49c"
+ },
+ "logs\\logcat_network.txt": {
+  "bytes": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ "logs\\logcat_proxy.txt": {
+  "bytes": 81461,
+  "sha256": "8b0cea73fe7d278c9df3f937bc39ff87b04652ae372f4a2fc54c4a00169c8e0e"
+ },
+ "network\\NET_after_perf.json": {
+  "bytes": 6403,
+  "sha256": "6a76b97b24508f29b56b6004eff92531d217476703320fdcbb67717bf39b0a59"
+ },
+ "performance\\gfxinfo.json": {
+  "bytes": 123,
+  "sha256": "36e6ca95744f968b538de5088cf318634546e5b67c3f81217a7bc5c0d23e0cb0"
+ },
+ "performance\\perf_samples.csv": {
+  "bytes": 3405,
+  "sha256": "5f3a01db9fbfbb6468623869bbfb7e4a0f91d1b8840f2686753097a5511de2a6"
+ },
+ "performance\\stress.json": {
+  "bytes": 2264,
+  "sha256": "fbe6cea45f4f6e3b4de6732f69d6077d599f11bfa48b1ebd4b39e6bc64b0056b"
+ },
+ "scenarios\\NET_after_perf.json": {
+  "bytes": 9070,
+  "sha256": "1e184101c6303265e0444accafbc76f3d4db11a609daf62bf52752b87266e7ae"
+ },
+ "snapshots\\001_NET_after_perf.json": {
+  "bytes": 19179,
+  "sha256": "ec30b0b657f0053b5ff082c86d8abc84eda7ea24de3aa69b39380609dc7241c6"
+ },
+ "snapshots\\002_probe_NET_after_perf.json": {
+  "bytes": 13008,
+  "sha256": "9a07d8660d164f93361606697f0a206b5d41969b82f94c24bb7b7f2800938262"
+ }
+}
