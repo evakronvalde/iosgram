@@ -275,8 +275,8 @@ public class IosgramByeDpiActivity extends UniversalFragment {
                 t("Отладочный лог (-x1)", "Debug log (-x1)")),
                 R.drawable.ios_item_list_icons_view).setChecked(IosgramConfig.byeDpiDebugLog()));
             items.add(UItem.asShadow(t(
-                "«Только IPv4» обходит сломанный IPv6 у операторов. «DoH» подставляет чистый IP при подмене DNS (SNI и проверка сертификата сохраняются). «Отладочный лог» добавляет -x1; сообщения ядра пишутся в logcat с тегом proxy.",
-                "«IPv4 Only» avoids broken mobile IPv6 routes. «DoH» resolves clean IPv4 addresses if your ISP poisons DNS (TLS SNI and certs stay verified). «Debug log» adds -x1; engine logs appear in logcat under tag proxy.")));
+                "«Только IPv4» обходит сломанный IPv6 у операторов. «DoH» подставляет чистый IP при подмене DNS (SNI и проверка сертификата сохраняются). «Отладочный лог» добавляет -x1 и поднимает трассировку соединений до уровня INFO; ошибки connect() всегда пишутся в logcat с тегом proxy.",
+                "«IPv4 Only» avoids broken mobile IPv6 routes. «DoH» resolves clean IPv4 addresses if your ISP poisons DNS (TLS SNI and certs stay verified). «Debug log» adds -x1 and promotes connection traces to INFO; connect() errors are always logged to logcat under tag proxy.")));
         }
     }
 

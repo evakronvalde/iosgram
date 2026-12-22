@@ -1545,7 +1545,120 @@ assert old_uapi_pub in csrc, "old_uapi_pub not found in awg_warp_config.go"
 csrc = csrc.replace(old_uapi_pub, new_uapi_pub, 1)
 cfg_go.write_text(csrc, encoding="utf-8")
 
-print("Patched flowseal_websocket_connect.go, worker_tls.go, tg-ws-proxy.go, and awg_warp_{provisioning_export,route_runtime,config}.go cleanly.")
+# 7. Patch tgwsroute/cfpool.go: avoid 6-hour full-pool lockout after transient DNS failures
+#    (e.g. Samsung MARs/Doze dropping background DNS). Keep progressive backoff on repeat failures,
+#    clear cached-upstream DNS penalties on validated network recovery, and allow bounded 45s
+#    exhaustion retry for DNS when no timeout candidates exist (never shortening 403/429).
+cfpool_go = Path("tgwsroute/cfpool.go")
+fpsrc = cfpool_go.read_text(encoding="utf-8")
+
+old_dns_const = "\tcachedUpstreamDNSCooldownSeconds = 6 * 60 * 60\n"
+new_dns_const = "\tcachedUpstreamDNSCooldownSeconds = 60\n"
+assert old_dns_const in fpsrc, "old_dns_const not found in tgwsroute/cfpool.go"
+fpsrc = fpsrc.replace(old_dns_const, new_dns_const, 1)
+
+old_dns_apply = '''\tif source == CFDomainSourceCachedUpstream && IsCFDNSFailure(kind) {
+\t\thealth.CooldownUntil = now + cachedUpstreamDNSCooldownSeconds
+\t}'''
+new_dns_apply = '''\tif source == CFDomainSourceCachedUpstream && IsCFDNSFailure(kind) && health.ConsecutiveFailures == 1 {
+\t\thealth.CooldownUntil = now + cachedUpstreamDNSCooldownSeconds
+\t}'''
+assert old_dns_apply in fpsrc, "old_dns_apply not found in tgwsroute/cfpool.go"
+fpsrc = fpsrc.replace(old_dns_apply, new_dns_apply, 1)
+
+old_reset_to = '''\t\tif health.LastFailureReason == CFFailureTimeout {
+\t\t\thealth.CooldownUntil = 0
+\t\t\thealth.ConsecutiveFailures = 0
+\t\t}'''
+new_reset_to = '''\t\tif health.LastFailureReason == CFFailureTimeout ||
+\t\t\t(health.LastFailureReason == CFFailureDNS && health.Source == CFDomainSourceCachedUpstream) {
+\t\t\thealth.CooldownUntil = 0
+\t\t\thealth.ConsecutiveFailures = 0
+\t\t}'''
+assert old_reset_to in fpsrc, "old_reset_to not found in tgwsroute/cfpool.go"
+fpsrc = fpsrc.replace(old_reset_to, new_reset_to, 1)
+
+old_sched_tail = '''\t\t\tif health.LastFailureReason != CFFailureTimeout || protected[domain] {
+\t\t\t\tcontinue
+\t\t\t}
+\t\t\tretryAt := maxFloat(now, health.LastFailureAt+cfPoolEarlyTimeoutCheckSeconds)
+\t\t\tif retryAt < health.CooldownUntil && (chosen == nil || retryAt < chosenAt) {
+\t\t\t\tchosen, chosenAt = health, retryAt
+\t\t\t}
+\t\t}
+\t}
+\tif chosen == nil {
+\t\treturn false
+\t}'''
+new_sched_tail = '''\t\t\tif health.LastFailureReason != CFFailureTimeout || protected[domain] {
+\t\t\t\tcontinue
+\t\t\t}
+\t\t\tretryAt := maxFloat(now, health.LastFailureAt+cfPoolEarlyTimeoutCheckSeconds)
+\t\t\tif retryAt < health.CooldownUntil && (chosen == nil || retryAt < chosenAt) {
+\t\t\t\tchosen, chosenAt = health, retryAt
+\t\t\t}
+\t\t}
+\t}
+\tif chosen == nil {
+\t\t// When the whole pool was knocked out by a transient DNS outage (no timeout entries),
+\t\t// allow one bounded early probe for DNS while still keeping 403/429 protected.
+\t\tfor domain := range seen {
+\t\t\tif protected[domain] {
+\t\t\t\tcontinue
+\t\t\t}
+\t\t\thealth := p.health[cfDomainHealthKey{DC: dc, Domain: domain}]
+\t\t\tif health == nil || health.LastFailureReason != CFFailureDNS {
+\t\t\t\tcontinue
+\t\t\t}
+\t\t\tretryAt := maxFloat(now, health.LastFailureAt+cfPoolEarlyTimeoutCheckSeconds)
+\t\t\tif retryAt < health.CooldownUntil && (chosen == nil || retryAt < chosenAt) {
+\t\t\t\tchosen, chosenAt = health, retryAt
+\t\t\t}
+\t\t}
+\t}
+\tif chosen == nil {
+\t\treturn false
+\t}'''
+assert old_sched_tail in fpsrc, "old_sched_tail not found in tgwsroute/cfpool.go"
+fpsrc = fpsrc.replace(old_sched_tail, new_sched_tail, 1)
+cfpool_go.write_text(fpsrc, encoding="utf-8")
+
+# 8. Patch mtproto_ws_route.go: fail fast on blackholed direct_ws IPs (5s dial instead of 10s,
+#    and do not burn another 10-20s on secondary domain names after a timeout).
+wsr_go = Path("mtproto_ws_route.go")
+wsrc = wsr_go.read_text(encoding="utf-8")
+
+old_dws_dial = "\t\tws, err := c.dial(target, domain, path, 10)\n"
+new_dws_dial = "\t\tws, err := c.dial(target, domain, path, 5)\n"
+assert old_dws_dial in wsrc, "old_dws_dial not found in mtproto_ws_route.go"
+wsrc = wsrc.replace(old_dws_dial, new_dws_dial, 1)
+
+old_dws_to = '''\t\t\tif directWSErrorTimedOut(err) {
+\t\t\t\ttimedOut = true
+\t\t\t}
+\t\t\tvar wsErr *WsHandshakeError
+\t\t\tif errors.As(err, &wsErr) && wsErr.IsRedirect() {
+\t\t\t\tcontinue
+\t\t\t}
+\t\t\tlogDomainConnectFailure(prefix, domain, target, err)
+\t\t\tcontinue'''
+new_dws_to = '''\t\t\tif directWSErrorTimedOut(err) {
+\t\t\t\ttimedOut = true
+\t\t\t}
+\t\t\tvar wsErr *WsHandshakeError
+\t\t\tif errors.As(err, &wsErr) && wsErr.IsRedirect() {
+\t\t\t\tcontinue
+\t\t\t}
+\t\t\tlogDomainConnectFailure(prefix, domain, target, err)
+\t\t\tif timedOut {
+\t\t\t\tbreak
+\t\t\t}
+\t\t\tcontinue'''
+assert old_dws_to in wsrc, "old_dws_to not found in mtproto_ws_route.go"
+wsrc = wsrc.replace(old_dws_to, new_dws_to, 1)
+wsr_go.write_text(wsrc, encoding="utf-8")
+
+print("Patched flowseal_websocket_connect.go, worker_tls.go, tg-ws-proxy.go, awg_warp_{provisioning_export,route_runtime,config}.go, tgwsroute/cfpool.go, and mtproto_ws_route.go cleanly.")
 PY
 
 GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$CC" "$GO_BIN" build -buildmode=c-shared -trimpath -ldflags "-s -w -extldflags=-Wl,-z,max-page-size=16384" -o "$OUT/libtgwsproxy.so" .
@@ -1564,6 +1677,116 @@ fi
 git -C "$BYEDPI_DIR" fetch --depth 1 origin "$BYEDPI_COMMIT"
 git -C "$BYEDPI_DIR" checkout --detach "$BYEDPI_COMMIT"
 git -C "$BYEDPI_DIR" checkout -- . 2>/dev/null || true
+
+# Patch ByeDPI (ba53229) for actionable Android logcat diagnostics under tag "proxy":
+#  - error.h: honor -x1 / -x2 on ANDROID_APP by promoting DEBUG/VERBOSE traces to INFO so they
+#    are not dropped on ROMs that suppress DEBUG logcat priority for app PIDs.
+#  - proxy.c: always log real errno + strerror + destination ip:port / SOCKS5 reply code on connect
+#    failures so rep=0x04 clearly distinguishes ETIMEDOUT vs EHOSTUNREACH vs DNS failure.
+python3 - "$BYEDPI_DIR" <<'PY'
+import sys
+from pathlib import Path
+
+d = Path(sys.argv[1])
+
+eh = d / "error.h"
+esrc = eh.read_text(encoding="utf-8")
+old_log = '''    #define LOG(s, str, ...) \\
+        __android_log_print(s, "proxy", str, ##__VA_ARGS__)'''
+new_log = '''    #define LOG(s, str, ...) \\
+        __android_log_print( \\
+            ((params.debug >= 1 && (s) == ANDROID_LOG_DEBUG) || (params.debug >= 2 && (s) == ANDROID_LOG_VERBOSE)) \\
+                ? ANDROID_LOG_INFO : (s), \\
+            "proxy", str, ##__VA_ARGS__)'''
+assert old_log in esrc, "old_log not found in byedpi/error.h"
+eh.write_text(esrc.replace(old_log, new_log, 1), encoding="utf-8")
+
+px = d / "proxy.c"
+psrc = px.read_text(encoding="utf-8")
+
+old_resp = '''    else if (flag == FLAG_S5) {
+        switch (unie(e)) {
+            case 0: e = S_ER_OK;
+                break;
+            case ECONNREFUSED: 
+                e = S_ER_CONN;
+                break;
+            case EHOSTUNREACH:
+            case ETIMEDOUT: 
+                e = S_ER_HOST;
+                break;
+            case ENETUNREACH: 
+                e = S_ER_NET;
+                break;
+            default: e = S_ER_GEN;
+        }
+        return resp_s5_error(fd, e);
+    }
+    else if (flag == FLAG_HTTP) {
+        if (!e) {
+            static const char r[] = "HTTP/1.1 200 OK\\r\\n\\r\\n";
+            return send(fd, r, sizeof(r) - 1, 0);
+        }
+        static const char r[] = "HTTP/1.1 503 Fail\\r\\n\\r\\n";
+        return send(fd, r, sizeof(r) - 1, 0);
+    }'''
+new_resp = '''    else if (flag == FLAG_S5) {
+        int orig_e = unie(e);
+        switch (orig_e) {
+            case 0: e = S_ER_OK;
+                break;
+            case ECONNREFUSED: 
+                e = S_ER_CONN;
+                break;
+            case EHOSTUNREACH:
+            case ETIMEDOUT: 
+                e = S_ER_HOST;
+                break;
+            case ENETUNREACH: 
+                e = S_ER_NET;
+                break;
+            default: e = S_ER_GEN;
+        }
+        if (orig_e) {
+            LOG(LOG_E, "socks5 connect failed fd=%d errno=%d (%s) -> rep=0x%02x\\n",
+                fd, orig_e, strerror(orig_e), e);
+        }
+        return resp_s5_error(fd, e);
+    }
+    else if (flag == FLAG_HTTP) {
+        if (!e) {
+            static const char r[] = "HTTP/1.1 200 OK\\r\\n\\r\\n";
+            return send(fd, r, sizeof(r) - 1, 0);
+        }
+        int orig_e = unie(e);
+        LOG(LOG_E, "http connect failed fd=%d errno=%d (%s) -> 503\\n",
+            fd, orig_e, strerror(orig_e));
+        static const char r[] = "HTTP/1.1 503 Fail\\r\\n\\r\\n";
+        return send(fd, r, sizeof(r) - 1, 0);
+    }'''
+assert old_resp in psrc, "old_resp not found in byedpi/proxy.c"
+psrc = psrc.replace(old_resp, new_resp, 1)
+
+old_on_conn = '''    if (resp_error(val->pair->fd,
+            error, val->pair->flag) < 0) {
+        uniperror("send");
+        return -1;
+    }'''
+new_on_conn = '''    if (error && (val->addr.sa.sa_family == AF_INET || val->addr.sa.sa_family == AF_INET6)) {
+        INIT_ADDR_STR(val->addr);
+        LOG(LOG_E, "connect error fd=%d dst=%s:%d errno=%d (%s)\\n",
+            val->fd, ADDR_STR, ntohs(val->addr.in.sin_port), error, strerror(error));
+    }
+    if (resp_error(val->pair->fd,
+            error, val->pair->flag) < 0) {
+        uniperror("send");
+        return -1;
+    }'''
+assert old_on_conn in psrc, "old_on_conn not found in byedpi/proxy.c"
+psrc = psrc.replace(old_on_conn, new_on_conn, 1)
+px.write_text(psrc, encoding="utf-8")
+print("Patched byedpi error.h and proxy.c for Android logcat diagnostics.")
+PY
 
 BYEDPI_OBJ=$(mktemp -d)
 trap 'rm -rf "$BYEDPI_OBJ"' EXIT
