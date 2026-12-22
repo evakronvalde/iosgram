@@ -1546,9 +1546,10 @@ csrc = csrc.replace(old_uapi_pub, new_uapi_pub, 1)
 cfg_go.write_text(csrc, encoding="utf-8")
 
 # 7. Patch tgwsroute/cfpool.go: avoid 6-hour full-pool lockout after transient DNS failures
-#    (e.g. Samsung MARs/Doze dropping background DNS). Keep progressive backoff on repeat failures,
-#    clear cached-upstream DNS penalties on validated network recovery, and allow bounded 45s
-#    exhaustion retry for DNS when no timeout candidates exist (never shortening 403/429).
+#    (e.g. Samsung MARs/Doze dropping background DNS). Keep progressive backoff on repeat failures.
+#    When newer upstream ResetTimeoutCooldowns / ScheduleExhaustedTimeoutRetry helpers are present,
+#    also clear cached-upstream DNS penalties on recovery and allow bounded exhaustion retry for DNS
+#    (never shortening 403/429).
 cfpool_go = Path("tgwsroute/cfpool.go")
 fpsrc = cfpool_go.read_text(encoding="utf-8")
 
@@ -1575,8 +1576,8 @@ new_reset_to = '''\t\tif health.LastFailureReason == CFFailureTimeout ||
 \t\t\thealth.CooldownUntil = 0
 \t\t\thealth.ConsecutiveFailures = 0
 \t\t}'''
-assert old_reset_to in fpsrc, "old_reset_to not found in tgwsroute/cfpool.go"
-fpsrc = fpsrc.replace(old_reset_to, new_reset_to, 1)
+if old_reset_to in fpsrc:
+    fpsrc = fpsrc.replace(old_reset_to, new_reset_to, 1)
 
 old_sched_tail = '''\t\t\tif health.LastFailureReason != CFFailureTimeout || protected[domain] {
 \t\t\t\tcontinue
@@ -1619,8 +1620,8 @@ new_sched_tail = '''\t\t\tif health.LastFailureReason != CFFailureTimeout || pro
 \tif chosen == nil {
 \t\treturn false
 \t}'''
-assert old_sched_tail in fpsrc, "old_sched_tail not found in tgwsroute/cfpool.go"
-fpsrc = fpsrc.replace(old_sched_tail, new_sched_tail, 1)
+if old_sched_tail in fpsrc:
+    fpsrc = fpsrc.replace(old_sched_tail, new_sched_tail, 1)
 cfpool_go.write_text(fpsrc, encoding="utf-8")
 
 # 8. Patch mtproto_ws_route.go: fail fast on blackholed direct_ws IPs (5s dial instead of 10s,
