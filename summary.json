@@ -1,0 +1,3190 @@
+{
+  "generated_at": "2026-12-22T19:13:15Z",
+  "device": {
+    "logs_pkg": "org.telegram.messenger.iosui.diag",
+    "logs_flags": {
+      "debuggable": true,
+      "profileable": false,
+      "has_receiver": true
+    },
+    "perfetto_pkg": "org.telegram.messenger.iosui",
+    "perfetto_flags": {
+      "debuggable": false,
+      "profileable": false,
+      "has_receiver": false
+    },
+    "collected_at": "2026-12-22T18:51:12Z",
+    "model": "SM-A556E",
+    "manufacturer": "samsung",
+    "android_release": "17",
+    "sdk": "37",
+    "oneui": "90000",
+    "security_patch": "2026-10-05",
+    "abi": "arm64-v8a",
+    "private_dns_mode": "hostname",
+    "private_dns_specifier": "free.pereval.top",
+    "standby_bucket_logs": "10",
+    "standby_bucket_perfetto": "10",
+    "logs_versionName": "13.4.6",
+    "logs_versionCode": "74309",
+    "perfetto_versionName": "13.4.6",
+    "perfetto_versionCode": "74309",
+    "run_as": {
+      "iosgram_wsproxy_xml": "saved_redacted",
+      "iosgram_warp_conf": "-rw------- 1 u0_a471 u0_a471 623 2026-12-22 21:45 files/iosgram_warp.conf"
+    }
+  },
+  "perfetto": {
+    "pkg": "org.telegram.messenger.iosui",
+    "debuggable": false,
+    "profileable": false,
+    "duration_sec": 60,
+    "trace_file": "20261222-215112_release.perfetto-trace",
+    "trace_bytes": 209692347,
+    "gfxinfo": {
+      "total_frames": 6023,
+      "janky_frames": 800,
+      "janky_pct": 13.28,
+      "p50_ms": 14,
+      "p90_ms": 32,
+      "p95_ms": 44,
+      "p99_ms": 81,
+      "missed_vsync": 491,
+      "slow_ui_thread": 689
+    }
+  },
+  "total_events": 264,
+  "snapshots": [
+    {
+      "kind": "snapshot_before",
+      "file": "20261222-215112_1_snapshot.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=7;total=18;bytes_up=32118;bytes_down=22784;connect_ms=154;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=3",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=1;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=15;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "libiosgramdpi.so unavailable",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_after",
+      "file": "20261222-215112_1_snapshot.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=7;total=19;bytes_up=32118;bytes_down=22784;connect_ms=154;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=4",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=1;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=15;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "libiosgramdpi.so unavailable",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_before",
+      "file": "20261222-215112_2_tspu.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=7;total=20;bytes_up=32118;bytes_down=22784;connect_ms=154;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=4",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=1;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=15;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "libiosgramdpi.so unavailable",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_after",
+      "file": "20261222-215112_2_tspu.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=2;total=29;bytes_up=61220;bytes_down=15613875;connect_ms=391;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=6",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=1;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=23;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "libiosgramdpi.so unavailable",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_before",
+      "file": "20261222-215112_3_byedpi.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=2;total=30;bytes_up=61516;bytes_down=15614409;connect_ms=391;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=6",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=1;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=23;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "libiosgramdpi.so unavailable",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_after",
+      "file": "20261222-215112_3_byedpi.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=2;total=46;bytes_up=143910;bytes_down=17767822;connect_ms=5294;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=8",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=1;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=38;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_before",
+      "file": "20261222-215112_4_proxy.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=2;total=47;bytes_up=143910;bytes_down=17767822;connect_ms=5294;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=9",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=1;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=38;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_after",
+      "file": "20261222-215112_4_proxy.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          4
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=none;fallback_used=false;route_reason=awaiting_connection;active=6;total=6;bytes_up=0;bytes_down=0;connect_ms=0;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=0",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=16;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=72;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_before",
+      "file": "20261222-215112_5_warp.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=5;total=6;bytes_up=1787;bytes_down=478;connect_ms=212;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=1",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=16;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=75;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_after",
+      "file": "20261222-215112_5_warp.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          4
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=none;fallback_used=false;route_reason=awaiting_connection;active=8;total=8;bytes_up=0;bytes_down=0;connect_ms=0;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=1",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=25;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=75;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_before",
+      "file": "20261222-215112min_watch.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=11;total=13;bytes_up=12877;bytes_down=13322;connect_ms=1355;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=2",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=25;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=85;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=0;cf_pool_err=0;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_after",
+      "file": "20261222-215112min_watch.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=1;total=63;bytes_up=15622;bytes_down=16163;connect_ms=390;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=37",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=25;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=101;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=15;cf_pool_err=15;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_before",
+      "file": "20261222-215112vpn_watch.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=2;total=65;bytes_up=16748;bytes_down=16568;connect_ms=390;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=38",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=25;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=101;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=15;cf_pool_err=15;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "snapshot_after",
+      "file": "20261222-215112vpn_watch.jsonl",
+      "data": {
+        "pid": 1884,
+        "screenOn": true,
+        "paused": false,
+        "connStates": [
+          3
+        ],
+        "tgProxyEnabled": true,
+        "tgProxy": "127.0.0.1:1081",
+        "currentProxy": "127.0.0.1:1081",
+        "wsEnabled": true,
+        "wsRunning": true,
+        "wsProbing": false,
+        "wsMode": "cf_only",
+        "wsListening": "да",
+        "wsStats": "mt;status=LISTENING_ROUTE_READY;host=127.0.0.1;port=1081;outbound=MTPROTO_ROUTE_CHAIN_READY;selected_backend=cf_proxy_ws;actual_backend=cf_proxy_ws;fallback_used=false;route_reason=connected;active=3;total=36;bytes_up=9550;bytes_down=9404;connect_ms=5176;last_error=;secret_fingerprint=43cf9ca95e81;fake_tls=false;masking_passthrough=false;fake_tls_accepted=0;fake_tls_rejected=0;fake_tls_redirected=0;fake_tls_probe=0;fake_tls_passthrough=0;fake_tls_last_error=;force_test_dc=false;handshake_rejected=29",
+        "wsStatus": "running=0;mode=cf_only;route=;active_route_kind=;transport_type=;policy_generation=26;allowed_routes=cf_proxy_ws;preferred_route=cf_proxy_ws;active=0;bytes_up=0;bytes_down=0;latency_ms=0;last_error=;worker_endpoint_pool_hits=0;worker_endpoint_pool_misses=0;worker_ws_preconnect_enabled=0;worker_ws_preconnect_hits=0;worker_ws_preconnect_misses=0;worker_ws_preconnect_idle=0;worker_ws_preconnect_refill_errors=0;cf_pool_hits=108;cf_pool_misses=0;cf_pool_idle=0;cf_pool_refill_errors=15;cf_pool_err=15;configured_mode=cf_only;selected_route=;attempt_route=;active_route_kind=;last_success_route=;last_failed_route=;fallback_reason=;current_worker_domain=<worker>;network_type=wifi;route_state_updated_at=0;selected_worker_id=;runtime_worker_id=;runtime_worker_domain=;last_successful_worker_id=;last_failed_worker_id=;worker_failover_reason=;worker_failover_attempt_count=0;worker_failover_active=0;worker_failover_skipped_backoff=0;worker_selection_strategy=;worker_selection_reason=;worker_candidate_count=0",
+        "warpDiag": {
+          "error": "AWG/WARP route is not configured",
+          "ok": false
+        },
+        "wdScheduled": true,
+        "wdRestarting": false,
+        "wdRestarts": 0,
+        "freezerHookInstalled": false,
+        "byeActive": false,
+        "byePort": 0,
+        "byeListening": "нет порта",
+        "byeError": "",
+        "network": {
+          "active": "844",
+          "privateDns": {
+            "mode": "hostname",
+            "specifier": "free.pereval.top"
+          },
+          "networks": [
+            {
+              "id": "705",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet17",
+              "dns": "[]",
+              "mtu": 1300
+            },
+            {
+              "id": "843",
+              "wifi": false,
+              "mobile": true,
+              "vpn": false,
+              "validated": true,
+              "iface": "rmnet1",
+              "dns": "[/10.220.138.1, /10.221.138.1]",
+              "mtu": 1300
+            },
+            {
+              "id": "844",
+              "wifi": true,
+              "mobile": false,
+              "vpn": false,
+              "validated": true,
+              "iface": "wlan0",
+              "dns": "[/192.168.31.1]",
+              "mtu": 0
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "freeze_gaps": [],
+  "false_proxy_hints": [],
+  "tspu": {
+    "dns": [
+      {
+        "host": "www.youtube.com",
+        "system": "142.251.153.4",
+        "doh": "142.251.152.4",
+        "systemError": null
+      },
+      {
+        "host": "www.instagram.com",
+        "system": "31.13.72.174",
+        "doh": "31.13.72.174",
+        "systemError": null
+      },
+      {
+        "host": "x.com",
+        "system": "172.66.0.227",
+        "doh": "172.66.0.227",
+        "systemError": null
+      },
+      {
+        "host": "soundcloud.com",
+        "system": "52.84.150.52",
+        "doh": "52.84.150.35",
+        "systemError": null
+      },
+      {
+        "host": "discord.com",
+        "system": "162.159.137.232",
+        "doh": "162.159.138.232",
+        "systemError": null
+      },
+      {
+        "host": "api.cloudflareclient.com",
+        "system": "162.159.143.174",
+        "doh": "172.66.3.170",
+        "systemError": null
+      },
+      {
+        "host": "web.telegram.org",
+        "system": "149.154.167.99",
+        "doh": "149.154.167.99",
+        "systemError": null
+      },
+      {
+        "host": "ya.ru",
+        "system": "5.255.255.242",
+        "doh": "77.88.55.242",
+        "systemError": null
+      }
+    ],
+    "sni": [
+      {
+        "host": "www.youtube.com",
+        "verdict": "не устанавливается TCP: похоже на блок по адресу или порту",
+        "splitHelps": "",
+        "real": {
+          "ip": "142.251.152.4",
+          "sni": "www.youtube.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5007,
+          "error": "java.net.SocketTimeoutException: failed to connect to /142.251.152.4 (port 443) from /192.168.31.220 (port 46142) after 5000ms"
+        },
+        "neutral": {
+          "ip": "142.251.152.4",
+          "sni": "example.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5008,
+          "error": "java.net.SocketTimeoutException: failed to connect to /142.251.152.4 (port 443) from /192.168.31.220 (port 46150) after 5000ms"
+        },
+        "noSni": {
+          "ip": "142.251.152.4",
+          "sni": null,
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5006,
+          "error": "java.net.SocketTimeoutException: failed to connect to /142.251.152.4 (port 443) from /192.168.31.220 (port 59620) after 5000ms"
+        },
+        "split": [
+          {
+            "ip": "142.251.152.4",
+            "sni": "www.youtube.com",
+            "split": 1,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5010,
+            "error": "java.net.SocketTimeoutException: failed to connect to /142.251.152.4 (port 443) from /192.168.31.220 (port 59624) after 5000ms"
+          },
+          {
+            "ip": "142.251.152.4",
+            "sni": "www.youtube.com",
+            "split": 2,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5005,
+            "error": "java.net.SocketTimeoutException: failed to connect to /142.251.152.4 (port 443) from /192.168.31.220 (port 55910) after 5000ms"
+          },
+          {
+            "ip": "142.251.152.4",
+            "sni": "www.youtube.com",
+            "split": 4,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5007,
+            "error": "java.net.SocketTimeoutException: failed to connect to /142.251.152.4 (port 443) from /192.168.31.220 (port 55922) after 5000ms"
+          }
+        ]
+      },
+      {
+        "host": "www.instagram.com",
+        "verdict": "не устанавливается TCP: похоже на блок по адресу или порту",
+        "splitHelps": "",
+        "real": {
+          "ip": "31.13.72.174",
+          "sni": "www.instagram.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5004,
+          "error": "java.net.SocketTimeoutException: failed to connect to /31.13.72.174 (port 443) from /192.168.31.220 (port 54584) after 5000ms"
+        },
+        "neutral": {
+          "ip": "31.13.72.174",
+          "sni": "example.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5005,
+          "error": "java.net.SocketTimeoutException: failed to connect to /31.13.72.174 (port 443) from /192.168.31.220 (port 59138) after 5000ms"
+        },
+        "noSni": {
+          "ip": "31.13.72.174",
+          "sni": null,
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5010,
+          "error": "java.net.SocketTimeoutException: failed to connect to /31.13.72.174 (port 443) from /192.168.31.220 (port 59142) after 5000ms"
+        },
+        "split": [
+          {
+            "ip": "31.13.72.174",
+            "sni": "www.instagram.com",
+            "split": 1,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5009,
+            "error": "java.net.SocketTimeoutException: failed to connect to /31.13.72.174 (port 443) from /192.168.31.220 (port 55484) after 5000ms"
+          },
+          {
+            "ip": "31.13.72.174",
+            "sni": "www.instagram.com",
+            "split": 2,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5004,
+            "error": "java.net.SocketTimeoutException: failed to connect to /31.13.72.174 (port 443) from /192.168.31.220 (port 55494) after 5000ms"
+          },
+          {
+            "ip": "31.13.72.174",
+            "sni": "www.instagram.com",
+            "split": 4,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5004,
+            "error": "java.net.SocketTimeoutException: failed to connect to /31.13.72.174 (port 443) from /192.168.31.220 (port 59964) after 5000ms"
+          }
+        ]
+      },
+      {
+        "host": "x.com",
+        "verdict": "похоже на фильтр по SNI",
+        "splitHelps": " TLS record split;",
+        "real": {
+          "ip": "172.66.0.227",
+          "sni": "x.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tls",
+          "ms": 6070,
+          "error": "java.net.SocketTimeoutException: Read timed out"
+        },
+        "neutral": {
+          "ip": "172.66.0.227",
+          "sni": "example.com",
+          "split": 0,
+          "result": "OK",
+          "ms": 125
+        },
+        "noSni": {
+          "ip": "172.66.0.227",
+          "sni": null,
+          "split": 0,
+          "result": "СЕРВЕР_ОТВЕТИЛ",
+          "stage": "tls",
+          "ms": 67,
+          "error": "javax.net.ssl.SSLHandshakeException: Read error: ssl=0xb4000079e67b0d18: Failure in SSL library, usually a protocol error\nerror:10000410:SSL routines:OPENSSL_internal:SSLV3_ALERT_HANDSHAKE_FAILURE (external/boringssl/src/ssl/tls_record.cc:486 0xb4000079668342e0:0x00000003)\nerror:1000009a:SSL routines:OPENSSL_internal:HANDSHAKE_FAILURE_ON_CLIENT_HELLO (external/boringssl/src/ssl/handshake.cc:561 0x778a16aa7b:0x00000000)"
+        },
+        "split": [
+          {
+            "ip": "172.66.0.227",
+            "sni": "x.com",
+            "split": 1,
+            "result": "OK",
+            "ms": 119
+          },
+          {
+            "ip": "172.66.0.227",
+            "sni": "x.com",
+            "split": 2,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 6045,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          },
+          {
+            "ip": "172.66.0.227",
+            "sni": "x.com",
+            "split": 4,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 6051,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          }
+        ]
+      },
+      {
+        "host": "soundcloud.com",
+        "verdict": "TLS не проходит с любым SNI: адрес, отпечаток или сам сервер",
+        "splitHelps": "",
+        "real": {
+          "ip": "52.84.150.35",
+          "sni": "soundcloud.com",
+          "split": 0,
+          "result": "СБРОС",
+          "stage": "tls",
+          "ms": 68,
+          "error": "java.net.SocketException: Connection reset"
+        },
+        "neutral": {
+          "ip": "52.84.150.35",
+          "sni": "example.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tls",
+          "ms": 6067,
+          "error": "java.net.SocketTimeoutException: Read timed out"
+        },
+        "noSni": {
+          "ip": "52.84.150.35",
+          "sni": null,
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tls",
+          "ms": 6079,
+          "error": "java.net.SocketTimeoutException: Read timed out"
+        },
+        "split": [
+          {
+            "ip": "52.84.150.35",
+            "sni": "soundcloud.com",
+            "split": 1,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 6083,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          },
+          {
+            "ip": "52.84.150.35",
+            "sni": "soundcloud.com",
+            "split": 2,
+            "result": "СБРОС",
+            "stage": "tls",
+            "ms": 137,
+            "error": "java.net.SocketException: Connection reset"
+          },
+          {
+            "ip": "52.84.150.35",
+            "sni": "soundcloud.com",
+            "split": 4,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 6067,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          }
+        ]
+      },
+      {
+        "host": "discord.com",
+        "verdict": "похоже на фильтр по SNI",
+        "splitHelps": " TLS record split;",
+        "real": {
+          "ip": "162.159.138.232",
+          "sni": "discord.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tls",
+          "ms": 6046,
+          "error": "java.net.SocketTimeoutException: Read timed out"
+        },
+        "neutral": {
+          "ip": "162.159.138.232",
+          "sni": "example.com",
+          "split": 0,
+          "result": "OK",
+          "ms": 139
+        },
+        "noSni": {
+          "ip": "162.159.138.232",
+          "sni": null,
+          "split": 0,
+          "result": "OK",
+          "ms": 79
+        },
+        "split": [
+          {
+            "ip": "162.159.138.232",
+            "sni": "discord.com",
+            "split": 1,
+            "result": "OK",
+            "ms": 77
+          },
+          {
+            "ip": "162.159.138.232",
+            "sni": "discord.com",
+            "split": 2,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 6052,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          },
+          {
+            "ip": "162.159.138.232",
+            "sni": "discord.com",
+            "split": 4,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 6073,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          }
+        ]
+      },
+      {
+        "host": "api.cloudflareclient.com",
+        "verdict": "похоже на фильтр по SNI",
+        "splitHelps": " TLS record split;",
+        "real": {
+          "ip": "172.66.3.170",
+          "sni": "api.cloudflareclient.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tls",
+          "ms": 6045,
+          "error": "java.net.SocketTimeoutException: Read timed out"
+        },
+        "neutral": {
+          "ip": "172.66.3.170",
+          "sni": "example.com",
+          "split": 0,
+          "result": "OK",
+          "ms": 108
+        },
+        "noSni": {
+          "ip": "172.66.3.170",
+          "sni": null,
+          "split": 0,
+          "result": "СЕРВЕР_ОТВЕТИЛ",
+          "stage": "tls",
+          "ms": 84,
+          "error": "javax.net.ssl.SSLHandshakeException: Read error: ssl=0xb4000079e67b6898: Failure in SSL library, usually a protocol error\nerror:10000410:SSL routines:OPENSSL_internal:SSLV3_ALERT_HANDSHAKE_FAILURE (external/boringssl/src/ssl/tls_record.cc:486 0xb400007966839920:0x00000003)\nerror:1000009a:SSL routines:OPENSSL_internal:HANDSHAKE_FAILURE_ON_CLIENT_HELLO (external/boringssl/src/ssl/handshake.cc:561 0x778a16aa7b:0x00000000)"
+        },
+        "split": [
+          {
+            "ip": "172.66.3.170",
+            "sni": "api.cloudflareclient.com",
+            "split": 1,
+            "result": "OK",
+            "ms": 91
+          },
+          {
+            "ip": "172.66.3.170",
+            "sni": "api.cloudflareclient.com",
+            "split": 2,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 7073,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          },
+          {
+            "ip": "172.66.3.170",
+            "sni": "api.cloudflareclient.com",
+            "split": 4,
+            "result": "ТАЙМАУТ",
+            "stage": "tls",
+            "ms": 6064,
+            "error": "java.net.SocketTimeoutException: Read timed out"
+          }
+        ]
+      },
+      {
+        "host": "web.telegram.org",
+        "verdict": "не устанавливается TCP: похоже на блок по адресу или порту",
+        "splitHelps": "",
+        "real": {
+          "ip": "149.154.167.99",
+          "sni": "web.telegram.org",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5009,
+          "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.99 (port 443) from /192.168.31.220 (port 60200) after 5000ms"
+        },
+        "neutral": {
+          "ip": "149.154.167.99",
+          "sni": "example.com",
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5004,
+          "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.99 (port 443) from /192.168.31.220 (port 41950) after 5000ms"
+        },
+        "noSni": {
+          "ip": "149.154.167.99",
+          "sni": null,
+          "split": 0,
+          "result": "ТАЙМАУТ",
+          "stage": "tcp",
+          "ms": 5010,
+          "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.99 (port 443) from /192.168.31.220 (port 41952) after 5000ms"
+        },
+        "split": [
+          {
+            "ip": "149.154.167.99",
+            "sni": "web.telegram.org",
+            "split": 1,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5005,
+            "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.99 (port 443) from /192.168.31.220 (port 41268) after 5000ms"
+          },
+          {
+            "ip": "149.154.167.99",
+            "sni": "web.telegram.org",
+            "split": 2,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5006,
+            "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.99 (port 443) from /192.168.31.220 (port 41280) after 5000ms"
+          },
+          {
+            "ip": "149.154.167.99",
+            "sni": "web.telegram.org",
+            "split": 4,
+            "result": "ТАЙМАУТ",
+            "stage": "tcp",
+            "ms": 5010,
+            "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.99 (port 443) from /192.168.31.220 (port 55572) after 5000ms"
+          }
+        ]
+      },
+      {
+        "host": "ya.ru",
+        "verdict": "TLS проходит напрямую",
+        "splitHelps": " TLS record split; SNI TCP split; TCP OOB + TLS split;",
+        "real": {
+          "ip": "77.88.55.242",
+          "sni": "ya.ru",
+          "split": 0,
+          "result": "OK",
+          "ms": 83
+        },
+        "neutral": {
+          "ip": "77.88.55.242",
+          "sni": "example.com",
+          "split": 0,
+          "result": "OK",
+          "ms": 48
+        },
+        "noSni": {
+          "ip": "77.88.55.242",
+          "sni": null,
+          "split": 0,
+          "result": "OK",
+          "ms": 44
+        },
+        "split": [
+          {
+            "ip": "77.88.55.242",
+            "sni": "ya.ru",
+            "split": 1,
+            "result": "OK",
+            "ms": 48
+          },
+          {
+            "ip": "77.88.55.242",
+            "sni": "ya.ru",
+            "split": 2,
+            "result": "OK",
+            "ms": 44
+          },
+          {
+            "ip": "77.88.55.242",
+            "sni": "ya.ru",
+            "split": 4,
+            "result": "OK",
+            "ms": 67
+          }
+        ]
+      }
+    ],
+    "telegram_tcp": [
+      {
+        "ip": "149.154.175.53",
+        "port": 443,
+        "result": "ТАЙМАУТ",
+        "ms": 5005,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.175.53 (port 443) from /192.168.31.220 (port 57282) after 5000ms"
+      },
+      {
+        "ip": "149.154.175.53",
+        "port": 80,
+        "result": "ТАЙМАУТ",
+        "ms": 5007,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.175.53 (port 80) from /192.168.31.220 (port 60942) after 5000ms"
+      },
+      {
+        "ip": "149.154.175.53",
+        "port": 5222,
+        "result": "ТАЙМАУТ",
+        "ms": 5007,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.175.53 (port 5222) from /192.168.31.220 (port 43320) after 5000ms"
+      },
+      {
+        "ip": "149.154.167.51",
+        "port": 443,
+        "result": "ТАЙМАУТ",
+        "ms": 5008,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.51 (port 443) from /192.168.31.220 (port 46808) after 5000ms"
+      },
+      {
+        "ip": "149.154.167.51",
+        "port": 80,
+        "result": "ТАЙМАУТ",
+        "ms": 5008,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.51 (port 80) from /192.168.31.220 (port 45064) after 5000ms"
+      },
+      {
+        "ip": "149.154.167.51",
+        "port": 5222,
+        "result": "ТАЙМАУТ",
+        "ms": 5007,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.51 (port 5222) from /192.168.31.220 (port 47266) after 5000ms"
+      },
+      {
+        "ip": "149.154.167.91",
+        "port": 443,
+        "result": "ТАЙМАУТ",
+        "ms": 5004,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.91 (port 443) from /192.168.31.220 (port 60248) after 5000ms"
+      },
+      {
+        "ip": "149.154.167.91",
+        "port": 80,
+        "result": "ТАЙМАУТ",
+        "ms": 5004,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.91 (port 80) from /192.168.31.220 (port 53858) after 5000ms"
+      },
+      {
+        "ip": "149.154.167.91",
+        "port": 5222,
+        "result": "ТАЙМАУТ",
+        "ms": 5006,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.167.91 (port 5222) from /192.168.31.220 (port 39864) after 5000ms"
+      },
+      {
+        "ip": "149.154.175.100",
+        "port": 443,
+        "result": "ТАЙМАУТ",
+        "ms": 5007,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.175.100 (port 443) from /192.168.31.220 (port 57788) after 5000ms"
+      },
+      {
+        "ip": "149.154.175.100",
+        "port": 80,
+        "result": "ТАЙМАУТ",
+        "ms": 5005,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.175.100 (port 80) from /192.168.31.220 (port 36214) after 5000ms"
+      },
+      {
+        "ip": "149.154.175.100",
+        "port": 5222,
+        "result": "ТАЙМАУТ",
+        "ms": 5006,
+        "error": "java.net.SocketTimeoutException: failed to connect to /149.154.175.100 (port 5222) from /192.168.31.220 (port 59120) after 5000ms"
+      },
+      {
+        "ip": "91.108.56.130",
+        "port": 443,
+        "result": "ТАЙМАУТ",
+        "ms": 5009,
+        "error": "java.net.SocketTimeoutException: failed to connect to /91.108.56.130 (port 443) from /192.168.31.220 (port 52904) after 5000ms"
+      },
+      {
+        "ip": "91.108.56.130",
+        "port": 80,
+        "result": "ТАЙМАУТ",
+        "ms": 5007,
+        "error": "java.net.SocketTimeoutException: failed to connect to /91.108.56.130 (port 80) from /192.168.31.220 (port 46874) after 5000ms"
+      },
+      {
+        "ip": "91.108.56.130",
+        "port": 5222,
+        "result": "ТАЙМАУТ",
+        "ms": 5005,
+        "error": "java.net.SocketTimeoutException: failed to connect to /91.108.56.130 (port 5222) from /192.168.31.220 (port 55714) after 5000ms"
+      }
+    ],
+    "volume": [
+      {
+        "url": "https://speed.cloudflare.com/__down?bytes=200000",
+        "result": "OK",
+        "bytes": 200000,
+        "ms": 589
+      },
+      {
+        "url": "https://proof.ovh.net/files/1Mb.dat",
+        "result": "ТАЙМАУТ",
+        "bytes": 0,
+        "ms": 8168,
+        "freeze16k": false,
+        "error": "java.net.SocketTimeoutException: Read timed out"
+      },
+      {
+        "url": "https://speed.hetzner.de/100MB.bin",
+        "result": "DNS",
+        "bytes": 0,
+        "ms": 7,
+        "freeze16k": false,
+        "error": "java.net.UnknownHostException: Unable to resolve host \"speed.hetzner.de\": No address associated with hostname"
+      }
+    ],
+    "udp": [
+      {
+        "test": "stun",
+        "host": "stun.cloudflare.com",
+        "port": 3478,
+        "result": "OK",
+        "try": 1,
+        "len": 32,
+        "ms": 117
+      },
+      {
+        "test": "stun",
+        "host": "stun.l.google.com",
+        "port": 19302,
+        "result": "ТАЙМАУТ"
+      },
+      {
+        "test": "dns",
+        "host": "1.1.1.1",
+        "port": 53,
+        "result": "OK",
+        "try": 1,
+        "len": 71,
+        "ms": 29
+      },
+      {
+        "test": "dns",
+        "host": "77.88.8.8",
+        "port": 53,
+        "result": "OK",
+        "try": 1,
+        "len": 71,
+        "ms": 26
+      },
+      {
+        "test": "quic_version",
+        "host": "1.1.1.1",
+        "port": 443,
+        "result": "OK",
+        "try": 1,
+        "len": 19,
+        "ms": 52
+      },
+      {
+        "test": "quic_version",
+        "host": "www.google.com",
+        "port": 443,
+        "result": "ТАЙМАУТ"
+      }
+    ]
+  },
+  "byedpi": {
+    "direct": [
+      {
+        "host": "www.youtube.com",
+        "ok": false,
+        "code": "TO-TLS",
+        "stage": "TLS",
+        "ms": 4133,
+        "error": "Read timed out"
+      },
+      {
+        "host": "i.ytimg.com",
+        "ok": true,
+        "code": "HTTP 204",
+        "stage": "HTTP",
+        "ms": 312,
+        "error": null
+      },
+      {
+        "host": "soundcloud.com",
+        "ok": false,
+        "code": "RST-TLS",
+        "stage": "TLS",
+        "ms": 142,
+        "error": "Connection reset"
+      },
+      {
+        "host": "www.instagram.com",
+        "ok": false,
+        "code": "PRX",
+        "stage": "SOCK",
+        "ms": 4087,
+        "error": "failed to connect to www.instagram.com/31.13.72.174 (port 443) from /192.168.31.220 (port 56982) after 4000ms"
+      },
+      {
+        "host": "x.com",
+        "ok": false,
+        "code": "TO-TLS",
+        "stage": "TLS",
+        "ms": 4139,
+        "error": "Read timed out"
+      }
+    ],
+    "presets": [
+      {
+        "preset": "universal_rf",
+        "args": "-T 1 -r1+s -o1 -d1 -s0 -At,r,s -o1 -r-5+se -At,r,s -d1+s -r1+s -At,r,s -q1+s -s25+s -o5+s -At,r,s -s1 -q1 -Y -r1+s -At,r,s -Ku -a1 -An -o1 -d1",
+        "started": true,
+        "ok": 3,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 1551,
+            "error": null
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 171,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5232,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5074,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 1337,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "classic_t2_big4",
+        "args": "-T 1 -s0 -o1 -d1 -r1+s -At,r,s -o1 -r-5+se -At,r,s -d1 -s1+s -r1+s -As",
+        "started": true,
+        "ok": 3,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 2800,
+            "error": null
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 556,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 4099,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5070,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 311,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "byebyedpi_default",
+        "args": "-Ku -a1 -An -o1 -At,r,s -d1",
+        "started": true,
+        "ok": 3,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5253,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 161,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": true,
+            "code": "HTTP 307",
+            "stage": "HTTP",
+            "ms": 291,
+            "error": null
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5077,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 276,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "better_byedpi",
+        "args": "-Kt,h -d1 -s1+s -r1+s -An -Ku -a1 -An",
+        "started": true,
+        "ok": 2,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5233,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 238,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": true,
+            "code": "HTTP 307",
+            "stage": "HTTP",
+            "ms": 289,
+            "error": null
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5081,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5206,
+            "error": "TLS: Read timed out"
+          }
+        ]
+      },
+      {
+        "preset": "rostelecom_end",
+        "args": "-o1 -r-5+se -T 1 -At,r,s -r1+s",
+        "started": true,
+        "ok": 4,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 637,
+            "error": null
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 204,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": true,
+            "code": "HTTP 307",
+            "stage": "HTTP",
+            "ms": 225,
+            "error": null
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5076,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 303,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "rostelecom_oob25",
+        "args": "-o1 -o25+s -T 1 -At,r,s -r1+s",
+        "started": true,
+        "ok": 1,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5191,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 2852,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "RST-TLS",
+            "stage": "TLS",
+            "ms": 4453,
+            "error": "TLS: Connection reset"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5073,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5210,
+            "error": "TLS: Read timed out"
+          }
+        ]
+      },
+      {
+        "preset": "megafon_2026",
+        "args": "-q1+s -s25+s -o5+s -As",
+        "started": true,
+        "ok": 2,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5474,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 567,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 2813,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5065,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 356,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "megafon_yota_sack",
+        "args": "-s1 -q1 -Y -Ar -s5 -o1+s -At -f-1 -r1+s -As -s1 -o1+s -s-1 -An",
+        "started": true,
+        "ok": 3,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5217,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 1261,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": true,
+            "code": "HTTP 307",
+            "stage": "HTTP",
+            "ms": 908,
+            "error": null
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5076,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 654,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "mts_fake_tls",
+        "args": "-o1 -r-5+se -a1 -At,r,s -d1 -n google.com -Qr -f-1 -r2 -a1 -An",
+        "started": true,
+        "ok": 3,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 705,
+            "error": null
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 199,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5216,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5079,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 265,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "ladder_aggressive",
+        "args": "-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -As",
+        "started": true,
+        "ok": 3,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 428,
+            "error": null
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 348,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 2702,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5077,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 409,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "fake_sni_ttl5",
+        "args": "-n www.google.com -q1+s -O1 -s25+s -t5",
+        "started": true,
+        "ok": 2,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5191,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 356,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5234,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5077,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 699,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "soundcloud_ttl7",
+        "args": "-f-1 -t7 -n www.google.com -d1+s -r1+s",
+        "started": true,
+        "ok": 4,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 361,
+            "error": null
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 2881,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": true,
+            "code": "HTTP 307",
+            "stage": "HTTP",
+            "ms": 320,
+            "error": null
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5072,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 316,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "disorder3_split25",
+        "args": "-d3 -s25+s -r1+s",
+        "started": true,
+        "ok": 2,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5243,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 341,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": true,
+            "code": "HTTP 307",
+            "stage": "HTTP",
+            "ms": 291,
+            "error": null
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5075,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5209,
+            "error": "TLS: Read timed out"
+          }
+        ]
+      },
+      {
+        "preset": "oob_http_mix",
+        "args": "-T 1 -o1 -r1+s -M h,d -At,r,s -d1+s -r1+s",
+        "started": true,
+        "ok": 2,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5228,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 346,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5395,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5094,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 1294,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "tlsrec_auto_2026",
+        "args": "-T 1 -r1+s -d1+s -At,r,s -o2 -r1+s -d1 -At,r,s -f-1 -t3 -n www.google.com -r1+s -At,r,s -d1 -s1+s -r1+s",
+        "started": true,
+        "ok": 2,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5213,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 390,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5236,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5073,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": true,
+            "code": "HTTP 200",
+            "stage": "HTTP",
+            "ms": 3007,
+            "error": null
+          }
+        ]
+      },
+      {
+        "preset": "disorder_sni_fast",
+        "args": "-T 1 -d1+s -r1+s -At,r,s -s1+s -r1+s -At,r,s -d2 -r2",
+        "started": true,
+        "ok": 1,
+        "of": 5,
+        "aliveAfter": true,
+        "results": [
+          {
+            "host": "www.youtube.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 4634,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "i.ytimg.com",
+            "ok": true,
+            "code": "HTTP 204",
+            "stage": "HTTP",
+            "ms": 780,
+            "error": null
+          },
+          {
+            "host": "soundcloud.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 4145,
+            "error": "TLS: Read timed out"
+          },
+          {
+            "host": "www.instagram.com",
+            "ok": false,
+            "code": "TO-S5",
+            "stage": "S5",
+            "ms": 5079,
+            "error": "S5: Read timed out"
+          },
+          {
+            "host": "x.com",
+            "ok": false,
+            "code": "TO-TLS",
+            "stage": "TLS",
+            "ms": 5192,
+            "error": "TLS: Read timed out"
+          }
+        ]
+      }
+    ]
+  },
+  "proxy": {
+    "trials": [
+      {
+        "name": "auto / chunk_relay",
+        "start": "OK (45 мс)",
+        "running": true,
+        "dc2": "✓ 555 мс",
+        "dc4": "✓ 269 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "ount=1\n12-22 22:00:49.401 I/TgWsProxy( 1884): INFO  19:00:49 MTProto bridge closed frontend=MTProto session_id=fdda470f7c542696 route_generation=2 signed_dc=4 dc=4 media=false worker_dst=none selected_backend=cf_proxy_ws actual_backend=cf_proxy_ws fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=107 up_chunks=1 down_chunks=1 duration_ms=92 error=none\n"
+      },
+      {
+        "name": "warp / chunk_relay",
+        "start": "OK (36 мс)",
+        "running": true,
+        "dc2": "✓ 112 мс",
+        "dc4": "✓ 182 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "awg_warp actual_backend=awg_warp fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=107 up_chunks=1 down_chunks=1 duration_ms=139 error=none\n12-22 22:00:51.308 I/TgWsProxy( 1884): INFO  19:00:51 MTProto route rejected remote=127.0.0.1:58772 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp_first / chunk_relay",
+        "start": "OK (49 мс)",
+        "running": true,
+        "dc2": "✓ 105 мс",
+        "dc4": "✓ 179 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "awg_warp actual_backend=awg_warp fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=107 up_chunks=1 down_chunks=1 duration_ms=137 error=none\n12-22 22:00:53.260 I/TgWsProxy( 1884): INFO  19:00:53 MTProto route rejected remote=127.0.0.1:58832 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "cf_first / chunk_relay",
+        "start": "OK (42 мс)",
+        "running": true,
+        "dc2": "✓ 288 мс",
+        "dc4": "✓ 320 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "oxy_ws actual_backend=cf_proxy_ws fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=104 up_chunks=1 down_chunks=1 duration_ms=54 error=none\n12-22 22:00:55.533 I/TgWsProxy( 1884): INFO  19:00:55 MTProto route rejected remote=127.0.0.1:58904 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "cf_only / chunk_relay",
+        "start": "OK (32 мс)",
+        "running": true,
+        "dc2": "✓ 283 мс",
+        "dc4": "✓ 434 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "t=1\n12-22 22:00:57.923 I/TgWsProxy( 1884): INFO  19:00:57 MTProto bridge closed frontend=MTProto session_id=e74dc6643fbcc19c route_generation=6 signed_dc=2 dc=2 media=false worker_dst=none selected_backend=cf_proxy_ws actual_backend=cf_proxy_ws fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=215 down_bytes=106 up_chunks=1 down_chunks=1 duration_ms=2084 error=none\n"
+      },
+      {
+        "name": "worker_first / chunk_relay",
+        "start": "OK (45 мс)",
+        "running": true,
+        "dc2": "✓ 855 мс",
+        "dc4": "✓ 785 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "fallback_used=false reason=connected\n12-22 22:01:01.152 I/TgWsProxy( 1884): INFO  19:01:01 MTProto Worker chunk relay down session_id=0d8b430d4a1cd3a4 seq=1 bytes=104 received_bytes=104\n12-22 22:01:01.162 I/TgWsProxy( 1884): INFO  19:01:01 MTProto route rejected remote=127.0.0.1:45528 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "worker_first / legacy_websocket",
+        "start": "OK (39 мс)",
+        "running": true,
+        "dc2": "✓ 286 мс",
+        "dc4": "✓ 1715 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "r_ws actual_backend=cf_worker_ws fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=105 up_chunks=1 down_chunks=1 duration_ms=254 error=none\n12-22 22:01:04.825 I/TgWsProxy( 1884): INFO  19:01:04 MTProto route rejected remote=127.0.0.1:45610 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "worker_only / chunk_relay",
+        "start": "OK (37 мс)",
+        "running": true,
+        "dc2": "✓ 754 мс",
+        "dc4": "✓ 769 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "r_ws actual_backend=cf_worker_ws fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=106 up_chunks=1 down_chunks=1 duration_ms=222 error=none\n12-22 22:01:07.998 I/TgWsProxy( 1884): INFO  19:01:07 MTProto route rejected remote=127.0.0.1:45686 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "worker_only / legacy_websocket",
+        "start": "OK (21 мс)",
+        "running": true,
+        "dc2": "✓ 388 мс",
+        "dc4": "✓ 4314 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "r_ws actual_backend=cf_worker_ws fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=107 up_chunks=1 down_chunks=1 duration_ms=192 error=none\n12-22 22:01:14.325 I/TgWsProxy( 1884): INFO  19:01:14 MTProto route rejected remote=127.0.0.1:59020 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "direct_with_fallback / chunk_relay",
+        "start": "OK (74 мс)",
+        "running": true,
+        "dc2": "✓ 10507 мс",
+        "dc4": "✓ 10673 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "rect_ws actual_backend=cf_proxy_ws fallback_used=true first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=105 up_chunks=1 down_chunks=1 duration_ms=79 error=none\n12-22 22:01:37.195 I/TgWsProxy( 1884): INFO  19:01:37 MTProto route rejected remote=127.0.0.1:44326 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "direct_only / chunk_relay",
+        "start": "OK (31 мс)",
+        "running": true,
+        "dc2": "✗ SocketException: Connection reset",
+        "dc4": "✗ SocketException: Connection reset",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "lse worker_dst=none selected_backend=direct_ws actual_backend=none fallback_used=false reason=direct_ws_ip_timeout cf_pool_misses_window=0 error=dial tcp 149.154.167.99:443: i/o timeout\n12-22 22:01:58.921 I/TgWsProxy( 1884): INFO  19:01:58 MTProto route rejected remote=127.0.0.1:49220 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "worker_only byedpi=true",
+        "start": "OK (33 мс)",
+        "running": true,
+        "dc2": "✓ 1157 мс",
+        "dc4": "✓ 1764 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "r_ws actual_backend=cf_worker_ws fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=106 up_chunks=1 down_chunks=1 duration_ms=257 error=none\n12-22 22:02:03.488 I/TgWsProxy( 1884): INFO  19:02:03 MTProto route rejected remote=127.0.0.1:40710 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "worker_only byedpi=false",
+        "start": "OK (45 мс)",
+        "running": true,
+        "dc2": "✓ 769 мс",
+        "dc4": "✓ 836 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "fallback_used=false reason=connected\n12-22 22:02:06.732 I/TgWsProxy( 1884): INFO  19:02:06 MTProto Worker chunk relay down session_id=2b63493772ed1ca4 seq=1 bytes=107 received_bytes=107\n12-22 22:02:06.741 I/TgWsProxy( 1884): INFO  19:02:06 MTProto route rejected remote=127.0.0.1:40766 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / auto",
+        "start": "OK (37 мс)",
+        "running": true,
+        "dc2": "✗ SocketException: Connection reset",
+        "dc4": "✗ SocketException: Connection reset",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "ack_used=false reason=awg_warp_connect_failed cf_pool_misses_window=0 error=connect AWG/WARP target 149.154.167.91:443: AWG/WARP connect to 149.154.167.91:443: context deadline exceeded\n12-22 22:02:32.640 I/TgWsProxy( 1884): INFO  19:02:32 MTProto route rejected remote=127.0.0.1:40488 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / awg31_stun",
+        "start": "OK (44 мс)",
+        "running": true,
+        "dc2": "✓ 139 мс",
+        "dc4": "✓ 119 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "ndpoint=162.159.195.1:2408 last_handshake=2026-12-22T19:02:32.830267333Z tunnel_tx_bytes=10590 tunnel_rx_bytes=4150 app_up_bytes=4220 app_down_bytes=1230 inner_target=149.154.167.91:443\n12-22 22:02:34.514 I/TgWsProxy( 1884): INFO  19:02:34 MTProto route rejected remote=127.0.0.1:40554 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / awg31_sip",
+        "start": "OK (49 мс)",
+        "running": true,
+        "dc2": "✓ 272 мс",
+        "dc4": "✓ 173 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "=awg_warp actual_backend=awg_warp fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=104 up_chunks=1 down_chunks=1 duration_ms=99 error=none\n12-22 22:02:36.612 I/TgWsProxy( 1884): INFO  19:02:36 MTProto route rejected remote=127.0.0.1:40654 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / awg31_dns",
+        "start": "OK (65 мс)",
+        "running": true,
+        "dc2": "✓ 193 мс",
+        "dc4": "✓ 176 мс",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "awg_warp actual_backend=awg_warp fallback_used=false first_terminator=client_to_upstream close_reason=eof up_bytes=44 down_bytes=107 up_chunks=1 down_chunks=1 duration_ms=133 error=none\n12-22 22:02:38.681 I/TgWsProxy( 1884): INFO  19:02:38 MTProto route rejected remote=127.0.0.1:40746 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / awg31_dtls",
+        "start": "OK (70 мс)",
+        "running": true,
+        "dc2": "✗ SocketException: Connection reset",
+        "dc4": "✗ SocketException: Connection reset",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "ack_used=false reason=awg_warp_connect_failed cf_pool_misses_window=0 error=connect AWG/WARP target 149.154.167.91:443: AWG/WARP connect to 149.154.167.91:443: context deadline exceeded\n12-22 22:03:00.438 I/TgWsProxy( 1884): INFO  19:03:00 MTProto route rejected remote=127.0.0.1:59886 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / awg31_quic",
+        "start": "OK (87 мс)",
+        "running": true,
+        "dc2": "✗ SocketException: Connection reset",
+        "dc4": "✗ SocketException: Connection reset",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "ack_used=false reason=awg_warp_connect_failed cf_pool_misses_window=0 error=connect AWG/WARP target 149.154.167.91:443: AWG/WARP connect to 149.154.167.91:443: context deadline exceeded\n12-22 22:03:22.171 I/TgWsProxy( 1884): INFO  19:03:22 MTProto route rejected remote=127.0.0.1:41732 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / awg20",
+        "start": "OK (53 мс)",
+        "running": true,
+        "dc2": "✗ SocketException: Connection reset",
+        "dc4": "✗ SocketException: Connection reset",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "ack_used=false reason=awg_warp_connect_failed cf_pool_misses_window=0 error=connect AWG/WARP target 149.154.167.91:443: AWG/WARP connect to 149.154.167.91:443: context deadline exceeded\n12-22 22:03:43.880 I/TgWsProxy( 1884): INFO  19:03:43 MTProto route rejected remote=127.0.0.1:59302 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      },
+      {
+        "name": "warp / junk_only",
+        "start": "OK (42 мс)",
+        "running": true,
+        "dc2": "✗ SocketException: Connection reset",
+        "dc4": "✗ SocketException: Connection reset",
+        "wdRestarts": 0,
+        "wdReason": null,
+        "wdRestarting": false,
+        "coreLogTail": "ack_used=false reason=awg_warp_connect_failed cf_pool_misses_window=0 error=connect AWG/WARP target 149.154.167.91:443: AWG/WARP connect to 149.154.167.91:443: context deadline exceeded\n12-22 22:04:05.601 I/TgWsProxy( 1884): INFO  19:04:05 MTProto route rejected remote=127.0.0.1:52632 reason=handshake_failed error=mtproto handshake read failed: EOF reject_class=handshake_read_failed class_count=1\n"
+      }
+    ],
+    "conflicts": [
+      {
+        "start": "OK (23 мс)",
+        "running": true,
+        "before": "✓ 912 мс",
+        "byePort": 0,
+        "after": "✓ 1309 мс"
+      }
+    ],
+    "slow_stops": []
+  },
+  "warp": {
+    "obf": [
+      {
+        "mode": "auto",
+        "applied": "OK (7 мс)"
+      },
+      {
+        "mode": "awg31_stun",
+        "applied": "OK (5 мс)"
+      },
+      {
+        "mode": "awg31_sip",
+        "applied": "OK (26 мс)"
+      },
+      {
+        "mode": "awg31_dns",
+        "applied": "OK (5 мс)"
+      },
+      {
+        "mode": "awg31_dtls",
+        "applied": "OK (17 мс)"
+      },
+      {
+        "mode": "awg31_quic",
+        "applied": "OK (10 мс)"
+      },
+      {
+        "mode": "awg20",
+        "applied": "OK (6 мс)"
+      },
+      {
+        "mode": "junk_only",
+        "applied": "OK (16 мс)"
+      }
+    ],
+    "endpoints": [
+      {
+        "endpoint": "engage.cloudflareclient.com:2408",
+        "ms": 3381,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.1:2408\",\"last_handshake_unix\":1797966511,\"tunnel_tx_bytes\":3307,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.195.1:2408",
+        "ms": 3388,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.195.1:2408\",\"last_handshake_unix\":1797966245,\"tunnel_tx_bytes\":3277,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.192.1:2408",
+        "ms": 3412,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.1:2408\",\"last_handshake_unix\":1797966475,\"tunnel_tx_bytes\":3232,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.192.7:880",
+        "ms": 3422,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.7:880\",\"last_handshake_unix\":1797966402,\"tunnel_tx_bytes\":3217,\"tunnel_rx_bytes\":1890}"
+      },
+      {
+        "endpoint": "162.159.193.1:500",
+        "ms": 3441,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.193.1:500\",\"last_handshake_unix\":1797966303,\"tunnel_tx_bytes\":3174,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "8.35.211.1:2408",
+        "ms": 3471,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.35.211.1:2408\",\"last_handshake_unix\":1797966264,\"tunnel_tx_bytes\":3397,\"tunnel_rx_bytes\":1890}"
+      },
+      {
+        "endpoint": "8.39.125.1:2408",
+        "ms": 3471,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.39.125.1:2408\",\"last_handshake_unix\":1797966268,\"tunnel_tx_bytes\":3334,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.195.10:943",
+        "ms": 3472,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.195.10:943\",\"last_handshake_unix\":1797966300,\"tunnel_tx_bytes\":3172,\"tunnel_rx_bytes\":2058}"
+      },
+      {
+        "endpoint": "8.34.146.9:500",
+        "ms": 3509,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.34.146.9:500\",\"last_handshake_unix\":1797966289,\"tunnel_tx_bytes\":3189,\"tunnel_rx_bytes\":1890}"
+      },
+      {
+        "endpoint": "8.47.69.1:2408",
+        "ms": 3514,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.47.69.1:2408\",\"last_handshake_unix\":1797966282,\"tunnel_tx_bytes\":3273,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "8.39.125.10:4500",
+        "ms": 3521,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.39.125.10:4500\",\"last_handshake_unix\":1797966292,\"tunnel_tx_bytes\":3229,\"tunnel_rx_bytes\":2058}"
+      },
+      {
+        "endpoint": "8.34.146.1:2408",
+        "ms": 3523,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.34.146.1:2408\",\"last_handshake_unix\":1797966249,\"tunnel_tx_bytes\":3387,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.192.1:4500",
+        "ms": 3523,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.1:4500\",\"last_handshake_unix\":1797966296,\"tunnel_tx_bytes\":3044,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.195.2:7156",
+        "ms": 3527,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.195.2:7156\",\"last_handshake_unix\":1797966451,\"tunnel_tx_bytes\":3108,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.192.12:1701",
+        "ms": 3530,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.12:1701\",\"last_handshake_unix\":1797966484,\"tunnel_tx_bytes\":3175,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.192.1:500",
+        "ms": 3536,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.1:500\",\"last_handshake_unix\":1797966358,\"tunnel_tx_bytes\":3146,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "8.6.112.1:2408",
+        "ms": 3538,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.6.112.1:2408\",\"last_handshake_unix\":1797966285,\"tunnel_tx_bytes\":3213,\"tunnel_rx_bytes\":2058}"
+      },
+      {
+        "endpoint": "162.159.195.42:5956",
+        "ms": 3541,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.195.42:5956\",\"last_handshake_unix\":1797966447,\"tunnel_tx_bytes\":3210,\"tunnel_rx_bytes\":2058}"
+      },
+      {
+        "endpoint": "162.159.195.15:3138",
+        "ms": 3554,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.195.15:3138\",\"last_handshake_unix\":1797966438,\"tunnel_tx_bytes\":3539,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "188.114.96.3:859",
+        "ms": 3624,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.96.3:859\",\"last_handshake_unix\":1797966388,\"tunnel_tx_bytes\":3293,\"tunnel_rx_bytes\":1890}"
+      },
+      {
+        "endpoint": "188.114.96.224:4500",
+        "ms": 3703,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.96.224:4500\",\"last_handshake_unix\":1797966354,\"tunnel_tx_bytes\":3375,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "188.114.96.5:1701",
+        "ms": 3751,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.96.5:1701\",\"last_handshake_unix\":1797966378,\"tunnel_tx_bytes\":3255,\"tunnel_rx_bytes\":2058}"
+      },
+      {
+        "endpoint": "188.114.99.224:8854",
+        "ms": 3773,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.99.224:8854\",\"last_handshake_unix\":1797966455,\"tunnel_tx_bytes\":3415,\"tunnel_rx_bytes\":2058}"
+      },
+      {
+        "endpoint": "162.159.192.121:942",
+        "ms": 3888,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.121:942\",\"last_handshake_unix\":1797966416,\"tunnel_tx_bytes\":3232,\"tunnel_rx_bytes\":1806}"
+      },
+      {
+        "endpoint": "188.114.99.1:859",
+        "ms": 4148,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.99.1:859\",\"last_handshake_unix\":1797966392,\"tunnel_tx_bytes\":3350,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "188.114.96.1:2408",
+        "ms": 4260,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.96.1:2408\",\"last_handshake_unix\":1797966465,\"tunnel_tx_bytes\":3196,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "162.159.192.10:894",
+        "ms": 4467,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"162.159.192.10:894\",\"last_handshake_unix\":1797966405,\"tunnel_tx_bytes\":3450,\"tunnel_rx_bytes\":1890}"
+      },
+      {
+        "endpoint": "8.39.204.1:2408",
+        "ms": 4484,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"8.39.204.1:2408\",\"last_handshake_unix\":1797966271,\"tunnel_tx_bytes\":3368,\"tunnel_rx_bytes\":2066}"
+      },
+      {
+        "endpoint": "188.114.98.61:4500",
+        "ms": 4659,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.98.61:4500\",\"last_handshake_unix\":1797966488,\"tunnel_tx_bytes\":3021,\"tunnel_rx_bytes\":1974}"
+      },
+      {
+        "endpoint": "188.114.98.3:500",
+        "ms": 4689,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.98.3:500\",\"last_handshake_unix\":1797966367,\"tunnel_tx_bytes\":3534,\"tunnel_rx_bytes\":2150}"
+      },
+      {
+        "endpoint": "188.114.98.1:7559",
+        "ms": 5260,
+        "core": "{\"ok\":true,\"code\":\"ok\",\"endpoint\":\"188.114.98.1:7559\",\"last_handshake_unix\":1797966313,\"tunnel_tx_bytes\":3300,\"tunnel_rx_bytes\":2058}"
+      },
+      {
+        "endpoint": "188.114.96.1:7559",
+        "ms": 6029,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "162.159.193.10:4500",
+        "ms": 6029,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.99.1:7559",
+        "ms": 6032,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "162.159.193.9:2486",
+        "ms": 6038,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.98.224:4500",
+        "ms": 6040,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "162.159.193.5:1701",
+        "ms": 6042,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.97.1:7559",
+        "ms": 6044,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.97.66:1074",
+        "ms": 6044,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "162.159.193.15:943",
+        "ms": 6047,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "[2606:4700:d1::a29f:c001]:2408",
+        "ms": 6047,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "[2606:4700:d0::a29f:c001]:2408",
+        "ms": 6051,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "8.34.70.1:2408",
+        "ms": 6055,
+        "core": "{\"ok\":false,\"code\":\"telegram_roundtrip_failed\"}"
+      },
+      {
+        "endpoint": "188.114.97.1:2408",
+        "ms": 6057,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "162.159.193.1:2408",
+        "ms": 6057,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.97.1:908",
+        "ms": 6060,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.96.1:854",
+        "ms": 6061,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "162.159.193.4:1180",
+        "ms": 6064,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.98.1:2408",
+        "ms": 6066,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.98.12:864",
+        "ms": 6067,
+        "core": "{\"ok\":false,\"code\":\"telegram_roundtrip_failed\"}"
+      },
+      {
+        "endpoint": "188.114.97.3:500",
+        "ms": 6068,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.99.1:3854",
+        "ms": 6071,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "8.39.214.1:2408",
+        "ms": 6072,
+        "core": "{\"ok\":false,\"code\":\"telegram_roundtrip_failed\"}"
+      },
+      {
+        "endpoint": "162.159.193.9:894",
+        "ms": 6072,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.99.1:2408",
+        "ms": 6074,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      },
+      {
+        "endpoint": "188.114.96.192:2371",
+        "ms": 6078,
+        "core": "{\"ok\":false,\"code\":\"connect_failed\"}"
+      }
+    ]
+  },
+  "fatals": []
+}

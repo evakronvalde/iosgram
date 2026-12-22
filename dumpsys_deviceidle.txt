@@ -1,0 +1,394 @@
+  Flags:
+    com.android.server.deviceidle.remove_idle_location=true
+    com.android.server.deviceidle.stop_power_save_temp_whitelist_broadcast=false
+
+  Settings:
+    flex_time_short=+1m0s0ms
+    light_after_inactive_to=+1m0s0ms
+    light_idle_to=+5m0s0ms
+    light_idle_to_initial_flex=+1m0s0ms
+    light_max_idle_to_flex=+15m0s0ms
+    light_idle_factor=2.0
+    light_idle_increase_linearly=false
+    light_idle_linear_increase_factor_ms=300000
+    light_idle_flex_linear_increase_factor_ms=60000
+    light_max_idle_to=+15m0s0ms
+    light_idle_maintenance_min_budget=+1m0s0ms
+    light_idle_maintenance_max_budget=+5m0s0ms
+    min_light_maintenance_time=+5s0ms
+    min_deep_maintenance_time=+30s0ms
+    inactive_to=+30m0s0ms
+    sensing_to=+4m0s0ms
+    locating_to=+30s0ms
+    location_accuracy=20.0m
+    motion_inactive_to=+10m0s0ms
+    motion_inactive_to_flex=+1m0s0ms
+    idle_after_inactive_to=+30m0s0ms
+    idle_pending_to=+5m0s0ms
+    max_idle_pending_to=+10m0s0ms
+    idle_pending_factor=2.0
+    quick_doze_delay_to=+1m0s0ms
+    idle_to=+1h0m0s0ms
+    max_idle_to=+6h0m0s0ms
+    idle_factor=2.0
+    min_time_to_alarm=+1h0m0s0ms
+    max_temp_app_allowlist_duration_ms=+5m0s0ms
+    mms_temp_app_allowlist_duration_ms=+1m0s0ms
+    sms_temp_app_allowlist_duration_ms=+20s0ms
+    notification_allowlist_duration_ms=+30s0ms
+    wait_for_unlock=true
+    use_window_alarms=true
+    use_mode_manager=false
+    skip_sensing=false
+    skip_locating=true
+    dna_request_version=1
+  Idling history:
+     light-idle: -23h5m37s171ms
+         normal: -22h55m25s283ms (screen)
+     light-idle: -20h41m25s520ms
+         normal: -20h41m9s578ms (screen)
+     light-idle: -12h51m22s434ms
+         normal: -12h49m54s298ms (screen)
+     light-idle: -12h41m27s578ms
+    light-maint: -12h35m51s521ms
+     light-idle: -12h35m46s444ms
+         normal: -12h29m20s825ms (screen)
+     light-idle: -12h27m48s217ms
+         normal: -12h23m51s396ms (screen)
+     light-idle: -12h14m29s734ms
+         normal: -12h13m32s657ms (screen)
+     light-idle: -12h9m23s128ms
+         normal: -12h7m39s581ms (screen)
+     light-idle: -11h15m58s727ms
+         normal: -11h15m49s500ms (screen)
+     light-idle: -10h58m32s953ms
+    light-maint: -10h53m12s858ms
+     light-idle: -10h53m7s768ms
+         normal: -10h52m25s565ms (unlocked)
+     light-idle: -10h33m54s195ms
+         normal: -10h28m58s631ms (screen)
+     light-idle: -10h26m9s458ms
+         normal: -10h20m13s905ms (screen)
+     light-idle: -10h0m18s653ms
+    light-maint: -9h55m5s67ms
+     light-idle: -9h55m0s3ms
+         normal: -9h53m29s303ms (unlocked)
+     light-idle: -9h48m30s783ms
+         normal: -9h47m47s813ms (screen)
+     light-idle: -9h17m14s332ms
+         normal: -9h16m12s457ms (screen)
+     light-idle: -9h9m10s672ms
+         normal: -9h8m32s486ms (screen)
+     light-idle: -9h6m32s315ms
+         normal: -9h4m1s88ms (screen)
+     light-idle: -9h1m34s810ms
+    light-maint: -8h56m21s784ms
+     light-idle: -8h56m16s448ms
+         normal: -8h55m41s485ms (screen)
+     light-idle: -8h49m42s544ms
+         normal: -8h49m13s160ms (screen)
+     light-idle: -8h47m9s889ms
+         normal: -8h45m51s829ms (unlocked)
+     light-idle: -8h43m27s471ms
+         normal: -8h43m27s209ms (screen)
+     light-idle: -8h40m39s774ms
+         normal: -8h38m53s704ms (screen)
+     light-idle: -8h36m49s642ms
+    light-maint: -8h31m26s337ms
+     light-idle: -8h31m21s262ms
+         normal: -8h30m31s305ms (screen)
+     light-idle: -8h28m44s896ms
+    light-maint: -8h23m31s171ms
+     light-idle: -8h23m25s294ms
+         normal: -8h22m7s712ms (screen)
+     light-idle: -8h18m25s188ms
+         normal: -8h17m57s472ms (screen)
+     light-idle: -8h9m7s593ms
+         normal: -8h8m51s388ms (screen)
+     light-idle: -7h53m6s255ms
+         normal: -7h52m12s6ms (screen)
+     light-idle: -7h31m43s509ms
+         normal: -7h31m42s459ms (screen)
+     light-idle: -7h30m22s968ms
+         normal: -7h28m37s581ms (screen)
+     light-idle: -7h7m34s629ms
+         normal: -7h6m39s794ms (screen)
+     light-idle: -6h55m38s219ms
+         normal: -6h54m58s361ms (screen)
+     light-idle: -6h49m6s582ms
+         normal: -6h48m37s373ms (screen)
+     light-idle: -6h39m45s796ms
+         normal: -6h38m4s105ms (screen)
+     light-idle: -6h24m16s140ms
+         normal: -6h20m3s720ms (screen)
+     light-idle: -6h13m21s485ms
+         normal: -6h10m56s911ms (screen)
+     light-idle: -5h51m40s276ms
+         normal: -5h51m22s432ms (screen)
+     light-idle: -5h46m11s155ms
+    light-maint: -5h40m34s329ms
+     light-idle: -5h40m18s368ms
+    light-maint: -5h29m49s467ms
+     light-idle: -5h27m14s590ms
+    light-maint: -5h11m28s293ms
+     light-idle: -5h11m23s152ms
+         normal: -5h1m10s718ms (unlocked)
+     light-idle: -4h59m57s813ms
+    light-maint: -4h54m44s93ms
+     light-idle: -4h54m38s904ms
+         normal: -4h49m16s829ms (screen)
+     light-idle: -4h28m1s681ms
+         normal: -4h22m33s209ms (screen)
+     light-idle: -4h11m22s238ms
+         normal: -4h7m58s424ms (screen)
+     light-idle: -4h6m0s748ms
+         normal: -4h2m40s710ms (charging)
+  Whitelist (except idle) system apps:
+    com.sec.vsim.ericssonnsds.webapp
+    com.microsoft.appmanager
+    com.android.providers.calendar
+    com.osp.app.signin
+    com.sec.android.app.safetyassurance
+    com.samsung.android.knox.containercore
+    com.samsung.android.easysetup
+    com.samsung.android.aware.service
+    com.sec.android.easyonehand
+    com.samsung.android.rubin.app
+    com.android.providers.downloads
+    com.sec.android.widgetapp.easymodecontactswidget
+    com.samsung.android.app.parentalcare
+    com.sec.android.app.samsungapps
+    com.samsung.android.inputshare
+    com.sec.android.daemonapp
+    com.android.vending
+    com.samsung.android.intellivoiceservice
+    com.samsung.android.kmxservice
+    com.samsung.ssu
+    com.samsung.android.sm.devicesecurity
+    com.samsung.android.service.stplatform
+    com.samsung.android.messaging
+    com.samsung.klmsagent
+    com.samsung.android.bixby.agent
+    com.sec.imsservice
+    com.facebook.services
+    com.samsung.android.mobileservice
+    com.samsung.android.mdx.kit
+    com.samsung.android.kgclient
+    com.samsung.android.game.gametools
+    com.samsung.android.app.contacts
+    com.samsung.android.service.peoplestripe
+    com.google.ambient.streaming
+    com.samsung.android.app.smartcapture
+    com.samsung.android.privateaccesstokens
+    com.samsung.android.server.wifi.mobilewips
+    com.google.android.gms
+    com.sec.spp.push
+    com.android.proxyhandler
+    com.samsung.android.app.routines
+    com.google.android.syncadapters.calendar
+    com.android.managedprovisioning
+    com.samsung.android.authfw
+    com.samsung.android.dialer
+    com.samsung.android.game.gos
+    com.samsung.android.forest
+    com.samsung.android.sdk.ocr
+    com.samsung.android.beaconmanager
+    com.samsung.android.callassistant
+    com.samsung.android.mdm
+    com.samsung.android.mdx
+    com.samsung.android.scs
+    com.sec.unifiedwfc
+    com.samsung.android.audiomirroring
+    com.samsung.android.bixby.wakeup
+    com.samsung.android.app.updatecenter
+    com.samsung.android.samsungpass
+    com.samsung.android.app.sharelive
+    com.aura.oobe.samsung.gl
+    com.samsung.android.dbsc
+    com.samsung.android.knox.analytics.uploader
+    com.sec.android.easyMover
+    com.google.android.apps.turbo
+    com.samsung.android.bluelightfilter
+    com.samsung.android.hwresourceshare.storage
+    com.samsung.android.shortcutbackupservice
+    com.samsung.android.mcfserver
+    com.android.shell
+    com.sec.enterprise.knox.cloudmdm.smdms
+    com.google.android.apps.carrier.carrierwifi
+    com.samsung.android.sdk.handwriting
+    com.facebook.appmanager
+    com.samsung.android.smartsuggestions
+    com.google.android.cellbroadcastreceiver
+    com.samsung.android.allshare.service.mediashare
+    com.samsung.android.cidmanager
+    com.samsung.android.agent.storage
+    com.sec.android.app.camera
+    com.samsung.sec.android.application.csc
+    com.samsung.android.sdm.config
+    com.samsung.android.mcfds
+    com.samsung.android.video
+  Whitelist system apps:
+    com.sec.vsim.ericssonnsds.webapp
+    com.microsoft.appmanager
+    com.android.providers.calendar
+    com.osp.app.signin
+    com.sec.android.app.safetyassurance
+    com.samsung.android.knox.containercore
+    com.samsung.android.easysetup
+    com.samsung.android.aware.service
+    com.sec.android.easyonehand
+    com.samsung.android.rubin.app
+    com.android.providers.downloads
+    com.sec.android.widgetapp.easymodecontactswidget
+    com.samsung.android.app.parentalcare
+    com.sec.android.app.samsungapps
+    com.samsung.android.inputshare
+    com.sec.android.daemonapp
+    com.samsung.android.intellivoiceservice
+    com.samsung.android.kmxservice
+    com.samsung.ssu
+    com.samsung.android.sm.devicesecurity
+    com.samsung.android.service.stplatform
+    com.samsung.android.messaging
+    com.samsung.klmsagent
+    com.samsung.android.bixby.agent
+    com.sec.imsservice
+    com.facebook.services
+    com.samsung.android.mobileservice
+    com.samsung.android.mdx.kit
+    com.samsung.android.kgclient
+    com.samsung.android.game.gametools
+    com.samsung.android.app.contacts
+    com.samsung.android.service.peoplestripe
+    com.google.ambient.streaming
+    com.samsung.android.app.smartcapture
+    com.samsung.android.privateaccesstokens
+    com.samsung.android.server.wifi.mobilewips
+    com.google.android.gms
+    com.sec.spp.push
+    com.samsung.android.app.routines
+    com.google.android.syncadapters.calendar
+    com.android.managedprovisioning
+    com.samsung.android.authfw
+    com.samsung.android.dialer
+    com.samsung.android.game.gos
+    com.samsung.android.forest
+    com.samsung.android.sdk.ocr
+    com.samsung.android.beaconmanager
+    com.samsung.android.callassistant
+    com.samsung.android.mdm
+    com.samsung.android.mdx
+    com.samsung.android.scs
+    com.sec.unifiedwfc
+    com.samsung.android.audiomirroring
+    com.samsung.android.bixby.wakeup
+    com.samsung.android.app.updatecenter
+    com.samsung.android.samsungpass
+    com.samsung.android.app.sharelive
+    com.aura.oobe.samsung.gl
+    com.samsung.android.dbsc
+    com.samsung.android.knox.analytics.uploader
+    com.sec.android.easyMover
+    com.samsung.android.bluelightfilter
+    com.samsung.android.hwresourceshare.storage
+    com.samsung.android.shortcutbackupservice
+    com.samsung.android.mcfserver
+    com.android.shell
+    com.sec.enterprise.knox.cloudmdm.smdms
+    com.google.android.apps.carrier.carrierwifi
+    com.samsung.android.sdk.handwriting
+    com.samsung.android.smartsuggestions
+    com.google.android.cellbroadcastreceiver
+    com.samsung.android.allshare.service.mediashare
+    com.samsung.android.cidmanager
+    com.samsung.android.agent.storage
+    com.sec.android.app.camera
+    com.samsung.sec.android.application.csc
+    com.samsung.android.sdm.config
+    com.samsung.android.mcfds
+    com.samsung.android.video
+  Whitelist user apps:
+    com.termux.api
+    com.samsung.systemui.lockstar
+    com.samsung.android.simagent
+    com.samsung.android.soundassistant
+    com.sec.android.daemonapp
+    com.samsung.android.app.watchmanager
+    org.kustom.widget
+    com.samsung.android.sidegesturepad
+    com.samsung.android.app.find
+    com.aboutjsp.thedaybefore
+    fifteen.clock.mibrahim
+    com.arn.scrobble
+    com.amurcanov.tgwsproxy
+    com.samsung.android.ipsgeofence
+    com.samsung.android.displayassistant
+    com.sec.android.app.quicktool
+    llc.itdev.incy
+    com.samsung.android.app.notes
+    com.samsung.android.app.clockface
+  Whitelist (except idle) all app ids:
+    <phone>
+  Whitelist user app ids:
+    <phone>
+  Whitelist all app ids:
+    <phone>
+  Allowlist History:
+  - history count : 37
+    [<phone>:06:15][add    ] com.termux.api(uid/10638) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.systemui.lockstar(uid/10388) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.simagent(uid/10429) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.soundassistant(uid/10440) by deviceidle.xml
+    [<phone>:06:15][add    ] com.sec.android.daemonapp(uid/10201) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.app.watchmanager(uid/10292) by deviceidle.xml
+    [<phone>:06:15][add    ] org.kustom.widget(uid/10527) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.sidegesturepad(uid/10386) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.app.find(uid/10308) by deviceidle.xml
+    [<phone>:06:15][add    ] com.aboutjsp.thedaybefore(uid/10426) by deviceidle.xml
+    [<phone>:06:15][add    ] fifteen.clock.mibrahim(uid/10526) by deviceidle.xml
+    [<phone>:06:15][add    ] com.arn.scrobble(uid/10595) by deviceidle.xml
+    [<phone>:06:15][add    ] com.amurcanov.tgwsproxy(uid/10467) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.ipsgeofence(uid/5022) by deviceidle.xml
+    [<phone>:06:15][add    ] com.sec.android.app.launcher(uid/10141) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.displayassistant(uid/10504) by deviceidle.xml
+    [<phone>:06:15][add    ] com.sec.android.app.quicktool(uid/1000) by deviceidle.xml
+    [<phone>:06:15][add    ] llc.itdev.incy(uid/10278) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.app.notes(uid/10291) by deviceidle.xml
+    [<phone>:06:15][add    ] com.samsung.android.app.clockface(uid/10287) by deviceidle.xml
+    [<phone>:50:15][remove ] com.sec.android.app.launcher(uid/10141) by system_server(pid/1256)
+    [<phone>:50:15][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:15][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:18][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:19][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:22][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:22][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:25][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:26][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:28][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:50:29][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:53:27][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:53:28][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:53:41][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:53:42][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:53:51][remove ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+    [<phone>:53:52][add    ] com.sec.android.app.quicktool(uid/1000) by system_server(pid/1256)
+  Doze Allowlist Gatekeeper: false
+  mLightEnabled=true  mDeepEnabled=true
+  mForceIdle=false
+  mUseMotionSensor=true mMotionSensor={Sensor name="Significant Motion", vendor="Samsung Inc.", version=2, type=17, maxRange=1.0, resolution=1.0, power=0.16, minDelay=-1}
+  mScreenOn=true
+  mScreenLocked=false
+  mNetworkConnected=true
+  mCharging=true
+  activeEmergencyCall=false
+  mMotionActive=true
+  mNotMoving=false
+  mMotionListener.activatedTimeElapsed=1094274617
+  mLastMotionEventElapsed=<phone> stationary listeners registered
+  Location prefetching disabled
+  mState=ACTIVE mLightState=ACTIVE
+  mInactiveTimeout=+30m0s0ms
+  mNextLightIdleDelay=+5m0s0ms (flex=+1m0s0ms)
+  mCurLightIdleBudget=+1m0s0ms
+  mJobsActive=true
+  mIsDesktopClosedState=false

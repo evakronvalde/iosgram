@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="worker_transport">&lt;скрыто len=11&gt;</string>
+    <int name="pool" value="8" />
+    <boolean name="warp_verified" value="false" />
+    <boolean name="enabled" value="true" />
+    <long name="warp_created" value="<phone>" />
+    <string name="mode">cf_only</string>
+    <int name="warp_mtu" value="1280" />
+    <string name="warp_obf_active">&lt;скрыто len=13&gt;</string>
+    <string name="warp_obf_mode">&lt;скрыто len=4&gt;</string>
+    <string name="warp_endpoint">&lt;скрыто len=18&gt;</string>
+    <boolean name="warp_imported" value="false" />
+    <string name="warp_last_good_v1">&lt;скрыто len=168&gt;</string>
+    <int name="port" value="1081" />
+    <boolean name="worker_use_byedpi" value="false" />
+    <boolean name="warp_imported_locked" value="false" />
+    <string name="worker">&lt;скрыто len=30&gt;</string>
+    <string name="frontend">mtproto</string>
+    <string name="mt_secret">&lt;скрыто len=32&gt;</string>
+</map>

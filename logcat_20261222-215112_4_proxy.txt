@@ -1,0 +1,16 @@
+--------- beginning of main
+12-22 22:00:47.017 I/IosgramDiag( 1884): IGDIAG|P|0|14|прокси: auto / chunk_relay
+12-22 22:00:49.448 I/IosgramDiag( 1884): IGDIAG|P|1|14|прокси: warp / chunk_relay
+12-22 22:00:51.404 I/IosgramDiag( 1884): IGDIAG|P|2|14|прокси: warp_first / chunk_relay
+12-22 22:00:53.356 I/IosgramDiag( 1884): IGDIAG|P|3|14|прокси: cf_first / chunk_relay
+12-22 22:00:55.627 I/IosgramDiag( 1884): IGDIAG|P|4|14|прокси: cf_only / chunk_relay
+12-22 22:00:57.961 I/IosgramDiag( 1884): IGDIAG|P|5|14|прокси: worker_first / chunk_relay
+12-22 22:01:01.256 I/IosgramDiag( 1884): IGDIAG|P|6|14|прокси: worker_first / legacy_websocket
+12-22 22:01:04.917 I/IosgramDiag( 1884): IGDIAG|P|7|14|прокси: worker_only / chunk_relay
+12-22 22:01:08.074 I/IosgramDiag( 1884): IGDIAG|P|8|14|прокси: worker_only / legacy_websocket
+12-22 22:01:14.421 I/IosgramDiag( 1884): IGDIAG|P|9|14|прокси: direct_with_fallback / chunk_relay
+12-22 22:01:37.305 I/IosgramDiag( 1884): IGDIAG|P|10|14|прокси: direct_only / chunk_relay
+12-22 22:01:59.021 I/IosgramDiag( 1884): IGDIAG|P|11|14|конфликт: worker, ByeDPI=true
+12-22 22:02:03.582 I/IosgramDiag( 1884): IGDIAG|P|12|14|конфликт: worker, ByeDPI=false
+12-22 22:02:06.842 I/IosgramDiag( 1884): IGDIAG|P|13|14|конфликт: перезапуск ByeDPI под работающим прокси
+12-22 22:02:10.694 I/IosgramDiag( 1884): IGDIAG|END|20261222-215112_4|/storage/emulated/0/Android/data/org.telegram.messenger.iosui.diag/files/iosgram_diag/20261222-215112_4_proxy.jsonl

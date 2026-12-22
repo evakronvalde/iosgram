@@ -1,0 +1,128 @@
+--------- beginning of main
+12-22 21:56:45.024 I/IosgramDiag( 1884): IGDIAG|P|0|17|контроль без обхода
+12-22 21:56:57.855 I/IosgramDiag( 1884): IGDIAG|P|1|17|ByeDPI: universal_rf
+12-22 21:56:57.941 E/proxy   ( 1884): split cancel: pos=1-0, n=262
+12-22 21:56:59.258 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:56:59.511 E/proxy   ( 1884): split cancel: pos=1-0, n=258
+12-22 21:56:59.695 E/proxy   ( 1884): split cancel: pos=1-0, n=261
+12-22 21:57:01.114 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:57:03.803 E/proxy   ( 1884): recv: No route to host
+12-22 21:57:07.902 E/proxy   ( 1884): connect error fd=925 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:57:07.902 E/proxy   ( 1884): socks5 connect failed fd=918 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:10.459 E/proxy   ( 1884): connect error fd=1016 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:57:10.459 E/proxy   ( 1884): socks5 connect failed fd=1043 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:10.995 E/proxy   ( 1884): split cancel: pos=1-0, n=252
+12-22 21:57:11.260 E/proxy   ( 1884): recv: Connection reset by peer
+12-22 21:57:11.262 I/IosgramDiag( 1884): IGDIAG|P|2|17|ByeDPI: classic_t2_big4
+12-22 21:57:11.263 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:57:12.766 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:57:15.802 E/proxy   ( 1884): connect error fd=1080 dst=142.251.152.4:443 errno=110 (Connection timed out)
+12-22 21:57:15.802 E/proxy   ( 1884): socks5 connect failed fd=1091 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:16.126 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:57:18.746 E/proxy   ( 1884): recv: No route to host
+12-22 21:57:21.786 E/proxy   ( 1884): connect error fd=257 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:57:21.786 E/proxy   ( 1884): socks5 connect failed fd=259 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:24.136 I/IosgramDiag( 1884): IGDIAG|P|3|17|ByeDPI: byebyedpi_default
+12-22 21:57:24.137 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:57:32.923 E/proxy   ( 1884): connect error fd=343 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:57:32.923 E/proxy   ( 1884): socks5 connect failed fd=350 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:35.235 I/IosgramDiag( 1884): IGDIAG|P|4|17|ByeDPI: better_byedpi
+12-22 21:57:35.236 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:57:44.283 E/proxy   ( 1884): connect error fd=343 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:57:44.283 E/proxy   ( 1884): socks5 connect failed fd=350 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:46.650 E/proxy   ( 1884): connect error fd=269 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:57:46.650 E/proxy   ( 1884): socks5 connect failed fd=372 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:51.318 I/IosgramDiag( 1884): IGDIAG|P|5|17|ByeDPI: rostelecom_end
+12-22 21:57:51.319 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:57:55.482 E/proxy   ( 1884): connect error fd=272 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:57:55.482 E/proxy   ( 1884): socks5 connect failed fd=350 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:57:57.803 I/IosgramDiag( 1884): IGDIAG|P|6|17|ByeDPI: rostelecom_oob25
+12-22 21:57:57.803 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:58:00.126 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:58:02.778 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:58:07.674 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:58:13.370 E/proxy   ( 1884): connect error fd=269 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:58:13.370 E/proxy   ( 1884): socks5 connect failed fd=350 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:58:15.930 E/proxy   ( 1884): connect error fd=364 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:58:15.930 E/proxy   ( 1884): socks5 connect failed fd=372 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:58:20.622 I/IosgramDiag( 1884): IGDIAG|P|7|17|ByeDPI: megafon_2026
+12-22 21:58:20.622 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:58:26.534 E/proxy   ( 1884): split cancel: pos=150-130, n=529
+12-22 21:58:26.781 E/proxy   ( 1884): split cancel: pos=150-130, n=256
+12-22 21:58:29.502 E/proxy   ( 1884): recv: Connection reset by peer
+12-22 21:58:32.538 E/proxy   ( 1884): connect error fd=257 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:58:32.538 E/proxy   ( 1884): socks5 connect failed fd=272 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:58:34.662 E/proxy   ( 1884): split cancel: pos=150-130, n=517
+12-22 21:58:34.939 I/IosgramDiag( 1884): IGDIAG|P|8|17|ByeDPI: megafon_yota_sack
+12-22 21:58:34.940 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:58:45.594 E/proxy   ( 1884): connect error fd=498 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:58:45.594 E/proxy   ( 1884): socks5 connect failed fd=397 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:58:47.994 E/proxy   ( 1884): connect error fd=265 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:58:47.994 E/proxy   ( 1884): socks5 connect failed fd=562 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:58:48.104 I/IosgramDiag( 1884): IGDIAG|P|9|17|ByeDPI: mts_fake_tls
+12-22 21:58:48.105 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:58:57.306 E/proxy   ( 1884): connect error fd=265 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:58:57.306 E/proxy   ( 1884): socks5 connect failed fd=551 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:58:59.607 I/IosgramDiag( 1884): IGDIAG|P|10|17|ByeDPI: ladder_aggressive
+12-22 21:58:59.608 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:59:03.113 E/proxy   ( 1884): recv: Connection reset by peer
+12-22 21:59:06.172 E/proxy   ( 1884): connect error fd=250 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:59:06.172 E/proxy   ( 1884): socks5 connect failed fd=255 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:59:08.612 I/IosgramDiag( 1884): IGDIAG|P|11|17|ByeDPI: fake_sni_ttl5
+12-22 21:59:08.613 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:59:22.490 E/proxy   ( 1884): connect error fd=258 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:59:22.490 E/proxy   ( 1884): socks5 connect failed fd=267 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:59:25.051 E/proxy   ( 1884): connect error fd=284 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:59:25.051 E/proxy   ( 1884): socks5 connect failed fd=285 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:59:25.210 I/IosgramDiag( 1884): IGDIAG|P|12|17|ByeDPI: soundcloud_ttl7
+12-22 21:59:25.211 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:59:25.331 E/proxy   ( 1884): split cancel: pos=261-126, n=262
+12-22 21:59:28.267 E/proxy   ( 1884): split cancel: pos=533-126, n=534
+12-22 21:59:28.566 E/proxy   ( 1884): split cancel: pos=260-126, n=261
+12-22 21:59:28.666 E/proxy   ( 1884): connect error fd=257 dst=142.251.144.6:443 errno=110 (Connection timed out)
+12-22 21:59:28.666 E/proxy   ( 1884): socks5 connect failed fd=233 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:59:31.834 E/proxy   ( 1884): connect error fd=233 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:59:31.834 E/proxy   ( 1884): socks5 connect failed fd=244 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:59:33.929 E/proxy   ( 1884): split cancel: pos=521-126, n=522
+12-22 21:59:34.194 I/IosgramDiag( 1884): IGDIAG|P|13|17|ByeDPI: disorder3_split25
+12-22 21:59:34.196 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:59:43.164 E/proxy   ( 1884): connect error fd=246 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:59:43.164 E/proxy   ( 1884): socks5 connect failed fd=233 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:59:45.882 E/proxy   ( 1884): connect error fd=244 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 21:59:45.882 E/proxy   ( 1884): socks5 connect failed fd=264 errno=110 (Connection timed out) -> rep=0x04
+12-22 21:59:50.389 I/IosgramDiag( 1884): IGDIAG|P|14|17|ByeDPI: oob_http_mix
+12-22 21:59:50.389 E/proxy   ( 1884): accept: Invalid argument
+12-22 21:59:52.411 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:59:54.976 E/proxy   ( 1884): recv: Connection timed out
+12-22 21:59:57.594 E/proxy   ( 1884): recv: Connection timed out
+12-22 22:00:00.282 E/proxy   ( 1884): recv: Connection timed out
+12-22 22:00:04.443 E/proxy   ( 1884): connect error fd=174 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 22:00:04.443 E/proxy   ( 1884): socks5 connect failed fd=247 errno=110 (Connection timed out) -> rep=0x04
+12-22 22:00:07.002 E/proxy   ( 1884): connect error fd=246 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 22:00:07.002 E/proxy   ( 1884): socks5 connect failed fd=252 errno=110 (Connection timed out) -> rep=0x04
+12-22 22:00:07.777 I/IosgramDiag( 1884): IGDIAG|P|15|17|ByeDPI: tlsrec_auto_2026
+12-22 22:00:07.777 E/proxy   ( 1884): accept: Invalid argument
+12-22 22:00:09.755 E/proxy   ( 1884): recv: No route to host
+12-22 22:00:09.798 E/proxy   ( 1884): split cancel: pos=2-1, n=262
+12-22 22:00:11.571 E/proxy   ( 1884): recv: Connection timed out
+12-22 22:00:14.907 E/proxy   ( 1884): recv: No route to host
+12-22 22:00:14.970 E/proxy   ( 1884): split cancel: pos=2-1, n=261
+12-22 22:00:17.530 E/proxy   ( 1884): recv: Connection timed out
+12-22 22:00:21.690 E/proxy   ( 1884): connect error fd=401 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 22:00:21.690 E/proxy   ( 1884): socks5 connect failed fd=271 errno=110 (Connection timed out) -> rep=0x04
+12-22 22:00:24.255 E/proxy   ( 1884): connect error fd=262 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 22:00:24.255 E/proxy   ( 1884): socks5 connect failed fd=423 errno=110 (Connection timed out) -> rep=0x04
+12-22 22:00:26.394 E/proxy   ( 1884): split cancel: pos=2-1, n=522
+12-22 22:00:26.727 I/IosgramDiag( 1884): IGDIAG|P|16|17|ByeDPI: disorder_sni_fast
+12-22 22:00:26.727 E/proxy   ( 1884): accept: Invalid argument
+12-22 22:00:28.635 E/proxy   ( 1884): recv: No route to host
+12-22 22:00:31.390 E/proxy   ( 1884): recv: No route to host
+12-22 22:00:33.626 E/proxy   ( 1884): recv: No route to host
+12-22 22:00:36.315 E/proxy   ( 1884): recv: No route to host
+12-22 22:00:39.391 E/proxy   ( 1884): connect error fd=246 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 22:00:39.391 E/proxy   ( 1884): socks5 connect failed fd=263 errno=110 (Connection timed out) -> rep=0x04
+12-22 22:00:41.946 E/proxy   ( 1884): connect error fd=440 dst=31.13.72.174:443 errno=110 (Connection timed out)
+12-22 22:00:41.947 E/proxy   ( 1884): socks5 connect failed fd=271 errno=110 (Connection timed out) -> rep=0x04
+12-22 22:00:45.594 E/proxy   ( 1884): recv: Connection timed out
+12-22 22:00:46.595 E/proxy   ( 1884): accept: Invalid argument
+12-22 22:00:46.604 I/IosgramDiag( 1884): IGDIAG|END|20261222-215112_3|/storage/emulated/0/Android/data/org.telegram.messenger.iosui.diag/files/iosgram_diag/20261222-215112_3_byedpi.jsonl

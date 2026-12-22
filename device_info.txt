@@ -1,0 +1,16 @@
+logs_pkg=org.telegram.messenger.iosui.diag (debuggable=True, receiver=True)
+perfetto_pkg=org.telegram.messenger.iosui (debuggable=False, profileable=False)
+collected_at=2026-12-22T18:51:12Z
+model=SM-A556E
+manufacturer=samsung
+android_release=17
+sdk=37
+oneui=90000
+security_patch=2026-10-05
+abi=arm64-v8a
+private_dns_mode=hostname
+private_dns_specifier=free.pereval.top
+standby_bucket_logs=10
+standby_bucket_perfetto=10
+logs_versionName=13.4.6 (74309)
+perfetto_versionName=13.4.6 (74309)

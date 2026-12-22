@@ -1,0 +1,2 @@
+--------- beginning of main
+12-22 21:51:14.470 I/IosgramDiag( 1884): IGDIAG|END|20261222-215112_1|/storage/emulated/0/Android/data/org.telegram.messenger.iosui.diag/files/iosgram_diag/20261222-215112_1_snapshot.jsonl

@@ -1,0 +1,19 @@
+{
+  "pkg": "org.telegram.messenger.iosui",
+  "debuggable": false,
+  "profileable": false,
+  "duration_sec": 60,
+  "trace_file": "20261222-215112_release.perfetto-trace",
+  "trace_bytes": 209692347,
+  "gfxinfo": {
+    "total_frames": 6023,
+    "janky_frames": 800,
+    "janky_pct": 13.28,
+    "p50_ms": 14,
+    "p90_ms": 32,
+    "p95_ms": 44,
+    "p99_ms": 81,
+    "missed_vsync": 491,
+    "slow_ui_thread": 689
+  }
+}
