@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """ПК-раннер для диагностического комплекта IosgramDiag.
 
-Работает на чистом Python 3 (без внешних библиотек):
-- проверяет adb, устройство, пакет (iosui или iosui.diag) и флаг DEBUGGABLE;
-- запускает тесты внутри приложения через IosgramDiagReceiver с прогресс-баром;
-- параллельно собирает фильтрованный logcat (включая E/proxy с errno) и, по выбору, Perfetto;
-- при debuggable=true читает prefs через `adb shell run-as` (с обязательным редактированием секретов);
-- проводит интерактивные проверки «сворачивание» и «включение VPN» с понятными инструкциями;
-- строит человекочитаемый report.md + summary.json;
-- загружает результаты через GitHub CLI (`gh`) в выбранный репозиторий и ветку (с запоминанием).
+Поддерживает разделение ролей:
+- ЛОГИ / тесты обхода / run-as настройки -> debug-версия (`org.telegram.messenger.iosui.diag`);
+- PERFETTO / gfxinfo (реальные FPS и джанк) -> релизная версия (`org.telegram.messenger.iosui`).
+
+Загрузка в GitHub через `gh`:
+- любой файл > split-порога (по умолчанию 40 МБ) режется на части по 35 МБ с `*.SPLIT.json` (SHA-256);
+- коммиты и `git push` дробятся на батчи <= max-push-mb (по умолчанию 75 МБ суммарно за раз),
+  чтобы не упираться в лимиты GitHub и таймауты сети.
 """
 
 from __future__ import annotations
@@ -21,23 +21,24 @@ import pathlib
 import queue
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-DEFAULT_PKG = "org.telegram.messenger.iosui"
+RELEASE_PKG = "org.telegram.messenger.iosui"
 DIAG_PKG = "org.telegram.messenger.iosui.diag"
 RECEIVER = "org.telegram.ui.iosgram.IosgramDiagReceiver"
 ACTION = "org.iosgram.DIAG"
-TAG = "IosgramDiag"
 CONFIG_PATH = pathlib.Path.home() / ".iosgram_diag_config.json"
-SPLIT_THRESHOLD_BYTES = 45 * 1024 * 1024
-SPLIT_CHUNK_BYTES = 40 * 1024 * 1024
+
+DEFAULT_SPLIT_THRESHOLD_MB = 40
+DEFAULT_SPLIT_CHUNK_MB = 35
+DEFAULT_MAX_PUSH_MB = 75
+
 LOGCAT_TAGS = [
     "IosgramDiag:I",
     "IosgramWsProxy:V",
@@ -52,8 +53,6 @@ LOGCAT_TAGS = [
     "*:S",
 ]
 APP_MODES = ("snapshot", "watch", "tspu", "byedpi", "proxy", "warp")
-ALL_MODES = APP_MODES + ("minimize", "vpn", "perfetto", "full", "selftest", "gh-test", "upload")
-
 DEFAULT_SECONDS = {
     "snapshot": 30,
     "watch": 120,
@@ -155,17 +154,21 @@ def sha256_file(path: pathlib.Path) -> str:
     return h.hexdigest()
 
 
-def split_large_file(path: pathlib.Path, chunk_size: int = SPLIT_CHUNK_BYTES) -> Optional[pathlib.Path]:
-    """Если файл больше SPLIT_THRESHOLD_BYTES — режет на части .part001... и создаёт *.SPLIT.json."""
+def split_large_file(
+    path: pathlib.Path,
+    threshold_bytes: int = DEFAULT_SPLIT_THRESHOLD_MB * 1024 * 1024,
+    chunk_bytes: int = DEFAULT_SPLIT_CHUNK_MB * 1024 * 1024,
+) -> Optional[pathlib.Path]:
+    """Если файл > threshold_bytes, режет на .part001... размером <= chunk_bytes и пишет *.SPLIT.json."""
     size = path.stat().st_size
-    if size <= SPLIT_THRESHOLD_BYTES:
+    if size <= threshold_bytes:
         return None
     full_sha = sha256_file(path)
     parts = []
     with path.open("rb") as src:
         idx = 1
         while True:
-            data = src.read(chunk_size)
+            data = src.read(chunk_bytes)
             if not data:
                 break
             part_path = path.with_name(f"{path.name}.part{idx:03d}")
@@ -195,6 +198,33 @@ def split_large_file(path: pathlib.Path, chunk_size: int = SPLIT_CHUNK_BYTES) ->
     )
     path.unlink()
     return manifest
+
+
+def plan_upload_batches(files: List[pathlib.Path], max_batch_bytes: int) -> List[List[pathlib.Path]]:
+    """Группирует файлы в батчи <= max_batch_bytes суммарно (маленькие и текстовые первыми)."""
+    ordered = sorted(
+        files,
+        key=lambda p: (
+            1 if ".part" in p.name else 0,
+            p.stat().st_size,
+            p.name,
+        ),
+    )
+    batches: List[List[pathlib.Path]] = []
+    cur: List[pathlib.Path] = []
+    cur_size = 0
+    for f in ordered:
+        sz = f.stat().st_size
+        if cur and cur_size + sz > max_batch_bytes:
+            batches.append(cur)
+            cur = [f]
+            cur_size = sz
+        else:
+            cur.append(f)
+            cur_size += sz
+    if cur:
+        batches.append(cur)
+    return batches
 
 
 def load_config() -> Dict[str, Any]:
@@ -273,13 +303,13 @@ class Adb:
         r = self.shell(f"pm path {pkg}", timeout=10)
         return r.returncode == 0 and "package:" in r.stdout
 
-    def is_debuggable(self, pkg: str) -> bool:
-        r = self.shell(f"dumpsys package {pkg}", timeout=15)
-        return "DEBUGGABLE" in r.stdout
-
-    def has_diag_receiver(self, pkg: str) -> bool:
-        r = self.shell(f"dumpsys package {pkg}", timeout=15)
-        return RECEIVER in r.stdout
+    def pkg_flags(self, pkg: str) -> Dict[str, bool]:
+        r = self.shell(f"dumpsys package {pkg}", timeout=15).stdout
+        return {
+            "debuggable": "DEBUGGABLE" in r,
+            "profileable": bool(re.search(r"profileable|PROFILEABLE", r)),
+            "has_receiver": RECEIVER in r,
+        }
 
 
 def build_broadcast_args(pkg: str, cmd: str, run_id: str, seconds: int) -> List[str]:
@@ -303,9 +333,36 @@ def build_broadcast_args(pkg: str, cmd: str, run_id: str, seconds: int) -> List[
     ]
 
 
-def build_perfetto_config(duration_ms: int) -> str:
-    """Полноценный pbtxt-конфиг Perfetto для диагностики UI, binder, сети и фоновых заморозок."""
+def parse_gfxinfo(text: str) -> Dict[str, Any]:
+    """Парсит основные метрики FPS/jank из `dumpsys gfxinfo <pkg>`."""
+    out: Dict[str, Any] = {}
+    patterns = {
+        "total_frames": r"Total frames rendered:\s*(\d+)",
+        "janky_frames": r"Janky frames:\s*(\d+)",
+        "janky_pct": r"Janky frames:\s*\d+\s*\(([\d.]+)%\)",
+        "p50_ms": r"50th percentile:\s*(\d+)ms",
+        "p90_ms": r"90th percentile:\s*(\d+)ms",
+        "p95_ms": r"95th percentile:\s*(\d+)ms",
+        "p99_ms": r"99th percentile:\s*(\d+)ms",
+        "missed_vsync": r"Number Missed Vsync:\s*(\d+)",
+        "slow_ui_thread": r"Number Slow UI thread:\s*(\d+)",
+    }
+    for key, pat in patterns.items():
+        m = re.search(pat, text)
+        if m:
+            raw = m.group(1)
+            out[key] = float(raw) if "." in raw else int(raw)
+    return out
+
+
+def build_perfetto_config(duration_ms: int, app_pkg: Optional[str] = None, all_apps: bool = False) -> str:
+    """Полноценный pbtxt-конфиг Perfetto.
+
+    Подходит для релизной сборки (`debuggable=false`, `<profileable android:shell="true" />`):
+    снимает FrameTimeline, SurfaceFlinger, UI/gfx/view, sched/ftrace, binder, power, sys_stats.
+    """
     duration_ms = max(5000, int(duration_ms))
+    atrace_target = "*" if (all_apps or not app_pkg) else app_pkg
     return f"""buffers: {{
   size_kb: 65536
   fill_policy: RING_BUFFER
@@ -345,7 +402,7 @@ data_sources: {{
       atrace_categories: "memory"
       atrace_categories: "input"
       atrace_categories: "dalvik"
-      atrace_apps: "*"
+      atrace_apps: "{atrace_target}"
       symbolize_ksyms: false
     }}
   }}
@@ -409,19 +466,21 @@ max_file_size_bytes: 209715200
 
 
 class PerfettoSession:
-    def __init__(self, adb: Adb, run_id: str, out_dir: pathlib.Path, duration_sec: int):
+    def __init__(self, adb: Adb, run_id: str, out_dir: pathlib.Path, duration_sec: int, app_pkg: Optional[str], all_apps: bool = False):
         self.adb = adb
         self.run_id = run_id
         self.out_dir = out_dir
         self.duration_sec = max(10, duration_sec)
+        self.app_pkg = app_pkg
+        self.all_apps = all_apps
         self.remote_path = f"/data/misc/perfetto-traces/iosgram_{run_id}.perfetto-trace"
-        self.local_path = out_dir / f"{run_id}.perfetto-trace"
+        self.local_path = out_dir / f"{run_id}_release.perfetto-trace"
         self.proc: Optional[subprocess.Popen[bytes]] = None
         self.stderr_chunks: List[str] = []
         self._reader: Optional[threading.Thread] = None
 
     def start(self) -> bool:
-        cfg_text = build_perfetto_config(self.duration_sec * 1000)
+        cfg_text = build_perfetto_config(self.duration_sec * 1000, self.app_pkg, self.all_apps)
         (self.out_dir / f"{self.run_id}_perfetto.pbtxt").write_text(cfg_text, encoding="utf-8")
         check = self.adb.shell("which perfetto", timeout=10)
         if check.returncode != 0 or "perfetto" not in check.stdout:
@@ -446,7 +505,7 @@ class PerfettoSession:
             print(f"  [!] Perfetto не запустился: {err or 'неизвестная ошибка'}")
             print("      Подсказка: на некоторых телефонах помогает `adb shell setprop persist.traced.enable 1`.")
             return False
-        print(f"  [*] Perfetto запущен (макс. {self.duration_sec} с) -> {self.remote_path}")
+        print(f"  [*] Perfetto запущен для `{self.app_pkg or '*'}` (макс. {self.duration_sec} с) -> {self.remote_path}")
         return True
 
     def stop_and_pull(self) -> Optional[pathlib.Path]:
@@ -474,7 +533,7 @@ class PerfettoSession:
         return None
 
 
-def collect_device_info(adb: Adb, pkg: str, out_dir: pathlib.Path, debuggable: bool) -> Dict[str, Any]:
+def collect_device_info(adb: Adb, logs_pkg: str, perfetto_pkg: str, logs_flags: Dict[str, bool], perfetto_flags: Dict[str, bool], out_dir: pathlib.Path) -> Dict[str, Any]:
     commands = {
         "model": "getprop ro.product.model",
         "manufacturer": "getprop ro.product.manufacturer",
@@ -485,43 +544,51 @@ def collect_device_info(adb: Adb, pkg: str, out_dir: pathlib.Path, debuggable: b
         "abi": "getprop ro.product.cpu.abi",
         "private_dns_mode": "settings get global private_dns_mode",
         "private_dns_specifier": "settings get global private_dns_specifier",
-        "standby_bucket": f"am get-standby-bucket {pkg}",
+        "standby_bucket_logs": f"am get-standby-bucket {logs_pkg}",
+        "standby_bucket_perfetto": f"am get-standby-bucket {perfetto_pkg}",
     }
-    info: Dict[str, Any] = {"pkg": pkg, "debuggable": debuggable, "collected_at": utc_iso()}
-    lines = [f"pkg={pkg}", f"debuggable={debuggable}", f"collected_at={info['collected_at']}"]
+    info: Dict[str, Any] = {
+        "logs_pkg": logs_pkg,
+        "logs_flags": logs_flags,
+        "perfetto_pkg": perfetto_pkg,
+        "perfetto_flags": perfetto_flags,
+        "collected_at": utc_iso(),
+    }
+    lines = [
+        f"logs_pkg={logs_pkg} (debuggable={logs_flags['debuggable']}, receiver={logs_flags['has_receiver']})",
+        f"perfetto_pkg={perfetto_pkg} (debuggable={perfetto_flags['debuggable']}, profileable={perfetto_flags['profileable']})",
+        f"collected_at={info['collected_at']}",
+    ]
     for key, cmd in commands.items():
-        r = adb.shell(cmd, timeout=10)
-        val = (r.stdout or "").strip()
+        val = (adb.shell(cmd, timeout=10).stdout or "").strip()
         info[key] = val
         lines.append(f"{key}={val}")
-    pkg_dump = adb.shell(f"dumpsys package {pkg}", timeout=15).stdout
-    m_ver = re.search(r"versionName=([^\s]+)", pkg_dump)
-    m_code = re.search(r"versionCode=([^\s]+)", pkg_dump)
-    info["versionName"] = m_ver.group(1) if m_ver else ""
-    info["versionCode"] = m_code.group(1) if m_code else ""
-    lines.append(f"versionName={info['versionName']}")
-    lines.append(f"versionCode={info['versionCode']}")
+    for role, pkg in (("logs", logs_pkg), ("perfetto", perfetto_pkg)):
+        dump = adb.shell(f"dumpsys package {pkg}", timeout=15).stdout
+        m_ver = re.search(r"versionName=([^\s]+)", dump)
+        m_code = re.search(r"versionCode=([^\s]+)", dump)
+        info[f"{role}_versionName"] = m_ver.group(1) if m_ver else ""
+        info[f"{role}_versionCode"] = m_code.group(1) if m_code else ""
+        lines.append(f"{role}_versionName={info[f'{role}_versionName']} ({info[f'{role}_versionCode']})")
     (out_dir / "device_info.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    # Краткие снимки системного состояния (полезны для VPN/MARs/freeze).
     for fname, cmd in (
         ("dumpsys_connectivity.txt", "dumpsys connectivity"),
         ("dumpsys_deviceidle.txt", "dumpsys deviceidle"),
-        ("dumpsys_activity_processes.txt", f"dumpsys activity processes {pkg}"),
+        ("dumpsys_activity_processes.txt", f"dumpsys activity processes {logs_pkg}"),
     ):
         raw = adb.shell(cmd, timeout=20).stdout
         red, _ = redact_text(raw)
         (out_dir / fname).write_text(red, encoding="utf-8")
 
-    # Если сборка debuggable — напрямую читаем prefs через run-as (без root!).
-    if debuggable:
+    if logs_flags["debuggable"]:
         prefs_info: Dict[str, Any] = {}
-        r_ws = adb.shell(f"run-as {pkg} cat shared_prefs/iosgram_wsproxy.xml", timeout=15)
+        r_ws = adb.shell(f"run-as {logs_pkg} cat shared_prefs/iosgram_wsproxy.xml", timeout=15)
         if r_ws.returncode == 0 and "<map" in r_ws.stdout:
             safe_xml, _ = redact_xml_prefs(r_ws.stdout)
             (out_dir / "runas_iosgram_wsproxy.xml").write_text(safe_xml, encoding="utf-8")
             prefs_info["iosgram_wsproxy_xml"] = "saved_redacted"
-        r_warp = adb.shell(f"run-as {pkg} ls -l files/iosgram_warp.conf", timeout=10)
+        r_warp = adb.shell(f"run-as {logs_pkg} ls -l files/iosgram_warp.conf", timeout=10)
         prefs_info["iosgram_warp_conf"] = (r_warp.stdout or r_warp.stderr).strip()
         info["run_as"] = prefs_info
         (out_dir / "runas_info.json").write_text(json.dumps(prefs_info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -529,7 +596,7 @@ def collect_device_info(adb: Adb, pkg: str, out_dir: pathlib.Path, debuggable: b
 
 
 def run_app_mode(adb: Adb, pkg: str, mode: str, run_id: str, seconds: int, out_dir: pathlib.Path, extra_hint: Optional[str] = None) -> Optional[pathlib.Path]:
-    print(f"\n=== Режим: {mode} (run={run_id}) ===", flush=True)
+    print(f"\n=== Режим: {mode} на `{pkg}` (run={run_id}) ===", flush=True)
     if extra_hint:
         print(extra_hint, flush=True)
     adb.run(["logcat", "-c"], timeout=10)
@@ -562,15 +629,13 @@ def run_app_mode(adb: Adb, pkg: str, mode: str, run_id: str, seconds: int, out_d
                         elif kind == "ERR":
                             result_queue.put(("ERR", "|".join(parts[2:])))
                             end_event.set()
-                        elif kind == "END" and len(parts) >= 4:
-                            if parts[2] == run_id:
-                                result_queue.put(("END", parts[3]))
-                                end_event.set()
+                        elif kind == "END" and len(parts) >= 4 and parts[2] == run_id:
+                            result_queue.put(("END", parts[3]))
+                            end_event.set()
 
     th = threading.Thread(target=reader, daemon=True)
     th.start()
 
-    # Убеждаемся, что приложение запущено (на некоторых Samsung broadcast лучше доходит к живому процессу).
     bc = adb.run(build_broadcast_args(pkg, mode, run_id, seconds), timeout=20)
     if bc.returncode != 0:
         print(f"  [!] Ошибка отправки broadcast: {bc.stderr.strip() or bc.stdout.strip()}")
@@ -618,14 +683,14 @@ def run_app_mode(adb: Adb, pkg: str, mode: str, run_id: str, seconds: int, out_d
 
 
 def run_interactive_minimize(adb: Adb, pkg: str, run_id: str, seconds: int, out_dir: pathlib.Path) -> Optional[pathlib.Path]:
-    print("\n=== Интерактивный тест: сворачивание (проверка отвала прокси и заморозки MARs) ===")
-    print("  1. Убедись, что приложение iOSgram сейчас ОТКРЫТО на экране.")
+    print(f"\n=== Интерактивный тест: сворачивание `{pkg}` (проверка отвала прокси и MARs) ===")
+    print(f"  1. Убедись, что приложение `{pkg}` сейчас ОТКРЫТО на экране.")
     input("  Нажми Enter, когда будешь готов... ")
     adb.shell(f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1", timeout=10)
     hint = (
         f"  2. Сейчас я запущу наблюдение на {seconds} с.\n"
         "     Через ~5 секунд НАЖМИ «Домой» (сверни приложение, НЕ смахивай из недавних).\n"
-        f"     Подожди ~{max(15, seconds - 15)} с и СНОВА открой iOSgram."
+        f"     Подожди ~{max(15, seconds - 15)} с и СНОВА открой приложение."
     )
     jsonl = run_app_mode(adb, pkg, "watch", f"{run_id}min", seconds, out_dir, extra_hint=hint)
     for fname, cmd in (
@@ -638,20 +703,59 @@ def run_interactive_minimize(adb: Adb, pkg: str, run_id: str, seconds: int, out_
 
 
 def run_interactive_vpn(adb: Adb, pkg: str, run_id: str, seconds: int, out_dir: pathlib.Path) -> Optional[pathlib.Path]:
-    print("\n=== Интерактивный тест: включение/выключение VPN ===")
-    print("  1. Сейчас VPN должен быть ВЫКЛЮЧЕН, приложение iOSgram открыто.")
+    print(f"\n=== Интерактивный тест: включение/выключение VPN для `{pkg}` ===")
+    print("  1. Сейчас VPN должен быть ВЫКЛЮЧЕН, приложение открыто.")
     input("  Нажми Enter, когда будешь готов... ")
     red_b, _ = redact_text(adb.shell("dumpsys connectivity", timeout=15).stdout)
     (out_dir / f"vpn_connectivity_before_{run_id}.txt").write_text(red_b, encoding="utf-8")
     hint = (
         f"  2. Запущено наблюдение на {seconds} с.\n"
-        "     - Сразу ВКЛЮЧИ свой VPN и вернись в iOSgram на ~25 с (посмотри, пишет ли «подключение прокси»).\n"
-        "     - Затем ВЫКЛЮЧИ VPN и снова вернись в iOSgram до окончания теста."
+        "     - Сразу ВКЛЮЧИ свой VPN и вернись в приложение на ~25 с (посмотри, пишет ли «подключение прокси»).\n"
+        "     - Затем ВЫКЛЮЧИ VPN и снова вернись в приложение до окончания теста."
     )
     jsonl = run_app_mode(adb, pkg, "watch", f"{run_id}vpn", seconds, out_dir, extra_hint=hint)
     red_a, _ = redact_text(adb.shell("dumpsys connectivity", timeout=15).stdout)
     (out_dir / f"vpn_connectivity_after_{run_id}.txt").write_text(red_a, encoding="utf-8")
     return jsonl
+
+
+def run_release_perfetto(adb: Adb, perfetto_pkg: str, perfetto_flags: Dict[str, bool], run_id: str, seconds: int, out_dir: pathlib.Path, all_apps: bool = False, interactive: bool = True) -> Dict[str, Any]:
+    """Снимает Perfetto и gfxinfo именно с релизной версии для реальных FPS и джанка."""
+    print(f"\n=== Perfetto + gfxinfo на РЕЛИЗНОЙ версии `{perfetto_pkg}` ===")
+    if perfetto_flags["debuggable"]:
+        print("  [!] Внимание: выбранный пакет debuggable=true — цифры FPS/jank могут быть хуже, чем у релизной сборки!")
+    if not perfetto_flags["profileable"]:
+        print("  [i] У этой сборки нет <profileable android:shell=\"true\" /> — FrameTimeline/sched/gfx всё равно запишутся,")
+        print("      но для полной детализации релизного приложения пересобери его с `diag_inject.py --profileable-only`.")
+    if interactive and sys.stdin.isatty():
+        print(f"  Сейчас откроется `{perfetto_pkg}`. Во время записи ({seconds} с) активно пользуйся им:")
+        print("  листай чаты, открывай медиа/меню/плеер, переключай вкладки — чтобы поймать реальный джанк.")
+        input("  Нажми Enter, чтобы сбросить счётчики gfxinfo и начать запись Perfetto... ")
+    adb.shell(f"dumpsys gfxinfo {perfetto_pkg} reset", timeout=10)
+    adb.shell(f"monkey -p {perfetto_pkg} -c android.intent.category.LAUNCHER 1", timeout=10)
+    ps = PerfettoSession(adb, run_id, out_dir, seconds + 5, perfetto_pkg, all_apps=all_apps)
+    started = ps.start()
+    try:
+        for i in range(seconds):
+            print_step(i + 1, seconds, f"Perfetto ({perfetto_pkg}) — листай/пользуйся приложением")
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("  [!] Запись Perfetto остановлена пользователем — сохраняю собранное.")
+    gfx_raw = adb.shell(f"dumpsys gfxinfo {perfetto_pkg} framestats", timeout=20).stdout
+    (out_dir / f"gfxinfo_{run_id}.txt").write_text(gfx_raw, encoding="utf-8")
+    gfx_metrics = parse_gfxinfo(gfx_raw)
+    trace_path = ps.stop_and_pull() if started else None
+    result = {
+        "pkg": perfetto_pkg,
+        "debuggable": perfetto_flags["debuggable"],
+        "profileable": perfetto_flags["profileable"],
+        "duration_sec": seconds,
+        "trace_file": trace_path.name if trace_path else None,
+        "trace_bytes": trace_path.stat().st_size if trace_path else 0,
+        "gfxinfo": gfx_metrics,
+    }
+    (out_dir / "perfetto_meta.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return result
 
 
 # ---------- анализ JSONL -> summary.json + report.md ----------
@@ -675,10 +779,11 @@ def load_events(jsonl_paths: List[pathlib.Path]) -> List[Dict[str, Any]]:
     return events
 
 
-def analyze_events(events: List[Dict[str, Any]], device_info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def analyze_events(events: List[Dict[str, Any]], device_info: Optional[Dict[str, Any]] = None, perfetto_info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     summary: Dict[str, Any] = {
         "generated_at": utc_iso(),
         "device": device_info or {},
+        "perfetto": perfetto_info or {},
         "total_events": len(events),
         "snapshots": [],
         "freeze_gaps": [],
@@ -697,7 +802,6 @@ def analyze_events(events: List[Dict[str, Any]], device_info: Optional[Dict[str,
         elif etype == "freeze_gap":
             summary["freeze_gaps"].append({"file": ev.get("_file"), "ms": data.get("ms")})
         elif etype == "watch":
-            # Ловим подозрительное состояние: tgProxyEnabled=true или connStates != 3, когда wsEnabled=false.
             ws_en = data.get("wsEnabled")
             tg_en = data.get("tgProxyEnabled")
             conn = data.get("connStates") or []
@@ -744,7 +848,6 @@ def analyze_events(events: List[Dict[str, Any]], device_info: Optional[Dict[str,
         elif etype == "fatal":
             summary["fatals"].append(data)
 
-    # Сортируем WARP эндпоинты: сначала без ошибки / быстрее.
     def ep_key(row: Dict[str, Any]) -> Tuple[int, int]:
         core = str(row.get("core") or "").lower()
         ok = 0 if ('"ok":true' in core or '"ok": true' in core) else 1
@@ -762,8 +865,25 @@ def render_report_md(summary: Dict[str, Any], log_highlights: Optional[List[str]
             f"- **Устройство**: {dev.get('manufacturer', '')} {dev.get('model', '')} "
             f"(Android {dev.get('android_release', '?')}, SDK {dev.get('sdk', '?')}, OneUI {dev.get('oneui', '?')})"
         )
-        lines.append(f"- **Пакет**: `{dev.get('pkg', '?')}` v`{dev.get('versionName', '?')}` (debuggable={dev.get('debuggable')})")
+        lf = dev.get("logs_flags") or {}
+        pf = dev.get("perfetto_flags") or {}
+        lines.append(f"- **Пакет логов**: `{dev.get('logs_pkg', '?')}` v`{dev.get('logs_versionName', '?')}` (debuggable={lf.get('debuggable')})")
+        lines.append(f"- **Пакет Perfetto**: `{dev.get('perfetto_pkg', '?')}` v`{dev.get('perfetto_versionName', '?')}` (debuggable={pf.get('debuggable')}, profileable={pf.get('profileable')})")
         lines.append(f"- **Private DNS**: mode=`{dev.get('private_dns_mode', '?')}` host=`{dev.get('private_dns_specifier', '')}`")
+        lines.append("")
+
+    perf = summary.get("perfetto") or {}
+    if perf:
+        lines += ["## Perfetto и gfxinfo (FPS / джанк)", ""]
+        lines.append(f"- Пакет: `{perf.get('pkg')}` (debuggable={perf.get('debuggable')}, profileable={perf.get('profileable')})")
+        if perf.get("trace_file"):
+            lines.append(f"- Трасса: `{perf.get('trace_file')}` ({(perf.get('trace_bytes') or 0) / (1024 * 1024):.1f} МБ) — открывать на https://ui.perfetto.dev")
+        g = perf.get("gfxinfo") or {}
+        if g:
+            lines.append(
+                f"- Кадры: **{g.get('total_frames', '?')}**, jank: **{g.get('janky_frames', '?')} ({g.get('janky_pct', '?')}%)**, "
+                f"p50={g.get('p50_ms', '?')}мс, p90={g.get('p90_ms', '?')}мс, p95={g.get('p95_ms', '?')}мс, p99={g.get('p99_ms', '?')}мс"
+            )
         lines.append("")
 
     if summary["fatals"]:
@@ -867,7 +987,7 @@ def extract_log_highlights(out_dir: pathlib.Path) -> List[str]:
     return found
 
 
-# ---------- GitHub CLI загрузка ----------
+# ---------- GitHub CLI загрузка (с батчевым дроблением) ----------
 
 
 def check_gh() -> Tuple[bool, str]:
@@ -881,7 +1001,7 @@ def check_gh() -> Tuple[bool, str]:
     return True, "OK"
 
 
-def ensure_branch(repo: str, branch: str, allow_default: bool) -> Tuple[bool, str]:
+def ensure_branch(repo: str, branch: str, allow_default: bool, allow_public: bool = False) -> Tuple[bool, str]:
     info = subprocess.run(
         ["gh", "repo", "view", repo, "--json", "isPrivate,defaultBranchRef"],
         capture_output=True,
@@ -895,8 +1015,8 @@ def ensure_branch(repo: str, branch: str, allow_default: bool) -> Tuple[bool, st
     default_branch = (meta.get("defaultBranchRef") or {}).get("name") or "main"
     if branch in ("main", "master", default_branch) and not allow_default:
         return False, f"Загрузка в основную ветку `{branch}` заблокирована. Выбери отдельную ветку (например `diag`)."
-    if not meta.get("isPrivate", False):
-        return False, f"Репозиторий {repo} публичный! Чтобы не выложить логи наружу, используй приватный репозиторий или флаг --allow-public."
+    if not meta.get("isPrivate", False) and not allow_public:
+        return False, f"Репозиторий {repo} публичный! Используй приватный репозиторий или флаг --allow-public."
     ref = subprocess.run(["gh", "api", f"repos/{repo}/git/ref/heads/{branch}"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if ref.returncode == 0:
         return True, f"ветка `{branch}` уже существует"
@@ -916,26 +1036,27 @@ def ensure_branch(repo: str, branch: str, allow_default: bool) -> Tuple[bool, st
     return True, f"создана ветка `{branch}` от `{default_branch}`"
 
 
-def upload_results_gh(run_dir: pathlib.Path, repo: str, branch: str, allow_default: bool = False, allow_public: bool = False) -> Tuple[bool, str]:
+def upload_results_gh(
+    run_dir: pathlib.Path,
+    repo: str,
+    branch: str,
+    allow_default: bool = False,
+    allow_public: bool = False,
+    split_mb: int = DEFAULT_SPLIT_CHUNK_MB,
+    max_push_mb: int = DEFAULT_MAX_PUSH_MB,
+) -> Tuple[bool, str]:
     ok, msg = check_gh()
     if not ok:
         return False, msg
-    if not allow_public:
-        ok_b, msg_b = ensure_branch(repo, branch, allow_default)
-        if not ok_b:
-            return False, msg_b
-    else:
-        # Даже для публичного проверим существование ветки.
-        ref = subprocess.run(["gh", "api", f"repos/{repo}/git/ref/heads/{branch}"], capture_output=True, text=True)
-        if ref.returncode != 0:
-            info = subprocess.run(["gh", "repo", "view", repo, "--json", "defaultBranchRef"], capture_output=True, text=True)
-            default_branch = (json.loads(info.stdout).get("defaultBranchRef") or {}).get("name") or "main"
-            if branch in ("main", "master", default_branch) and not allow_default:
-                return False, f"Загрузка в `{branch}` заблокирована."
-            sha = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/git/ref/heads/{default_branch}"], text=True))["object"]["sha"]
-            subprocess.run(["gh", "api", "--method", "POST", f"repos/{repo}/git/refs", "-f", f"ref=refs/heads/{branch}", "-f", f"sha={sha}"], check=True)
+    ok_b, msg_b = ensure_branch(repo, branch, allow_default, allow_public)
+    if not ok_b:
+        return False, msg_b
 
     run_name = run_dir.name
+    chunk_bytes = max(5, int(split_mb)) * 1024 * 1024
+    threshold_bytes = max(chunk_bytes, int(split_mb + 5) * 1024 * 1024)
+    max_batch_bytes = max(chunk_bytes, int(max_push_mb) * 1024 * 1024)
+
     with tempfile.TemporaryDirectory(prefix="iosgram_gh_") as tmp:
         wt = pathlib.Path(tmp) / "repo"
         clone = subprocess.run(
@@ -947,9 +1068,12 @@ def upload_results_gh(run_dir: pathlib.Path, repo: str, branch: str, allow_defau
         )
         if clone.returncode != 0:
             return False, f"Ошибка клонирования {repo}@{branch}: {clone.stderr.strip()}"
+        subprocess.run(["git", "-C", str(wt), "config", "http.postBuffer", "524288000"], check=False)
+
         dst = wt / "diagnostics" / "runs" / run_name
         dst.mkdir(parents=True, exist_ok=True)
         redact_stats: Dict[str, int] = {}
+        staged_files: List[pathlib.Path] = []
         for src in sorted(run_dir.iterdir()):
             if not src.is_file():
                 continue
@@ -961,19 +1085,62 @@ def upload_results_gh(run_dir: pathlib.Path, repo: str, branch: str, allow_defau
                     redact_stats[k] = redact_stats.get(k, 0) + v
             else:
                 shutil.copy2(src, target)
-                split_large_file(target)
-        (dst / "UPLOAD_INFO.json").write_text(
-            json.dumps({"uploaded_at": utc_iso(), "repo": repo, "branch": branch, "redactions": redact_stats}, indent=2, ensure_ascii=False) + "\n",
+            manifest = split_large_file(target, threshold_bytes=threshold_bytes, chunk_bytes=chunk_bytes)
+            if manifest is not None:
+                staged_files.append(manifest)
+                meta = json.loads(manifest.read_text(encoding="utf-8"))
+                for part in meta["parts"]:
+                    staged_files.append(dst / part["name"])
+            else:
+                staged_files.append(target)
+
+        info_file = dst / "UPLOAD_INFO.json"
+        info_file.write_text(
+            json.dumps(
+                {
+                    "uploaded_at": utc_iso(),
+                    "repo": repo,
+                    "branch": branch,
+                    "split_chunk_mb": split_mb,
+                    "max_push_mb": max_push_mb,
+                    "redactions": redact_stats,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
             encoding="utf-8",
         )
-        subprocess.run(["git", "-C", str(wt), "add", str(dst.relative_to(wt))], check=True)
-        status = subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True, check=True)
-        if not status.stdout.strip():
-            return True, "Нет новых файлов для коммита."
-        subprocess.run(["git", "-C", str(wt), "commit", "-m", f"diag: add run {run_name}"], check=True)
-        push = subprocess.run(["git", "-C", str(wt), "push", "origin", branch], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if push.returncode != 0:
-            return False, f"Ошибка push: {push.stderr.strip()}"
+        staged_files.append(info_file)
+
+        batches = plan_upload_batches(staged_files, max_batch_bytes)
+        print(f"  [*] Загрузка в {repo}@{branch}: {len(staged_files)} файлов, батчей: {len(batches)} (лимит батча {max_push_mb} МБ)")
+        for bi, batch in enumerate(batches, 1):
+            batch_mb = sum(p.stat().st_size for p in batch) / (1024 * 1024)
+            print_step(bi, len(batches), f"батч {bi}/{len(batches)} ({len(batch)} ф., {batch_mb:.1f} МБ)")
+            rels = [str(p.relative_to(wt)) for p in batch]
+            subprocess.run(["git", "-C", str(wt), "add", "--"] + rels, check=True)
+            status = subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True, check=True)
+            if not status.stdout.strip():
+                continue
+            label = f"diag: add run {run_name} (part {bi}/{len(batches)})" if len(batches) > 1 else f"diag: add run {run_name}"
+            subprocess.run(["git", "-C", str(wt), "commit", "-m", label], check=True)
+            last_err = ""
+            for attempt in range(1, 4):
+                push = subprocess.run(
+                    ["git", "-C", str(wt), "push", "origin", branch],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                if push.returncode == 0:
+                    last_err = ""
+                    break
+                last_err = push.stderr.strip()
+                time.sleep(2 * attempt)
+            if last_err:
+                return False, f"Ошибка push батча {bi}/{len(batches)}: {last_err} (предыдущие батчи уже в ветке)"
         return True, f"https://github.com/{repo}/tree/{branch}/diagnostics/runs/{run_name}"
 
 
@@ -1016,7 +1183,20 @@ def run_selftest() -> int:
         assert "0123456789abcdef" not in safe_xml and "auto" in safe_xml, safe_xml
         print("  [OK] redact_xml_prefs")
 
-        # 3. jsonl -> summary.json + report.md
+        # 3. parse_gfxinfo
+        gfx_sample = (
+            "Total frames rendered: 5436\n"
+            "Janky frames: 616 (11.33%)\n"
+            "50th percentile: 15ms\n"
+            "90th percentile: 32ms\n"
+            "95th percentile: 38ms\n"
+            "99th percentile: 65ms\n"
+        )
+        g = parse_gfxinfo(gfx_sample)
+        assert g["total_frames"] == 5436 and g["janky_pct"] == 11.33 and g["p99_ms"] == 65, g
+        print("  [OK] parse_gfxinfo")
+
+        # 4. jsonl -> summary.json + report.md (dual pkgs + perfetto)
         jpath = tmp / "self_test.jsonl"
         sample_events = [
             {"type": "snapshot_before", "up": 1000, "data": {"wsEnabled": True, "wsMode": "auto"}},
@@ -1032,35 +1212,45 @@ def run_selftest() -> int:
             {"type": "warp_endpoint", "up": 25500, "data": {"endpoint": "162.159.195.1:2408", "ms": 6000, "core": '{"ok":false}'}},
         ]
         jpath.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in sample_events) + "\n", encoding="utf-8")
-        summary = analyze_events(load_events([jpath]), {"pkg": DIAG_PKG, "debuggable": True, "model": "SM-A556E"})
+        dev = {
+            "logs_pkg": DIAG_PKG,
+            "logs_flags": {"debuggable": True},
+            "perfetto_pkg": RELEASE_PKG,
+            "perfetto_flags": {"debuggable": False, "profileable": True},
+            "model": "SM-A556E",
+        }
+        perf = {"pkg": RELEASE_PKG, "debuggable": False, "profileable": True, "trace_file": "r_release.perfetto-trace", "trace_bytes": 10485760, "gfxinfo": g}
+        summary = analyze_events(load_events([jpath]), dev, perf)
         md = render_report_md(summary, ["[logcat] E/proxy: connect failed errno=113"])
-        assert "SM-A556E" in md and "7500" in md and "oob1" in md and "162.159.192.1:2408" in md and "6200" in md, md
+        assert DIAG_PKG in md and RELEASE_PKG in md and "5436" in md and "11.33%" in md and "oob1" in md and "6200" in md, md
         assert summary["warp"]["endpoints"][0]["endpoint"] == "162.159.192.1:2408"
-        print("  [OK] analyze_events + render_report_md")
+        print("  [OK] analyze_events + render_report_md (dual mode)")
 
-        # 4. perfetto config & broadcast args
-        pcfg = build_perfetto_config(15000)
-        assert "duration_ms: 15000" in pcfg and "linux.ftrace" in pcfg and "android.surfaceflinger.frametimeline" in pcfg
+        # 5. perfetto config focused on release pkg + broadcast args
+        pcfg = build_perfetto_config(15000, app_pkg=RELEASE_PKG)
+        assert f'atrace_apps: "{RELEASE_PKG}"' in pcfg and "android.surfaceflinger.frametimeline" in pcfg
         bargs = build_broadcast_args(DIAG_PKG, "tspu", "r1", 120)
         assert f"{DIAG_PKG}/{RECEIVER}" in bargs and "tspu" in bargs
         print("  [OK] build_perfetto_config + build_broadcast_args")
 
-        # 5. split_large_file (порог временно эмулируем маленьким chunk_size на копии >= 1 байт — проверяем SHA256 вручную)
+        # 6. split_large_file + plan_upload_batches
         big = tmp / "fake.bin"
-        big.write_bytes(b"A" * 1024 + b"B" * 1024)
+        big.write_bytes(b"A" * 1000 + b"B" * 1000 + b"C" * 500)
         orig_sha = sha256_file(big)
-        global SPLIT_THRESHOLD_BYTES
-        old_thr = SPLIT_THRESHOLD_BYTES
-        try:
-            SPLIT_THRESHOLD_BYTES = 1000
-            manifest = split_large_file(big, chunk_size=1024)
-            assert manifest is not None and manifest.exists() and not big.exists()
-            meta = json.loads(manifest.read_text(encoding="utf-8"))
-            joined = b"".join((tmp / p["name"]).read_bytes() for p in meta["parts"])
-            assert hashlib.sha256(joined).hexdigest() == orig_sha
-        finally:
-            SPLIT_THRESHOLD_BYTES = old_thr
-        print("  [OK] split_large_file SHA-256")
+        manifest = split_large_file(big, threshold_bytes=1200, chunk_bytes=1000)
+        assert manifest is not None and manifest.exists() and not big.exists()
+        meta = json.loads(manifest.read_text(encoding="utf-8"))
+        parts = [tmp / p["name"] for p in meta["parts"]]
+        joined = b"".join(p.read_bytes() for p in parts)
+        assert hashlib.sha256(joined).hexdigest() == orig_sha
+        small = tmp / "report.md"
+        small.write_text("ok", encoding="utf-8")
+        batches = plan_upload_batches(parts + [manifest, small], max_batch_bytes=1500)
+        assert len(batches) >= 2
+        for b in batches:
+            assert sum(p.stat().st_size for p in b) <= 1500, b
+        assert batches[0][0] == small  # текстовые отчёты уходят первым батчем
+        print(f"  [OK] split_large_file + plan_upload_batches (batches={len(batches)})")
 
     print("ВСЁ В ПОРЯДКЕ: selftest пройден.")
     return 0
@@ -1070,17 +1260,17 @@ def run_selftest() -> int:
 
 
 def pick_mode_interactive() -> str:
-    print("\n=== Диагностика iOSgram ===")
-    print("  1) snapshot  — быстрый снимок состояния (~10 с)")
-    print("  2) tspu      — проверка ТСПУ: DNS/DoH, SNI, Telegram DC, 16 КБ, UDP/QUIC (~3 мин)")
-    print("  3) byedpi    — перебор всех пресетов ByeDPI (~4 мин)")
-    print("  4) proxy     — перебор режимов WS-прокси + конфликт с ByeDPI (~5 мин)")
-    print("  5) warp      — перебор обфускаций и эндпоинтов WARP (~6 мин)")
-    print("  6) minimize  — интерактивно: сворачивание приложения и MARs (~1 мин)")
-    print("  7) vpn       — интерактивно: включение/выключение VPN (~1.5 мин)")
-    print("  8) perfetto  — только запись полной трассы Perfetto (~1 мин)")
-    print("  9) full      — ВСЁ сразу + Perfetto (~20 мин)")
-    print("  0) selftest  — проверить скрипт без телефона")
+    print("\n=== Диагностика iOSgram (логи с debug, Perfetto с релиза) ===")
+    print("  1) snapshot         — быстрый снимок состояния с debug (~10 с)")
+    print("  2) tspu             — проверка ТСПУ: DNS/DoH, SNI, Telegram DC, 16 КБ, UDP/QUIC (~3 мин)")
+    print("  3) byedpi           — перебор всех пресетов ByeDPI (~4 мин)")
+    print("  4) proxy            — перебор режимов WS-прокси + конфликт с ByeDPI (~5 мин)")
+    print("  5) warp             — перебор обфускаций и эндпоинтов WARP (~6 мин)")
+    print("  6) minimize         — интерактивно: сворачивание и заморозка MARs (~1 мин)")
+    print("  7) vpn              — интерактивно: включение/выключение VPN (~1.5 мин)")
+    print("  8) perfetto-release — только Perfetto + gfxinfo с РЕЛИЗНОГО iOSgram (~1 мин)")
+    print("  9) full             — ВСЁ сразу: логи/сеть с debug + Perfetto/FPS с релиза (~20 мин)")
+    print("  0) selftest         — проверить скрипт без телефона")
     mapping = {
         "1": "snapshot",
         "2": "tspu",
@@ -1089,7 +1279,7 @@ def pick_mode_interactive() -> str:
         "5": "warp",
         "6": "minimize",
         "7": "vpn",
-        "8": "perfetto",
+        "8": "perfetto-release",
         "9": "full",
         "0": "selftest",
     }
@@ -1099,17 +1289,23 @@ def pick_mode_interactive() -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="ПК-раннер для IosgramDiag")
-    parser.add_argument("--mode", help="Режим: snapshot,watch,tspu,byedpi,proxy,warp,minimize,vpn,perfetto,full,selftest,gh-test,upload")
-    parser.add_argument("--pkg", help=f"Пакет приложения (авто: {DIAG_PKG} или {DEFAULT_PKG})")
+    parser.add_argument("--mode", help="snapshot,watch,tspu,byedpi,proxy,warp,minimize,vpn,perfetto-release,perfetto,full,selftest,gh-test,upload")
+    parser.add_argument("--logs-pkg", help=f"Пакет для логов/тестов/run-as (авто: {DIAG_PKG}, иначе {RELEASE_PKG})")
+    parser.add_argument("--perfetto-pkg", help=f"Пакет для Perfetto/gfxinfo (авто: {RELEASE_PKG}, иначе --logs-pkg)")
+    parser.add_argument("--pkg", help="Устаревший общий псевдоним (задаёт оба пакета)")
     parser.add_argument("--serial", help="Серийный номер устройства adb")
     parser.add_argument("--seconds", type=int, help="Длительность для watch/minimize/vpn/perfetto")
+    parser.add_argument("--perfetto-seconds", type=int, default=60, help="Длительность Perfetto в режиме full (по умолчанию 60 с)")
+    parser.add_argument("--perfetto-all-apps", action="store_true", help="Писать atrace для всех приложений (*), а не только perfetto-pkg")
     parser.add_argument("--out", default="diag-out", help="Папка для результатов (по умолчанию diag-out)")
     parser.add_argument("--run-id", help="Идентификатор прогона")
-    parser.add_argument("--perfetto", action="store_true", help="Писать трассу Perfetto параллельно с тестом")
+    parser.add_argument("--perfetto", action="store_true", help="Дополнительно снять Perfetto/gfxinfo с релизной версии")
     parser.add_argument("--skip-interactive", action="store_true", help="В режиме full пропустить minimize/vpn")
     parser.add_argument("--keep-screen-on", action="store_true", help="Временно включить stay-on по USB на время прогона")
     parser.add_argument("--repo", help="GitHub репозиторий автор/название (запоминается)")
     parser.add_argument("--branch", help="Ветка GitHub для загрузки (создаётся, если нет; запоминается)")
+    parser.add_argument("--split-mb", type=int, default=DEFAULT_SPLIT_CHUNK_MB, help=f"Размер части файла в МБ (по умолчанию {DEFAULT_SPLIT_CHUNK_MB})")
+    parser.add_argument("--max-push-mb", type=int, default=DEFAULT_MAX_PUSH_MB, help=f"Макс. суммарный размер одного git push в МБ (по умолчанию {DEFAULT_MAX_PUSH_MB})")
     parser.add_argument("--no-upload", action="store_true", help="Не загружать результаты в GitHub")
     parser.add_argument("--allow-default-branch", action="store_true", help="Разрешить запись в основную ветку")
     parser.add_argument("--allow-public", action="store_true", help="Разрешить загрузку в публичный репозиторий")
@@ -1134,7 +1330,7 @@ def main() -> int:
         print("gh:", msg)
         if not ok:
             return 1
-        ok_b, msg_b = ensure_branch(repo, branch, args.allow_default_branch)
+        ok_b, msg_b = ensure_branch(repo, branch, args.allow_default_branch, args.allow_public)
         print("branch:", msg_b)
         return 0 if ok_b else 1
     if mode_str == "upload":
@@ -1150,7 +1346,7 @@ def main() -> int:
         if not repo or not branch:
             print("Загрузка отменена (не заданы репозиторий/ветка).")
             return 1
-        ok, msg = upload_results_gh(base, repo, branch, args.allow_default_branch, args.allow_public)
+        ok, msg = upload_results_gh(base, repo, branch, args.allow_default_branch, args.allow_public, args.split_mb, args.max_push_mb)
         print(("Готово: " if ok else "Ошибка: ") + msg)
         return 0 if ok else 1
 
@@ -1169,73 +1365,77 @@ def main() -> int:
         adb.serial = ready[0][0]
     print(f"Устройство: {adb.serial}")
 
-    pkg = args.pkg
-    if not pkg:
-        if adb.package_installed(DIAG_PKG):
-            pkg = DIAG_PKG
-        elif adb.package_installed(DEFAULT_PKG):
-            pkg = DEFAULT_PKG
-        else:
-            print(f"Не найдены ни {DIAG_PKG}, ни {DEFAULT_PKG}. Укажи пакет через --pkg.")
-            return 1
-    debuggable = adb.is_debuggable(pkg)
-    has_rx = adb.has_diag_receiver(pkg)
-    print(f"Пакет: {pkg} | debuggable={debuggable} | IosgramDiagReceiver={has_rx}")
-    if not has_rx and mode_str != "perfetto":
-        print("ВНИМАНИЕ: в этом APK нет IosgramDiagReceiver — команды приложению не дойдут.")
-        print("Собери диагностический APK с `python3 tools/diag-kit/install.py .` (см. tools/diag-kit/README.md).")
+    has_diag = adb.package_installed(DIAG_PKG)
+    has_rel = adb.package_installed(RELEASE_PKG)
+    logs_pkg = args.logs_pkg or args.pkg or (DIAG_PKG if has_diag else (RELEASE_PKG if has_rel else None))
+    perfetto_pkg = args.perfetto_pkg or args.pkg or (RELEASE_PKG if has_rel else logs_pkg)
+    if not logs_pkg or not perfetto_pkg:
+        print(f"Не найдены ни {DIAG_PKG}, ни {RELEASE_PKG}. Укажи --logs-pkg / --perfetto-pkg.")
+        return 1
+
+    logs_flags = adb.pkg_flags(logs_pkg)
+    perfetto_flags = adb.pkg_flags(perfetto_pkg)
+    print(f"Пакет логов:    {logs_pkg} | debuggable={logs_flags['debuggable']} | receiver={logs_flags['has_receiver']}")
+    print(f"Пакет Perfetto: {perfetto_pkg} | debuggable={perfetto_flags['debuggable']} | profileable={perfetto_flags['profileable']}")
+
+    only_perfetto = mode_str in ("perfetto", "perfetto-release")
+    if not only_perfetto and not logs_flags["has_receiver"]:
+        print("ВНИМАНИЕ: в пакете логов нет IosgramDiagReceiver — команды приложению не дойдут.")
+        print("Собери диагностический APK с `diag_inject.py --diag-pkg` (см. tools/diag-kit/README.md).")
 
     run_id = safe_run_id(args.run_id)
     out_dir = pathlib.Path(args.out) / f"{run_id}-{mode_str.replace(',', '_')}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    device_info = collect_device_info(adb, pkg, out_dir, debuggable)
+    device_info = collect_device_info(adb, logs_pkg, perfetto_pkg, logs_flags, perfetto_flags, out_dir)
 
     modes = [m.strip() for m in mode_str.split(",") if m.strip()]
+    do_perfetto = args.perfetto or only_perfetto
     if modes == ["full"]:
         modes = ["snapshot", "tspu", "byedpi", "proxy", "warp"]
         if not args.skip_interactive and sys.stdin.isatty():
             modes += ["minimize", "vpn"]
-        args.perfetto = True
+        do_perfetto = True
 
     stayon_changed = False
-    perfetto_session: Optional[PerfettoSession] = None
     jsonls: List[pathlib.Path] = []
+    perfetto_info: Dict[str, Any] = {}
     try:
         if args.keep_screen_on:
             adb.shell("svc power stayon usb", timeout=10)
             stayon_changed = True
-        if args.perfetto or modes == ["perfetto"]:
-            total_dur = (args.seconds or DEFAULT_SECONDS["perfetto"]) if modes == ["perfetto"] else 1200
-            ps = PerfettoSession(adb, run_id, out_dir, total_dur)
-            if ps.start():
-                perfetto_session = ps
-        if modes == ["perfetto"]:
-            dur = args.seconds or DEFAULT_SECONDS["perfetto"]
-            for i in range(dur):
-                print_step(i + 1, dur, "запись трассы Perfetto")
-                time.sleep(1)
-        else:
+        if not only_perfetto:
             for idx, m in enumerate(modes, 1):
-                if m == "perfetto":
+                if m in ("perfetto", "perfetto-release"):
+                    do_perfetto = True
                     continue
                 secs = args.seconds or DEFAULT_SECONDS.get(m, 120)
-                print(f"\n[{idx}/{len(modes)}] Запуск шага `{m}`...")
+                print(f"\n[{idx}/{len(modes)}] Запуск шага `{m}` на `{logs_pkg}`...")
                 if m == "minimize":
-                    res = run_interactive_minimize(adb, pkg, run_id, secs, out_dir)
+                    res = run_interactive_minimize(adb, logs_pkg, run_id, secs, out_dir)
                 elif m == "vpn":
-                    res = run_interactive_vpn(adb, pkg, run_id, secs, out_dir)
+                    res = run_interactive_vpn(adb, logs_pkg, run_id, secs, out_dir)
                 else:
-                    res = run_app_mode(adb, pkg, m, f"{run_id}_{idx}", secs, out_dir)
+                    res = run_app_mode(adb, logs_pkg, m, f"{run_id}_{idx}", secs, out_dir)
                 if res:
                     jsonls.append(res)
+        if do_perfetto:
+            p_sec = (args.seconds or args.perfetto_seconds) if only_perfetto else args.perfetto_seconds
+            perfetto_info = run_release_perfetto(
+                adb,
+                perfetto_pkg,
+                perfetto_flags,
+                run_id,
+                p_sec,
+                out_dir,
+                all_apps=args.perfetto_all_apps,
+                interactive=not args.skip_interactive,
+            )
     finally:
-        if perfetto_session is not None:
-            perfetto_session.stop_and_pull()
         if stayon_changed:
             adb.shell("svc power stayon false", timeout=10)
 
     events = load_events(jsonls)
-    summary = analyze_events(events, device_info)
+    summary = analyze_events(events, device_info, perfetto_info)
     highlights = extract_log_highlights(out_dir)
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (out_dir / "report.md").write_text(render_report_md(summary, highlights), encoding="utf-8")
@@ -1250,7 +1450,7 @@ def main() -> int:
             ans = input(f"\nЗагрузить результаты в GitHub {repo} (ветка {branch})? [Д/н]: ").strip().lower()
             ask = ans in ("", "д", "да", "y", "yes")
         if ask:
-            ok, msg = upload_results_gh(out_dir, repo, branch, args.allow_default_branch, args.allow_public)
+            ok, msg = upload_results_gh(out_dir, repo, branch, args.allow_default_branch, args.allow_public, args.split_mb, args.max_push_mb)
             print(("Загружено: " if ok else "Ошибка загрузки: ") + msg)
     return 0
 
