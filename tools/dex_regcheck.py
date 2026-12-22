@@ -121,8 +121,19 @@ def uses_defs(op, args):
 def targets(op, args, addr):
     b = op.split('/')[0]
     if b == 'goto' or b.startswith('if-'):
+        head = args.split('//')[0].strip()
+        m_abs = re.search(r'(?:^|[\s,])([0-9a-f]{1,8})$', head)
+        if m_abs:
+            return int(m_abs.group(1), 16)
+        m_rel = re.search(r'(?:^|[\s,])([+-][0-9a-f]+)$', head)
+        if m_rel:
+            return addr + int(m_rel.group(1), 16)
         m = re.search(r'([0-9a-f]{4,8}) // ', args)
-        return int(m.group(1), 16)
+        if m:
+            return int(m.group(1), 16)
+        m_rel2 = re.search(r'//\s*([+-][0-9a-f]+)', args)
+        if m_rel2:
+            return addr + int(m_rel2.group(1), 16)
     return None
 
 
@@ -148,7 +159,11 @@ def check_method(name, nregs, nins, insns, catches, dexbytes, codebase, problems
         elif b.startswith('if-'):
             s += [targets(op, args, a), nxt]
         elif b in ('packed-switch', 'sparse-switch'):
-            m = re.search(r', ([0-9a-f]{8}) //', args)
+            m = re.search(r', ([0-9a-f]{4,8}) //', args)
+            if not m:
+                s.append(nxt)
+                succ[a] = [x for x in s if x is not None]
+                continue
             pay = int(m.group(1), 16)
             off = codebase + 16 + 2 * pay
             ident, size = struct.unpack_from('<HH', dexbytes, off)
