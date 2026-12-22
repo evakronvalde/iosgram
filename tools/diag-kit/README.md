@@ -4,7 +4,7 @@
 По умолчанию **не** подключена к `overlay/`, чтобы не добавлять `exported="true"` receiver в обычные релизные сборки.
 
 ## Разделение ролей (рекомендуемая схема)
-1. **Логи, тесты обхода, `run-as` настройки** → отдельная `debuggable`-сборка **`org.telegram.messenger.iosui.diag`** («iOSgram Diag»): ставится рядом с обычным `iOSgram`, не сбрасывает его данные.
+1. **Логи, тесты обхода, `run-as` настройки** → отдельная `debuggable`-сборка **`org.telegram.messenger.iosui.diag`** («iOSgram (debug)»): ставится рядом с обычным `iOSgram`, не сбрасывает его данные.
 2. **Perfetto и `gfxinfo` (реальные FPS и джанк)** → обычная **релизная** сборка **`org.telegram.messenger.iosui`** (`debuggable=false`, `<profileable android:shell="true" />`), чтобы ART работал с полными JIT/AOT-оптимизациями.
 
 ## 1. Подключение при сборке диагностических APK
@@ -19,7 +19,7 @@ python3 tools/diag-kit/diag_inject.py <android-repo-dir> --profileable-only
 ```
 
 - Без флагов `diag_inject.py` добавляет `<profileable android:shell="true" />`, `<receiver>` (`android:permission="android.permission.DUMP"`) и R8 `-keep`.
-- С `--diag-pkg` дополнительно меняет `applicationIdSuffix` на `".iosui.diag"`, включает `debuggable true` / `jniDebuggable true`, переименовывает `AppName` в `iOSgram Diag` и отключает `processDebugGoogleServices` (т.к. `google-services.json` в секретах настроен на `.iosui`).
+- С `--diag-pkg` дополнительно меняет `applicationIdSuffix` на `".iosui.diag"`, включает `debuggable true` / `jniDebuggable true`, переименовывает `AppName` в `iOSgram (debug)` и отключает `processDebugGoogleServices` (т.к. `google-services.json` в секретах настроен на `.iosui`).
 - С `--profileable-only` добавляет **только** `<profileable android:shell="true" />` — ноль изменений в логике, ресиверах и R8.
 
 ## 2. Запуск с ПК

@@ -6,7 +6,7 @@
 - --profileable-only (или IOSGRAM_PROFILEABLE_ONLY=1): только <profileable android:shell="true" />
   для чистой релизной сборки под Perfetto (FPS/jank).
 - --diag-pkg (или IOSGRAM_DIAG_PKG=1): отдельная параллельно устанавливаемая debuggable-сборка
-  `org.telegram.messenger.iosui.diag` («iOSgram Diag»), не затрагивающая основной iOSgram.
+  `org.telegram.messenger.iosui.diag` («iOSgram (debug)»), не затрагивающая основной iOSgram.
 """
 import argparse
 import os
@@ -83,13 +83,15 @@ def patch_diag_package(repo: pathlib.Path) -> None:
     gradle.write_text(src, encoding="utf-8")
 
     # Переименовываем ярлык приложения, чтобы не путать с основным iOSgram.
-    res_dir = repo / "TMessagesProj/src/main/res"
-    if res_dir.exists():
+    for res_rel in ("TMessagesProj/src/main/res", "TMessagesProj_App/src/main/res"):
+        res_dir = repo / res_rel
+        if not res_dir.exists():
+            continue
         for xml in sorted(res_dir.glob("values*/strings.xml")):
             text = xml.read_text(encoding="utf-8")
             updated = re.sub(
                 r'(<string\s+name="(?:AppName|AppNameBeta)">)iOSgram(</string>)',
-                r"\1iOSgram Diag\2",
+                r"\1iOSgram (debug)\2",
                 text,
             )
             if updated != text:

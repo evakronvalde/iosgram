@@ -17,17 +17,23 @@ on:
         required: false
         type: boolean
         default: false
+      build_diag_debug:
+        description: 'One-off build of separate debuggable iOSgram (debug) APK (org.telegram.messenger.iosui.diag)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' && inputs.build_diag_debug == true) && 'diag-debug' || 'release' }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build arm64 release APK
+    if: github.event_name != 'workflow_dispatch' || inputs.build_diag_debug != true
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -102,7 +108,11 @@ jobs:
           cache-cleanup: on-success
 
       - name: Fetch pinned Telegram source and apply overlay
-        run: bash tools/bootstrap.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/bootstrap.sh
+          python3 tools/diag-kit/diag_inject.py "$IOSGRAM_ANDROID_DIR" --profileable-only
 
       - name: Verify performance & parity gates on source tree
         shell: bash
@@ -255,10 +265,23 @@ jobs:
           app_vc="$(grep -E '^APP_VERSION_CODE=' "$IOSGRAM_ANDROID_DIR/gradle.properties" | head -n1 | cut -d= -f2 | tr -d '[:space:]')"
           expected_vc="${app_vc}9"
           for f in builds/*.apk; do
-            badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$f" | head -n1)"
-            echo "aapt2 $(basename "$f"): $badging"
-            if [[ "$badging" != *"versionCode='${expected_vc}'"* ]]; then
-              echo "::error::Expected versionCode='${expected_vc}' in $f, got: $badging" >&2
+            badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$f")"
+            first="$(printf '%s\n' "$badging" | head -n1)"
+            echo "aapt2 $(basename "$f"): $first"
+            if [[ "$first" != *"versionCode='${expected_vc}'"* ]]; then
+              echo "::error::Expected versionCode='${expected_vc}' in $f, got: $first" >&2
+              exit 1
+            fi
+            if [[ "$first" != *"name='org.telegram.messenger.iosui'"* ]]; then
+              echo "::error::Release build must stay org.telegram.messenger.iosui, got: $first" >&2
+              exit 1
+            fi
+            if printf '%s\n' "$badging" | grep -q "^application-debuggable"; then
+              echo "::error::Release build must NOT be debuggable: $f" >&2
+              exit 1
+            fi
+            if ! printf '%s\n' "$badging" | grep -q "^application-label:'iOSgram'$"; then
+              echo "::error::Expected release label 'iOSgram' in $f" >&2
               exit 1
             fi
           done
@@ -337,6 +360,316 @@ jobs:
               --repo "$GITHUB_REPOSITORY"
           fi
           echo "Published GitHub Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag_name}"
+
+  build-diag-debug:
+    name: Build separate debuggable iOSgram (debug) APK
+    if: github.event_name == 'workflow_dispatch' && inputs.build_diag_debug == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IOSGRAM_PROJECT_DIR: ${{ github.workspace }}
+      IOSGRAM_OVERLAY_DIR: ${{ github.workspace }}/overlay
+      IOSGRAM_PROXY_COMMIT: c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432
+      IOSGRAM_ENABLE_SWAP: '0'
+
+    steps:
+      - name: Check out private project
+        uses: actions/checkout@v7
+
+      - name: Install JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Go 1.25
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.0'
+          cache: false
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Set runner cache paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "IOSGRAM_ANDROID_DIR=$RUNNER_TEMP/telegram-android" >> "$GITHUB_ENV"
+          echo "IOSGRAM_NATIVE_DIR=$RUNNER_TEMP/iosgram-native" >> "$GITHUB_ENV"
+          echo "IOSGRAM_BUILD_ENV_DIR=$RUNNER_TEMP/iosgram-buildenv" >> "$GITHUB_ENV"
+          echo "IOSGRAM_PROXY_SOURCE_DIR=$RUNNER_TEMP/tg-ws-proxy" >> "$GITHUB_ENV"
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-home" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-user" >> "$GITHUB_ENV"
+
+      - name: Accept Android SDK licenses and install toolchains
+        shell: bash
+        run: |
+          set +e
+          yes | sdkmanager --licenses
+          sdk_status=${PIPESTATUS[1]}
+          set -e
+          if [ "$sdk_status" -ne 0 ]; then exit "$sdk_status"; fi
+          sdkmanager --install \
+            'platform-tools' \
+            'platforms;android-36' \
+            'build-tools;36.0.0' \
+            'cmake;3.22.1' \
+            'ndk;27.2.12479018'
+
+      - name: Prepare Android build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$IOSGRAM_BUILD_ENV_DIR" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME"
+          printf 'export JAVA_HOME=%q\n' "$JAVA_HOME" > "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export ANDROID_HOME=%q ANDROID_SDK_ROOT=%q\n' "$ANDROID_HOME" "$ANDROID_HOME" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export ANDROID_NDK_HOME=%q\n' "$ANDROID_HOME/ndk/27.2.12479018" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export GRADLE_USER_HOME=%q ANDROID_USER_HOME=%q\n' "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          printf 'export PATH=%q\n' "$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH" >> "$IOSGRAM_BUILD_ENV_DIR/env.sh"
+          python3 -m py_compile tools/diag-kit/diag_inject.py
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-cleanup: on-success
+
+      - name: Fetch pinned Telegram source, apply overlay, and inject iOSgram (debug)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/bootstrap.sh
+          mkdir -p "$IOSGRAM_ANDROID_DIR/TMessagesProj/src/main/java/org/telegram/ui/iosgram"
+          cp -f tools/diag-kit/java/IosgramDiag.java tools/diag-kit/java/IosgramDiagReceiver.java \
+            "$IOSGRAM_ANDROID_DIR/TMessagesProj/src/main/java/org/telegram/ui/iosgram/"
+          python3 tools/diag-kit/diag_inject.py "$IOSGRAM_ANDROID_DIR" --diag-pkg
+
+      - name: Compute native cache key
+        id: native-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          h="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/CMakeLists.txt" "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/voip/CMakeLists.txt" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          echo "key=iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v3-$h" >> "$GITHUB_OUTPUT"
+
+      - name: Restore native arm64 libraries cache
+        id: native-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/iosgram-native
+          key: ${{ steps.native-key.outputs.key }}
+          restore-keys: |
+            iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
+
+      - name: Install signing material and API keys from repository secrets
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.IOSGRAM_GOOGLE_SERVICES_JSON_B64 }}
+          OLD_KEYSTORE_B64: ${{ secrets.IOSGRAM_OLD_KEYSTORE_B64 }}
+          RELEASE_KEYSTORE_B64: ${{ secrets.IOSGRAM_RELEASE_KEYSTORE_B64 }}
+          RELEASE_KEY_PASSWORD_B64: ${{ secrets.IOSGRAM_RELEASE_KEY_PASSWORD_B64 }}
+          SIGNING_LINEAGE_B64: ${{ secrets.IOSGRAM_SIGNING_LINEAGE_B64 }}
+          IOSGRAM_API_ID: ${{ secrets.IOSGRAM_API_ID }}
+          IOSGRAM_API_HASH: ${{ secrets.IOSGRAM_API_HASH }}
+        run: |
+          set -euo pipefail
+          : "${GOOGLE_SERVICES_JSON_B64:?missing IOSGRAM_GOOGLE_SERVICES_JSON_B64 secret}"
+          : "${OLD_KEYSTORE_B64:?missing IOSGRAM_OLD_KEYSTORE_B64 secret}"
+          : "${RELEASE_KEYSTORE_B64:?missing IOSGRAM_RELEASE_KEYSTORE_B64 secret}"
+          : "${RELEASE_KEY_PASSWORD_B64:?missing IOSGRAM_RELEASE_KEY_PASSWORD_B64 secret}"
+          : "${SIGNING_LINEAGE_B64:?missing IOSGRAM_SIGNING_LINEAGE_B64 secret}"
+          mkdir -p "$IOSGRAM_PROJECT_DIR/keys"
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json"
+          printf '%s' "$OLD_KEYSTORE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks"
+          printf '%s' "$RELEASE_KEY_PASSWORD_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password"
+          printf '%s' "$SIGNING_LINEAGE_B64" | base64 --decode > "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
+          chmod 600 "$IOSGRAM_ANDROID_DIR/TMessagesProj_App/google-services.json" "$IOSGRAM_PROJECT_DIR/release.keystore" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.jks" "$IOSGRAM_PROJECT_DIR/keys/iosgram-release.password" "$IOSGRAM_PROJECT_DIR/keys/iosgram-lineage.bin"
+          python3 - <<'PY'
+          import os, re, sys
+          api_id = os.environ.get("IOSGRAM_API_ID", "").strip()
+          api_hash = os.environ.get("IOSGRAM_API_HASH", "").strip()
+          if not api_id and not api_hash:
+              print("::warning::IOSGRAM_API_ID / IOSGRAM_API_HASH not set; keeping BuildVars default APP_ID")
+              sys.exit(0)
+          if not re.fullmatch(r"[1-9][0-9]{0,9}", api_id):
+              print("::error::IOSGRAM_API_ID must be a positive integer", file=sys.stderr)
+              sys.exit(1)
+          if not re.fullmatch(r"[0-9a-fA-F]{32}", api_hash):
+              print("::error::IOSGRAM_API_HASH must be a 32-character hex string", file=sys.stderr)
+              sys.exit(1)
+          path = os.path.join(os.environ["IOSGRAM_ANDROID_DIR"], "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
+          with open(path, "r", encoding="utf-8") as f:
+              src = f.read()
+          src_new, n1 = re.subn(r"(public\s+static\s+int\s+APP_ID\s*=\s*)\d+(\s*;)", rf"\g<1>{api_id}\g<2>", src, count=1)
+          src_new, n2 = re.subn(r'(public\s+static\s+String\s+APP_HASH\s*=\s*)"[^"]*"(\s*;)', rf'\g<1>"{api_hash.lower()}"\g<2>', src_new, count=1)
+          if n1 != 1 or n2 != 1:
+              print(f"::error::Failed to patch BuildVars.java (n1={n1}, n2={n2})", file=sys.stderr)
+              sys.exit(1)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(src_new)
+          print(f"Injected custom Telegram API credentials into BuildVars.java (id len={len(api_id)}, hash len={len(api_hash)})")
+          PY
+
+      - name: Build or verify native arm64 libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-logs"
+          native_dir="$IOSGRAM_NATIVE_DIR/arm64-v8a"
+          proxy_hash="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          cached_hash="$(cat "$native_dir/proxy_sources.sha256" 2>/dev/null || true)"
+          if [ -s "$native_dir/libtmessages.49.so" ] && [ -s "$native_dir/libtwidget.so" ]; then
+            if [ -s "$native_dir/libtgwsproxy.so" ] \
+              && [ -s "$native_dir/libiosgramws.so" ] \
+              && [ -s "$native_dir/libiosgramdpi.so" ] \
+              && [ "$cached_hash" = "$proxy_hash" ]; then
+              echo "Warm native cache hit (proxy_hash=$proxy_hash)"
+            else
+              rm -f "$native_dir/libtgwsproxy.so" "$native_dir/libiosgramws.so" "$native_dir/libiosgramdpi.so" "$native_dir/proxy_sources.sha256"
+              bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/diag-01-native-proxy.log"
+              echo "$proxy_hash" > "$native_dir/proxy_sources.sha256"
+            fi
+          else
+            rm -f "$native_dir/proxy_sources.sha256"
+            bash tools/build_apk.sh --native-only 2>&1 | tee "$RUNNER_TEMP/build-logs/diag-01-native.log"
+            echo "$proxy_hash" > "$native_dir/proxy_sources.sha256"
+          fi
+
+      - name: Compile Java & Android resources (Javac)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-logs"
+          if ! bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/diag-02-javac.log"; then
+            grep -E ": error:|symbol:|location:|FAILURE:" "$RUNNER_TEMP/build-logs/diag-02-javac.log" | grep -v "STRING_TOO_LARGE" | head -n 45 | awk '{buf=(buf?buf" || ":"")$0; if(NR%5==0){print "::error title=Javac::"buf; buf=""}} END{if(buf) print "::error title=Javac::"buf}' || true
+            exit 1
+          fi
+
+      - name: Run R8 minification & assemble iOSgram (debug) APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! bash tools/build_apk.sh --r8-only 2>&1 | tee "$RUNNER_TEMP/build-logs/diag-03-r8.log"; then
+            grep -E "ERROR:|Exception|FAILURE:|What went wrong|OutOfMemory" -A 4 "$RUNNER_TEMP/build-logs/diag-03-r8.log" | head -n 40 | while IFS= read -r line; do echo "::error title=R8::$line"; done || true
+            exit 1
+          fi
+
+      - name: Repack, sign, and verify iOSgram (debug) APK gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! bash tools/build_apk.sh --repack-only 2>&1 | tee "$RUNNER_TEMP/build-logs/diag-04-repack-gates.log"; then
+            tail -n 30 "$RUNNER_TEMP/build-logs/diag-04-repack-gates.log" | while IFS= read -r line; do echo "::error title=Gates::$line"; done || true
+            exit 1
+          fi
+          rm -f builds/*-upgrade-lineage.apk
+          app_vc="$(grep -E '^APP_VERSION_CODE=' "$IOSGRAM_ANDROID_DIR/gradle.properties" | head -n1 | cut -d= -f2 | tr -d '[:space:]')"
+          expected_vc="${app_vc}9"
+          short_sha="${GITHUB_SHA:0:7}"
+          app_ver="$(sed -n 's/.*public static final String STAGE = "\([^"]*\)".*/\1/p' "$IOSGRAM_OVERLAY_DIR/files/TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramConfig.java" | head -n 1)"
+          app_ver="${app_ver:-dev}"
+          for f in builds/*.apk; do
+            badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$f")"
+            first="$(printf '%s\n' "$badging" | head -n1)"
+            echo "aapt2 $(basename "$f"): $first"
+            printf '%s\n' "$badging" | grep -E "^application-debuggable|^application-label:" || true
+            if [[ "$first" != *"versionCode='${expected_vc}'"* ]]; then
+              echo "::error::Expected versionCode='${expected_vc}' in $f, got: $first" >&2
+              exit 1
+            fi
+            if [[ "$first" != *"name='org.telegram.messenger.iosui.diag'"* ]]; then
+              echo "::error::Expected package org.telegram.messenger.iosui.diag in $f, got: $first" >&2
+              exit 1
+            fi
+            if ! printf '%s\n' "$badging" | grep -q "^application-debuggable"; then
+              echo "::error::Expected application-debuggable in $f" >&2
+              exit 1
+            fi
+            if ! printf '%s\n' "$badging" | grep -q "^application-label:'iOSgram (debug)'$"; then
+              echo "::error::Expected label 'iOSgram (debug)' in $f" >&2
+              exit 1
+            fi
+            dest="builds/iOSgram-debug-${app_ver}-${short_sha}-arm64.apk"
+            if [ "$f" != "$dest" ]; then mv "$f" "$dest"; fi
+          done
+
+      - name: Upload diag-debug build logs
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: iosgram-diag-debug-build-logs
+          path: ${{ runner.temp }}/build-logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload iOSgram (debug) APK
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: iosgram-diag-debug-arm64
+          path: builds/iOSgram-debug-*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish iOSgram (debug) APK to GitHub Release (prerelease, non-latest)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(builds/iOSgram-debug-*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "ERROR: no debug-diag APK found in builds/" >&2
+            exit 1
+          fi
+          short_sha="${GITHUB_SHA:0:7}"
+          app_ver="$(sed -n 's/.*public static final String STAGE = "\([^"]*\)".*/\1/p' "$IOSGRAM_OVERLAY_DIR/files/TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramConfig.java" | head -n 1)"
+          app_ver="${app_ver:-dev}"
+          tag_name="v${app_ver}-${short_sha}-diag-debug"
+          upload_files=()
+          notes_file="$RUNNER_TEMP/diag-debug-notes.md"
+          {
+            echo "### iOSgram (debug) ${app_ver} (test diagnostic build, arm64)"
+            echo "- **App name:** \`iOSgram (debug)\`"
+            echo "- **Package:** \`org.telegram.messenger.iosui.diag\` (устанавливается рядом с основным \`iOSgram\`, не сбрасывает его)"
+            echo "- **debuggable:** \`true\` (\`adb shell run-as org.telegram.messenger.iosui.diag\`, \`IosgramDiagReceiver\`)"
+            echo "- **One-off build:** собирается только вручную (\`build_diag_debug=true\`); обычные push-сборки остаются релизными (\`org.telegram.messenger.iosui\`, \`debuggable=false\`)."
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Workflow Run:** [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            echo ""
+            echo "#### Artifacts"
+            for f in "${apks[@]}"; do
+              sha_f="${f}.sha256"
+              sha256sum "$f" > "$sha_f"
+              f_size="$(du -h "$f" | cut -f1)"
+              f_hash="$(awk '{print $1}' "$sha_f")"
+              echo "- \`$(basename "$f")\` (${f_size}) — SHA-256: \`${f_hash}\`"
+              upload_files+=("$f" "$sha_f")
+            done
+          } > "$notes_file"
+          if gh release view "$tag_name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag_name" "${upload_files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag_name" \
+              --title "iOSgram (debug) ${app_ver} (${short_sha})" \
+              --notes-file "$notes_file" \
+              --prerelease \
+              --latest=false \
+              --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag_name" "${upload_files[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "iOSgram (debug) ${app_ver} (${short_sha})" \
+              --notes-file "$notes_file" \
+              --prerelease \
+              --latest=false \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "Published Diagnostic Debug Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag_name}"
 
   build-rollback:
     name: Build rollback snapshot APK (7415 from 7f4474e)
