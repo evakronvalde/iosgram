@@ -632,6 +632,7 @@ public final class IosgramDiag {
         final SharedPreferences ws = IosgramWsProxy.prefs();
         final SharedPreferences main = MessagesController.getGlobalMainSettings();
         final Map<String, Object> savedWs = new HashMap<>(ws.getAll());
+        final int savedDpiMode = IosgramConfig.musicDpiBypassMode();
         final boolean wasEnabled = IosgramWsProxy.enabled();
         final boolean stdEnabled = main.getBoolean("proxy_enabled", false);
         final SharedConfig.ProxyInfo stdProxy = SharedConfig.currentProxy;
@@ -677,6 +678,10 @@ public final class IosgramDiag {
                     }
                     ws.edit().putString("mode", "worker_only").putBoolean("worker_use_byedpi", true).commit();
                     step("конфликт: перезапуск ByeDPI под работающим прокси");
+                    final int dpiModeBefore = IosgramConfig.musicDpiBypassMode();
+                    if (dpiModeBefore != IosgramDpiBypass.MODE_AUTO) {
+                        IosgramConfig.setMusicDpiBypassMode(IosgramDpiBypass.MODE_AUTO);
+                    }
                     final String started = await(90, cb -> IosgramWsProxy.start(cb));
                     AndroidUtilities.runOnUIThread(IosgramWsProxyWatchdog::stop);
                     Thread.sleep(1000);
@@ -690,8 +695,11 @@ public final class IosgramDiag {
                         Thread.sleep(500);
                         after = call(IosgramWsProxy.class, "probeDc", sig, IosgramWsProxy.port(), IosgramWsProxy.mtSecret(), 2);
                     }
-                    event("conflict", obj("start", started, "running", IosgramWsProxy.isRunning(), "before", before, "byePort", newPort, "after", after));
+                    event("conflict", obj("dpiModeBefore", dpiModeBefore, "start", started, "running", IosgramWsProxy.isRunning(), "before", before, "byePort", newPort, "after", after));
                     event("stop", obj("name", "conflict", "result", await(60, cb -> IosgramWsProxy.stop(cb))));
+                    if (dpiModeBefore != IosgramDpiBypass.MODE_AUTO) {
+                        IosgramConfig.setMusicDpiBypassMode(dpiModeBefore);
+                    }
                 } else {
                     event("note", obj("conflict", "worker не настроен, связка прокси+ByeDPI не проверялась"));
                 }
@@ -707,6 +715,9 @@ public final class IosgramDiag {
                 bak.delete();
             }
             restorePrefs(ws, savedWs);
+            if (IosgramConfig.musicDpiBypassMode() != savedDpiMode) {
+                IosgramConfig.setMusicDpiBypassMode(savedDpiMode);
+            }
             setProbing(false);
             if (wasEnabled) {
                 event("restore", obj("result", await(90, cb -> IosgramWsProxy.start(cb))));

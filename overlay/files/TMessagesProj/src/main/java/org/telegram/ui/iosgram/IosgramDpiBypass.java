@@ -59,7 +59,7 @@ public final class IosgramDpiBypass {
     public static final int MODE_OFF = 3;
     public static final int MODE_OOB_SPLIT = 4;
 
-    public static final String DEFAULT_PRESET_ID = "universal_rf";
+    public static final String DEFAULT_PRESET_ID = "rostelecom_end";
 
     /** Immutable ByeDPI (ciadpi v0.17.3+38) CLI strategy preset for hufrea/byedpi@ba53229 (same commit as ByeByeDPI 1.7.5-1.8.3). */
     public static final class Preset {

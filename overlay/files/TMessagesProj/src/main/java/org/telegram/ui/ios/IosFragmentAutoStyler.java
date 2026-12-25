@@ -57,6 +57,9 @@ public final class IosFragmentAutoStyler {
             || cls.endsWith(".IosgramQuickLook")
             || cls.endsWith(".IosgramGiftCatalogActivity")
             || cls.endsWith(".IosgramStickerCatalogActivity")
+            // The payment form builds its own iOS inset groups in IosPaymentUi: carding every white row here turned
+            // a two-row block («100 Звёзд» / «Итого») into two stacked 26 pt capsules with a pinched waist.
+            || cls.endsWith(".PaymentFormActivity")
             || cls.endsWith(".IntroActivity")
             || cls.endsWith(".LoginActivity")
             || cls.endsWith(".CameraScanActivity")

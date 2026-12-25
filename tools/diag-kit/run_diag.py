@@ -76,7 +76,20 @@ REDACT_RULES: List[Tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\b[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}\.workers\.dev\b", re.IGNORECASE), "<worker>.workers.dev", "worker_domain"),
     (re.compile(r"\b[0-9a-f]{32}\b"), "<hex32>", "hex32"),
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "<email>", "email"),
-    (re.compile(r"\b(?:\+?\d[\d\s()-]{9,}\d)\b"), "<phone>", "phone"),
+    (
+        re.compile(
+            r"(?<!handle\{)(?<!netId=)(?<!uid=)(?<!pid=)(?<!ts=)(?<![A-Za-z_])"
+            r"(?:"
+            r"\+\d[\d\s()-]{9,18}\d"
+            r"|\b[78]\d{10}\b"
+            r"|(?:\(\d{3}\)|\b\d{3})[\s-]+\d{3}[\s-]+\d{2}[\s-]*\d{2}\b"
+            r"|\b[78][\s-]+(?:\(\d{3}\)|\d{3})[\s-]+\d{3}[\s-]+\d{2}[\s-]+\d{2}\b"
+            r"|\b\d{3}[\s-]+\d{3}[\s-]+\d{4}\b"
+            r")"
+        ),
+        "<phone>",
+        "phone",
+    ),
     (re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b"), "<mac>", "mac"),
     (re.compile(r"(?i)(wifiInfo|ssid)\s*[:=]\s*\"?([^\",\s}]+)\"?"), r"\1=<ssid>", "ssid"),
     (re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"), "<jwt>", "jwt"),
@@ -305,9 +318,15 @@ class Adb:
 
     def pkg_flags(self, pkg: str) -> Dict[str, bool]:
         r = self.shell(f"dumpsys package {pkg}", timeout=15).stdout
+        profileable = bool(
+            re.search(
+                r"(?i)(profileableByShell\s*=\s*true|isProfileable\s*=\s*true|\bPROFILEABLE_BY_SHELL\b|\bprofileable\b)",
+                r,
+            )
+        )
         return {
             "debuggable": "DEBUGGABLE" in r,
-            "profileable": bool(re.search(r"profileable|PROFILEABLE", r)),
+            "profileable": profileable,
             "has_receiver": RECEIVER in r,
         }
 
@@ -1036,6 +1055,16 @@ def ensure_branch(repo: str, branch: str, allow_default: bool, allow_public: boo
     return True, f"создана ветка `{branch}` от `{default_branch}`"
 
 
+def _run_git(wt: pathlib.Path, args: List[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(wt)] + args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
 def upload_results_gh(
     run_dir: pathlib.Path,
     repo: str,
@@ -1052,6 +1081,9 @@ def upload_results_gh(
     if not ok_b:
         return False, msg_b
 
+    # Configure git credential helper via gh (non-fatal; avoids interactive prompts on Windows)
+    subprocess.run(["gh", "auth", "setup-git"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+
     run_name = run_dir.name
     chunk_bytes = max(5, int(split_mb)) * 1024 * 1024
     threshold_bytes = max(chunk_bytes, int(split_mb + 5) * 1024 * 1024)
@@ -1067,8 +1099,14 @@ def upload_results_gh(
             errors="replace",
         )
         if clone.returncode != 0:
-            return False, f"Ошибка клонирования {repo}@{branch}: {clone.stderr.strip()}"
-        subprocess.run(["git", "-C", str(wt), "config", "http.postBuffer", "524288000"], check=False)
+            return False, f"Ошибка клонирования {repo}@{branch}: {clone.stderr.strip() or clone.stdout.strip()}"
+        _run_git(wt, ["config", "http.postBuffer", "524288000"])
+        _run_git(wt, ["config", "core.longpaths", "true"])
+        _run_git(wt, ["config", "core.quotepath", "false"])
+        if not _run_git(wt, ["config", "user.name"]).stdout.strip():
+            _run_git(wt, ["config", "user.name", "iOSgram Diag Runner"])
+        if not _run_git(wt, ["config", "user.email"]).stdout.strip():
+            _run_git(wt, ["config", "user.email", "diag@users.noreply.github.com"])
 
         dst = wt / "diagnostics" / "runs" / run_name
         dst.mkdir(parents=True, exist_ok=True)
@@ -1118,26 +1156,26 @@ def upload_results_gh(
         for bi, batch in enumerate(batches, 1):
             batch_mb = sum(p.stat().st_size for p in batch) / (1024 * 1024)
             print_step(bi, len(batches), f"батч {bi}/{len(batches)} ({len(batch)} ф., {batch_mb:.1f} МБ)")
-            rels = [str(p.relative_to(wt)) for p in batch]
-            subprocess.run(["git", "-C", str(wt), "add", "--"] + rels, check=True)
-            status = subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True, check=True)
+            rels = [p.relative_to(wt).as_posix() for p in batch]
+            add = _run_git(wt, ["add", "--"] + rels)
+            if add.returncode != 0:
+                return False, f"Ошибка git add (батч {bi}/{len(batches)}): {add.stderr.strip() or add.stdout.strip()}"
+            status = _run_git(wt, ["status", "--porcelain"])
+            if status.returncode != 0:
+                return False, f"Ошибка git status (батч {bi}/{len(batches)}): {status.stderr.strip() or status.stdout.strip()}"
             if not status.stdout.strip():
                 continue
             label = f"diag: add run {run_name} (part {bi}/{len(batches)})" if len(batches) > 1 else f"diag: add run {run_name}"
-            subprocess.run(["git", "-C", str(wt), "commit", "-m", label], check=True)
+            commit = _run_git(wt, ["commit", "-m", label])
+            if commit.returncode != 0:
+                return False, f"Ошибка git commit (батч {bi}/{len(batches)}): {commit.stderr.strip() or commit.stdout.strip()}"
             last_err = ""
             for attempt in range(1, 4):
-                push = subprocess.run(
-                    ["git", "-C", str(wt), "push", "origin", branch],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                )
+                push = _run_git(wt, ["push", "origin", branch])
                 if push.returncode == 0:
                     last_err = ""
                     break
-                last_err = push.stderr.strip()
+                last_err = push.stderr.strip() or push.stdout.strip()
                 time.sleep(2 * attempt)
             if last_err:
                 return False, f"Ошибка push батча {bi}/{len(batches)}: {last_err} (предыдущие батчи уже в ветке)"

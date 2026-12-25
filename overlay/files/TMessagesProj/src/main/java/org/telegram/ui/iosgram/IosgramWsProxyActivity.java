@@ -879,21 +879,44 @@ public class IosgramWsProxyActivity extends UniversalFragment {
             return;
         }
         final java.util.List<String> builtIn = IosgramWsProxy.builtInWarpEndpoints();
+        final java.util.List<String> dynamicList = IosgramWsProxy.dynamicWarpEndpoints();
+        final java.util.HashSet<String> builtInSet = new java.util.HashSet<>();
+        for (String ep : builtIn) {
+            builtInSet.add(ep.toLowerCase(Locale.US));
+        }
+        final java.util.ArrayList<String> combined = new java.util.ArrayList<>(builtIn);
+        for (String ep : dynamicList) {
+            if (!builtInSet.contains(ep.toLowerCase(Locale.US))) {
+                combined.add(ep);
+            }
+        }
         final String curEp = IosgramWsProxy.currentWarpEndpoint();
         final boolean manualMode = IosgramWsProxy.isWarpEndpointManual();
-        final CharSequence[] items = new CharSequence[builtIn.size() + 2];
+        final long fetchedAt = IosgramWsProxy.dynamicWarpFetchedAt();
+        final String dynHint;
+        if (!dynamicList.isEmpty() && fetchedAt > 0) {
+            long ageHours = Math.max(0L, (System.currentTimeMillis() - fetchedAt) / 3600000L);
+            dynHint = IosgramConfig.t(" (" + dynamicList.size() + " в кэше, " + ageHours + " ч назад)",
+                " (" + dynamicList.size() + " cached, " + ageHours + "h ago)");
+        } else {
+            dynHint = "";
+        }
+        final CharSequence[] items = new CharSequence[combined.size() + 3];
         items[0] = IosgramConfig.t(
-            "Автоматический подбор (из " + builtIn.size() + " встроенных)" + (!manualMode ? "  ✓" : ""),
-            "Auto selection (from " + builtIn.size() + " built-in)" + (!manualMode ? "  ✓" : ""));
-        items[1] = IosgramConfig.t("Свой адрес (IP:порт / [IPv6]:порт)…", "Custom address (IP:port / [IPv6]:port)…");
-        for (int i = 0; i < builtIn.size(); i++) {
-            final String ep = builtIn.get(i);
+            "Автоматический подбор (из " + combined.size() + " адресов)" + (!manualMode ? "  ✓" : ""),
+            "Auto selection (from " + combined.size() + " endpoints)" + (!manualMode ? "  ✓" : ""));
+        items[1] = IosgramConfig.t("Обновить свежие эндпоинты (GitHub)…" + dynHint, "Fetch fresh endpoints (GitHub)…" + dynHint);
+        items[2] = IosgramConfig.t("Свой адрес (IP:порт / [IPv6]:порт)…", "Custom address (IP:port / [IPv6]:port)…");
+        for (int i = 0; i < combined.size(); i++) {
+            final String ep = combined.get(i);
             final String tag = IosgramWsProxy.warpEndpointTag(ep);
+            final boolean isDynOnly = !builtInSet.contains(ep.toLowerCase(Locale.US));
+            final String fullTag = isDynOnly ? (tag.isEmpty() ? "dyn" : tag + ", dyn") : tag;
             final boolean isSelected = ep.equalsIgnoreCase(curEp);
-            items[i + 2] = ep + (tag.isEmpty() ? "" : "  [" + tag + "]") + (isSelected ? "  ✓" : "");
+            items[i + 3] = ep + (fullTag.isEmpty() ? "" : "  [" + fullTag + "]") + (isSelected ? "  ✓" : "");
         }
         AlertDialog.Builder b = new AlertDialog.Builder(act);
-        b.setTitle(IosgramConfig.t("Эндпоинт WARP (" + builtIn.size() + " адресов)", "WARP Endpoint (" + builtIn.size() + " built-in)"));
+        b.setTitle(IosgramConfig.t("Эндпоинт WARP (" + combined.size() + " адресов)", "WARP Endpoint (" + combined.size() + " endpoints)"));
         b.setItems(items, (dlg, which) -> {
             if (this.busy) return;
             if (which == 0) {
@@ -918,6 +941,23 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                     refresh();
                 });
             } else if (which == 1) {
+                this.busy = true;
+                this.retuningWarp = true;
+                this.warpStage = IosgramConfig.t("Загрузка свежих эндпоинтов…", "Fetching fresh endpoints…");
+                refresh();
+                IosgramWsProxy.fetchDynamicWarpEndpointsAsync(true, (ok, msg) -> {
+                    this.busy = false;
+                    this.retuningWarp = false;
+                    this.warpStage = null;
+                    if (ok) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
+                            msg != null ? msg : IosgramConfig.t("Эндпоинты обновлены", "Endpoints updated")).show();
+                    } else if (msg != null) {
+                        BulletinFactory.of(this).createErrorBulletin(msg).show();
+                    }
+                    refresh();
+                });
+            } else if (which == 2) {
                 askText(
                     IosgramConfig.t("Свой эндпоинт WARP", "Custom WARP Endpoint"),
                     IosgramConfig.t("Укажите адрес Cloudflare WARP в формате IPv4:порт (например, 188.114.98.58:2408 или 188.114.98.1:7559), [IPv6]:порт или engage.cloudflareclient.com:2408. В РФ лучше избегать engage.cloudflareclient.com (часто попадает на DME).",
@@ -928,9 +968,9 @@ public class IosgramWsProxyActivity extends UniversalFragment {
                     val -> applyChosenManualWarpEndpoint(val == null ? "" : val.trim())
                 );
             } else {
-                final int idx = which - 2;
-                if (idx >= 0 && idx < builtIn.size()) {
-                    applyChosenManualWarpEndpoint(builtIn.get(idx));
+                final int idx = which - 3;
+                if (idx >= 0 && idx < combined.size()) {
+                    applyChosenManualWarpEndpoint(combined.get(idx));
                 }
             }
         });

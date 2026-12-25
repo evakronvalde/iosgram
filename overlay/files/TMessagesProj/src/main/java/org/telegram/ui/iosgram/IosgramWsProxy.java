@@ -18,9 +18,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +41,7 @@ import javax.crypto.spec.SecretKeySpec;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DispatchQueue;
@@ -209,6 +212,20 @@ public final class IosgramWsProxy {
     private static final Object WARP_NATIVE_LOCK = new Object();
     public static final String KEY_WARP_ENDPOINT_MODE = "warp_endpoint_mode"; // "auto" | "manual"
     public static final String KEY_WARP_MANUAL_ENDPOINT = "warp_manual_endpoint";
+    private static final String KEY_WARP_DYNAMIC_ENDPOINTS = "warp_dynamic_endpoints";
+    private static final String KEY_WARP_DYNAMIC_FETCHED_AT = "warp_dynamic_fetched_at";
+    private static final String KEY_WARP_DYNAMIC_ATTEMPT_AT = "warp_dynamic_attempt_at";
+    private static final String KEY_WARP_DYNAMIC_SOURCE = "warp_dynamic_source";
+    private static final long WARP_DYNAMIC_TTL_MS = 24L * 60L * 60L * 1000L;
+    private static final long WARP_DYNAMIC_FAIL_BACKOFF_MS = 30L * 60L * 1000L;
+    private static final int WARP_DYNAMIC_MAX_ITEMS = 64;
+    private static final int WARP_DYNAMIC_MAX_BYTES = 256 * 1024;
+    private static final String[] WARP_DYNAMIC_SOURCES = new String[] {
+        "https://raw.githubusercontent.com/prolapser/warp-endpoints-collector/master/result.json",
+        "https://cdn.jsdelivr.net/gh/prolapser/warp-endpoints-collector@master/result.json",
+        "https://api.github.com/repos/prolapser/warp-endpoints-collector/contents/result.json?ref=master"
+    };
+    private static final Object WARP_DYNAMIC_LOCK = new Object();
     // Clean Cloudflare Anycast IPv4 edges used as DNS/IP-block bypass candidates for CF Worker.
     private static final String[] CF_ANYCAST_EDGE_IPS = {
         "188.114.96.3",
@@ -256,6 +273,177 @@ public final class IosgramWsProxy {
         for (String e : WARP_FALLBACK_ENDPOINTS) addUniqueEndpoint(list, e);
         for (String e : WARP_RETUNE_EXTRA_ENDPOINTS) addUniqueEndpoint(list, e);
         return java.util.Collections.unmodifiableList(list);
+    }
+
+    public static java.util.List<String> dynamicWarpEndpoints() {
+        final ArrayList<String> list = new ArrayList<>();
+        try {
+            final String raw = prefs().getString(KEY_WARP_DYNAMIC_ENDPOINTS, "");
+            if (raw != null && !raw.isEmpty()) {
+                for (String token : raw.split(",")) {
+                    String ep = token.trim();
+                    if (isValidWarpEndpoint(ep)) {
+                        addUniqueEndpoint(list, ep);
+                    }
+                }
+            }
+        } catch (Throwable ignore) {}
+        return java.util.Collections.unmodifiableList(list);
+    }
+
+    public static long dynamicWarpFetchedAt() {
+        try {
+            return prefs().getLong(KEY_WARP_DYNAMIC_FETCHED_AT, 0L);
+        } catch (Throwable ignore) {
+            return 0L;
+        }
+    }
+
+    private static boolean shouldRefreshDynamicWarpEndpoints(boolean force) {
+        if (force) return true;
+        final long now = System.currentTimeMillis();
+        final long fetchedAt = dynamicWarpFetchedAt();
+        final boolean hasCache = !dynamicWarpEndpoints().isEmpty();
+        if (hasCache && fetchedAt > 0L && (now - fetchedAt) < WARP_DYNAMIC_TTL_MS) {
+            return false;
+        }
+        final long attemptAt = prefs().getLong(KEY_WARP_DYNAMIC_ATTEMPT_AT, 0L);
+        return attemptAt <= 0L || (now - attemptAt) >= WARP_DYNAMIC_FAIL_BACKOFF_MS;
+    }
+
+    public static void fetchDynamicWarpEndpointsAsync(boolean force, Callback cb) {
+        WARP_PROBE_QUEUE.postRunnable(() -> {
+            final String[] msgHolder = new String[1];
+            final boolean ok = fetchDynamicWarpEndpointsSync(force, msgHolder);
+            if (cb != null) {
+                AndroidUtilities.runOnUIThread(() -> cb.run(ok, msgHolder[0]));
+            }
+        });
+    }
+
+    private static boolean fetchDynamicWarpEndpointsSync(boolean force, String[] msgOut) {
+        synchronized (WARP_DYNAMIC_LOCK) {
+            if (!shouldRefreshDynamicWarpEndpoints(force)) {
+                if (msgOut != null) {
+                    msgOut[0] = IosgramConfig.t("Кэш свежих эндпоинтов актуален", "Dynamic endpoint cache is fresh");
+                }
+                return !dynamicWarpEndpoints().isEmpty();
+            }
+            prefs().edit().putLong(KEY_WARP_DYNAMIC_ATTEMPT_AT, System.currentTimeMillis()).apply();
+            String lastErr = "";
+            for (String urlStr : WARP_DYNAMIC_SOURCES) {
+                HttpURLConnection conn = null;
+                try {
+                    final URL url = new URL(urlStr);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(4500);
+                    conn.setReadTimeout(6000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("User-Agent", "iOSgram/WARP-Endpoints");
+                    if (urlStr.contains("api.github.com")) {
+                        conn.setRequestProperty("Accept", "application/vnd.github.raw");
+                    } else {
+                        conn.setRequestProperty("Accept", "application/json");
+                    }
+                    final int code = conn.getResponseCode();
+                    if (code < 200 || code >= 300) {
+                        lastErr = "HTTP " + code;
+                        continue;
+                    }
+                    final ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    final InputStream in = conn.getInputStream();
+                    final byte[] buf = new byte[4096];
+                    int total = 0;
+                    int n;
+                    while ((n = in.read(buf)) >= 0) {
+                        total += n;
+                        if (total > WARP_DYNAMIC_MAX_BYTES) {
+                            throw new IOException("response too large");
+                        }
+                        bos.write(buf, 0, n);
+                    }
+                    try { in.close(); } catch (Throwable ignore) {}
+                    final String body = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                    final ArrayList<String> parsed = parseDynamicWarpEndpointsJson(body);
+                    if (parsed.isEmpty()) {
+                        lastErr = "empty result";
+                        continue;
+                    }
+                    prefs().edit()
+                        .putString(KEY_WARP_DYNAMIC_ENDPOINTS, TextUtils.join(",", parsed))
+                        .putLong(KEY_WARP_DYNAMIC_FETCHED_AT, System.currentTimeMillis())
+                        .putString(KEY_WARP_DYNAMIC_SOURCE, url.getHost())
+                        .apply();
+                    IosgramWsProxyLog.recordEvent("WARP_DYN_FETCH_OK",
+                        "count=" + parsed.size() + " src=" + url.getHost());
+                    if (msgOut != null) {
+                        msgOut[0] = IosgramConfig.t(
+                            "Загружено свежих эндпоинтов: " + parsed.size() + " (" + url.getHost() + ")",
+                            "Fetched " + parsed.size() + " fresh endpoints (" + url.getHost() + ")");
+                    }
+                    return true;
+                } catch (Throwable t) {
+                    lastErr = t.getClass().getSimpleName() + (t.getMessage() != null ? ": " + t.getMessage() : "");
+                } finally {
+                    if (conn != null) {
+                        try { conn.disconnect(); } catch (Throwable ignore) {}
+                    }
+                }
+            }
+            IosgramWsProxyLog.recordEvent("WARP_DYN_FETCH_FAIL", "err=" + lastErr);
+            if (msgOut != null) {
+                msgOut[0] = IosgramConfig.t(
+                    "Не удалось загрузить эндпоинты (" + lastErr + ")",
+                    "Failed to fetch endpoints (" + lastErr + ")");
+            }
+            return false;
+        }
+    }
+
+    private static ArrayList<String> parseDynamicWarpEndpointsJson(String jsonText) throws Exception {
+        final ArrayList<String> out = new ArrayList<>();
+        final JSONArray arr = new JSONArray(jsonText);
+        // Schema from prolapser/warp-endpoints-collector result.json: [{"ip":"...","ports":[2408,...]}]
+        // Also accepts plain string entries ["ip:port", ...].
+        for (int i = 0; i < arr.length() && out.size() < WARP_DYNAMIC_MAX_ITEMS; i++) {
+            final Object item = arr.opt(i);
+            if (item instanceof String) {
+                String ep = ((String) item).trim();
+                if (isValidWarpEndpoint(ep)) {
+                    addUniqueEndpoint(out, ep);
+                }
+                continue;
+            }
+            if (!(item instanceof JSONObject)) {
+                continue;
+            }
+            final JSONObject obj = (JSONObject) item;
+            final String ip = obj.optString("ip", "").trim();
+            if (ip.isEmpty()) continue;
+            final boolean isV6 = ip.indexOf(':') >= 0 && !ip.startsWith("[");
+            final String host = isV6 ? ("[" + ip + "]") : ip;
+            final JSONArray ports = obj.optJSONArray("ports");
+            if (ports != null && ports.length() > 0) {
+                for (int pi = 0; pi < ports.length() && out.size() < WARP_DYNAMIC_MAX_ITEMS; pi++) {
+                    int port = ports.optInt(pi, 0);
+                    if (port <= 0 || port > 65535) continue;
+                    String ep = host + ":" + port;
+                    if (isValidWarpEndpoint(ep)) {
+                        addUniqueEndpoint(out, ep);
+                    }
+                }
+            } else {
+                int port = obj.optInt("port", 0);
+                if (port > 0 && port <= 65535) {
+                    String ep = host + ":" + port;
+                    if (isValidWarpEndpoint(ep)) {
+                        addUniqueEndpoint(out, ep);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     public static String warpEndpointTag(String endpoint) {
@@ -1592,6 +1780,7 @@ public final class IosgramWsProxy {
     }
 
     public static void autoStart() {
+        ensureFreezerWatchdog();
         if (enabled()) {
             if (turnedOffInTelegram()) {
                 prefs().edit().putBoolean("enabled", false).apply();
@@ -1610,6 +1799,7 @@ public final class IosgramWsProxy {
     private static volatile String lastStartSignature;
 
     public static void start(Callback cb) {
+        ensureFreezerWatchdog();
         PROXY_CTRL_QUEUE.postRunnable(() -> {
             final File wfForSig = warpConfigFile();
             final String sig = mode() + "|" + mtFrontend() + "|" + port() + "|" + poolSize()
@@ -2275,6 +2465,7 @@ public final class IosgramWsProxy {
     }
 
     public static void ensureAliveIfEnabled() {
+        ensureFreezerWatchdog();
         if (!enabled() || turnedOffInTelegram()) {
             return;
         }
@@ -3009,6 +3200,10 @@ public final class IosgramWsProxy {
                     final java.util.Random rnd = new SecureRandom();
                     final int baseCursor = sWarpRotationCursor;
                     sWarpRotationCursor = (baseCursor + 1) & 0x7fffffff;
+                    if (shouldRefreshDynamicWarpEndpoints(false)) {
+                        stage(progress, IosgramConfig.t("Обновление списка эндпоинтов…", "Refreshing endpoint list…"));
+                        fetchDynamicWarpEndpointsSync(false, null);
+                    }
                     final ArrayList<String> endpoints = buildDiversifiedWarpEndpoints(currentEp, rnd, !skipCurrent || loweredMtu, baseCursor);
                     final String obfMode = obfModeStart;
                     final boolean fixedObf = !WARP_OBF_AUTO.equals(obfMode);
@@ -3624,6 +3819,20 @@ public final class IosgramWsProxy {
                 int host = 2 + rnd.nextInt(249);
                 int port = WARP_PRIORITY_PORTS[rnd.nextInt(WARP_PRIORITY_PORTS.length)];
                 addUniqueEndpoint(out, topPfx + host + ":" + port);
+            }
+        }
+
+        // 1b. Mix up to 12 cached dynamic endpoints (rotated by cursor so we never starve built-in subnets).
+        final java.util.List<String> dyn = dynamicWarpEndpoints();
+        if (!dyn.isEmpty()) {
+            final int dynStart = Math.abs(cursor) % dyn.size();
+            final int dynLimit = Math.min(12, dyn.size());
+            for (int di = 0; di < dynLimit; di++) {
+                String ep = dyn.get((dynStart + di) % dyn.size());
+                if (!includeCurrent && ep.equalsIgnoreCase(currentEp)) {
+                    continue;
+                }
+                addUniqueEndpoint(out, ep);
             }
         }
 

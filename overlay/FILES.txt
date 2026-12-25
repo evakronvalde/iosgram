@@ -137,6 +137,7 @@ TMessagesProj/src/main/java/org/telegram/ui/ios/tabbar/IosTabBarLayout.java
 TMessagesProj/src/main/java/org/telegram/ui/ios/tabbar/IosTabBarMetrics.java
 TMessagesProj/src/main/java/org/telegram/ui/ios/tabbar/IosTabBarView.java
 TMessagesProj/src/main/java/org/telegram/ui/ios/tabbar/IosTabItemView.java
+TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosPaymentUi.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramAccent.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramAccentCell.java
 TMessagesProj/src/main/java/org/telegram/ui/iosgram/IosgramAccountAge.java

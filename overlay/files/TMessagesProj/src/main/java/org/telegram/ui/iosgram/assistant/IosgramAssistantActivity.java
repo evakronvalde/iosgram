@@ -414,13 +414,13 @@ public final class IosgramAssistantActivity extends BaseFragment
         inputRow.setGravity(Gravity.BOTTOM);
         inputRow.setPadding(dp(8), dp(6), dp(8), dp(8));
 
-        // Bot-style "Menu" pill button toggling the slash command list
+        // Bot-style round "Menu" button (icon only) toggling the slash command list
         final LinearLayout menuPill = new LinearLayout(context);
         menuPill.setOrientation(LinearLayout.HORIZONTAL);
         menuPill.setGravity(Gravity.CENTER);
-        menuPill.setPadding(dp(10), 0, dp(10), 0);
+        menuPill.setPadding(0, 0, 0, 0);
         final GradientDrawable menuPillBg = new GradientDrawable();
-        menuPillBg.setCornerRadius(dp(18));
+        menuPillBg.setShape(GradientDrawable.OVAL);
         menuPillBg.setColor(accent);
         menuPill.setBackground(menuPillBg);
         final int menuFg = IosgramAssistantAvatarDrawable.contrastForeground(accent);
@@ -428,15 +428,10 @@ public final class IosgramAssistantActivity extends BaseFragment
         menuIcon.setImageResource(R.drawable.bot_lines);
         menuIcon.setColorFilter(new PorterDuffColorFilter(menuFg, PorterDuff.Mode.MULTIPLY));
         menuIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        menuPill.addView(menuIcon, LayoutHelper.createLinear(18, 18));
-        final TextView menuLabel = new TextView(context);
-        menuLabel.setText(IosgramConfig.t("Меню", "Menu"));
-        menuLabel.setTextColor(menuFg);
-        menuLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        menuLabel.setTypeface(IosFonts.semibold() != null ? IosFonts.semibold() : Typeface.DEFAULT_BOLD);
-        menuPill.addView(menuLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 4, 0, 0, 0));
+        menuPill.addView(menuIcon, LayoutHelper.createLinear(20, 20));
+        menuPill.setContentDescription(IosgramConfig.t("Меню команд", "Commands menu"));
         menuPill.setOnClickListener(v -> toggleSlashMenu());
-        inputRow.addView(menuPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 2, 2));
+        inputRow.addView(menuPill, LayoutHelper.createLinear(40, 40, 0, 0, 2, 2));
 
         final ImageView attachBtn = new ImageView(context);
         attachBtn.setImageResource(R.drawable.msg_input_attach2);
