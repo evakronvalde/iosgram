@@ -2301,7 +2301,7 @@ public final class IosgramWsProxy {
                 accountNumber++;
                 final boolean test = ConnectionsManager.native_isTestBackend(a) != 0;
                 final int state = ConnectionsManager.getInstance(a).getConnectionState();
-                final org.telegram.tgnet.TLRPC.User self = org.telegram.messenger.UserConfig.getInstance(a).getCurrentUser();
+                final org.telegram.tgnet.TLGen_User self = org.telegram.messenger.UserConfig.getInstance(a).getCurrentUser();
                 final String selfName = self != null ? org.telegram.messenger.UserObject.getFirstName(self) : null;
                 acc.append(IosgramConfig.t("аккаунт ", "account ")).append(accountNumber);
                 if (selfName != null && selfName.length() > 0) acc.append(" (").append(selfName).append(')');
