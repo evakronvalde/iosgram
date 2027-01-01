@@ -8140,7 +8140,7 @@ index f48324a6..65292e57 100644
                  shadowDrawable.setBounds(0, 0, getWidth(), getHeight());
                  shadowDrawable.draw(canvas);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java
-index debf5c33..6849c1bc 100644
+index debf5c33..829aafc1 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/AlertDialog.java
 @@ -112,7 +112,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
@@ -8184,7 +8184,7 @@ index debf5c33..6849c1bc 100644
              shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
              shadowDrawable.getPadding(backgroundPaddings);
          }
-@@ -398,10 +412,19 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -398,10 +412,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
          if (!AndroidUtilities.isSafeToShow(getContext())) return;
          dismissed = false;
          super.show();
@@ -8192,7 +8192,6 @@ index debf5c33..6849c1bc 100644
 -            presenter.startEnter();
 -        }
 -        if (progressViewContainer != null && progressViewStyle == ALERT_TYPE_SPINNER) {
-+        startEnterAnimation();
 +        if (progressViewContainer != null && progressViewStyle == ALERT_TYPE_SPINNER && iosSpinner()) {
 +            // #67 S3: iOS ProgressWindow — scale 0.6 → 1 and fade in, 0.3 s (spring curve 7 << 16)
 +            progressViewContainer.setScaleX(0.6f);
@@ -8208,7 +8207,7 @@ index debf5c33..6849c1bc 100644
              progressViewContainer.setScaleX(0);
              progressViewContainer.setScaleY(0);
              progressViewContainer.animate()
-@@ -450,7 +473,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -450,7 +472,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
          @Override
          protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
              if (progressViewStyle == ALERT_TYPE_SPINNER) {
@@ -8218,7 +8217,7 @@ index debf5c33..6849c1bc 100644
                  setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec));
              } else {
                  inLayout = true;
-@@ -569,7 +593,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -569,7 +592,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                  if (lastScreenWidth != AndroidUtilities.displaySize.x) {
                      AndroidUtilities.runOnUIThread(() -> {
                          lastScreenWidth = AndroidUtilities.displaySize.x;
@@ -8227,7 +8226,7 @@ index debf5c33..6849c1bc 100644
                          int maxWidth;
                          if (AndroidUtilities.isTablet()) {
                              if (AndroidUtilities.isSmallTablet()) {
-@@ -578,7 +602,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -578,7 +601,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                                  maxWidth = dp(496);
                              }
                          } else {
@@ -8236,7 +8235,7 @@ index debf5c33..6849c1bc 100644
                          }
  
                          final int dialogWidth = Math.min(maxWidth, calculatedWidth) + backgroundPaddings.left + backgroundPaddings.right;
-@@ -681,7 +705,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -681,7 +704,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              if (blurredBackground && !blurredNativeBackground) {
                  float r;
                  if (progressViewStyle == ALERT_TYPE_SPINNER && progressViewContainer != null) {
@@ -8245,7 +8244,7 @@ index debf5c33..6849c1bc 100644
                      float w = progressViewContainer.getWidth() * progressViewContainer.getScaleX();
                      float h = progressViewContainer.getHeight() * progressViewContainer.getScaleY();
                      AndroidUtilities.rectTmp.set(
-@@ -691,7 +715,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -691,7 +714,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                              (getHeight() + h) / 2f
                      );
                  } else {
@@ -8254,7 +8253,7 @@ index debf5c33..6849c1bc 100644
                      AndroidUtilities.rectTmp.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
                  }
  
-@@ -709,6 +733,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -709,6 +732,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      blurDrawableBounds.right = (int) AndroidUtilities.rectTmp.right;
                      blurDrawableBounds.bottom = (int) AndroidUtilities.rectTmp.bottom;
                      blurDrawable.setBounds(blurDrawableBounds);
@@ -8263,7 +8262,7 @@ index debf5c33..6849c1bc 100644
                      blurDrawable.draw(canvas);
                  } else {
                      if (backgroundPaint == null) {
-@@ -717,6 +743,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -717,6 +742,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      backgroundPaint.setColor(backgroundColor);
                      canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
                  }
@@ -8291,7 +8290,7 @@ index debf5c33..6849c1bc 100644
              }
              super.draw(canvas);
          }
-@@ -741,7 +788,143 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -741,7 +787,143 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
  
      private boolean needStarsBalance;
  
@@ -8435,7 +8434,7 @@ index debf5c33..6849c1bc 100644
          final int calculatedWidth = AndroidUtilities.displaySize.x - dp(48) - additioanalHorizontalPadding * 2;
          int maxWidth;
          if (AndroidUtilities.isTablet()) {
-@@ -751,7 +934,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -751,7 +933,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                  maxWidth = dp(496);
              }
          } else {
@@ -8444,7 +8443,7 @@ index debf5c33..6849c1bc 100644
          }
          return Math.min(maxWidth, calculatedWidth) + backgroundPaddings.left + backgroundPaddings.right;
      }
-@@ -850,7 +1033,98 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -850,7 +1032,98 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
          return containerView;
      }
  
@@ -8543,7 +8542,7 @@ index debf5c33..6849c1bc 100644
          containerView = new AlertDialogView(getContext());
          containerView.setOrientation(LinearLayout.VERTICAL);
          if ((blurredBackground || progressViewStyle == ALERT_TYPE_SPINNER) && progressViewStyle != ALERT_TYPE_LOADING) {
-@@ -871,7 +1145,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -871,7 +1144,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                  containerView.setPadding(0, 0, 0, 0);
                  containerView.setBackground(shadowDrawable);
  
@@ -8552,7 +8551,7 @@ index debf5c33..6849c1bc 100644
                  containerView.setClipToOutline(true);
  
                  drawBackground = false;
-@@ -941,9 +1215,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -941,9 +1214,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              containerView.addView(topView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, topHeight, Gravity.LEFT | Gravity.TOP, 0, 0, 0, 0));
          }
  
@@ -8572,7 +8571,7 @@ index debf5c33..6849c1bc 100644
  
              titleTextView = new SpoilersTextView(getContext(), false);
              NotificationCenter.listenEmojiLoading(titleTextView);
-@@ -953,6 +1236,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -953,6 +1235,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
              titleTextView.setTypeface(AndroidUtilities.bold());
              titleTextView.setGravity((topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
@@ -8586,7 +8585,7 @@ index debf5c33..6849c1bc 100644
              titleContainer.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 0, 19, 0, topAnimationIsNew ? 4 : (subtitle != null ? 2 : (items != null ? 14 : 10))));
          }
  
-@@ -1039,6 +1329,25 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1039,6 +1328,25 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
  
              progressViewContainer = new FrameLayout(getContext());
              backgroundColor = getThemedColor(backgroundColorKey = Theme.key_dialog_inlineProgressBackground);
@@ -8612,7 +8611,7 @@ index debf5c33..6849c1bc 100644
              if (!(blurredBackground && !blurredNativeBackground)) {
                  progressViewContainer.setBackgroundDrawable(Theme.createRoundRectDrawable(dp(18), backgroundColor));
              }
-@@ -1048,10 +1357,30 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1048,10 +1356,30 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              progressView.setSize(dp(32));
              progressView.setProgressColor(getThemedColor(Theme.key_dialog_inlineProgress));
              progressViewContainer.addView(progressView, LayoutHelper.createFrame(86, 86, Gravity.CENTER));
@@ -8643,7 +8642,7 @@ index debf5c33..6849c1bc 100644
              scrollContainer.addView(messageTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 0, 24, customView != null || items != null ? customViewOffset : 0));
              if (bottomView != null) {
                  scrollContainer.addView(bottomView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 22, 12, 22, 0));
-@@ -1089,8 +1418,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1089,8 +1417,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              }
              scrollContainer.addView(customView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, customViewHeight));
          }
@@ -8660,7 +8659,7 @@ index debf5c33..6849c1bc 100644
                  int buttonsWidth = 0;
                  TextPaint paint = new TextPaint();
                  paint.setTextSize(dp(16));
-@@ -1121,7 +1457,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1121,7 +1456,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      }
                  }
              }
@@ -8671,7 +8670,7 @@ index debf5c33..6849c1bc 100644
                  LinearLayout linearLayout = new LinearLayout(getContext());
                  linearLayout.setOrientation(LinearLayout.VERTICAL);
                  buttonsLayout = linearLayout;
-@@ -1257,6 +1595,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1257,6 +1594,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      }
                  };
              }
@@ -8681,7 +8680,7 @@ index debf5c33..6849c1bc 100644
              if (bottomView != null) {
                  buttonsLayout.setPadding(dp(16), 0, dp(16), dp(4));
                  buttonsLayout.setTranslationY(-dp(6));
-@@ -1265,6 +1606,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1265,6 +1605,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              }
              containerView.addView(buttonsLayout, LayoutHelper.createLinear(
                  LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : 52));
@@ -8689,7 +8688,7 @@ index debf5c33..6849c1bc 100644
              if (topAnimationIsNew) {
                  buttonsLayout.setTranslationY(-dp(8));
              }
-@@ -1436,6 +1778,21 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1436,6 +1777,21 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                      ((ViewGroup.MarginLayoutParams) buttonsLayout.getChildAt(i).getLayoutParams()).topMargin = dp(6);
                  }
              }
@@ -8711,7 +8710,7 @@ index debf5c33..6849c1bc 100644
          }
  
          Window window = getWindow();
-@@ -1456,7 +1813,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -1456,7 +1812,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                  if (progressViewStyle == ALERT_TYPE_MESSAGE) {
                      blurredNativeBackground = true;
                      window.setBackgroundBlurRadius(50);
@@ -8720,7 +8719,7 @@ index debf5c33..6849c1bc 100644
                      ShapeDrawable shapeDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad, rad}, null, null));
                      shapeDrawable.getPaint().setColor(ColorUtils.setAlphaComponent(backgroundColor, (int) (blurAlpha * 255)));
                      window.setBackgroundDrawable(shapeDrawable);
-@@ -2544,7 +2901,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -2544,7 +2900,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
      }
  
      public void setTitle(CharSequence text) {
@@ -8729,7 +8728,7 @@ index debf5c33..6849c1bc 100644
          if (titleTextView != null) {
              titleTextView.setText(text);
          }
-@@ -2757,6 +3114,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
+@@ -2757,6 +3113,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
              return setView(view, LayoutHelper.WRAP_CONTENT);
          }
  
@@ -12413,7 +12412,7 @@ index 4a2ea3f6..6efcf5b9 100644
          imageView = new BackupImageView(context);
          imageView.setAspectFit(true);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/BotButton.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/BotButton.java
-index df5def86..93d86f44 100644
+index df5def86..70388380 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/BotButton.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/BotButton.java
 @@ -8,15 +8,20 @@ import android.animation.ValueAnimator;
@@ -12507,11 +12506,13 @@ index df5def86..93d86f44 100644
          }
  
  //        boolean drawProgress = (button instanceof TLRPC.TL_keyboardButtonCallback_layer228 || button instanceof TLRPC.TL_keyboardButtonGame || button instanceof TLRPC.TL_keyboardButtonBuy_layer228 || button instanceof TLRPC.TL_keyboardButtonUrlAuth_layer228) && SendMessagesHelper.getInstance(currentAccount).isSendingCallback(currentMessageObject, button)
-@@ -188,9 +212,23 @@ public class BotButton {
+@@ -188,9 +212,25 @@ public class BotButton {
          }
          canvas.restore();
  
 +        final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
++        // Plain's full corner radius: the corner glyph steps in so its outer corner stays inside the arc, ~1.5 dp clear
++        final int cornerInset = compact ? Math.max(dp(3), Math.round(dp(SharedConfig.bubbleRadius) * (1f - (float) Math.sqrt(.5)) + AndroidUtilities.dpf2(1.5f))) : dp(3);
 +        final boolean hasTypeIcon = (buttonCustom != null && isLocked)
 +                || TLKeyboardHelper.isButtonWebView(button)
 +                || buttonTypeUrl != null
@@ -12532,7 +12533,7 @@ index df5def86..93d86f44 100644
          if (animatedEmojiDrawable != null) {
              final int top = (int) (rect.centerY() - dp(20) / 2f);
              animatedEmojiDrawable.setBounds(
-@@ -214,14 +252,62 @@ public class BotButton {
+@@ -214,14 +254,62 @@ public class BotButton {
              iconDrawable.draw(canvas);
              titleX += iconWithMarginPx;
          }
@@ -12601,7 +12602,7 @@ index df5def86..93d86f44 100644
              if (isLocked) {
                  final Drawable drawable = Theme.getThemeDrawable(Theme.key_drawable_botLock, resourcesProvider);
                  final int x = (int) rect.right - cornerInset - drawable.getIntrinsicWidth();
-@@ -255,6 +341,16 @@ public class BotButton {
+@@ -255,6 +343,16 @@ public class BotButton {
              final int x = (int) rect.right - dp(2) - cornerInset - Theme.chat_botCardDrawable.getIntrinsicWidth();
              BaseCell.setDrawableBounds(Theme.chat_botCardDrawable, x, rect.top + dp(1) + cornerInset);
              Theme.chat_botCardDrawable.draw(canvas);
@@ -44674,7 +44675,7 @@ index aa3938c0..f7569b09 100644
  
          return fragmentView = contentView;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
-index b220f464..14a8565f 100644
+index b220f464..af0f2c6a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayer.java
 @@ -163,6 +163,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
@@ -44689,7 +44690,7 @@ index b220f464..14a8565f 100644
      }
  
      /** The decoded audio as the sink gets it, on the playback thread; only with an {@link AudioVisualizerDelegate}. */
-@@ -192,11 +197,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -192,11 +197,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
  
      private boolean videoPlayerReady;
      private boolean audioPlayerReady;
@@ -44701,10 +44702,11 @@ index b220f464..14a8565f 100644
 -    private AudioVisualizerDelegate audioVisualizerDelegate;
 -    private AudioPcmListener audioPcmListener;
 +    private volatile AudioVisualizerDelegate audioVisualizerDelegate;
++    private volatile AudioPcmListener audioPcmListener;
      private int lastReportedPlaybackState;
      private boolean lastReportedPlayWhenReady;
  
-@@ -339,6 +344,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -339,6 +345,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
              } else if (surfaceView != null) {
                  player.setVideoSurfaceView(surfaceView);
              }
@@ -44712,7 +44714,7 @@ index b220f464..14a8565f 100644
              player.setPlayWhenReady(autoplay);
              player.setRepeatMode(looping ? ExoPlayer.REPEAT_MODE_ALL : ExoPlayer.REPEAT_MODE_OFF);
          }
-@@ -381,6 +387,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -381,6 +388,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          mixedAudio = true;
          audioPlayerReady = false;
          videoPlayerReady = false;
@@ -44720,7 +44722,7 @@ index b220f464..14a8565f 100644
          ensurePlayerCreated();
          MediaSource mediaSource1 = null, mediaSource2 = null;
          for (int a = 0; a < 2; a++) {
-@@ -440,6 +447,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -440,6 +448,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          }
      }
  
@@ -44733,7 +44735,7 @@ index b220f464..14a8565f 100644
      public void preparePlayer(Uri uri, String type) {
          preparePlayer(uri, type, FileLoader.PRIORITY_HIGH, 0);
      }
-@@ -456,6 +469,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -456,6 +470,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          this.loopingMediaSource = false;
          this.autoIsOriginal = false;
          this.currentStreamIsHls = false;
@@ -44741,7 +44743,7 @@ index b220f464..14a8565f 100644
  
          videoPlayerReady = false;
          mixedAudio = false;
-@@ -479,6 +493,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -479,6 +494,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          this.audioType = null;
          this.loopingMediaSource = false;
          this.autoIsOriginal = false;
@@ -44749,7 +44751,7 @@ index b220f464..14a8565f 100644
  
          videoPlayerReady = false;
          mixedAudio = false;
-@@ -1443,6 +1458,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1443,6 +1459,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
              audioPlayer.release();
              audioPlayer = null;
          }
@@ -44760,7 +44762,7 @@ index b220f464..14a8565f 100644
          if (shouldPauseOther) {
              NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.playerDidStartPlaying);
          }
-@@ -1529,7 +1548,16 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1529,7 +1549,16 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          return currentUri;
      }
  
@@ -44777,7 +44779,7 @@ index b220f464..14a8565f 100644
          mixedPlayWhenReady = true;
          if (mixedAudio) {
              if (!audioPlayerReady || !videoPlayerReady) {
-@@ -1551,6 +1579,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1551,6 +1580,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
      }
  
      public void pause() {
@@ -44787,7 +44789,7 @@ index b220f464..14a8565f 100644
          mixedPlayWhenReady = false;
          if (player != null) {
              player.setPlayWhenReady(false);
-@@ -1573,6 +1604,15 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1573,6 +1605,15 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          } catch (Exception ignore) {}
      }
  
@@ -44803,7 +44805,7 @@ index b220f464..14a8565f 100644
      public float getPlaybackSpeed() {
          if (player == null) return 1.0f;
          final PlaybackParameters params = player.getPlaybackParameters();
-@@ -1581,6 +1621,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1581,6 +1622,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
      }
  
      public void setPlayWhenReady(boolean playWhenReady) {
@@ -44813,7 +44815,7 @@ index b220f464..14a8565f 100644
          mixedPlayWhenReady = playWhenReady;
          if (playWhenReady && mixedAudio) {
              if (!audioPlayerReady || !videoPlayerReady) {
-@@ -1613,7 +1656,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1613,7 +1657,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          if (fallbackPosition != C.TIME_UNSET) {
              return fallbackPosition;
          }
@@ -44824,7 +44826,7 @@ index b220f464..14a8565f 100644
      }
  
      public boolean isMuted() {
-@@ -1664,6 +1709,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1664,6 +1710,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
  
      public void seekTo(long positionMs, boolean fast) {
          if (player != null) {
@@ -44832,7 +44834,7 @@ index b220f464..14a8565f 100644
              player.setSeekParameters(fast ? SeekParameters.CLOSEST_SYNC : SeekParameters.EXACT);
              player.seekTo(positionMs);
          }
-@@ -1674,6 +1720,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1674,6 +1721,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
              if (whenDone != null) {
                  seekFinishedListeners.add(whenDone);
              }
@@ -44840,7 +44842,7 @@ index b220f464..14a8565f 100644
              player.setSeekParameters(fast ? SeekParameters.CLOSEST_SYNC : SeekParameters.EXACT);
              player.seekTo(positionMs);
          }
-@@ -1684,6 +1731,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1684,6 +1732,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
              if (whenDone != null) {
                  seekFinishedListeners.add(whenDone);
              }
@@ -44848,7 +44850,7 @@ index b220f464..14a8565f 100644
              player.setSeekParameters(fast ? SeekParameters.PREVIOUS_SYNC : SeekParameters.EXACT);
              player.seekTo(positionMs);
          }
-@@ -1694,6 +1742,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1694,6 +1743,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
              if (whenDone != null) {
                  seekFinishedListeners.add(whenDone);
              }
@@ -44856,7 +44858,7 @@ index b220f464..14a8565f 100644
              player.setSeekParameters(fast ? SeekParameters.NEXT_SYNC : SeekParameters.EXACT);
              player.seekTo(positionMs);
          }
-@@ -1794,6 +1843,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1794,6 +1844,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
  
      @Override
      public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, @Player.DiscontinuityReason int reason) {
@@ -44866,7 +44868,7 @@ index b220f464..14a8565f 100644
          if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
              repeatCount++;
          }
-@@ -1940,6 +1992,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1940,6 +1993,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
          float[] real = new float[BUFFER_SIZE];
          ByteBuffer byteBuffer;
          int position = 0;
@@ -44878,7 +44880,7 @@ index b220f464..14a8565f 100644
  
          public VisualizerBufferSink() {
              byteBuffer = ByteBuffer.allocateDirect(MAX_BUFFER_SIZE);
-@@ -1948,45 +2005,67 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -1948,45 +2006,67 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
  
          @Override
          public void flush(int sampleRateHz, int channelCount, int encoding) {
@@ -44959,7 +44961,7 @@ index b220f464..14a8565f 100644
              } else {
                  byteBuffer.put(buffer);
              }
-@@ -2003,10 +2082,19 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -2003,10 +2083,19 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
  
                  fft.forward(real);
                  float sum = 0;
@@ -44982,7 +44984,7 @@ index b220f464..14a8565f 100644
                      if (peak > 1f) {
                          peak = 1f;
                      } else if (peak < 0) {
-@@ -2016,6 +2104,25 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
+@@ -2016,6 +2105,25 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                  }
                  float amplitude = (float) (Math.sqrt(sum / len));
  
@@ -46670,10 +46672,18 @@ index a4e8036d..98fd6a18 100644
          needUpdateBackupViewColor = false;
          invalidate();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/spoilers/SpoilerEffect.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/spoilers/SpoilerEffect.java
-index 6987aa02..8a445bfa 100644
+index 6987aa02..63461f0b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/spoilers/SpoilerEffect.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/spoilers/SpoilerEffect.java
-@@ -513,10 +513,23 @@ public class SpoilerEffect extends Drawable {
+@@ -43,6 +43,7 @@ import org.telegram.messenger.SharedConfig;
+ import org.telegram.messenger.Utilities;
+ import org.telegram.messenger.utils.Choreographer60FpsContent;
+ import org.telegram.ui.ActionBar.Theme;
++import org.telegram.ui.Cells.BaseCell;
+ import org.telegram.ui.CachedStaticLayout;
+ import org.telegram.ui.Components.Easings;
+ import org.telegram.ui.Components.QuoteSpan;
+@@ -513,10 +514,23 @@ public class SpoilerEffect extends Drawable {
  
          if (mParent != null) {
              View v = mParent;
@@ -47971,7 +47981,7 @@ index 12b5cceb..5b17ba56 100644
 +    }
  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
-index 558399b8..ec1dfd46 100644
+index 558399b8..d7683fe7 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 @@ -84,6 +84,7 @@ import android.widget.TextView;
@@ -49806,7 +49816,7 @@ index 558399b8..ec1dfd46 100644
 +        final ArrayList<Boolean> unread = new ArrayList<>();
 +        if (!org.telegram.ui.iosgram.IosgramConfig.hideStories() && !org.telegram.ui.iosgram.IosgramConfig.hideStoriesMini()) {
 +            final long self = getUserConfig().getClientUserId();
-+            final ArrayList<TLGen_stories_PeerStories> list = getStoriesController().getDialogListStories();
++            final ArrayList<TLGen_PeerStories> list = getStoriesController().getDialogListStories();
 +            for (int pass = 0; pass < 2 && ids.size() < org.telegram.ui.ios.chatlist.IosStoriesMiniView.MAX; pass++) {
 +                for (int i = 0; i < list.size() && ids.size() < org.telegram.ui.ios.chatlist.IosStoriesMiniView.MAX; i++) {
 +                    final long did = DialogObject.getPeerDialogId(list.get(i).peer);
@@ -52647,10 +52657,18 @@ index c1f80c14..9c72b5b2 100644
                      return VIEW_TYPE_SHADOW;
                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-index 27edf086..6a158b6f 100644
+index 27edf086..f9d59ce1 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-@@ -471,6 +471,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -267,6 +267,7 @@ import java.util.zip.ZipInputStream;
+ import java.util.HashSet;
+ 
+ public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
++    private static final int REQUEST_CODE_SIM_NUMBER = 240;
+     public final static String EXTRA_FORCE_NOT_INTERNAL_APPS = "force_not_internal_apps";
+     public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
+     // only our own call notifications know it, so other apps can't answer calls via the exported activity
+@@ -471,6 +472,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          frameLayout.setClipToPadding(false);
          frameLayout.setClipChildren(false);
          setContentView(frameLayout);
@@ -52665,7 +52683,7 @@ index 27edf086..6a158b6f 100644
          rootAnimatedInsetsListener = new WindowAnimatedInsetsProvider(frameLayout);
          PipCoordinator.getInstance().onActivityCreate(this, createActivityVisibilityController(false));
  
-@@ -1231,6 +1239,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -1231,6 +1240,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
              return;
          }
          switchingAccount = true;
@@ -52674,7 +52692,7 @@ index 27edf086..6a158b6f 100644
  
          ConnectionsManager.getInstance(currentAccount).setAppPaused(true, false);
          UserConfig.selectedAccount = account;
-@@ -1270,96 +1280,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -1270,96 +1281,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          updateCurrentConnectionState(currentAccount);
  
          switchingAccount = false;
@@ -52774,7 +52792,7 @@ index 27edf086..6a158b6f 100644
          }
      }
  
-@@ -3256,7 +3179,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -3256,7 +3180,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
              } else if (showPlayer) {
                  if (!actionBarLayout.getFragmentStack().isEmpty()) {
                      BaseFragment fragment = actionBarLayout.getFragmentStack().get(0);
@@ -52784,7 +52802,7 @@ index 27edf086..6a158b6f 100644
                  }
                  pushOpened = false;
              } else if (showLocations) {
-@@ -7038,6 +6962,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7038,6 +6963,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      @Override
      public void onUserInteraction() {
          super.onUserInteraction();
@@ -52792,7 +52810,7 @@ index 27edf086..6a158b6f 100644
          voipLaunchedInBackground = false;
      }
  
-@@ -7045,6 +6970,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7045,6 +6971,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      protected void onPause() {
          super.onPause();
          isResumed = false;
@@ -52800,7 +52818,7 @@ index 27edf086..6a158b6f 100644
          WidgetMedia.onAppPaused(true);
          PipCoordinator.getInstance().onActivityPause(this);
          NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
-@@ -7361,6 +7287,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7361,6 +7288,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      @Override
      protected void onResume() {
          super.onResume();
@@ -52813,7 +52831,7 @@ index 27edf086..6a158b6f 100644
          WidgetMedia.onAppPaused(false);
          isResumed = true;
          PipCoordinator.getInstance().onActivityResume(this);
-@@ -7612,7 +7544,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7612,7 +7545,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
  
              AlertDialog.Builder builder = new AlertDialog.Builder(this);
              builder.setTitle(LocaleController.getString(R.string.AppName));
@@ -52827,7 +52845,7 @@ index 27edf086..6a158b6f 100644
                  Map<String, Integer> colorsReplacement = new HashMap<>();
                  colorsReplacement.put("info1", fragment.getThemedColor(Theme.key_dialogTopBackground));
                  colorsReplacement.put("info2", fragment.getThemedColor(Theme.key_dialogTopBackground));
-@@ -7709,12 +7646,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7709,12 +7647,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          } else if (id == NotificationCenter.didSetPasscode) {
              flagSecureReason.invalidate();
          } else if (id == NotificationCenter.reloadInterface) {
@@ -52847,7 +52865,7 @@ index 27edf086..6a158b6f 100644
              }
              rebuildAllFragments(last);
          } else if (id == NotificationCenter.suggestedLangpack) {
-@@ -7835,7 +7773,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7835,7 +7774,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                              themeSwitchImageView.clearMask();
                              themeSwitchImageView.setVisibility(View.GONE);
                              themeSwitchSunView.setVisibility(View.GONE);
@@ -52856,7 +52874,7 @@ index 27edf086..6a158b6f 100644
                                  darkThemeView.setImageDrawable(drawable);
                              }
                              NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeAccentListUpdated);
-@@ -8712,6 +8650,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -8712,6 +8651,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                          outState.putBundle("args", args);
                          outState.putString("fragment", "chat_profile");
                      }
@@ -52872,7 +52890,7 @@ index 27edf086..6a158b6f 100644
                  } else if (lastFragment instanceof ChannelCreateActivity && args != null && args.getInt("step") == 0) {
                      outState.putBundle("args", args);
                      outState.putString("fragment", "channel");
-@@ -9685,4 +9632,88 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -9685,4 +9633,88 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
              return AndroidUtilities.fixedDispatchApplyWindowInsets(insets, this);
          }
      }
@@ -61043,7 +61061,7 @@ index 271182cc..e0069d8e 100644
              } else if (position == connectionsHeaderRow) {
                  return VIEW_TYPE_HEADER;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
-index 12e22b15..76d4d857 100644
+index 12e22b15..99164a4c 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
 @@ -148,6 +148,9 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
@@ -61267,10 +61285,11 @@ index 12e22b15..76d4d857 100644
  
              for (int i = 0; i < getChildCount(); ++i) {
                  View child = getChildAt(i);
-@@ -4551,6 +4610,17 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
+@@ -4551,6 +4610,18 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                          skewAlpha = .25f + .75f * skewAlpha;
                      }
                  }
++                final boolean lite = LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS);
 +                boolean drawInUi = type == TYPE_STICKER_SET_EMOJI || skewAlpha < 1 || isAnimating() || imageViewEmojis.size() <= 4 || !lite || enterAnimationInProgress() || type == TYPE_AVATAR_CONSTRUCTOR || type == TYPE_CHAT_REACTIONS;
 +                if (!drawInUi) {
 +                    boolean animatedExpandIn = animateExpandStartTime > 0 && (SystemClock.elapsedRealtime() - animateExpandStartTime) < animateExpandDuration();
