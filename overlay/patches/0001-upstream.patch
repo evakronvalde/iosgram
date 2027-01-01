@@ -61627,10 +61627,26 @@ index eac3596d..53a262fc 100644
              searchContainer.setPadding(0, 0, 0, navigationBarHeight);
          }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
-index ae6f9488..28c04ebe 100644
+index ae6f9488..c8855d19 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
-@@ -207,8 +207,16 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
+@@ -8,6 +8,7 @@
+ 
+ package org.telegram.ui;
+ 
++import android.widget.ScrollView;
+ import static org.telegram.messenger.AndroidUtilities.dp;
+ import static org.telegram.messenger.LocaleController.formatString;
+ import static org.telegram.messenger.LocaleController.getString;
+@@ -70,6 +71,7 @@ import java.util.HashSet;
+ import java.util.Locale;
+ 
+ public class TwoStepVerificationActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
++    private ScrollView scrollView;
+ 
+     private ListAdapter listAdapter;
+     private RecyclerListView listView;
+@@ -207,8 +209,16 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
  
      @Override
      public View createView(Context context) {
@@ -61649,7 +61665,7 @@ index ae6f9488..28c04ebe 100644
              @Override
              public void onItemClick(int id) {
                  if (id == -1) {
-@@ -228,6 +236,11 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
+@@ -228,6 +238,11 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
          fragmentView = new FrameLayout(context);
          ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
          FrameLayout frameLayout = (FrameLayout) fragmentView;
@@ -61661,7 +61677,7 @@ index ae6f9488..28c04ebe 100644
  
          headerView = new LinearLayout(context);
          headerView.setOrientation(LinearLayout.VERTICAL);
-@@ -359,7 +372,13 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
+@@ -359,7 +374,13 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
              subtitleTextView.setText(getString(R.string.LoginPasswordTextShort));
          }
  
@@ -61676,7 +61692,7 @@ index ae6f9488..28c04ebe 100644
  
          return fragmentView;
      }
-@@ -711,7 +730,33 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
+@@ -711,7 +732,33 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
              if (!TextUtils.isEmpty(currentPassword.hint)) {
                  passwordEditText.setHint(currentPassword.hint);
              } else {
@@ -61711,7 +61727,7 @@ index ae6f9488..28c04ebe 100644
              }
              AndroidUtilities.runOnUIThread(() -> {
                  if (!isFinishing() && !destroyed && passwordEditText != null && passwordFieldRow >= 0) {
-@@ -1173,6 +1218,12 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
+@@ -1173,6 +1220,12 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
          }
      }
  
@@ -61725,15 +61741,37 @@ index ae6f9488..28c04ebe 100644
      public void onThemeColorsChanged() {
          try {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
-index 7c70c461..e95c084a 100644
+index 7c70c461..f6401399 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
-@@ -670,12 +670,38 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
+@@ -8,6 +8,9 @@
+ 
+ package org.telegram.ui;
+ 
++import org.telegram.ui.Components.RadialProgressView;
++import android.graphics.Paint;
++import android.graphics.Canvas;
+ import android.animation.ValueAnimator;
+ import android.app.Dialog;
+ import android.content.Context;
+@@ -79,6 +82,9 @@ import java.util.ArrayList;
+ import java.util.HashSet;
+ 
+ public class TwoStepVerificationSetupActivity extends BaseFragment {
++    private ScrollView scrollView;
++    private View actionBarBackground;
++    private RadialProgressView radialProgressView;
+ 
+     private RLottieImageView imageView;
+     private TextView buttonTextView;
+@@ -670,12 +676,40 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
                      builder.setMessage(LocaleController.getString(R.string.RestoreEmailTroubleText2));
                      showDialog(builder.create());
                  });
 +                }
 +
++                final FrameLayout container = new FrameLayout(context);
++                container.addView(keyboardFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 +                fragmentView = container;
 +
 +                actionBarBackground = new View(context) {
@@ -61770,7 +61808,7 @@ index 7c70c461..e95c084a 100644
  
          switch (currentType) {
              case TYPE_INTRO: {
-@@ -1845,6 +1871,33 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
+@@ -1845,6 +1879,33 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
          }
      }
  
