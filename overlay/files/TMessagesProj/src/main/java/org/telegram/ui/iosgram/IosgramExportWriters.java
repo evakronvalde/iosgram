@@ -52,6 +52,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import org.telegram.tlgen.*;
 
 /** F5 writers: Telegram-like HTML (with search and optional statistics), plain TXT and a paginated PDF. */
 public final class IosgramExportWriters {
@@ -128,10 +129,10 @@ public final class IosgramExportWriters {
     static String avatarDataUri(IosgramExport ex, Object peer, int size) {
         if (peer == null) return null;
         File f = null;
-        if (peer instanceof TLRPC.User && ((TLRPC.User) peer).photo != null && ((TLRPC.User) peer).photo.photo_small != null) {
-            f = FileLoader.getInstance(ex.account).getPathToAttach(((TLRPC.User) peer).photo.photo_small, true);
-        } else if (peer instanceof TLRPC.Chat && ((TLRPC.Chat) peer).photo != null && ((TLRPC.Chat) peer).photo.photo_small != null) {
-            f = FileLoader.getInstance(ex.account).getPathToAttach(((TLRPC.Chat) peer).photo.photo_small, true);
+        if (peer instanceof TLGen_User && ((TLGen_User) peer).photo != null && ((TLGen_User) peer).photo.photo_small != null) {
+            f = FileLoader.getInstance(ex.account).getPathToAttach(((TLGen_User) peer).photo.photo_small, true);
+        } else if (peer instanceof TLGen_Chat && ((TLGen_Chat) peer).photo != null && ((TLGen_Chat) peer).photo.photo_small != null) {
+            f = FileLoader.getInstance(ex.account).getPathToAttach(((TLGen_Chat) peer).photo.photo_small, true);
         }
         final Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         final Canvas c = new Canvas(out);
@@ -150,7 +151,7 @@ public final class IosgramExportWriters {
         } else {
             final AvatarDrawable ad = new AvatarDrawable();
             ad.setInfo(ex.account, (org.telegram.tgnet.TLObject) peer);
-            if (peer instanceof TLRPC.User && UserObject.isUserSelf((TLRPC.User) peer)) {
+            if (peer instanceof TLGen_User && UserObject.isUserSelf((TLGen_User) peer)) {
                 ad.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
             }
             ad.setTextSize(Math.round(size * 0.4f));
@@ -648,10 +649,10 @@ public final class IosgramExportWriters {
             try {
                 final Object peer = peerId > 0 ? MessagesController.getInstance(ex.account).getUser(peerId) : MessagesController.getInstance(ex.account).getChat(-peerId);
                 File f = null;
-                if (peer instanceof TLRPC.User && ((TLRPC.User) peer).photo != null && ((TLRPC.User) peer).photo.photo_small != null) {
-                    f = FileLoader.getInstance(ex.account).getPathToAttach(((TLRPC.User) peer).photo.photo_small, true);
-                } else if (peer instanceof TLRPC.Chat && ((TLRPC.Chat) peer).photo != null && ((TLRPC.Chat) peer).photo.photo_small != null) {
-                    f = FileLoader.getInstance(ex.account).getPathToAttach(((TLRPC.Chat) peer).photo.photo_small, true);
+                if (peer instanceof TLGen_User && ((TLGen_User) peer).photo != null && ((TLGen_User) peer).photo.photo_small != null) {
+                    f = FileLoader.getInstance(ex.account).getPathToAttach(((TLGen_User) peer).photo.photo_small, true);
+                } else if (peer instanceof TLGen_Chat && ((TLGen_Chat) peer).photo != null && ((TLGen_Chat) peer).photo.photo_small != null) {
+                    f = FileLoader.getInstance(ex.account).getPathToAttach(((TLGen_Chat) peer).photo.photo_small, true);
                 }
                 final byte[] jpg = f != null && f.exists() ? IosgramExport.jpeg(f, 72, 80) : null;
                 if (jpg != null) img = "<img alt=\"\" src=\"data:image/jpeg;base64," + IosgramExport.base64(jpg) + "\">";

@@ -47,6 +47,7 @@ import org.telegram.ui.ios.IosFonts;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * #69 (H6.3): «Добавить чаты» of the hidden chats — a self-contained sheet instead of the folder picker
@@ -190,8 +191,8 @@ public class IosgramHiddenPickerSheet extends BottomSheet {
     }
 
     private static long dialogId(TLObject o) {
-        if (o instanceof TLRPC.User) return ((TLRPC.User) o).id;
-        if (o instanceof TLRPC.Chat) return -((TLRPC.Chat) o).id;
+        if (o instanceof TLGen_User) return ((TLGen_User) o).id;
+        if (o instanceof TLGen_Chat) return -((TLGen_Chat) o).id;
         return 0;
     }
 
@@ -199,16 +200,16 @@ public class IosgramHiddenPickerSheet extends BottomSheet {
         try {
             final MessagesController mc = MessagesController.getInstance(account);
             final long self = UserConfig.getInstance(account).getClientUserId();
-            final ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(mc.getAllDialogs());
+            final ArrayList<TLGen_Dialog> dialogs = new ArrayList<>(mc.getAllDialogs());
             for (int i = 0; i < dialogs.size(); i++) {
-                final TLRPC.Dialog d = dialogs.get(i);
+                final TLGen_Dialog d = dialogs.get(i);
                 if (d == null || DialogObject.isEncryptedDialog(d.id) || DialogObject.isFolderDialogId(d.id) || d.id == self) continue;
                 if (IosgramHiddenChats.isHidden(account, d.id)) continue;
                 if (DialogObject.isUserDialog(d.id)) {
-                    final TLRPC.User u = mc.getUser(d.id);
+                    final TLGen_User u = mc.getUser(d.id);
                     if (u != null && !UserObject.isUserSelf(u)) all.add(u);
                 } else {
-                    final TLRPC.Chat c = mc.getChat(-d.id);
+                    final TLGen_Chat c = mc.getChat(-d.id);
                     if (c != null) all.add(c);
                 }
             }
@@ -226,12 +227,12 @@ public class IosgramHiddenPickerSheet extends BottomSheet {
             final String qt = LocaleController.getInstance().getTranslitString(q);
             for (TLObject o : all) {
                 final String name, username;
-                if (o instanceof TLRPC.User) {
-                    name = ContactsController.formatName(((TLRPC.User) o).first_name, ((TLRPC.User) o).last_name);
-                    username = UserObject.getPublicUsername((TLRPC.User) o);
+                if (o instanceof TLGen_User) {
+                    name = ContactsController.formatName(((TLGen_User) o).first_name, ((TLGen_User) o).last_name);
+                    username = UserObject.getPublicUsername((TLGen_User) o);
                 } else {
-                    name = ((TLRPC.Chat) o).title;
-                    username = ChatObject.getPublicUsername((TLRPC.Chat) o);
+                    name = ((TLGen_Chat) o).title;
+                    username = ChatObject.getPublicUsername((TLGen_Chat) o);
                 }
                 final String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
                 final String u = username == null ? "" : username.toLowerCase(Locale.ROOT);

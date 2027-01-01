@@ -75,6 +75,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.telegram.tlgen.*;
 
 /**
  * Optional on-demand viewer for Day, Week, and Month summaries built directly from
@@ -1413,7 +1414,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
         final MessagesController mc = MessagesController.getInstance(account);
         final AvatarDrawable ad = new AvatarDrawable();
         if (DialogObject.isUserDialog(p.dialogId)) {
-            final TLRPC.User u = mc.getUser(p.dialogId);
+            final TLGen_User u = mc.getUser(p.dialogId);
             if (u != null) {
                 ad.setInfo(account, u);
                 av.setForUserOrChat(u, ad);
@@ -1422,7 +1423,7 @@ public final class IosgramWrappedPeriodSheet extends BottomSheet {
                 av.setImageDrawable(ad);
             }
         } else {
-            final TLRPC.Chat c = mc.getChat(-p.dialogId);
+            final TLGen_Chat c = mc.getChat(-p.dialogId);
             if (c != null) {
                 ad.setInfo(account, c);
                 av.setForUserOrChat(c, ad);

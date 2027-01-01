@@ -31,11 +31,11 @@ import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.TLRPC.TL_error;
-import org.telegram.tgnet.TLRPC.TL_inputBotAppShortName;
-import org.telegram.tgnet.TLRPC.TL_messages_requestAppWebView;
-import org.telegram.tgnet.TLRPC.TL_messages_requestMainWebView;
-import org.telegram.tgnet.TLRPC.TL_messages_requestWebView;
-import org.telegram.tgnet.TLRPC.TL_webViewResultUrl;
+import org.telegram.tlgen.TLGen_InputBotApp_inputBotAppShortName;
+import org.telegram.tlgen.TLMethod_messages_requestAppWebView;
+import org.telegram.tlgen.TLMethod_messages_requestMainWebView;
+import org.telegram.tlgen.TLMethod_messages_requestWebView;
+import org.telegram.tlgen.TLGen_WebViewResult;
 import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -52,6 +52,7 @@ import org.telegram.ui.ios.tabbar.IosTabBarMetrics;
 import org.telegram.utils.glass.source.GlassSource;
 import org.telegram.utils.glass.source.GlassSourceColor;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
+import org.telegram.tlgen.*;
 
 public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsActivity.TabFragmentDelegate {
     private static final int MENU_MORE = 2;
@@ -296,8 +297,8 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         }
     }
 
-        public TLRPC.TL_dataJSON buildThemeParams() {
-        TLRPC.TL_dataJSON tL_dataJSON = new TLRPC.TL_dataJSON();
+        public TLGen_DataJSON buildThemeParams() {
+        TLGen_DataJSON tL_dataJSON = new TLGen_DataJSON();
         try {
             boolean zIsCurrentThemeDark = Theme.isCurrentThemeDark();
             JSONObject jSONObject = new JSONObject();
@@ -326,11 +327,11 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
     private void resolveAndMountTelegramMiniApp(Context context, final TelegramTarget telegramTarget, final int i, final int i2, final int i3) {
         final MessagesController messagesController = getMessagesController();
         TLObject userOrChat = messagesController.getUserOrChat(telegramTarget.username);
-        if (userOrChat instanceof TLRPC.User) {
-            requestBotWebAppUrl(context, (TLRPC.User) userOrChat, telegramTarget, i, i2, i3);
+        if (userOrChat instanceof TLGen_User) {
+            requestBotWebAppUrl(context, (TLGen_User) userOrChat, telegramTarget, i, i2, i3);
             return;
         }
-        TLRPC.TL_contacts_resolveUsername tL_contacts_resolveUsername = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername tL_contacts_resolveUsername = new TLMethod_contacts_resolveUsername();
         tL_contacts_resolveUsername.username = telegramTarget.username;
         getConnectionsManager().sendRequest(tL_contacts_resolveUsername, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda4
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -349,23 +350,23 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
     }
 
             public void lambda_resolveAndMountTelegramMiniApp_4(int i, TLObject tLObject, MessagesController messagesController, TelegramTarget telegramTarget, int i2, int i3) {
-        TLRPC.User user;
+        TLGen_User user;
         if (i != this.loadGeneration || getContext() == null) {
             return;
         }
-        if (tLObject instanceof TLRPC.TL_contacts_resolvedPeer) {
-            TLRPC.TL_contacts_resolvedPeer tL_contacts_resolvedPeer = (TLRPC.TL_contacts_resolvedPeer) tLObject;
+        if (tLObject instanceof TLGen_contacts_ResolvedPeer) {
+            TLGen_contacts_ResolvedPeer tL_contacts_resolvedPeer = (TLGen_contacts_ResolvedPeer) tLObject;
             messagesController.putUsers(tL_contacts_resolvedPeer.users, false);
             messagesController.putChats(tL_contacts_resolvedPeer.chats, false);
             if (tL_contacts_resolvedPeer.users.isEmpty()) {
                 user = null;
             } else {
-                user = (TLRPC.User) tL_contacts_resolvedPeer.users.get(0);
+                user = (TLGen_User) tL_contacts_resolvedPeer.users.get(0);
             }
         } else {
             user = null;
         }
-        TLRPC.User user2 = user;
+        TLGen_User user2 = user;
         if (user2 != null) {
             requestBotWebAppUrl(getContext(), user2, telegramTarget, i2, i3, i);
         } else {
@@ -373,26 +374,26 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         }
     }
 
-    private void requestBotWebAppUrl(Context context, final TLRPC.User user, final TelegramTarget telegramTarget, final int i, final int i2, final int i3) {
-        TLRPC.InputUser inputUser = getMessagesController().getInputUser(user);
-        TLRPC.TL_inputPeerSelf tL_inputPeerSelf = new TLRPC.TL_inputPeerSelf();
-        TLRPC.TL_dataJSON tL_dataJSONBuildThemeParams = buildThemeParams();
+    private void requestBotWebAppUrl(Context context, final TLGen_User user, final TelegramTarget telegramTarget, final int i, final int i2, final int i3) {
+        TLGen_InputUser inputUser = getMessagesController().getInputUser(user);
+        TLGen_InputPeer_inputPeerSelf tL_inputPeerSelf = new TLGen_InputPeer_inputPeerSelf();
+        TLGen_DataJSON tL_dataJSONBuildThemeParams = buildThemeParams();
         if (!TextUtils.isEmpty(telegramTarget.appShortName)) {
-            TLRPC.TL_messages_requestAppWebView tLRPC$TL_messages_requestAppWebView = new TLRPC.TL_messages_requestAppWebView();
-            tLRPC$TL_messages_requestAppWebView.peer = tL_inputPeerSelf;
-            TLRPC.TL_inputBotAppShortName tLRPC$TL_inputBotAppShortName = new TLRPC.TL_inputBotAppShortName();
-            tLRPC$TL_inputBotAppShortName.bot_id = inputUser;
-            tLRPC$TL_inputBotAppShortName.short_name = telegramTarget.appShortName;
-            tLRPC$TL_messages_requestAppWebView.app = tLRPC$TL_inputBotAppShortName;
-            tLRPC$TL_messages_requestAppWebView.write_allowed = true;
-            tLRPC$TL_messages_requestAppWebView.platform = "android";
-            tLRPC$TL_messages_requestAppWebView.theme_params = tL_dataJSONBuildThemeParams;
-            tLRPC$TL_messages_requestAppWebView.flags |= 4;
+            TLMethod_messages_requestAppWebView tLRPC$TLMethod_messages_requestAppWebView = new TLMethod_messages_requestAppWebView();
+            tLRPC$TLMethod_messages_requestAppWebView.peer = tL_inputPeerSelf;
+            TLGen_InputBotApp_inputBotAppShortName tLRPC$TLGen_InputBotApp_inputBotAppShortName = new TLGen_InputBotApp_inputBotAppShortName();
+            tLRPC$TLGen_InputBotApp_inputBotAppShortName.bot_id = inputUser;
+            tLRPC$TLGen_InputBotApp_inputBotAppShortName.short_name = telegramTarget.appShortName;
+            tLRPC$TLMethod_messages_requestAppWebView.app = tLRPC$TLGen_InputBotApp_inputBotAppShortName;
+            tLRPC$TLMethod_messages_requestAppWebView.write_allowed = true;
+            tLRPC$TLMethod_messages_requestAppWebView.platform = "android";
+            tLRPC$TLMethod_messages_requestAppWebView.theme_params = tL_dataJSONBuildThemeParams;
+            tLRPC$TLMethod_messages_requestAppWebView.flags |= 4;
             if (!TextUtils.isEmpty(telegramTarget.startParam)) {
-                tLRPC$TL_messages_requestAppWebView.start_param = telegramTarget.startParam;
-                tLRPC$TL_messages_requestAppWebView.flags |= 2;
+                tLRPC$TLMethod_messages_requestAppWebView.start_param = telegramTarget.startParam;
+                tLRPC$TLMethod_messages_requestAppWebView.flags |= 2;
             }
-            getConnectionsManager().sendRequest(tLRPC$TL_messages_requestAppWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda14
+            getConnectionsManager().sendRequest(tLRPC$TLMethod_messages_requestAppWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda14
                 public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
                     IosgramMiniAppTabFragment.this.lambda_requestBotWebAppUrl_7(i3, i, i2, user, telegramTarget, tLObject, tLRPC$TL_error);
                 }
@@ -402,7 +403,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         requestMainOrMenuWebApp(context, user, telegramTarget, i, i2, i3);
     }
 
-        public void lambda_requestBotWebAppUrl_7(final int i, final int i2, final int i3, final TLRPC.User user, final TelegramTarget telegramTarget, final TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
+        public void lambda_requestBotWebAppUrl_7(final int i, final int i2, final int i3, final TLGen_User user, final TelegramTarget telegramTarget, final TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
         AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda1
             @Override // java.lang.Runnable
             public final void run() {
@@ -411,39 +412,39 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         });
     }
 
-        public void lambda_requestBotWebAppUrl_6(int i, TLObject tLObject, int i2, int i3, TLRPC.User user, TelegramTarget telegramTarget) {
+        public void lambda_requestBotWebAppUrl_6(int i, TLObject tLObject, int i2, int i3, TLGen_User user, TelegramTarget telegramTarget) {
         if (i != this.loadGeneration || getContext() == null) {
             return;
         }
-        if (tLObject instanceof TLRPC.TL_webViewResultUrl) {
-            TLRPC.TL_webViewResultUrl tLRPC$TL_webViewResultUrl = (TLRPC.TL_webViewResultUrl) tLObject;
-            if (!TextUtils.isEmpty(tLRPC$TL_webViewResultUrl.url)) {
-                mountAndLoadWebUrl(getContext(), tLRPC$TL_webViewResultUrl.url, i2, i3);
+        if (tLObject instanceof TLGen_WebViewResult) {
+            TLGen_WebViewResult tLRPC$TLGen_WebViewResult = (TLGen_WebViewResult) tLObject;
+            if (!TextUtils.isEmpty(tLRPC$TLGen_WebViewResult.url)) {
+                mountAndLoadWebUrl(getContext(), tLRPC$TLGen_WebViewResult.url, i2, i3);
                 return;
             }
         }
         requestMainOrMenuWebApp(getContext(), user, telegramTarget, i2, i3, i);
     }
 
-    private void requestMainOrMenuWebApp(Context context, final TLRPC.User user, final TelegramTarget telegramTarget, final int i, final int i2, final int i3) {
-        TLRPC.TL_messages_requestMainWebView tLRPC$TL_messages_requestMainWebView = new TLRPC.TL_messages_requestMainWebView();
-        tLRPC$TL_messages_requestMainWebView.peer = new TLRPC.TL_inputPeerSelf();
-        tLRPC$TL_messages_requestMainWebView.bot = getMessagesController().getInputUser(user);
-        tLRPC$TL_messages_requestMainWebView.platform = "android";
-        tLRPC$TL_messages_requestMainWebView.theme_params = buildThemeParams();
-        tLRPC$TL_messages_requestMainWebView.flags |= 1;
+    private void requestMainOrMenuWebApp(Context context, final TLGen_User user, final TelegramTarget telegramTarget, final int i, final int i2, final int i3) {
+        TLMethod_messages_requestMainWebView tLRPC$TLMethod_messages_requestMainWebView = new TLMethod_messages_requestMainWebView();
+        tLRPC$TLMethod_messages_requestMainWebView.peer = new TLGen_InputPeer_inputPeerSelf();
+        tLRPC$TLMethod_messages_requestMainWebView.bot = getMessagesController().getInputUser(user);
+        tLRPC$TLMethod_messages_requestMainWebView.platform = "android";
+        tLRPC$TLMethod_messages_requestMainWebView.theme_params = buildThemeParams();
+        tLRPC$TLMethod_messages_requestMainWebView.flags |= 1;
         if (!TextUtils.isEmpty(telegramTarget.startParam)) {
-            tLRPC$TL_messages_requestMainWebView.start_param = telegramTarget.startParam;
-            tLRPC$TL_messages_requestMainWebView.flags |= 2;
+            tLRPC$TLMethod_messages_requestMainWebView.start_param = telegramTarget.startParam;
+            tLRPC$TLMethod_messages_requestMainWebView.flags |= 2;
         }
-        getConnectionsManager().sendRequest(tLRPC$TL_messages_requestMainWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda0
+        getConnectionsManager().sendRequest(tLRPC$TLMethod_messages_requestMainWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda0
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
                 IosgramMiniAppTabFragment.this.lambda_requestMainOrMenuWebApp_9(i3, i, i2, user, telegramTarget, tLObject, tLRPC$TL_error);
             }
         });
     }
 
-        public void lambda_requestMainOrMenuWebApp_9(final int i, final int i2, final int i3, final TLRPC.User user, final TelegramTarget telegramTarget, final TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
+        public void lambda_requestMainOrMenuWebApp_9(final int i, final int i2, final int i3, final TLGen_User user, final TelegramTarget telegramTarget, final TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
         AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda7
             @Override // java.lang.Runnable
             public final void run() {
@@ -452,22 +453,22 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         });
     }
 
-        public void lambda_requestMainOrMenuWebApp_8(int i, TLObject tLObject, int i2, int i3, TLRPC.User user, TelegramTarget telegramTarget) {
+        public void lambda_requestMainOrMenuWebApp_8(int i, TLObject tLObject, int i2, int i3, TLGen_User user, TelegramTarget telegramTarget) {
         if (i != this.loadGeneration || getContext() == null) {
             return;
         }
-        if (tLObject instanceof TLRPC.TL_webViewResultUrl) {
-            TLRPC.TL_webViewResultUrl tLRPC$TL_webViewResultUrl = (TLRPC.TL_webViewResultUrl) tLObject;
-            if (!TextUtils.isEmpty(tLRPC$TL_webViewResultUrl.url)) {
-                mountAndLoadWebUrl(getContext(), tLRPC$TL_webViewResultUrl.url, i2, i3);
+        if (tLObject instanceof TLGen_WebViewResult) {
+            TLGen_WebViewResult tLRPC$TLGen_WebViewResult = (TLGen_WebViewResult) tLObject;
+            if (!TextUtils.isEmpty(tLRPC$TLGen_WebViewResult.url)) {
+                mountAndLoadWebUrl(getContext(), tLRPC$TLGen_WebViewResult.url, i2, i3);
                 return;
             }
         }
         requestMenuButtonWebApp(getContext(), user, telegramTarget, i2, i3, i);
     }
 
-    private void requestMenuButtonWebApp(Context context, final TLRPC.User user, final TelegramTarget telegramTarget, final int i, final int i2, final int i3) {
-        TLRPC.TL_users_getFullUser tL_users_getFullUser = new TLRPC.TL_users_getFullUser();
+    private void requestMenuButtonWebApp(Context context, final TLGen_User user, final TelegramTarget telegramTarget, final int i, final int i2, final int i3) {
+        TLMethod_users_getFullUser tL_users_getFullUser = new TLMethod_users_getFullUser();
         tL_users_getFullUser.id = getMessagesController().getInputUser(user);
         getConnectionsManager().sendRequest(tL_users_getFullUser, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda8
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -476,7 +477,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         });
     }
 
-        public void lambda_requestMenuButtonWebApp_13(final int i, final TLRPC.User user, final int i2, final int i3, final TelegramTarget telegramTarget, final TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
+        public void lambda_requestMenuButtonWebApp_13(final int i, final TLGen_User user, final int i2, final int i3, final TelegramTarget telegramTarget, final TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
         AndroidUtilities.runOnUIThread(new Runnable() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda13
             @Override // java.lang.Runnable
             public final void run() {
@@ -485,24 +486,24 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         });
     }
 
-        public void lambda_requestMenuButtonWebApp_12(final int i, TLObject tLObject, TLRPC.User user, final int i2, final int i3, TelegramTarget telegramTarget) {
-        TLRPC.UserFull userFull;
+        public void lambda_requestMenuButtonWebApp_12(final int i, TLObject tLObject, TLGen_User user, final int i2, final int i3, TelegramTarget telegramTarget) {
+        TLGen_UserFull userFull;
         if (i != this.loadGeneration || getContext() == null) {
             return;
         }
-        String str = (!(tLObject instanceof TLRPC.TL_users_userFull) || (userFull = ((TLRPC.TL_users_userFull) tLObject).full_user) == null || userFull.bot_info == null || !(userFull.bot_info.menu_button instanceof TL_bots.TL_botMenuButton)) ? null : ((TL_bots.TL_botMenuButton) userFull.bot_info.menu_button).url;
+        String str = (!(tLObject instanceof TLGen_users_UserFull) || (userFull = ((TLGen_users_UserFull) tLObject).full_user) == null || userFull.bot_info == null || !(userFull.bot_info.menu_button instanceof TLGen_BotMenuButton_botMenuButton)) ? null : ((TLGen_BotMenuButton_botMenuButton) userFull.bot_info.menu_button).url;
         if (!TextUtils.isEmpty(str)) {
-            TLRPC.TL_messages_requestWebView tLRPC$TL_messages_requestWebView = new TLRPC.TL_messages_requestWebView();
-            tLRPC$TL_messages_requestWebView.from_bot_menu = true;
-            tLRPC$TL_messages_requestWebView.peer = getMessagesController().getInputPeer(user.id);
-            tLRPC$TL_messages_requestWebView.bot = getMessagesController().getInputUser(user);
-            tLRPC$TL_messages_requestWebView.url = str;
-            tLRPC$TL_messages_requestWebView.flags |= 2;
-            tLRPC$TL_messages_requestWebView.platform = "android";
-            tLRPC$TL_messages_requestWebView.theme_params = buildThemeParams();
-            tLRPC$TL_messages_requestWebView.flags |= 4;
+            TLMethod_messages_requestWebView tLRPC$TLMethod_messages_requestWebView = new TLMethod_messages_requestWebView();
+            tLRPC$TLMethod_messages_requestWebView.from_bot_menu = true;
+            tLRPC$TLMethod_messages_requestWebView.peer = getMessagesController().getInputPeer(user.id);
+            tLRPC$TLMethod_messages_requestWebView.bot = getMessagesController().getInputUser(user);
+            tLRPC$TLMethod_messages_requestWebView.url = str;
+            tLRPC$TLMethod_messages_requestWebView.flags |= 2;
+            tLRPC$TLMethod_messages_requestWebView.platform = "android";
+            tLRPC$TLMethod_messages_requestWebView.theme_params = buildThemeParams();
+            tLRPC$TLMethod_messages_requestWebView.flags |= 4;
             final String str2 = str;
-            getConnectionsManager().sendRequest(tLRPC$TL_messages_requestWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda15
+            getConnectionsManager().sendRequest(tLRPC$TLMethod_messages_requestWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda15
                 public final void run(TLObject tLObject2, TLRPC.TL_error tLRPC$TL_error) {
                     IosgramMiniAppTabFragment.this.lambda_requestMenuButtonWebApp_11(i, i2, i3, str2, tLObject2, tLRPC$TL_error);
                 }
@@ -532,10 +533,10 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         if (i != this.loadGeneration || getContext() == null) {
             return;
         }
-        if (tLObject instanceof TLRPC.TL_webViewResultUrl) {
-            TLRPC.TL_webViewResultUrl tLRPC$TL_webViewResultUrl = (TLRPC.TL_webViewResultUrl) tLObject;
-            if (!TextUtils.isEmpty(tLRPC$TL_webViewResultUrl.url)) {
-                mountAndLoadWebUrl(getContext(), tLRPC$TL_webViewResultUrl.url, i2, i3);
+        if (tLObject instanceof TLGen_WebViewResult) {
+            TLGen_WebViewResult tLRPC$TLGen_WebViewResult = (TLGen_WebViewResult) tLObject;
+            if (!TextUtils.isEmpty(tLRPC$TLGen_WebViewResult.url)) {
+                mountAndLoadWebUrl(getContext(), tLRPC$TLGen_WebViewResult.url, i2, i3);
                 return;
             }
         }
@@ -712,7 +713,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
     }
 
     /** 33f #5: hosts a bot web app in the stock BotWebViewContainer; returns false if it could not be created. */
-    private boolean mountBotWebView(final Context context, final TLRPC.User user, String url, int top, int bottom) {
+    private boolean mountBotWebView(final Context context, final TLGen_User user, String url, int top, int bottom) {
         try {
             final int bg = Theme.isCurrentThemeDark() ? 0xFF1C1C1E : 0xFFFFFFFF;
             final org.telegram.ui.web.BotWebViewContainer c = new org.telegram.ui.web.BotWebViewContainer(context, getResourceProvider(), bg, true) { };
@@ -744,8 +745,8 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
                     if (botContainer != null) botContainer.setBackgroundColor(color);
                 }
                 @Override public void onWebAppExpand() {}
-                @Override public void onWebAppSwitchInlineQuery(TLRPC.User botUser, String query, java.util.List<String> chatTypes) {}
-                @Override public void onWebAppOpenInvoice(TLRPC.InputInvoice inputInvoice, String slug, TLObject response) {
+                @Override public void onWebAppSwitchInlineQuery(TLGen_User botUser, String query, java.util.List<String> chatTypes) {}
+                @Override public void onWebAppOpenInvoice(TLGen_InputInvoice inputInvoice, String slug, TLObject response) {
                     if (getParentActivity() != null && slug != null) {
                         Browser.openUrl(getParentActivity(), "https://t.me/$" + slug);
                     }
@@ -786,7 +787,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         }
     }
 
-    private void mountBotTerminal(Context context, final TLRPC.User user, int top, int bottom) {
+    private void mountBotTerminal(Context context, final TLGen_User user, int top, int bottom) {
         if (this.bodyContainer == null || context == null) return;
         destroyWebView();
         this.bodyContainer.removeAllViews();
@@ -798,11 +799,11 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
     }
 
     /** web-app buttons inside the terminal: request a signed URL, then lay the container over the terminal (back returns). */
-    private void openTerminalWebApp(final TLRPC.User bot, final String url, final boolean simple) {
+    private void openTerminalWebApp(final TLGen_User bot, final String url, final boolean simple) {
         final int gen = this.loadGeneration;
         final TLObject req;
         if (simple) {
-            final TLRPC.TL_messages_requestSimpleWebView r = new TLRPC.TL_messages_requestSimpleWebView();
+            final TLMethod_messages_requestSimpleWebView r = new TLMethod_messages_requestSimpleWebView();
             r.bot = getMessagesController().getInputUser(bot);
             r.url = url;
             r.flags |= 8;
@@ -811,7 +812,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
             r.platform = "android";
             req = r;
         } else {
-            final TLRPC.TL_messages_requestWebView r = new TLRPC.TL_messages_requestWebView();
+            final TLMethod_messages_requestWebView r = new TLMethod_messages_requestWebView();
             r.peer = getMessagesController().getInputPeer(bot.id);
             r.bot = getMessagesController().getInputUser(bot);
             r.url = url;
@@ -823,7 +824,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         }
         getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (gen != this.loadGeneration || getContext() == null || this.bodyContainer == null) return;
-            final String signed = res instanceof TLRPC.TL_webViewResultUrl ? ((TLRPC.TL_webViewResultUrl) res).url : null;
+            final String signed = res instanceof TLGen_WebViewResult ? ((TLGen_WebViewResult) res).url : null;
             if (TextUtils.isEmpty(signed)) {
                 Browser.openUrl(getContext(), url);
                 return;

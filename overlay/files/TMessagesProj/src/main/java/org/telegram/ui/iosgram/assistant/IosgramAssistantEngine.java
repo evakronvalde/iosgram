@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.telegram.tlgen.*;
 
 /**
  * Command router and multimodal processing engine for the local {@code iOSgram} assistant.
@@ -76,7 +77,7 @@ public final class IosgramAssistantEngine {
         void copyText(String text);
         void requestDownloadMessage(MessageObject mo, Utilities.Callback<File> onDone);
         void sharePoll(org.telegram.ui.Components.poll.PollSendParams params, boolean silent, int scheduleDate);
-        void shareTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate);
+        void shareTodo(TLGen_TodoList todo, boolean silent, int scheduleDate);
     }
 
     private final Host host;
@@ -155,7 +156,7 @@ public final class IosgramAssistantEngine {
         host.sharePoll(params, silent, scheduleDate);
     }
 
-    void shareTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate) {
+    void shareTodo(TLGen_TodoList todo, boolean silent, int scheduleDate) {
         host.shareTodo(todo, silent, scheduleDate);
     }
 
@@ -399,8 +400,8 @@ public final class IosgramAssistantEngine {
             final String body = mo.messageText != null ? mo.messageText.toString() : "";
             final String txt = !cap.isEmpty() ? cap : body;
             final long senderId = mo.getFromChatId() != 0L ? mo.getFromChatId() : payload.sourceDialogId;
-            final TLRPC.User sUser = senderId > 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getUser(senderId) : null;
-            final TLRPC.Chat sChat = senderId < 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getChat(-senderId) : null;
+            final TLGen_User sUser = senderId > 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getUser(senderId) : null;
+            final TLGen_Chat sChat = senderId < 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getChat(-senderId) : null;
             String resolvedName = "";
             if (sUser != null) resolvedName = (sUser.first_name + (TextUtils.isEmpty(sUser.last_name) ? "" : " " + sUser.last_name)).trim();
             else if (sChat != null && !TextUtils.isEmpty(sChat.title)) resolvedName = sChat.title;
@@ -423,7 +424,7 @@ public final class IosgramAssistantEngine {
             if (mo.replyMessageObject != null) {
                 replyText = mo.replyMessageObject.messageText != null ? mo.replyMessageObject.messageText.toString() : "";
                 final long rid = mo.replyMessageObject.getFromChatId();
-                final TLRPC.User ru = rid > 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getUser(rid) : null;
+                final TLGen_User ru = rid > 0L ? org.telegram.messenger.MessagesController.getInstance(host.getAccount()).getUser(rid) : null;
                 if (ru != null) replyAuthor = ru.first_name == null ? "" : ru.first_name;
             }
 
@@ -2793,7 +2794,7 @@ public final class IosgramAssistantEngine {
             host.updateMessage(pending);
         });
 
-        final Utilities.Callback<TLRPC.Chat> fetchFromChat = chat -> {
+        final Utilities.Callback<TLGen_Chat> fetchFromChat = chat -> {
             if (chat == null) {
                 fail.run(IosgramConfig.t("Не удалось найти этот канал или чат (для `t.me/c/...` нужно быть его участником).",
                     "Could not find that channel or chat (for `t.me/c/...` you must be a member)."));
@@ -2806,24 +2807,24 @@ public final class IosgramAssistantEngine {
             }
             final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(acc);
             final org.telegram.tgnet.TLObject req;
-            if (chat instanceof TLRPC.TL_channel || chat instanceof TLRPC.TL_channelForbidden) {
-                final TLRPC.TL_channels_getMessages r = new TLRPC.TL_channels_getMessages();
+            if (chat instanceof TLGen_Chat_channel || chat instanceof TLGen_Chat_channelForbidden) {
+                final TLMethod_channels_getMessages r = new TLMethod_channels_getMessages();
                 r.channel = mc.getInputChannel(chat);
                 r.id.add(msgId);
                 req = r;
             } else {
-                final TLRPC.TL_messages_getMessages r = new TLRPC.TL_messages_getMessages();
+                final TLMethod_messages_getMessages r = new TLMethod_messages_getMessages();
                 r.id.add(msgId);
                 req = r;
             }
             org.telegram.tgnet.ConnectionsManager.getInstance(acc).sendRequest(req, (resp, err) -> {
-                if (err != null || !(resp instanceof TLRPC.messages_Messages)) {
+                if (err != null || !(resp instanceof TLGen_messages_Messages)) {
                     fail.run(IosgramConfig.t("Не удалось получить сообщение #" + msgId
                         + (err != null && !TextUtils.isEmpty(err.text) ? " (`" + err.text + "`)" : "") + ".",
                         "Failed to fetch message #" + msgId + "."));
                     return;
                 }
-                final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+                final TLGen_messages_Messages mm = (TLGen_messages_Messages) resp;
                 TLRPC.Message found = null;
                 if (mm.messages != null) {
                     for (TLRPC.Message cand : mm.messages) {
@@ -2947,18 +2948,18 @@ public final class IosgramAssistantEngine {
             return;
         }
         final org.telegram.tgnet.TLObject cached = mc.getUserOrChat(username);
-        if (cached instanceof TLRPC.Chat) {
-            fetchFromChat.run((TLRPC.Chat) cached);
+        if (cached instanceof TLGen_Chat) {
+            fetchFromChat.run((TLGen_Chat) cached);
             return;
         }
-        final TLRPC.TL_contacts_resolveUsername resReq = new TLRPC.TL_contacts_resolveUsername();
+        final TLMethod_contacts_resolveUsername resReq = new TLMethod_contacts_resolveUsername();
         resReq.username = username;
         org.telegram.tgnet.ConnectionsManager.getInstance(acc).sendRequest(resReq, (resp, err) -> {
-            if (err != null || !(resp instanceof TLRPC.TL_contacts_resolvedPeer)) {
+            if (err != null || !(resp instanceof TLGen_contacts_ResolvedPeer)) {
                 fail.run(IosgramConfig.t("Не удалось найти `@" + username + "`.", "Could not resolve `@" + username + "`."));
                 return;
             }
-            final TLRPC.TL_contacts_resolvedPeer rp = (TLRPC.TL_contacts_resolvedPeer) resp;
+            final TLGen_contacts_ResolvedPeer rp = (TLGen_contacts_ResolvedPeer) resp;
             if (rp.chats != null && !rp.chats.isEmpty()) {
                 mc.putChats(rp.chats, false);
                 if (rp.users != null) mc.putUsers(rp.users, false);

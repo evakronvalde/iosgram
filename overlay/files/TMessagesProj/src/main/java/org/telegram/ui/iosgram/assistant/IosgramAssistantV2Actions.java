@@ -56,6 +56,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.telegram.tlgen.*;
 
 /**
  * Modular v2 command & button dispatcher for the {@code iOSgram} assistant.
@@ -85,11 +86,11 @@ final class IosgramAssistantV2Actions {
         IosgramAssistantConfig.setLastMorningCardDay(today);
 
         final int acc = host.getAccount();
-        final ArrayList<TLRPC.Dialog> dialogs = MessagesController.getInstance(acc).getAllDialogs();
+        final ArrayList<TLGen_Dialog> dialogs = MessagesController.getInstance(acc).getAllDialogs();
         int unreadChats = 0;
         int unreadMsgs = 0;
         if (dialogs != null) {
-            for (TLRPC.Dialog d : dialogs) {
+            for (TLGen_Dialog d : dialogs) {
                 if (d != null && d.unread_count > 0
                         && !DialogObject.isEncryptedDialog(d.id)
                         && !IosgramAssistantDialog.isAssistant(d.id)
@@ -1215,7 +1216,7 @@ final class IosgramAssistantV2Actions {
             final ArrayList<String> shortNames = new ArrayList<>();
             labels.add(IosgramConfig.t("+ Создать новый пак", "+ Create new pack"));
             shortNames.add("");
-            for (TLRPC.StickerSetCovered sc : packs) {
+            for (TLGen_StickerSetCovered sc : packs) {
                 if (sc == null || sc.set == null) continue;
                 if (sc.set.emojis != isEmoji) continue;
                 labels.add(sc.set.title + " (" + sc.set.count + ")");
@@ -1277,7 +1278,7 @@ final class IosgramAssistantV2Actions {
             }
         }
         if (items.isEmpty() && !srcText.isEmpty()) {
-            final TLRPC.User me = UserConfig.getInstance(host.getAccount()).getCurrentUser();
+            final TLGen_User me = UserConfig.getInstance(host.getAccount()).getCurrentUser();
             final String name = me != null ? (me.first_name + (TextUtils.isEmpty(me.last_name) ? "" : " " + me.last_name)).trim() : "iOSgram";
             items.add(new IosgramAssistantCreative.QuoteItem(name, srcText, "", "", "", "", IosColors.accent()));
         }
@@ -1658,7 +1659,7 @@ final class IosgramAssistantV2Actions {
                 }
 
                 @Override
-                public void onSendTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate) {
+                public void onSendTodo(TLGen_TodoList todo, boolean silent, int scheduleDate) {
                     engine.shareTodo(todo, silent, scheduleDate);
                 }
 
@@ -2353,10 +2354,10 @@ final class IosgramAssistantV2Actions {
     private void postUnreadDigest() {
         final int acc = host.getAccount();
         final MessagesController mc = MessagesController.getInstance(acc);
-        final ArrayList<TLRPC.Dialog> dialogs = mc.getAllDialogs();
-        final ArrayList<TLRPC.Dialog> unread = new ArrayList<>();
+        final ArrayList<TLGen_Dialog> dialogs = mc.getAllDialogs();
+        final ArrayList<TLGen_Dialog> unread = new ArrayList<>();
         if (dialogs != null) {
-            for (TLRPC.Dialog d : dialogs) {
+            for (TLGen_Dialog d : dialogs) {
                 if (d != null && d.unread_count > 0
                         && !DialogObject.isEncryptedDialog(d.id)
                         && !IosgramAssistantDialog.isAssistant(d.id)) {
@@ -2371,7 +2372,7 @@ final class IosgramAssistantV2Actions {
         }
         final StringBuilder sb = new StringBuilder("**").append(IosgramConfig.t("Непрочитанные чаты", "Unread chats")).append("**\n\n");
         int shown = 0;
-        for (TLRPC.Dialog d : unread) {
+        for (TLGen_Dialog d : unread) {
             if (shown++ >= 15) break;
             final String name = DialogObject.getDialogTitle(mc.getUserOrChat(d.id));
             final boolean muted = mc.isDialogMuted(d.id, 0);
@@ -2415,12 +2416,12 @@ final class IosgramAssistantV2Actions {
     private void openStatsPicker() {
         final int acc = host.getAccount();
         final MessagesController mc = MessagesController.getInstance(acc);
-        final ArrayList<TLRPC.Dialog> dialogs = mc.getAllDialogs();
+        final ArrayList<TLGen_Dialog> dialogs = mc.getAllDialogs();
         final Message m = Message.bot(IosgramConfig.t("Выбери чат для локальной статистики (0 токенов):", "Pick a chat for local stats (0 tokens):"));
         m.providerTag = IosgramConfig.t("Статистика", "Stats");
         if (dialogs != null) {
             int added = 0;
-            for (TLRPC.Dialog d : dialogs) {
+            for (TLGen_Dialog d : dialogs) {
                 if (d == null || d.id == 0L
                         || DialogObject.isEncryptedDialog(d.id)
                         || IosgramAssistantDialog.isAssistant(d.id)) {

@@ -89,6 +89,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.telegram.tlgen.*;
 
 /**
  * Native iOS 26 Liquid Glass &amp; 3D Winter "Year in Review" (Wrapped v3) interactive story sheet.
@@ -1421,7 +1422,7 @@ public class IosgramWrappedSheet extends BottomSheet {
                     final BackupImageView av = new BackupImageView(ctx);
                     av.setRoundRadius(dp(14));
                     final AvatarDrawable ad = new AvatarDrawable();
-                    final TLRPC.User u = MessagesController.getInstance(account).getUser(ps0.dialogId);
+                    final TLGen_User u = MessagesController.getInstance(account).getUser(ps0.dialogId);
                     if (u != null) { ad.setInfo(account, u); av.setForUserOrChat(u, ad); }
                     else { ad.setInfo(ps0.dialogId, ps0.realName, null); av.setImageDrawable(ad); }
                     pill.addView(av, LayoutHelper.createLinear(28, 28, 0, 0, 8, 0));
@@ -1846,7 +1847,7 @@ public class IosgramWrappedSheet extends BottomSheet {
         final BackupImageView av = new BackupImageView(ctx);
         av.setRoundRadius(dp(30));
         final AvatarDrawable ad = new AvatarDrawable();
-        final TLRPC.User user = MessagesController.getInstance(account).getUser(ps.dialogId);
+        final TLGen_User user = MessagesController.getInstance(account).getUser(ps.dialogId);
         if (user != null) {
             ad.setInfo(account, user);
             av.setForUserOrChat(user, ad);
@@ -2421,7 +2422,7 @@ public class IosgramWrappedSheet extends BottomSheet {
             av.setRoundRadius(dp(22));
             final AvatarDrawable ad = new AvatarDrawable();
             final String name = anonymizeExport ? (t("Собеседник #", "Person #") + (i + 1)) : ci.peer.name;
-            final TLRPC.User u = anonymizeExport ? null : MessagesController.getInstance(account).getUser(ci.peer.dialogId);
+            final TLGen_User u = anonymizeExport ? null : MessagesController.getInstance(account).getUser(ci.peer.dialogId);
             if (u != null) { ad.setInfo(account, u); av.setForUserOrChat(u, ad); }
             else { ad.setInfo(ci.peer.dialogId, name, null); av.setImageDrawable(ad); }
             head.addView(av, LayoutHelper.createLinear(44, 44, 0, 0, 12, 0));

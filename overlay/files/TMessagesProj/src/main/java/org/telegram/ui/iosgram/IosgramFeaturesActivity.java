@@ -52,6 +52,7 @@ import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.IosGlass;
 import org.telegram.ui.ios.IosLiquidPillDrawable;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.tlgen.*;
 
 public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_ACCENT_ICONS = 11;
@@ -471,7 +472,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
         arrayList.add(UItem.asShadow(IosgramConfig.t("«Меню чата» — действия по удержанию чата в списке (статистика, экспорт чата, архив, очистить…). «Меню вкладок» — своё меню у каждой вкладки внизу (звонки, контакты, чаты, настройки, профиль, музыка) по удержанию; боты и ссылки — в меню «Чаты».", "«Chat Menu» — actions when you hold a chat (statistics, download, archive, clear…). «Tab Menus» — every bottom tab (calls, contacts, chats, settings, profile, music) has its own hold menu; bots and links live in the «Chats» one.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Локальный Premium", "Local Premium")));
         arrayList.add(icon(UItem.asCheck(13, IosgramConfig.t("Локальный Premium", "Local Premium")), R.drawable.ios_item_list_icons_premium).setChecked(IosgramLocalPremium.enabled()));
-        TLRPC.User currentUser = UserConfig.getInstance(this.currentAccount).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(this.currentAccount).getCurrentUser();
         if (currentUser != null && currentUser.premium) {
             strT = IosgramConfig.t("У вас настоящая подписка Telegram Premium — локальный режим не нужен и выключается сам.", "You have a real Telegram Premium subscription — the local mode isn't needed and turns itself off.");
         } else {

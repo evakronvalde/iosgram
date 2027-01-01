@@ -103,6 +103,7 @@ import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.IosListIcons;
 import org.telegram.ui.ios.tabbar.IosTabBarMetrics;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
+import org.telegram.tlgen.*;
 
 public class IosgramProfileV2Activity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, SharedMediaLayout.SharedMediaPreloaderDelegate, SharedMediaLayout.Delegate, SharedMediaLayout.ProfileSharedMediaHost, MainTabsActivity.TabFragmentDelegate {
     private static final Pattern ENTITY_PATTERN = Pattern.compile("(@[A-Za-z0-9_]{3,32}|#[\\p{L}0-9_]{2,64}|https?://[^\\s<>\"']+)");
@@ -116,9 +117,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private LinearLayout capsulesRow;
     private LinearLayout cardsStack;
     private long chatId;
-    private TLRPC.ChatFull chatInfo;
-    private TLRPC.Chat currentChat;
-    private TLRPC.User currentUser;
+    private TLGen_ChatFull chatInfo;
+    private TLGen_Chat currentChat;
+    private TLGen_User currentUser;
     private long dialogId;
     private IosgramProfileV2Views.GlassNavButton editNavBtn;
     private ValueAnimator expandAnimator;
@@ -291,7 +292,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private final ArrayList<Integer> sortedUsers;
     private long topicId;
     private long userId;
-    private TLRPC.UserFull userInfo;
+    private TLGen_UserFull userInfo;
 
 
 
@@ -348,7 +349,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         return this.topicId;
     }
 
-    public TLRPC.ChatFull getChatInfo() {
+    public TLGen_ChatFull getChatInfo() {
         return this.chatInfo;
     }
 
@@ -385,17 +386,17 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             if (clientUserId == getUserConfig().getClientUserId()) {
                 this.myProfile = true;
             }
-            TLRPC.User user = getMessagesController().getUser(Long.valueOf(this.userId));
+            TLGen_User user = getMessagesController().getUser(Long.valueOf(this.userId));
             this.currentUser = user;
             if (user == null && this.myProfile) {
-                TLRPC.User currentUser = getUserConfig().getCurrentUser();
+                TLGen_User currentUser = getUserConfig().getCurrentUser();
                 this.currentUser = currentUser;
                 if (currentUser != null) {
                     getMessagesController().putUser(this.currentUser, true);
                 }
             }
             if (this.currentUser == null) {
-                TLRPC.User userSync = getMessagesStorage().getUserSync(this.userId);
+                TLGen_User userSync = getMessagesStorage().getUserSync(this.userId);
                 this.currentUser = userSync;
                 if (userSync != null) {
                     getMessagesController().putUser(this.currentUser, true);
@@ -405,7 +406,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
                 return false;
             }
-            TLRPC.UserFull cachedUserFull = getMessagesController().getUserFull(this.userId);
+            TLGen_UserFull cachedUserFull = getMessagesController().getUserFull(this.userId);
             if (cachedUserFull != null) {
                 this.userInfo = cachedUserFull;
             }
@@ -414,10 +415,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             long j2 = this.chatId;
             if (j2 != 0) {
                 this.dialogId = -j2;
-                TLRPC.Chat chat = getMessagesController().getChat(Long.valueOf(this.chatId));
+                TLGen_Chat chat = getMessagesController().getChat(Long.valueOf(this.chatId));
                 this.currentChat = chat;
                 if (chat == null) {
-                    TLRPC.Chat chatSync = getMessagesStorage().getChatSync(this.chatId);
+                    TLGen_Chat chatSync = getMessagesStorage().getChatSync(this.chatId);
                     this.currentChat = chatSync;
                     if (chatSync != null) {
                         getMessagesController().putChat(this.currentChat, true);
@@ -427,7 +428,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
                     return false;
                 }
-                TLRPC.ChatFull cachedChatFull = getMessagesController().getChatFull(this.chatId);
+                TLGen_ChatFull cachedChatFull = getMessagesController().getChatFull(this.chatId);
                 if (cachedChatFull != null) {
                     this.chatInfo = cachedChatFull;
                 }
@@ -559,7 +560,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 public View createView(Context context) {
         int i;
         int i2;
-        TLRPC.UserFull userFull;
+        TLGen_UserFull userFull;
         int i3;
         int i4;
         this.hasOwnBackground = true;
@@ -574,7 +575,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             this.sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(this);
         }
         if (this.currentUser == null && this.userId != 0) {
-            TLRPC.User user = getMessagesController().getUser(Long.valueOf(this.userId));
+            TLGen_User user = getMessagesController().getUser(Long.valueOf(this.userId));
             this.currentUser = user;
             if (user == null && this.myProfile) {
                 this.currentUser = getUserConfig().getCurrentUser();
@@ -594,7 +595,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         this.giftOrbits = giftOrbitsController;
         giftOrbitsController.setOnGiftClickListener(new IosgramProfileV2OrbitController.OnGiftClickListener() {
             @Override
-            public void onGiftClick(TL_stars.SavedStarGift savedStarGift) {
+            public void onGiftClick(TLGen_SavedStarGift savedStarGift) {
                 IosgramProfileV2Activity.this.lambda_createView_0(savedStarGift);
             }
         });
@@ -820,7 +821,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         return this.rootView;
     }
 
-        public void lambda_createView_0(TL_stars.SavedStarGift savedStarGift) {
+        public void lambda_createView_0(TLGen_SavedStarGift savedStarGift) {
         if (getContext() == null) {
             return;
         }
@@ -926,20 +927,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             return;
         }
         if (this.userId != 0) {
-            TLRPC.User user = getMessagesController().getUser(Long.valueOf(this.userId));
+            TLGen_User user = getMessagesController().getUser(Long.valueOf(this.userId));
             if (user != null) {
                 this.currentUser = user;
             }
-            TLRPC.UserFull userFull = getMessagesController().getUserFull(this.userId);
+            TLGen_UserFull userFull = getMessagesController().getUserFull(this.userId);
             if (userFull != null) {
                 this.userInfo = userFull;
             }
         } else if (this.chatId != 0) {
-            TLRPC.Chat chat = getMessagesController().getChat(Long.valueOf(this.chatId));
+            TLGen_Chat chat = getMessagesController().getChat(Long.valueOf(this.chatId));
             if (chat != null) {
                 this.currentChat = chat;
             }
-            TLRPC.ChatFull chatFull = getMessagesController().getChatFull(this.chatId);
+            TLGen_ChatFull chatFull = getMessagesController().getChatFull(this.chatId);
             if (chatFull != null) {
                 this.chatInfo = chatFull;
             }
@@ -1497,15 +1498,15 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         String strT;
         String str;
         String str2;
-        TLRPC.ChatFull chatFull;
+        TLGen_ChatFull chatFull;
         if (this.actionButtonsRow == null || this.editNavBtn == null || this.moreNavBtn == null) {
             return;
         }
-        TLRPC.Chat chat = this.currentChat;
+        TLGen_Chat chat = this.currentChat;
         boolean canEditChat = chat != null && ChatObject.canChangeChatInfo(chat);
         this.channelCanPostStories = chat != null && ChatObject.isChannel(chat) && !chat.megagroup
                 && getMessagesController().getStoriesController().canPostStories(chat);
-        TLRPC.User user = this.currentUser;
+        TLGen_User user = this.currentUser;
         boolean canEditContact = (user != null && !this.myProfile && user.contact);
         this.canEditPeer = canEditChat || canEditContact;
         applyNavBarVisibility();
@@ -1523,7 +1524,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             // Telegram-iOS 13.5 ProfileSnapshotAdapter.swift:265: buttons = [] on own profile.
         } else {
             final boolean fromChat = isOpenedFromSameChat();
-            TLRPC.User user2 = this.currentUser;
+            TLGen_User user2 = this.currentUser;
             if (user2 != null && user2.bot) {
                 if (!fromChat) {
                     arrayList.add(new IosgramProfileV2Views.ActionSpec(1, R.drawable.ios_peer_info_buttonmessage, IosgramConfig.t("написать", "message"), () -> this.openChatWithPeer(), null));
@@ -1555,7 +1556,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 }
                 arrayList.add(new IosgramProfileV2Views.ActionSpec(5, R.drawable.ios_peer_info_buttonmore, IosgramConfig.t("ещё", "more"), () -> this.lambda_bindNavAndActionButtons_18(), null));
             } else {
-                TLRPC.Chat chat2 = this.currentChat;
+                TLGen_Chat chat2 = this.currentChat;
                 if (chat2 != null) {
                     boolean z3 = ChatObject.isChannel(chat2) && !this.currentChat.megagroup;
                     if (!z3) {
@@ -1692,7 +1693,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     // 33e: ported from a Vineflower decompile (jadx mis-structured this method: duplicated tail, inverted myProfile checks)
     private void bindCardsIfNeeded(boolean var1) {
         if (this.cardsStack != null && this.getContext() != null) {
-           TLRPC.User var10 = this.currentUser;
+           TLGen_User var10 = this.currentUser;
            int var4;
            if (var10 != null) {
               var4 = (int)var10.id;
@@ -1700,7 +1701,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               var4 = 0;
            }
 
-           TLRPC.Chat var46 = this.currentChat;
+           TLGen_Chat var46 = this.currentChat;
            int var5;
            if (var46 != null) {
               var5 = (int)var46.id;
@@ -1708,7 +1709,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               var5 = 0;
            }
 
-           TLRPC.UserFull var47 = this.userInfo;
+           TLGen_UserFull var47 = this.userInfo;
            int var2;
            if (var47 != null) {
               if (TextUtils.isEmpty(var47.about)) {
@@ -1720,7 +1721,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               var2 = 0;
            }
 
-           TLRPC.UserFull var48 = this.userInfo;
+           TLGen_UserFull var48 = this.userInfo;
            int var6;
            if (var48 != null) {
               var6 = (int)var48.personal_channel_id;
@@ -1728,7 +1729,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               var6 = 0;
            }
 
-           TLRPC.UserFull var49 = this.userInfo;
+           TLGen_UserFull var49 = this.userInfo;
            int var7;
            if (var49 != null && var49.birthday != null) {
               var7 = this.userInfo.birthday.day + (this.userInfo.birthday.month << 5);
@@ -1736,7 +1737,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               var7 = 0;
            }
 
-           TLRPC.UserFull var50 = this.userInfo;
+           TLGen_UserFull var50 = this.userInfo;
            int var8;
            if (var50 != null && var50.blocked) {
               var8 = 1;
@@ -1744,7 +1745,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               var8 = 0;
            }
 
-           TLRPC.ChatFull var51 = this.chatInfo;
+           TLGen_ChatFull var51 = this.chatInfo;
            int var3;
            if (var51 != null) {
               if (TextUtils.isEmpty(var51.about)) {
@@ -1756,7 +1757,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               var3 = 0;
            }
 
-           TLRPC.ChatFull var52 = this.chatInfo;
+           TLGen_ChatFull var52 = this.chatInfo;
            int var9;
            if (var52 != null) {
               var9 = var52.participants_count + this.chatInfo.admins_count * 7;
@@ -1770,10 +1771,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               this.lastCardsStateHash = var2;
               Context var13 = this.getContext();
               this.cardsStack.removeAllViews();
-              TLRPC.UserFull var53 = this.userInfo;
+              TLGen_UserFull var53 = this.userInfo;
               StringBuilder var12 = null;
               if (var53 != null && var53.personal_channel_id != 0L) {
-                 TLRPC.Chat var11 = this.getMessagesController().getChat(this.userInfo.personal_channel_id);
+                 TLGen_Chat var11 = this.getMessagesController().getChat(this.userInfo.personal_channel_id);
                  if (var11 == null) {
                     this.getMessagesController().loadFullChat(this.userInfo.personal_channel_id, this.classGuid, true);
                  } else {
@@ -1826,7 +1827,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
               if (var10 != null) {
                  var61 = UserObject.getPublicUsername(var10);
               } else {
-                 TLRPC.Chat var62 = this.currentChat;
+                 TLGen_Chat var62 = this.currentChat;
                  if (var62 != null) {
                     var61 = ChatObject.getPublicUsername(var62);
                  } else {
@@ -1838,12 +1839,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  if (!TextUtils.isEmpty(var61)) {
                     StringBuilder var104 = new StringBuilder("@");
                     var104.append(var61);
-                    TLRPC.User var86 = this.currentUser;
+                    TLGen_User var86 = this.currentUser;
                     ArrayList var87;
                     if (var86 != null) {
                        var87 = var86.usernames;
                     } else {
-                       TLRPC.Chat var88 = this.currentChat;
+                       TLGen_Chat var88 = this.currentChat;
                        if (var88 != null) {
                           var87 = var88.usernames;
                        } else {
@@ -1855,7 +1856,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                        ArrayList var16 = new ArrayList();
 
                        for (int var31 = 0; var31 < var87.size(); var31++) {
-                          TLRPC.TL_username var17 = (TLRPC.TL_username)var87.get(var31);
+                          TLGen_Username var17 = (TLGen_Username)var87.get(var31);
                           if (var17 != null && var17.active && !TextUtils.isEmpty(var17.username) && !var17.username.equalsIgnoreCase(var61)) {
                              StringBuilder var18 = new StringBuilder("@");
                              var18.append(var17.username);
@@ -1888,7 +1889,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                        break label317;
                     }
 
-                    TLRPC.ChatFull var63 = this.chatInfo;
+                    TLGen_ChatFull var63 = this.chatInfo;
                     var3 = var22;
                     if (var63 == null) {
                        break label317;
@@ -1921,12 +1922,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  var3 = var22 + 1;
               }
 
-              TLRPC.UserFull var65 = this.userInfo;
+              TLGen_UserFull var65 = this.userInfo;
               String var66;
               if (var65 != null) {
                  var66 = var65.about;
               } else {
-                 TLRPC.ChatFull var67 = this.chatInfo;
+                 TLGen_ChatFull var67 = this.chatInfo;
                  if (var67 != null) {
                     var66 = var67.about;
                  } else {
@@ -1936,7 +1937,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
               var22 = var3;
               if (!TextUtils.isEmpty(var66)) {
-                 TLRPC.User var91 = this.currentUser;
+                 TLGen_User var91 = this.currentUser;
                  String var92;
                  if (var91 != null && !var91.bot) {
                     var92 = LocaleController.getString(R.string.UserBio);
@@ -1950,7 +1951,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  var22 = var3 + 1;
               }
 
-              TLRPC.UserFull var68 = this.userInfo;
+              TLGen_UserFull var68 = this.userInfo;
               var3 = var22;
               if (var68 != null) {
                  var3 = var22;
@@ -1980,7 +1981,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                  }
               }
 
-              TLRPC.UserFull var71 = this.userInfo;
+              TLGen_UserFull var71 = this.userInfo;
               var4 = var3;
               if (var71 != null) {
                  var4 = var3;
@@ -1988,7 +1989,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     var4 = var3;
                     if (!TextUtils.isEmpty(this.userInfo.business_location.address)) {
                        String var106 = this.userInfo.business_location.address;
-                       TLRPC.GeoPoint var95 = this.userInfo.business_location.geo_point;
+                       TLGen_GeoPoint var95 = this.userInfo.business_location.geo_point;
                        IosgramProfileV2Views.InfoFieldRowView var72 = new IosgramProfileV2Views.InfoFieldRowView(
                           var13,
                           IosgramConfig.t("Адрес", "Location"),
@@ -2015,7 +2016,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
               if (!this.myProfile) {
                  // User/bot actions (gift, add/share contact, secret chat, block) live inside the «More» (⋯) menu.
-                 TLRPC.Chat var75 = this.currentChat;
+                 TLGen_Chat var75 = this.currentChat;
                  if (var75 != null) {
                     boolean var44;
                     if (ChatObject.isChannel(var75) && !this.currentChat.megagroup) {
@@ -2048,7 +2049,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                        var26 = 0;
                     }
 
-                    TLRPC.ChatFull var77 = this.chatInfo;
+                    TLGen_ChatFull var77 = this.chatInfo;
                     var4 = var26;
                     label265:
                     if (var77 != null) {
@@ -2098,7 +2099,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                        var4 = var3 + 1;
                     }
 
-                    TLRPC.ChatFull var79 = this.chatInfo;
+                    TLGen_ChatFull var79 = this.chatInfo;
                     var3 = var4;
                     if (var79 != null) {
                        var3 = var4;
@@ -2181,7 +2182,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
      }
 
 
-        public void lambda_bindCardsIfNeeded_23(TLRPC.Chat chat) {
+        public void lambda_bindCardsIfNeeded_23(TLGen_Chat chat) {
         Bundle bundle = new Bundle();
         bundle.putLong("chat_id", chat.id);
         presentFragment(new ChatActivity(bundle));
@@ -2223,7 +2224,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         return true;
     }
 
-        public void lambda_bindCardsIfNeeded_33(String str, TLRPC.GeoPoint geoPoint, View view) {
+        public void lambda_bindCardsIfNeeded_33(String str, TLGen_GeoPoint geoPoint, View view) {
         lambda_bindCardsIfNeeded_32(str, geoPoint);
     }
 
@@ -2331,7 +2332,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     }
 
         public void lambda_startPeerCall_40(boolean z) {
-        TLRPC.UserFull userFull;
+        TLGen_UserFull userFull;
         VoIPHelper.startCall(this.currentUser, z, z || ((userFull = this.userInfo) != null && userFull.video_calls_available), getParentActivity(), this.userInfo, getAccountInstance());
     }
 
@@ -2339,7 +2340,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (this.currentChat == null || getParentActivity() == null) {
             return;
         }
-        TLRPC.Chat chat = this.currentChat;
+        TLGen_Chat chat = this.currentChat;
         VoIPHelper.startCall(chat, null, null, !chat.call_active, getParentActivity(), this, getAccountInstance());
     }
 
@@ -2419,7 +2420,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             presentFragment(new UserInfoActivity());
             return;
         }
-        TLRPC.Chat chat = this.currentChat;
+        TLGen_Chat chat = this.currentChat;
         if (chat != null && ChatObject.canChangeChatInfo(chat)) {
             Bundle bundle = new Bundle();
             bundle.putLong("chat_id", this.currentChat.id);
@@ -2433,7 +2434,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     }
 
     private void showMoreMenu(View view) {
-        TLRPC.ChatFull chatFull;
+        TLGen_ChatFull chatFull;
         ItemOptions itemOptionsMakeOptions = ItemOptions.makeOptions(this, view);
         if (this.myProfile) {
             itemOptionsMakeOptions.add(R.drawable.ios_chat_context_menu_edit, IosgramConfig.t("Изменить профиль", "Edit Profile"), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda29
@@ -2450,7 +2451,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             });
             itemOptionsMakeOptions.add(R.drawable.ios_settings_qricon, IosgramConfig.t("Показать QR-код", "Show QR Code"), () -> this.openPeerQrSheet());
         } else {
-            TLRPC.User user = this.currentUser;
+            TLGen_User user = this.currentUser;
             boolean z = false;
             if (user != null) {
                 final boolean isDeleted = UserObject.isDeleted(user);
@@ -2471,7 +2472,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     }
                     itemOptionsMakeOptions.addGap();
                 }
-                TLRPC.UserFull userFull = this.userInfo;
+                TLGen_UserFull userFull = this.userInfo;
                 if (userFull != null && userFull.blocked) {
                     z = true;
                 }
@@ -2479,7 +2480,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                         : (user.bot ? IosgramConfig.t("Остановить бота", "Stop Bot") : LocaleController.getString(R.string.BlockContact));
                 itemOptionsMakeOptions.add(R.drawable.ios_chat_context_menu_ban, blockLabel, !z, () -> this.toggleBlockPeer());
             } else {
-                TLRPC.Chat chat = this.currentChat;
+                TLGen_Chat chat = this.currentChat;
                 if (chat != null) {
                     if (ChatObject.canChangeChatInfo(chat)) {
                         itemOptionsMakeOptions.add(R.drawable.ios_chat_context_menu_edit, LocaleController.getString(R.string.ChannelEdit), () -> this.openEditScreen());
@@ -2487,7 +2488,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                     if (!TextUtils.isEmpty(ChatObject.getPublicUsername(this.currentChat)) || ((chatFull = this.chatInfo) != null && chatFull.exported_invite != null)) {
                         itemOptionsMakeOptions.add(R.drawable.ios_chat_context_menu_share, LocaleController.getString(R.string.ShareLink), () -> this.sharePeer());
                     }
-                    TLRPC.ChatFull chatFull2 = this.chatInfo;
+                    TLGen_ChatFull chatFull2 = this.chatInfo;
                     if (chatFull2 != null && chatFull2.can_view_stats) {
                         itemOptionsMakeOptions.add(R.drawable.ios_chat_context_menu_statistics, LocaleController.getString(R.string.Statistics), new Runnable() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda30
                             @Override // java.lang.Runnable
@@ -2581,7 +2582,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     }
 
     private void showPhoneOptionsPopup(View view, final String str, boolean z) {
-        TLRPC.UserFull userFull;
+        TLGen_UserFull userFull;
         final String str2 = PhoneFormat.getInstance().format("+" + str);
         ItemOptions itemOptionsMakeOptions = ItemOptions.makeOptions(this, view);
         if (!z) {
@@ -2677,7 +2678,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 presentFragment(new org.telegram.ui.QrShare.QrShareActivity(args));
                 return;
             }
-            TLRPC.ChatFull chatFull = this.chatInfo;
+            TLGen_ChatFull chatFull = this.chatInfo;
             if (chatFull != null && chatFull.exported_invite != null && !TextUtils.isEmpty(chatFull.exported_invite.link)) {
                 showQrForLink(this.currentChat.title, chatFull.exported_invite.link);
             }
@@ -2701,18 +2702,18 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         public void sharePeer() {
         String publicUsername;
         if (getContext() != null) {
-            TLRPC.User user = this.currentUser;
+            TLGen_User user = this.currentUser;
             String str = null;
             if (user != null) {
                 publicUsername = UserObject.getPublicUsername(user);
             } else {
-                TLRPC.Chat chat = this.currentChat;
+                TLGen_Chat chat = this.currentChat;
                 publicUsername = chat != null ? ChatObject.getPublicUsername(chat) : null;
             }
             if (!TextUtils.isEmpty(publicUsername)) {
                 str = "https://" + getMessagesController().linkPrefix + "/" + publicUsername;
             } else {
-                TLRPC.ChatFull chatFull = this.chatInfo;
+                TLGen_ChatFull chatFull = this.chatInfo;
                 if (chatFull != null && chatFull.exported_invite != null) {
                     str = this.chatInfo.exported_invite.link;
                 }
@@ -2722,7 +2723,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 showDialog(new ShareAlert(getContext(), (ArrayList) null, str2, false, str2, false, this.resourceProvider));
                 return;
             }
-            TLRPC.User user2 = this.currentUser;
+            TLGen_User user2 = this.currentUser;
             if (user2 == null || TextUtils.isEmpty(user2.phone)) {
                 return;
             }
@@ -2778,7 +2779,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (this.currentUser == null || getContext() == null) {
             return;
         }
-        TLRPC.UserFull userFull = this.userInfo;
+        TLGen_UserFull userFull = this.userInfo;
         if (userFull != null && userFull.blocked) {
             getMessagesController().unblockPeer(this.currentUser.id);
         } else {
@@ -2799,8 +2800,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             return;
         }
         boolean zIsForum = ChatObject.isForum(this.currentChat);
-        TLRPC.Chat chat = this.currentChat;
-        AlertsCreator.createClearOrDeleteDialogAlert(this, false, chat, (TLRPC.User) null, false, zIsForum || chat.creator, false, !zIsForum, new MessagesStorage.BooleanCallback() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda11
+        TLGen_Chat chat = this.currentChat;
+        AlertsCreator.createClearOrDeleteDialogAlert(this, false, chat, (TLGen_User) null, false, zIsForum || chat.creator, false, !zIsForum, new MessagesStorage.BooleanCallback() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda11
             public final void run(boolean z) {
                 IosgramProfileV2Activity.this.lambda_confirmLeaveChat_60(z);
             }
@@ -2825,7 +2826,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         presentFragment(chatUsersActivity);
     }
 
-            public void lambda_bindCardsIfNeeded_32(String str, TLRPC.GeoPoint geoPoint) {
+            public void lambda_bindCardsIfNeeded_32(String str, TLGen_GeoPoint geoPoint) {
         String str2;
         if (getParentActivity() != null) {
             try {
@@ -2856,7 +2857,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         if (this.savedMusicList == null) {
             this.savedMusicList = new MessagesController.SavedMusicList(this.currentAccount, this.dialogId);
         }
-        TLRPC.UserFull userFull = this.userInfo;
+        TLGen_UserFull userFull = this.userInfo;
         if (userFull != null && userFull.saved_music != null && this.savedMusicList.list.isEmpty()) {
             this.savedMusicList.setup(userFull.saved_music);
         }
@@ -2919,8 +2920,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         showDialog(new AudioPlayerAlert(getContext(), this.resourceProvider));
     }
 
-    private void loadPersonalChannelMessage(final TLRPC.Chat chat, int i) {
-        TLRPC.TL_channels_getMessages tL_channels_getMessages = new TLRPC.TL_channels_getMessages();
+    private void loadPersonalChannelMessage(final TLGen_Chat chat, int i) {
+        TLMethod_channels_getMessages tL_channels_getMessages = new TLMethod_channels_getMessages();
         tL_channels_getMessages.channel = MessagesController.getInputChannel(chat);
         tL_channels_getMessages.id.add(Integer.valueOf(i));
         getConnectionsManager().sendRequest(tL_channels_getMessages, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda73
@@ -2930,9 +2931,9 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         });
     }
 
-        public void lambda_loadPersonalChannelMessage_62(final TLRPC.Chat chat, TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            final TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+        public void lambda_loadPersonalChannelMessage_62(final TLGen_Chat chat, TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
+        if (tLObject instanceof TLGen_messages_Messages) {
+            final TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             if (messages_messages.messages.isEmpty()) {
                 return;
             }
@@ -2945,7 +2946,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         }
     }
 
-        public void lambda_loadPersonalChannelMessage_61(TLRPC.messages_Messages messages_messages, TLRPC.Chat chat) {
+        public void lambda_loadPersonalChannelMessage_61(TLGen_messages_Messages messages_messages, TLGen_Chat chat) {
         if (isFinishing() || this.rootView == null) {
             return;
         }
@@ -2990,7 +2991,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 this.rootView != null ? this.rootView.statusPaint.getFontMetricsInt() : null, false);
     }
 
-    private String formatBirthdayString(TL_account.TL_birthday tL_birthday) {
+    private String formatBirthdayString(TLGen_Birthday tL_birthday) {
         if (tL_birthday.day <= 0 || tL_birthday.month <= 0) {
             return null;
         }
@@ -3014,18 +3015,18 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     }
 
         public String resolvePeerTitle() {
-        TLRPC.User user = this.currentUser;
+        TLGen_User user = this.currentUser;
         if (user != null) {
             return UserObject.getUserName(user);
         }
-        TLRPC.Chat chat = this.currentChat;
+        TLGen_Chat chat = this.currentChat;
         return (chat == null || chat.title == null) ? "" : this.currentChat.title;
     }
 
         public String resolvePeerStatus(boolean[] zArr) {
         boolean z;
         zArr[0] = false;
-        TLRPC.User user = this.currentUser;
+        TLGen_User user = this.currentUser;
         if (user != null) {
             if (user.id == 777000 || this.currentUser.id == 42777) {
                 return LocaleController.getString(R.string.ServiceNotifications);
@@ -3047,11 +3048,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             }
             return LocaleController.formatUserStatus(this.currentAccount, this.currentUser);
         }
-        TLRPC.Chat chat = this.currentChat;
+        TLGen_Chat chat = this.currentChat;
         if (chat != null) {
             z = ChatObject.isChannel(chat) && !this.currentChat.megagroup;
             int i = this.currentChat.participants_count;
-            TLRPC.ChatFull chatFull = this.chatInfo;
+            TLGen_ChatFull chatFull = this.chatInfo;
             int iMax = Math.max(i, chatFull != null ? chatFull.participants_count : 0);
             if (iMax > 0) {
                 if (z) {
@@ -3076,8 +3077,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     public void didReceivedNotification(int i, int i2, Object... objArr) {
         if (i == NotificationCenter.userInfoDidLoad) {
             if (((Long) objArr[0]).longValue() == this.userId) {
-                TLRPC.UserFull prevUserInfo = this.userInfo;
-                TLRPC.UserFull userFull = (TLRPC.UserFull) objArr[1];
+                TLGen_UserFull prevUserInfo = this.userInfo;
+                TLGen_UserFull userFull = (TLGen_UserFull) objArr[1];
                 this.userInfo = userFull;
                 long prevMusicId = (prevUserInfo != null && prevUserInfo.saved_music != null) ? prevUserInfo.saved_music.id : 0L;
                 long nextMusicId = (userFull != null && userFull.saved_music != null) ? userFull.saved_music.id : 0L;
@@ -3094,7 +3095,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             return;
         }
         if (i == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) objArr[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) objArr[0];
             if (chatFull != null && chatFull.id == this.chatId) {
                 this.chatInfo = chatFull;
                 SharedMediaLayout sharedMediaLayout2 = this.sharedMediaLayout;
@@ -3198,11 +3199,11 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 if ((mask & MessagesController.UPDATE_MASK_AVATAR) != 0) {
                     long latestPhotoId = Long.MIN_VALUE;
                     if (this.userId != 0L) {
-                        final TLRPC.User u = getMessagesController().getUser(this.userId);
+                        final TLGen_User u = getMessagesController().getUser(this.userId);
                         latestPhotoId = (u != null && u.photo != null && !(u.photo instanceof TLRPC.TL_userProfilePhotoEmpty))
                                 ? u.photo.photo_id : 0L;
                     } else if (this.chatId != 0L) {
-                        final TLRPC.Chat c = getMessagesController().getChat(this.chatId);
+                        final TLGen_Chat c = getMessagesController().getChat(this.chatId);
                         latestPhotoId = (c != null && c.photo != null && !(c.photo instanceof TLRPC.TL_chatPhotoEmpty))
                                 ? c.photo.photo_id : 0L;
                     }
@@ -3307,7 +3308,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         scrollToSharedMedia(true);
     }
 
-    public TLRPC.Chat getCurrentChat() {
+    public TLGen_Chat getCurrentChat() {
         return this.currentChat;
     }
 
@@ -3387,7 +3388,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
 
 
         public void onAvatarTapped() {
-        TLRPC.Chat chat;
+        TLGen_Chat chat;
         if (getMessagesController().getStoriesController().hasStories(this.dialogId) && getContext() != null) {
             getOrCreateStoryViewer().open(getContext(), this.dialogId, new StoryViewer.PlaceProvider() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda0
                 @Override // org.telegram.ui.Stories.StoryViewer.PlaceProvider
@@ -3687,7 +3688,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         final long reqDialogId = this.dialogId;
         this.expandedPhotosLoading = true;
         if (this.currentUser != null) {
-            final TLRPC.TL_photos_getUserPhotos req = new TLRPC.TL_photos_getUserPhotos();
+            final TLMethod_photos_getUserPhotos req = new TLMethod_photos_getUserPhotos();
             req.user_id = getMessagesController().getInputUser(this.currentUser);
             req.offset = 0;
             req.max_id = 0;
@@ -3696,12 +3697,12 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                 this.expandedPhotosLoading = false;
                 if (isFinishing() || this.dialogId != reqDialogId) return;
                 final ArrayList<TLRPC.Photo> list = new ArrayList<>();
-                final TLRPC.UserFull uf = this.userInfo != null ? this.userInfo : getMessagesController().getUserFull(reqDialogId);
+                final TLGen_UserFull uf = this.userInfo != null ? this.userInfo : getMessagesController().getUserFull(reqDialogId);
                 if (uf != null && uf.personal_photo instanceof TLRPC.TL_photo) {
                     list.add(uf.personal_photo);
                 }
-                if (response instanceof TLRPC.photos_Photos) {
-                    final TLRPC.photos_Photos res = (TLRPC.photos_Photos) response;
+                if (response instanceof TLGen_photos_Photos) {
+                    final TLGen_photos_Photos res = (TLGen_photos_Photos) response;
                     if (res.users != null && !res.users.isEmpty()) {
                         getMessagesStorage().putUsersAndChats(res.users, null, true, true);
                         getMessagesController().putUsers(res.users, false);
@@ -3735,20 +3736,20 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         } else if (this.currentChat != null) {
             final ArrayList<TLRPC.Photo> list = new ArrayList<>();
             if (primary != null) list.add(primary);
-            final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+            final TLMethod_messages_search req = new TLMethod_messages_search();
             req.peer = getMessagesController().getInputPeer(-this.currentChat.id);
-            req.filter = new TLRPC.TL_inputMessagesFilterChatPhotos();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterChatPhotos();
             req.q = "";
             req.limit = 30;
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 this.expandedPhotosLoading = false;
                 if (isFinishing() || this.dialogId != reqDialogId) return;
-                if (response instanceof TLRPC.messages_Messages) {
-                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                if (response instanceof TLGen_messages_Messages) {
+                    final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                     if (res.messages != null) {
                         for (int i = 0; i < res.messages.size(); i++) {
                             final TLRPC.Message m = res.messages.get(i);
-                            if (m != null && m.action instanceof TLRPC.TL_messageActionChatEditPhoto && m.action.photo instanceof TLRPC.TL_photo) {
+                            if (m != null && m.action instanceof TLGen_MessageAction_messageActionChatEditPhoto && m.action.photo instanceof TLRPC.TL_photo) {
                                 final TLRPC.Photo p = m.action.photo;
                                 boolean dup = false;
                                 for (int j = 0; j < list.size(); j++) {
@@ -4136,7 +4137,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             openSingleAvatarPhoto();
             return;
         }
-        final TLRPC.TL_photos_getUserPhotos req = new TLRPC.TL_photos_getUserPhotos();
+        final TLMethod_photos_getUserPhotos req = new TLMethod_photos_getUserPhotos();
         req.user_id = getMessagesController().getInputUser(this.currentUser);
         req.offset = 0;
         req.max_id = 0;
@@ -4144,8 +4145,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (getParentActivity() == null) return;
             final ArrayList<TLRPC.Photo> photos = new ArrayList<>();
-            if (response instanceof TLRPC.photos_Photos) {
-                final TLRPC.photos_Photos res = (TLRPC.photos_Photos) response;
+            if (response instanceof TLGen_photos_Photos) {
+                final TLGen_photos_Photos res = (TLGen_photos_Photos) response;
                 if (res.photos != null) {
                     for (int i = 0; i < res.photos.size(); i++) {
                         final TLRPC.Photo p = res.photos.get(i);
@@ -4230,8 +4231,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                         btn.setTextColor(IosColors.accent());
                         btn.setBackground(org.telegram.ui.ios.IosLiquidPillDrawable.filterPill(false, Theme.isCurrentThemeDark()));
                         btn.setOnClickListener(v -> {
-                            final TLRPC.TL_photos_updateProfilePhoto upd = new TLRPC.TL_photos_updateProfilePhoto();
-                            final TLRPC.TL_inputPhoto ip = new TLRPC.TL_inputPhoto();
+                            final TLMethod_photos_updateProfilePhoto upd = new TLMethod_photos_updateProfilePhoto();
+                            final TLGen_InputPhoto_inputPhoto ip = new TLGen_InputPhoto_inputPhoto();
                             ip.id = photo.id;
                             ip.access_hash = photo.access_hash;
                             ip.file_reference = photo.file_reference != null ? photo.file_reference : new byte[0];
@@ -4240,8 +4241,8 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                                 if (e2 == null) {
                                     bs.dismiss();
                                     TLRPC.Photo newPhoto = photo;
-                                    if (r2 instanceof TLRPC.TL_photos_photo) {
-                                        final TLRPC.TL_photos_photo pp = (TLRPC.TL_photos_photo) r2;
+                                    if (r2 instanceof TLGen_photos_Photo) {
+                                        final TLGen_photos_Photo pp = (TLGen_photos_Photo) r2;
                                         if (pp.users != null && !pp.users.isEmpty()) {
                                             getMessagesController().putUsers(pp.users, false);
                                         }
@@ -4249,7 +4250,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                                             newPhoto = pp.photo;
                                         }
                                     }
-                                    TLRPC.User user = getMessagesController().getUser(getUserConfig().getClientUserId());
+                                    TLGen_User user = getMessagesController().getUser(getUserConfig().getClientUserId());
                                     if (user == null) user = this.currentUser;
                                     if (user != null) {
                                         final TLRPC.PhotoSize bigSize = org.telegram.messenger.FileLoader.getClosestPhotoSizeWithSize(newPhoto.sizes, 800);
@@ -4265,10 +4266,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                                         user.flags |= 32;
                                         getUserConfig().setCurrentUser(user);
                                         getUserConfig().saveConfig(true);
-                                        final ArrayList<TLRPC.User> users = new ArrayList<>(1);
+                                        final ArrayList<TLGen_User> users = new ArrayList<>(1);
                                         users.add(user);
                                         getMessagesStorage().putUsersAndChats(users, null, false, true);
-                                        final TLRPC.UserFull uf = getMessagesController().getUserFull(user.id);
+                                        final TLGen_UserFull uf = getMessagesController().getUserFull(user.id);
                                         if (uf != null) {
                                             uf.profile_photo = newPhoto;
                                             getMessagesStorage().updateUserInfo(uf, false);
@@ -4611,10 +4612,10 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         }
 
         private boolean isLastSeenHidden() {
-            final TLRPC.User u = IosgramProfileV2Activity.this.currentUser;
+            final TLGen_User u = IosgramProfileV2Activity.this.currentUser;
             if (u == null || u.bot || IosgramProfileV2Activity.this.myProfile || u.status == null) return false;
-            return u.status instanceof TLRPC.TL_userStatusRecently || u.status instanceof TLRPC.TL_userStatusLastWeek
-                    || u.status instanceof TLRPC.TL_userStatusLastMonth;
+            return u.status instanceof TLGen_UserStatus_userStatusRecently || u.status instanceof TLGen_UserStatus_userStatusLastWeek
+                    || u.status instanceof TLGen_UserStatus_userStatusLastMonth;
         }
 
         private void onWhenChipTapped() {

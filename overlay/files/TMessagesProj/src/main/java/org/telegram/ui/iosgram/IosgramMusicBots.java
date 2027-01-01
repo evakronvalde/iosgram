@@ -60,6 +60,7 @@ import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.IosListIcons;
 import org.telegram.utils.recorder.audio.AudioRecordingSession;
+import org.telegram.tlgen.*;
 
 public final class IosgramMusicBots {
     private static final String KEY_CATALOG_ALBUMS = "catalog_album_search_v1";
@@ -362,7 +363,7 @@ public final class IosgramMusicBots {
             queryResolvedSource(i, source, userOrChat, str, searchBundle, hashSet, runnable);
             return;
         }
-        TLRPC.TL_contacts_resolveUsername tL_contacts_resolveUsername = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername tL_contacts_resolveUsername = new TLMethod_contacts_resolveUsername();
         tL_contacts_resolveUsername.username = source.username;
         connectionsManager.sendRequest(tL_contacts_resolveUsername, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda37
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -378,8 +379,8 @@ public final class IosgramMusicBots {
 
     static void lambda_searchSingleSource_4(TLObject tLObject, MessagesController messagesController, int i, Source source, String str, SearchBundle searchBundle, HashSet hashSet, Runnable runnable) {
         TLObject tLObject2;
-        if (tLObject instanceof TLRPC.TL_contacts_resolvedPeer) {
-            TLRPC.TL_contacts_resolvedPeer tL_contacts_resolvedPeer = (TLRPC.TL_contacts_resolvedPeer) tLObject;
+        if (tLObject instanceof TLGen_contacts_ResolvedPeer) {
+            TLGen_contacts_ResolvedPeer tL_contacts_resolvedPeer = (TLGen_contacts_ResolvedPeer) tLObject;
             messagesController.putUsers(tL_contacts_resolvedPeer.users, false);
             messagesController.putChats(tL_contacts_resolvedPeer.chats, false);
             if (tL_contacts_resolvedPeer.users.isEmpty()) {
@@ -399,8 +400,8 @@ public final class IosgramMusicBots {
         String str2;
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(i);
         final MessagesController messagesController = MessagesController.getInstance(i);
-        if (tLObject instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) tLObject;
+        if (tLObject instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) tLObject;
             final int size = searchBundle.botTracks.size();
             final int[] iArr = {user.bot ? 2 : 1};
             final Runnable runnable2 = new Runnable() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda4
@@ -410,9 +411,9 @@ public final class IosgramMusicBots {
                 }
             };
             if (user.bot) {
-                TLRPC.TL_messages_getInlineBotResults tL_messages_getInlineBotResults = new TLRPC.TL_messages_getInlineBotResults();
+                TLMethod_messages_getInlineBotResults tL_messages_getInlineBotResults = new TLMethod_messages_getInlineBotResults();
                 tL_messages_getInlineBotResults.bot = messagesController.getInputUser(user);
-                tL_messages_getInlineBotResults.peer = new TLRPC.TL_inputPeerSelf();
+                tL_messages_getInlineBotResults.peer = new TLGen_InputPeer_inputPeerSelf();
                 str2 = str;
                 tL_messages_getInlineBotResults.query = str2;
                 tL_messages_getInlineBotResults.offset = "";
@@ -432,14 +433,14 @@ public final class IosgramMusicBots {
             searchPeerMusic(i, messagesController.getInputPeer(user.id), source.username, str2, searchBundle, hashSet, runnable2);
             return;
         }
-        if (tLObject instanceof TLRPC.Chat) {
-            searchPeerMusic(i, messagesController.getInputPeer(-((TLRPC.Chat) tLObject).id), source.username, str, searchBundle, hashSet, runnable);
+        if (tLObject instanceof TLGen_Chat) {
+            searchPeerMusic(i, messagesController.getInputPeer(-((TLGen_Chat) tLObject).id), source.username, str, searchBundle, hashSet, runnable);
         } else {
             runnable.run();
         }
     }
 
-    static void lambda_queryResolvedSource_6(int[] iArr, TLRPC.User user, SearchBundle searchBundle, int i, String str, int i2, Source source, HashSet hashSet, Runnable runnable) {
+    static void lambda_queryResolvedSource_6(int[] iArr, TLGen_User user, SearchBundle searchBundle, int i, String str, int i2, Source source, HashSet hashSet, Runnable runnable) {
         int i3 = iArr[0] - 1;
         iArr[0] = i3;
         if (i3 > 0) {
@@ -452,20 +453,20 @@ public final class IosgramMusicBots {
         }
     }
 
-    static void lambda_queryResolvedSource_7(TLObject tLObject, MessagesController messagesController, Source source, HashSet hashSet, TLRPC.User user, int i, SearchBundle searchBundle, Runnable runnable) {
+    static void lambda_queryResolvedSource_7(TLObject tLObject, MessagesController messagesController, Source source, HashSet hashSet, TLGen_User user, int i, SearchBundle searchBundle, Runnable runnable) {
         String musicAuthor;
-        if (tLObject instanceof TLRPC.messages_BotResults) {
-            TLRPC.messages_BotResults messages_botresults = (TLRPC.messages_BotResults) tLObject;
+        if (tLObject instanceof TLGen_messages_BotResults) {
+            TLGen_messages_BotResults messages_botresults = (TLGen_messages_BotResults) tLObject;
             messagesController.putUsers(messages_botresults.users, false);
             int iAbs = (-900000) - Math.abs(source.username.hashCode() % 50000);
-            for (TLRPC.BotInlineResult botInlineResult : messages_botresults.results) {
+            for (TLGen_BotInlineResult botInlineResult : messages_botresults.results) {
                 TLRPC.Document documentExtractInlineAudioDocument = extractInlineAudioDocument(botInlineResult, botInlineResult.title, botInlineResult.description);
                 if (documentExtractInlineAudioDocument != null && hashSet.add(Long.valueOf(documentExtractInlineAudioDocument.id))) {
                     TLRPC.TL_message tL_message = new TLRPC.TL_message();
                     int i2 = iAbs - 1;
                     tL_message.id = iAbs;
                     tL_message.dialog_id = user.id;
-                    tL_message.peer_id = new TLRPC.TL_peerUser();
+                    tL_message.peer_id = new TLGen_Peer_peerUser();
                     tL_message.peer_id.user_id = user.id;
                     tL_message.date = ConnectionsManager.getInstance(i).getCurrentTime();
                     tL_message.message = botInlineResult.title != null ? botInlineResult.title : "";
@@ -559,7 +560,7 @@ public final class IosgramMusicBots {
         }
     }
 
-    private static TLRPC.Document extractInlineAudioDocument(TLRPC.BotInlineResult botInlineResult, String str, String str2) {
+    private static TLRPC.Document extractInlineAudioDocument(TLGen_BotInlineResult botInlineResult, String str, String str2) {
         if (botInlineResult == null || botInlineResult.document == null || !isPlayableAudioDoc(botInlineResult.document)) {
             return null;
         }
@@ -567,15 +568,15 @@ public final class IosgramMusicBots {
         return botInlineResult.document;
     }
 
-    private static void searchPeerMusic(final int i, TLRPC.InputPeer inputPeer, final String str, final String str2, final SearchBundle searchBundle, final HashSet<Long> hashSet, final Runnable runnable) {
-        if (inputPeer == null || (inputPeer instanceof TLRPC.TL_inputPeerEmpty)) {
+    private static void searchPeerMusic(final int i, TLGen_InputPeer inputPeer, final String str, final String str2, final SearchBundle searchBundle, final HashSet<Long> hashSet, final Runnable runnable) {
+        if (inputPeer == null || (inputPeer instanceof TLGen_InputPeer_inputPeerEmpty)) {
             runnable.run();
             return;
         }
-        TLRPC.TL_messages_search tL_messages_search = new TLRPC.TL_messages_search();
+        TLMethod_messages_search tL_messages_search = new TLMethod_messages_search();
         tL_messages_search.peer = inputPeer;
         tL_messages_search.q = str2;
-        tL_messages_search.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        tL_messages_search.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         tL_messages_search.limit = 40;
         tL_messages_search.top_msg_id = 0;
         ConnectionsManager.getInstance(i).sendRequest(tL_messages_search, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda34
@@ -591,8 +592,8 @@ public final class IosgramMusicBots {
     }
 
     static void lambda_searchPeerMusic_9(TLObject tLObject, int i, String str, String str2, SearchBundle searchBundle, HashSet hashSet, Runnable runnable) {
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+        if (tLObject instanceof TLGen_messages_Messages) {
+            TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             MessagesController.getInstance(i).putUsers(messages_messages.users, false);
             MessagesController.getInstance(i).putChats(messages_messages.chats, false);
             parseBotReplyMessages(i, str, messages_messages.messages, str2, searchBundle, hashSet);
@@ -600,15 +601,15 @@ public final class IosgramMusicBots {
         runnable.run();
     }
 
-    private static void queryChatBotSilently(final int i, final Source source, final TLRPC.User user, final String str, final SearchBundle searchBundle, final HashSet<Long> hashSet, final Runnable runnable) {
+    private static void queryChatBotSilently(final int i, final Source source, final TLGen_User user, final String str, final SearchBundle searchBundle, final HashSet<Long> hashSet, final Runnable runnable) {
         final MessagesController messagesController = MessagesController.getInstance(i);
         final ConnectionsManager connectionsManager = ConnectionsManager.getInstance(i);
-        final TLRPC.InputPeer inputPeer = messagesController.getInputPeer(user.id);
-        if (inputPeer == null || (inputPeer instanceof TLRPC.TL_inputPeerEmpty)) {
+        final TLGen_InputPeer inputPeer = messagesController.getInputPeer(user.id);
+        if (inputPeer == null || (inputPeer instanceof TLGen_InputPeer_inputPeerEmpty)) {
             runnable.run();
             return;
         }
-        TLRPC.TL_messages_getHistory tL_messages_getHistory = new TLRPC.TL_messages_getHistory();
+        TLMethod_messages_getHistory tL_messages_getHistory = new TLMethod_messages_getHistory();
         tL_messages_getHistory.peer = inputPeer;
         tL_messages_getHistory.limit = 6;
         connectionsManager.sendRequest(tL_messages_getHistory, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda10
@@ -623,11 +624,11 @@ public final class IosgramMusicBots {
         });
     }
 
-    static void lambda_queryChatBotSilently_12(TLObject tLObject, MessagesController messagesController, String str, final SearchBundle searchBundle, final int i, Source source, final HashSet hashSet, final Runnable runnable, TLRPC.User user, final TLRPC.InputPeer inputPeer, ConnectionsManager connectionsManager) {
+    static void lambda_queryChatBotSilently_12(TLObject tLObject, MessagesController messagesController, String str, final SearchBundle searchBundle, final int i, Source source, final HashSet hashSet, final Runnable runnable, TLGen_User user, final TLGen_InputPeer inputPeer, ConnectionsManager connectionsManager) {
         Source source2;
         final int i2;
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+        if (tLObject instanceof TLGen_messages_Messages) {
+            TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             messagesController.putUsers(messages_messages.users, false);
             messagesController.putChats(messages_messages.chats, false);
             int i3 = 0;
@@ -684,7 +685,7 @@ public final class IosgramMusicBots {
         }
     }
 
-    static void lambda_queryChatBotSilently_11(Runnable runnable, int i, TLRPC.InputPeer inputPeer, Source source, int i2, SearchBundle searchBundle, HashSet hashSet, TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
+    static void lambda_queryChatBotSilently_11(Runnable runnable, int i, TLGen_InputPeer inputPeer, Source source, int i2, SearchBundle searchBundle, HashSet hashSet, TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
         if (tLRPC$TL_error != null) {
             AndroidUtilities.runOnUIThread(runnable);
         } else {
@@ -692,7 +693,7 @@ public final class IosgramMusicBots {
         }
     }
 
-    private static void pollBotReplyHistory(final int i, final TLRPC.InputPeer inputPeer, final String str, final int i2, final int i3, final SearchBundle searchBundle, final HashSet<Long> hashSet, final Runnable runnable) {
+    private static void pollBotReplyHistory(final int i, final TLGen_InputPeer inputPeer, final String str, final int i2, final int i3, final SearchBundle searchBundle, final HashSet<Long> hashSet, final Runnable runnable) {
         int[] iArr = {1150, 1300, 1600, LiveCommentsView.MAX_MESSAGES_COUNT};
         if (i3 >= 4) {
             AndroidUtilities.runOnUIThread(runnable);
@@ -706,8 +707,8 @@ public final class IosgramMusicBots {
         }
     }
 
-    static void lambda_pollBotReplyHistory_16(final TLRPC.InputPeer inputPeer, final int i, final int i2, final SearchBundle searchBundle, final String str, final HashSet hashSet, final Runnable runnable, final int i3) {
-        TLRPC.TL_messages_getHistory tL_messages_getHistory = new TLRPC.TL_messages_getHistory();
+    static void lambda_pollBotReplyHistory_16(final TLGen_InputPeer inputPeer, final int i, final int i2, final SearchBundle searchBundle, final String str, final HashSet hashSet, final Runnable runnable, final int i3) {
+        TLMethod_messages_getHistory tL_messages_getHistory = new TLMethod_messages_getHistory();
         tL_messages_getHistory.peer = inputPeer;
         tL_messages_getHistory.limit = 8;
         ConnectionsManager.getInstance(i).sendRequest(tL_messages_getHistory, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda32
@@ -722,9 +723,9 @@ public final class IosgramMusicBots {
         });
     }
 
-    static void lambda_pollBotReplyHistory_14(TLObject tLObject, int i, int i2, SearchBundle searchBundle, String str, HashSet hashSet, Runnable runnable, TLRPC.InputPeer inputPeer, int i3) {
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+    static void lambda_pollBotReplyHistory_14(TLObject tLObject, int i, int i2, SearchBundle searchBundle, String str, HashSet hashSet, Runnable runnable, TLGen_InputPeer inputPeer, int i3) {
+        if (tLObject instanceof TLGen_messages_Messages) {
+            TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             MessagesController.getInstance(i).putUsers(messages_messages.users, false);
             MessagesController.getInstance(i).putChats(messages_messages.chats, false);
             ArrayList arrayList = new ArrayList();
@@ -925,15 +926,15 @@ public final class IosgramMusicBots {
         final int currentAccount = baseFragment.getCurrentAccount();
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         final ConnectionsManager connectionsManager = ConnectionsManager.getInstance(currentAccount);
-        final TLRPC.InputPeer inputPeer = messagesController.getInputPeer(track.botPeerId);
-        if (inputPeer == null || (inputPeer instanceof TLRPC.TL_inputPeerEmpty)) {
+        final TLGen_InputPeer inputPeer = messagesController.getInputPeer(track.botPeerId);
+        if (inputPeer == null || (inputPeer instanceof TLGen_InputPeer_inputPeerEmpty)) {
             return;
         }
         track.botFetching = true;
         if (runnable != null) {
             runnable.run();
         }
-        TLRPC.TL_messages_getHistory tL_messages_getHistory = new TLRPC.TL_messages_getHistory();
+        TLMethod_messages_getHistory tL_messages_getHistory = new TLMethod_messages_getHistory();
         tL_messages_getHistory.peer = inputPeer;
         tL_messages_getHistory.limit = 3;
         connectionsManager.sendRequest(tL_messages_getHistory, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda35
@@ -948,17 +949,17 @@ public final class IosgramMusicBots {
         });
     }
 
-    static void lambda_resolveAndPlayCallbackTrack_19(final IosgramMusicLibrary.Track track, TLObject tLObject, final TLRPC.InputPeer inputPeer, ConnectionsManager connectionsManager, final BaseFragment baseFragment, final int i, final Runnable runnable) {
+    static void lambda_resolveAndPlayCallbackTrack_19(final IosgramMusicLibrary.Track track, TLObject tLObject, final TLGen_InputPeer inputPeer, ConnectionsManager connectionsManager, final BaseFragment baseFragment, final int i, final Runnable runnable) {
         int i2 = track.botMenuMsgId;
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            for (TLRPC.Message message : ((TLRPC.messages_Messages) tLObject).messages) {
+        if (tLObject instanceof TLGen_messages_Messages) {
+            for (TLRPC.Message message : ((TLGen_messages_Messages) tLObject).messages) {
                 if (message.id > i2) {
                     i2 = message.id;
                 }
             }
         }
         final int i3 = i2;
-        TLRPC.TL_messages_getBotCallbackAnswer tL_messages_getBotCallbackAnswer = new TLRPC.TL_messages_getBotCallbackAnswer();
+        TLMethod_messages_getBotCallbackAnswer tL_messages_getBotCallbackAnswer = new TLMethod_messages_getBotCallbackAnswer();
         tL_messages_getBotCallbackAnswer.peer = inputPeer;
         tL_messages_getBotCallbackAnswer.msg_id = track.botMenuMsgId;
         tL_messages_getBotCallbackAnswer.flags |= 1;
@@ -975,7 +976,7 @@ public final class IosgramMusicBots {
         });
     }
 
-        public static void pollCallbackAudioResult(final BaseFragment baseFragment, final int i, final TLRPC.InputPeer inputPeer, final IosgramMusicLibrary.Track track, final int i2, final boolean z, final int i3, final Runnable runnable) {
+        public static void pollCallbackAudioResult(final BaseFragment baseFragment, final int i, final TLGen_InputPeer inputPeer, final IosgramMusicLibrary.Track track, final int i2, final boolean z, final int i3, final Runnable runnable) {
         int[] iArr = {800, 1100, 1400, 1800, 2200, 2600};
         if (i3 >= 6) {
             track.botFetching = false;
@@ -996,8 +997,8 @@ public final class IosgramMusicBots {
         }, iArr[i3]);
     }
 
-    static void lambda_pollCallbackAudioResult_24(final TLRPC.InputPeer inputPeer, final int i, final int i2, final IosgramMusicLibrary.Track track, final Runnable runnable, final boolean z, final BaseFragment baseFragment, final int i3) {
-        TLRPC.TL_messages_getHistory tL_messages_getHistory = new TLRPC.TL_messages_getHistory();
+    static void lambda_pollCallbackAudioResult_24(final TLGen_InputPeer inputPeer, final int i, final int i2, final IosgramMusicLibrary.Track track, final Runnable runnable, final boolean z, final BaseFragment baseFragment, final int i3) {
+        TLMethod_messages_getHistory tL_messages_getHistory = new TLMethod_messages_getHistory();
         tL_messages_getHistory.peer = inputPeer;
         tL_messages_getHistory.limit = 6;
         ConnectionsManager.getInstance(i).sendRequest(tL_messages_getHistory, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda36
@@ -1012,10 +1013,10 @@ public final class IosgramMusicBots {
         });
     }
 
-    static void lambda_pollCallbackAudioResult_22(TLObject tLObject, int i, int i2, IosgramMusicLibrary.Track track, Runnable runnable, boolean z, TLRPC.InputPeer inputPeer, BaseFragment baseFragment, int i3) {
+    static void lambda_pollCallbackAudioResult_22(TLObject tLObject, int i, int i2, IosgramMusicLibrary.Track track, Runnable runnable, boolean z, TLGen_InputPeer inputPeer, BaseFragment baseFragment, int i3) {
         TLRPC.Document document;
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+        if (tLObject instanceof TLGen_messages_Messages) {
+            TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             MessagesController.getInstance(i).putUsers(messages_messages.users, false);
             MessagesController.getInstance(i).putChats(messages_messages.chats, false);
             for (TLRPC.Message message : messages_messages.messages) {
@@ -1047,7 +1048,7 @@ public final class IosgramMusicBots {
                     if (!message2.out && message2.id >= track.botMenuMsgId && (message2.reply_markup instanceof TLRPC.TL_replyInlineMarkup) && (message2.id > i2 || message2.edit_date > 0)) {
                         byte[] bArrPickPreferredAudioSubButtonData = pickPreferredAudioSubButtonData((TLRPC.TL_replyInlineMarkup) message2.reply_markup);
                         if (bArrPickPreferredAudioSubButtonData != null && bArrPickPreferredAudioSubButtonData.length > 0) {
-                            TLRPC.TL_messages_getBotCallbackAnswer tL_messages_getBotCallbackAnswer = new TLRPC.TL_messages_getBotCallbackAnswer();
+                            TLMethod_messages_getBotCallbackAnswer tL_messages_getBotCallbackAnswer = new TLMethod_messages_getBotCallbackAnswer();
                             tL_messages_getBotCallbackAnswer.peer = inputPeer;
                             tL_messages_getBotCallbackAnswer.msg_id = message2.id;
                             tL_messages_getBotCallbackAnswer.flags |= 1;
@@ -1208,7 +1209,7 @@ public final class IosgramMusicBots {
             runnable.run();
             return;
         }
-        TLRPC.TL_contacts_resolveUsername tL_contacts_resolveUsername = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername tL_contacts_resolveUsername = new TLMethod_contacts_resolveUsername();
         tL_contacts_resolveUsername.username = source.username;
         ConnectionsManager.getInstance(currentAccount).sendRequest(tL_contacts_resolveUsername, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda24
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -1227,10 +1228,10 @@ public final class IosgramMusicBots {
         long j2;
         Bundle bundle;
         TLObject userOrChat = messagesController.getUserOrChat(source.username);
-        if (userOrChat instanceof TLRPC.User) {
-            j = ((TLRPC.User) userOrChat).id;
-        } else if (userOrChat instanceof TLRPC.Chat) {
-            j = -((TLRPC.Chat) userOrChat).id;
+        if (userOrChat instanceof TLGen_User) {
+            j = ((TLGen_User) userOrChat).id;
+        } else if (userOrChat instanceof TLGen_Chat) {
+            j = -((TLGen_Chat) userOrChat).id;
         } else {
             j = 0;
         }
@@ -1239,7 +1240,7 @@ public final class IosgramMusicBots {
             return;
         }
         if (!TextUtils.isEmpty(str) && j > 0) {
-            SendMessagesHelper.getInstance(i).sendMessage(SendMessagesHelper.SendMessageParams.of(str, j, (MessageObject) null, (MessageObject) null, (TLRPC.WebPage) null, true, (ArrayList) null, (TLRPC.ReplyMarkup) null, (HashMap) null, true, 0, 0, (MessageObject.SendAnimationData) null, false));
+            SendMessagesHelper.getInstance(i).sendMessage(SendMessagesHelper.SendMessageParams.of(str, j, (MessageObject) null, (MessageObject) null, (TLGen_WebPage) null, true, (ArrayList) null, (TLRPC.ReplyMarkup) null, (HashMap) null, true, 0, 0, (MessageObject.SendAnimationData) null, false));
         }
         bundle = new Bundle();
         if (j > 0) {
@@ -1251,8 +1252,8 @@ public final class IosgramMusicBots {
     }
 
     static void lambda_dispatchToBotChat_27(TLObject tLObject, MessagesController messagesController, Runnable runnable) {
-        if (tLObject instanceof TLRPC.TL_contacts_resolvedPeer) {
-            TLRPC.TL_contacts_resolvedPeer tL_contacts_resolvedPeer = (TLRPC.TL_contacts_resolvedPeer) tLObject;
+        if (tLObject instanceof TLGen_contacts_ResolvedPeer) {
+            TLGen_contacts_ResolvedPeer tL_contacts_resolvedPeer = (TLGen_contacts_ResolvedPeer) tLObject;
             messagesController.putUsers(tL_contacts_resolvedPeer.users, false);
             messagesController.putChats(tL_contacts_resolvedPeer.chats, false);
         }

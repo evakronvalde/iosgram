@@ -36,6 +36,7 @@ import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.telegram.tlgen.*;
 
 /**
  * F2: hidden chats opened by a secret phrase (Telegram macOS 13.2 beta «Hidden Chats»).
@@ -273,10 +274,10 @@ public final class IosgramHiddenChats {
     }
 
     public static boolean isHiddenObject(int account, Object obj) {
-        if (obj instanceof TLRPC.User) {
-            return isHidden(account, ((TLRPC.User) obj).id);
-        } else if (obj instanceof TLRPC.Chat) {
-            return isHidden(account, -((TLRPC.Chat) obj).id);
+        if (obj instanceof TLGen_User) {
+            return isHidden(account, ((TLGen_User) obj).id);
+        } else if (obj instanceof TLGen_Chat) {
+            return isHidden(account, -((TLGen_Chat) obj).id);
         } else if (obj instanceof TLRPC.EncryptedChat) {
             final TLRPC.EncryptedChat enc = (TLRPC.EncryptedChat) obj;
             return isHidden(account, DialogObject.makeEncryptedDialogId(enc.id)) || isHidden(account, enc.user_id);
@@ -285,7 +286,7 @@ public final class IosgramHiddenChats {
     }
 
     /** Removes hidden peers from top-peer hints (search / share suggestions). */
-    public static void filterTopPeers(int account, ArrayList<TLRPC.TL_topPeer> peers) {
+    public static void filterTopPeers(int account, ArrayList<TLGen_TopPeer> peers) {
         if (peers == null || peers.isEmpty()) {
             return;
         }
@@ -295,7 +296,7 @@ public final class IosgramHiddenChats {
                 return;
             }
             for (int i = peers.size() - 1; i >= 0; i--) {
-                final TLRPC.TL_topPeer p = peers.get(i);
+                final TLGen_TopPeer p = peers.get(i);
                 if (p != null && p.peer != null && c.isHidden(DialogObject.getPeerDialogId(p.peer))) {
                     peers.remove(i);
                 }

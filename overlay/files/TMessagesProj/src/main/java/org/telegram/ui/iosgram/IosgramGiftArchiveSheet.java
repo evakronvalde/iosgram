@@ -36,6 +36,7 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.tlgen.*;
 
 /**
  * F1: an archived gift — its sticker on the gift's own colours, the local name, status, symbol, colours, price and
@@ -187,13 +188,13 @@ public final class IosgramGiftArchiveSheet {
 
     /** payments.getPaymentForm for this gift — the server's yes / no, nothing is paid here. */
     private static void check(int account, TL_stars.StarGift gift, long dialogId, Theme.ResourcesProvider rp, Utilities.Callback2<Boolean, String> done) {
-        final TLRPC.TL_inputInvoiceStarGift invoice = new TLRPC.TL_inputInvoiceStarGift();
+        final TLGen_InputInvoice_inputInvoiceStarGift invoice = new TLGen_InputInvoice_inputInvoiceStarGift();
         invoice.peer = MessagesController.getInstance(account).getInputPeer(dialogId);
         invoice.gift_id = gift.id;
-        final TLRPC.TL_payments_getPaymentForm req = new TLRPC.TL_payments_getPaymentForm();
+        final TLMethod_payments_getPaymentForm req = new TLMethod_payments_getPaymentForm();
         req.invoice = invoice;
         ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TLRPC.TL_payments_paymentFormStarGift) {
+            if (res instanceof TLGen_payments_PaymentForm_paymentFormStarGift) {
                 done.run(true, null);
             } else {
                 done.run(false, err != null ? err.text : "NO_PAYMENT_FORM");

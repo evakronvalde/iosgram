@@ -40,6 +40,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.telegram.tlgen.*;
 
 /**
  * #74 O2: «Каталог стикеров» in Settings — popular (featured/trending) sticker and emoji sets with endless paging, a
@@ -65,12 +66,12 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
     private IosgramCatalogUi.SearchField searchField;
 
     @SuppressWarnings("unchecked")
-    private final ArrayList<TLRPC.StickerSetCovered>[] popular = new ArrayList[]{new ArrayList<>(), new ArrayList<>()};
+    private final ArrayList<TLGen_StickerSetCovered>[] popular = new ArrayList[]{new ArrayList<>(), new ArrayList<>()};
     private final boolean[] endReached = new boolean[2];
     private boolean loadingMore;
     private int loadMoreReq;
 
-    private final ArrayList<TLRPC.StickerSetCovered> found = new ArrayList<>();
+    private final ArrayList<TLGen_StickerSetCovered> found = new ArrayList<>();
     private boolean searching;
     private int searchReq, linkReq;
     private String searchedFor;
@@ -78,7 +79,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
     private static class Row {
         final int type;
         String text;
-        TLRPC.StickerSetCovered set;
+        TLGen_StickerSetCovered set;
 
         Row(int type) {
             this.type = type;
@@ -127,13 +128,13 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
     }
 
     private void fillPopularFromCache(int which) {
-        final ArrayList<TLRPC.StickerSetCovered> src = which == TAB_EMOJI
+        final ArrayList<TLGen_StickerSetCovered> src = which == TAB_EMOJI
             ? getMediaDataController().getFeaturedEmojiSets() : getMediaDataController().getFeaturedStickerSets();
         final HashSet<Long> have = new HashSet<>();
-        for (TLRPC.StickerSetCovered s : popular[which]) if (s.set != null) have.add(s.set.id);
-        final ArrayList<TLRPC.StickerSetCovered> merged = new ArrayList<>();
+        for (TLGen_StickerSetCovered s : popular[which]) if (s.set != null) have.add(s.set.id);
+        final ArrayList<TLGen_StickerSetCovered> merged = new ArrayList<>();
         if (src != null) {
-            for (TLRPC.StickerSetCovered s : src) {
+            for (TLGen_StickerSetCovered s : src) {
                 if (s != null && s.set != null && s.set.emojis == (which == TAB_EMOJI)) { // #76 Q8: only this tab's type
                     merged.add(s);
                     have.remove(s.set.id);
@@ -141,7 +142,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
             }
         }
         // keep the pages loaded beyond the cached head
-        for (TLRPC.StickerSetCovered s : popular[which]) {
+        for (TLGen_StickerSetCovered s : popular[which]) {
             if (s.set != null && have.contains(s.set.id)) merged.add(s);
         }
         popular[which].clear();
@@ -261,19 +262,19 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
     private void loadMore() {
         if (loadingMore || tab != TAB_STICKERS || endReached[TAB_STICKERS]) return;
         loadingMore = true;
-        final TLRPC.TL_messages_getOldFeaturedStickers req = new TLRPC.TL_messages_getOldFeaturedStickers();
+        final TLMethod_messages_getOldFeaturedStickers req = new TLMethod_messages_getOldFeaturedStickers();
         req.offset = popular[TAB_STICKERS].size();
         req.limit = 40;
         req.hash = 0;
         loadMoreReq = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             loadingMore = false;
             loadMoreReq = 0;
-            if (res instanceof TLRPC.TL_messages_featuredStickers) {
-                final TLRPC.TL_messages_featuredStickers r = (TLRPC.TL_messages_featuredStickers) res;
+            if (res instanceof TLGen_messages_FeaturedStickers_featuredStickers) {
+                final TLGen_messages_FeaturedStickers_featuredStickers r = (TLGen_messages_FeaturedStickers_featuredStickers) res;
                 final HashSet<Long> have = new HashSet<>();
-                for (TLRPC.StickerSetCovered s : popular[TAB_STICKERS]) if (s.set != null) have.add(s.set.id);
+                for (TLGen_StickerSetCovered s : popular[TAB_STICKERS]) if (s.set != null) have.add(s.set.id);
                 int added = 0;
-                for (TLRPC.StickerSetCovered s : r.sets) {
+                for (TLGen_StickerSetCovered s : r.sets) {
                     if (s != null && s.set != null && !s.set.emojis && have.add(s.set.id)) {
                         popular[TAB_STICKERS].add(s);
                         added++;
@@ -299,11 +300,11 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         final int forTab = tab;
         final TLObject req;
         if (forTab == TAB_EMOJI) {
-            final TLRPC.TL_messages_searchEmojiStickerSets r = new TLRPC.TL_messages_searchEmojiStickerSets();
+            final TLMethod_messages_searchEmojiStickerSets r = new TLMethod_messages_searchEmojiStickerSets();
             r.q = q;
             req = r;
         } else {
-            final TLRPC.TL_messages_searchStickerSets r = new TLRPC.TL_messages_searchStickerSets();
+            final TLMethod_messages_searchStickerSets r = new TLMethod_messages_searchStickerSets();
             r.q = q;
             req = r;
         }
@@ -312,10 +313,10 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         searchReq = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             searchReq = 0;
             if (!q.equals(query) || forTab != tab) return;
-            if (res instanceof TLRPC.TL_messages_foundStickerSets) {
+            if (res instanceof TLGen_messages_FoundStickerSets_foundStickerSets) {
                 final HashSet<Long> have = new HashSet<>();
-                for (TLRPC.StickerSetCovered s : found) if (s.set != null) have.add(s.set.id);
-                for (TLRPC.StickerSetCovered s : ((TLRPC.TL_messages_foundStickerSets) res).sets) {
+                for (TLGen_StickerSetCovered s : found) if (s.set != null) have.add(s.set.id);
+                for (TLGen_StickerSetCovered s : ((TLGen_messages_FoundStickerSets_foundStickerSets) res).sets) {
                     if (s != null && s.set != null && s.set.emojis == (forTab == TAB_EMOJI) && have.add(s.set.id)) found.add(s);
                 }
             }
@@ -337,8 +338,8 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
             shortName = q;
         }
         if (shortName != null) {
-            final TLRPC.TL_messages_getStickerSet r = new TLRPC.TL_messages_getStickerSet();
-            final TLRPC.TL_inputStickerSetShortName in = new TLRPC.TL_inputStickerSetShortName();
+            final TLMethod_messages_getStickerSet r = new TLMethod_messages_getStickerSet();
+            final TLGen_InputStickerSet_inputStickerSetShortName in = new TLGen_InputStickerSet_inputStickerSetShortName();
             in.short_name = shortName;
             r.stickerset = in;
             linkReq = getConnectionsManager().sendRequest(r, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -350,7 +351,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
                     for (int i = 0; i < found.size(); i++) {
                         if (found.get(i).set != null && found.get(i).set.id == set.set.id) found.remove(i--);
                     }
-                    final TLRPC.TL_stickerSetFullCovered covered = new TLRPC.TL_stickerSetFullCovered();
+                    final TLGen_StickerSetCovered_stickerSetFullCovered covered = new TLGen_StickerSetCovered_stickerSetFullCovered();
                     covered.set = set.set;
                     covered.documents = set.documents;
                     covered.packs = set.packs;
@@ -367,7 +368,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
 
     private void deepSearch(final String q, final int forTab) {
         deepRequested.clear();
-        final TLRPC.TL_messages_searchStickers ss = new TLRPC.TL_messages_searchStickers();
+        final TLMethod_messages_searchStickers ss = new TLMethod_messages_searchStickers();
         ss.emojis = forTab == TAB_EMOJI;
         ss.q = q;
         ss.emoticon = "";
@@ -377,41 +378,41 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         ss.limit = 100;
         getConnectionsManager().sendRequest(ss, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (!q.equals(query) || forTab != tab) return;
-            if (res instanceof TLRPC.TL_messages_foundStickers) {
+            if (res instanceof TLGen_messages_FoundStickers_foundStickers) {
                 int asked = 0;
-                for (TLRPC.Document d : ((TLRPC.TL_messages_foundStickers) res).stickers) {
-                    final TLRPC.InputStickerSet in = org.telegram.messenger.MessageObject.getInputStickerSet(d);
+                for (TLRPC.Document d : ((TLGen_messages_FoundStickers_foundStickers) res).stickers) {
+                    final TLGen_InputStickerSet in = org.telegram.messenger.MessageObject.getInputStickerSet(d);
                     if (in != null && asked < 16 && fetchDeepSet(in, q, forTab)) asked++;
                 }
             }
         }));
         final String prefix = forTab == TAB_EMOJI ? "addemoji" : "addstickers";
         // pack links in the chats and channels you are in
-        final TLRPC.TL_messages_searchGlobal sg = new TLRPC.TL_messages_searchGlobal();
+        final TLMethod_messages_searchGlobal sg = new TLMethod_messages_searchGlobal();
         sg.q = prefix + " " + q;
-        sg.filter = new TLRPC.TL_inputMessagesFilterUrl();
-        sg.offset_peer = new TLRPC.TL_inputPeerEmpty();
+        sg.filter = new TLGen_MessagesFilter_inputMessagesFilterUrl();
+        sg.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         sg.limit = 50;
         auxReqs.add(getConnectionsManager().sendRequest(sg, (res, err) -> AndroidUtilities.runOnUIThread(() -> collectLinks(res, prefix, q, forTab))));
         // #97 (17): …and in ALL public channels, not only the ones you follow (channels.searchPosts — the public post
         // search; after the small free quota Telegram wants Premium for a text query, then the free hashtag search)
-        final TLRPC.TL_channels_searchPosts posts = new TLRPC.TL_channels_searchPosts();
+        final TLMethod_channels_searchPosts posts = new TLMethod_channels_searchPosts();
         posts.flags |= 2;
         posts.query = prefix + " " + q;
-        posts.offset_peer = new TLRPC.TL_inputPeerEmpty();
+        posts.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         posts.limit = 100;
         auxReqs.add(getConnectionsManager().sendRequest(posts, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (res instanceof TLRPC.messages_Messages && !((TLRPC.messages_Messages) res).messages.isEmpty()) {
+            if (res instanceof TLGen_messages_Messages && !((TLGen_messages_Messages) res).messages.isEmpty()) {
                 collectLinks(res, prefix, q, forTab);
                 return;
             }
             final String tag = q.replaceAll("[^\\p{L}\\p{N}_]", "");
             if (tag.length() < 2) return;
             for (String h : new String[]{tag, tag + (forTab == TAB_EMOJI ? "emoji" : "stickers"), (forTab == TAB_EMOJI ? "эмодзи" : "стикеры") + tag}) {
-                final TLRPC.TL_channels_searchPosts byTag = new TLRPC.TL_channels_searchPosts();
+                final TLMethod_channels_searchPosts byTag = new TLMethod_channels_searchPosts();
                 byTag.flags |= 1;
                 byTag.hashtag = h;
-                byTag.offset_peer = new TLRPC.TL_inputPeerEmpty();
+                byTag.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
                 byTag.limit = 100;
                 auxReqs.add(getConnectionsManager().sendRequest(byTag, (r2, e2) -> AndroidUtilities.runOnUIThread(() -> collectLinks(r2, prefix, q, forTab))));
             }
@@ -420,10 +421,10 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
 
     private void collectLinks(TLObject res, String prefix, String q, int forTab) {
         if (!q.equals(query) || forTab != tab) return;
-        if (!(res instanceof TLRPC.messages_Messages)) return;
+        if (!(res instanceof TLGen_messages_Messages)) return;
         final Pattern link = Pattern.compile("(?:t\\.me|telegram\\.me)/" + prefix + "/([A-Za-z0-9_]{3,64})", Pattern.CASE_INSENSITIVE);
         int asked = 0;
-        for (TLRPC.Message msg : ((TLRPC.messages_Messages) res).messages) {
+        for (TLRPC.Message msg : ((TLGen_messages_Messages) res).messages) {
             final StringBuilder text = new StringBuilder(msg.message != null ? msg.message : "");
             if (msg.entities != null) {
                 for (TLRPC.MessageEntity e : msg.entities) {
@@ -432,7 +433,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
             }
             final Matcher m = link.matcher(text);
             while (m.find() && asked < 24) {
-                final TLRPC.TL_inputStickerSetShortName in = new TLRPC.TL_inputStickerSetShortName();
+                final TLGen_InputStickerSet_inputStickerSetShortName in = new TLGen_InputStickerSet_inputStickerSetShortName();
                 in.short_name = m.group(1);
                 if (fetchDeepSet(in, q, forTab)) asked++;
             }
@@ -440,26 +441,26 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
     }
 
     /** @return true when a request was sent (the set was not known / requested yet). */
-    private boolean fetchDeepSet(TLRPC.InputStickerSet in, final String q, final int forTab) {
-        final String key = in instanceof TLRPC.TL_inputStickerSetID ? "id" + in.id
-            : in instanceof TLRPC.TL_inputStickerSetShortName ? "sn" + in.short_name.toLowerCase() : null;
+    private boolean fetchDeepSet(TLGen_InputStickerSet in, final String q, final int forTab) {
+        final String key = in instanceof TLGen_InputStickerSet_inputStickerSetID ? "id" + in.id
+            : in instanceof TLGen_InputStickerSet_inputStickerSetShortName ? "sn" + in.short_name.toLowerCase() : null;
         if (key == null || !deepRequested.add(key)) return false;
-        for (TLRPC.StickerSetCovered c : found) {
+        for (TLGen_StickerSetCovered c : found) {
             if (c.set == null) continue;
-            if (in instanceof TLRPC.TL_inputStickerSetID && c.set.id == in.id) return false;
-            if (in instanceof TLRPC.TL_inputStickerSetShortName && in.short_name.equalsIgnoreCase(c.set.short_name)) return false;
+            if (in instanceof TLGen_InputStickerSet_inputStickerSetID && c.set.id == in.id) return false;
+            if (in instanceof TLGen_InputStickerSet_inputStickerSetShortName && in.short_name.equalsIgnoreCase(c.set.short_name)) return false;
         }
-        final TLRPC.TL_messages_getStickerSet r = new TLRPC.TL_messages_getStickerSet();
+        final TLMethod_messages_getStickerSet r = new TLMethod_messages_getStickerSet();
         r.stickerset = in;
         getConnectionsManager().sendRequest(r, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (!q.equals(query) || forTab != tab) return;
             if (!(res instanceof TLRPC.TL_messages_stickerSet)) return;
             final TLRPC.TL_messages_stickerSet set = (TLRPC.TL_messages_stickerSet) res;
             if (set.set == null || set.set.emojis != (forTab == TAB_EMOJI)) return;
-            for (TLRPC.StickerSetCovered c : found) {
+            for (TLGen_StickerSetCovered c : found) {
                 if (c.set != null && c.set.id == set.set.id) return;
             }
-            final TLRPC.TL_stickerSetFullCovered covered = new TLRPC.TL_stickerSetFullCovered();
+            final TLGen_StickerSetCovered_stickerSetFullCovered covered = new TLGen_StickerSetCovered_stickerSetFullCovered();
             covered.set = set.set;
             covered.documents = set.documents;
             covered.packs = set.packs;
@@ -487,13 +488,13 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
 
     private void addLocalMatches(String q, int forTab) {
         final HashSet<Long> have = new HashSet<>();
-        for (TLRPC.StickerSetCovered c : found) if (c.set != null) have.add(c.set.id);
+        for (TLGen_StickerSetCovered c : found) if (c.set != null) have.add(c.set.id);
         final ArrayList<TLRPC.TL_messages_stickerSet> own = getMediaDataController().getStickerSets(
             forTab == TAB_EMOJI ? org.telegram.messenger.MediaDataController.TYPE_EMOJIPACKS : org.telegram.messenger.MediaDataController.TYPE_IMAGE);
         if (own != null) {
             for (TLRPC.TL_messages_stickerSet set : own) {
                 if (set == null || set.set == null || !matches(set.set, q) || !have.add(set.set.id)) continue;
-                final TLRPC.TL_stickerSetFullCovered covered = new TLRPC.TL_stickerSetFullCovered();
+                final TLGen_StickerSetCovered_stickerSetFullCovered covered = new TLGen_StickerSetCovered_stickerSetFullCovered();
                 covered.set = set.set;
                 covered.documents = set.documents;
                 covered.packs = set.packs;
@@ -501,7 +502,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
                 found.add(covered);
             }
         }
-        for (TLRPC.StickerSetCovered c : popular[forTab]) {
+        for (TLGen_StickerSetCovered c : popular[forTab]) {
             if (c.set != null && matches(c.set, q) && have.add(c.set.id)) found.add(c);
         }
     }
@@ -522,21 +523,21 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
                 final Row s = new Row(T_SECTION);
                 s.text = t("Найдено: ", "Found: ") + found.size();
                 rows.add(s);
-                for (TLRPC.StickerSetCovered c : found) {
+                for (TLGen_StickerSetCovered c : found) {
                     final Row r = new Row(T_SET);
                     r.set = c;
                     rows.add(r);
                 }
             }
         } else {
-            final ArrayList<TLRPC.StickerSetCovered> list = popular[tab];
+            final ArrayList<TLGen_StickerSetCovered> list = popular[tab];
             final Row s = new Row(T_SECTION);
             s.text = tab == TAB_EMOJI ? t("Популярные эмодзи", "Trending Emoji") : t("Популярные стикеры", "Trending Stickers");
             rows.add(s);
             if (list.isEmpty()) {
                 rows.add(new Row(T_LOADING));
             } else {
-                for (TLRPC.StickerSetCovered c : list) {
+                for (TLGen_StickerSetCovered c : list) {
                     final Row r = new Row(T_SET);
                     r.set = c;
                     rows.add(r);
@@ -547,12 +548,12 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         if (adapter != null) adapter.notifyDataSetChanged();
     }
 
-    private void openSet(TLRPC.StickerSetCovered set) {
+    private void openSet(TLGen_StickerSetCovered set) {
         if (getParentActivity() == null || isFinishing() || set == null || set.set == null) return;
         if (searchField != null) AndroidUtilities.hideKeyboard(searchField.edit);
-        final TLRPC.InputStickerSet input = MediaDataController.getInputStickerSet(set.set);
+        final TLGen_InputStickerSet input = MediaDataController.getInputStickerSet(set.set);
         if (set.set.emojis) {
-            final ArrayList<TLRPC.InputStickerSet> sets = new ArrayList<>();
+            final ArrayList<TLGen_InputStickerSet> sets = new ArrayList<>();
             sets.add(input);
             showDialog(new EmojiPacksAlert(this, getParentActivity(), getResourceProvider(), sets));
         } else {
@@ -560,7 +561,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         }
     }
 
-    private void toggle(TLRPC.StickerSetCovered set) {
+    private void toggle(TLGen_StickerSetCovered set) {
         if (set == null || set.set == null || getParentActivity() == null) return;
         final boolean installed = getMediaDataController().isStickerPackInstalled(set.set.id);
         if (installed) {
@@ -587,7 +588,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         final IosgramCatalogUi.Pill button;
         final IosgramCatalogUi.SquareImage[] previews = new IosgramCatalogUi.SquareImage[5];
         final LinearLayout strip;
-        TLRPC.StickerSetCovered set;
+        TLGen_StickerSetCovered set;
 
         SetCell(Context context) {
             super(context);
@@ -627,15 +628,15 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
             card.addView(strip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 14, 72, 14, 14));
         }
 
-        void bind(TLRPC.StickerSetCovered s) {
+        void bind(TLGen_StickerSetCovered s) {
             set = s;
             title.setText(s.set.title);
             String count = LocaleController.formatPluralString(s.set.emojis ? "EmojiCount" : "Stickers", s.set.count);
             if (s.set.official) count = count + ", " + t("официальный", "official");
             sub.setText(count);
             final ArrayList<TLRPC.Document> docs = new ArrayList<>();
-            if (s instanceof TLRPC.TL_stickerSetFullCovered) {
-                docs.addAll(((TLRPC.TL_stickerSetFullCovered) s).documents);
+            if (s instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                docs.addAll(((TLGen_StickerSetCovered_stickerSetFullCovered) s).documents);
             }
             if (docs.size() < previews.length) {
                 // #83 X12: featured sets come with one cover only — the full set (cached by MediaDataController) gives 5
@@ -645,10 +646,10 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
                     docs.addAll(full.documents);
                 } else if (full == null && !fullRequested.contains(s.set.id)) {
                     fullRequested.add(s.set.id);
-                    final TLRPC.TL_inputStickerSetID in = new TLRPC.TL_inputStickerSetID();
+                    final TLGen_InputStickerSet_inputStickerSetID in = new TLGen_InputStickerSet_inputStickerSetID();
                     in.id = s.set.id;
                     in.access_hash = s.set.access_hash;
-                    final TLRPC.StickerSetCovered bound = s;
+                    final TLGen_StickerSetCovered bound = s;
                     final long setId = s.set.id;
                     getMediaDataController().getStickerSet(in, null, false, res -> AndroidUtilities.runOnUIThread(() -> {
                         fullRequested.remove(setId);

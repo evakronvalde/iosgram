@@ -7,6 +7,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 /**
  * #88 F8.1 / 32a D3 / 32d C3-03: ghost mode — each part is its own switch, all OFF by default.
@@ -98,7 +99,7 @@ public final class IosgramGhost {
         if (!UserConfig.getInstance(account).isClientActivated()) {
             return;
         }
-        final TL_account.updateStatus req = new TL_account.updateStatus();
+        final TLMethod_account_updateStatus req = new TLMethod_account_updateStatus();
         req.offline = true;
         ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {});
     }

@@ -32,6 +32,7 @@ import org.telegram.ui.ios.IosFonts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * Lightweight, zero-allocation-in-{@code onDraw} custom Canvas visualizations for Wrapped v3
@@ -601,14 +602,14 @@ public final class IosgramWrappedCardViews {
                 try {
                     final MessagesController mc = MessagesController.getInstance(account);
                     if (dialogId > 0L) {
-                        final TLRPC.User u = mc.getUser(dialogId);
+                        final TLGen_User u = mc.getUser(dialogId);
                         if (u != null) {
                             ad.setInfo(account, u);
                             biv.setForUserOrChat(u, ad);
                             bound = true;
                         }
                     } else {
-                        final TLRPC.Chat ch = mc.getChat(-dialogId);
+                        final TLGen_Chat ch = mc.getChat(-dialogId);
                         if (ch != null) {
                             ad.setInfo(account, ch);
                             biv.setForUserOrChat(ch, ad);

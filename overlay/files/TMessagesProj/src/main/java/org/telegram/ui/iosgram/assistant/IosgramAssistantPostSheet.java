@@ -50,6 +50,7 @@ import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import org.telegram.tlgen.*;
 
 /**
  * iOS-styled channel post, native poll/quiz, native checklist (todo), and HD PNG table builder.
@@ -64,7 +65,7 @@ public final class IosgramAssistantPostSheet {
     public interface PostCallback {
         void onSendPost(String markdown, String mediaPath, boolean silent, int scheduleDate, boolean asDraft);
         void onSendPoll(PollSendParams params, boolean silent, int scheduleDate);
-        void onSendTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate);
+        void onSendTodo(TLGen_TodoList todo, boolean silent, int scheduleDate);
         void onTableImageCreated(String pngPath);
         void onPickPhoto();
     }
@@ -643,7 +644,7 @@ public final class IosgramAssistantPostSheet {
                             showError.run(IosgramConfig.t("Название списка длиннее 255 символов.", "Checklist title exceeds 255 chars."));
                             return;
                         }
-                        final TLRPC.TodoList todo = buildTodo(todoTitle, bodyTxt, todoCanComplete[0], todoCanAppend[0]);
+                        final TLGen_TodoList todo = buildTodo(todoTitle, bodyTxt, todoCanComplete[0], todoCanAppend[0]);
                         if (todo == null) {
                             showError.run(IosgramConfig.t("Добавьте хотя бы один пункт (по одному на строку).", "Add at least one item (one per line)."));
                             return;
@@ -688,7 +689,7 @@ public final class IosgramAssistantPostSheet {
     private static PollSendParams buildPoll(String question, String rawOptions, boolean quiz, boolean multi, boolean pub, String solution) {
         final String[] lines = rawOptions.split("\n");
         final TLRPC.TL_messageMediaPoll media = new TLRPC.TL_messageMediaPoll();
-        final TLRPC.TL_poll poll = new TLRPC.TL_poll();
+        final TLGen_Poll poll = new TLGen_Poll();
         poll.id = Utilities.random.nextLong();
         poll.question = new TLRPC.TL_textWithEntities();
         poll.question.text = question;
@@ -727,15 +728,15 @@ public final class IosgramAssistantPostSheet {
         if (poll.answers.size() < 2) return null;
         if (quiz && correct.isEmpty()) correct.add(0);
         media.poll = poll;
-        media.results = new TLRPC.TL_pollResults();
+        media.results = new TLGen_PollResults();
         if (quiz && !TextUtils.isEmpty(solution)) {
             media.results.solution = solution.length() > 200 ? solution.substring(0, 200) : solution;
         }
         return new PollSendParams(null, media, 0L, null, null, quiz ? correct : null);
     }
 
-    private static TLRPC.TodoList buildTodo(String title, String rawItems, boolean canComplete, boolean canAppend) {
-        final TLRPC.TodoList todo = new TLRPC.TodoList();
+    private static TLGen_TodoList buildTodo(String title, String rawItems, boolean canComplete, boolean canAppend) {
+        final TLGen_TodoList todo = new TLGen_TodoList();
         todo.title = new TLRPC.TL_textWithEntities();
         todo.title.text = TextUtils.isEmpty(title) ? IosgramConfig.t("Список задач", "Checklist") : title;
         todo.others_can_complete = canComplete;
@@ -745,7 +746,7 @@ public final class IosgramAssistantPostSheet {
             final String t = ln.trim().replaceFirst("^(?:[-*\\u2022]\\s*)?(?:\\[[ xX]?\\]\\s*)?", "").trim();
             if (t.isEmpty()) continue;
             if (id > 30) break;
-            final TLRPC.TodoItem it = new TLRPC.TodoItem();
+            final TLGen_TodoItem it = new TLGen_TodoItem();
             it.id = id++;
             it.title = new TLRPC.TL_textWithEntities();
             it.title.text = t.length() > 100 ? t.substring(0, 100) : t;

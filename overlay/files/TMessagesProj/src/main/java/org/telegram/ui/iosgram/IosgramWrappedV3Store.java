@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.telegram.tlgen.*;
 
 /**
  * Companion WAL SQLite database ({@code wrapped_v3_u<account>.db}, {@code DB_VERSION = 1})
@@ -253,7 +254,7 @@ public final class IosgramWrappedV3Store {
         try {
             final MessagesController mc = MessagesController.getInstance(account);
             if (uid > 0L) {
-                final TLRPC.User u = mc.getUser(uid);
+                final TLGen_User u = mc.getUser(uid);
                 if (u != null && (u.bot || u.support)) return "";
                 if (u != null) {
                     final String fn = u.first_name != null ? u.first_name.trim() : "";
@@ -262,7 +263,7 @@ public final class IosgramWrappedV3Store {
                     return full.isEmpty() ? "Чат" : full;
                 }
             } else {
-                final TLRPC.Chat ch = mc.getChat(-uid);
+                final TLGen_Chat ch = mc.getChat(-uid);
                 if (ch != null && !TextUtils.isEmpty(ch.title)) return ch.title.trim();
             }
         } catch (Throwable ignore) {}
@@ -769,7 +770,7 @@ public final class IosgramWrappedV3Store {
                 if (p == null || p.isGroup || p.dialogId <= 0L || p.dialogId == selfId) continue;
                 if (p.dialogId == 777000L || p.dialogId == 42777L) continue;
                 if (excluded.contains(p.dialogId) || IosgramHiddenChats.isHidden(account, p.dialogId)) continue;
-                final TLRPC.User u = mc.getUser(p.dialogId);
+                final TLGen_User u = mc.getUser(p.dialogId);
                 if (u != null && (u.bot || u.support)) continue;
                 if (cb != null) cb.onProgress(donePeers + 1, 5, donePeers + 1, p.name != null ? p.name : "");
                 final org.json.JSONObject po = collectSinglePeerDeep(year, p.dialogId, selfId, bounds,
@@ -837,12 +838,12 @@ public final class IosgramWrappedV3Store {
 
         // Fallback to MTProto getHistory (up to 4 pages) when local cache is sparse
         if (count[0] < 80 && !cancelled.get()) {
-            final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
-            if (peer != null && !(peer instanceof TLRPC.TL_inputPeerEmpty)) {
+            final TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+            if (peer != null && !(peer instanceof TLGen_InputPeer_inputPeerEmpty)) {
                 int offsetId = 0;
                 for (int page = 0; page < 4 && !cancelled.get(); page++) {
                     base.waitRpcFlood();
-                    final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                    final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
                     req.peer = peer;
                     req.offset_id = offsetId;
                     req.offset_date = offsetId == 0 ? (bounds[1] + 1) : 0;
@@ -852,8 +853,8 @@ public final class IosgramWrappedV3Store {
                         if (base.handleRpcFlood((TLRPC.TL_error) resp)) { page--; continue; }
                         break;
                     }
-                    if (!(resp instanceof TLRPC.messages_Messages)) break;
-                    final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+                    if (!(resp instanceof TLGen_messages_Messages)) break;
+                    final TLGen_messages_Messages mm = (TLGen_messages_Messages) resp;
                     if (mm.messages == null || mm.messages.isEmpty()) break;
                     boolean hitOld = false;
                     for (TLRPC.Message m : mm.messages) {
@@ -964,12 +965,12 @@ public final class IosgramWrappedV3Store {
         try { latch.await(8, TimeUnit.SECONDS); } catch (InterruptedException ignore) {}
 
         if (posts.size() < 15 && !cancelled.get()) {
-            final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(oc.dialogId);
-            if (peer != null && !(peer instanceof TLRPC.TL_inputPeerEmpty)) {
+            final TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(oc.dialogId);
+            if (peer != null && !(peer instanceof TLGen_InputPeer_inputPeerEmpty)) {
                 int offsetId = 0;
                 for (int page = 0; page < 4 && !cancelled.get(); page++) {
                     base.waitRpcFlood();
-                    final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                    final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
                     req.peer = peer;
                     req.offset_id = offsetId;
                     req.offset_date = offsetId == 0 ? (bounds[1] + 1) : 0;
@@ -979,8 +980,8 @@ public final class IosgramWrappedV3Store {
                         if (base.handleRpcFlood((TLRPC.TL_error) resp)) { page--; continue; }
                         break;
                     }
-                    if (!(resp instanceof TLRPC.messages_Messages)) break;
-                    final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+                    if (!(resp instanceof TLGen_messages_Messages)) break;
+                    final TLGen_messages_Messages mm = (TLGen_messages_Messages) resp;
                     if (mm.messages == null || mm.messages.isEmpty()) break;
                     boolean hitOld = false;
                     for (TLRPC.Message m : mm.messages) {
@@ -1111,11 +1112,11 @@ public final class IosgramWrappedV3Store {
 
         while (pages < 40 && !cancelled.get()) {
             base.waitRpcFlood();
-            final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
-            req.peer = new TLRPC.TL_inputPeerEmpty();
+            final TLMethod_messages_search req = new TLMethod_messages_search();
+            req.peer = new TLGen_InputPeer_inputPeerEmpty();
             req.q = "";
             req.saved_reaction = null;
-            req.filter = new TLRPC.TL_inputMessagesFilterPhoneCalls();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhoneCalls();
             req.min_date = Math.max(0, bounds[0] - 1);
             req.max_date = bounds[1] + 1;
             req.offset_id = offsetId;
@@ -1126,8 +1127,8 @@ public final class IosgramWrappedV3Store {
                 if (base.handleRpcFlood((TLRPC.TL_error) resp)) continue;
                 break;
             }
-            if (!(resp instanceof TLRPC.messages_Messages)) break;
-            final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+            if (!(resp instanceof TLGen_messages_Messages)) break;
+            final TLGen_messages_Messages mm = (TLGen_messages_Messages) resp;
             if (mm.messages == null || mm.messages.isEmpty()) break;
 
             int minId = Integer.MAX_VALUE;
@@ -1140,12 +1141,12 @@ public final class IosgramWrappedV3Store {
                     continue;
                 }
                 if (m.date > bounds[1]) continue;
-                if (m instanceof TLRPC.TL_messageService && m.action instanceof TLRPC.TL_messageActionPhoneCall) {
+                if (m instanceof TLRPC.TL_messageService && m.action instanceof TLGen_MessageAction_messageActionPhoneCall) {
                     final long did = MessageObject.getDialogId(m);
                     if (DialogObject.isEncryptedDialog(did) || excluded.contains(did) || IosgramHiddenChats.isHidden(account, did)) {
                         continue;
                     }
-                    final TLRPC.TL_messageActionPhoneCall ac = (TLRPC.TL_messageActionPhoneCall) m.action;
+                    final TLGen_MessageAction_messageActionPhoneCall ac = (TLGen_MessageAction_messageActionPhoneCall) m.action;
                     final int dur = Math.max(0, ac.duration);
                     buffer.add(new CallRow(did, m.id, year, m.date, dur, m.out ? 1 : 0, ac.video ? 1 : 0));
                     callsFound++;
@@ -1153,7 +1154,7 @@ public final class IosgramWrappedV3Store {
             }
             pages++;
             if (cb != null) cb.onProgress(pages, Math.max(pages + 1, 10), callsFound, "");
-            if (passedMin || mm instanceof TLRPC.TL_messages_messages || mm.messages.size() < 100 || minId == Integer.MAX_VALUE || minId == offsetId) {
+            if (passedMin || mm instanceof TLGen_messages_Messages_messages || mm.messages.size() < 100 || minId == Integer.MAX_VALUE || minId == offsetId) {
                 break;
             }
             offsetId = minId;
@@ -1224,7 +1225,7 @@ public final class IosgramWrappedV3Store {
             if (p == null || p.isGroup || p.dialogId <= 0L || p.dialogId == selfId) continue;
             if (p.dialogId == 777000L || p.dialogId == 42777L) continue;
             if (DialogObject.isEncryptedDialog(p.dialogId) || excluded.contains(p.dialogId) || IosgramHiddenChats.isHidden(account, p.dialogId)) continue;
-            final TLRPC.User u = mc.getUser(p.dialogId);
+            final TLGen_User u = mc.getUser(p.dialogId);
             if (u != null && u.bot) continue;
             targets.add(p);
             if (targets.size() >= 10) break;
@@ -1264,12 +1265,12 @@ public final class IosgramWrappedV3Store {
         final int[] totalScanned = new int[1];
 
         // 1. Try MTProto TL_messages_getHistory (contiguous, complete bidirectional, capped at 10k)
-        final TLRPC.InputPeer peer = mc.getInputPeer(dialogId);
-        if (peer != null && !(peer instanceof TLRPC.TL_inputPeerEmpty)) {
+        final TLGen_InputPeer peer = mc.getInputPeer(dialogId);
+        if (peer != null && !(peer instanceof TLGen_InputPeer_inputPeerEmpty)) {
             int offsetId = 0;
             while (totalScanned[0] < MAX_PEER_HISTORY_MSGS && !cancelled.get()) {
                 base.waitRpcFlood();
-                final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
                 req.peer = peer;
                 req.offset_id = offsetId;
                 req.offset_date = offsetId == 0 ? (maxDate + 1) : 0;
@@ -1280,8 +1281,8 @@ public final class IosgramWrappedV3Store {
                     if (base.handleRpcFlood((TLRPC.TL_error) resp)) continue;
                     break;
                 }
-                if (!(resp instanceof TLRPC.messages_Messages)) break;
-                final TLRPC.messages_Messages mm = (TLRPC.messages_Messages) resp;
+                if (!(resp instanceof TLGen_messages_Messages)) break;
+                final TLGen_messages_Messages mm = (TLGen_messages_Messages) resp;
                 if (mm.messages == null || mm.messages.isEmpty()) break;
 
                 int minId = Integer.MAX_VALUE;
@@ -1292,8 +1293,8 @@ public final class IosgramWrappedV3Store {
                     if (m.date < minDate) { passedMin = true; continue; }
                     if (m.date > maxDate) continue;
                     totalScanned[0]++;
-                    if (m instanceof TLRPC.TL_messageService && m.action instanceof TLRPC.TL_messageActionPhoneCall) {
-                        final TLRPC.TL_messageActionPhoneCall ac = (TLRPC.TL_messageActionPhoneCall) m.action;
+                    if (m instanceof TLRPC.TL_messageService && m.action instanceof TLGen_MessageAction_messageActionPhoneCall) {
+                        final TLGen_MessageAction_messageActionPhoneCall ac = (TLGen_MessageAction_messageActionPhoneCall) m.action;
                         calls.add(new CallRow(dialogId, m.id, year, m.date, Math.max(0, ac.duration), m.out ? 1 : 0, ac.video ? 1 : 0));
                         continue;
                     }
@@ -1307,7 +1308,7 @@ public final class IosgramWrappedV3Store {
                         }
                     }
                 }
-                if (passedMin || mm instanceof TLRPC.TL_messages_messages || mm.messages.size() < 100 || minId == Integer.MAX_VALUE || minId == offsetId) {
+                if (passedMin || mm instanceof TLGen_messages_Messages_messages || mm.messages.size() < 100 || minId == Integer.MAX_VALUE || minId == offsetId) {
                     break;
                 }
                 offsetId = minId;
@@ -1702,7 +1703,7 @@ public final class IosgramWrappedV3Store {
                 if (p == null || p.isGroup || p.dialogId <= 0L || p.dialogId == selfId) continue;
                 if (p.dialogId == 777000L || p.dialogId == 42777L) continue;
                 if (excluded.contains(p.dialogId) || IosgramHiddenChats.isHidden(account, p.dialogId)) continue;
-                final TLRPC.User u = MessagesController.getInstance(account).getUser(p.dialogId);
+                final TLGen_User u = MessagesController.getInstance(account).getUser(p.dialogId);
                 if (u != null && (u.bot || u.support)) continue;
                 final IosgramWrappedCore.PeerProfileInput pi = new IosgramWrappedCore.PeerProfileInput();
                 pi.dialogId = p.dialogId;

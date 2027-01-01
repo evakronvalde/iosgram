@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.telegram.tlgen.*;
 
 /**
  * Android adapter for {@link IosgramProfileV2Orbit}: ProfileGiftOrbitsView + ProfileGiftDropView.
@@ -50,7 +51,7 @@ import java.util.Map;
  */
 public final class IosgramProfileV2OrbitController {
     public interface OnGiftClickListener {
-        void onGiftClick(TL_stars.SavedStarGift savedStarGift);
+        void onGiftClick(TLGen_SavedStarGift savedStarGift);
     }
 
     /** Per-frame header state, in dp. */
@@ -75,7 +76,7 @@ public final class IosgramProfileV2OrbitController {
     private OnGiftClickListener clickListener;
     private IosgramProfileV2Orbit.Orbit orbit;
     private final HashMap<String, Drop> drops = new HashMap<>();
-    private final HashMap<String, TL_stars.SavedStarGift> giftsById = new HashMap<>();
+    private final HashMap<String, TLGen_SavedStarGift> giftsById = new HashMap<>();
     private final ArrayList<Drop> ordered = new ArrayList<>(8);
     private final IosgramProfileV2Orbit.PlacementInputs placementInputs = new IosgramProfileV2Orbit.PlacementInputs();
     private final IosgramProfileV2Orbit.Gates gates = new IosgramProfileV2Orbit.Gates();
@@ -160,9 +161,9 @@ public final class IosgramProfileV2OrbitController {
     private static TLRPC.Document modelDocument(TL_stars.StarGift gift) {
         if (gift instanceof TL_stars.TL_starGiftUnique) {
             if (gift.attributes != null) {
-                for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
-                    if (attribute instanceof TL_stars.starGiftAttributeModel) {
-                        return ((TL_stars.starGiftAttributeModel) attribute).document;
+                for (TLGen_StarGiftAttribute attribute : gift.attributes) {
+                    if (attribute instanceof TLGen_StarGiftAttribute_starGiftAttributeModel) {
+                        return ((TLGen_StarGiftAttribute_starGiftAttributeModel) attribute).document;
                     }
                 }
             }
@@ -173,9 +174,9 @@ public final class IosgramProfileV2OrbitController {
 
     private static TLRPC.Document symbolDocument(TL_stars.StarGift gift) {
         if (!(gift instanceof TL_stars.TL_starGiftUnique) || gift.attributes == null) return null;
-        for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
-            if (attribute instanceof TL_stars.starGiftAttributePattern) {
-                return ((TL_stars.starGiftAttributePattern) attribute).document;
+        for (TLGen_StarGiftAttribute attribute : gift.attributes) {
+            if (attribute instanceof TLGen_StarGiftAttribute_starGiftAttributePattern) {
+                return ((TLGen_StarGiftAttribute_starGiftAttributePattern) attribute).document;
             }
         }
         return null;
@@ -183,9 +184,9 @@ public final class IosgramProfileV2OrbitController {
 
     private static int tintOf(TL_stars.StarGift gift) {
         if (gift instanceof TL_stars.TL_starGiftUnique && gift.attributes != null) {
-            for (TL_stars.StarGiftAttribute attribute : gift.attributes) {
-                if (attribute instanceof TL_stars.starGiftAttributeBackdrop) {
-                    TL_stars.starGiftAttributeBackdrop backdrop = (TL_stars.starGiftAttributeBackdrop) attribute;
+            for (TLGen_StarGiftAttribute attribute : gift.attributes) {
+                if (attribute instanceof TLGen_StarGiftAttribute_starGiftAttributeBackdrop) {
+                    TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop = (TLGen_StarGiftAttribute_starGiftAttributeBackdrop) attribute;
                     int color = backdrop.center_color != 0 ? backdrop.center_color : backdrop.edge_color;
                     if (color != 0) return color | 0xFF000000;
                 }
@@ -208,7 +209,7 @@ public final class IosgramProfileV2OrbitController {
         return REGULAR_GLASS_TINT;
     }
 
-    private static String idOf(TL_stars.SavedStarGift saved) {
+    private static String idOf(TLGen_SavedStarGift saved) {
         if (saved.gift instanceof TL_stars.TL_starGiftUnique) {
             return "u" + ((TL_stars.TL_starGiftUnique) saved.gift).id;
         }
@@ -223,10 +224,10 @@ public final class IosgramProfileV2OrbitController {
 
     public void bindGifts(StarsController.GiftsList giftsList, long wornGiftId, boolean allowed, int pinLimit) {
         ArrayList<IosgramProfileV2Orbit.Candidate> candidates = new ArrayList<>();
-        HashMap<String, TL_stars.SavedStarGift> byId = new HashMap<>();
+        HashMap<String, TLGen_SavedStarGift> byId = new HashMap<>();
         if (allowed && giftsList != null && giftsList.gifts != null) {
             for (int i = 0; i < giftsList.gifts.size(); i++) {
-                TL_stars.SavedStarGift saved = giftsList.gifts.get(i);
+                TLGen_SavedStarGift saved = giftsList.gifts.get(i);
                 if (saved == null || saved.gift == null || saved.refunded) continue;
                 TLRPC.Document model = modelDocument(saved.gift);
                 Long uniqueId = saved.gift instanceof TL_stars.TL_starGiftUnique
@@ -251,7 +252,7 @@ public final class IosgramProfileV2OrbitController {
             orbit.setIds(ids);
         }
         for (String id : ids) {
-            TL_stars.SavedStarGift saved = giftsById.get(id);
+            TLGen_SavedStarGift saved = giftsById.get(id);
             if (saved == null) continue;
             Drop existing = drops.get(id);
             if (existing == null) {
@@ -310,7 +311,7 @@ public final class IosgramProfileV2OrbitController {
             IosgramProfileV2Orbit.Moment moment = moments.get(i);
             Drop drop = drops.get(moment.id);
             if (drop == null) {
-                TL_stars.SavedStarGift saved = giftsById.get(moment.id);
+                TLGen_SavedStarGift saved = giftsById.get(moment.id);
                 if (saved == null) continue;
                 drop = new Drop(moment.id, saved);
                 drops.put(moment.id, drop);
@@ -406,7 +407,7 @@ public final class IosgramProfileV2OrbitController {
                 touching = false;
                 recycleVelocityTracker();
                 if (result != null && result.kind == IosgramProfileV2Orbit.TouchEvent.TAPPED) {
-                    TL_stars.SavedStarGift saved = giftsById.get(result.id);
+                    TLGen_SavedStarGift saved = giftsById.get(result.id);
                     if (saved != null && clickListener != null) clickListener.onGiftClick(saved);
                 }
                 hostView.invalidate();
@@ -780,7 +781,7 @@ public final class IosgramProfileV2OrbitController {
 
     private final class Drop {
         final String id;
-        final TL_stars.SavedStarGift gift;
+        final TLGen_SavedStarGift gift;
         final boolean isUnique;
         final int tint;
         final ImageReceiver image;
@@ -800,7 +801,7 @@ public final class IosgramProfileV2OrbitController {
         boolean attachedToWindow;
         long modelDocId;
 
-        Drop(String id, TL_stars.SavedStarGift gift) {
+        Drop(String id, TLGen_SavedStarGift gift) {
             this.id = id;
             this.gift = gift;
             this.isUnique = gift.gift instanceof TL_stars.TL_starGiftUnique;

@@ -34,13 +34,14 @@ import org.telegram.ui.ios.IosFonts;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
+import org.telegram.tlgen.*;
 
 /** Android rendering and interaction adapters for the pure 13.3 model. */
 public final class IosgramProfileV2Effects {
     private IosgramProfileV2Effects() {}
 
     public interface OnOrbitGiftClickListener {
-        void onGiftClick(TL_stars.SavedStarGift savedStarGift);
+        void onGiftClick(TLGen_SavedStarGift savedStarGift);
     }
 
     public static float UtilitiesClamp01(float value) {

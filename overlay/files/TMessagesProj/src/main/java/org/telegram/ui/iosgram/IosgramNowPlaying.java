@@ -70,6 +70,7 @@ import org.telegram.ui.ios.IosFonts;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * F4.1 «Сейчас играет» — the Telegram music player (OverlayAudioPlayerControlsNode) stretched to the full screen
@@ -1380,7 +1381,7 @@ public class IosgramNowPlaying extends BottomSheet implements NotificationCenter
         } else if (DialogObject.isUserDialog(did)) {
             args.putLong("user_id", did);
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(mo.currentAccount).getChat(-did);
+            final TLGen_Chat chat = MessagesController.getInstance(mo.currentAccount).getChat(-did);
             if (chat != null && chat.migrated_to != null) {
                 args.putLong("migrated_to", did);
                 did = -chat.migrated_to.channel_id;

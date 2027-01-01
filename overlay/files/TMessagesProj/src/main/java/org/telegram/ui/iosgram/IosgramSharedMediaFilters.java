@@ -18,6 +18,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * Stage 33b (#4):
@@ -138,7 +139,7 @@ public final class IosgramSharedMediaFilters {
                     break;
                 }
                 case SUB_LINKS_WITH_PREVIEW: {
-                    if (mo.messageOwner.media == null || mo.messageOwner.media.webpage == null || mo.messageOwner.media.webpage instanceof TLRPC.TL_webPageEmpty) {
+                    if (mo.messageOwner.media == null || mo.messageOwner.media.webpage == null || mo.messageOwner.media.webpage instanceof TLGen_WebPage_webPageEmpty) {
                         return false;
                     }
                     break;
@@ -197,10 +198,10 @@ public final class IosgramSharedMediaFilters {
         if (state.peerId == 0L) return t("Автор: Все", "Sender: All");
         if (state.peerId == Long.MIN_VALUE) return t("Автор: Только мои", "Sender: Only Mine");
         if (state.peerId > 0) {
-            final TLRPC.User u = MessagesController.getInstance(currentAccount).getUser(state.peerId);
+            final TLGen_User u = MessagesController.getInstance(currentAccount).getUser(state.peerId);
             return t("Автор: ", "Sender: ") + (u != null ? UserObject.getFirstName(u) : ("ID " + state.peerId));
         }
-        final TLRPC.Chat c = MessagesController.getInstance(currentAccount).getChat(-state.peerId);
+        final TLGen_Chat c = MessagesController.getInstance(currentAccount).getChat(-state.peerId);
         return t("Автор: ", "Sender: ") + (c != null ? c.title : ("ID " + state.peerId));
     }
 
@@ -220,7 +221,7 @@ public final class IosgramSharedMediaFilters {
 
         if (DialogObject.isUserDialog(dialogId) && dialogId != selfId) {
             seen.add(dialogId);
-            final TLRPC.User u = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            final TLGen_User u = MessagesController.getInstance(currentAccount).getUser(dialogId);
             if (u != null) {
                 labels.add(UserObject.getUserName(u) + (state.peerId == dialogId ? "  ✓" : ""));
                 ids.add(dialogId);
@@ -235,10 +236,10 @@ public final class IosgramSharedMediaFilters {
                 if (from == 0 || !seen.add(from)) continue;
                 String name = null;
                 if (from > 0) {
-                    final TLRPC.User u = MessagesController.getInstance(currentAccount).getUser(from);
+                    final TLGen_User u = MessagesController.getInstance(currentAccount).getUser(from);
                     if (u != null) name = UserObject.getUserName(u);
                 } else {
-                    final TLRPC.Chat c = MessagesController.getInstance(currentAccount).getChat(-from);
+                    final TLGen_Chat c = MessagesController.getInstance(currentAccount).getChat(-from);
                     if (c != null) name = c.title;
                 }
                 if (!TextUtils.isEmpty(name)) {

@@ -103,6 +103,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.telegram.tlgen.*;
 
 /**
  * Local virtual chat screen for the {@code iOSgram} assistant.
@@ -1482,7 +1483,7 @@ public final class IosgramAssistantActivity extends BaseFragment
     }
 
     @Override
-    public void shareTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate) {
+    public void shareTodo(TLGen_TodoList todo, boolean silent, int scheduleDate) {
         if (todo == null) return;
         final Bundle args = new Bundle();
         args.putBoolean("onlySelect", true);

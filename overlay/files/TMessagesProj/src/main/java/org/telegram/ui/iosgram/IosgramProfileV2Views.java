@@ -49,6 +49,7 @@ import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorPro
 import org.telegram.ui.ios.IosColorTokens;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.tlgen.*;
 
 public final class IosgramProfileV2Views {
     private IosgramProfileV2Views() {
@@ -1653,7 +1654,7 @@ public final class IosgramProfileV2Views {
         private final TextView titleView;
         private final RoundedSectionCard cardView;
 
-        public PersonalChannelSectionView(Context context, int i, TLRPC.Chat chat, MessageObject messageObject, final Runnable runnable) {
+        public PersonalChannelSectionView(Context context, int i, TLGen_Chat chat, MessageObject messageObject, final Runnable runnable) {
             super(context);
             AvatarDrawable avatarDrawable = new AvatarDrawable();
             this.avatarDrawable = avatarDrawable;
@@ -1732,7 +1733,7 @@ public final class IosgramProfileV2Views {
             }
         }
 
-        public void bindPreview(TLRPC.Chat chat, MessageObject messageObject) {
+        public void bindPreview(TLGen_Chat chat, MessageObject messageObject) {
             String strT;
             if (chat.participants_count > 0) {
                 this.headerView.setRightSubtitle(LocaleController.formatPluralString("Subscribers", chat.participants_count, new Object[0]));

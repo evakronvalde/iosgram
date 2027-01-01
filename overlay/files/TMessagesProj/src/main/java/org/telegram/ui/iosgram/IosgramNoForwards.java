@@ -15,6 +15,7 @@ import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
 import java.util.ArrayList;
+import org.telegram.tlgen.*;
 
 /**
  * 32a User Req #5:
@@ -29,19 +30,19 @@ public final class IosgramNoForwards {
     private IosgramNoForwards() {
     }
 
-    public static boolean isAdminOrOwner(TLRPC.Chat chat) {
+    public static boolean isAdminOrOwner(TLGen_Chat chat) {
         if (chat == null) {
             return false;
         }
         return chat.creator || ChatObject.hasAdminRights(chat);
     }
 
-    public static boolean isRawChatNoForwards(MessagesController mc, TLRPC.Chat chat) {
+    public static boolean isRawChatNoForwards(MessagesController mc, TLGen_Chat chat) {
         if (chat == null) {
             return false;
         }
         if (chat.migrated_to != null && mc != null) {
-            final TLRPC.Chat migratedTo = mc.getChat(chat.migrated_to.channel_id);
+            final TLGen_Chat migratedTo = mc.getChat(chat.migrated_to.channel_id);
             if (migratedTo != null) {
                 return migratedTo.noforwards;
             }
@@ -50,12 +51,12 @@ public final class IosgramNoForwards {
     }
 
     /** True when {@code chat} has server noforwards enabled AND the current user is its owner or admin. */
-    public static boolean isAdminUnlockedChat(MessagesController mc, TLRPC.Chat chat) {
+    public static boolean isAdminUnlockedChat(MessagesController mc, TLGen_Chat chat) {
         if (chat == null) {
             return false;
         }
         if (chat.migrated_to != null && mc != null) {
-            final TLRPC.Chat migratedTo = mc.getChat(chat.migrated_to.channel_id);
+            final TLGen_Chat migratedTo = mc.getChat(chat.migrated_to.channel_id);
             if (migratedTo != null) {
                 return migratedTo.noforwards && isAdminOrOwner(migratedTo);
             }
@@ -68,7 +69,7 @@ public final class IosgramNoForwards {
             return false;
         }
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.Chat chat = mc.getChat(-dialogId);
+        final TLGen_Chat chat = mc.getChat(-dialogId);
         return isAdminUnlockedChat(mc, chat);
     }
 
@@ -82,7 +83,7 @@ public final class IosgramNoForwards {
             return false;
         }
         final MessagesController mc = MessagesController.getInstance(mo.currentAccount);
-        final TLRPC.Chat chat = mc.getChat(-did);
+        final TLGen_Chat chat = mc.getChat(-did);
         if (chat == null) {
             return false;
         }
@@ -104,7 +105,7 @@ public final class IosgramNoForwards {
     private static String resolveChatPrefix(int account, MessageObject mo) {
         final long did = mo.getDialogId();
         if (did < 0) {
-            final TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-did);
+            final TLGen_Chat chat = MessagesController.getInstance(account).getChat(-did);
             if (chat != null && !TextUtils.isEmpty(chat.title)) {
                 return chat.title + ":\n\n";
             }
@@ -189,7 +190,7 @@ public final class IosgramNoForwards {
                 ? (prefix.endsWith("\n\n") ? prefix.substring(0, prefix.length() - 2) : prefix)
                 : (prefix + rawBody);
             final ArrayList<TLRPC.MessageEntity> shifted = TextUtils.isEmpty(rawBody) ? null : shiftEntities(rawEntities, prefix.length());
-            final TLRPC.WebPage webPage = mo.messageOwner != null && mo.messageOwner.media != null ? mo.messageOwner.media.webpage : null;
+            final TLGen_WebPage webPage = mo.messageOwner != null && mo.messageOwner.media != null ? mo.messageOwner.media.webpage : null;
             final SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(
                 fullText, peer, null, replyToTopMsg, webPage, webPage != null, shifted, null, null, notify, scheduleDate, 0, null, false);
             params.monoForumPeer = monoForumPeerId;
@@ -201,8 +202,8 @@ public final class IosgramNoForwards {
             final TLRPC.TL_messageMediaPoll origPoll = (TLRPC.TL_messageMediaPoll) mo.messageOwner.media;
             if (origPoll.poll != null) {
                 final TLRPC.TL_messageMediaPoll copyPoll = new TLRPC.TL_messageMediaPoll();
-                copyPoll.poll = TLObject.deepCopy(origPoll.poll, TLRPC.Poll::TLdeserialize);
-                copyPoll.results = new TLRPC.TL_pollResults();
+                copyPoll.poll = TLObject.deepCopy(origPoll.poll, TLGen_Poll::TLdeserialize);
+                copyPoll.results = new TLGen_PollResults();
                 if (copyPoll.poll != null && copyPoll.poll.question != null && !TextUtils.isEmpty(prefix)) {
                     copyPoll.poll.question.entities = shiftEntities(copyPoll.poll.question.entities, prefix.length());
                     copyPoll.poll.question.text = prefix + (copyPoll.poll.question.text != null ? copyPoll.poll.question.text : "");

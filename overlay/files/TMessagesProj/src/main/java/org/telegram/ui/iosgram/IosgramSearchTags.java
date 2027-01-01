@@ -35,6 +35,7 @@ import org.telegram.ui.ios.IosFonts;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * Stage 33b (New Req #1):
@@ -151,12 +152,12 @@ public final class IosgramSearchTags {
         if (pq == null || pq.tag == null) return results;
 
         final MessagesController mc = MessagesController.getInstance(currentAccount);
-        final ArrayList<TLRPC.Dialog> all = mc.getAllDialogs();
+        final ArrayList<TLGen_Dialog> all = mc.getAllDialogs();
         if (all == null) return results;
 
         final String qLower = pq.remainder != null ? pq.remainder.toLowerCase(Locale.ROOT) : "";
         for (int i = 0; i < all.size(); i++) {
-            final TLRPC.Dialog d = all.get(i);
+            final TLGen_Dialog d = all.get(i);
             if (d == null || IosgramHiddenChats.isHidden(currentAccount, d.id)) continue;
             if (!matchesDialog(currentAccount, mc, d, pq.tag)) continue;
 
@@ -182,29 +183,29 @@ public final class IosgramSearchTags {
     }
 
     private static boolean matchesPeerTitle(Object peerObj, String qLower) {
-        if (peerObj instanceof TLRPC.User) {
-            final TLRPC.User u = (TLRPC.User) peerObj;
+        if (peerObj instanceof TLGen_User) {
+            final TLGen_User u = (TLGen_User) peerObj;
             final String name = UserObject.getUserName(u);
             final String un = UserObject.getPublicUsername(u);
             return (name != null && name.toLowerCase(Locale.ROOT).contains(qLower))
                 || (un != null && un.toLowerCase(Locale.ROOT).contains(qLower));
-        } else if (peerObj instanceof TLRPC.Chat) {
-            final TLRPC.Chat c = (TLRPC.Chat) peerObj;
+        } else if (peerObj instanceof TLGen_Chat) {
+            final TLGen_Chat c = (TLGen_Chat) peerObj;
             final String un = ChatObject.getPublicUsername(c);
             return (c.title != null && c.title.toLowerCase(Locale.ROOT).contains(qLower))
                 || (un != null && un.toLowerCase(Locale.ROOT).contains(qLower));
         } else if (peerObj instanceof TLRPC.EncryptedChat) {
             final TLRPC.EncryptedChat ec = (TLRPC.EncryptedChat) peerObj;
-            final TLRPC.User u = MessagesController.getInstance(org.telegram.messenger.UserConfig.selectedAccount).getUser(ec.user_id);
+            final TLGen_User u = MessagesController.getInstance(org.telegram.messenger.UserConfig.selectedAccount).getUser(ec.user_id);
             return u != null && UserObject.getUserName(u).toLowerCase(Locale.ROOT).contains(qLower);
         }
         return false;
     }
 
-    private static boolean matchesDialog(int account, MessagesController mc, TLRPC.Dialog d, TagDef tag) {
+    private static boolean matchesDialog(int account, MessagesController mc, TLGen_Dialog d, TagDef tag) {
         final long did = d.id;
-        final TLRPC.Chat chat = DialogObject.isChatDialog(did) ? mc.getChat(-did) : null;
-        final TLRPC.User user = DialogObject.isUserDialog(did) ? mc.getUser(did) : null;
+        final TLGen_Chat chat = DialogObject.isChatDialog(did) ? mc.getChat(-did) : null;
+        final TLGen_User user = DialogObject.isUserDialog(did) ? mc.getUser(did) : null;
 
         switch (tag.canonical) {
             case "/admin":

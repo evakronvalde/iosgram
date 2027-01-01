@@ -35,6 +35,7 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
+import org.telegram.tlgen.*;
 
 /**
  * Proxy-aware HTTP helper for iOSgram music, metadata, lyrics, and inline tools.
@@ -997,15 +998,15 @@ public final class IosgramHttp {
             }
             final CountDownLatch pageLatch = new CountDownLatch(1);
             final TLRPC.Photo[] photoRef = new TLRPC.Photo[1];
-            final TLRPC.TL_messages_getWebPage req = new TLRPC.TL_messages_getWebPage();
+            final TLMethod_messages_getWebPage req = new TLMethod_messages_getWebPage();
             req.url = url;
             req.hash = 0;
             ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.TL_messages_webPage) {
-                    final TLRPC.WebPage wp = ((TLRPC.TL_messages_webPage) res).webpage;
+                if (res instanceof TLGen_messages_WebPage) {
+                    final TLGen_WebPage wp = ((TLGen_messages_WebPage) res).webpage;
                     if (wp != null && wp.photo != null) photoRef[0] = wp.photo;
-                } else if (res instanceof TLRPC.WebPage) {
-                    final TLRPC.WebPage wp = (TLRPC.WebPage) res;
+                } else if (res instanceof TLGen_WebPage) {
+                    final TLGen_WebPage wp = (TLGen_WebPage) res;
                     if (wp.photo != null) photoRef[0] = wp.photo;
                 }
                 pageLatch.countDown();
@@ -1031,7 +1032,7 @@ public final class IosgramHttp {
                 }
                 return out.length() > 0;
             }
-            final TLRPC.TL_inputPhotoFileLocation location = new TLRPC.TL_inputPhotoFileLocation();
+            final TLGen_InputFileLocation_inputPhotoFileLocation location = new TLGen_InputFileLocation_inputPhotoFileLocation();
             location.id = photo.id;
             location.access_hash = photo.access_hash;
             location.file_reference = photo.file_reference != null ? photo.file_reference : new byte[0];
@@ -1041,13 +1042,13 @@ public final class IosgramHttp {
             for (int part = 0; part < 32; part++) {
                 final CountDownLatch partLatch = new CountDownLatch(1);
                 final byte[][] chunk = new byte[1][];
-                final TLRPC.TL_upload_getFile getFile = new TLRPC.TL_upload_getFile();
+                final TLMethod_upload_getFile getFile = new TLMethod_upload_getFile();
                 getFile.location = location;
                 getFile.offset = offset;
                 getFile.limit = 32768;
                 ConnectionsManager.getInstance(account).sendRequest(getFile, (res, err) -> {
-                    if (res instanceof TLRPC.TL_upload_file) {
-                        final TLRPC.TL_upload_file f = (TLRPC.TL_upload_file) res;
+                    if (res instanceof TLGen_upload_File_file) {
+                        final TLGen_upload_File_file f = (TLGen_upload_File_file) res;
                         if (f.bytes != null) {
                             f.bytes.position(0);
                             chunk[0] = f.bytes.readData(f.bytes.limit(), false);

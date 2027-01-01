@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * Resolves E.164 phone numbers to ISO-3166-1 alpha-2 country, localized name and flag emoji
@@ -176,7 +177,7 @@ public final class IosgramPhoneCountry {
     /** Best-effort ISO-2 country for the current logged-in user (phone prefix -> system locale fallback). */
     public static String currentUserIso2() {
         try {
-            final TLRPC.User self = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+            final TLGen_User self = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
             if (self != null && !TextUtils.isEmpty(self.phone)) {
                 final String iso = iso2ForPhone(self.phone);
                 if (iso != null) return iso;

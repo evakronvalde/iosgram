@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * F1: the local gift archive. Every regular gift iOSgram sees (the catalog, profile gift lists, the active probe) is
@@ -245,14 +246,14 @@ public final class IosgramGiftArchive {
     }
 
     /** Gifts seen outside the catalog (profile gift lists, the probe): unknown ones not on sale go to the archive. */
-    public static void onSaved(int account, List<TL_stars.SavedStarGift> gifts) {
+    public static void onSaved(int account, List<TLGen_SavedStarGift> gifts) {
         if (gifts == null || gifts.isEmpty()) return;
         ensureLoaded();
         final ArrayList<TL_stars.StarGift> toPreload = new ArrayList<>();
         boolean changed = false;
         synchronized (lock) {
             final int time = now();
-            for (TL_stars.SavedStarGift sg : gifts) {
+            for (TLGen_SavedStarGift sg : gifts) {
                 if (sg == null || !(sg.gift instanceof TL_stars.TL_starGift)) continue;
                 final TL_stars.StarGift g = sg.gift;
                 final Entry existing = entries.get(g.id);
@@ -288,17 +289,17 @@ public final class IosgramGiftArchive {
                 if (probedDialogs.contains(key)) continue;
                 probedDialogs.add(key);
             }
-            final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(peerId);
-            if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) continue;
-            final TL_stars.getSavedStarGifts req = new TL_stars.getSavedStarGifts();
+            final TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(peerId);
+            if (peer == null || peer instanceof TLGen_InputPeer_inputPeerEmpty) continue;
+            final TLMethod_payments_getSavedStarGifts req = new TLMethod_payments_getSavedStarGifts();
             req.peer = peer;
             req.exclude_unique = true;
             req.offset = "";
             req.limit = 100;
             left[0]++;
             ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TL_stars.TL_payments_savedStarGifts) {
-                    final TL_stars.TL_payments_savedStarGifts r = (TL_stars.TL_payments_savedStarGifts) res;
+                if (res instanceof TLGen_payments_SavedStarGifts) {
+                    final TLGen_payments_SavedStarGifts r = (TLGen_payments_SavedStarGifts) res;
                     MessagesController.getInstance(account).putUsers(r.users, false);
                     MessagesController.getInstance(account).putChats(r.chats, false);
                     onSaved(account, r.gifts);

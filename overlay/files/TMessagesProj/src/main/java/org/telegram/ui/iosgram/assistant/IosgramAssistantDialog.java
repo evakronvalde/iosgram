@@ -92,6 +92,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.telegram.tlgen.*;
 
 /**
  * Integrates the built-in local {@code iOSgram} assistant directly as a native Telegram bot dialog.
@@ -245,7 +246,7 @@ public final class IosgramAssistantDialog {
         return q.length() >= 3 && botName != null && botName.toLowerCase(Locale.ROOT).contains(q);
     }
 
-    public static TLRPC.User getBotUser(int account) {
+    public static TLGen_User getBotUser(int account) {
         final int acc = safeAccount(account);
         if (!UserConfig.getInstance(acc).isClientActivated()) return null;
         final Session s = session(acc);
@@ -345,7 +346,7 @@ public final class IosgramAssistantDialog {
      * Returns a shallow cached copy of {@code base} with the assistant dialog inserted when enabled,
      * never mutating {@code base} or touching {@code MessagesController.allDialogs}.
      */
-    public static ArrayList<TLRPC.Dialog> withAssistant(int account, ArrayList<TLRPC.Dialog> base) {
+    public static ArrayList<TLGen_Dialog> withAssistant(int account, ArrayList<TLGen_Dialog> base) {
         if (!IosgramAssistantConfig.showInDialogs() || base == null) {
             return base;
         }
@@ -736,10 +737,10 @@ public final class IosgramAssistantDialog {
 
     // ---- MessagesController / MediaDataController hooks ----
 
-    public static void loadUserInfo(int account, int classGuid, Utilities.Callback<TLRPC.UserFull> callback) {
+    public static void loadUserInfo(int account, int classGuid, Utilities.Callback<TLGen_UserFull> callback) {
         final Session s = session(account);
         s.ensureRegisteredInMemory();
-        final TLRPC.UserFull full = s.userFull;
+        final TLGen_UserFull full = s.userFull;
         AndroidUtilities.runOnUIThread(() -> {
             if (callback != null) {
                 callback.run(full);
@@ -748,10 +749,10 @@ public final class IosgramAssistantDialog {
         });
     }
 
-    public static void loadBotInfo(int account, int classGuid, Utilities.Callback<TL_bots.BotInfo> callback) {
+    public static void loadBotInfo(int account, int classGuid, Utilities.Callback<TLGen_BotInfo> callback) {
         final Session s = session(account);
         s.ensureRegisteredInMemory();
-        final TL_bots.BotInfo info = s.botInfo;
+        final TLGen_BotInfo info = s.botInfo;
         AndroidUtilities.runOnUIThread(() -> {
             if (callback != null) {
                 callback.run(info);
@@ -824,7 +825,7 @@ public final class IosgramAssistantDialog {
         btn.text = text;
         btn.type = new TL_keyboard.TL_buttonTypeDefault();
         if (primary) {
-            final TL_keyboard.KeyboardButtonStyle st = new TL_keyboard.KeyboardButtonStyle();
+            final TLGen_KeyboardButtonStyle st = new TLGen_KeyboardButtonStyle();
             st.bg_primary = true;
             st.flags |= TLObject.FLAG_0;
             btn.style = st;
@@ -841,19 +842,19 @@ public final class IosgramAssistantDialog {
 
         final boolean needAi = !IosgramAssistantConfig.hasAnyAiConfigured();
 
-        final TL_keyboard.KeyboardButtonRow r1 = new TL_keyboard.KeyboardButtonRow();
+        final TLGen_KeyboardButtonRow r1 = new TLGen_KeyboardButtonRow();
         r1.buttons.add(makeReplyBtn(IosgramConfig.t("Настроить ИИ", "AI Settings"), needAi));
         r1.buttons.add(makeReplyBtn(IosgramConfig.t("Прокси", "Proxy"), false));
         r1.buttons.add(makeReplyBtn(IosgramConfig.t("Помощь", "Help"), false));
         markup.rows.add(r1);
 
-        final TL_keyboard.KeyboardButtonRow r2 = new TL_keyboard.KeyboardButtonRow();
+        final TLGen_KeyboardButtonRow r2 = new TLGen_KeyboardButtonRow();
         r2.buttons.add(makeReplyBtn(IosgramConfig.t("Прикрепить", "Attach"), false));
         r2.buttons.add(makeReplyBtn(IosgramConfig.t("Диагностика", "Diagnostics"), false));
         r2.buttons.add(makeReplyBtn(IosgramConfig.t("Темы", "Themes"), false));
         markup.rows.add(r2);
 
-        final TL_keyboard.KeyboardButtonRow r3 = new TL_keyboard.KeyboardButtonRow();
+        final TLGen_KeyboardButtonRow r3 = new TLGen_KeyboardButtonRow();
         r3.buttons.add(makeReplyBtn(IosgramConfig.t("Стикерпак", "Stickers"), false));
         r3.buttons.add(makeReplyBtn(IosgramConfig.t("API-ключи", "API Keys"), false));
         r3.buttons.add(makeReplyBtn(IosgramConfig.t("Новый контекст", "New context"), false));
@@ -1105,18 +1106,18 @@ public final class IosgramAssistantDialog {
         long revision = 1L;
         String registeredLangTag = "";
 
-        TLRPC.TL_user botUser;
-        TL_bots.TL_botInfo botInfo;
-        TLRPC.TL_userFull userFull;
-        TLRPC.TL_dialog dialog;
+        TLGen_User_user botUser;
+        TLGen_BotInfo botInfo;
+        TLGen_UserFull userFull;
+        TLGen_Dialog_dialog dialog;
         MessageObject previewMessage;
 
         // Zero-allocation cache for withAssistant() validated across the entire list so updates to any
         // middle/new/old chat (including when pinned chats or Archive sit at index 0) never stay stale.
-        ArrayList<TLRPC.Dialog> cachedBaseRef;
+        ArrayList<TLGen_Dialog> cachedBaseRef;
         int cachedInsertIdx = -1;
         long cachedRevision = -1L;
-        ArrayList<TLRPC.Dialog> cachedResult;
+        ArrayList<TLGen_Dialog> cachedResult;
 
         Session(int account) {
             this.account = account;
@@ -1207,7 +1208,7 @@ public final class IosgramAssistantDialog {
 
             if (botUser == null || langChanged) {
                 registeredLangTag = langTag;
-                final TLRPC.TL_user u = new TLRPC.TL_user();
+                final TLGen_User_user u = new TLGen_User_user();
                 u.id = BOT_USER_ID;
                 u.bot = true;
                 u.bot_chat_history = true;
@@ -1219,7 +1220,7 @@ public final class IosgramAssistantDialog {
                 botUser = u;
                 botInfo = buildBotInfo();
 
-                final TLRPC.TL_userFull full = new TLRPC.TL_userFull();
+                final TLGen_UserFull full = new TLGen_UserFull();
                 full.id = BOT_USER_ID;
                 full.about = IosgramAssistantConfig.botDescription();
                 full.bot_info = botInfo;
@@ -1291,7 +1292,7 @@ public final class IosgramAssistantDialog {
             }
             previewMessage = mo;
 
-            final TLRPC.TL_dialog d = dialog != null ? dialog : new TLRPC.TL_dialog();
+            final TLGen_Dialog_dialog d = dialog != null ? dialog : new TLGen_Dialog_dialog();
             d.id = BOT_USER_ID;
             d.peer = userPeer(BOT_USER_ID);
             d.folder_id = 0;
@@ -1305,7 +1306,7 @@ public final class IosgramAssistantDialog {
             d.read_inbox_max_id = unread ? 0 : topId;
             d.read_outbox_max_id = topId;
             if (d.notify_settings == null) {
-                d.notify_settings = new TLRPC.TL_peerNotifySettings();
+                d.notify_settings = new TLGen_PeerNotifySettings();
             }
             dialog = d;
 
@@ -1320,9 +1321,9 @@ public final class IosgramAssistantDialog {
             clearDialogCache();
         }
 
-        ArrayList<TLRPC.Dialog> withAssistant(ArrayList<TLRPC.Dialog> base) {
+        ArrayList<TLGen_Dialog> withAssistant(ArrayList<TLGen_Dialog> base) {
             ensureRegisteredInMemory();
-            final TLRPC.Dialog d = dialog;
+            final TLGen_Dialog d = dialog;
             if (d == null) return base;
 
             final int sz = base.size();
@@ -1333,11 +1334,11 @@ public final class IosgramAssistantDialog {
             int targetIdx = -1;
             int cleanCount = 0;
             for (int i = 0; i < sz; i++) {
-                final TLRPC.Dialog item = base.get(i);
+                final TLGen_Dialog item = base.get(i);
                 if (item != null && item.id == BOT_USER_ID) {
                     continue;
                 }
-                if (targetIdx < 0 && item != null && !(item instanceof TLRPC.TL_dialogFolder)) {
+                if (targetIdx < 0 && item != null && !(item instanceof TLGen_Dialog_dialogFolder)) {
                     if (d.pinned || (!item.pinned && item.last_message_date <= d.last_message_date)) {
                         targetIdx = cleanCount;
                     }
@@ -1354,7 +1355,7 @@ public final class IosgramAssistantDialog {
                 boolean same = true;
                 int outPos = 0;
                 for (int i = 0; i < sz; i++) {
-                    final TLRPC.Dialog item = base.get(i);
+                    final TLGen_Dialog item = base.get(i);
                     if (item != null && item.id == BOT_USER_ID) {
                         continue;
                     }
@@ -1370,10 +1371,10 @@ public final class IosgramAssistantDialog {
                 }
             }
 
-            final ArrayList<TLRPC.Dialog> out = new ArrayList<>(cleanCount + 1);
+            final ArrayList<TLGen_Dialog> out = new ArrayList<>(cleanCount + 1);
             int insertedAt = -1;
             for (int i = 0; i < sz; i++) {
-                final TLRPC.Dialog item = base.get(i);
+                final TLGen_Dialog item = base.get(i);
                 if (item != null && item.id == BOT_USER_ID) {
                     continue;
                 }
@@ -2298,7 +2299,7 @@ public final class IosgramAssistantDialog {
         }
 
         @Override
-        public void shareTodo(TLRPC.TodoList todo, boolean silent, int scheduleDate) {
+        public void shareTodo(TLGen_TodoList todo, boolean silent, int scheduleDate) {
             final ChatActivity chat = activeChat.get();
             if (chat == null || todo == null) return;
             final Bundle args = new Bundle();
@@ -2493,17 +2494,17 @@ public final class IosgramAssistantDialog {
 
     // ---- TL builders & media conversion ----
 
-    private static TLRPC.TL_peerUser userPeer(long uid) {
-        final TLRPC.TL_peerUser p = new TLRPC.TL_peerUser();
+    private static TLGen_Peer_peerUser userPeer(long uid) {
+        final TLGen_Peer_peerUser p = new TLGen_Peer_peerUser();
         p.user_id = uid;
         return p;
     }
 
-    private static TL_bots.TL_botInfo buildBotInfo() {
-        final TL_bots.TL_botInfo info = new TL_bots.TL_botInfo();
+    private static TLGen_BotInfo buildBotInfo() {
+        final TLGen_BotInfo info = new TLGen_BotInfo();
         info.user_id = BOT_USER_ID;
         info.description = IosgramAssistantConfig.botDescription();
-        info.menu_button = new TL_bots.TL_botMenuButtonCommands();
+        info.menu_button = new TLGen_BotMenuButton_botMenuButtonCommands();
         info.flags = 1 | 2 | 4 | 8;
 
         final String[][] cmds = {
@@ -2525,7 +2526,7 @@ public final class IosgramAssistantDialog {
             {"clear", IosgramConfig.t("Очистить историю чата", "Clear chat history")}
         };
         for (String[] c : cmds) {
-            final TLRPC.TL_botCommand bc = new TLRPC.TL_botCommand();
+            final TLGen_BotCommand bc = new TLGen_BotCommand();
             bc.command = c[0];
             bc.description = c[1];
             info.commands.add(bc);
@@ -2653,7 +2654,7 @@ public final class IosgramAssistantDialog {
                     cb.data = (CB_PREFIX + m.id + ":" + r + ":" + c).getBytes(StandardCharsets.UTF_8);
                     btn.type = cb;
                     if (b.style == IosgramAssistantModels.BTN_PRIMARY || b.style == IosgramAssistantModels.BTN_DANGER) {
-                        final TL_keyboard.KeyboardButtonStyle st = new TL_keyboard.KeyboardButtonStyle();
+                        final TLGen_KeyboardButtonStyle st = new TLGen_KeyboardButtonStyle();
                         if (b.style == IosgramAssistantModels.BTN_PRIMARY) {
                             st.bg_primary = true;
                             st.flags |= TLObject.FLAG_0;
@@ -2777,7 +2778,7 @@ public final class IosgramAssistantDialog {
         } else if (mediaType == IosgramAssistantModels.MEDIA_STICKER) {
             final TLRPC.TL_documentAttributeSticker st = new TLRPC.TL_documentAttributeSticker();
             st.alt = meta.optString("emoji", "");
-            st.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+            st.stickerset = new TLGen_InputStickerSet_inputStickerSetEmpty();
             doc.attributes.add(st);
             if (f.getName().toLowerCase(Locale.US).endsWith(".webm")) {
                 final TLRPC.TL_documentAttributeVideo va = new TLRPC.TL_documentAttributeVideo();

@@ -52,6 +52,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.TLRPC.TL_error;
 import org.telegram.ui.ios.IosColorTokens;
+import org.telegram.tlgen.*;
 
 public final class IosgramMusicLibrary {
     public static final int PINK = -381624;
@@ -786,8 +787,8 @@ public final class IosgramMusicLibrary {
         };
         this.searchTimeout = runnable2;
         AndroidUtilities.runOnUIThread(runnable2, 20000L);
-        searchGlobalPage(str, i3, 0, new TLRPC.TL_inputPeerEmpty(), 0, 0, arrayList, hashSet, runnable);
-        searchPostsPage(str, i3, 0, new TLRPC.TL_inputPeerEmpty(), 0, 0, arrayList2, hashSet, runnable);
+        searchGlobalPage(str, i3, 0, new TLGen_InputPeer_inputPeerEmpty(), 0, 0, arrayList, hashSet, runnable);
+        searchPostsPage(str, i3, 0, new TLGen_InputPeer_inputPeerEmpty(), 0, 0, arrayList2, hashSet, runnable);
     }
 
         public void lambda_searchServer_8(int i, boolean[] zArr, int[] iArr, ArrayList arrayList, ArrayList arrayList2, Utilities.Callback callback) {
@@ -818,18 +819,18 @@ public final class IosgramMusicLibrary {
         callback.run(arrayList3);
     }
 
-    private static TLRPC.InputPeer lastPeer(TLRPC.messages_Messages messages_messages, int i) {
+    private static TLGen_InputPeer lastPeer(TLGen_messages_Messages messages_messages, int i) {
         if (messages_messages.messages.isEmpty()) {
-            return new TLRPC.TL_inputPeerEmpty();
+            return new TLGen_InputPeer_inputPeerEmpty();
         }
-        TLRPC.InputPeer inputPeer = MessagesController.getInstance(i).getInputPeer(MessageObject.getDialogId((TLRPC.Message) messages_messages.messages.get(messages_messages.messages.size() - 1)));
-        return inputPeer == null ? new TLRPC.TL_inputPeerEmpty() : inputPeer;
+        TLGen_InputPeer inputPeer = MessagesController.getInstance(i).getInputPeer(MessageObject.getDialogId((TLRPC.Message) messages_messages.messages.get(messages_messages.messages.size() - 1)));
+        return inputPeer == null ? new TLGen_InputPeer_inputPeerEmpty() : inputPeer;
     }
 
-    private void searchGlobalPage(final String str, final int i, int i2, TLRPC.InputPeer inputPeer, int i3, final int i4, final ArrayList<MessageObject> arrayList, final HashSet<Long> hashSet, final Runnable runnable) {
+    private void searchGlobalPage(final String str, final int i, int i2, TLGen_InputPeer inputPeer, int i3, final int i4, final ArrayList<MessageObject> arrayList, final HashSet<Long> hashSet, final Runnable runnable) {
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(this.account);
-        TLRPC.TL_messages_searchGlobal tL_messages_searchGlobal = new TLRPC.TL_messages_searchGlobal();
-        tL_messages_searchGlobal.filter = new TLRPC.TL_inputMessagesFilterMusic();
+        TLMethod_messages_searchGlobal tL_messages_searchGlobal = new TLMethod_messages_searchGlobal();
+        tL_messages_searchGlobal.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
         tL_messages_searchGlobal.q = str;
         tL_messages_searchGlobal.limit = 50;
         tL_messages_searchGlobal.offset_rate = i2;
@@ -859,8 +860,8 @@ public final class IosgramMusicLibrary {
         if (tLRPC$TL_error != null && i2 == 0) {
             this.lastSearchError = tLRPC$TL_error.text;
         }
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+        if (tLObject instanceof TLGen_messages_Messages) {
+            TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             collectMusic(messages_messages, arrayList, hashSet);
             if (i2 < 2 && arrayList.size() < 60 && messages_messages.messages.size() >= 20 && messages_messages.next_rate != 0) {
                 searchGlobalPage(str, i, messages_messages.next_rate, lastPeer(messages_messages, this.account), ((TLRPC.Message) messages_messages.messages.get(messages_messages.messages.size() - 1)).id, i2 + 1, arrayList, hashSet, runnable);
@@ -870,9 +871,9 @@ public final class IosgramMusicLibrary {
         runnable.run();
     }
 
-    private void searchPostsPage(final String str, final int i, int i2, TLRPC.InputPeer inputPeer, int i3, final int i4, final ArrayList<MessageObject> arrayList, final HashSet<Long> hashSet, final Runnable runnable) {
+    private void searchPostsPage(final String str, final int i, int i2, TLGen_InputPeer inputPeer, int i3, final int i4, final ArrayList<MessageObject> arrayList, final HashSet<Long> hashSet, final Runnable runnable) {
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(this.account);
-        TLRPC.TL_channels_searchPosts tL_channels_searchPosts = new TLRPC.TL_channels_searchPosts();
+        TLMethod_channels_searchPosts tL_channels_searchPosts = new TLMethod_channels_searchPosts();
         tL_channels_searchPosts.flags |= 2;
         tL_channels_searchPosts.query = str;
         tL_channels_searchPosts.limit = 100;
@@ -907,8 +908,8 @@ public final class IosgramMusicLibrary {
             searchPublicFree(str, i, arrayList, hashSet, runnable);
             return;
         }
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+        if (tLObject instanceof TLGen_messages_Messages) {
+            TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             collectMusic(messages_messages, arrayList, hashSet);
             if (i2 < 3 && arrayList.size() < 40 && !messages_messages.messages.isEmpty() && messages_messages.next_rate != 0) {
                 searchPostsPage(str, i, messages_messages.next_rate, lastPeer(messages_messages, this.account), ((TLRPC.Message) messages_messages.messages.get(messages_messages.messages.size() - 1)).id, i2 + 1, arrayList, hashSet, runnable);
@@ -938,11 +939,11 @@ public final class IosgramMusicLibrary {
             }
         };
         for (String str3 : arrayList2) {
-            TLRPC.TL_channels_searchPosts tL_channels_searchPosts = new TLRPC.TL_channels_searchPosts();
+            TLMethod_channels_searchPosts tL_channels_searchPosts = new TLMethod_channels_searchPosts();
             tL_channels_searchPosts.flags |= 1;
             tL_channels_searchPosts.hashtag = str3;
             tL_channels_searchPosts.limit = 100;
-            tL_channels_searchPosts.offset_peer = new TLRPC.TL_inputPeerEmpty();
+            tL_channels_searchPosts.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
             final Runnable runnable3 = runnable2;
             connectionsManager.sendRequest(tL_channels_searchPosts, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicLibrary$$ExternalSyntheticLambda13
                 public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -950,7 +951,7 @@ public final class IosgramMusicLibrary {
                 }
             });
         }
-        TLRPC.TL_contacts_search tL_contacts_search = new TLRPC.TL_contacts_search();
+        TLMethod_contacts_search tL_contacts_search = new TLMethod_contacts_search();
         tL_contacts_search.q = str;
         tL_contacts_search.limit = 20;
         connectionsManager.sendRequest(tL_contacts_search, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicLibrary$$ExternalSyntheticLambda14
@@ -983,8 +984,8 @@ public final class IosgramMusicLibrary {
         if (i != this.searchGen) {
             return;
         }
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            collectMusic((TLRPC.messages_Messages) tLObject, arrayList, hashSet);
+        if (tLObject instanceof TLGen_messages_Messages) {
+            collectMusic((TLGen_messages_Messages) tLObject, arrayList, hashSet);
         }
         runnable.run();
     }
@@ -1000,12 +1001,12 @@ public final class IosgramMusicLibrary {
 
         public void lambda_searchPublicFree_20(final int i, TLObject tLObject, final Runnable runnable, ConnectionsManager connectionsManager, final ArrayList arrayList, final HashSet hashSet) {
         if (i == this.searchGen) {
-            ArrayList<TLRPC.Chat> arrayList2 = new ArrayList();
-            if (tLObject instanceof TLRPC.TL_contacts_found) {
-                TLRPC.TL_contacts_found tL_contacts_found = (TLRPC.TL_contacts_found) tLObject;
+            ArrayList<TLGen_Chat> arrayList2 = new ArrayList();
+            if (tLObject instanceof TLGen_contacts_Found) {
+                TLGen_contacts_Found tL_contacts_found = (TLGen_contacts_Found) tLObject;
                 MessagesController.getInstance(this.account).putChats(tL_contacts_found.chats, false);
                 MessagesController.getInstance(this.account).putUsers(tL_contacts_found.users, false);
-                for (TLRPC.Chat chat : tL_contacts_found.chats) {
+                for (TLGen_Chat chat : tL_contacts_found.chats) {
                     if (ChatObject.isChannelAndNotMegaGroup(chat) && arrayList2.size() < 6) {
                         arrayList2.add(chat);
                     }
@@ -1016,11 +1017,11 @@ public final class IosgramMusicLibrary {
                 return;
             }
             final int[] iArr = {arrayList2.size()};
-            for (TLRPC.Chat chat2 : arrayList2) {
-                TLRPC.TL_messages_search tL_messages_search = new TLRPC.TL_messages_search();
+            for (TLGen_Chat chat2 : arrayList2) {
+                TLMethod_messages_search tL_messages_search = new TLMethod_messages_search();
                 tL_messages_search.peer = MessagesController.getInputPeer(chat2);
                 tL_messages_search.q = "";
-                tL_messages_search.filter = new TLRPC.TL_inputMessagesFilterMusic();
+                tL_messages_search.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
                 tL_messages_search.limit = 20;
                 connectionsManager.sendRequest(tL_messages_search, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicLibrary$$ExternalSyntheticLambda19
                     public final void run(TLObject tLObject2, TLRPC.TL_error tLRPC$TL_error) {
@@ -1042,8 +1043,8 @@ public final class IosgramMusicLibrary {
 
         public void lambda_searchPublicFree_18(int i, TLObject tLObject, ArrayList arrayList, HashSet hashSet, int[] iArr, Runnable runnable) {
         if (i == this.searchGen) {
-            if (tLObject instanceof TLRPC.messages_Messages) {
-                collectMusic((TLRPC.messages_Messages) tLObject, arrayList, hashSet);
+            if (tLObject instanceof TLGen_messages_Messages) {
+                collectMusic((TLGen_messages_Messages) tLObject, arrayList, hashSet);
             }
             int i2 = iArr[0] - 1;
             iArr[0] = i2;
@@ -1053,7 +1054,7 @@ public final class IosgramMusicLibrary {
         }
     }
 
-    private void collectMusic(TLRPC.messages_Messages messages_messages, ArrayList<MessageObject> arrayList, HashSet<Long> hashSet) {
+    private void collectMusic(TLGen_messages_Messages messages_messages, ArrayList<MessageObject> arrayList, HashSet<Long> hashSet) {
         MessagesController messagesController = MessagesController.getInstance(this.account);
         messagesController.putUsers(messages_messages.users, false);
         messagesController.putChats(messages_messages.chats, false);
@@ -2119,14 +2120,14 @@ public final class IosgramMusicLibrary {
         });
     }
 
-    private void loadServer(final int i, int i2, TLRPC.InputPeer inputPeer, int i3, final boolean z) {
-        TLRPC.TL_messages_searchGlobal tL_messages_searchGlobal = new TLRPC.TL_messages_searchGlobal();
-        tL_messages_searchGlobal.filter = new TLRPC.TL_inputMessagesFilterMusic();
+    private void loadServer(final int i, int i2, TLGen_InputPeer inputPeer, int i3, final boolean z) {
+        TLMethod_messages_searchGlobal tL_messages_searchGlobal = new TLMethod_messages_searchGlobal();
+        tL_messages_searchGlobal.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
         tL_messages_searchGlobal.q = "";
         tL_messages_searchGlobal.limit = 100;
         tL_messages_searchGlobal.offset_rate = i2;
         if (inputPeer == null) {
-            inputPeer = new TLRPC.TL_inputPeerEmpty();
+            inputPeer = new TLGen_InputPeer_inputPeerEmpty();
         }
         tL_messages_searchGlobal.offset_peer = inputPeer;
         tL_messages_searchGlobal.offset_id = i3;
@@ -2135,12 +2136,12 @@ public final class IosgramMusicLibrary {
         Objects.requireNonNull(dispatchQueue);
         this.scanServerReq = connectionsManager.sendRequestTyped(tL_messages_searchGlobal, dispatchQueue::postRunnable, new Utilities.Callback2() { // from class: org.telegram.ui.iosgram.IosgramMusicLibrary$$ExternalSyntheticLambda18
             public final void run(Object obj, Object obj2) {
-                IosgramMusicLibrary.this.lambda_loadServer_33(z, i, (TLRPC.messages_Messages) obj, (TLRPC.TL_error) obj2);
+                IosgramMusicLibrary.this.lambda_loadServer_33(z, i, (TLGen_messages_Messages) obj, (TLRPC.TL_error) obj2);
             }
         });
     }
 
-        public void lambda_loadServer_33(final boolean z, final int i, final TLRPC.messages_Messages messages_messages, TLRPC.TL_error tLRPC$TL_error) {
+        public void lambda_loadServer_33(final boolean z, final int i, final TLGen_messages_Messages messages_messages, TLRPC.TL_error tLRPC$TL_error) {
         final ArrayList arrayList = new ArrayList();
         if (messages_messages != null) {
             for (TLRPC.Message message : messages_messages.messages) {
@@ -2172,14 +2173,14 @@ public final class IosgramMusicLibrary {
         });
     }
 
-        public void lambda_loadServer_32(boolean z, TLRPC.messages_Messages messages_messages, ArrayList arrayList, int i) {
+        public void lambda_loadServer_32(boolean z, TLGen_messages_Messages messages_messages, ArrayList arrayList, int i) {
         boolean z2;
         int i2;
         int i3;
-        TLRPC.InputPeer inputPeer;
+        TLGen_InputPeer inputPeer;
         int i4;
         int i5;
-        TLRPC.InputPeer inputPeer2;
+        TLGen_InputPeer inputPeer2;
         int i6;
         this.scanServerReq = 0;
         if (messages_messages != null) {

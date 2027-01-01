@@ -18,6 +18,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 
 import java.util.ArrayList;
+import org.telegram.tlgen.*;
 
 /**
  * #83 X7: iOS ChatListNavigationBar — when the stories row has collapsed under the header, up to three small story
@@ -81,11 +82,11 @@ public class IosStoriesMiniView extends View {
             if (unread[i] != u) changed = true;
             unread[i] = u;
             if (DialogObject.isUserDialog(did)) {
-                final TLRPC.User user = mc.getUser(did);
+                final TLGen_User user = mc.getUser(did);
                 avatars[i].setInfo(account, user);
                 images[i].setForUserOrChat(user, avatars[i]);
             } else {
-                final TLRPC.Chat chat = mc.getChat(-did);
+                final TLGen_Chat chat = mc.getChat(-did);
                 avatars[i].setInfo(account, chat);
                 images[i].setForUserOrChat(chat, avatars[i]);
             }

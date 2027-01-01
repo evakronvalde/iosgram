@@ -34,6 +34,7 @@ import org.telegram.ui.ios.IosFonts;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * 32a User Req #2: Per-chat include/exclude selector for «Сохранять удалённые».
@@ -55,10 +56,10 @@ public class IosgramDeletedFilterSheet extends IosgramSheet {
         final long dialogId;
         final String title;
         final String searchLower;
-        final TLRPC.User user;
-        final TLRPC.Chat chat;
+        final TLGen_User user;
+        final TLGen_Chat chat;
 
-        DialogEntry(long dialogId, String title, TLRPC.User user, TLRPC.Chat chat) {
+        DialogEntry(long dialogId, String title, TLGen_User user, TLGen_Chat chat) {
             this.dialogId = dialogId;
             this.title = title != null ? title : "";
             this.searchLower = this.title.toLowerCase(Locale.ROOT);
@@ -169,9 +170,9 @@ public class IosgramDeletedFilterSheet extends IosgramSheet {
         final MessagesController mc = MessagesController.getInstance(currentAccount);
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         final HashSet<Long> seen = new HashSet<>();
-        final ArrayList<TLRPC.Dialog> dialogs = mc.getAllDialogs();
+        final ArrayList<TLGen_Dialog> dialogs = mc.getAllDialogs();
         for (int i = 0; i < dialogs.size(); i++) {
-            final TLRPC.Dialog d = dialogs.get(i);
+            final TLGen_Dialog d = dialogs.get(i);
             if (d == null || d.id == 0 || d.id == selfId || DialogObject.isFolderDialogId(d.id)) {
                 continue;
             }
@@ -193,12 +194,12 @@ public class IosgramDeletedFilterSheet extends IosgramSheet {
 
     private void addDialogEntry(MessagesController mc, long did) {
         if (DialogObject.isUserDialog(did)) {
-            final TLRPC.User u = mc.getUser(did);
+            final TLGen_User u = mc.getUser(did);
             if (u == null) return;
             final String name = ContactsController.formatName(u.first_name, u.last_name);
             allDialogs.add(new DialogEntry(did, TextUtils.isEmpty(name) ? ("ID " + did) : name, u, null));
         } else if (DialogObject.isChatDialog(did)) {
-            final TLRPC.Chat c = mc.getChat(-did);
+            final TLGen_Chat c = mc.getChat(-did);
             if (c == null) return;
             allDialogs.add(new DialogEntry(did, TextUtils.isEmpty(c.title) ? ("Chat " + (-did)) : c.title, null, c));
         }

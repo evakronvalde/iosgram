@@ -47,6 +47,7 @@ import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.ios.tabbar.IosTabBarMetrics;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
+import org.telegram.tlgen.*;
 
 public class IosgramSavedTabFragment extends BaseFragment implements MainTabsActivity.TabFragmentDelegate, NotificationCenter.NotificationCenterDelegate {
     private static final int FILTER_ALL = 0;
@@ -227,8 +228,8 @@ public class IosgramSavedTabFragment extends BaseFragment implements MainTabsAct
             return;
         }
         this.loading = true;
-        TLRPC.TL_messages_getHistory tL_messages_getHistory = new TLRPC.TL_messages_getHistory();
-        tL_messages_getHistory.peer = new TLRPC.TL_inputPeerSelf();
+        TLMethod_messages_getHistory tL_messages_getHistory = new TLMethod_messages_getHistory();
+        tL_messages_getHistory.peer = new TLGen_InputPeer_inputPeerSelf();
         tL_messages_getHistory.limit = 80;
         this.reqId = ConnectionsManager.getInstance(this.currentAccount).sendRequest(tL_messages_getHistory, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramSavedTabFragment$$ExternalSyntheticLambda3
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -249,8 +250,8 @@ public class IosgramSavedTabFragment extends BaseFragment implements MainTabsAct
         public void lambda_loadSavedHistory_2(TLObject tLObject) {
         this.loading = false;
         this.reqId = 0;
-        if (tLObject instanceof TLRPC.messages_Messages) {
-            TLRPC.messages_Messages messages_messages = (TLRPC.messages_Messages) tLObject;
+        if (tLObject instanceof TLGen_messages_Messages) {
+            TLGen_messages_Messages messages_messages = (TLGen_messages_Messages) tLObject;
             MessagesController.getInstance(this.currentAccount).putUsers(messages_messages.users, false);
             MessagesController.getInstance(this.currentAccount).putChats(messages_messages.chats, false);
             this.allMessages.clear();
@@ -482,7 +483,7 @@ public class IosgramSavedTabFragment extends BaseFragment implements MainTabsAct
             if (strTrim.isEmpty()) {
                 return;
             }
-            SendMessagesHelper.getInstance(IosgramSavedTabFragment.this.currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(strTrim, IosgramSavedTabFragment.this.getUserConfig().getClientUserId(), (MessageObject) null, (MessageObject) null, (TLRPC.WebPage) null, true, (ArrayList) null, (TLRPC.ReplyMarkup) null, (HashMap) null, true, 0, 0, (MessageObject.SendAnimationData) null, false));
+            SendMessagesHelper.getInstance(IosgramSavedTabFragment.this.currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(strTrim, IosgramSavedTabFragment.this.getUserConfig().getClientUserId(), (MessageObject) null, (MessageObject) null, (TLGen_WebPage) null, true, (ArrayList) null, (TLRPC.ReplyMarkup) null, (HashMap) null, true, 0, 0, (MessageObject.SendAnimationData) null, false));
             editTextBoldCursor.setText("");
             AndroidUtilities.hideKeyboard(editTextBoldCursor);
             BulletinFactory.of(IosgramSavedTabFragment.this).createSimpleBulletin(R.raw.saved_messages, IosgramConfig.t("Сохранено в Избранное", "Saved")).show();

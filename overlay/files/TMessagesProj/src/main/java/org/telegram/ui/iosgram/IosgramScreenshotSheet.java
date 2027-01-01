@@ -70,6 +70,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.telegram.tlgen.*;
 
 /**
  * 33f #10 (re-implemented in 33h): «Создать скриншот» — the selected messages as the user sees them: the chat's own
@@ -144,7 +145,7 @@ public class IosgramScreenshotSheet extends BottomSheet {
         boolean g = false;
         for (MessageObject mo : messages) {
             if (mo.getDialogId() < 0 && !mo.isOutOwner()) {
-                final TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-mo.getDialogId());
+                final TLGen_Chat chat = MessagesController.getInstance(account).getChat(-mo.getDialogId());
                 g = chat != null && (!org.telegram.messenger.ChatObject.isChannel(chat) || chat.megagroup);
                 break;
             }
@@ -552,8 +553,8 @@ public class IosgramScreenshotSheet extends BottomSheet {
                         ad.setInfo(fromId, anonName(anonMap, fromId, anonIdx), null);
                         av.setImageDrawable(ad);
                     } else {
-                        if (peer instanceof TLRPC.User) ad.setInfo(account, (TLRPC.User) peer);
-                        else if (peer instanceof TLRPC.Chat) ad.setInfo(account, (TLRPC.Chat) peer);
+                        if (peer instanceof TLGen_User) ad.setInfo(account, (TLGen_User) peer);
+                        else if (peer instanceof TLGen_Chat) ad.setInfo(account, (TLGen_Chat) peer);
                         av.setForUserOrChat(peer, ad);
                     }
                     line.addView(av, LayoutHelper.createLinear(30, 30, Gravity.BOTTOM, 0, 0, 6, 0));
@@ -998,10 +999,10 @@ public class IosgramScreenshotSheet extends BottomSheet {
 
     private String resolveSenderName(long fromId) {
         if (fromId > 0) {
-            final TLRPC.User u = MessagesController.getInstance(account).getUser(fromId);
+            final TLGen_User u = MessagesController.getInstance(account).getUser(fromId);
             return u != null ? UserObject.getUserName(u) : "";
         } else if (fromId < 0) {
-            final TLRPC.Chat c = MessagesController.getInstance(account).getChat(-fromId);
+            final TLGen_Chat c = MessagesController.getInstance(account).getChat(-fromId);
             return c != null ? c.title : "";
         }
         return "";

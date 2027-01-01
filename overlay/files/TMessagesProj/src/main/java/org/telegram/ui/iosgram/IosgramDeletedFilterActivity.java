@@ -22,6 +22,7 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 import org.telegram.ui.ios.IosFonts;
+import org.telegram.tlgen.*;
 
 public class IosgramDeletedFilterActivity extends UniversalFragment {
     private static final int ID_CHAT_BASE = 10000;
@@ -125,18 +126,18 @@ public class IosgramDeletedFilterActivity extends UniversalFragment {
     }
 
     private void loadDialogs() {
-        TLRPC.Chat chat;
+        TLGen_Chat chat;
         this.allDialogs.clear();
         MessagesController messagesController = MessagesController.getInstance(this.currentAccount);
         long clientUserId = UserConfig.getInstance(this.currentAccount).getClientUserId();
         HashSet hashSet = new HashSet();
-        for (TLRPC.Dialog dialog : messagesController.getAllDialogs()) {
+        for (TLGen_Dialog dialog : messagesController.getAllDialogs()) {
             if (dialog != null) {
                 long j = dialog.id;
                 if (j != 0 && j != clientUserId && !DialogObject.isEncryptedDialog(j) && !hashSet.contains(Long.valueOf(j)) && !IosgramHiddenChats.isHidden(this.currentAccount, j)) {
                     hashSet.add(Long.valueOf(j));
                     if (DialogObject.isUserDialog(j)) {
-                        TLRPC.User user = messagesController.getUser(Long.valueOf(j));
+                        TLGen_User user = messagesController.getUser(Long.valueOf(j));
                         if (user != null) {
                             this.allDialogs.add(new DialogEntry(j, user, ContactsController.formatName(user.first_name, user.last_name), user.username));
                         }

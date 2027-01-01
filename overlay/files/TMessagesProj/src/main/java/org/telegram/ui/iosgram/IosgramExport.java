@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import org.telegram.tlgen.*;
 
 /**
  * F5 «Скачать диалог»: the engine of the custom export — loads the history (server, or the device for secret chats),
@@ -184,8 +185,8 @@ public final class IosgramExport {
     public final Options options;
     public final long selfId;
     public final boolean encrypted;
-    public TLRPC.User user;
-    public TLRPC.Chat chat;
+    public TLGen_User user;
+    public TLGen_Chat chat;
     public String title;
     public boolean group, channel;
     private volatile boolean cancelled;
@@ -193,8 +194,8 @@ public final class IosgramExport {
     public final ArrayList<Entry> entries = new ArrayList<>();
     public final HashMap<Integer, Entry> byId = new HashMap<>();
     public final ArrayList<TLRPC.Message> rawKept = new ArrayList<>();
-    private final HashMap<Long, TLRPC.User> users = new HashMap<>();
-    private final HashMap<Long, TLRPC.Chat> chats = new HashMap<>();
+    private final HashMap<Long, TLGen_User> users = new HashMap<>();
+    private final HashMap<Long, TLGen_Chat> chats = new HashMap<>();
     public IosgramDialogStats.Result stats;
     public Summary summary;
 
@@ -233,7 +234,7 @@ public final class IosgramExport {
         } else {
             title = "Chat";
         }
-        final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
         if (self != null) users.put(self.id, self);
     }
 
@@ -328,13 +329,13 @@ public final class IosgramExport {
     }
 
     private void readServer(ArrayList<TLRPC.Message> out, Progress progress) throws Exception {
-        final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+        final TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
         if (peer == null) return;
         int offsetId = 0;
         int kept = 0;
         int guard = 0;
         while (!cancelled && guard++ < 5000) {
-            final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+            final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
             req.peer = peer;
             req.offset_id = offsetId;
             req.offset_date = offsetId == 0 && options.dateTo > 0 ? options.dateTo : 0;
@@ -368,10 +369,10 @@ public final class IosgramExport {
                 }
                 return;
             }
-            if (!(o instanceof TLRPC.messages_Messages)) break;
-            final TLRPC.messages_Messages res = (TLRPC.messages_Messages) o;
-            for (TLRPC.User u : res.users) users.put(u.id, u);
-            for (TLRPC.Chat c : res.chats) chats.put(c.id, c);
+            if (!(o instanceof TLGen_messages_Messages)) break;
+            final TLGen_messages_Messages res = (TLGen_messages_Messages) o;
+            for (TLGen_User u : res.users) users.put(u.id, u);
+            for (TLGen_Chat c : res.chats) chats.put(c.id, c);
             AndroidUtilities.runOnUIThread(() -> {
                 MessagesController.getInstance(account).putUsers(res.users, false);
                 MessagesController.getInstance(account).putChats(res.chats, false);
@@ -429,24 +430,24 @@ public final class IosgramExport {
 
     // ---- building -------------------------------------------------------------------------------------------------
 
-    private TLRPC.User userOf(long id) {
-        TLRPC.User u = users.get(id);
+    private TLGen_User userOf(long id) {
+        TLGen_User u = users.get(id);
         if (u == null) u = MessagesController.getInstance(account).getUser(id);
         return u;
     }
 
-    private TLRPC.Chat chatOf(long id) {
-        TLRPC.Chat c = chats.get(id);
+    private TLGen_Chat chatOf(long id) {
+        TLGen_Chat c = chats.get(id);
         if (c == null) c = MessagesController.getInstance(account).getChat(id);
         return c;
     }
 
     public String peerName(long peerId) {
         if (peerId > 0) {
-            final TLRPC.User u = userOf(peerId);
+            final TLGen_User u = userOf(peerId);
             return u != null ? (UserObject.isDeleted(u) ? t("Удалённый аккаунт", "Deleted Account") : ContactsController.formatName(u.first_name, u.last_name)) : "";
         } else if (peerId < 0) {
-            final TLRPC.Chat c = chatOf(-peerId);
+            final TLGen_Chat c = chatOf(-peerId);
             return c != null ? c.title : "";
         }
         return "";
@@ -576,7 +577,7 @@ public final class IosgramExport {
             String label = media instanceof TLRPC.TL_messageMediaGeoLive ? t("Геопозиция в реальном времени", "Live location") : t("Геопозиция", "Location");
             if (media instanceof TLRPC.TL_messageMediaVenue && !TextUtils.isEmpty(media.title)) label += ": " + media.title;
             e.mediaLabel = label;
-            if (media.geo != null && !(media.geo instanceof TLRPC.TL_geoPointEmpty)) {
+            if (media.geo != null && !(media.geo instanceof TLGen_GeoPoint_geoPointEmpty)) {
                 e.mediaUrl = String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", media.geo.lat, media.geo._long);
             }
         } else if (media instanceof TLRPC.TL_messageMediaContact) {
@@ -597,8 +598,8 @@ public final class IosgramExport {
             final TLRPC.TL_messageMediaDice dice = (TLRPC.TL_messageMediaDice) media;
             e.mediaLabel = dice.emoticon + " (" + dice.value + ")";
         } else if (media instanceof TLRPC.TL_messageMediaWebPage) {
-            final TLRPC.WebPage wp = media.webpage;
-            if (wp instanceof TLRPC.TL_webPage) {
+            final TLGen_WebPage wp = media.webpage;
+            if (wp instanceof TLGen_WebPage_webPage) {
                 e.linkUrl = wp.url;
                 e.linkSite = wp.site_name;
                 e.linkTitle = wp.title;

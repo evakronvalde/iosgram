@@ -89,6 +89,7 @@ import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.utils.glass.GlassCaptureSourceCanvas;
 import org.telegram.utils.glass.source.GlassSourceColor;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
+import org.telegram.tlgen.*;
 
 public class IosgramStatsSheet extends BottomSheet {
     private static final int BACKDROP_SCALE = 10;
@@ -117,7 +118,7 @@ public class IosgramStatsSheet extends BottomSheet {
     private final NestedScrollView scroll;
     private int serverTotal;
     private final SheetView sheet;
-    private final TLRPC.User user;
+    private final TLGen_User user;
     private boolean wantServer;
 
     static boolean lambda_new_1(View view, MotionEvent motionEvent) {
@@ -236,7 +237,7 @@ public class IosgramStatsSheet extends BottomSheet {
 
     private IosgramStatsSheet(BaseFragment baseFragment, long j) {
         super(baseFragment.getParentActivity(), false, baseFragment.getResourceProvider());
-        TLRPC.User user;
+        TLGen_User user;
         this.serverTotal = -1;
         this.fragment = baseFragment;
         int currentAccount = baseFragment.getCurrentAccount();
@@ -572,11 +573,11 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private void requestServerTotal() {
-        TLRPC.InputPeer inputPeer = MessagesController.getInstance(this.account).getInputPeer(this.dialogId);
+        TLGen_InputPeer inputPeer = MessagesController.getInstance(this.account).getInputPeer(this.dialogId);
         if (inputPeer == null) {
             return;
         }
-        TLRPC.TL_messages_getHistory tL_messages_getHistory = new TLRPC.TL_messages_getHistory();
+        TLMethod_messages_getHistory tL_messages_getHistory = new TLMethod_messages_getHistory();
         tL_messages_getHistory.peer = inputPeer;
         tL_messages_getHistory.limit = 1;
         ConnectionsManager.getInstance(this.account).sendRequest(tL_messages_getHistory, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramStatsSheet$$ExternalSyntheticLambda0
@@ -596,10 +597,10 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
         public void lambda_requestServerTotal_2(TLObject tLObject) {
-        if (tLObject instanceof TLRPC.TL_messages_messagesSlice) {
-            this.serverTotal = ((TLRPC.messages_Messages) tLObject).count;
-        } else if (tLObject instanceof TLRPC.messages_Messages) {
-            this.serverTotal = ((TLRPC.messages_Messages) tLObject).messages.size();
+        if (tLObject instanceof TLGen_messages_Messages_messagesSlice) {
+            this.serverTotal = ((TLGen_messages_Messages) tLObject).count;
+        } else if (tLObject instanceof TLGen_messages_Messages) {
+            this.serverTotal = ((TLGen_messages_Messages) tLObject).messages.size();
         }
         if (this.serverTotal < 0 || this.result == null || this.loadingServer) {
             return;
@@ -693,7 +694,7 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
     private String partnerName() {
-        TLRPC.User user = this.user;
+        TLGen_User user = this.user;
         if (user == null) {
             return IosgramConfig.t("Собеседник", "Them");
         }
@@ -1387,7 +1388,7 @@ public class IosgramStatsSheet extends BottomSheet {
         });
     }
 
-    private View posterAvatar(BackupImageView backupImageView, TLRPC.User user, final int i, int i2) {
+    private View posterAvatar(BackupImageView backupImageView, TLGen_User user, final int i, int i2) {
         final Bitmap bitmap = backupImageView != null ? backupImageView.getImageReceiver().getBitmap() : null;
         final AvatarDrawable avatarDrawable = new AvatarDrawable();
         if (user != null) {
@@ -1436,7 +1437,7 @@ public class IosgramStatsSheet extends BottomSheet {
         LinearLayout linearLayout2;
         int i;
         BackupImageView backupImageView;
-        TLRPC.User user;
+        TLGen_User user;
         int iPartnerColor;
         String strPartnerName;
         float f;
@@ -1458,7 +1459,7 @@ public class IosgramStatsSheet extends BottomSheet {
         LinearLayout linearLayout7 = new LinearLayout(context);
         linearLayout7.setOrientation(1);
         this.content = linearLayout6;
-        TLRPC.User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
         int iRound = result.mine + result.theirs > 0 ? Math.round((result.mine * 100.0f) / Math.max(1, result.mine + result.theirs)) : 0;
         LinearLayout linearLayoutCard = card(true);
         ((LinearLayout.LayoutParams) linearLayoutCard.getLayoutParams()).setMargins(0, 0, 0, AndroidUtilities.dp(10.0f));
@@ -1639,10 +1640,10 @@ public class IosgramStatsSheet extends BottomSheet {
 
     private void composePoster(IosgramDialogStats.Result result) {
         BackupImageView backupImageView;
-        TLRPC.User user;
+        TLGen_User user;
         int iPartnerColor;
         String strPartnerName;
-        TLRPC.User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
         boolean z = false;
         int iRound = result.mine + result.theirs > 0 ? Math.round((result.mine * 100.0f) / Math.max(1, result.mine + result.theirs)) : 0;
         TextView textViewText = text(13.0f, IosFonts.semibold(), secondaryColor());
@@ -1969,7 +1970,7 @@ public class IosgramStatsSheet extends BottomSheet {
             return;
         }
         // Dual overlapping avatars (iOS 26 Health/Messages hero)
-        TLRPC.User meUser = UserConfig.getInstance(this.account).getCurrentUser();
+        TLGen_User meUser = UserConfig.getInstance(this.account).getCurrentUser();
         if (meUser != null || this.user != null) {
             FrameLayout pair = new FrameLayout(getContext());
             int sz = AndroidUtilities.dp(50f);
@@ -2202,7 +2203,7 @@ public class IosgramStatsSheet extends BottomSheet {
         addHeader(IosgramConfig.t("💬 Кто пишет больше", "💬 Who writes more"));
         LinearLayout linearLayoutCard = card(true);
         linearLayoutCard.setPadding(AndroidUtilities.dp(12.0f), AndroidUtilities.dp(18.0f), AndroidUtilities.dp(12.0f), AndroidUtilities.dp(16.0f));
-        TLRPC.User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
         int iRound = result.mine + result.theirs > 0 ? Math.round((result.mine * 100.0f) / Math.max(1, result.mine + result.theirs)) : 0;
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(0);
@@ -2222,7 +2223,7 @@ public class IosgramStatsSheet extends BottomSheet {
         rowDuo(linearLayoutCard2, R.drawable.ios_item_list_icons_chat, -27392, IosgramConfig.t("Слов в сообщении", "Words per message"), oneDecimal(avgWordsMine), oneDecimal(avgWordsTheirs));
     }
 
-    private View side(TLRPC.User user, String str, int i, int i2, int i3, boolean z) {
+    private View side(TLGen_User user, String str, int i, int i2, int i3, boolean z) {
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(1);
         linearLayout.setGravity(1);
@@ -2245,7 +2246,7 @@ public class IosgramStatsSheet extends BottomSheet {
         return linearLayout;
     }
 
-    private View duelAvatar(TLRPC.User user, int i, boolean z) {
+    private View duelAvatar(TLGen_User user, int i, boolean z) {
         FrameLayout frameLayout = new FrameLayout(getContext());
         GradientDrawable gradientDrawable = new GradientDrawable();
         gradientDrawable.setShape(1);
@@ -2261,7 +2262,7 @@ public class IosgramStatsSheet extends BottomSheet {
         return frameLayout;
     }
 
-    private BackupImageView miniAvatar(TLRPC.User user, int i) {
+    private BackupImageView miniAvatar(TLGen_User user, int i) {
         BackupImageView backupImageView = new BackupImageView(getContext());
         backupImageView.setRoundRadius(AndroidUtilities.dp(i / 2.0f));
         AvatarDrawable avatarDrawable = new AvatarDrawable();
@@ -2275,9 +2276,9 @@ public class IosgramStatsSheet extends BottomSheet {
     }
 
                             private LinearLayout duo(CharSequence charSequence, CharSequence charSequence2, float f, int i) {
-        TLRPC.User user;
+        TLGen_User user;
         CharSequence charSequence3;
-        TLRPC.User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(this.account).getCurrentUser();
         LinearLayout linearLayout = new LinearLayout(getContext());
         linearLayout.setOrientation(0);
         linearLayout.setGravity(16);

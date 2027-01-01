@@ -34,6 +34,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import org.telegram.tlgen.*;
 
 /**
  * #88 F8.2 + 32a D4:
@@ -397,7 +398,7 @@ public final class IosgramDeleted {
                 AndroidUtilities.runOnUIThread(() -> {
                     final MessagesController mc = MessagesController.getInstance(account);
                     for (java.util.Map.Entry<Long, Integer> e : decByDialog.entrySet()) {
-                        final TLRPC.Dialog dlg = mc.dialogs_dict.get(e.getKey());
+                        final TLGen_Dialog dlg = mc.dialogs_dict.get(e.getKey());
                         if (dlg != null && dlg.unread_count > 0) {
                             dlg.unread_count = Math.max(0, dlg.unread_count - e.getValue());
                         }
@@ -458,7 +459,7 @@ public final class IosgramDeleted {
         if (positiveIds.isEmpty()) {
             return;
         }
-        final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
+        final TLGen_Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
         final boolean isChannel = ChatObject.isChannel(chat);
         final long key = isChannel ? chat.id : 0L;
 
@@ -489,17 +490,17 @@ public final class IosgramDeleted {
         }
 
         if (isChannel) {
-            final TLRPC.TL_channels_deleteMessages req = new TLRPC.TL_channels_deleteMessages();
+            final TLMethod_channels_deleteMessages req = new TLMethod_channels_deleteMessages();
             req.channel = MessagesController.getInstance(account).getInputChannel(chat.id);
             req.id.addAll(positiveIds);
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {});
         } else {
-            final TLRPC.TL_messages_deleteMessages req = new TLRPC.TL_messages_deleteMessages();
+            final TLMethod_messages_deleteMessages req = new TLMethod_messages_deleteMessages();
             req.revoke = true;
             req.id.addAll(positiveIds);
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-                if (response instanceof TLRPC.TL_messages_affectedMessages) {
-                    final TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+                if (response instanceof TLGen_messages_AffectedMessages) {
+                    final TLGen_messages_AffectedMessages res = (TLGen_messages_AffectedMessages) response;
                     MessagesController.getInstance(account).processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
                 }
             });
@@ -515,7 +516,7 @@ public final class IosgramDeleted {
     /** D4: removes local marks when the user explicitly deletes a message locally on this device. */
     public static void unmarkLocalDelete(int account, long dialogId, ArrayList<Integer> ids) {
         if (account < 0 || account >= sets.length || ids == null || ids.isEmpty()) return;
-        final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
+        final TLGen_Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
         final long key = ChatObject.isChannel(chat) ? chat.id : 0L;
         boolean changedMain = false;
         boolean changedPeer = false;

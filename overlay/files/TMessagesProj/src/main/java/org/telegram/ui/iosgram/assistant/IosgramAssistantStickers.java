@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.telegram.tlgen.*;
 
 /**
  * Local sticker & custom-emoji studio with direct MTProto pack management (no {@code @Stickers}):
@@ -315,14 +316,14 @@ public final class IosgramAssistantStickers {
         void onResult(boolean ok, String shortName, String message);
     }
 
-    public static void listMyPacks(int account, Utilities.Callback<ArrayList<TLRPC.StickerSetCovered>> cb) {
-        final TLRPC.TL_messages_getMyStickers req = new TLRPC.TL_messages_getMyStickers();
+    public static void listMyPacks(int account, Utilities.Callback<ArrayList<TLGen_StickerSetCovered>> cb) {
+        final TLMethod_messages_getMyStickers req = new TLMethod_messages_getMyStickers();
         req.offset_id = 0;
         req.limit = 40;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            final ArrayList<TLRPC.StickerSetCovered> list = new ArrayList<>();
-            if (response instanceof TLRPC.TL_messages_myStickers) {
-                final TLRPC.TL_messages_myStickers ms = (TLRPC.TL_messages_myStickers) response;
+            final ArrayList<TLGen_StickerSetCovered> list = new ArrayList<>();
+            if (response instanceof TLGen_messages_MyStickers) {
+                final TLGen_messages_MyStickers ms = (TLGen_messages_MyStickers) response;
                 if (ms.sets != null) list.addAll(ms.sets);
             }
             AndroidUtilities.runOnUIThread(() -> {
@@ -345,8 +346,8 @@ public final class IosgramAssistantStickers {
                 deliver(cb, false, "", IosgramConfig.t("Не удалось загрузить файл на сервер Telegram.", "Failed to upload file to Telegram."));
                 return;
             }
-            final TLRPC.TL_messages_uploadMedia up = new TLRPC.TL_messages_uploadMedia();
-            up.peer = new TLRPC.TL_inputPeerSelf();
+            final TLMethod_messages_uploadMedia up = new TLMethod_messages_uploadMedia();
+            up.peer = new TLGen_InputPeer_inputPeerSelf();
             final TLRPC.TL_inputMediaUploadedDocument doc = new TLRPC.TL_inputMediaUploadedDocument();
             doc.file = inputFile;
             doc.mime_type = isWebm ? "video/webm" : "image/webp";
@@ -355,7 +356,7 @@ public final class IosgramAssistantStickers {
             doc.attributes.add(fn);
             final TLRPC.TL_documentAttributeSticker st = new TLRPC.TL_documentAttributeSticker();
             st.alt = em;
-            st.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+            st.stickerset = new TLGen_InputStickerSet_inputStickerSetEmpty();
             doc.attributes.add(st);
             up.media = doc;
 
@@ -368,8 +369,8 @@ public final class IosgramAssistantStickers {
                 final TLRPC.TL_inputStickerSetItem item = MediaDataController.getInputStickerSetItem(uploaded, em);
 
                 if (!TextUtils.isEmpty(existingShortName)) {
-                    final TLRPC.TL_stickers_addStickerToSet add = new TLRPC.TL_stickers_addStickerToSet();
-                    final TLRPC.TL_inputStickerSetShortName iss = new TLRPC.TL_inputStickerSetShortName();
+                    final TLMethod_stickers_addStickerToSet add = new TLMethod_stickers_addStickerToSet();
+                    final TLGen_InputStickerSet_inputStickerSetShortName iss = new TLGen_InputStickerSet_inputStickerSetShortName();
                     iss.short_name = existingShortName.trim();
                     add.stickerset = iss;
                     add.sticker = item;
@@ -389,8 +390,8 @@ public final class IosgramAssistantStickers {
                         : newTitle.trim();
                     final long uid = AccountInstance.getInstance(account).getUserConfig().getClientUserId();
                     final String shortName = "ig_" + Long.toHexString(Math.abs(uid)) + "_" + Long.toHexString(System.currentTimeMillis() & 0xFFFFF);
-                    final TLRPC.TL_stickers_createStickerSet create = new TLRPC.TL_stickers_createStickerSet();
-                    create.user_id = new TLRPC.TL_inputUserSelf();
+                    final TLMethod_stickers_createStickerSet create = new TLMethod_stickers_createStickerSet();
+                    create.user_id = new TLGen_InputUser_inputUserSelf();
                     create.title = title;
                     create.short_name = shortName;
                     create.emojis = isEmojiPack;

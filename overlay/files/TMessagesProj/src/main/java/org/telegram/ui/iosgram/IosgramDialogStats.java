@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.regex.Pattern;
+import org.telegram.tlgen.*;
 
 /**
  * F3: statistics of a private dialog, computed on the device from the local message cache (MessagesStorage),
@@ -396,7 +397,7 @@ public class IosgramDialogStats {
     }
 
     private void readServer(Callback callback) throws Exception {
-        final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+        final TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
         if (peer == null) {
             return;
         }
@@ -424,7 +425,7 @@ public class IosgramDialogStats {
                 final int baseOffsetId = offsetId;
                 for (int k = 0; k < batchPages; k++) {
                     final int idx = k;
-                    final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                    final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
                     req.peer = peer;
                     req.offset_id = baseOffsetId;
                     req.add_offset = k * 100;
@@ -465,11 +466,11 @@ public class IosgramDialogStats {
                         if (k == 0) fatalError = true;
                         break;
                     }
-                    if (!(o instanceof TLRPC.messages_Messages)) {
+                    if (!(o instanceof TLGen_messages_Messages)) {
                         if (k == 0) fatalError = true;
                         break;
                     }
-                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) o;
+                    final TLGen_messages_Messages res = (TLGen_messages_Messages) o;
                     if (res.messages == null || res.messages.isEmpty()) {
                         shortPage = true;
                         break;
@@ -599,8 +600,8 @@ public class IosgramDialogStats {
         }
         final boolean out = m.out || (m.from_id != null && m.from_id.user_id == selfId && selfId != dialogId);
         if (m instanceof TLRPC.TL_messageService) {
-            if (m.action instanceof TLRPC.TL_messageActionPhoneCall) {
-                final int dur = Math.max(0, ((TLRPC.TL_messageActionPhoneCall) m.action).duration);
+            if (m.action instanceof TLGen_MessageAction_messageActionPhoneCall) {
+                final int dur = Math.max(0, ((TLGen_MessageAction_messageActionPhoneCall) m.action).duration);
                 r.calls++;
                 r.callSeconds += dur;
                 if (out) {
@@ -688,7 +689,7 @@ public class IosgramDialogStats {
                 if (out) r.filesMine++; else r.filesTheirs++;
             }
         } else if (media instanceof TLRPC.TL_messageMediaWebPage) {
-            if (media.webpage != null && !(media.webpage instanceof TLRPC.TL_webPageEmpty)) {
+            if (media.webpage != null && !(media.webpage instanceof TLGen_WebPage_webPageEmpty)) {
                 hasLink = true;
             }
         }

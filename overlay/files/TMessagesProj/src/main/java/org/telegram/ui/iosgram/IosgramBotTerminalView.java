@@ -38,6 +38,7 @@ import org.telegram.ui.ios.IosFonts;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import org.telegram.tlgen.*;
 
 /**
  * 33f #5 (re-implemented in 33h): a live chat terminal for ordinary bots pinned to the Mini-App tab when the bot has
@@ -49,11 +50,11 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
 
     public interface Delegate {
         /** inline/reply web-app button → the fragment requests a signed URL and mounts BotWebViewContainer */
-        void onOpenBotWebApp(TLRPC.User bot, String url, boolean simple);
+        void onOpenBotWebApp(TLGen_User bot, String url, boolean simple);
     }
 
     private final int currentAccount;
-    private final TLRPC.User bot;
+    private final TLGen_User bot;
     private final long dialogId;
     private final Delegate delegate;
     private final boolean dark;
@@ -73,7 +74,7 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
     private boolean attached;
     private int historyReq;
 
-    public IosgramBotTerminalView(Context context, int currentAccount, TLRPC.User bot, int topPad, int bottomPad, Delegate delegate) {
+    public IosgramBotTerminalView(Context context, int currentAccount, TLGen_User bot, int topPad, int bottomPad, Delegate delegate) {
         super(context);
         this.currentAccount = currentAccount;
         this.bot = bot;
@@ -197,13 +198,13 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
 
     private void loadHistory() {
         final MessagesController mc = MessagesController.getInstance(currentAccount);
-        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = mc.getInputPeer(dialogId);
         req.limit = 40;
         historyReq = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             historyReq = 0;
-            if (res instanceof TLRPC.messages_Messages) {
-                final TLRPC.messages_Messages r = (TLRPC.messages_Messages) res;
+            if (res instanceof TLGen_messages_Messages) {
+                final TLGen_messages_Messages r = (TLGen_messages_Messages) res;
                 mc.putUsers(r.users, false);
                 mc.putChats(r.chats, false);
                 messages.clear();
@@ -365,7 +366,7 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
             break;
         }
         if (kb != null) {
-            for (TL_keyboard.KeyboardButtonRow r : kb.rows) {
+            for (TLGen_KeyboardButtonRow r : kb.rows) {
                 for (TL_keyboard.KeyboardButton b : r.buttons) {
                     final TextView c = makeChip(b.text, false);
                     c.setOnClickListener(v -> {
@@ -381,9 +382,9 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
             return;
         }
         final ArrayList<String> cmds = new ArrayList<>();
-        final TLRPC.UserFull full = MessagesController.getInstance(currentAccount).getUserFull(bot.id);
-        if (full != null && full.bot_info instanceof TL_bots.TL_botInfo) {
-            for (TLRPC.BotCommand c : full.bot_info.commands) {
+        final TLGen_UserFull full = MessagesController.getInstance(currentAccount).getUserFull(bot.id);
+        if (full != null && full.bot_info instanceof TLGen_BotInfo) {
+            for (TLGen_BotCommand c : full.bot_info.commands) {
                 if (c != null && !TextUtils.isEmpty(c.command)) cmds.add("/" + c.command);
                 if (cmds.size() >= 12) break;
             }
@@ -421,14 +422,14 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
             if (delegate != null) delegate.onOpenBotWebApp(bot, ((TL_keyboard.TL_inlineButtonTypeWebView) type).url, false);
         } else if (type instanceof TL_keyboard.TL_inlineButtonTypeCallback) {
             final TL_keyboard.TL_inlineButtonTypeCallback cb = (TL_keyboard.TL_inlineButtonTypeCallback) type;
-            final TLRPC.TL_messages_getBotCallbackAnswer req = new TLRPC.TL_messages_getBotCallbackAnswer();
+            final TLMethod_messages_getBotCallbackAnswer req = new TLMethod_messages_getBotCallbackAnswer();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.msg_id = mo.getId();
             req.data = cb.data;
             req.flags |= 1;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (!(res instanceof TLRPC.TL_messages_botCallbackAnswer)) return;
-                final TLRPC.TL_messages_botCallbackAnswer a = (TLRPC.TL_messages_botCallbackAnswer) res;
+                if (!(res instanceof TLGen_messages_BotCallbackAnswer)) return;
+                final TLGen_messages_BotCallbackAnswer a = (TLGen_messages_BotCallbackAnswer) res;
                 if (!TextUtils.isEmpty(a.url)) {
                     Browser.openUrl(getContext(), a.url);
                 } else if (!TextUtils.isEmpty(a.message)) {

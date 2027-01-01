@@ -45,6 +45,7 @@ import org.telegram.ui.ios.IosFonts;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.telegram.tlgen.*;
 
 /**
  * F2.4/F2.5: the open hidden set («Скрытые чаты» mode). Shows only the chats of the phrase that opened it.
@@ -205,7 +206,7 @@ public class IosgramHiddenChatsActivity extends BaseFragment implements Notifica
         dialogIds.addAll(hidden().getOpenIds());
         final MessagesController mc = getMessagesController();
         Collections.sort(dialogIds, (a, b) -> {
-            final TLRPC.Dialog da = mc.dialogs_dict.get(a), db = mc.dialogs_dict.get(b);
+            final TLGen_Dialog da = mc.dialogs_dict.get(a), db = mc.dialogs_dict.get(b);
             final int ta = da != null ? da.last_message_date : 0, tb = db != null ? db.last_message_date : 0;
             return Integer.compare(tb, ta);
         });
@@ -471,7 +472,7 @@ public class IosgramHiddenChatsActivity extends BaseFragment implements Notifica
             final Item item = items.get(position);
             if (item.type == TYPE_DIALOG && holder.itemView instanceof DialogCell) {
                 final DialogCell cell = (DialogCell) holder.itemView;
-                final TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(item.dialogId);
+                final TLGen_Dialog dialog = getMessagesController().dialogs_dict.get(item.dialogId);
                 cell.useSeparator = false;
                 cell.fullSeparator = false;
                 try {

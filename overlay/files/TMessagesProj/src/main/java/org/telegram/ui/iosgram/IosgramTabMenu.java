@@ -22,6 +22,7 @@ import org.telegram.ui.Components.ItemOptions;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.telegram.tlgen.*;
 
 /**
  * #75 P1: the user's part of every tab-button menu (long press on a tab of the bottom bar). Each tab has its own list
@@ -93,7 +94,7 @@ public final class IosgramTabMenu {
 
     private static void openBot(BaseFragment f, long botId) {
         final MessagesController mc = f.getMessagesController();
-        TLRPC.User bot = mc.getUser(botId);
+        TLGen_User bot = mc.getUser(botId);
         if (bot == null) {
             bot = f.getMessagesStorage().getUserSync(botId);
             if (bot != null) mc.putUser(bot, true);
@@ -186,7 +187,7 @@ public final class IosgramTabMenu {
             }
 
             if (channelId > 0L) {
-                TLRPC.Chat chat = mc.getChat(channelId);
+                TLGen_Chat chat = mc.getChat(channelId);
                 if (chat == null) {
                     chat = ms.getChatSync(channelId);
                     if (chat != null) mc.putChat(chat, true);
@@ -200,7 +201,7 @@ public final class IosgramTabMenu {
                 }
             }
             if (userId > 0L) {
-                TLRPC.User user = mc.getUser(userId);
+                TLGen_User user = mc.getUser(userId);
                 if (user == null) {
                     user = ms.getUserSync(userId);
                     if (user != null) mc.putUser(user, true);
@@ -217,19 +218,19 @@ public final class IosgramTabMenu {
                 final String target = username.trim().toLowerCase(java.util.Locale.US);
                 org.telegram.tgnet.TLObject cached = mc.getUserOrChat(username.trim());
                 if (cached == null) {
-                    final ArrayList<TLRPC.Dialog> dialogs = mc.getAllDialogs();
+                    final ArrayList<TLGen_Dialog> dialogs = mc.getAllDialogs();
                     if (dialogs != null) {
                         for (int i = 0; i < dialogs.size(); i++) {
-                            final TLRPC.Dialog d = dialogs.get(i);
+                            final TLGen_Dialog d = dialogs.get(i);
                             if (d == null) continue;
                             if (d.id > 0) {
-                                final TLRPC.User u = mc.getUser(d.id);
+                                final TLGen_User u = mc.getUser(d.id);
                                 if (u != null && target.equalsIgnoreCase(UserObject.getPublicUsername(u))) {
                                     cached = u;
                                     break;
                                 }
                             } else if (d.id < 0) {
-                                final TLRPC.Chat c = mc.getChat(-d.id);
+                                final TLGen_Chat c = mc.getChat(-d.id);
                                 if (c != null && target.equalsIgnoreCase(org.telegram.messenger.ChatObject.getPublicUsername(c))) {
                                     cached = c;
                                     break;
@@ -238,8 +239,8 @@ public final class IosgramTabMenu {
                         }
                     }
                 }
-                if (cached instanceof TLRPC.User) {
-                    final TLRPC.User u = (TLRPC.User) cached;
+                if (cached instanceof TLGen_User) {
+                    final TLGen_User u = (TLGen_User) cached;
                     if (u.bot && u.bot_has_main_app && org.telegram.messenger.ApplicationLoader.isNetworkOnline()) {
                         mc.openApp(f, u, null, f.getClassGuid(), null);
                     } else {
@@ -249,8 +250,8 @@ public final class IosgramTabMenu {
                         f.presentFragment(new org.telegram.ui.ChatActivity(b));
                     }
                     return;
-                } else if (cached instanceof TLRPC.Chat) {
-                    final TLRPC.Chat c = (TLRPC.Chat) cached;
+                } else if (cached instanceof TLGen_Chat) {
+                    final TLGen_Chat c = (TLGen_Chat) cached;
                     final Bundle b = new Bundle();
                     b.putLong("chat_id", c.id);
                     if (msgId > 0) b.putInt("message_id", msgId);
@@ -330,7 +331,7 @@ public final class IosgramTabMenu {
                 break;
             }
             case IosgramChatMenu.T_PROFILE_LINK: {
-                final TLRPC.User me = f.getUserConfig().getCurrentUser();
+                final TLGen_User me = f.getUserConfig().getCurrentUser();
                 final String username = me == null ? null : UserObject.getPublicUsername(me);
                 if (TextUtils.isEmpty(username)) {
                     BulletinFactory.of(f).createSimpleBulletin(R.raw.info, t("У вас нет имени пользователя — ссылки пока нет.", "You have no username — there is no link yet.")).show();
@@ -380,7 +381,7 @@ public final class IosgramTabMenu {
                 int count = 0;
                 if (mc != null && mc.dialogsChannelsOnly != null) {
                     for (int i = 0; i < mc.dialogsChannelsOnly.size(); i++) {
-                        final TLRPC.Dialog d = mc.dialogsChannelsOnly.get(i);
+                        final TLGen_Dialog d = mc.dialogsChannelsOnly.get(i);
                         if (d != null && d.unread_count > 0 && d.top_message > 0) {
                             mc.markDialogAsRead(d.id, d.top_message, d.top_message, d.last_message_date, false, 0, 0, true, 0);
                             count++;

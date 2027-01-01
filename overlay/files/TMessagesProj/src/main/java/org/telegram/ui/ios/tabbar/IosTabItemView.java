@@ -26,6 +26,7 @@ import org.telegram.ui.Components.blur3.drawable.GlassRim;
 import org.telegram.ui.ios.IosColorTokens;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.iosgram.IosgramMusicGlyph;
+import org.telegram.tlgen.*;
 
 public class IosTabItemView extends View implements org.telegram.ui.Components.ItemOptions.ScrimView {
 
@@ -204,7 +205,7 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
         invalidateAll();
     }
 
-    public void setAvatar(int i, TLRPC.User user) {
+    public void setAvatar(int i, TLGen_User user) {
         if (user == null) {
             this.avatarMode = false;
             invalidateAll();

@@ -31,6 +31,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Stars.StarsController;
 import org.telegram.ui.ios.IosColorTokens;
+import org.telegram.tlgen.*;
 
 public final class IosgramSafMusic {
     private static final String PREF_KEY_TREES = "saf_folder_trees";
@@ -412,7 +413,7 @@ public final class IosgramSafMusic {
             tL_message.id = -1;
         }
         tL_message.dialog_id = j;
-        TLRPC.TL_peerUser tL_peerUser = new TLRPC.TL_peerUser();
+        TLGen_Peer_peerUser tL_peerUser = new TLGen_Peer_peerUser();
         tL_peerUser.user_id = j;
         tL_message.peer_id = tL_peerUser;
         tL_message.from_id = tL_peerUser;

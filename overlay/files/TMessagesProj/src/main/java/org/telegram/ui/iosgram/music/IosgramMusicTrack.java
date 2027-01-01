@@ -8,6 +8,7 @@ import org.telegram.tgnet.TLRPC;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import org.telegram.tlgen.*;
 
 /**
  * Canonical track descriptor for the native multi-source music engine (Yandex Music, VK Music,
@@ -141,7 +142,7 @@ public final class IosgramMusicTrack {
         if (mid == 0) mid = -2;
         msg.id = mid;
         msg.dialog_id = clientUserId;
-        final TLRPC.TL_peerUser peer = new TLRPC.TL_peerUser();
+        final TLGen_Peer_peerUser peer = new TLGen_Peer_peerUser();
         peer.user_id = clientUserId;
         msg.peer_id = peer;
         msg.from_id = peer;

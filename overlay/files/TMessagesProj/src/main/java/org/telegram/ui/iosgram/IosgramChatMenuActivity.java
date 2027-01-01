@@ -47,6 +47,7 @@ import org.telegram.ui.SettingsActivity;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.telegram.tlgen.*;
 
 /**
  * #73 N1: two edit screens — {@link #MODE_CHAT} the chat long-press menu (chat actions) and {@link #MODE_TAB} the extra
@@ -400,7 +401,7 @@ public class IosgramChatMenuActivity extends UniversalFragment {
             final MessagesController mc = getMessagesController();
             mc.getUserNameResolver().resolve(username, peerId -> {
                 busy[0] = false;
-                final TLRPC.User user = peerId != null && peerId > 0 ? mc.getUser(peerId) : null;
+                final TLGen_User user = peerId != null && peerId > 0 ? mc.getUser(peerId) : null;
                 if (user == null || !user.bot) {
                     AndroidUtilities.shakeViewSpring(name, -4);
                     BulletinFactory.of(this).createSimpleBulletin(org.telegram.messenger.R.raw.error,
