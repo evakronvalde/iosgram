@@ -302,7 +302,7 @@ public final class IosPaymentUi {
             flp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             bar.setLayoutParams(flp);
         }
-        bar.setClipChildren(false);
+        if (bar instanceof android.view.ViewGroup) ((android.view.ViewGroup) bar).setClipChildren(false);
         bar.invalidate();
     }
 

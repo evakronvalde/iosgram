@@ -668,7 +668,7 @@ public final class IosgramMusicBots {
                 return;
             }
             linkedHashMap.put(str2, Long.valueOf(jCurrentTimeMillis));
-            TLMethod_messages_sendMessage tL_messages_sendMessage = new TLMethod_messages_sendMessage();
+            TLRPC.TL_messages_sendMessage tL_messages_sendMessage = new TLRPC.TL_messages_sendMessage();
             tL_messages_sendMessage.peer = inputPeer;
             tL_messages_sendMessage.message = str;
             tL_messages_sendMessage.random_id = Utilities.random.nextLong();

@@ -38275,7 +38275,7 @@ index 218a5e8c..23deb393 100644
              } else {
                  return 1;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java
-index e4724969..4a9b3303 100644
+index e4724969..ec9f01c4 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/DebugSettingsActivity.java
 @@ -1,6 +1,7 @@
@@ -38302,7 +38302,7 @@ index e4724969..4a9b3303 100644
  import org.telegram.ui.Components.BulletinFactory;
  import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
  import org.telegram.ui.Components.HintsController;
-@@ -58,11 +61,26 @@ import org.telegram.ui.bots.BotBiometry;
+@@ -58,12 +61,28 @@ import org.telegram.ui.bots.BotBiometry;
  import org.telegram.ui.bots.BotDownloads;
  import org.telegram.ui.bots.BotLocation;
  import org.telegram.ui.bots.SetupEmojiStatusSheet;
@@ -38328,9 +38328,11 @@ index e4724969..4a9b3303 100644
 + *   WebView debug/cache/cookies, FloatingDebug, Device & Codec info, Memory dump, App config reload, Hints reset).
 + */
  public class DebugSettingsActivity extends UniversalFragment {
++    private static final int ID_COMPACT_MODE = 9001;
      private static final int ID_IMPORT_CONTACTS = 1;
      private static final int ID_RELOAD_CONTACTS = 2;
-@@ -120,6 +138,21 @@ public class DebugSettingsActivity extends UniversalFragment {
+     private static final int ID_RESET_CONTACTS = 3;
+@@ -120,6 +139,21 @@ public class DebugSettingsActivity extends UniversalFragment {
          return super.onFragmentCreate();
      }
  
@@ -38352,7 +38354,7 @@ index e4724969..4a9b3303 100644
      @Override
      protected boolean useSimpleActionBar() {
          return true;
-@@ -146,168 +179,244 @@ public class DebugSettingsActivity extends UniversalFragment {
+@@ -146,168 +180,243 @@ public class DebugSettingsActivity extends UniversalFragment {
  
      @Override
      protected CharSequence getTitle() {
@@ -38476,7 +38478,6 @@ index e4724969..4a9b3303 100644
 +        if (AndroidUtilities.isTabletInternal()) {
 +            items.add(UItem.asCheck(ID_TABLET_MODE, t("Режим планшета", "Tablet Mode")).setChecked(!SharedConfig.forceDisableTabletMode));
          }
-+        items.add(UItem.asCheck(ID_PROFILE_NEW_DESIGN, t("Новый дизайн профиля (Telegram)", "New profile design")).setChecked(SharedConfig.profileNewDesign));
          items.add(UItem.asShadow(null));
  
 -        items.add(UItem.asHeader("Camera and media"));
@@ -42437,10 +42438,18 @@ index 558399b8..d7683fe7 100644
                          final int logoColor = getThemedColor(Theme.key_telegram_color_dialogsLogo);
                          if (logoColor != lastLogoDrawableColor) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Dictation/SpeechSettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/Dictation/SpeechSettingsActivity.java
-index 0477ec6a..9fd21060 100644
+index 0477ec6a..4078f52f 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Dictation/SpeechSettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Dictation/SpeechSettingsActivity.java
-@@ -73,8 +73,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
+@@ -36,6 +36,7 @@ import org.telegram.ui.Components.UniversalFragment;
+ import java.util.ArrayList;
+ 
+ public class SpeechSettingsActivity extends UniversalFragment {
++    private String[] serverLanguages;
+ 
+     // [NIGHT-ONE-ACCENT] user 11-25: Night — one accent from the filled buttons for the switch, the Hero demo and the blue
+     // section headers on this page (they were three blues: #229AF0 / #61A3D7 / #79C4FC). Day unchanged. Page-scoped trial.
+@@ -73,8 +74,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
      private static final int ID_PARAGRAPHS = 13; // tinypar: long on-device transcriptions in paragraphs
      private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
      public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
@@ -42452,7 +42461,7 @@ index 0477ec6a..9fd21060 100644
  
      private Row autoRow;
      private Row[] languageRows = new Row[0];
-@@ -372,22 +373,15 @@ public class SpeechSettingsActivity extends UniversalFragment {
+@@ -372,22 +374,15 @@ public class SpeechSettingsActivity extends UniversalFragment {
          items.add(UItem.asShadow(null));
          items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
          items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
@@ -42482,7 +42491,7 @@ index 0477ec6a..9fd21060 100644
          if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
          for (int i = 0; i < languageRows.length; i++) {
              if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
-@@ -399,6 +393,26 @@ public class SpeechSettingsActivity extends UniversalFragment {
+@@ -399,6 +394,26 @@ public class SpeechSettingsActivity extends UniversalFragment {
          if (beta) items.add(UItem.asButton(ID_DELETE_TRANSCRIPTIONS, LocaleController.getString(R.string.SpeechToTextDeleteTranscriptions)).red());
          adapter.whiteSectionEnd();
          items.add(UItem.asShadow(null));
@@ -42509,7 +42518,7 @@ index 0477ec6a..9fd21060 100644
          if (BuildVars.DEBUG_VERSION || BuildVars.isBetaApp()) {
              items.add(UItem.asCheck(ID_SHOW_DETECTED, "Show Detected Languages").setChecked(DictationAsr.isShowDetected())); // debugging: not translated
              items.add(UItem.asShadow(null));
-@@ -408,6 +422,38 @@ public class SpeechSettingsActivity extends UniversalFragment {
+@@ -408,6 +423,38 @@ public class SpeechSettingsActivity extends UniversalFragment {
          updateRows();
      }
  
@@ -42548,7 +42557,7 @@ index 0477ec6a..9fd21060 100644
      private void updateRows() {
          if (autoRow != null) autoRow.update();
          for (Row r : languageRows) {
-@@ -449,6 +495,40 @@ public class SpeechSettingsActivity extends UniversalFragment {
+@@ -449,6 +496,40 @@ public class SpeechSettingsActivity extends UniversalFragment {
              case ID_SHOW_DETECTED:
                  DictationAsr.setShowDetected(!DictationAsr.isShowDetected());
                  break;
@@ -46740,7 +46749,7 @@ index 002416f5..b38f5c6e 100644
  
      @Override
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
-index 6777dd23..bf17272c 100644
+index 6777dd23..561c9c7a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/NewsActivity.java
 @@ -10,18 +10,18 @@ import android.content.Context;
@@ -46981,19 +46990,14 @@ index 6777dd23..bf17272c 100644
      // The feed runs under the glass header and tab bar: a lifted post passes under their pills.
      @Override public boolean clipsScrimUnderOccluders() { return true; }
  
-@@ -1153,14 +1223,17 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
-                     state.offset.peer = last.peer_id;
+@@ -1154,13 +1224,16 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                      state.offset.id = last.id;
                  }
--            } else if (!(response instanceof TLGen_feed_FeedMessages_feedMessagesNotModified)) {
+             } else if (!(response instanceof TLGen_feed_FeedMessages_feedMessagesNotModified)) {
 -                state.error = true;
 -                // Tried again, it asks for new recommendations again.
 -                state.askNew = asksNew;
 -                if (state.fromPill) state.hasNewer = true;
--            }
--            state.fromPill = false;
--            if (!state.error) {
-+            } else if (!(response instanceof TL_feed.TL_feedMessagesNotModified)) {
 +                if (page == ADDED) {
 +                    // 33f #6: fallback/aggregate live posts from all subscribed broadcast channels when feed.getFeed RPC is unavailable
 +                    count = populateAddedFromSubscribedChannels(state, refresh);
@@ -47002,8 +47006,10 @@ index 6777dd23..bf17272c 100644
 +                } else {
 +                    state.error = true;
 +                }
-+            }
-+            if (!state.error && !(page == ADDED && state.endReached && !(response instanceof TL_feed.TL_feedMessages))) {
+             }
+-            state.fromPill = false;
+-            if (!state.error) {
++            if (!state.error && !(page == ADDED && state.endReached && !(response instanceof TLGen_feed_FeedMessages_feedMessages))) {
                  // Recommendations are fresh batches, not fixed-size history pages.
                  // A short batch can still be followed by more recommendations.
                  // Search has no cursor (feed.getForYou takes a query and a limit only): asked again, the server sends the same
@@ -47085,12 +47091,12 @@ index 6777dd23..bf17272c 100644
 +        }
 +        updateNewPostsPill(1, true);
 +        if (max != null) {
-+            TL_feed.FeedPosition pos = new TL_feed.FeedPosition();
++            TLGen_FeedPosition pos = new TLGen_FeedPosition();
 +            pos.date = max.date;
 +            pos.peer = max.peer_id;
 +            pos.id = max.id;
 +            state.readPosition = pos;
-+            TL_feed.TL_feed_readFeed req = new TL_feed.TL_feed_readFeed();
++            TLMethod_feed_readFeed req = new TLMethod_feed_readFeed();
 +            req.max_position = pos;
 +            getConnectionsManager().sendRequest(req, (response, error) -> {
 +                if (response instanceof TLGen_Updates) {
@@ -56223,7 +56229,7 @@ index 3edcd248..85b041bd 100644
              containerView.addView(headerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
          }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryPrivacySelector.java b/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryPrivacySelector.java
-index 4e855427..7d9c6677 100644
+index 4e855427..f795bdf9 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryPrivacySelector.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryPrivacySelector.java
 @@ -53,6 +53,11 @@ public class StoryPrivacySelector extends View {
@@ -56268,11 +56274,11 @@ index 4e855427..7d9c6677 100644
 +        if (iosPrivacyPill && iosIconType != value.type) {
 +            iosIconType = value.type;
 +            final int res;
-+            if (value.type == StoryPrivacyBottomSheet.StoryPrivacy.TYPE_CLOSE_FRIENDS) {
++            if (value.type == StoryPrivacyBottomSheet.TYPE_CLOSE_FRIENDS) {
 +                res = R.drawable.ios_stories_privacyclosefriends;
-+            } else if (value.type == StoryPrivacyBottomSheet.StoryPrivacy.TYPE_CONTACTS) {
++            } else if (value.type == StoryPrivacyBottomSheet.TYPE_CONTACTS) {
 +                res = R.drawable.ios_stories_privacycontacts;
-+            } else if (value.type == StoryPrivacyBottomSheet.StoryPrivacy.TYPE_SELECTED_CONTACTS) {
++            } else if (value.type == StoryPrivacyBottomSheet.TYPE_SELECTED_CONTACTS) {
 +                res = R.drawable.ios_stories_privacyselectedcontacts;
 +            } else {
 +                res = R.drawable.ios_stories_privacyeveryone;
@@ -57278,7 +57284,7 @@ index 0cc55238..49795f25 100644
                  }
                  backgroundImage.invalidate();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/TopicCreateFragment.java b/TMessagesProj/src/main/java/org/telegram/ui/TopicCreateFragment.java
-index ef03a03b..3e75fc26 100644
+index ef03a03b..918973b3 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/TopicCreateFragment.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/TopicCreateFragment.java
 @@ -122,7 +122,18 @@ public class TopicCreateFragment extends BaseFragment {
@@ -57488,7 +57494,7 @@ index ef03a03b..3e75fc26 100644
 +    }
 +
 +    private void sendCreateTopic(final String topicName, final long iconId, final AlertDialog progressDialog) {
-+        TL_forum.TL_messages_createForumTopic reqSend = new TL_forum.TL_messages_createForumTopic();
++        TLMethod_messages_createForumTopic reqSend = new TLMethod_messages_createForumTopic();
 +
 +        reqSend.peer = getMessagesController().getInputPeer(dialogId);
 +        reqSend.title = topicName;
@@ -57526,8 +57532,8 @@ index ef03a03b..3e75fc26 100644
 +                int newId = 0;
 +                for (int i = 0; i < updates.updates.size(); i++) {
 +                    final TLGen_Update u = updates.updates.get(i);
-+                    if (u instanceof TL_update.TL_updateMessageID) {
-+                        newId = ((TL_update.TL_updateMessageID) u).id;
++                    if (u instanceof TLGen_Update_updateMessageID) {
++                        newId = ((TLGen_Update_updateMessageID) u).id;
 +                        break;
 +                    }
 +                }
@@ -57535,11 +57541,11 @@ index ef03a03b..3e75fc26 100644
 +                    // #82 W1: newer layers may return only updateNewChannelMessage (no updateMessageID)
 +                    for (int i = 0; i < updates.updates.size(); i++) {
 +                        final TLGen_Update u = updates.updates.get(i);
-+                        if (u instanceof TL_update.TL_updateNewChannelMessage && ((TL_update.TL_updateNewChannelMessage) u).message != null) {
-+                            newId = ((TL_update.TL_updateNewChannelMessage) u).message.id;
++                        if (u instanceof TLGen_Update_updateNewChannelMessage && ((TLGen_Update_updateNewChannelMessage) u).message != null) {
++                            newId = ((TLGen_Update_updateNewChannelMessage) u).message.id;
 +                            break;
-+                        } else if (u instanceof TL_update.TL_updateNewMessage && ((TL_update.TL_updateNewMessage) u).message != null) {
-+                            newId = ((TL_update.TL_updateNewMessage) u).message.id;
++                        } else if (u instanceof TLGen_Update_updateNewMessage && ((TLGen_Update_updateNewMessage) u).message != null) {
++                            newId = ((TLGen_Update_updateNewMessage) u).message.id;
 +                            break;
 +                        }
 +                    }
