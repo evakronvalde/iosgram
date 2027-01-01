@@ -133,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           h="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/CMakeLists.txt" "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/voip/CMakeLists.txt" | awk '{print $1}' | sha256sum | awk '{print $1}')"
-          echo "key=iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v3-$h" >> "$GITHUB_OUTPUT"
+          echo "key=iosgram-native-arm64-base-6121048fa20114a8a44534ffad0758a5587be63d-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v3-$h" >> "$GITHUB_OUTPUT"
 
       - name: Restore native arm64 libraries cache
         id: native-cache
@@ -142,7 +142,7 @@ jobs:
           path: ${{ runner.temp }}/iosgram-native
           key: ${{ steps.native-key.outputs.key }}
           restore-keys: |
-            iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
+            iosgram-native-arm64-base-6121048fa20114a8a44534ffad0758a5587be63d-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
       - name: Install signing material and API keys from repository secrets
         shell: bash
@@ -452,7 +452,7 @@ jobs:
         run: |
           set -euo pipefail
           h="$(sha256sum tools/build_wsproxy.sh tools/byedpi_jni.c tools/wsproxy_jni.c "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/CMakeLists.txt" "$IOSGRAM_ANDROID_DIR/TMessagesProj/jni/voip/CMakeLists.txt" | awk '{print $1}' | sha256sum | awk '{print $1}')"
-          echo "key=iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v3-$h" >> "$GITHUB_OUTPUT"
+          echo "key=iosgram-native-arm64-base-6121048fa20114a8a44534ffad0758a5587be63d-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-v3-$h" >> "$GITHUB_OUTPUT"
 
       - name: Restore native arm64 libraries cache
         id: native-cache
@@ -461,7 +461,7 @@ jobs:
           path: ${{ runner.temp }}/iosgram-native
           key: ${{ steps.native-key.outputs.key }}
           restore-keys: |
-            iosgram-native-arm64-base-4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
+            iosgram-native-arm64-base-6121048fa20114a8a44534ffad0758a5587be63d-proxy-c0b53bdb3fa37acdbca9a61ffb7d1d51c5386432-
 
       - name: Install signing material and API keys from repository secrets
         shell: bash

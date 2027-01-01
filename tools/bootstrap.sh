@@ -8,7 +8,7 @@ T=$IOSGRAM_PROJECT_DIR
 REPO=$IOSGRAM_ANDROID_DIR
 [ -f "$IOSGRAM_BUILD_ENV_DIR/env.sh" ] || bash "$T/tools/setup_build_env.sh"
 mkdir -p "$(dirname "$REPO")"
-BASE_SHA=4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7  # upstream 13.4.6 (7421); overlay patch is against this
+BASE_SHA=6121048fa20114a8a44534ffad0758a5587be63d  # upstream 13.5.0 (7494); overlay patch is against this
 if [ ! -d "$REPO/.git" ]; then
   mkdir -p "$REPO"
   git -C "$REPO" init -q .
