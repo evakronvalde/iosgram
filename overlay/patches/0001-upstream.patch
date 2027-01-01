@@ -12724,10 +12724,10 @@ index 2116a40..611b57e 100644
  
      public CharSequence getText() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-index e39fe9c..0c53808 100644
+index e39fe9c..733a6f0 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-@@ -9,101 +9,233 @@
+@@ -9,101 +9,236 @@
  package org.telegram.ui.Cells;
  
  import static org.telegram.messenger.AndroidUtilities.dp;
@@ -12834,6 +12834,7 @@ index e39fe9c..0c53808 100644
 +import org.telegram.ui.Cells.Messages.ChatNoticeActionCell;
 +import org.telegram.ui.Cells.Messages.ChatGiftActionCell;
 +import org.telegram.ui.Cells.Messages.ChatBirthdayActionCell;
++import org.telegram.ui.Cells.Messages.ChatItemType;
  import org.telegram.ui.ActionBar.BaseFragment;
 -import org.telegram.ui.ActionBar.ServiceType;
  import org.telegram.ui.ActionBar.ServiceFill;
@@ -12916,6 +12917,8 @@ index e39fe9c..0c53808 100644
 +import org.telegram.tlgen.*;
 +
 +public class ChatActionCell extends BaseCell implements DownloadController.FileDownloadProgressListener, NotificationCenter.NotificationCenterDelegate, IMessageCell {
++    private boolean alwaysVisibleToUser;
++    protected boolean showsOwnKind;
 +    private final static boolean USE_PREMIUM_GIFT_LOCAL_STICKER = false;
 +    private final static boolean USE_PREMIUM_GIFT_MONTHS_AS_EMOJI_NUMBERS = false;
 +
@@ -12979,7 +12982,7 @@ index e39fe9c..0c53808 100644
      }
  
      private boolean canDrawInParent;
-@@ -113,9 +245,8 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -113,9 +248,8 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          invalidateWithParent = viewToInvalidate;
      }
  
@@ -12990,7 +12993,7 @@ index e39fe9c..0c53808 100644
      }
  
      public interface ChatActionCellDelegate {
-@@ -150,7 +281,7 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -150,7 +284,7 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          default void didPressReaction(ChatActionCell cell, TLRPC.ReactionCount reaction, boolean longpress, float x, float y) {
          }
  
@@ -12999,7 +13002,7 @@ index e39fe9c..0c53808 100644
          }
  
          default void needShowEffectOverlay(ChatActionCell cell, TLRPC.Document document, TLRPC.VideoSize videoSize) {
-@@ -177,9 +308,6 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -177,9 +311,6 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
  
          default void forceUpdate(ChatActionCell cell, boolean anchorScroll) {}
@@ -13009,7 +13012,7 @@ index e39fe9c..0c53808 100644
      }
  
      public interface ThemeDelegate extends Theme.ResourcesProvider {
-@@ -187,17 +315,40 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -187,17 +318,40 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          int getCurrentColor();
      }
  
@@ -13051,7 +13054,7 @@ index e39fe9c..0c53808 100644
      public int sideMenuWidth;
      public boolean firstInChat;
      private int topicSeparatorTopPadding;
-@@ -212,243 +363,195 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -212,243 +366,195 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
      }
  
@@ -13202,13 +13205,13 @@ index e39fe9c..0c53808 100644
 -    public void setAlwaysVisibleToUser(boolean alwaysVisibleToUser) {
 -        this.alwaysVisibleToUser = alwaysVisibleToUser;
 -    }
- 
+-
 -    /** The kind of message this cell shows: {@link ChatItemType#ACTION}, or another kind in a subclass. */
 -    @NonNull
 -    public ChatItemType getItemType() {
 -        return ChatItemType.ACTION;
 -    }
--
+ 
 -    /**
 -     * A message of another kind is shown as a plain service message; the list is asked once per message object to
 -     * bind it into a cell of its kind. Posted: the cell may be bound in the middle of a layout.
@@ -13242,7 +13245,7 @@ index e39fe9c..0c53808 100644
 -    protected boolean hasCard() {
 -        return false;
 -    }
- 
+-
 -    protected boolean cardReplacesText() {
 -        return false;
 -    }
@@ -13269,7 +13272,7 @@ index e39fe9c..0c53808 100644
 -    protected int getCardExtraHeight() {
 -        return 0;
 -    }
--
+ 
 -    /** Draws a subclass's content in the content's coordinates, before the text. */
 -    protected void drawCard(@NonNull Canvas canvas) {
 -    }
@@ -13445,7 +13448,7 @@ index e39fe9c..0c53808 100644
      }
  
      public ChatActionCell(Context context) {
-@@ -457,9 +560,38 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -457,9 +563,38 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
  
      public ChatActionCell(Context context, boolean canDrawInParent, Theme.ResourcesProvider resourcesProvider) {
          super(context);
@@ -13485,7 +13488,7 @@ index e39fe9c..0c53808 100644
      }
  
      public void setDelegate(ChatActionCellDelegate delegate) {
-@@ -516,33 +648,93 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -516,33 +651,93 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
      }
  
@@ -13584,7 +13587,7 @@ index e39fe9c..0c53808 100644
          if (messageIdChanged || messageObject.reactionsChanged) {
              messageObject.reactionsChanged = false;
              final boolean isTag = messageObject.messageOwner != null && messageObject.messageOwner.reactions != null && messageObject.messageOwner.reactions.reactions_as_tags;
-@@ -553,6 +745,44 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -553,6 +748,44 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
                  reactionsLayoutInBubble.setMessage(null, false, false, themeDelegate);
              }
          }
@@ -13629,7 +13632,7 @@ index e39fe9c..0c53808 100644
          if (messageObject.actionDeleteGroupEventId != -1) {
              ScaleStateListAnimator.apply(this, .02f, 1.2f);
              overriddenMaxWidth = Math.max(dp(250), HintView2.cutInFancyHalf(messageObject.messageText, (TextPaint) getThemedPaint(Theme.key_paint_chatActionText)));
-@@ -564,129 +794,534 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -564,129 +797,534 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              ScaleStateListAnimator.reset(this);
              overriddenMaxWidth = 0;
          }
@@ -14247,7 +14250,7 @@ index e39fe9c..0c53808 100644
      }
  
      private boolean attachedToWindow;
-@@ -694,18 +1329,55 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -694,18 +1332,55 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          return attachedToWindow;
      }
  
@@ -14304,7 +14307,7 @@ index e39fe9c..0c53808 100644
      }
  
      @SuppressLint("ClickableViewAccessibility")
-@@ -713,17 +1385,14 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -713,17 +1388,14 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
      public boolean onTouchEvent(MotionEvent event) {
          MessageObject messageObject = currentMessageObject;
  
@@ -14325,7 +14328,7 @@ index e39fe9c..0c53808 100644
                          actionPressed = true;
                          result = true;
                      }
-@@ -744,24 +1413,82 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -744,24 +1416,82 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              return true;
          }
  
@@ -14416,7 +14419,7 @@ index e39fe9c..0c53808 100644
              }
          } else {
              if (event.getAction() != MotionEvent.ACTION_MOVE) {
-@@ -769,7 +1496,7 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -769,7 +1499,7 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              }
              if (actionPressed) {
                  if (event.getAction() == MotionEvent.ACTION_MOVE) {
@@ -14425,7 +14428,7 @@ index e39fe9c..0c53808 100644
                          actionPressed = false;
                          result = false;
                      }
-@@ -784,10 +1511,23 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -784,10 +1514,23 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              } else if (textPressed) {
                  switch (event.getAction()) {
                      case MotionEvent.ACTION_UP:
@@ -14450,7 +14453,7 @@ index e39fe9c..0c53808 100644
                          }
                          break;
                      case MotionEvent.ACTION_CANCEL:
-@@ -795,25 +1535,193 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -795,25 +1538,193 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
                          bounce.setPressed(false);
                          break;
                      case MotionEvent.ACTION_MOVE:
@@ -14658,7 +14661,7 @@ index e39fe9c..0c53808 100644
                      }
                  } else {
                      pressedLink = null;
-@@ -821,6 +1729,10 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -821,6 +1732,10 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              }
          }
  
@@ -14669,7 +14672,7 @@ index e39fe9c..0c53808 100644
          if (!result) {
              result = super.onTouchEvent(event);
          }
-@@ -828,11 +1740,100 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -828,11 +1743,100 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          return result;
      }
  
@@ -14770,7 +14773,7 @@ index e39fe9c..0c53808 100644
      private void openLink(CharacterStyle link) {
          if (delegate != null && link instanceof URLSpan) {
              String url = ((URLSpan) link).getURL();
-@@ -849,8 +1850,8 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -849,8 +1853,8 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              } else if (url.startsWith("invite") && pressedLink instanceof URLSpanNoUnderline) {
                  URLSpanNoUnderline spanNoUnderline = (URLSpanNoUnderline) pressedLink;
                  TLObject object = spanNoUnderline.getObject();
@@ -14781,7 +14784,7 @@ index e39fe9c..0c53808 100644
                      delegate.needOpenInviteLink(invite);
                  }
              } else if (url.startsWith("game")) {
-@@ -888,76 +1889,454 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -888,76 +1892,454 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          overriddenMaxWidth = width;
      }
  
@@ -15252,7 +15255,7 @@ index e39fe9c..0c53808 100644
                  TLRPC.TL_forumTopic topic = MessagesController.getInstance(currentAccount).getTopicsController().findTopic(-messageObject.getDialogId(), MessageObject.getTopicId(currentAccount, messageObject.messageOwner, true));
                  text = ForumUtilities.createActionTextWithTopic(topic, messageObject);
              }
-@@ -1003,99 +2382,1986 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1003,99 +2385,1986 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
                  ((SpannableStringBuilder) text).insert(0, "i ");
                  ((SpannableStringBuilder) text).setSpan(new ColoredImageSpan(iconResId), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
              }
@@ -17313,7 +17316,7 @@ index e39fe9c..0c53808 100644
      }
  
      public void drawReactions(Canvas canvas, boolean fromParent, Integer only) {
-@@ -1111,49 +4377,126 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1111,49 +4380,126 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
      }
  
      public void drawReactionsLayout(Canvas canvas, boolean fromParent, Integer only) {
@@ -17463,7 +17466,7 @@ index e39fe9c..0c53808 100644
      }
  
      private SpannableStringBuilder accessibilityText;
-@@ -1161,9 +4504,6 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1161,9 +4507,6 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
      @Override
      public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
          super.onInitializeAccessibilityNodeInfo(info);
@@ -17473,7 +17476,7 @@ index e39fe9c..0c53808 100644
          MessageObject messageObject = currentMessageObject;
          if (TextUtils.isEmpty(customText) && messageObject == null) {
              return;
-@@ -1205,49 +4545,52 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1205,49 +4548,52 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          invalidate();
      }
  
@@ -17556,7 +17559,7 @@ index e39fe9c..0c53808 100644
      }
  
      private boolean invalidatesParent;
-@@ -1263,10 +4606,20 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1263,10 +4609,20 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
      @Override
      public void invalidate() {
          super.invalidate();
@@ -17578,7 +17581,7 @@ index e39fe9c..0c53808 100644
      }
  
      public void invalidateOutbounds() {
-@@ -1282,16 +4635,22 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1282,16 +4638,22 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
      @Override
      public void invalidate(Rect dirty) {
          super.invalidate(dirty);
@@ -17606,7 +17609,7 @@ index e39fe9c..0c53808 100644
          if (invalidateWithParent != null) {
              invalidateWithParent.invalidate();
          }
-@@ -1305,19 +4664,28 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1305,19 +4667,28 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
      }
  
@@ -17636,7 +17639,7 @@ index e39fe9c..0c53808 100644
      public ReactionsLayoutInBubble.ReactionButton getReactionButton(ReactionsLayoutInBubble.VisibleReaction visibleReaction) {
          return reactionsLayoutInBubble.getReactionButton(visibleReaction);
      }
-@@ -1336,7 +4704,14 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1336,7 +4707,14 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
  
          public boolean animateChange() {
@@ -17652,7 +17655,7 @@ index e39fe9c..0c53808 100644
          }
  
          public void onDetach() {
-@@ -1368,7 +4743,11 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1368,7 +4746,11 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
  
      public void drawScrimReaction(Canvas canvas, Integer scrimViewReaction, float progress, boolean direction) {
          if (!reactionsLayoutInBubble.isSmall) {
@@ -17665,7 +17668,7 @@ index e39fe9c..0c53808 100644
              reactionsLayoutInBubble.setScrimProgress(progress, direction);
              reactionsLayoutInBubble.draw(canvas, transitionParams.animateChangeProgress, scrimViewReaction);
          }
-@@ -1376,7 +4755,11 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1376,7 +4758,11 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
  
      public void drawScrimReactionPreview(View view, Canvas canvas, int offset, Integer scrimViewReaction, float progress) {
          if (!reactionsLayoutInBubble.isSmall) {
@@ -17678,7 +17681,7 @@ index e39fe9c..0c53808 100644
              reactionsLayoutInBubble.setScrimProgress(progress);
              reactionsLayoutInBubble.drawPreview(view, canvas, offset, scrimViewReaction);
          }
-@@ -1400,4 +4783,77 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1400,4 +4786,77 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
          currentMessageObject.markReactionsAsRead();
      }
@@ -17698,12 +17701,12 @@ index e39fe9c..0c53808 100644
 +    }
 +
 +    protected int getTextBottom() {
-+        return serviceText.getBottom();
++        return textY + textHeight;
 +    }
 +
 +    /** No text pill is drawn: the card replaces the text, or a story repost shows the card alone. */
 +    protected boolean hasNoPill() {
-+        return serviceText.getLayout() == null || currentMessageObject != null && currentMessageObject.isRepostPreview;
++        return textLayout == null || currentMessageObject != null && currentMessageObject.isRepostPreview;
 +    }
 +
 +    /** Lays the text out again on the next measure. */
@@ -35516,7 +35519,7 @@ index b5f1124..94a54f4 100644
          ImageLocation object = currentPhotos.get(currentImage);
          int trueWidth;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
-index edd1725..8d319b7 100644
+index edd1725..c664600 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 @@ -109,8 +109,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
@@ -35702,7 +35705,7 @@ index edd1725..8d319b7 100644
      private final Rect shapeHit = new Rect();
  
      private static boolean hitsChild(ViewGroup g, float x, float y) {
-@@ -1116,2057 +1174,1838 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -1116,2057 +1174,1848 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
              cameraContainer.getLayoutParams().height = newSize + inset * 2;
          }
          super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -36853,12 +36856,6 @@ index edd1725..8d319b7 100644
 -            if (Float.isNaN(savedRefreshRate)) return;
 -            at.preferredRefreshRate = savedRefreshRate;
 -            savedRefreshRate = Float.NaN;
--        }
--        activity.getWindow().setAttributes(at);
--    }
--
--    private static Bitmap mutableCopy(Bitmap b) {
--        if (b == null || b.isMutable()) return b;
 +    private boolean startFlashLevel() {
 +        if (session == null || stateInfo == null || !stateInfo.canControlCamera() || capabilities == null
 +                || capabilities.getFlashType() == RoundVideoSession.FlashType.NONE) return false;
@@ -36866,12 +36863,7 @@ index edd1725..8d319b7 100644
 +        shapeIsland.setOpen(false);
 +        flashLevelActive = true;
 +        flashLevelLastTick = Math.round(flashLevel * 10);
-         try {
--            return b.copy(Bitmap.Config.ARGB_8888, true);
--        } catch (Throwable e) {
--            return b;
--        }
--    }
++        try {
 +            flashButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
 +        } catch (Exception ignore) {}
 +        if (flashLevelView == null) {
@@ -36880,29 +36872,7 @@ index edd1725..8d319b7 100644
 +                private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
 +                private final RectF r = new RectF();
 +                private final Path clip = new Path(), level = new Path();
- 
--    /** The dual PiP taken out of the picture (it fades in place, only the main video goes to the bin): its own bitmap,
--     *  and its place in the genie's coordinates into {@code outRect}. */
--    private Bitmap cutOutPip(Bitmap source, Bitmap picture, RectF outRect, float px, float py, float pr) {
--        if (picture == null || !picture.isMutable() || genieCircle.width() <= 0) return null;
--        try {
--            final float w = picture.getWidth(), h = picture.getHeight();
--            final float r = pr * w * 1.03f, cx = px * w, cy = py * h;
--            final int side = Math.max(2, Math.round(2 * r));
--            final Bitmap snap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
--            final Canvas sc = new Canvas(snap);
--            final Path clip = new Path();
--            clip.addCircle(side / 2f, side / 2f, side / 2f, Path.Direction.CW);
--            sc.clipPath(clip);
--            sc.drawBitmap(source, side / 2f - cx, side / 2f - cy, null);
--            final Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
--            clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
--            new Canvas(picture).drawCircle(cx, cy, r, clear);
--            final float k = genieCircle.width() / w;
--            outRect.set(genieCircle.left + (cx - r) * k, genieCircle.top + (cy - r) * k, genieCircle.left + (cx + r) * k, genieCircle.top + (cy + r) * k);
--            return snap;
--        } catch (Throwable e) {
--            return null;
++
 +                @Override
 +                protected void onDraw(@NonNull Canvas canvas) {
 +                    if (flashLevelStretchK <= 0.001f) return;
@@ -36937,109 +36907,19 @@ index edd1725..8d319b7 100644
 +            };
 +            addView(flashLevelView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
          }
+-        activity.getWindow().setAttributes(at);
 +        animateFlashStretch(1f);
 +        return true;
      }
  
--    /**
--     * Opens / closes through the genie: the circle's picture (the camera's last frame while it starts; the live frame
--     * on the way back) is warped out of / into the chat's video button. The real circle is hidden meanwhile and shown
--     * on the very frame the genie ends. The islands come in on the same beat and leave all at once. Returns false when
--     * the geometry is not known yet (the plain scale animation runs).
--     */
--    private boolean startGenie(boolean open) {
--        if (open && (getMeasuredWidth() == 0 || textureViewSize == 0 || !genieLayoutWaited && laidOutForOtherRoom())) {
--            // created on the first press: not laid out yet — the genie starts on the first layout (nothing shows before);
--            // so too when the composer moved since the last layout (the keyboard came up): the circle's room changed
--            genieLayoutWaited = true;
--            pendingGenieOpen = true;
--            cameraContainer.setAlpha(0f);
--            buttonsLayout.setAlpha(0f);
--            opened = true;
--            requestLayout();
--            return true;
--        }
--        pendingGenieOpen = false;
--        if (getMeasuredWidth() == 0 || textureViewSize == 0) return false;
--        final float inset = dp(CONTAINER_INSET);
--        final float left = (getMeasuredWidth() - textureViewSize) / 2f;
--        final float top = ((LayoutParams) cameraContainer.getLayoutParams()).topMargin + inset + panTranslationY;
--        genieCircle.set(left, top, left + textureViewSize, top + textureViewSize);
+-    private static Bitmap mutableCopy(Bitmap b) {
+-        if (b == null || b.isMutable()) return b;
+-        try {
+-            return b.copy(Bitmap.Config.ARGB_8888, true);
+-        } catch (Throwable e) {
+-            return b;
 +    private ValueAnimator flashStretchAnimator;
- 
--        Bitmap picture = lastBitmap;
--        Bitmap rawLive = null;
--        if (!open) {
--            try {
--                Bitmap live = takeRecentReadback();
--                if (live == null) live = textureView.getBitmap(Math.min(textureViewSize, dp(240)), Math.min(textureViewSize, dp(240)));
--                if (live != null) picture = cutToShape(rawLive = live);
--            } catch (Throwable ignore) {
--            }
--            final boolean bySlide = cancelledBySlide;
--            cancelledBySlide = false;
--            if ((cancelledFromPreview || bySlide) && picture != null && delegate.getRecordTrashAnchor(pourLoc)) {
--                // the trash: dust into the composer's trash, not back into the button; slid away, into the bin the red
--                // dot turns into on the left
--                cancelledFromPreview = false;
--                final int trashX = pourLoc[0], trashY = pourLoc[1];
--                getLocationInWindow(anchorLoc);
--                final RectF windowCircle = new RectF(genieCircle);
--                windowCircle.offset(anchorLoc[0], anchorLoc[1]);
--                if (delegate.dustRecordCircle(picture, windowCircle, null)) {
--                    final RectF pipRect = new RectF();
--                    final boolean file = textureShowsFile();
--                    final boolean pipShown = !file && dualOn && pipK > 0.95f;
--                    final Bitmap pipSnap = pipShown && rawLive != null ? cutOutPip(rawLive, picture = mutableCopy(picture), pipRect,
--                            pipShownX, pipShownY, pipShownR) : null;
--                    dust = new VideoMessageDust(picture, new RectF(genieCircle), trashX - anchorLoc[0], trashY - anchorLoc[1], null, bySlide ? 1.6f : 1f);
--                    final int gen = closeGen;
--                    genieView.startDust(dust, () -> {
--                        if (gen != closeGen) return; // a new recording took over
--                        dust = null;
--                        hideCamera(true);
--                        setVisibilityFromPause = false;
--                        setVisibility(INVISIBLE);
--                    });
--                    if (pipSnap != null) genieView.setDustFadeSnap(pipSnap, pipRect);
--                    opened = false;
--                    if (parentView != null) parentView.invalidate();
--                    cameraContainer.animate().cancel();
--                    cameraContainer.setAlpha(0f);
--                    buttonsLayout.animate().alpha(0f).setDuration(160L).start();
--                    shapeIsland.animate().alpha(0f).setStartDelay(0).setDuration(160L).start();
--                    muteImageView.setAlpha(0f);
--                    return true;
--                }
--            }
--            cancelledFromPreview = false;
--        }
--        if (!delegate.getRecordControlsAnchor(anchorLoc)) return false;
--        final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
--        getLocationInWindow(anchorLoc);
--        final float buttonCx = lockCx - anchorLoc[0] + dp(ChatActivityEnterView.VM_COLUMN_SHIFT);
--        final float buttonCy = lockCy - anchorLoc[1] + dp(97);
--        final float mouthR = dp(20);
--        genieMouth.set(buttonCx - mouthR, buttonCy - mouthR, buttonCx + mouthR, buttonCy + mouthR);
--        opened = open;
--        if (parentView != null) parentView.invalidate();
--        cameraContainer.animate().cancel();
--        cameraContainer.setScaleX(1f);
--        cameraContainer.setScaleY(1f);
--        cameraContainer.setTranslationX(0f);
--        animationTranslationY = 0f;
--        updateTranslationY();
--        cameraContainer.setAlpha(0f);
--        final int gen = closeGen;
--        genieView.start(open, picture, genieCircle, genieMouth, open && drawInitialPlaceholder ? 40 / 255f : 0f, wasOpen -> {
--            if (gen != closeGen) return; // a new recording took over
--            if (wasOpen) {
--                cameraContainer.setAlpha(1f);
--            } else {
--                hideCamera(true);
--                setVisibilityFromPause = false;
--                setVisibility(INVISIBLE);
--            }
++
 +    private void animateFlashStretch(float to) {
 +        if (flashStretchAnimator != null) flashStretchAnimator.cancel();
 +        flashStretchAnimator = ValueAnimator.ofFloat(flashLevelStretchK, to);
@@ -37047,31 +36927,12 @@ index edd1725..8d319b7 100644
 +            flashLevelStretchK = (float) a.getAnimatedValue();
 +            flashButton.setAlpha(flashLevelStretchK > 0.01f ? 0f : 1f);
 +            if (flashLevelView != null) flashLevelView.invalidate();
-         });
++        });
 +        flashStretchAnimator.setDuration(to > 0 ? 380 : 300);
 +        flashStretchAnimator.setInterpolator(to > 0 ? CubicBezierInterpolator.EASE_OUT_BACK : CubicBezierInterpolator.EASE_OUT_QUINT);
 +        flashStretchAnimator.start();
 +    }
- 
--        visibilityAnimator = new AnimatorSet();
--        visibilityAnimator.playTogether(
--                ObjectAnimator.ofFloat(buttonsLayout, View.ALPHA, open ? 1f : 0f),
--                ObjectAnimator.ofFloat(muteImageView, View.ALPHA, muted && open ? 1f : 0f)
--        );
--        visibilityAnimator.setStartDelay(open ? 120L : 0L);
--        visibilityAnimator.setDuration(open ? 260L : 180L);
--        visibilityAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
--        visibilityAnimator.start();
--        if (open) {
--            setTranslationX(0f);
--            // the islands: a short cascade from the stop's side, each growing out of its own centre
--            for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
--                View child = buttonsLayout.getChildAt(i);
--                child.setScaleX(0.7f);
--                child.setScaleY(0.7f);
--                child.animate().scaleX(1f).scaleY(1f)
--                        .setStartDelay(120L + 50L * (buttonsLayout.getChildCount() - 1 - i))
--                        .setDuration(360L).setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
++
 +    private boolean handleFlashLevelTouch(MotionEvent e) {
 +        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
 +            flashLevelDownY = e.getRawY();
@@ -37089,47 +36950,46 @@ index edd1725..8d319b7 100644
 +                try {
 +                    flashButton.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
 +                } catch (Exception ignore) {}
-             }
--            resetArcFade();
--            progressView.setArcReveal(0f);
--            if (arcRevealAnimator != null) arcRevealAnimator.cancel();
--            arcRevealAnimator = ValueAnimator.ofFloat(0f, 1f);
--            arcRevealAnimator.addUpdateListener(a -> progressView.setArcReveal((float) a.getAnimatedValue()));
--            arcRevealAnimator.setStartDelay(420L); // once the circle has all but landed
--            arcRevealAnimator.setDuration(380L);
--            arcRevealAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
--            arcRevealAnimator.start();
++            }
 +            applyScreenBrightness(lv);
 +            if (flashLevelView != null) flashLevelView.invalidate();
 +            return true;
-         }
--        return true;
++        }
 +        if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
 +            flashLevelActive = false;
 +            MessagesController.getGlobalMainSettings().edit().putFloat("vm_flash_level", flashLevel).apply();
 +            animateFlashStretch(0f);
 +            return true;
-+        }
+         }
 +        return false;
      }
  
--    private ValueAnimator arcRevealAnimator, arcFadeAnimator;
--    private boolean rowShown = true, sentHidden;
--    private float arcFadeK = 1f;
+-    /** The dual PiP taken out of the picture (it fades in place, only the main video goes to the bin): its own bitmap,
+-     *  and its place in the genie's coordinates into {@code outRect}. */
+-    private Bitmap cutOutPip(Bitmap source, Bitmap picture, RectF outRect, float px, float py, float pr) {
+-        if (picture == null || !picture.isMutable() || genieCircle.width() <= 0) return null;
+-        try {
+-            final float w = picture.getWidth(), h = picture.getHeight();
+-            final float r = pr * w * 1.03f, cx = px * w, cy = py * h;
+-            final int side = Math.max(2, Math.round(2 * r));
+-            final Bitmap snap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+-            final Canvas sc = new Canvas(snap);
+-            final Path clip = new Path();
+-            clip.addCircle(side / 2f, side / 2f, side / 2f, Path.Direction.CW);
+-            sc.clipPath(clip);
+-            sc.drawBitmap(source, side / 2f - cx, side / 2f - cy, null);
+-            final Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+-            clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+-            new Canvas(picture).drawCircle(cx, cy, r, clear);
+-            final float k = genieCircle.width() / w;
+-            outRect.set(genieCircle.left + (cx - r) * k, genieCircle.top + (cy - r) * k, genieCircle.left + (cx + r) * k, genieCircle.top + (cy + r) * k);
+-            return snap;
+-        } catch (Throwable e) {
+-            return null;
 +    private final View frontLight;
 +    private BlurredBackgroundDrawable shapeGlass;
 +    private ValueAnimator frontLightAnimator;
- 
--    /** The duration arc goes with the stop (fading as it draws in a little towards its middle, with the islands) and
--     *  comes back on resume. */
--    private void animateArcFade(boolean show) {
--        if (arcFadeAnimator != null) arcFadeAnimator.cancel();
--        if (arcRevealAnimator != null) arcRevealAnimator.cancel();
--        arcFadeAnimator = ValueAnimator.ofFloat(arcFadeK, show ? 1f : 0f);
--        arcFadeAnimator.addUpdateListener(a -> {
--            arcFadeK = (float) a.getAnimatedValue();
--            progressView.setArcFade(arcFadeK);
--            progressView.setArcReveal(0.7f + 0.3f * arcFadeK);
++
 +    /** The warm light behind the circle and the window's brightness, together over 0.25 s. */
 +    private void frontLightTo(float alpha, float fromBrightness, float toBrightness) {
 +        if (frontLightAnimator != null) frontLightAnimator.cancel();
@@ -37153,81 +37013,27 @@ index edd1725..8d319b7 100644
 +            WindowManager.LayoutParams at = activity.getWindow().getAttributes();
 +            at.screenBrightness = toBrightness < 0 && t >= 1f ? -1f : Math.max(0.01f, fromBrightness + ((toBrightness < 0 ? fromBrightness : toBrightness) - fromBrightness) * t);
 +            activity.getWindow().setAttributes(at);
-         });
--        arcFadeAnimator.setDuration(show ? 320L : 240L);
--        arcFadeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
--        arcFadeAnimator.start();
++        });
 +        frontLightAnimator.setDuration(250);
 +        frontLightAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
 +        frontLightAnimator.start();
-     }
- 
--    private void resetArcFade() {
--        if (arcFadeAnimator != null) arcFadeAnimator.cancel();
--        arcFadeK = 1f;
--        progressView.setArcFade(1f);
++    }
++
 +    private void applyScreenBrightness(float level) {
 +        Activity activity = delegate.getParentActivity();
 +        if (activity == null || Float.isNaN(previousWindowBrightness)) return;
 +        WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
 +        attributes.screenBrightness = Math.max(0.1f, level);
 +        activity.getWindow().setAttributes(attributes);
-     }
- 
--    /** The arc under the circle draws out from its middle once the circle has all but landed; it goes with the circle
--     *  on close. */
--    private void animateArcReveal(boolean open) {
--        if (arcRevealAnimator != null) arcRevealAnimator.cancel();
--        if (!open) return;
--        resetArcFade();
--        progressView.setArcReveal(0f);
--        arcRevealAnimator = ValueAnimator.ofFloat(0f, 1f);
--        arcRevealAnimator.addUpdateListener(a -> progressView.setArcReveal((float) a.getAnimatedValue()));
--        arcRevealAnimator.setStartDelay(140L);
--        arcRevealAnimator.setDuration(380L);
--        arcRevealAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
--        arcRevealAnimator.start();
++    }
++
 +    private void updateFlashIcon() {
 +        boolean enabled = stateInfo != null && stateInfo.isFlashEnabled();
 +        if ((flashTintK > 0.5f) != enabled) animateFlashTint(enabled);
 +        flashGlyph.setOff(!enabled, true);
 +        if (flashButton.getDrawable() != flashGlyph) flashButton.setImageDrawable(flashGlyph);
-     }
- 
--    private final int[] pourLoc = new int[2];
--
--    private void updateRow(RoundVideoSession.State state) {
--        // back with the recording UI, not before; a preview that ends (trash, send) keeps them gone
--        final boolean show = state == RoundVideoSession.State.IDLE
--                || state == RoundVideoSession.State.STARTING
--                || state == RoundVideoSession.State.RECORDING;
--        if (sentHidden) return; // sent: they stay gone through the flight
--        if (show == rowShown) return;
--        rowShown = show;
--        if (!show) zoomDial.setShown(false);
--        animateArcFade(show);
--        if (!show && lastBitmap != null && !lastBitmap.isRecycled()) {
--            // the preview strip shows this frame, blurred, until the file's own thumbnails are ready: never an empty strip
--            try {
--                delegate.setRecordPlaceholderFrame(Bitmap.createScaledBitmap(lastBitmap, dp(64), dp(64), true));
--            } catch (Throwable ignore) {
--            }
--        }
--        if (!show && session != null) {
--            // the frames captured while recording: the strip is there in its final form from the stop on
--            final ArrayList<Bitmap> keyframes = session.getPreviewKeyframes(Math.max(1L, getCurrentDurationMs()));
--            if (!keyframes.isEmpty()) delegate.setRecordPlaceholderKeyframes(keyframes);
--        }
--        // nothing is deleted on stop: the islands fade where they are
--        final float to = show ? lockGateK : 0f;
--        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
--            View child = buttonsLayout.getChildAt(i);
--            child.animate().cancel();
--            child.setTranslationX(0f);
--            child.setTranslationY(0f);
--            if (child instanceof ImageView) ((ImageView) child).setImageAlpha(255);
--            child.animate().alpha(to * islandAlpha(child)).scaleX(show ? 1f : 0.6f).scaleY(show ? 1f : 0.6f).setStartDelay(0)
--                    .setDuration(show ? 320L : 200L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
++    }
++
 +    private void updateButtons() {
 +        boolean cameraControls = stateInfo != null
 +                && stateInfo.canControlCamera()
@@ -37242,52 +37048,56 @@ index edd1725..8d319b7 100644
 +            filterButton.setEnabled(cameraControls && iosRound);
 +            updateFilterButtonTint();
          }
--        if (shapeIsland.getVisibility() == VISIBLE) {
--            shapeIsland.setOpen(false);
--            shapeIsland.animate().cancel();
--            shapeIsland.animate().alpha(show ? buttonsLayout.getAlpha() * lockGateK : 0f).scaleX(show ? 1f : 0.6f).scaleY(show ? 1f : 0.6f).setStartDelay(0)
--                    .setDuration(show ? 320L : 200L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
 +        updateFlashIcon();
 +        updateIosControlsState();
-+    }
-+
+     }
+ 
+-    /**
+-     * Opens / closes through the genie: the circle's picture (the camera's last frame while it starts; the live frame
+-     * on the way back) is warped out of / into the chat's video button. The real circle is hidden meanwhile and shown
+-     * on the very frame the genie ends. The islands come in on the same beat and leave all at once. Returns false when
+-     * the geometry is not known yet (the plain scale animation runs).
+-     */
+-    private boolean startGenie(boolean open) {
+-        if (open && (getMeasuredWidth() == 0 || textureViewSize == 0 || !genieLayoutWaited && laidOutForOtherRoom())) {
+-            // created on the first press: not laid out yet — the genie starts on the first layout (nothing shows before);
+-            // so too when the composer moved since the last layout (the keyboard came up): the circle's room changed
+-            genieLayoutWaited = true;
+-            pendingGenieOpen = true;
+-            cameraContainer.setAlpha(0f);
+-            buttonsLayout.setAlpha(0f);
+-            opened = true;
+-            requestLayout();
+-            return true;
 +    private void togglePreviewMuted() {
 +        if (session == null || stateInfo == null
 +                || stateInfo.getState() != RoundVideoSession.State.PREVIEWING) {
 +            return;
          }
+-        pendingGenieOpen = false;
+-        if (getMeasuredWidth() == 0 || textureViewSize == 0) return false;
+-        final float inset = dp(CONTAINER_INSET);
+-        final float left = (getMeasuredWidth() - textureViewSize) / 2f;
+-        final float top = ((LayoutParams) cameraContainer.getLayoutParams()).topMargin + inset + panTranslationY;
+-        genieCircle.set(left, top, left + textureViewSize, top + textureViewSize);
 +        muted = !muted;
 +        session.setPreviewMuted(muted);
 +        if (videoEditedInfo != null) videoEditedInfo.muted = muted;
 +        muteImageView.animate().cancel();
 +        muteImageView.animate().alpha(muted ? 1f : 0f).setDuration(180L).start();
-     }
++    }
  
--    /** The row stays hidden while the button is held (nothing in it can be pressed then) and comes in once the
--     *  recording is locked. */
--    private float lockGateK = 1f;
--    private static final Interpolator LOCK_CASCADE_CURVE = new OvershootInterpolator(1.1f);
+-        Bitmap picture = lastBitmap;
+-        Bitmap rawLive = null;
+-        if (!open) {
+-            try {
+-                Bitmap live = takeRecentReadback();
+-                if (live == null) live = textureView.getBitmap(Math.min(textureViewSize, dp(240)), Math.min(textureViewSize, dp(240)));
+-                if (live != null) picture = cutToShape(rawLive = live);
+-            } catch (Throwable ignore) {
 +    private float circleSwipeStartX, circleSwipeStartY;
 +    private boolean circleSwipeConsumed;
- 
--    private void setLockGate(boolean on, boolean animated) {
--        final float to = on ? 1f : 0f;
--        if (lockGateK == to) return;
--        lockGateK = to;
--        if (!rowShown) return;
--        final int n = buttonsLayout.getChildCount();
--        for (int i = 0; i < n; i++) {
--            View child = buttonsLayout.getChildAt(i);
--            child.animate().cancel();
--            if (!animated) {
--                child.setAlpha(to * islandAlpha(child));
--                child.setScaleX(on ? 1f : 0.6f);
--                child.setScaleY(on ? 1f : 0.6f);
--                continue;
--            }
--            if (on) {
--                child.setScaleX(0.8f);
--                child.setScaleY(0.8f);
++
 +    private boolean handleZoomTouch(View view, MotionEvent event) {
 +        if (session == null || stateInfo == null) {
 +            return false;
@@ -37323,18 +37133,43 @@ index edd1725..8d319b7 100644
 +                    lastCircleTapY = event.getY();
 +                }
              }
--            child.animate().alpha(to * islandAlpha(child)).scaleX(on ? 1f : 0.6f).scaleY(on ? 1f : 0.6f)
--                    .setStartDelay(on ? 72L + 22L * (n - 1 - i) : 0)
--                    .setDuration(on ? 240L : 160L).setInterpolator(on ? LOCK_CASCADE_CURVE : CubicBezierInterpolator.EASE_OUT_QUINT).start();
+-            final boolean bySlide = cancelledBySlide;
+-            cancelledBySlide = false;
+-            if ((cancelledFromPreview || bySlide) && picture != null && delegate.getRecordTrashAnchor(pourLoc)) {
+-                // the trash: dust into the composer's trash, not back into the button; slid away, into the bin the red
+-                // dot turns into on the left
+-                cancelledFromPreview = false;
+-                final int trashX = pourLoc[0], trashY = pourLoc[1];
+-                getLocationInWindow(anchorLoc);
+-                final RectF windowCircle = new RectF(genieCircle);
+-                windowCircle.offset(anchorLoc[0], anchorLoc[1]);
+-                if (delegate.dustRecordCircle(picture, windowCircle, null)) {
+-                    final RectF pipRect = new RectF();
+-                    final boolean file = textureShowsFile();
+-                    final boolean pipShown = !file && dualOn && pipK > 0.95f;
+-                    final Bitmap pipSnap = pipShown && rawLive != null ? cutOutPip(rawLive, picture = mutableCopy(picture), pipRect,
+-                            pipShownX, pipShownY, pipShownR) : null;
+-                    dust = new VideoMessageDust(picture, new RectF(genieCircle), trashX - anchorLoc[0], trashY - anchorLoc[1], null, bySlide ? 1.6f : 1f);
+-                    final int gen = closeGen;
+-                    genieView.startDust(dust, () -> {
+-                        if (gen != closeGen) return; // a new recording took over
+-                        dust = null;
+-                        hideCamera(true);
+-                        setVisibilityFromPause = false;
+-                        setVisibility(INVISIBLE);
+-                    });
+-                    if (pipSnap != null) genieView.setDustFadeSnap(pipSnap, pipRect);
+-                    opened = false;
+-                    if (parentView != null) parentView.invalidate();
+-                    cameraContainer.animate().cancel();
+-                    cameraContainer.setAlpha(0f);
+-                    buttonsLayout.animate().alpha(0f).setDuration(160L).start();
+-                    shapeIsland.animate().alpha(0f).setStartDelay(0).setDuration(160L).start();
+-                    muteImageView.setAlpha(0f);
+-                    return true;
+-                }
 +            return true;
-         }
--        if (shapeIsland.getVisibility() == VISIBLE) {
--            shapeIsland.animate().cancel();
--            if (animated) {
--                shapeIsland.animate().alpha(buttonsLayout.getAlpha() * to).setStartDelay(on ? 50L : 0).setDuration(on ? 240L : 160L)
--                        .setInterpolator(on ? CubicBezierInterpolator.EASE_OUT : CubicBezierInterpolator.EASE_OUT_QUINT).start();
--            } else {
--                shapeIsland.setAlpha(buttonsLayout.getAlpha() * to);
++        }
 +        if (event.getActionMasked() == MotionEvent.ACTION_MOVE
 +                && !pinchZoomActive
 +                && !circleSwipeConsumed
@@ -37355,16 +37190,33 @@ index edd1725..8d319b7 100644
 +                cycleFlashColor();
 +                return true;
              }
+-            cancelledFromPreview = false;
          }
--    }
--
--    /** The row of islands sits on the stop's (lock's) centre line, from the composer's left edge. */
--    private void placeRow() {
--        if (!delegate.getRecordControlsAnchor(anchorLoc)) {
--            buttonsLayout.setTranslationX(dp(16) - dp(3));
--            buttonsLayout.setTranslationY(getMeasuredHeight() - getPaddingBottom() - dp(ISLAND + 3 + 40));
--            shapeIsland.setVisibility(GONE);
--            return;
+-        if (!delegate.getRecordControlsAnchor(anchorLoc)) return false;
+-        final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
+-        getLocationInWindow(anchorLoc);
+-        final float buttonCx = lockCx - anchorLoc[0] + dp(ChatActivityEnterView.VM_COLUMN_SHIFT);
+-        final float buttonCy = lockCy - anchorLoc[1] + dp(97);
+-        final float mouthR = dp(20);
+-        genieMouth.set(buttonCx - mouthR, buttonCy - mouthR, buttonCx + mouthR, buttonCy + mouthR);
+-        opened = open;
+-        if (parentView != null) parentView.invalidate();
+-        cameraContainer.animate().cancel();
+-        cameraContainer.setScaleX(1f);
+-        cameraContainer.setScaleY(1f);
+-        cameraContainer.setTranslationX(0f);
+-        animationTranslationY = 0f;
+-        updateTranslationY();
+-        cameraContainer.setAlpha(0f);
+-        final int gen = closeGen;
+-        genieView.start(open, picture, genieCircle, genieMouth, open && drawInitialPlaceholder ? 40 / 255f : 0f, wasOpen -> {
+-            if (gen != closeGen) return; // a new recording took over
+-            if (wasOpen) {
+-                cameraContainer.setAlpha(1f);
+-            } else {
+-                hideCamera(true);
+-                setVisibilityFromPause = false;
+-                setVisibility(INVISIBLE);
 +        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
 +                && event.getPointerCount() == 2
 +                && stateInfo.canControlCamera()) {
@@ -37374,26 +37226,35 @@ index edd1725..8d319b7 100644
 +            pinchZoomActive = pinchStartDistance > 0f;
 +            zoomProgress = 0f;
 +            return true;
-         }
--        final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
--        getLocationInWindow(anchorLoc);
--        final int y = lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
--        final int rowLeft = dp(16);
--        rowBaseX = rowLeft - dp(3);
--        buttonsLayout.setTranslationX(rowBaseX + (shapeIsland.isOpen() ? -(dp(VideoMessageShapeIsland.OPEN_DP) - dp(VideoMessageShapeIsland.CLOSED_DP)) : 0));
--        buttonsLayout.setTranslationY(y);
--        // equal gaps along the row up to the stop: the islands spread out when there are fewer of them
--        final int lockLeft = lockCx - anchorLoc[0] - dp(ISLAND / 2f);
--        int n = 0;
--        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
--            if (buttonsLayout.getChildAt(i).getVisibility() != GONE) n++;
++        }
 +        if (event.getActionMasked() == MotionEvent.ACTION_MOVE && pinchZoomActive) {
 +            int index1 = event.findPointerIndex(zoomPointerId1);
 +            int index2 = event.findPointerIndex(zoomPointerId2);
 +            if (index1 < 0 || index2 < 0) {
 +                finishZoomGesture();
 +                return true;
-+            }
+             }
+-        });
+-
+-        visibilityAnimator = new AnimatorSet();
+-        visibilityAnimator.playTogether(
+-                ObjectAnimator.ofFloat(buttonsLayout, View.ALPHA, open ? 1f : 0f),
+-                ObjectAnimator.ofFloat(muteImageView, View.ALPHA, muted && open ? 1f : 0f)
+-        );
+-        visibilityAnimator.setStartDelay(open ? 120L : 0L);
+-        visibilityAnimator.setDuration(open ? 260L : 180L);
+-        visibilityAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+-        visibilityAnimator.start();
+-        if (open) {
+-            setTranslationX(0f);
+-            // the islands: a short cascade from the stop's side, each growing out of its own centre
+-            for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+-                View child = buttonsLayout.getChildAt(i);
+-                child.setScaleX(0.7f);
+-                child.setScaleY(0.7f);
+-                child.animate().scaleX(1f).scaleY(1f)
+-                        .setStartDelay(120L + 50L * (buttonsLayout.getChildCount() - 1 - i))
+-                        .setDuration(360L).setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
 +            float scale = pointerDistance(event, index1, index2) / pinchStartDistance;
 +            float maximumZoomRatio = capabilities == null
 +                    ? 1f
@@ -37410,7 +37271,293 @@ index edd1725..8d319b7 100644
 +            session.setZoom(zoomProgress);
 +            updateIosControlsState();
 +            return true;
++        }
++        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
++            int pointerId = event.getPointerId(event.getActionIndex());
++            if (pointerId == zoomPointerId1 || pointerId == zoomPointerId2) {
++                finishZoomGesture();
+             }
+-            resetArcFade();
+-            progressView.setArcReveal(0f);
+-            if (arcRevealAnimator != null) arcRevealAnimator.cancel();
+-            arcRevealAnimator = ValueAnimator.ofFloat(0f, 1f);
+-            arcRevealAnimator.addUpdateListener(a -> progressView.setArcReveal((float) a.getAnimatedValue()));
+-            arcRevealAnimator.setStartDelay(420L); // once the circle has all but landed
+-            arcRevealAnimator.setDuration(380L);
+-            arcRevealAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+-            arcRevealAnimator.start();
++            return true;
++        }
++        if ((event.getActionMasked() == MotionEvent.ACTION_UP
++                || event.getActionMasked() == MotionEvent.ACTION_CANCEL) && pinchZoomActive) {
++            finishZoomGesture();
++            return true;
          }
+         return true;
+     }
+ 
+-    private ValueAnimator arcRevealAnimator, arcFadeAnimator;
+-    private boolean rowShown = true, sentHidden;
+-    private float arcFadeK = 1f;
++    private static float pointerDistance(MotionEvent event, int index1, int index2) {
++        return (float) Math.hypot(
++                event.getX(index2) - event.getX(index1),
++                event.getY(index2) - event.getY(index1)
++        );
++    }
+ 
+-    /** The duration arc goes with the stop (fading as it draws in a little towards its middle, with the islands) and
+-     *  comes back on resume. */
+-    private void animateArcFade(boolean show) {
+-        if (arcFadeAnimator != null) arcFadeAnimator.cancel();
+-        if (arcRevealAnimator != null) arcRevealAnimator.cancel();
+-        arcFadeAnimator = ValueAnimator.ofFloat(arcFadeK, show ? 1f : 0f);
+-        arcFadeAnimator.addUpdateListener(a -> {
+-            arcFadeK = (float) a.getAnimatedValue();
+-            progressView.setArcFade(arcFadeK);
+-            progressView.setArcReveal(0.7f + 0.3f * arcFadeK);
++    private void finishZoomGesture() {
++        if (!pinchZoomActive) return;
++        zoomDial.endHoldDial();
++        pinchZoomActive = false;
++        zoomPointerId1 = -1;
++        zoomPointerId2 = -1;
++        if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()) {
++            zoomHeldBySlider = zoomProgress > 0.001f;
++            updateIosControlsState();
++            return;
++        }
++        animateZoomReset();
++    }
++
++    private void animateZoomReset() {
++        if (session == null) return;
++        if (zoomHeldBySlider) return;
++        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
++        zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, 0f);
++        zoomResetAnimator.setDuration(350L);
++        zoomResetAnimator.addUpdateListener(animation -> {
++            zoomProgress = (float) animation.getAnimatedValue();
++            if (session != null) session.setZoom(zoomProgress);
++            updateIosControlsState();
+         });
+-        arcFadeAnimator.setDuration(show ? 320L : 240L);
+-        arcFadeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+-        arcFadeAnimator.start();
++        zoomResetAnimator.start();
+     }
+ 
+-    private void resetArcFade() {
+-        if (arcFadeAnimator != null) arcFadeAnimator.cancel();
+-        arcFadeK = 1f;
+-        progressView.setArcFade(1f);
++    private void setScreenFlashEnabled(boolean enabled) {
++        Activity activity = delegate.getParentActivity();
++        if (activity == null) activity = AndroidUtilities.findActivity(getContext());
++        if (activity == null) return;
++        WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
++        if (enabled) {
++            if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
++                flashViews.setCustomColor(
++                        org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]
++                );
++            } else {
++                flashViews.setWarmth(0.5f);
++            }
++            if (Float.isNaN(previousWindowBrightness)) {
++                previousWindowBrightness = attributes.screenBrightness;
++            }
++            // the light blooms in behind the circle; brightness up over 0.25 s
++            frontLightTo(1f, attributes.screenBrightness < 0 ? 0.5f : attributes.screenBrightness, Math.max(0.1f, flashLevel));
++        } else if (!Float.isNaN(previousWindowBrightness)) {
++            final float back = previousWindowBrightness;
++            previousWindowBrightness = Float.NaN;
++            frontLightTo(0f, attributes.screenBrightness, back);
++        }
+     }
+ 
+-    /** The arc under the circle draws out from its middle once the circle has all but landed; it goes with the circle
+-     *  on close. */
+-    private void animateArcReveal(boolean open) {
+-        if (arcRevealAnimator != null) arcRevealAnimator.cancel();
+-        if (!open) return;
+-        resetArcFade();
+-        progressView.setArcReveal(0f);
+-        arcRevealAnimator = ValueAnimator.ofFloat(0f, 1f);
+-        arcRevealAnimator.addUpdateListener(a -> progressView.setArcReveal((float) a.getAnimatedValue()));
+-        arcRevealAnimator.setStartDelay(140L);
+-        arcRevealAnimator.setDuration(380L);
+-        arcRevealAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+-        arcRevealAnimator.start();
++    private void updateTranslationY() {
++        cameraContainer.setTranslationY(animationTranslationY + panTranslationY);
++        updateIosControlsCircle();
+     }
+ 
+-    private final int[] pourLoc = new int[2];
+-
+-    private void updateRow(RoundVideoSession.State state) {
+-        // back with the recording UI, not before; a preview that ends (trash, send) keeps them gone
+-        final boolean show = state == RoundVideoSession.State.IDLE
+-                || state == RoundVideoSession.State.STARTING
+-                || state == RoundVideoSession.State.RECORDING;
+-        if (sentHidden) return; // sent: they stay gone through the flight
+-        if (show == rowShown) return;
+-        rowShown = show;
+-        if (!show) zoomDial.setShown(false);
+-        animateArcFade(show);
+-        if (!show && lastBitmap != null && !lastBitmap.isRecycled()) {
+-            // the preview strip shows this frame, blurred, until the file's own thumbnails are ready: never an empty strip
++    private void showInitialPlaceholder() {
++        if (drawInitialPlaceholder) return;
++        if (lastBitmap == null) {
+             try {
+-                delegate.setRecordPlaceholderFrame(Bitmap.createScaledBitmap(lastBitmap, dp(64), dp(64), true));
++                File file = new File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg");
++                lastBitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
+             } catch (Throwable ignore) {
+             }
+         }
+-        if (!show && session != null) {
+-            // the frames captured while recording: the strip is there in its final form from the stop on
+-            final ArrayList<Bitmap> keyframes = session.getPreviewKeyframes(Math.max(1L, getCurrentDurationMs()));
+-            if (!keyframes.isEmpty()) delegate.setRecordPlaceholderKeyframes(keyframes);
+-        }
+-        // nothing is deleted on stop: the islands fade where they are
+-        final float to = show ? lockGateK : 0f;
+-        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+-            View child = buttonsLayout.getChildAt(i);
+-            child.animate().cancel();
+-            child.setTranslationX(0f);
+-            child.setTranslationY(0f);
+-            if (child instanceof ImageView) ((ImageView) child).setImageAlpha(255);
+-            child.animate().alpha(to * islandAlpha(child)).scaleX(show ? 1f : 0.6f).scaleY(show ? 1f : 0.6f).setStartDelay(0)
+-                    .setDuration(show ? 320L : 200L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+-        }
+-        if (shapeIsland.getVisibility() == VISIBLE) {
+-            shapeIsland.setOpen(false);
+-            shapeIsland.animate().cancel();
+-            shapeIsland.animate().alpha(show ? buttonsLayout.getAlpha() * lockGateK : 0f).scaleX(show ? 1f : 0.6f).scaleY(show ? 1f : 0.6f).setStartDelay(0)
+-                    .setDuration(show ? 320L : 200L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
++        if (lastBitmap != null) {
++            textureOverlayView.setImageBitmap(lastBitmap);
++        } else {
++            textureOverlayView.setImageResource(R.drawable.icplaceholder);
+         }
++        drawInitialPlaceholder = true;
++        textureOverlayView.animate().cancel();
++        textureOverlayView.setAlpha(1f);
++        textureOverlayView.invalidate();
+     }
+ 
+-    /** The row stays hidden while the button is held (nothing in it can be pressed then) and comes in once the
+-     *  recording is locked. */
+-    private float lockGateK = 1f;
+-    private static final Interpolator LOCK_CASCADE_CURVE = new OvershootInterpolator(1.1f);
++    private void hideInitialPlaceholder() {
++        if (!drawInitialPlaceholder) return;
++        drawInitialPlaceholder = false;
++        textureOverlayView.invalidate();
++        textureOverlayView.animate().cancel();
++        textureOverlayView.animate()
++                .alpha(0f)
++                .setDuration(110L) // into the live frames' blur, which then sharpens
++                .setInterpolator(CubicBezierInterpolator.EASE_BOTH)
++                .start();
++    }
+ 
+-    private void setLockGate(boolean on, boolean animated) {
+-        final float to = on ? 1f : 0f;
+-        if (lockGateK == to) return;
+-        lockGateK = to;
+-        if (!rowShown) return;
+-        final int n = buttonsLayout.getChildCount();
+-        for (int i = 0; i < n; i++) {
+-            View child = buttonsLayout.getChildAt(i);
+-            child.animate().cancel();
+-            if (!animated) {
+-                child.setAlpha(to * islandAlpha(child));
+-                child.setScaleX(on ? 1f : 0.6f);
+-                child.setScaleY(on ? 1f : 0.6f);
+-                continue;
+-            }
+-            if (on) {
+-                child.setScaleX(0.8f);
+-                child.setScaleY(0.8f);
+-            }
+-            child.animate().alpha(to * islandAlpha(child)).scaleX(on ? 1f : 0.6f).scaleY(on ? 1f : 0.6f)
+-                    .setStartDelay(on ? 72L + 22L * (n - 1 - i) : 0)
+-                    .setDuration(on ? 240L : 160L).setInterpolator(on ? LOCK_CASCADE_CURVE : CubicBezierInterpolator.EASE_OUT_QUINT).start();
++    private void startCameraFlipAnimation(
++            @NonNull RoundVideoSession.CameraFacing facing
++    ) {
++        cameraFlipGeneration++;
++        if (cameraFlipAnimator != null) {
++            cameraFlipAnimator.removeAllListeners();
++            cameraFlipAnimator.cancel();
++            cameraFlipAnimator = null;
+         }
+-        if (shapeIsland.getVisibility() == VISIBLE) {
+-            shapeIsland.animate().cancel();
+-            if (animated) {
+-                shapeIsland.animate().alpha(buttonsLayout.getAlpha() * to).setStartDelay(on ? 50L : 0).setDuration(on ? 240L : 160L)
+-                        .setInterpolator(on ? CubicBezierInterpolator.EASE_OUT : CubicBezierInterpolator.EASE_OUT_QUINT).start();
+-            } else {
+-                shapeIsland.setAlpha(buttonsLayout.getAlpha() * to);
++        cameraFlipInProgress = true;
++        cameraFlipSessionReady = false;
++        cameraFlipFirstFrameReady = false;
++        cameraFlipAnimationCompleted = false;
++        cameraFlipStartedRealtimeMs = SystemClock.elapsedRealtime();
++        // the GL flip shows the switch itself; this only holds the controls for the flip's minimum duration
++        int generation = cameraFlipGeneration;
++        cameraFlipAnimator = ValueAnimator.ofFloat(0f, 1f);
++        cameraFlipAnimator.setDuration(CAMERA_FLIP_MINIMUM_DURATION_MS);
++        cameraFlipAnimator.addListener(new AnimatorListenerAdapter() {
++            @Override
++            public void onAnimationEnd(Animator animation) {
++                if (generation != cameraFlipGeneration) return;
++                cameraFlipAnimationCompleted = true;
++                cameraFlipAnimator = null;
++                FileLog.d("RoundVideo camera flip visual animation completed: elapsedMs="
++                        + getCameraFlipElapsedMs());
++                maybeFinishCameraFlip();
+             }
+-        }
++        });
++        cameraFlipAnimator.start();
++        FileLog.d("RoundVideo camera flip started: facing=" + facing
++                + ", minimumDurationMs=" + CAMERA_FLIP_MINIMUM_DURATION_MS);
++        updateButtons();
+     }
+ 
+-    /** The row of islands sits on the stop's (lock's) centre line, from the composer's left edge. */
+-    private void placeRow() {
+-        if (!delegate.getRecordControlsAnchor(anchorLoc)) {
+-            buttonsLayout.setTranslationX(dp(16) - dp(3));
+-            buttonsLayout.setTranslationY(getMeasuredHeight() - getPaddingBottom() - dp(ISLAND + 3 + 40));
+-            shapeIsland.setVisibility(GONE);
++    private void maybeFinishCameraFlip() {
++        if (!cameraFlipInProgress
++                || !cameraFlipAnimationCompleted
++                || !cameraFlipSessionReady
++                || !cameraFlipFirstFrameReady) {
+             return;
+         }
+-        final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
+-        getLocationInWindow(anchorLoc);
+-        final int y = lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
+-        final int rowLeft = dp(16);
+-        rowBaseX = rowLeft - dp(3);
+-        buttonsLayout.setTranslationX(rowBaseX + (shapeIsland.isOpen() ? -(dp(VideoMessageShapeIsland.OPEN_DP) - dp(VideoMessageShapeIsland.CLOSED_DP)) : 0));
+-        buttonsLayout.setTranslationY(y);
+-        // equal gaps along the row up to the stop: the islands spread out when there are fewer of them
+-        final int lockLeft = lockCx - anchorLoc[0] - dp(ISLAND / 2f);
+-        int n = 0;
+-        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+-            if (buttonsLayout.getChildAt(i).getVisibility() != GONE) n++;
+-        }
 -        final int gap = Math.max(dp(12), (lockLeft - rowLeft - (n + 1) * dp(ISLAND)) / Math.max(1, n + 1));
 -        // the shapes island's closed circle right before the stop, the view reaching left for the open one
 -        shapeIsland.setTranslationX(lockLeft - gap - shapeIsland.getLayoutParams().width + dp(3));
@@ -37421,29 +37568,17 @@ index edd1725..8d319b7 100644
 -            if (lp.leftMargin != gap - dp(6)) {
 -                lp.leftMargin = gap - dp(6);
 -                child.setLayoutParams(lp);
-+        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
-+            int pointerId = event.getPointerId(event.getActionIndex());
-+            if (pointerId == zoomPointerId1 || pointerId == zoomPointerId2) {
-+                finishZoomGesture();
-             }
-+            return true;
-+        }
-+        if ((event.getActionMasked() == MotionEvent.ACTION_UP
-+                || event.getActionMasked() == MotionEvent.ACTION_CANCEL) && pinchZoomActive) {
-+            finishZoomGesture();
-+            return true;
-         }
-+        return true;
-     }
- 
+-            }
+-        }
+-    }
+-
 -    private boolean isRecordingState() {
 -        return stateInfo != null
 -                && stateInfo.getState() == RoundVideoSession.State.RECORDING;
-+    private static float pointerDistance(MotionEvent event, int index1, int index2) {
-+        return (float) Math.hypot(
-+                event.getX(index2) - event.getX(index1),
-+                event.getY(index2) - event.getY(index1)
-+        );
++        cameraFlipInProgress = false;
++        FileLog.d("RoundVideo camera flip completed: elapsedMs="
++                + getCameraFlipElapsedMs());
++        updateButtons();
      }
  
 -    private void setRecordingUiFrameClockActive(boolean active) {
@@ -37457,20 +37592,19 @@ index edd1725..8d319b7 100644
 -            );
 -        } else {
 -            Choreographer60FpsContent.getInstance().removeFrameCallback(recordingUiFallback);
-+    private void finishZoomGesture() {
-+        if (!pinchZoomActive) return;
-+        zoomDial.endHoldDial();
-+        pinchZoomActive = false;
-+        zoomPointerId1 = -1;
-+        zoomPointerId2 = -1;
-+        if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
-+                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()) {
-+            zoomHeldBySlider = zoomProgress > 0.001f;
-+            updateIosControlsState();
-+            return;
++    private void cancelCameraFlipAnimation() {
++        if (!cameraFlipInProgress && cameraFlipAnimator == null) return;
++        cameraFlipGeneration++;
++        if (cameraFlipAnimator != null) {
++            cameraFlipAnimator.removeAllListeners();
++            cameraFlipAnimator.cancel();
++            cameraFlipAnimator = null;
          }
 -        dispatchRecordingUiFrameClockActive(active);
-+        animateZoomReset();
++        cameraFlipInProgress = false;
++        cameraFlipSessionReady = false;
++        cameraFlipFirstFrameReady = false;
++        cameraFlipAnimationCompleted = false;
      }
  
 -    private void updateRecordingUiFrame() {
@@ -37486,18 +37620,10 @@ index edd1725..8d319b7 100644
 -        progressView.setProgress(duration / (float) info.getMaximumDurationMs());
 -        if (lockGateK < 1f && delegate.isRecordLocked()) setLockGate(true, true);
 -        dispatchRecordingUiFrame(duration);
-+    private void animateZoomReset() {
-+        if (session == null) return;
-+        if (zoomHeldBySlider) return;
-+        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
-+        zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, 0f);
-+        zoomResetAnimator.setDuration(350L);
-+        zoomResetAnimator.addUpdateListener(animation -> {
-+            zoomProgress = (float) animation.getAnimatedValue();
-+            if (session != null) session.setZoom(zoomProgress);
-+            updateIosControlsState();
-+        });
-+        zoomResetAnimator.start();
++    private long getCameraFlipElapsedMs() {
++        return cameraFlipStartedRealtimeMs == 0L
++                ? 0L
++                : Math.max(0L, SystemClock.elapsedRealtime() - cameraFlipStartedRealtimeMs);
      }
  
 -    private final RoundVideoSession.Listener sessionListener = new RoundVideoSession.Listener() {
@@ -37534,238 +37660,7 @@ index edd1725..8d319b7 100644
 -                if (!resumingFromPreview) dispatchRecordingUiFrameClockActive(false);
 -                progressView.setProgress(
 -                        info.getRecordedDurationMs() / (float) info.getMaximumDurationMs()
-+    private void setScreenFlashEnabled(boolean enabled) {
-+        Activity activity = delegate.getParentActivity();
-+        if (activity == null) activity = AndroidUtilities.findActivity(getContext());
-+        if (activity == null) return;
-+        WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
-+        if (enabled) {
-+            if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
-+                flashViews.setCustomColor(
-+                        org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]
-                 );
-+            } else {
-+                flashViews.setWarmth(0.5f);
-             }
--            if (info.getState() == RoundVideoSession.State.COMPLETED
--                    || info.getState() == RoundVideoSession.State.ERROR
--                    || info.getState() == RoundVideoSession.State.RELEASED) {
--                cancelCameraFlipAnimation();
--                startHeavyOperations();
--            }
--            if ((previous == RoundVideoSession.State.RECORDING || previous == RoundVideoSession.State.STARTING)
--                    && info.getState() == RoundVideoSession.State.PAUSING) {
--                postRecordStopped(2);
--            }
--            updateButtons();
--            updateRow(info.getState());
--            if (info.getState() == RoundVideoSession.State.RECORDING) {
--                updateDualAvailability();
--                // the GL processor exists by now: the remembered shape, the PiP
--                if (currentShape != 0 && !shapeLoopPosted) {
--                    session.setShapeRadii(RoundVideoShapes.profile(currentShape).clone());
--                    setShownShape(currentShape == 0 ? null : RoundVideoShapes.profile(currentShape).clone());
--                }
--                pipWasOut = false;
--                pushPip();
--            }
--            if (pendingSend != null && !finishRequested) {
--                AndroidUtilities.runOnUIThread(InstantCameraView2.this::finishPendingSend);
--            }
--            if (info.isPreviewPlaying() && getWindowVisibility() != VISIBLE) {
--                AndroidUtilities.runOnUIThread(InstantCameraView2.this::pauseForHiddenWindow);
-+            if (Float.isNaN(previousWindowBrightness)) {
-+                previousWindowBrightness = attributes.screenBrightness;
-             }
-+            // the light blooms in behind the circle; brightness up over 0.25 s
-+            frontLightTo(1f, attributes.screenBrightness < 0 ? 0.5f : attributes.screenBrightness, Math.max(0.1f, flashLevel));
-+        } else if (!Float.isNaN(previousWindowBrightness)) {
-+            final float back = previousWindowBrightness;
-+            previousWindowBrightness = Float.NaN;
-+            frontLightTo(0f, attributes.screenBrightness, back);
-         }
-+    }
- 
--        @Override
--        public void onCameraCapabilitiesChanged(
--                @NonNull RoundVideoSession.CameraCapabilities cameraCapabilities
--        ) {
--            capabilities = cameraCapabilities;
--            zoomDial.setMaxRatio(Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
--            if (cameraCapabilities.getActiveFacing() != null) {
--                SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
--            }
--            if (isDualRuledOut()) updateDualAvailability();
--            updateButtons();
--        }
-+    private void updateTranslationY() {
-+        cameraContainer.setTranslationY(animationTranslationY + panTranslationY);
-+        updateIosControlsCircle();
-+    }
- 
--        @Override
--        public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
--            startCameraFlipAnimation(facing);
-+    private void showInitialPlaceholder() {
-+        if (drawInitialPlaceholder) return;
-+        if (lastBitmap == null) {
-+            try {
-+                File file = new File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg");
-+                lastBitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
-+            } catch (Throwable ignore) {
-+            }
-         }
--
--        @Override
--        public void onCameraSwitchCompleted(@NonNull RoundVideoSession.CameraFacing facing) {
--            cameraFlipSessionReady = true;
--            FileLog.d("RoundVideo camera flip session ready: facing=" + facing
--                    + ", elapsedMs=" + getCameraFlipElapsedMs());
--            maybeFinishCameraFlip();
-+        if (lastBitmap != null) {
-+            textureOverlayView.setImageBitmap(lastBitmap);
-+        } else {
-+            textureOverlayView.setImageResource(R.drawable.icplaceholder);
-         }
-+        drawInitialPlaceholder = true;
-+        textureOverlayView.animate().cancel();
-+        textureOverlayView.setAlpha(1f);
-+        textureOverlayView.invalidate();
-+    }
- 
--        @Override
--        public void onLivePreviewFirstFrame() {
--            hideInitialPlaceholder(); // over the GL's own blur-to-sharp reveal of these frames
--            hideResumeBridge(true);
--        }
-+    private void hideInitialPlaceholder() {
-+        if (!drawInitialPlaceholder) return;
-+        drawInitialPlaceholder = false;
-+        textureOverlayView.invalidate();
-+        textureOverlayView.animate().cancel();
-+        textureOverlayView.animate()
-+                .alpha(0f)
-+                .setDuration(110L) // into the live frames' blur, which then sharpens
-+                .setInterpolator(CubicBezierInterpolator.EASE_BOTH)
-+                .start();
-+    }
- 
--        @Override
--        public void onCameraSwitchFirstFrame() {
--            cameraFlipFirstFrameReady = true;
--            FileLog.d("RoundVideo camera flip first frame: elapsedMs="
--                    + getCameraFlipElapsedMs());
--            maybeFinishCameraFlip();
-+    private void startCameraFlipAnimation(
-+            @NonNull RoundVideoSession.CameraFacing facing
-+    ) {
-+        cameraFlipGeneration++;
-+        if (cameraFlipAnimator != null) {
-+            cameraFlipAnimator.removeAllListeners();
-+            cameraFlipAnimator.cancel();
-+            cameraFlipAnimator = null;
-         }
-+        cameraFlipInProgress = true;
-+        cameraFlipSessionReady = false;
-+        cameraFlipFirstFrameReady = false;
-+        cameraFlipAnimationCompleted = false;
-+        cameraFlipStartedRealtimeMs = SystemClock.elapsedRealtime();
-+        // the GL flip shows the switch itself; this only holds the controls for the flip's minimum duration
-+        int generation = cameraFlipGeneration;
-+        cameraFlipAnimator = ValueAnimator.ofFloat(0f, 1f);
-+        cameraFlipAnimator.setDuration(CAMERA_FLIP_MINIMUM_DURATION_MS);
-+        cameraFlipAnimator.addListener(new AnimatorListenerAdapter() {
-+            @Override
-+            public void onAnimationEnd(Animator animation) {
-+                if (generation != cameraFlipGeneration) return;
-+                cameraFlipAnimationCompleted = true;
-+                cameraFlipAnimator = null;
-+                FileLog.d("RoundVideo camera flip visual animation completed: elapsedMs="
-+                        + getCameraFlipElapsedMs());
-+                maybeFinishCameraFlip();
-+            }
-+        });
-+        cameraFlipAnimator.start();
-+        FileLog.d("RoundVideo camera flip started: facing=" + facing
-+                + ", minimumDurationMs=" + CAMERA_FLIP_MINIMUM_DURATION_MS);
-+        updateButtons();
-+    }
- 
--        @Override
--        public void onPreviewReady(long durationMs, long trimStartMs, long trimEndMs) {
--            previewFrameShown = previewFrameReported = previewTextureUpdated = false;
--            progressView.setProgress(durationMs / 60_000f);
--            muted = false;
--            muteImageView.setAlpha(0f);
--            // A send deferred while pausing finishes right away; the host already left the
--            // recording UI and must not switch to the preview.
--            if (pendingSend != null) return;
--            File previewFile = session == null ? null : session.getPreviewFile();
--            if (previewFile == null) return;
--            videoEditedInfo = createVideoEditedInfo(previewFile, durationMs, null);
--            videoEditedInfo.startTime = trimStartMs > 0 ? trimStartMs : -1;
--            videoEditedInfo.endTime = trimEndMs < durationMs ? trimEndMs : -1;
--            NotificationCenter.getInstance(currentAccount).postNotificationName(
--                    NotificationCenter.audioDidSent,
--                    recordingGuid,
--                    videoEditedInfo,
--                    previewFile.getAbsolutePath(),
--                    session.getPreviewKeyframes(durationMs)
--            );
--            float duration = Math.max(1L, durationMs);
--            dispatchTrimRange(trimStartMs / duration, trimEndMs / duration);
-+    private void maybeFinishCameraFlip() {
-+        if (!cameraFlipInProgress
-+                || !cameraFlipAnimationCompleted
-+                || !cameraFlipSessionReady
-+                || !cameraFlipFirstFrameReady) {
-+            return;
-         }
-+        cameraFlipInProgress = false;
-+        FileLog.d("RoundVideo camera flip completed: elapsedMs="
-+                + getCameraFlipElapsedMs());
-+        updateButtons();
-+    }
- 
--        @Override
--        public void onPreviewFirstFrame() {
--            onPreviewFrame(true);
--            hideInitialPlaceholder();
-+    private void cancelCameraFlipAnimation() {
-+        if (!cameraFlipInProgress && cameraFlipAnimator == null) return;
-+        cameraFlipGeneration++;
-+        if (cameraFlipAnimator != null) {
-+            cameraFlipAnimator.removeAllListeners();
-+            cameraFlipAnimator.cancel();
-+            cameraFlipAnimator = null;
-         }
-+        cameraFlipInProgress = false;
-+        cameraFlipSessionReady = false;
-+        cameraFlipFirstFrameReady = false;
-+        cameraFlipAnimationCompleted = false;
-+    }
- 
--        @Override
--        public void onCompleted(@NonNull RoundVideoSession.Result result) {
--            completeSend(result);
--        }
-+    private long getCameraFlipElapsedMs() {
-+        return cameraFlipStartedRealtimeMs == 0L
-+                ? 0L
-+                : Math.max(0L, SystemClock.elapsedRealtime() - cameraFlipStartedRealtimeMs);
-+    }
- 
--        @Override
--        public void onError(@NonNull Exception error) {
--            startHeavyOperations();
--            FileLog.e(error);
--            if (upload != null) upload.release(true);
--            upload = null;
--            if (sendDetached) {
--                // The session releases itself on failure; nothing is left for the host.
--                sendDetached = false;
--                session = null;
--                return;
+-                );
 +    private void saveLastCameraBitmap() {
 +        if (!textureView.isAvailable()) return;
 +        Bitmap bitmap;
@@ -37792,27 +37687,34 @@ index edd1725..8d319b7 100644
 +                    || bitmap.getPixel(bitmap.getWidth() / 2, bitmap.getHeight() / 2) == 0) {
 +                return;
              }
--            MediaController.getInstance().requestRecordAudioFocus(false);
--            if (startedNotificationSent) {
--                postRecordStopped(6);
--            } else {
--                NotificationCenter.getInstance(currentAccount).postNotificationName(
--                    NotificationCenter.recordStartError,
--                    recordingGuid
--                );
+-            if (info.getState() == RoundVideoSession.State.COMPLETED
+-                    || info.getState() == RoundVideoSession.State.ERROR
+-                    || info.getState() == RoundVideoSession.State.RELEASED) {
+-                cancelCameraFlipAnimation();
+-                startHeavyOperations();
 +            bitmap = applyPreviewBitmapTransform(bitmap);
 +            final Bitmap filled = fillAroundShape(bitmap);
 +            if (filled != bitmap) {
 +                bitmap.recycle();
 +                bitmap = filled;
              }
--            startAnimation(false, false);
+-            if ((previous == RoundVideoSession.State.RECORDING || previous == RoundVideoSession.State.STARTING)
+-                    && info.getState() == RoundVideoSession.State.PAUSING) {
+-                postRecordStopped(2);
 +            Utilities.stackBlurBitmap(bitmap, 15);
 +            Bitmap previous = lastBitmap;
 +            lastBitmap = bitmap;
 +            if (previous != null && previous != bitmap && !previous.isRecycled()) {
 +                previous.recycle();
-+            }
+             }
+-            updateButtons();
+-            updateRow(info.getState());
+-            if (info.getState() == RoundVideoSession.State.RECORDING) {
+-                updateDualAvailability();
+-                // the GL processor exists by now: the remembered shape, the PiP
+-                if (currentShape != 0 && !shapeLoopPosted) {
+-                    session.setShapeRadii(RoundVideoShapes.profile(currentShape).clone());
+-                    setShownShape(currentShape == 0 ? null : RoundVideoShapes.profile(currentShape).clone());
 +            final Bitmap copy = bitmap.copy(Bitmap.Config.ARGB_8888, false);
 +            if (copy != null) Utilities.globalQueue.postRunnable(() -> {
 +                try (FileOutputStream stream = new FileOutputStream(
@@ -37822,10 +37724,239 @@ index edd1725..8d319b7 100644
 +                } catch (Throwable ignore) {
 +                } finally {
 +                    copy.recycle();
-+                }
+                 }
+-                pipWasOut = false;
+-                pushPip();
+-            }
+-            if (pendingSend != null && !finishRequested) {
+-                AndroidUtilities.runOnUIThread(InstantCameraView2.this::finishPendingSend);
+-            }
+-            if (info.isPreviewPlaying() && getWindowVisibility() != VISIBLE) {
+-                AndroidUtilities.runOnUIThread(InstantCameraView2.this::pauseForHiddenWindow);
+-            }
+-        }
+-
+-        @Override
+-        public void onCameraCapabilitiesChanged(
+-                @NonNull RoundVideoSession.CameraCapabilities cameraCapabilities
+-        ) {
+-            capabilities = cameraCapabilities;
+-            zoomDial.setMaxRatio(Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
+-            if (cameraCapabilities.getActiveFacing() != null) {
+-                SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
+-            }
+-            if (isDualRuledOut()) updateDualAvailability();
+-            updateButtons();
+-        }
+-
+-        @Override
+-        public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
+-            startCameraFlipAnimation(facing);
 +            });
 +        } finally {
 +            if (bitmap != lastBitmap) bitmap.recycle();
+         }
++    }
+ 
+-        @Override
+-        public void onCameraSwitchCompleted(@NonNull RoundVideoSession.CameraFacing facing) {
+-            cameraFlipSessionReady = true;
+-            FileLog.d("RoundVideo camera flip session ready: facing=" + facing
+-                    + ", elapsedMs=" + getCameraFlipElapsedMs());
+-            maybeFinishCameraFlip();
+-        }
++    /** Opaque to the edges: the room around the shape gets a scaled-up copy, so the blur keeps no transparent rim. */
++    private Bitmap fillAroundShape(@NonNull Bitmap source) {
++        final int w = source.getWidth(), h = source.getHeight();
++        final Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
++        final Canvas c = new Canvas(out);
++        final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
++        c.drawColor(Color.BLACK);
++        c.save();
++        c.scale(1.4f, 1.4f, w / 2f, h / 2f);
++        c.drawBitmap(source, 0, 0, p);
++        c.restore();
++        c.drawBitmap(source, 0, 0, p);
++        return out;
++    }
+ 
+-        @Override
+-        public void onLivePreviewFirstFrame() {
+-            hideInitialPlaceholder(); // over the GL's own blur-to-sharp reveal of these frames
+-            hideResumeBridge(true);
+-        }
++    private Bitmap applyPreviewBitmapTransform(@NonNull Bitmap source) {
++        if (textureView.getWidth() <= 0 || textureView.getHeight() <= 0) return source;
++        textureView.getTransform(previewBitmapMatrix);
++        if (previewBitmapMatrix.isIdentity()) return source;
+ 
+-        @Override
+-        public void onCameraSwitchFirstFrame() {
+-            cameraFlipFirstFrameReady = true;
+-            FileLog.d("RoundVideo camera flip first frame: elapsedMs="
+-                    + getCameraFlipElapsedMs());
+-            maybeFinishCameraFlip();
++        previewBitmapMatrix.getValues(previewBitmapMatrixValues);
++        float scaleX = source.getWidth() / (float) textureView.getWidth();
++        float scaleY = source.getHeight() / (float) textureView.getHeight();
++        previewBitmapMatrixValues[Matrix.MSKEW_X] *= scaleX / scaleY;
++        previewBitmapMatrixValues[Matrix.MTRANS_X] *= scaleX;
++        previewBitmapMatrixValues[Matrix.MSKEW_Y] *= scaleY / scaleX;
++        previewBitmapMatrixValues[Matrix.MTRANS_Y] *= scaleY;
++        previewBitmapMatrixValues[Matrix.MPERSP_0] /= scaleX;
++        previewBitmapMatrixValues[Matrix.MPERSP_1] /= scaleY;
++        previewBitmapMatrix.setValues(previewBitmapMatrixValues);
++
++        Bitmap transformed = Bitmap.createBitmap(
++                source.getWidth(),
++                source.getHeight(),
++                Bitmap.Config.ARGB_8888
++        );
++        Canvas canvas = new Canvas(transformed);
++        canvas.drawBitmap(source, previewBitmapMatrix, previewBitmapPaint);
++        source.recycle();
++        return transformed;
++    }
++
++    private TextureView createTextureView(Context context) {
++        TextureView view = new TextureView(context) {
++            @Override
++            public void invalidate() {
++                onPreviewTextureInvalidated();
++                super.invalidate();
++            }
++        };
++        view.setOpaque(false); // the shape is cut out of the frames: the chat shows around it
++        view.setClickable(true);
++        view.setCameraDistance(dp(8000));
++        // not clipped to an outline: drawChild clips it (the PiP may reach past the circle)
++        return view;
++    }
++
++    private int clipMode = -1;
++
++    /** The container's drawn clip changes with the turn / the swap: the texture's own frames don't redraw the container,
++     *  so it is redrawn when the mode changes. */
++    private void syncClipMode() {
++        if (previewContainer == null) return;
++        final int mode = (session != null && session.isShapeTurning() ? 1 : 0) | (glCutsAll() ? 2 : 0);
++        if (mode != clipMode) {
++            clipMode = mode;
++            previewContainer.invalidate();
+         }
++    }
+ 
+-        @Override
+-        public void onPreviewReady(long durationMs, long trimStartMs, long trimEndMs) {
+-            previewFrameShown = previewFrameReported = previewTextureUpdated = false;
+-            progressView.setProgress(durationMs / 60_000f);
+-            muted = false;
+-            muteImageView.setAlpha(0f);
+-            // A send deferred while pausing finishes right away; the host already left the
+-            // recording UI and must not switch to the preview.
+-            if (pendingSend != null) return;
+-            File previewFile = session == null ? null : session.getPreviewFile();
+-            if (previewFile == null) return;
+-            videoEditedInfo = createVideoEditedInfo(previewFile, durationMs, null);
+-            videoEditedInfo.startTime = trimStartMs > 0 ? trimStartMs : -1;
+-            videoEditedInfo.endTime = trimEndMs < durationMs ? trimEndMs : -1;
+-            NotificationCenter.getInstance(currentAccount).postNotificationName(
+-                    NotificationCenter.audioDidSent,
+-                    recordingGuid,
+-                    videoEditedInfo,
+-                    previewFile.getAbsolutePath(),
+-                    session.getPreviewKeyframes(durationMs)
+-            );
+-            float duration = Math.max(1L, durationMs);
+-            dispatchTrimRange(trimStartMs / duration, trimEndMs / duration);
++    private void onPreviewTextureInvalidated() {
++        flipGlyph.onFrame();
++        syncClipMode();
++        onPreviewFrame(false);
++        if (handlingPreviewTextureInvalidate || !isRecordingState()) return;
++        handlingPreviewTextureInvalidate = true;
++        try {
++            lastPreviewUiFrameRealtimeNs = SystemClock.elapsedRealtimeNanos();
++            updateRecordingUiFrame();
++        } finally {
++            handlingPreviewTextureInvalidate = false;
+         }
++    }
+ 
+-        @Override
+-        public void onPreviewFirstFrame() {
+-            onPreviewFrame(true);
+-            hideInitialPlaceholder();
++    private static final int ISLAND = 44;
++    private static final int ROW_GAP = 20;
++    private static final int CONTAINER_INSET = 32;
++    private static final int CONTROLS_ROOM = 250;
++
++    private static float clamp(float value, float minimum, float maximum) {
++        return Math.max(minimum, Math.min(maximum, value));
++    }
++
++    private final class CameraContainer extends InstantCameraViewBase.InstantViewCameraContainer {
++        private ImageReceiver imageReceiver;
++        private float imageProgress;
++        private boolean messageTransition;
++
++        CameraContainer(Context context) {
++            super(context);
++            setWillNotDraw(false);
+         }
+ 
+         @Override
+-        public void onCompleted(@NonNull RoundVideoSession.Result result) {
+-            completeSend(result);
++        public void setImageReceiver(ImageReceiver imageReceiver) {
++            if (this.imageReceiver == null) imageProgress = 0f;
++            this.imageReceiver = imageReceiver;
++            invalidate();
+         }
+ 
+         @Override
+-        public void onError(@NonNull Exception error) {
+-            startHeavyOperations();
+-            FileLog.e(error);
+-            if (upload != null) upload.release(true);
+-            upload = null;
+-            if (sendDetached) {
+-                // The session releases itself on failure; nothing is left for the host.
+-                sendDetached = false;
+-                session = null;
+-                return;
++        protected void dispatchDraw(Canvas canvas) {
++            super.dispatchDraw(canvas);
++            if (imageReceiver == null) return;
++            if (imageProgress < 1f) {
++                imageProgress = Math.min(1f, imageProgress + 16f / 250f);
++                invalidate();
+             }
+-            MediaController.getInstance().requestRecordAudioFocus(false);
+-            if (startedNotificationSent) {
+-                postRecordStopped(6);
+-            } else {
+-                NotificationCenter.getInstance(currentAccount).postNotificationName(
+-                    NotificationCenter.recordStartError,
+-                    recordingGuid
+-                );
++            canvas.save();
++            canvas.translate(
++                    progressView.getLeft() + previewContainer.getLeft() + textureView.getLeft(),
++                    progressView.getTop() + previewContainer.getTop() + textureView.getTop()
++            );
++            if (imageReceiver.getImageWidth() != textureView.getWidth()) {
++                float scale = textureView.getWidth() / imageReceiver.getImageWidth();
++                canvas.scale(scale, scale);
+             }
+-            startAnimation(false, false);
++            canvas.translate(-imageReceiver.getImageX(), -imageReceiver.getImageY());
++            float oldAlpha = imageReceiver.getAlpha();
++            imageReceiver.setAlpha(imageProgress);
++            imageReceiver.draw(canvas);
++            imageReceiver.setAlpha(oldAlpha);
++            canvas.restore();
          }
 -    };
 -
@@ -37845,33 +37976,37 @@ index edd1725..8d319b7 100644
 -                NotificationCenter.startAllHeavyOperations,
 -                512
 -        );
-+    /** Opaque to the edges: the room around the shape gets a scaled-up copy, so the blur keeps no transparent rim. */
-+    private Bitmap fillAroundShape(@NonNull Bitmap source) {
-+        final int w = source.getWidth(), h = source.getHeight();
-+        final Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-+        final Canvas c = new Canvas(out);
-+        final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-+        c.drawColor(Color.BLACK);
-+        c.save();
-+        c.scale(1.4f, 1.4f, w / 2f, h / 2f);
-+        c.drawBitmap(source, 0, 0, p);
-+        c.restore();
-+        c.drawBitmap(source, 0, 0, p);
-+        return out;
-     }
+-    }
++    private static final class SendOptions {
++        final boolean notify;
++        final int scheduleDate;
++        final int scheduleRepeatPeriod;
++        final int ttl;
++        final long effectId;
++        final long stars;
  
 -    private void pauseForPreview() {
 -        if (session == null || stateInfo == null
 -                || stateInfo.getState() != RoundVideoSession.State.RECORDING) {
 -            return;
--        }
++        SendOptions(
++                boolean notify,
++                int scheduleDate,
++                int scheduleRepeatPeriod,
++                int ttl,
++                long effectId,
++                long stars
++        ) {
++            this.notify = notify;
++            this.scheduleDate = scheduleDate;
++            this.scheduleRepeatPeriod = scheduleRepeatPeriod;
++            this.ttl = ttl;
++            this.effectId = effectId;
++            this.stars = stars;
+         }
 -        postRecordStopped(2);
 -        session.pauseRecording();
--    }
-+    private Bitmap applyPreviewBitmapTransform(@NonNull Bitmap source) {
-+        if (textureView.getWidth() <= 0 || textureView.getHeight() <= 0) return source;
-+        textureView.getTransform(previewBitmapMatrix);
-+        if (previewBitmapMatrix.isIdentity()) return source;
+     }
  
 -    private void postRecordStopped(int reason) {
 -        if (stopNotificationSent && reason == 2) return;
@@ -37880,49 +38015,24 @@ index edd1725..8d319b7 100644
 -                NotificationCenter.recordStopped,
 -                recordingGuid,
 -                reason
-+        previewBitmapMatrix.getValues(previewBitmapMatrixValues);
-+        float scaleX = source.getWidth() / (float) textureView.getWidth();
-+        float scaleY = source.getHeight() / (float) textureView.getHeight();
-+        previewBitmapMatrixValues[Matrix.MSKEW_X] *= scaleX / scaleY;
-+        previewBitmapMatrixValues[Matrix.MTRANS_X] *= scaleX;
-+        previewBitmapMatrixValues[Matrix.MSKEW_Y] *= scaleY / scaleX;
-+        previewBitmapMatrixValues[Matrix.MTRANS_Y] *= scaleY;
-+        previewBitmapMatrixValues[Matrix.MPERSP_0] /= scaleX;
-+        previewBitmapMatrixValues[Matrix.MPERSP_1] /= scaleY;
-+        previewBitmapMatrix.setValues(previewBitmapMatrixValues);
-+
-+        Bitmap transformed = Bitmap.createBitmap(
-+                source.getWidth(),
-+                source.getHeight(),
-+                Bitmap.Config.ARGB_8888
-         );
-+        Canvas canvas = new Canvas(transformed);
-+        canvas.drawBitmap(source, previewBitmapMatrix, previewBitmapPaint);
-+        source.recycle();
-+        return transformed;
+-        );
++    /** The dual PiP is drawn (GL cuts the shape, the circle included) and the hand-over to GL's cut is over. */
++    private boolean glCutsAll() {
++        return (pipK > 0.001f || swapK > 0.001f) && !shapeClipByView();
      }
  
 -    private long getCurrentDurationMs() {
 -        if (session == null || stateInfo == null) return 0L;
 -        if (stateInfo.getState() == RoundVideoSession.State.RECORDING) {
 -            return session.getRecordedDurationMs();
--        }
++    private boolean handlePipTouch(View view, MotionEvent event) {
++        if (!dualOn || pipK < 0.95f || view.getWidth() == 0) {
++            pipDown = false;
++            return false;
+         }
 -        return stateInfo.getRecordedDurationMs();
-+    private TextureView createTextureView(Context context) {
-+        TextureView view = new TextureView(context) {
-+            @Override
-+            public void invalidate() {
-+                onPreviewTextureInvalidated();
-+                super.invalidate();
-+            }
-+        };
-+        view.setOpaque(false); // the shape is cut out of the frames: the chat shows around it
-+        view.setClickable(true);
-+        view.setCameraDistance(dp(8000));
-+        // not clipped to an outline: drawChild clips it (the PiP may reach past the circle)
-+        return view;
-     }
- 
+-    }
+-
 -    private void applyExternalTrim() {
 -        if (session == null || stateInfo == null || videoEditedInfo == null) return;
 -        long duration = stateInfo.getRecordedDurationMs();
@@ -37932,8 +38042,7 @@ index edd1725..8d319b7 100644
 -                : Math.min(duration, videoEditedInfo.endTime);
 -        session.setTrimRange(start, end);
 -    }
-+    private int clipMode = -1;
- 
+-
 -    private void completeSend(@NonNull RoundVideoSession.Result result) {
 -        SendOptions options = pendingSend;
 -        if (options == null) return;
@@ -37980,17 +38089,9 @@ index edd1725..8d319b7 100644
 -            // Released by the session itself right after this completion callback.
 -            sendDetached = false;
 -            session = null;
-+    /** The container's drawn clip changes with the turn / the swap: the texture's own frames don't redraw the container,
-+     *  so it is redrawn when the mode changes. */
-+    private void syncClipMode() {
-+        if (previewContainer == null) return;
-+        final int mode = (session != null && session.isShapeTurning() ? 1 : 0) | (glCutsAll() ? 2 : 0);
-+        if (mode != clipMode) {
-+            clipMode = mode;
-+            previewContainer.invalidate();
-         }
-     }
- 
+-        }
+-    }
+-
 -    private VideoEditedInfo createVideoEditedInfo(
 -            @NonNull File file,
 -            long durationMs,
@@ -38016,21 +38117,10 @@ index edd1725..8d319b7 100644
 -            info.encryptedFile = uploadInfo.encryptedFile;
 -            info.key = uploadInfo.key;
 -            info.iv = uploadInfo.iv;
-+    private void onPreviewTextureInvalidated() {
-+        flipGlyph.onFrame();
-+        syncClipMode();
-+        onPreviewFrame(false);
-+        if (handlingPreviewTextureInvalidate || !isRecordingState()) return;
-+        handlingPreviewTextureInvalidate = true;
-+        try {
-+            lastPreviewUiFrameRealtimeNs = SystemClock.elapsedRealtimeNanos();
-+            updateRecordingUiFrame();
-+        } finally {
-+            handlingPreviewTextureInvalidate = false;
-         }
+-        }
 -        return info;
-     }
- 
+-    }
+-
 -    private void switchCamera() {
 -        if (session == null || stateInfo == null || capabilities == null
 -                || !stateInfo.canControlCamera() || cameraFlipInProgress) {
@@ -38048,239 +38138,6 @@ index edd1725..8d319b7 100644
 -        session.armFlip();
 -        if (session.setCameraFacing(facing)) {
 -            flipGlyph.spin();
--        }
--    }
-+    private static final int ISLAND = 44;
-+    private static final int ROW_GAP = 20;
-+    private static final int CONTAINER_INSET = 32;
-+    private static final int CONTROLS_ROOM = 250;
- 
--    private void toggleFlash() {
--        if (session == null || stateInfo == null || capabilities == null) return;
--        if (session.setFlashEnabled(!stateInfo.isFlashEnabled())) {
--            updateFlashIcon();
--        }
-+    private static float clamp(float value, float minimum, float maximum) {
-+        return Math.max(minimum, Math.min(maximum, value));
-     }
- 
--    // Flash: on, the island's glass turns yellow in step with its press bounce and the bolt turns dark; a long press
--    // stretches the island up into a 160 dp capsule whose glass fills with light up to the level: the finger moves the
--    // level from where it took it (no jump), with a tick every tenth; the screen light follows at once. Let go: the
--    // light drains back and the island settles. The level is remembered.
--    private float flashTintK;
--    private ValueAnimator flashTintAnimator;
--    private GradientDrawable flashTint;
--    private View flashLevelView;
--    private boolean flashLevelActive;
--    private float flashLevel = MessagesController.getGlobalMainSettings().getFloat("vm_flash_level", 1f);
--    private float flashLevelStretchK, flashLevelDownY, flashLevelDownLevel;
--    private int flashLevelLastTick = -1;
--
--    private final Paint flashTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-+    private final class CameraContainer extends InstantCameraViewBase.InstantViewCameraContainer {
-+        private ImageReceiver imageReceiver;
-+        private float imageProgress;
-+        private boolean messageTransition;
- 
--    private void animateFlashTint(boolean on) {
--        if (flashTint == null) {
--            flashTint = new GradientDrawable();
--            flashTint.setShape(GradientDrawable.OVAL);
--            flashTint.setColor(0xE6FFD60A);
--            // the yellow glass, then the bolt over it in dark (the foreground covers the image)
--            if (Build.VERSION.SDK_INT >= 23) flashButton.setForeground(new Drawable() {
--                private final PorterDuffColorFilter boltFilter = new PorterDuffColorFilter(0xFF2A2A2A, PorterDuff.Mode.SRC_IN);
--                private final Rect oldBounds = new Rect();
-+        CameraContainer(Context context) {
-+            super(context);
-+            setWillNotDraw(false);
-+        }
- 
--                @Override
--                public void draw(@NonNull Canvas canvas) {
--                    if (flashTintK <= 0.001f) return;
--                    flashTintPaint.setColor(0xE6FFD60A);
--                    final float dayLight = resourcesProvider != null && resourcesProvider.isDark() ? 0f : frontLight.getAlpha(); // Day on the front light: the islands' one light glass
--                    flashTintPaint.setAlpha((int) (0xE6 * flashTintK * (1f - dayLight)));
--                    canvas.drawCircle(flashButton.getWidth() / 2f, flashButton.getHeight() / 2f,
--                            Math.min(flashButton.getWidth(), flashButton.getHeight()) / 2f - AndroidUtilities.dpf2(3) + AndroidUtilities.dpf2(.5f), flashTintPaint);
--                    final Drawable icon = flashButton.getDrawable();
--                    if (icon == null) return;
--                    final int iw = icon.getIntrinsicWidth(), ih = icon.getIntrinsicHeight();
--                    oldBounds.set(icon.getBounds());
--                    icon.setBounds((flashButton.getWidth() - iw) / 2, (flashButton.getHeight() - ih) / 2, (flashButton.getWidth() + iw) / 2, (flashButton.getHeight() + ih) / 2);
--                    icon.setColorFilter(boltFilter);
--                    icon.setAlpha((int) (255 * flashTintK));
--                    icon.draw(canvas);
--                    icon.setAlpha(255);
--                    icon.setColorFilter(flashButton.getColorFilter());
--                    icon.setBounds(oldBounds);
--                }
-+        @Override
-+        public void setImageReceiver(ImageReceiver imageReceiver) {
-+            if (this.imageReceiver == null) imageProgress = 0f;
-+            this.imageReceiver = imageReceiver;
-+            invalidate();
-+        }
- 
--                @Override public void setAlpha(int alpha) {}
--                @Override public void setColorFilter(ColorFilter cf) {}
--                @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
--            });
-+        @Override
-+        protected void dispatchDraw(Canvas canvas) {
-+            super.dispatchDraw(canvas);
-+            if (imageReceiver == null) return;
-+            if (imageProgress < 1f) {
-+                imageProgress = Math.min(1f, imageProgress + 16f / 250f);
-+                invalidate();
-+            }
-+            canvas.save();
-+            canvas.translate(
-+                    progressView.getLeft() + previewContainer.getLeft() + textureView.getLeft(),
-+                    progressView.getTop() + previewContainer.getTop() + textureView.getTop()
-+            );
-+            if (imageReceiver.getImageWidth() != textureView.getWidth()) {
-+                float scale = textureView.getWidth() / imageReceiver.getImageWidth();
-+                canvas.scale(scale, scale);
-+            }
-+            canvas.translate(-imageReceiver.getImageX(), -imageReceiver.getImageY());
-+            float oldAlpha = imageReceiver.getAlpha();
-+            imageReceiver.setAlpha(imageProgress);
-+            imageReceiver.draw(canvas);
-+            imageReceiver.setAlpha(oldAlpha);
-+            canvas.restore();
-         }
--        if (flashTintAnimator != null) flashTintAnimator.cancel();
--        flashTintAnimator = ValueAnimator.ofFloat(flashTintK, on ? 1f : 0f);
--        flashTintAnimator.addUpdateListener(a -> {
--            flashTintK = (float) a.getAnimatedValue();
--            final int inset = dp(3);
--            flashTint.setBounds(inset, inset, flashButton.getWidth() - inset, flashButton.getHeight() - inset);
--            flashTint.setAlpha((int) (255 * flashTintK));
--            flashButton.invalidate();
--        });
--        flashTintAnimator.setDuration(220);
--        flashTintAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
--        flashTintAnimator.start();
-     }
- 
--    private boolean startFlashLevel() {
--        if (session == null || stateInfo == null || !stateInfo.canControlCamera() || capabilities == null
--                || capabilities.getFlashType() == RoundVideoSession.FlashType.NONE) return false;
--        if (!stateInfo.isFlashEnabled()) toggleFlash(); // off: the long press turns it on
--        shapeIsland.setOpen(false);
--        flashLevelActive = true;
--        flashLevelLastTick = Math.round(flashLevel * 10);
--        try {
--            flashButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
--        } catch (Exception ignore) {}
--        if (flashLevelView == null) {
--            flashLevelView = new View(getContext()) {
--                private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
--                private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
--                private final RectF r = new RectF();
--                private final Path clip = new Path(), level = new Path();
-+    private static final class SendOptions {
-+        final boolean notify;
-+        final int scheduleDate;
-+        final int scheduleRepeatPeriod;
-+        final int ttl;
-+        final long effectId;
-+        final long stars;
- 
--                @Override
--                protected void onDraw(@NonNull Canvas canvas) {
--                    if (flashLevelStretchK <= 0.001f) return;
--                    flashButton.getLocationInWindow(pourLoc);
--                    final int bx = pourLoc[0], by = pourLoc[1];
--                    getLocationInWindow(pourLoc);
--                    final float cx = bx - pourLoc[0] + flashButton.getWidth() / 2f;
--                    final float bottom = by - pourLoc[1] + flashButton.getHeight() - dp(3);
--                    final float w = dp(ISLAND);
--                    final float h = w + (dp(160) - w) * flashLevelStretchK;
--                    r.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom);
--                    glass.setColor(0xF2F2F2F0);
--                    glass.setShadowLayer(dp(8), 0, dp(2), 0x29000000);
--                    canvas.drawRoundRect(r, w / 2f, w / 2f, glass);
--                    clip.rewind();
--                    clip.addRoundRect(r, w / 2f, w / 2f, Path.Direction.CW);
--                    level.rewind();
--                    level.addRect(r.left - 1, r.bottom - r.height() * flashLevel, r.right + 1, r.bottom + 1, Path.Direction.CW);
--                    clip.op(level, Path.Op.INTERSECT);
--                    // white up top, a touch warmer low down
--                    fill.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0xF5FFFFF7, 0xF5FFF2C7, Shader.TileMode.CLAMP));
--                    canvas.drawPath(clip, fill);
--                    final Drawable icon = flashButton.getDrawable();
--                    if (icon != null) {
--                        final int iw = icon.getIntrinsicWidth(), ih = icon.getIntrinsicHeight();
--                        canvas.save();
--                        canvas.translate(cx - iw / 2f, bottom - w / 2f - ih / 2f);
--                        icon.draw(canvas);
--                        canvas.restore();
--                    }
--                }
--            };
--            addView(flashLevelView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
-+        SendOptions(
-+                boolean notify,
-+                int scheduleDate,
-+                int scheduleRepeatPeriod,
-+                int ttl,
-+                long effectId,
-+                long stars
-+        ) {
-+            this.notify = notify;
-+            this.scheduleDate = scheduleDate;
-+            this.scheduleRepeatPeriod = scheduleRepeatPeriod;
-+            this.ttl = ttl;
-+            this.effectId = effectId;
-+            this.stars = stars;
-         }
--        animateFlashStretch(1f);
--        return true;
-     }
- 
--    private ValueAnimator flashStretchAnimator;
--
--    private void animateFlashStretch(float to) {
--        if (flashStretchAnimator != null) flashStretchAnimator.cancel();
--        flashStretchAnimator = ValueAnimator.ofFloat(flashLevelStretchK, to);
--        flashStretchAnimator.addUpdateListener(a -> {
--            flashLevelStretchK = (float) a.getAnimatedValue();
--            flashButton.setAlpha(flashLevelStretchK > 0.01f ? 0f : 1f);
--            if (flashLevelView != null) flashLevelView.invalidate();
--        });
--        flashStretchAnimator.setDuration(to > 0 ? 380 : 300);
--        flashStretchAnimator.setInterpolator(to > 0 ? CubicBezierInterpolator.EASE_OUT_BACK : CubicBezierInterpolator.EASE_OUT_QUINT);
--        flashStretchAnimator.start();
-+    /** The dual PiP is drawn (GL cuts the shape, the circle included) and the hand-over to GL's cut is over. */
-+    private boolean glCutsAll() {
-+        return (pipK > 0.001f || swapK > 0.001f) && !shapeClipByView();
-     }
- 
--    private boolean handleFlashLevelTouch(MotionEvent e) {
--        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
--            flashLevelDownY = e.getRawY();
--            flashLevelDownLevel = flashLevel;
--            return false; // the click / long click run as usual
-+    private boolean handlePipTouch(View view, MotionEvent event) {
-+        if (!dualOn || pipK < 0.95f || view.getWidth() == 0) {
-+            pipDown = false;
-+            return false;
-         }
--        if (!flashLevelActive) return false;
--        if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
--            // the finger moves the level from where it took it (no jump to the finger)
--            final float lv = Utilities.clamp(flashLevelDownLevel + (flashLevelDownY - e.getRawY()) / dp(160 - ISLAND / 2f), 1f, 0.1f);
--            flashLevel = lv;
--            final int tickNow = Math.round(lv * 10);
--            if (tickNow != flashLevelLastTick) {
--                flashLevelLastTick = tickNow;
--                try {
--                    flashButton.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
--                } catch (Exception ignore) {}
 +        final float w = view.getWidth(), h = view.getHeight();
 +        final float nx = event.getX() / w, ny = event.getY() / h;
 +        switch (event.getActionMasked()) {
@@ -38357,44 +38214,71 @@ index edd1725..8d319b7 100644
 +                }
 +                startPipLoop();
 +                return true;
-             }
--            applyScreenBrightness(lv);
--            if (flashLevelView != null) flashLevelView.invalidate();
--            return true;
--        }
--        if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
--            flashLevelActive = false;
--            MessagesController.getGlobalMainSettings().edit().putFloat("vm_flash_level", flashLevel).apply();
--            animateFlashStretch(0f);
--            return true;
++            }
          }
--        return false;
 +        return pipDown;
      }
  
--    private final View frontLight;
--    private BlurredBackgroundDrawable shapeGlass;
--    private ValueAnimator frontLightAnimator;
+-    private void toggleFlash() {
+-        if (session == null || stateInfo == null || capabilities == null) return;
+-        if (session.setFlashEnabled(!stateInfo.isFlashEnabled())) {
+-            updateFlashIcon();
+-        }
 +    /** With the dual PiP out, GL keeps cutting (it draws the PiP over its cut, whole). */
 +    private boolean shapeMorphByViewAllowed() {
 +        return !dualOn && pipK <= 0.001f;
-+    }
+     }
  
--    /** The warm light behind the circle and the window's brightness, together over 0.25 s. */
--    private void frontLightTo(float alpha, float fromBrightness, float toBrightness) {
--        if (frontLightAnimator != null) frontLightAnimator.cancel();
--        final float a0 = frontLight.getAlpha();
--        frontLightAnimator = ValueAnimator.ofFloat(0f, 1f);
--        frontLightAnimator.addUpdateListener(an -> {
--            final float t = (float) an.getAnimatedValue();
--            frontLight.setAlpha(a0 + (alpha - a0) * t);
--            progressView.setFlashK(frontLight.getAlpha());
--            ChatActivityEnterView.vmIslandFlashK = frontLight.getAlpha();
--            ChatActivityEnterView.vmOnFlashChanged();
--            for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
--                final View b = buttonsLayout.getChildAt(i);
--                if (b.getBackground() instanceof BlurredBackgroundDrawable) ((BlurredBackgroundDrawable) b.getBackground()).updateColors();
--                b.invalidate();
+-    // Flash: on, the island's glass turns yellow in step with its press bounce and the bolt turns dark; a long press
+-    // stretches the island up into a 160 dp capsule whose glass fills with light up to the level: the finger moves the
+-    // level from where it took it (no jump), with a tick every tenth; the screen light follows at once. Let go: the
+-    // light drains back and the island settles. The level is remembered.
+-    private float flashTintK;
+-    private ValueAnimator flashTintAnimator;
+-    private GradientDrawable flashTint;
+-    private View flashLevelView;
+-    private boolean flashLevelActive;
+-    private float flashLevel = MessagesController.getGlobalMainSettings().getFloat("vm_flash_level", 1f);
+-    private float flashLevelStretchK, flashLevelDownY, flashLevelDownLevel;
+-    private int flashLevelLastTick = -1;
+-
+-    private final Paint flashTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-
+-    private void animateFlashTint(boolean on) {
+-        if (flashTint == null) {
+-            flashTint = new GradientDrawable();
+-            flashTint.setShape(GradientDrawable.OVAL);
+-            flashTint.setColor(0xE6FFD60A);
+-            // the yellow glass, then the bolt over it in dark (the foreground covers the image)
+-            if (Build.VERSION.SDK_INT >= 23) flashButton.setForeground(new Drawable() {
+-                private final PorterDuffColorFilter boltFilter = new PorterDuffColorFilter(0xFF2A2A2A, PorterDuff.Mode.SRC_IN);
+-                private final Rect oldBounds = new Rect();
+-
+-                @Override
+-                public void draw(@NonNull Canvas canvas) {
+-                    if (flashTintK <= 0.001f) return;
+-                    flashTintPaint.setColor(0xE6FFD60A);
+-                    final float dayLight = resourcesProvider != null && resourcesProvider.isDark() ? 0f : frontLight.getAlpha(); // Day on the front light: the islands' one light glass
+-                    flashTintPaint.setAlpha((int) (0xE6 * flashTintK * (1f - dayLight)));
+-                    canvas.drawCircle(flashButton.getWidth() / 2f, flashButton.getHeight() / 2f,
+-                            Math.min(flashButton.getWidth(), flashButton.getHeight()) / 2f - AndroidUtilities.dpf2(3) + AndroidUtilities.dpf2(.5f), flashTintPaint);
+-                    final Drawable icon = flashButton.getDrawable();
+-                    if (icon == null) return;
+-                    final int iw = icon.getIntrinsicWidth(), ih = icon.getIntrinsicHeight();
+-                    oldBounds.set(icon.getBounds());
+-                    icon.setBounds((flashButton.getWidth() - iw) / 2, (flashButton.getHeight() - ih) / 2, (flashButton.getWidth() + iw) / 2, (flashButton.getHeight() + ih) / 2);
+-                    icon.setColorFilter(boltFilter);
+-                    icon.setAlpha((int) (255 * flashTintK));
+-                    icon.draw(canvas);
+-                    icon.setAlpha(255);
+-                    icon.setColorFilter(flashButton.getColorFilter());
+-                    icon.setBounds(oldBounds);
+-                }
+-
+-                @Override public void setAlpha(int alpha) {}
+-                @Override public void setColorFilter(ColorFilter cf) {}
+-                @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+-            });
 +    /**
 +     * Opens / closes through the genie: the circle's picture (the camera's last frame while it starts; the live frame
 +     * on the way back) is warped out of / into the chat's video button. The real circle is hidden meanwhile and shown
@@ -38412,14 +38296,74 @@ index edd1725..8d319b7 100644
 +            opened = true;
 +            requestLayout();
 +            return true;
-+        }
+         }
+-        if (flashTintAnimator != null) flashTintAnimator.cancel();
+-        flashTintAnimator = ValueAnimator.ofFloat(flashTintK, on ? 1f : 0f);
+-        flashTintAnimator.addUpdateListener(a -> {
+-            flashTintK = (float) a.getAnimatedValue();
+-            final int inset = dp(3);
+-            flashTint.setBounds(inset, inset, flashButton.getWidth() - inset, flashButton.getHeight() - inset);
+-            flashTint.setAlpha((int) (255 * flashTintK));
+-            flashButton.invalidate();
+-        });
+-        flashTintAnimator.setDuration(220);
+-        flashTintAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+-        flashTintAnimator.start();
+-    }
+-
+-    private boolean startFlashLevel() {
+-        if (session == null || stateInfo == null || !stateInfo.canControlCamera() || capabilities == null
+-                || capabilities.getFlashType() == RoundVideoSession.FlashType.NONE) return false;
+-        if (!stateInfo.isFlashEnabled()) toggleFlash(); // off: the long press turns it on
+-        shapeIsland.setOpen(false);
+-        flashLevelActive = true;
+-        flashLevelLastTick = Math.round(flashLevel * 10);
+-        try {
+-            flashButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+-        } catch (Exception ignore) {}
+-        if (flashLevelView == null) {
+-            flashLevelView = new View(getContext()) {
+-                private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                private final RectF r = new RectF();
+-                private final Path clip = new Path(), level = new Path();
 +        pendingGenieOpen = false;
 +        if (getMeasuredWidth() == 0 || textureViewSize == 0) return false;
 +        final float inset = dp(CONTAINER_INSET);
 +        final float left = (getMeasuredWidth() - textureViewSize) / 2f;
 +        final float top = ((LayoutParams) cameraContainer.getLayoutParams()).topMargin + inset + panTranslationY;
 +        genieCircle.set(left, top, left + textureViewSize, top + textureViewSize);
-+
+ 
+-                @Override
+-                protected void onDraw(@NonNull Canvas canvas) {
+-                    if (flashLevelStretchK <= 0.001f) return;
+-                    flashButton.getLocationInWindow(pourLoc);
+-                    final int bx = pourLoc[0], by = pourLoc[1];
+-                    getLocationInWindow(pourLoc);
+-                    final float cx = bx - pourLoc[0] + flashButton.getWidth() / 2f;
+-                    final float bottom = by - pourLoc[1] + flashButton.getHeight() - dp(3);
+-                    final float w = dp(ISLAND);
+-                    final float h = w + (dp(160) - w) * flashLevelStretchK;
+-                    r.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom);
+-                    glass.setColor(0xF2F2F2F0);
+-                    glass.setShadowLayer(dp(8), 0, dp(2), 0x29000000);
+-                    canvas.drawRoundRect(r, w / 2f, w / 2f, glass);
+-                    clip.rewind();
+-                    clip.addRoundRect(r, w / 2f, w / 2f, Path.Direction.CW);
+-                    level.rewind();
+-                    level.addRect(r.left - 1, r.bottom - r.height() * flashLevel, r.right + 1, r.bottom + 1, Path.Direction.CW);
+-                    clip.op(level, Path.Op.INTERSECT);
+-                    // white up top, a touch warmer low down
+-                    fill.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0xF5FFFFF7, 0xF5FFF2C7, Shader.TileMode.CLAMP));
+-                    canvas.drawPath(clip, fill);
+-                    final Drawable icon = flashButton.getDrawable();
+-                    if (icon != null) {
+-                        final int iw = icon.getIntrinsicWidth(), ih = icon.getIntrinsicHeight();
+-                        canvas.save();
+-                        canvas.translate(cx - iw / 2f, bottom - w / 2f - ih / 2f);
+-                        icon.draw(canvas);
+-                        canvas.restore();
+-                    }
 +        Bitmap picture = lastBitmap;
 +        Bitmap rawLive = null;
 +        if (!open) {
@@ -38463,10 +38407,25 @@ index edd1725..8d319b7 100644
 +                    shapeIsland.animate().alpha(0f).setStartDelay(0).setDuration(160L).start();
 +                    muteImageView.setAlpha(0f);
 +                    return true;
-+                }
+                 }
+-            };
+-            addView(flashLevelView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 +            }
 +            cancelledFromPreview = false;
-+        }
+         }
+-        animateFlashStretch(1f);
+-        return true;
+-    }
+-
+-    private ValueAnimator flashStretchAnimator;
+-
+-    private void animateFlashStretch(float to) {
+-        if (flashStretchAnimator != null) flashStretchAnimator.cancel();
+-        flashStretchAnimator = ValueAnimator.ofFloat(flashLevelStretchK, to);
+-        flashStretchAnimator.addUpdateListener(a -> {
+-            flashLevelStretchK = (float) a.getAnimatedValue();
+-            flashButton.setAlpha(flashLevelStretchK > 0.01f ? 0f : 1f);
+-            if (flashLevelView != null) flashLevelView.invalidate();
 +        if (!delegate.getRecordControlsAnchor(anchorLoc)) return false;
 +        final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
 +        getLocationInWindow(anchorLoc);
@@ -38492,19 +38451,30 @@ index edd1725..8d319b7 100644
 +                hideCamera(true);
 +                setVisibilityFromPause = false;
 +                setVisibility(INVISIBLE);
-             }
--            if (shapeGlass != null) shapeGlass.updateColors();
--            shapeIsland.invalidate();
--            Activity activity = delegate.getParentActivity();
--            if (activity == null) return;
--            WindowManager.LayoutParams at = activity.getWindow().getAttributes();
--            at.screenBrightness = toBrightness < 0 && t >= 1f ? -1f : Math.max(0.01f, fromBrightness + ((toBrightness < 0 ? fromBrightness : toBrightness) - fromBrightness) * t);
--            activity.getWindow().setAttributes(at);
++            }
          });
--        frontLightAnimator.setDuration(250);
--        frontLightAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
--        frontLightAnimator.start();
-+
+-        flashStretchAnimator.setDuration(to > 0 ? 380 : 300);
+-        flashStretchAnimator.setInterpolator(to > 0 ? CubicBezierInterpolator.EASE_OUT_BACK : CubicBezierInterpolator.EASE_OUT_QUINT);
+-        flashStretchAnimator.start();
+-    }
+ 
+-    private boolean handleFlashLevelTouch(MotionEvent e) {
+-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+-            flashLevelDownY = e.getRawY();
+-            flashLevelDownLevel = flashLevel;
+-            return false; // the click / long click run as usual
+-        }
+-        if (!flashLevelActive) return false;
+-        if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+-            // the finger moves the level from where it took it (no jump to the finger)
+-            final float lv = Utilities.clamp(flashLevelDownLevel + (flashLevelDownY - e.getRawY()) / dp(160 - ISLAND / 2f), 1f, 0.1f);
+-            flashLevel = lv;
+-            final int tickNow = Math.round(lv * 10);
+-            if (tickNow != flashLevelLastTick) {
+-                flashLevelLastTick = tickNow;
+-                try {
+-                    flashButton.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+-                } catch (Exception ignore) {}
 +        visibilityAnimator = new AnimatorSet();
 +        visibilityAnimator.playTogether(
 +                ObjectAnimator.ofFloat(buttonsLayout, View.ALPHA, open ? 1f : 0f),
@@ -38524,7 +38494,16 @@ index edd1725..8d319b7 100644
 +                child.animate().scaleX(1f).scaleY(1f)
 +                        .setStartDelay(120L + 50L * (buttonsLayout.getChildCount() - 1 - i))
 +                        .setDuration(360L).setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
-+            }
+             }
+-            applyScreenBrightness(lv);
+-            if (flashLevelView != null) flashLevelView.invalidate();
+-            return true;
+-        }
+-        if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+-            flashLevelActive = false;
+-            MessagesController.getGlobalMainSettings().edit().putFloat("vm_flash_level", flashLevel).apply();
+-            animateFlashStretch(0f);
+-            return true;
 +            resetArcFade();
 +            progressView.setArcReveal(0f);
 +            if (arcRevealAnimator != null) arcRevealAnimator.cancel();
@@ -38534,8 +38513,50 @@ index edd1725..8d319b7 100644
 +            arcRevealAnimator.setDuration(380L);
 +            arcRevealAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
 +            arcRevealAnimator.start();
-+        }
+         }
+-        return false;
 +        return true;
+     }
+ 
+-    private final View frontLight;
+-    private BlurredBackgroundDrawable shapeGlass;
+-    private ValueAnimator frontLightAnimator;
+-
+-    /** The warm light behind the circle and the window's brightness, together over 0.25 s. */
+-    private void frontLightTo(float alpha, float fromBrightness, float toBrightness) {
+-        if (frontLightAnimator != null) frontLightAnimator.cancel();
+-        final float a0 = frontLight.getAlpha();
+-        frontLightAnimator = ValueAnimator.ofFloat(0f, 1f);
+-        frontLightAnimator.addUpdateListener(an -> {
+-            final float t = (float) an.getAnimatedValue();
+-            frontLight.setAlpha(a0 + (alpha - a0) * t);
+-            progressView.setFlashK(frontLight.getAlpha());
+-            ChatActivityEnterView.vmIslandFlashK = frontLight.getAlpha();
+-            ChatActivityEnterView.vmOnFlashChanged();
+-            for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+-                final View b = buttonsLayout.getChildAt(i);
+-                if (b.getBackground() instanceof BlurredBackgroundDrawable) ((BlurredBackgroundDrawable) b.getBackground()).updateColors();
+-                b.invalidate();
+-            }
+-            if (shapeGlass != null) shapeGlass.updateColors();
+-            shapeIsland.invalidate();
+-            Activity activity = delegate.getParentActivity();
+-            if (activity == null) return;
+-            WindowManager.LayoutParams at = activity.getWindow().getAttributes();
+-            at.screenBrightness = toBrightness < 0 && t >= 1f ? -1f : Math.max(0.01f, fromBrightness + ((toBrightness < 0 ? fromBrightness : toBrightness) - fromBrightness) * t);
+-            activity.getWindow().setAttributes(at);
+-        });
+-        frontLightAnimator.setDuration(250);
+-        frontLightAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+-        frontLightAnimator.start();
++    /** Holds the zoom dial at the fraction k (0..1) of the way to the maximum zoom, while the shutter is held up. */
++    public void vmHoldZoom(float k) {
++        final float maxZoom = capabilities == null ? 1f : capabilities.getMaximumZoomRatio();
++        final float progress = clamp(k, 0f, 1f);
++        zoomProgress = maxZoom <= 1f ? 0f : progress;
++        zoomHeldBySlider = zoomProgress > 0.001f;
++        session.setZoom(zoomProgress);
++        zoomDial.holdDial(1f + progress * Math.max(0f, maxZoom - 1f));
      }
  
 -    private void applyScreenBrightness(float level) {
