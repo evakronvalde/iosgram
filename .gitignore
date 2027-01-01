@@ -18,3 +18,4 @@ local.properties
 
 # Local source reports and preflight copy
 /README-upstream-33h8.md
+device-test/results/
