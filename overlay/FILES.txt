@@ -1541,6 +1541,9 @@ TMessagesProj/src/main/res/drawable/ios_wallet_transactionkeylarge.xml
 TMessagesProj/src/main/res/drawable/ios_wallet_transactionusdt.xml
 TMessagesProj/src/main/res/drawable/ios_wallet_transactionusdtlarge.xml
 TMessagesProj/src/main/res/drawable/ios_wallet_transactionwalt.xml
+TMessagesProj/src/main/res/drawable/iosgram_browser_tabs.xml
+TMessagesProj/src/main/res/drawable/iosgram_camera_flashauto.xml
+TMessagesProj/src/main/res/drawable/iosgram_camera_flashon.xml
 TMessagesProj/src/main/res/drawable/iosgram_hidden_chats.xml
 TMessagesProj/src/main/res/drawable/iosgram_icon_fg_black.xml
 TMessagesProj/src/main/res/drawable/iosgram_icon_fg_blue.xml
@@ -1568,9 +1571,6 @@ TMessagesProj/src/main/res/drawable/iosgram_lib_downloaded.xml
 TMessagesProj/src/main/res/drawable/iosgram_lib_favorites.xml
 TMessagesProj/src/main/res/drawable/iosgram_lib_playlists.xml
 TMessagesProj/src/main/res/drawable/iosgram_lib_songs.xml
-TMessagesProj/src/main/res/drawable/iosgram_browser_tabs.xml
-TMessagesProj/src/main/res/drawable/iosgram_camera_flashauto.xml
-TMessagesProj/src/main/res/drawable/iosgram_camera_flashon.xml
 TMessagesProj/src/main/res/drawable/iosgram_menu_desktop.xml
 TMessagesProj/src/main/res/drawable/iosgram_menu_export.xml
 TMessagesProj/src/main/res/drawable/iosgram_menu_heart.xml
