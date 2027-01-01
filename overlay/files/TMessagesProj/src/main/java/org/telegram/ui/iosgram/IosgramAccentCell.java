@@ -44,9 +44,30 @@ public class IosgramAccentCell extends HorizontalScrollView {
         this.bubbles = bubbles && !incoming;
         this.incoming = incoming;
         setHorizontalScrollBarEnabled(false);
+        setFillViewport(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
         row = new Row(context);
-        addView(row);
+        addView(row, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(84), android.view.Gravity.LEFT | android.view.Gravity.TOP));
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && getParent() != null) {
+            if (canScrollHorizontally(-1) || canScrollHorizontally(1)) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+        }
+        return super.onInterceptTouchEvent(ev);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        if ((ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_MOVE) && getParent() != null) {
+            if (canScrollHorizontally(-1) || canScrollHorizontally(1)) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+        }
+        return super.onTouchEvent(ev);
     }
 
     @Override
@@ -125,7 +146,11 @@ public class IosgramAccentCell extends HorizontalScrollView {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            final int parent = IosgramAccentCell.this.getMeasuredWidth() > 0 ? IosgramAccentCell.this.getMeasuredWidth() : MeasureSpec.getSize(widthMeasureSpec);
+            final int screenW = org.telegram.messenger.AndroidUtilities.displaySize.x > 0
+                ? org.telegram.messenger.AndroidUtilities.displaySize.x : 0;
+            final int parent = IosgramAccentCell.this.getMeasuredWidth() > 0
+                ? IosgramAccentCell.this.getMeasuredWidth()
+                : (MeasureSpec.getSize(widthMeasureSpec) > 0 ? MeasureSpec.getSize(widthMeasureSpec) : screenW);
             final int need = (int) (dp(16) * 2 + step() * count() - dp(10));
             setMeasuredDimension(Math.max(need, parent), dp(84));
         }

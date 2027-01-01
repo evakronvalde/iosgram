@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOSgram: matched Flash ON icon using the exact lightning bolt path from ios_camera_flashofficon.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path
+        android:pathData="M23.438,11.097C23.605,10.644 22.984,10.383 22.688,10.765C20.202,13.959 17.577,17.282 14.789,20.626C14.56,20.901 14.651,21.206 15.009,21.199C16.291,21.175 19.155,21.248 19.13,21.291C19.137,21.266 17.386,25.979 16.563,28.246C16.415,28.651 16.937,28.932 17.139,28.688C19.927,25.324 22.69,21.918 25.152,18.901C25.477,18.503 25.306,18.094 24.895,18.093C23.699,18.09 20.854,18.09 20.857,18.102C20.854,18.09 22.754,12.959 23.438,11.097Z"
+        android:fillColor="#FFFFFFFF"/>
+</vector>

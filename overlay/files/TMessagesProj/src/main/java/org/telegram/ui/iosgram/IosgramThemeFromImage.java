@@ -654,7 +654,6 @@ public class IosgramThemeFromImage extends IosgramSheet {
             accent.patternIntensity = 0;
             accent.patternMotion = false;
             accent.overrideWallpaper = null;
-            base.overrideWallpaper = null;
             accent.info = null;
             IosgramAccent.adoptGenerated(base, accent, edit.out1, edit.out2, edit.in);
             Theme.saveThemeAccents(base, true, false, false, false);

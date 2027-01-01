@@ -120,8 +120,8 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
         return new KeySpec[]{
             new KeySpec(
                 "Google Gemini", "Google Gemini",
-                "Ключ Google AI Studio (aistudio.google.com). Используется для текстов и поиска изображений.",
-                "Google AI Studio key (aistudio.google.com). Used for text summaries and image search.",
+                "Ключ Google AI Studio (aistudio.google.com). Внимание: на бесплатном тарифе Google может использовать запросы для улучшения моделей и проверки рецензентами.",
+                "Google AI Studio key (aistudio.google.com). Note: on the unpaid free tier, Google may use prompts to improve models and allow human review.",
                 "AIza...", R.drawable.ios_item_list_icons_key, false, true,
                 IosgramWrappedSecrets::getGeminiKey, IosgramWrappedSecrets::setGeminiKey),
             new KeySpec(
@@ -221,16 +221,18 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             .setView(wrap)
             .setPositiveButton(LocaleController.getString(R.string.Save), (d, w) -> {
                 final String val = edit.getText() != null ? edit.getText().toString().trim() : "";
+                final String prev = existing != null ? existing.trim() : "";
                 spec.setter.run(val);
                 IosgramWrappedImageResolver.resetSessionFlags();
-                IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onChanged != null) onChanged.run();
                 if (hostFragment != null) {
                     BulletinFactory.of(hostFragment).createSimpleBulletin(
                         R.raw.contact_check,
                         TextUtils.isEmpty(val)
                             ? t("Ключ удалён: ", "Key removed: ") + spec.title()
-                            : t("Сохранено: ", "Saved: ") + spec.title()
+                            : (spec.isLlm && !val.equals(prev)
+                                ? t("Сохранено: ", "Saved: ") + spec.title() + t(" (нажмите «Пересобрать ИИ» для обновления)", " (tap Rebuild AI to refresh)")
+                                : t("Сохранено: ", "Saved: ") + spec.title())
                     ).show();
                 }
             })
@@ -239,7 +241,6 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
         if (!TextUtils.isEmpty(existing)) {
             b.setNeutralButton(t("Удалить", "Clear"), (d, w) -> {
                 spec.setter.run("");
-                IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                 if (onChanged != null) onChanged.run();
                 if (hostFragment != null) {
                     BulletinFactory.of(hostFragment).createSimpleBulletin(
@@ -277,7 +278,6 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
             .setItems(labels, (d, which) -> {
                 if (which >= 0 && which < codes.length) {
                     IosgramWrappedSecrets.setGenderOverride(codes[which]);
-                    IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                     if (onChanged != null) onChanged.run();
                 }
             })
@@ -363,7 +363,6 @@ public final class IosgramWrappedSetupSheet extends BottomSheet {
                     .setView(sv)
                     .setPositiveButton(LocaleController.getString(R.string.Done), (d, w) -> {
                         IosgramWrappedSecrets.setExcludedDialogs(account, excl);
-                        IosgramWrappedV3Store.getInstance(account).deleteAiOnly(0);
                         if (onChanged != null) onChanged.run();
                         if (notify != null) notify.run(t("Исключения сохранены — пересоберите год", "Exclusions saved — rebuild year"));
                     })

@@ -882,7 +882,7 @@ public final class IosgramProfileV2Orbit {
         double r = Math.max(Math.hypot(dx, dy), 1.0);
         double push = flight.spread + 300.0 * flight.scatter;
         double px = m.x + dx / r * push;
-        double py = m.y + dy / r * push + inputs.stretch * 0.6;
+        double py = m.y + dy / r * push;
         double outFraction = clamp(flight.scatter, 0.0, 1.0);
         double sucked = 0.0;
         if (gates.suck > 0.001) {
@@ -892,8 +892,12 @@ public final class IosgramProfileV2Orbit {
             double e = sucked * sucked;
             double turn = 1.3 * e * (relX < 0.0 ? -1.0 : 1.0);
             double c = Math.cos(turn), s = Math.sin(turn);
-            px = inputs.suckCenterX + (relX * c - relY * s) * (1.0 - e);
-            py = inputs.suckCenterY + (relX * s + relY * c) * (1.0 - e);
+            // Interpolate the orbit anchor continuously from current avatar center to island center
+            // so delayed drops (sucked == 0, e == 0) never snap upward toward the island.
+            double anchorX = inputs.centerX + (inputs.suckCenterX - inputs.centerX) * e;
+            double anchorY = inputs.centerY + (inputs.suckCenterY - inputs.centerY) * e;
+            px = anchorX + (relX * c - relY * s) * (1.0 - e);
+            py = anchorY + (relX * s + relY * c) * (1.0 - e);
         }
         double gone = IosgramProfileV2Model.smooth(IosgramProfileV2Model.ramp(outFraction, 0.25, 0.7));
         double fading = inputs.expandIsRising

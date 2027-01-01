@@ -37,6 +37,8 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.SectionsScrollView;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.iosgram.IosgramConfig;
@@ -515,7 +517,7 @@ public final class IosgramMusicCatalogSheets {
         private IosgramMusicAlbum current;
         private boolean destroyed;
         private boolean loadingMore;
-        private ScrollView scroll;
+        private SectionsScrollView scroll;
         private LinearLayout root;
         private int lastTopInset;
         private int lastBottomInset;
@@ -528,6 +530,21 @@ public final class IosgramMusicCatalogSheets {
         @Override
         protected boolean useSimpleActionBar() {
             return true;
+        }
+
+        @Override
+        protected SectionsScrollView getScrollViewForSimpleGlass() {
+            return scroll;
+        }
+
+        @Override
+        public boolean isSupportEdgeToEdge() {
+            return true;
+        }
+
+        @Override
+        protected int getSimpleGlassBackgroundColor() {
+            return pageBg();
         }
 
         @Override
@@ -603,13 +620,14 @@ public final class IosgramMusicCatalogSheets {
             frame.setBackgroundColor(pageBg());
             fragmentView = frame;
 
-            scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
-            scroll.setVerticalScrollBarEnabled(false);
-
             root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
             root.setGravity(Gravity.CENTER_HORIZONTAL);
+
+            scroll = new SectionsScrollView(context, root, getResourceProvider(), false);
+            scroll.setDrawBackground(false);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
             applyInsets();
 
             // Responsive square cover matching HeroCell: min(270dp, 66% width), radius 16dp, elev 14dp
@@ -634,6 +652,7 @@ public final class IosgramMusicCatalogSheets {
             art.setElevation(dp(14));
             artWrap.setClipChildren(false);
             artWrap.addView(art);
+            artWrap.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.setClipChildren(false);
             root.addView(artWrap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 18));
 
@@ -644,6 +663,7 @@ public final class IosgramMusicCatalogSheets {
             titleTv.setGravity(Gravity.CENTER);
             titleTv.setMaxLines(2);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            titleTv.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(titleTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 2));
 
             final TextView artistTv = new TextView(context);
@@ -654,6 +674,7 @@ public final class IosgramMusicCatalogSheets {
             artistTv.setSingleLine(true);
             artistTv.setEllipsize(TextUtils.TruncateAt.END);
             org.telegram.ui.ios.IosMarquee.enableOnce(artistTv);
+            artistTv.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(artistTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 4));
 
             final TextView metaTv = new TextView(context);
@@ -663,18 +684,22 @@ public final class IosgramMusicCatalogSheets {
             metaTv.setGravity(Gravity.CENTER);
             metaTv.setSingleLine(true);
             metaTv.setEllipsize(TextUtils.TruncateAt.END);
+            metaTv.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(metaTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 14));
 
             final LinearLayout actions = new LinearLayout(context);
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setPadding(dp(16), 0, dp(16), dp(12));
+            actions.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             final FrameLayout descSlot = new FrameLayout(context);
+            descSlot.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(descSlot, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
             final LinearLayout body = new LinearLayout(context);
             body.setOrientation(LinearLayout.VERTICAL);
+            body.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             scroll.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -819,6 +844,7 @@ public final class IosgramMusicCatalogSheets {
         private final int account;
         private IosgramMusicArtist current;
         private boolean destroyed;
+        private SectionsScrollView scroll;
         private LinearLayout root;
         private int lastTopInset;
         private int lastBottomInset;
@@ -831,6 +857,21 @@ public final class IosgramMusicCatalogSheets {
         @Override
         protected boolean useSimpleActionBar() {
             return true;
+        }
+
+        @Override
+        protected SectionsScrollView getScrollViewForSimpleGlass() {
+            return scroll;
+        }
+
+        @Override
+        public boolean isSupportEdgeToEdge() {
+            return true;
+        }
+
+        @Override
+        protected int getSimpleGlassBackgroundColor() {
+            return pageBg();
         }
 
         @Override
@@ -945,18 +986,20 @@ public final class IosgramMusicCatalogSheets {
             frame.setBackgroundColor(pageBg());
             fragmentView = frame;
 
-            final ScrollView scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
-            scroll.setVerticalScrollBarEnabled(false);
-
             root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
             root.setGravity(Gravity.CENTER_HORIZONTAL);
             root.setClipChildren(false);
+
+            scroll = new SectionsScrollView(context, root, getResourceProvider(), false);
+            scroll.setDrawBackground(false);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
             applyInsets();
 
             final BackupImageView avatar = makeArtwork(context, current.avatarUrl, 360, 90, true);
             avatar.setElevation(dp(12));
+            avatar.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(avatar, LayoutHelper.createLinear(168, 168, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 16));
 
             final TextView nameTv = new TextView(context);
@@ -967,6 +1010,7 @@ public final class IosgramMusicCatalogSheets {
             nameTv.setGravity(Gravity.CENTER);
             nameTv.setMaxLines(2);
             nameTv.setEllipsize(TextUtils.TruncateAt.END);
+            nameTv.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(nameTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 4));
 
             final TextView subTv = new TextView(context);
@@ -976,19 +1020,23 @@ public final class IosgramMusicCatalogSheets {
             subTv.setGravity(Gravity.CENTER);
             subTv.setSingleLine(true);
             subTv.setEllipsize(TextUtils.TruncateAt.END);
+            subTv.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(subTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 14));
 
             final LinearLayout actions = new LinearLayout(context);
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setPadding(dp(16), 0, dp(16), dp(8));
             actions.setVisibility(View.GONE);
+            actions.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             final FrameLayout descSlot = new FrameLayout(context);
+            descSlot.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(descSlot, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             final LinearLayout body = new LinearLayout(context);
             body.setOrientation(LinearLayout.VERTICAL);
+            body.setTag(RecyclerListView.TAG_NOT_SECTION);
             root.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             scroll.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

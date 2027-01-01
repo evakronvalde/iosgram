@@ -198,17 +198,27 @@ public final class IosgramVideoWallpaper {
 
     public static void launchPicker(BaseFragment fragment) {
         try {
-            final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            final Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
+            intent.setType("video/*");
             intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
                 "video/mp4", "video/webm", "video/quicktime", "video/x-matroska", "video/*", "image/gif"
             });
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            fragment.startActivityForResult(intent, REQ_PICK_VIDEO_WALLPAPER);
+            fragment.startActivityForResult(Intent.createChooser(intent,
+                t("Выбрать видео или GIF", "Choose video or GIF")), REQ_PICK_VIDEO_WALLPAPER);
         } catch (Throwable e) {
-            FileLog.e(e);
-            toast(t("Не удалось открыть выбор файла", "Could not open file picker"));
+            try {
+                final Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                fallback.setType("*/*");
+                fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                fragment.startActivityForResult(Intent.createChooser(fallback,
+                    t("Выбрать видео или GIF", "Choose video or GIF")), REQ_PICK_VIDEO_WALLPAPER);
+            } catch (Throwable e2) {
+                FileLog.e(e2);
+                toast(t("Не удалось открыть выбор файла", "Could not open file picker"));
+            }
         }
     }
 
@@ -266,7 +276,7 @@ public final class IosgramVideoWallpaper {
                 boolean valid = false;
                 try {
                     probe = new AnimatedFileDrawable(dst, true, 0, 0, null, null, null, 0, 0, true, 128, 128, null);
-                    valid = probe.getIntrinsicWidth() > 0 || probe.hasBitmap() || total > 512;
+                    valid = probe.hasBitmap() || probe.getDurationMs() > 0;
                 } catch (Throwable ignore) {
                     valid = false;
                 } finally {
@@ -463,6 +473,10 @@ public final class IosgramVideoWallpaper {
             final int vw = getWidth();
             final int vh = getHeight();
             if (vw <= 0 || vh <= 0) return;
+            // Do not draw a dark scrim over the stock wallpaper before FFmpeg produces a real decoded frame
+            if (!drawable.hasBitmap()) {
+                return;
+            }
 
             final int dw = Math.max(1, drawable.getIntrinsicWidth());
             final int dh = Math.max(1, drawable.getIntrinsicHeight());

@@ -74,6 +74,7 @@ public class IosgramMiniPlayerStrip extends FrameLayout implements NotificationC
                 outline.setAlpha(dark() ? 0.45f : 0.16f);
             }
         });
+        setClipToOutline(true);
         setElevation(dp(3));
 
         final FrameLayout coverWrap = new FrameLayout(context);

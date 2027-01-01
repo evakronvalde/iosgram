@@ -71,6 +71,7 @@ public final class IosgramProfileV2OrbitController {
     private static final int REGULAR_GLASS_TINT = 0xFF98A2B3;
 
     private final View hostView;
+    private int currentAccount = org.telegram.messenger.UserConfig.selectedAccount;
     private OnGiftClickListener clickListener;
     private IosgramProfileV2Orbit.Orbit orbit;
     private final HashMap<String, Drop> drops = new HashMap<>();
@@ -127,6 +128,10 @@ public final class IosgramProfileV2OrbitController {
 
     public void setOnGiftClickListener(OnGiftClickListener listener) {
         clickListener = listener;
+    }
+
+    public void setCurrentAccount(int account) {
+        currentAccount = account;
     }
 
     public boolean hasGifts() {
@@ -246,9 +251,18 @@ public final class IosgramProfileV2OrbitController {
             orbit.setIds(ids);
         }
         for (String id : ids) {
-            if (drops.containsKey(id)) continue;
             TL_stars.SavedStarGift saved = giftsById.get(id);
-            if (saved != null) drops.put(id, new Drop(id, saved));
+            if (saved == null) continue;
+            Drop existing = drops.get(id);
+            if (existing == null) {
+                drops.put(id, new Drop(id, saved));
+            } else if (existing.modelDocId == 0) {
+                TLRPC.Document model = modelDocument(saved.gift);
+                if (model != null) {
+                    existing.modelDocId = model.id;
+                    bindDocument(existing.image, model, saved);
+                }
+            }
         }
         hostView.invalidate();
     }
@@ -692,10 +706,11 @@ public final class IosgramProfileV2OrbitController {
             if (lottie != null) {
                 lottie.stop();
                 if (lottie.getFramesCount() > 1) {
-                    lottie.setCurrentFrame(0);
+                    lottie.setCurrentFrame(0, false);
                 }
             }
             drop.image.setAllowStartLottieAnimation(false);
+            drop.image.setAllowDecodeSingleFrame(true);
         }
         drop.playing = playing;
     }
@@ -783,6 +798,7 @@ public final class IosgramProfileV2OrbitController {
         RadialGradient fallbackGradient;
         float fallbackRadiusPx = -1.0f;
         boolean attachedToWindow;
+        long modelDocId;
 
         Drop(String id, TL_stars.SavedStarGift gift) {
             this.id = id;
@@ -791,13 +807,17 @@ public final class IosgramProfileV2OrbitController {
             this.tint = tintOf(gift.gift);
             TLRPC.Document model = modelDocument(gift.gift);
             TLRPC.Document symbol = symbolDocument(gift.gift);
+            this.modelDocId = model != null ? model.id : 0L;
             image = new ImageReceiver(hostView);
             image.setAllowStartLottieAnimation(false);
+            // Always decode the first frame of TGS/WebM gift stickers immediately so bubbles never float empty until tapped.
+            image.setAllowDecodeSingleFrame(true);
             image.setAutoRepeat(0);
             bindDocument(image, model, gift);
             if (symbol != null) {
                 symbolImage = new ImageReceiver(hostView);
                 symbolImage.setAllowStartLottieAnimation(false);
+                symbolImage.setAllowDecodeSingleFrame(true);
                 symbolImage.setAutoRepeat(0);
                 bindDocument(symbolImage, symbol, gift);
             } else {
@@ -838,15 +858,15 @@ public final class IosgramProfileV2OrbitController {
     }
 
     private void bindDocument(ImageReceiver receiver, TLRPC.Document document, Object parent) {
-        receiver.setCurrentAccount(org.telegram.messenger.UserConfig.selectedAccount);
+        receiver.setCurrentAccount(currentAccount);
         receiver.setAspectFit(true);
         receiver.setInvalidateAll(true);
         receiver.setFileLoadingPriority(FileLoader.PRIORITY_HIGH);
         SvgHelper.SvgDrawable svgThumb = document != null
                 ? DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundGray, 0.3f) : null;
         TLRPC.PhotoSize thumb = document != null
-                ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.dp(64)) : null;
-        receiver.setImage(ImageLocation.getForDocument(document), "96_96_nolimit_pcache",
+                ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.dp(96)) : null;
+        receiver.setImage(ImageLocation.getForDocument(document), "96_96_nolimit",
                 thumb != null ? ImageLocation.getForDocument(thumb, document) : null, "96_96",
                 svgThumb, 0L, (String) null, parent, 0);
     }
@@ -872,6 +892,9 @@ public final class IosgramProfileV2OrbitController {
 
     /** Called from draw so atlas creation stays on the UI thread. */
     public void prepareResources() {
-        for (Drop drop : drops.values()) maybeBuildAtlas(drop);
+        for (Drop drop : drops.values()) {
+            if (attached && !drop.attachedToWindow) drop.attach();
+            maybeBuildAtlas(drop);
+        }
     }
 }

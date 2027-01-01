@@ -4,7 +4,9 @@ import static org.telegram.ui.iosgram.IosgramConfig.t;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 import android.text.TextUtils;
+import android.util.SparseIntArray;
 
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
@@ -12,20 +14,31 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.tgnet.SerializedData;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.ios.IosStrings;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.ref.SoftReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Quick in-app UI language customizer stored in {@code SharedPreferences("iosgram_custom_strings")}
@@ -39,15 +52,28 @@ public final class IosgramLangCustomizer {
     public static final String PREFS_NAME = "iosgram_custom_strings";
     private static final String KEY_ENABLED = "__enabled";
     private static final String KEY_PREFIX = "k:";
-    private static final int MAX_ENTRIES = 1500;
+    private static final String UNDO_FILE_NAME = "iosgram_lang_undo.json";
+    public static final int MAX_ENTRIES = 30000;
 
     private static final ConcurrentHashMap<String, String> byKey = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Integer, String> byKeyHash = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Integer, String> byRes = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Integer> resIdCache = new ConcurrentHashMap<>();
+    private static volatile SparseIntArray resIdToHash;
+    private static volatile boolean resIdBindingsAttempted;
     private static volatile boolean initialized;
     private static volatile boolean enabled = true;
     private static volatile boolean empty = true;
+    private static volatile boolean hasTextOverrides;
     private static volatile boolean bypassForDefaultLookup;
+
+    private static final Object dictLock = new Object();
+    private static String dictCacheKey;
+    private static SoftReference<LinkedHashMap<String, String>> dictCacheRef = new SoftReference<>(null);
+
+    private static final Pattern FMT_TOKEN_PAT = Pattern.compile(
+        "%%|%(?:\\d+\\$)?[-#+ 0,(]*\\d*(?:\\.\\d+)?[a-zA-Z@]|\\bun\\d\\b"
+    );
 
     private IosgramLangCustomizer() {
     }
@@ -238,16 +264,20 @@ public final class IosgramLangCustomizer {
     /** Reloads custom strings from SharedPreferences (also called by {@link IosgramSettingsBackup}). */
     public static synchronized void reload() {
         byKey.clear();
+        byKeyHash.clear();
         byRes.clear();
+        boolean anyText = false;
         try {
             final Context ctx = ApplicationLoader.applicationContext;
             if (ctx == null) {
                 empty = true;
+                hasTextOverrides = false;
                 return;
             }
             final SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             enabled = sp.getBoolean(KEY_ENABLED, true);
             final Map<String, ?> all = sp.getAll();
+            final boolean bulk = all.size() > 96;
             for (Map.Entry<String, ?> e : all.entrySet()) {
                 final String rawK = e.getKey();
                 if (rawK == null || !rawK.startsWith(KEY_PREFIX)) continue;
@@ -255,24 +285,53 @@ public final class IosgramLangCustomizer {
                 final String val = (String) e.getValue();
                 if (val.isEmpty()) continue;
                 final String k = rawK.substring(KEY_PREFIX.length());
-                putInMemory(ctx, k, val);
+                if (k.startsWith("i18n:") || k.startsWith("txt:")) anyText = true;
+                putInMemory(ctx, k, val, bulk);
             }
             empty = byKey.isEmpty();
+            hasTextOverrides = anyText;
             initialized = true;
         } catch (Throwable e) {
             FileLog.e(e);
             empty = true;
+            hasTextOverrides = false;
             initialized = true;
         }
     }
 
-    private static void putInMemory(Context ctx, String key, String val) {
+    private static void putInMemory(Context ctx, String key, String val, boolean skipResLookup) {
         byKey.put(key, val);
-        if (!key.startsWith("@") && !key.startsWith("tab:")) {
-            final int id = resolveStringResId(ctx, key);
-            if (id != 0) {
-                byRes.put(id, val);
+        if (!key.startsWith("@") && !key.startsWith("tab:") && !key.startsWith("i18n:") && !key.startsWith("txt:")) {
+            byKeyHash.put(key.hashCode(), val);
+            if (!skipResLookup && ctx != null) {
+                final int id = resolveStringResId(ctx, key);
+                if (id != 0) {
+                    byRes.put(id, val);
+                }
             }
+        }
+    }
+
+    private static SparseIntArray getResIdToHash(Context ctx) {
+        final SparseIntArray cached = resIdToHash;
+        if (cached != null || resIdBindingsAttempted || ctx == null) return cached;
+        synchronized (dictLock) {
+            if (resIdToHash != null || resIdBindingsAttempted) return resIdToHash;
+            resIdBindingsAttempted = true;
+            try (InputStream stream = new BufferedInputStream(ctx.getResources().getAssets().open("string_resource_ids.bin"))) {
+                final SerializedData data = new SerializedData(stream);
+                final int count = data.readInt32(true);
+                final SparseIntArray map = new SparseIntArray(Math.max(16, count));
+                for (int a = 0; a < count; a++) {
+                    final int resId = data.readInt32(true);
+                    final int resHash = data.readInt32(true);
+                    map.append(resId, resHash);
+                }
+                resIdToHash = map;
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            return resIdToHash;
         }
     }
 
@@ -299,7 +358,7 @@ public final class IosgramLangCustomizer {
         prefs().edit().putBoolean(KEY_ENABLED, value).apply();
     }
 
-    /** Fast O(1) override called from {@code LocaleController.getStringV2}. */
+    /** Fast O(1) override called from {@code LocaleController.getStringV2} and plural helpers. */
     public static String override(String key, int res) {
         if (bypassForDefaultLookup) return null;
         if (!initialized) {
@@ -312,7 +371,39 @@ public final class IosgramLangCustomizer {
             if (v != null) return v;
         }
         if (res != 0) {
-            return byRes.get(res);
+            final String cached = byRes.get(res);
+            if (cached != null) return cached;
+            if (!byKeyHash.isEmpty()) {
+                final SparseIntArray map = getResIdToHash(ApplicationLoader.applicationContext);
+                if (map != null) {
+                    final int h = map.get(res);
+                    if (h != 0) {
+                        final String hv = byKeyHash.get(h);
+                        if (hv != null) {
+                            byRes.put(res, hv);
+                            return hv;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Fast O(1) override called from {@link IosgramConfig#t(String, String)}. */
+    public static String overrideText(String enKey, String resolved) {
+        if (bypassForDefaultLookup) return null;
+        if (!initialized) {
+            if (ApplicationLoader.applicationContext == null) return null;
+            reload();
+        }
+        if (!enabled || !hasTextOverrides) return null;
+        if (enKey != null && !enKey.isEmpty()) {
+            final String v = byKey.get("i18n:" + enKey);
+            if (v != null) return v;
+        }
+        if (resolved != null && !resolved.isEmpty()) {
+            return byKey.get("txt:" + resolved);
         }
         return null;
     }
@@ -358,18 +449,71 @@ public final class IosgramLangCustomizer {
         empty = byKey.isEmpty();
     }
 
+    public static void setBatch(Map<String, String> edits) {
+        if (edits == null || edits.isEmpty()) return;
+        ensureLoaded();
+        final SharedPreferences.Editor ed = prefs().edit();
+        final boolean bulk = edits.size() > 64;
+        int written = 0;
+        for (Map.Entry<String, String> e : edits.entrySet()) {
+            final String rawK = e.getKey();
+            if (TextUtils.isEmpty(rawK)) continue;
+            final String k = rawK.trim();
+            final String v = e.getValue() == null ? "" : e.getValue().trim();
+            if (v.isEmpty()) {
+                applyKeyEdit(ed, k, "", bulk);
+            } else if (byKey.containsKey(k) || byKey.size() < MAX_ENTRIES) {
+                applyKeyEdit(ed, k, v, bulk);
+                written++;
+            }
+        }
+        if (written > 0) ed.putBoolean(KEY_ENABLED, true);
+        ed.apply();
+        enabled = enabled || written > 0;
+        empty = byKey.isEmpty();
+        recomputeHasTextOverrides();
+    }
+
+    public static Map<String, String> getAllCustom() {
+        ensureLoaded();
+        return new LinkedHashMap<>(byKey);
+    }
+
+    private static void recomputeHasTextOverrides() {
+        for (String k : byKey.keySet()) {
+            if (k.startsWith("i18n:") || k.startsWith("txt:")) {
+                hasTextOverrides = true;
+                return;
+            }
+        }
+        hasTextOverrides = false;
+    }
+
     private static void applyKeyEdit(SharedPreferences.Editor ed, String key, String value) {
+        applyKeyEdit(ed, key, value, false);
+        if (key.startsWith("i18n:") || key.startsWith("txt:")) {
+            if (!value.isEmpty()) hasTextOverrides = true;
+            else recomputeHasTextOverrides();
+        }
+    }
+
+    private static void applyKeyEdit(SharedPreferences.Editor ed, String key, String value, boolean skipResLookup) {
         final Context ctx = ApplicationLoader.applicationContext;
         if (value.isEmpty()) {
             ed.remove(KEY_PREFIX + key);
             byKey.remove(key);
-            if (ctx != null && !key.startsWith("@") && !key.startsWith("tab:")) {
-                final int id = resolveStringResId(ctx, key);
-                if (id != 0) byRes.remove(id);
+            byKeyHash.remove(key.hashCode());
+            if (ctx != null && !key.startsWith("@") && !key.startsWith("tab:") && !key.startsWith("i18n:") && !key.startsWith("txt:")) {
+                final Integer cached = resIdCache.get(key);
+                if (cached != null && cached != 0) byRes.remove(cached);
+                else if (!skipResLookup) {
+                    final int id = resolveStringResId(ctx, key);
+                    if (id != 0) byRes.remove(id);
+                }
             }
         } else {
             ed.putString(KEY_PREFIX + key, value);
-            if (ctx != null) putInMemory(ctx, key, value);
+            if (ctx != null) putInMemory(ctx, key, value, skipResLookup);
             else byKey.put(key, value);
         }
     }
@@ -384,8 +528,10 @@ public final class IosgramLangCustomizer {
         }
         ed.apply();
         byKey.clear();
+        byKeyHash.clear();
         byRes.clear();
         empty = true;
+        hasTextOverrides = false;
     }
 
     /** Counts distinct user-modified logical entries (collapsing synced aliases). */
@@ -437,6 +583,13 @@ public final class IosgramLangCustomizer {
                 final String v = IosStrings.ios(key.substring(1), 0);
                 return !TextUtils.isEmpty(v) ? v : key;
             }
+            if (key.startsWith("i18n:")) {
+                final String en = key.substring(5);
+                return t(en, en);
+            }
+            if (key.startsWith("txt:")) {
+                return key.substring(4);
+            }
             final Context ctx = ApplicationLoader.applicationContext;
             final int id = ctx != null ? resolveStringResId(ctx, key) : 0;
             final String v = id != 0 ? LocaleController.getString(key, id) : LocaleController.getString(key);
@@ -467,23 +620,120 @@ public final class IosgramLangCustomizer {
         return out;
     }
 
-    /** Searches bundled {@code assets/ios_strings/<lang>.txt} for extra keys matching {@code query}. */
-    public static List<String[]> searchAssetDictionary(String query, int limit) {
-        final ArrayList<String[]> out = new ArrayList<>();
-        if (TextUtils.isEmpty(query) || query.trim().length() < 2) return out;
-        final String q = query.trim().toLowerCase(Locale.ROOT);
-        final Context ctx = ApplicationLoader.applicationContext;
-        if (ctx == null) return out;
-        String lang = "en";
+    public static void clearDictionaryCache() {
+        synchronized (dictLock) {
+            dictCacheKey = null;
+            dictCacheRef = new SoftReference<>(null);
+        }
+    }
+
+    /** Keys whose format must stay intact during bulk find-replace / style transforms. */
+    public static boolean isProtectedKey(String key) {
+        if (TextUtils.isEmpty(key)) return true;
+        return key.startsWith("formatter")
+            || key.startsWith("chatDate")
+            || "chatFullDate".equals(key)
+            || "formatDateAtTime".equals(key)
+            || "LanguageCode".equals(key)
+            || "PluralCode".equals(key)
+            || "BaseLangCode".equals(key)
+            || "LanguageName".equals(key)
+            || "LanguageNameInEnglish".equals(key)
+            || "IosLowercase".equals(key)
+            || "Timeformat".equals(key)
+            || key.startsWith("Timeformat");
+    }
+
+    /** Checks that every printf/plural placeholder token present in {@code baseVal} is preserved in {@code newVal}. */
+    public static boolean validatePlaceholders(String baseVal, String newVal) {
+        if (TextUtils.isEmpty(baseVal)) return true;
+        if (TextUtils.isEmpty(newVal)) return false;
+        final HashMap<String, Integer> a = new HashMap<>();
+        final HashMap<String, Integer> b = new HashMap<>();
+        final Matcher ma = FMT_TOKEN_PAT.matcher(baseVal);
+        while (ma.find()) {
+            final String tok = ma.group();
+            a.put(tok, a.getOrDefault(tok, 0) + 1);
+        }
+        if (a.isEmpty()) return true;
+        final Matcher mb = FMT_TOKEN_PAT.matcher(newVal);
+        while (mb.find()) {
+            final String tok = mb.group();
+            b.put(tok, b.getOrDefault(tok, 0) + 1);
+        }
+        return a.equals(b);
+    }
+
+    private static String activeLangCode() {
         try {
             final LocaleController.LocaleInfo li = LocaleController.getInstance().getCurrentLocaleInfo();
             if (li != null && !TextUtils.isEmpty(li.shortName)) {
-                lang = li.shortName.toLowerCase(Locale.ROOT);
+                return li.shortName.toLowerCase(Locale.ROOT);
             }
         } catch (Throwable ignore) {
         }
-        final String[] candidates = { "ios_strings/" + lang + ".txt", "ios_strings/ru.txt", "ios_strings/en.txt" };
-        for (String path : candidates) {
+        return "en";
+    }
+
+    /**
+     * Builds (and softly caches) the full dictionary of UI strings for the active language:
+     * active Telegram XML pack (incl. plurals), all compiled {@code R.string} entries via
+     * {@code string_resource_ids.bin}, {@code assets/ios_strings/<lang>.txt},
+     * {@code assets/iosgram_i18n/<lang>.tsv}, and curated {@link #CATEGORIES} (incl. {@code tab:*}).
+     */
+    public static LinkedHashMap<String, String> loadFullDictionary() {
+        final Context ctx = ApplicationLoader.applicationContext;
+        if (ctx == null) return new LinkedHashMap<>();
+        final String lang = activeLangCode();
+        long mtime = 0L;
+        try {
+            final LocaleController.LocaleInfo li = LocaleController.getInstance().getCurrentLocaleInfo();
+            final File f = li != null ? li.getPathToFile() : null;
+            if (f != null && f.isFile()) mtime = f.lastModified();
+        } catch (Throwable ignore) {}
+        final String cacheKey = lang + ":" + mtime + ":" + IosgramConfig.getLowercaseMode();
+
+        synchronized (dictLock) {
+            if (cacheKey.equals(dictCacheKey)) {
+                final LinkedHashMap<String, String> cached = dictCacheRef.get();
+                if (cached != null) return cached;
+            }
+        }
+
+        final LinkedHashMap<String, String> dict = new LinkedHashMap<>(12000);
+        // 1. Active Telegram external/local/cloud XML pack (all ~10k+ keys + plural forms)
+        try {
+            final HashMap<String, String> ext = LocaleController.getInstance().getCurrentLocaleStrings();
+            if (ext != null) dict.putAll(ext);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+
+        // 2. All compiled R.string keys (fills gaps and handles built-in English without XML file)
+        final SparseIntArray idMap = getResIdToHash(ctx);
+        if (idMap != null && idMap.size() > 0) {
+            final Resources res = ctx.getResources();
+            bypassForDefaultLookup = true;
+            try {
+                for (int i = 0, n = idMap.size(); i < n; i++) {
+                    final int resId = idMap.keyAt(i);
+                    try {
+                        final String name = res.getResourceEntryName(resId);
+                        if (TextUtils.isEmpty(name) || dict.containsKey(name)) continue;
+                        final String val = LocaleController.getString(name, resId);
+                        if (val != null && !val.startsWith("LOC_ERR:")) {
+                            dict.put(name, val);
+                        }
+                    } catch (Throwable ignore) {}
+                }
+            } finally {
+                bypassForDefaultLookup = false;
+            }
+        }
+
+        // 3. iOS overrides & @iOS.* keys (if active language has an asset file)
+        final String[] iosCandidates = { "ios_strings/" + lang + ".txt", "ios_strings/en.txt" };
+        for (String path : iosCandidates) {
             try (BufferedReader br = new BufferedReader(new InputStreamReader(ctx.getAssets().open(path), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = br.readLine()) != null) {
@@ -491,17 +741,129 @@ public final class IosgramLangCustomizer {
                     final int tab = line.indexOf('\t');
                     if (tab <= 0) continue;
                     final String k = line.substring(0, tab).trim();
-                    final String v = line.substring(tab + 1).trim();
-                    if (k.toLowerCase(Locale.ROOT).contains(q) || v.toLowerCase(Locale.ROOT).contains(q)) {
-                        out.add(new String[]{k, v});
-                        if (out.size() >= limit) return out;
+                    final String v = line.substring(tab + 1).replace("\\n", "\n").replace("\\t", "\t");
+                    if (!k.isEmpty()) dict.put(k, v);
+                }
+                break;
+            } catch (Throwable ignore) {}
+        }
+
+        // 4. iOSgram custom UI strings (assets/iosgram_i18n/<lang>.tsv -> key "i18n:<en>")
+        final String[] igCandidates = { "iosgram_i18n/" + lang + ".tsv", "iosgram_i18n/ru.tsv", "iosgram_i18n/en.tsv" };
+        for (String path : igCandidates) {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(ctx.getAssets().open(path), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.isEmpty() || line.startsWith("#")) continue;
+                    final int tab = line.indexOf('\t');
+                    if (tab <= 0) continue;
+                    final String en = line.substring(0, tab).trim();
+                    final String tr = line.substring(tab + 1).replace("\\n", "\n");
+                    if (!en.isEmpty()) {
+                        dict.putIfAbsent("i18n:" + en, path.endsWith("/" + lang + ".tsv") ? tr : en);
                     }
                 }
-                return out; // found language asset
-            } catch (Throwable ignore) {
+                break;
+            } catch (Throwable ignore) {}
+        }
+
+        // 5. Curated entries (incl. tab:* and aliases)
+        for (Category c : CATEGORIES) {
+            for (StringEntry se : c.entries) {
+                dict.putIfAbsent(se.key, resolveBaseDefault(se.key));
+                for (String a : se.aliases) {
+                    dict.putIfAbsent(a, resolveBaseDefault(a));
+                }
             }
         }
+
+        synchronized (dictLock) {
+            dictCacheKey = cacheKey;
+            dictCacheRef = new SoftReference<>(dict);
+        }
+        return dict;
+    }
+
+    /** Searches across the entire app string dictionary (key, base value, and current custom value). */
+    public static List<String[]> searchAllStrings(String query, int limit) {
+        final ArrayList<String[]> out = new ArrayList<>();
+        if (TextUtils.isEmpty(query) || query.trim().length() < 1) return out;
+        ensureLoaded();
+        final String q = query.trim().toLowerCase(Locale.ROOT);
+        final int cap = Math.max(1, limit);
+        final LinkedHashMap<String, String> dict = loadFullDictionary();
+        final HashSet<String> curated = new HashSet<>();
+        for (Category c : CATEGORIES) {
+            for (StringEntry se : c.entries) curated.add(se.key);
+        }
+        final ArrayList<String[]> exact = new ArrayList<>();
+        final ArrayList<String[]> starts = new ArrayList<>();
+        final ArrayList<String[]> curatedHits = new ArrayList<>();
+        final ArrayList<String[]> rest = new ArrayList<>();
+        for (Map.Entry<String, String> e : dict.entrySet()) {
+            final String k = e.getKey();
+            final String v = e.getValue() == null ? "" : e.getValue();
+            final String cur = byKey.get(k);
+            final String kl = k.toLowerCase(Locale.ROOT);
+            final String vl = v.toLowerCase(Locale.ROOT);
+            final String cl = cur != null ? cur.toLowerCase(Locale.ROOT) : "";
+            if (kl.equals(q) || vl.equals(q) || (!cl.isEmpty() && cl.equals(q))) {
+                exact.add(new String[]{k, v});
+            } else if (kl.startsWith(q) || vl.startsWith(q) || (!cl.isEmpty() && cl.startsWith(q))) {
+                starts.add(new String[]{k, v});
+            } else if (curated.contains(k) && (kl.contains(q) || vl.contains(q) || cl.contains(q))) {
+                curatedHits.add(new String[]{k, v});
+            } else if (kl.contains(q) || vl.contains(q) || cl.contains(q)) {
+                rest.add(new String[]{k, v});
+            }
+        }
+        for (String[] r : exact) { if (out.size() < cap) out.add(r); }
+        for (String[] r : starts) { if (out.size() < cap) out.add(r); }
+        for (String[] r : curatedHits) { if (out.size() < cap) out.add(r); }
+        for (String[] r : rest) { if (out.size() < cap) out.add(r); }
         return out;
+    }
+
+    /** Searches the full app string dictionary for extra keys matching {@code query}. */
+    public static List<String[]> searchAssetDictionary(String query, int limit) {
+        if (TextUtils.isEmpty(query) || query.trim().length() < 2) return new ArrayList<>();
+        return searchAllStrings(query, limit);
+    }
+
+    private static File undoFile() {
+        return new File(ApplicationLoader.getFilesDirFixed(), UNDO_FILE_NAME);
+    }
+
+    public static void saveUndoSnapshot() {
+        try {
+            final byte[] bytes = exportJson().getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(undoFile())) {
+                fos.write(bytes);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    public static boolean hasUndoSnapshot() {
+        final File f = undoFile();
+        return f.isFile() && f.length() > 2;
+    }
+
+    public static int restoreUndoSnapshot() {
+        final File f = undoFile();
+        if (!f.isFile()) return -1;
+        try (FileInputStream fis = new FileInputStream(f)) {
+            final byte[] buf = new byte[(int) Math.min(f.length(), 16L * 1024 * 1024)];
+            int off = 0, n;
+            while (off < buf.length && (n = fis.read(buf, off, buf.length - off)) > 0) off += n;
+            final String raw = new String(buf, 0, off, StandardCharsets.UTF_8);
+            resetAll();
+            return importJson(raw);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return -1;
+        }
     }
 
     public static String summaryBadge() {

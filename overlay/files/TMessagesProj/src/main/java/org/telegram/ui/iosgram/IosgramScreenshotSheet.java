@@ -164,6 +164,15 @@ public class IosgramScreenshotSheet extends BottomSheet {
         };
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        nestedScrollChild = scroll;
+        scroll.setOnTouchListener((v, ev) -> {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                if (v.getParent() != null && (scroll.canScrollVertically(-1) || scroll.canScrollVertically(1))) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
+            }
+            return false;
+        });
 
         final LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -654,7 +663,19 @@ public class IosgramScreenshotSheet extends BottomSheet {
                         }
                         return true;
                     }
-                    @Override public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) { return false; }
+                    @Override
+                    public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                        final boolean hasBlur = blurWhole.contains(msgId) || blurRanges.containsKey(msgId);
+                        final android.view.MenuItem unblurItem = menu.findItem(ID_UNBLUR);
+                        if (hasBlur && unblurItem == null) {
+                            menu.add(0, ID_UNBLUR, 1, t("Снять размытие", "Unblur"));
+                            return true;
+                        } else if (!hasBlur && unblurItem != null) {
+                            menu.removeItem(ID_UNBLUR);
+                            return true;
+                        }
+                        return false;
+                    }
                     @Override
                     public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
                         final int s = Math.min(msgTv.getSelectionStart(), msgTv.getSelectionEnd());
@@ -662,13 +683,13 @@ public class IosgramScreenshotSheet extends BottomSheet {
                         if (item.getItemId() == ID_BLUR && s >= 0 && e > s) {
                             addBlurRange(msgId, s, e);
                             mode.finish();
-                            rebuildPreview();
+                            AndroidUtilities.runOnUIThread(IosgramScreenshotSheet.this::rebuildPreview);
                             return true;
                         } else if (item.getItemId() == ID_UNBLUR) {
                             blurRanges.remove(msgId);
                             blurWhole.remove(msgId);
                             mode.finish();
-                            rebuildPreview();
+                            AndroidUtilities.runOnUIThread(IosgramScreenshotSheet.this::rebuildPreview);
                             return true;
                         }
                         return false;
@@ -691,7 +712,7 @@ public class IosgramScreenshotSheet extends BottomSheet {
                                 final int lineIdx = lay.getLineForVertical(Math.max(0, (int) ev.getY() - msgTv.getTotalPaddingTop()));
                                 final int off = lay.getOffsetForHorizontal(lineIdx, Math.max(0f, ev.getX() - msgTv.getTotalPaddingLeft()));
                                 if (toggleWordBlurAt(msgId, msgTv.getText(), off)) {
-                                    rebuildPreview();
+                                    msgTv.post(IosgramScreenshotSheet.this::rebuildPreview);
                                     return true;
                                 }
                             }

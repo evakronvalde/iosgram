@@ -107,7 +107,8 @@ public final class IosgramMaterial {
         }
     }
 
-    /** The tint over the blurred backdrop: the iOS contextMenu token, at most 68 % (as the chat menu). */
+    /** The tint over the blurred backdrop: the iOS contextMenu token, at most 68 % (as the chat menu).
+     *  Neutralizes cool blue-tinted tokens (e.g. NIGHT_TINTED 0xC7213040) so blur surfaces stay neutral gray. */
     public static int blurTint(boolean dark) {
         int c;
         try {
@@ -118,16 +119,19 @@ public final class IosgramMaterial {
         if (dark != (AndroidUtilities.computePerceivedBrightness(c | 0xFF000000) < 0.5f)) {
             c = dark ? 0xC7252525 : 0xC7F9F9F9;
         }
+        if (dark && android.graphics.Color.blue(c) - android.graphics.Color.red(c) > 6) {
+            return 0xAD252525;
+        }
         return android.graphics.Color.alpha(c) > 0xAD ? (c & 0x00FFFFFF) | 0xAD000000 : c;
     }
 
-    /** The tint while the backdrop isn't ready / can't be taken: dense enough to read on anything. */
+    /** The tint while the backdrop isn't ready / can't be taken: neutral gray matching blurTint. */
     public static int fallbackTint(boolean dark) {
-        return dark ? 0xF01C1C1E : 0xF0F2F2F7;
+        return dark ? 0xE6252525 : 0xE6F6F6F6;
     }
 
     public static int solid(boolean dark) {
-        return dark ? 0xFF1C1C1E : 0xFFF2F2F7;
+        return dark ? 0xFF1C1C1C : 0xFFF2F2F2;
     }
 
     // ---- the backdrop -----------------------------------------------------------------------------------------------

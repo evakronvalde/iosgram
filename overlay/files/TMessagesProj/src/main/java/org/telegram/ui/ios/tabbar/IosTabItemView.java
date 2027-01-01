@@ -147,6 +147,7 @@ public class IosTabItemView extends View implements org.telegram.ui.Components.I
         // 33f #5: the iOSgram SF-symbol lotties share the stock 512px canvas → same 48dp padded geometry (28dp optical)
         return i == R.raw.ios_tab_chats || i == R.raw.ios_tab_contacts || i == R.raw.ios_tab_calls || i == R.raw.ios_tab_settings
             || i == R.raw.ios_tab_music || i == R.raw.ios_tab_news || i == R.raw.ios_tab_saved
+            || i == R.raw.ios_tab_assistant
             || i == R.raw.ios_tab_bot_diamond || i == R.raw.ios_tab_bot_wallet || i == R.raw.ios_tab_bot_bag
             || i == R.raw.ios_tab_bot_game || i == R.raw.ios_tab_bot_spark || i == R.raw.ios_tab_bot_globe
             || i == R.raw.ios_tab_bot_rocket || i == R.raw.ios_tab_bot_star || i == R.raw.ios_tab_bot_gift

@@ -149,12 +149,34 @@ public final class IosgramAppIcon {
                     editorPutString.putString(KEY_CUSTOM_BG, str).putString(KEY_CUSTOM_GLYPH, str2);
                 }
                 editorPutString.apply();
+                notifyWidgetsUpdated(context);
                 return true;
             } catch (Exception e2) {
                 FileLog.e(e2);
             }
         }
         return false;
+    }
+
+    private static void notifyWidgetsUpdated(Context context) {
+        try {
+            final android.appwidget.AppWidgetManager awm = android.appwidget.AppWidgetManager.getInstance(context);
+            final Class<?>[] providers = new Class<?>[] {
+                org.telegram.messenger.ChatsWidgetProvider.class,
+                org.telegram.messenger.ContactsWidgetProvider.class
+            };
+            for (Class<?> cls : providers) {
+                final ComponentName cn = new ComponentName(context, cls);
+                final int[] ids = awm.getAppWidgetIds(cn);
+                if (ids != null && ids.length > 0) {
+                    final android.content.Intent intent = new android.content.Intent(context, cls);
+                    intent.setAction(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE);
+                    intent.putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
+                    context.sendBroadcast(intent);
+                }
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     private static void disableOtherAliases(Context context, PackageManager packageManager, ComponentName componentName) {
@@ -279,6 +301,35 @@ public final class IosgramAppIcon {
 
     public static void draw(Canvas canvas, RectF rectF, int i, int i2) {
         draw(canvas, rectF, i, i2, true);
+    }
+
+    public static void drawCircle(Canvas canvas, RectF rectF, int bg, int fg, boolean border) {
+        final float cx = rectF.centerX();
+        final float cy = rectF.centerY();
+        final float r = Math.min(rectF.width(), rectF.height()) * 0.5f;
+        final Paint p = paint;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(bg);
+        canvas.drawCircle(cx, cy, r, p);
+        final float lum = (((((bg >> 16) & 255) * 0.299f) + (((bg >> 8) & 255) * 0.587f)) + ((bg & 255) * 0.114f)) / 255.0f;
+        if (border && (lum > 0.92f || lum < 0.06f)) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1.0f, r * 2.0f / 120.0f));
+            p.setColor(lum > 0.5f ? 520093696 : 788529151);
+            canvas.drawCircle(cx, cy, r - p.getStrokeWidth() * 0.5f, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        final float scale = ((r * 2.0f) / 512.0f) * 0.68f * 0.95f;
+        final Matrix m = matrix;
+        m.reset();
+        m.postTranslate(-256.0f, -254.0f);
+        m.postScale(scale, scale);
+        m.postTranslate(cx, cy);
+        final Path path = tmp;
+        path.rewind();
+        glyph().transform(m, path);
+        p.setColor(fg);
+        canvas.drawPath(path, p);
     }
 
     public static void draw(Canvas canvas, RectF rectF, int i, int i2, boolean z) {

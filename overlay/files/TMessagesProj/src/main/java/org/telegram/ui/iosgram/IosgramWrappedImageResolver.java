@@ -74,7 +74,9 @@ public final class IosgramWrappedImageResolver {
         Pattern.CASE_INSENSITIVE);
     private static final Pattern CYRILLIC = Pattern.compile("[\\u0400-\\u04FF]");
 
-    private static volatile boolean geminiSearchDisabled;
+    // Disabled by default: gemini-2.5-flash-lite was deprecated in Nov 2026 and routed to Gemini 3.x,
+    // where google_search grounding is unavailable on free tier and billed ($14/1k) on paid projects.
+    private static volatile boolean geminiSearchDisabled = true;
     private static volatile long tavilyBlockedUntilMs;
     private static volatile long unsplashBlockedUntilMs;
 
@@ -99,7 +101,7 @@ public final class IosgramWrappedImageResolver {
     }
 
     public static void resetSessionFlags() {
-        geminiSearchDisabled = false;
+        geminiSearchDisabled = true;
         tavilyBlockedUntilMs = 0L;
         unsplashBlockedUntilMs = 0L;
     }

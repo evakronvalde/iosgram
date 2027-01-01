@@ -126,6 +126,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     private static final int ID_WRAPPED_MONTH = 144;
     private static final int ID_WRAPPED_DELETE = 145;
     private static final int ID_WRAPPED_AI_SETUP = 147;
+    private static final int ID_ASSISTANT = 148;
     private static final int ID_SUMMARY_BANNER = 146;
     private static final int REQ_EXPORT_JSON = 9101;
     private static final int REQ_IMPORT_JSON = 9102;
@@ -439,6 +440,7 @@ public class IosgramFeaturesActivity extends UniversalFragment {
     protected void fillItems(ArrayList<UItem> arrayList, UniversalAdapter universalAdapter) {
         String strT;
         String strT2;
+        arrayList.add(UItem.asButton(ID_ASSISTANT, R.drawable.iosgram_settings_features, IosgramConfig.t("Ассистент iOSgram", "iOSgram Assistant"), org.telegram.ui.iosgram.assistant.IosgramAssistantConfig.shortModelLabel()));
         arrayList.add(icon(UItem.asCheck(110, IosgramConfig.t("Все настройки в одном месте", "All Settings in One Place")), R.drawable.ios_item_list_icons_settings).setChecked(IosgramConfig.consolidateSettings()));
         arrayList.add(UItem.asShadow(IosgramConfig.t("Собирает все разделы и переключатели iOSgram на этом экране, чтобы стандартные экраны настроек оставались лаконичными.", "Consolidates all iOSgram sections and switches onto this screen so standard Settings pages stay uncluttered.")));
         arrayList.add(UItem.asHeader(IosgramConfig.t("Интерфейс", "Interface")));
@@ -1330,6 +1332,9 @@ public class IosgramFeaturesActivity extends UniversalFragment {
                                         if (this.listView != null && this.listView.adapter != null) {
                                             this.listView.adapter.update(true);
                                         }
+                                        break;
+                                    case ID_ASSISTANT:
+                                        org.telegram.ui.iosgram.assistant.IosgramAssistantBridge.open(this);
                                         break;
                                     case ID_WRAPPED_AI_SETUP:
                                         presentFragment(new IosgramWrappedSetupSheet.SettingsFragment(() -> {

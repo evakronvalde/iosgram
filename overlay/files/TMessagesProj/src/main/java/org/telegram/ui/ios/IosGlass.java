@@ -131,11 +131,15 @@ public final class IosGlass {
      */
     @ColorInt
     public static int menuFill(boolean isDark) {
-        // #71 L9: every menu has the tint of the chat avatar menu (contextMenu token, ≤ 68 %)
+        // #71 L9: every menu has the tint of the chat avatar menu (contextMenu token, ≤ 68 %),
+        // neutralized when dark theme token is blue-tinted (NIGHT_TINTED 0xC7213040).
         try {
             final int c = IosColors.get(IosColorTokens.contextMenu_backgroundColor);
             final boolean tokenDark = androidx.core.graphics.ColorUtils.calculateLuminance(c | 0xFF000000) < 0.5;
             if (tokenDark == isDark && android.graphics.Color.alpha(c) > 0) {
+                if (isDark && android.graphics.Color.blue(c) - android.graphics.Color.red(c) > 6) {
+                    return 0xAD252525;
+                }
                 return android.graphics.Color.alpha(c) > 0xAD ? (c & 0x00FFFFFF) | 0xAD000000 : c;
             }
         } catch (Throwable ignore) {
@@ -298,8 +302,12 @@ public final class IosGlass {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
                 // #54: токен C7 (78 %) над и так размытым снимком делал меню почти сплошным; у iPhone под меню видны
-                // цвета содержимого — плотность 68 %, насыщенность снимка (×2…×3) даёт цветной отсвет
+                // цвета содержимого — плотность 68 %, насыщенность снимка (×2…×3) даёт цветной отсвет.
+                // Нейтрализуем синеватый оттенок NIGHT_TINTED (0xC7213040) до нейтрально-серого 0xAD252525.
                 final int c = IosColors.get(IosColorTokens.contextMenu_backgroundColor);
+                if (isDark && android.graphics.Color.blue(c) - android.graphics.Color.red(c) > 6) {
+                    return 0xAD252525;
+                }
                 return android.graphics.Color.alpha(c) > 0xAD ? (c & 0x00FFFFFF) | 0xAD000000 : c;
             })
             .setStrokeColorTop(0, 0)

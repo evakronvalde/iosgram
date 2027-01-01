@@ -135,13 +135,11 @@ public final class IosgramWrappedSecrets {
     }
 
     private static String readKey(String k) {
-        final String v = prefs().getString(k, "");
-        return v != null ? v.trim() : "";
+        return org.telegram.ui.iosgram.assistant.IosgramAssistantVault.read(prefs(), k);
     }
 
     private static void writeKey(String k, String v) {
-        final String clean = v != null ? v.trim() : "";
-        prefs().edit().putString(k, clean).apply();
+        org.telegram.ui.iosgram.assistant.IosgramAssistantVault.write(prefs(), k, v);
     }
 
     // ---- Privacy Toggles & Excluded Dialogs ---------------------------------------------------

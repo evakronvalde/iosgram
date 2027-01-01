@@ -75,6 +75,50 @@ public final class IosgramAccent {
         {0xFF5AC8FA, 0xFF007AFF}, {0xFFFF6FD8, 0xFF7B5CFA}, {0xFFFFB347, 0xFFFF5E62}, {0xFF43E97B, 0xFF1FA2FF}, {0xFFB24592, 0xFFF15F79},
     };
 
+    private static String scopeFor(Theme.ThemeAccent accent) {
+        if (accent == null || accent.parentTheme == null) return null;
+        return accent.parentTheme.getKey() + "_" + accent.id;
+    }
+
+    private static Theme.ThemeAccent activeAccent() {
+        try {
+            final Theme.ThemeInfo theme = Theme.getActiveTheme();
+            return theme != null ? theme.getAccent(false) : null;
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    private static boolean matchesLegacyOwnAccent(Theme.ThemeAccent accent) {
+        if (accent == null || accent.parentTheme == null || accent.id < 100) return false;
+        return prefs().getInt("accent_own_id_" + accent.parentTheme.getKey(), -1) == accent.id;
+    }
+
+    private static String bubbleFollowKey(Theme.ThemeAccent accent) {
+        final String s = scopeFor(accent);
+        return s != null ? "bubble_follow_" + s : null;
+    }
+
+    private static String bubbleC1Key(Theme.ThemeAccent accent) {
+        final String s = scopeFor(accent);
+        return s != null ? "bubble_c1_" + s : null;
+    }
+
+    private static String bubbleC2Key(Theme.ThemeAccent accent) {
+        final String s = scopeFor(accent);
+        return s != null ? "bubble_c2_" + s : null;
+    }
+
+    private static String inBubbleKey(Theme.ThemeAccent accent) {
+        final String s = scopeFor(accent);
+        return s != null ? "in_bubble_" + s : null;
+    }
+
+    private static String inBubble2Key(Theme.ThemeAccent accent) {
+        final String s = scopeFor(accent);
+        return s != null ? "in_bubble2_" + s : null;
+    }
+
     /**
      * #76 Q13: «как акцент» is now explicit — the bubbles take exactly the accent colour. (With myMessages* = 0 the
      * engine hue-shifted the theme bubble, which on dark themes gave the grey / black bubbles.)
@@ -82,8 +126,12 @@ public final class IosgramAccent {
     public static boolean followAccent() {
         try {
             final SharedPreferences p = prefs();
-            if (p.contains("bubble_follow")) return p.getBoolean("bubble_follow", true);
-            final Theme.ThemeAccent accent = Theme.getActiveTheme().getAccent(false);
+            final Theme.ThemeAccent accent = activeAccent();
+            final String sk = bubbleFollowKey(accent);
+            if (sk != null && p.contains(sk)) return p.getBoolean(sk, true);
+            if (matchesLegacyOwnAccent(accent) && p.contains("bubble_follow")) {
+                return p.getBoolean("bubble_follow", true);
+            }
             return accent == null || accent.myMessagesAccentColor == 0;
         } catch (Throwable e) {
             return true;
@@ -119,23 +167,39 @@ public final class IosgramAccent {
     private static Integer inBubbleCache;
 
     public static int inBubble() {
-        if (inBubbleCache == null) {
-            try {
-                inBubbleCache = prefs().getInt("in_bubble", 0);
-            } catch (Throwable e) {
-                return 0;
+        return inBubbleFor(activeAccent());
+    }
+
+    private static int inBubbleFor(Theme.ThemeAccent accent) {
+        try {
+            final SharedPreferences p = prefs();
+            final String sk = inBubbleKey(accent);
+            if (sk != null && p.contains(sk)) return p.getInt(sk, 0);
+            if (matchesLegacyOwnAccent(accent) && p.contains("in_bubble")) {
+                return p.getInt("in_bubble", 0);
             }
+        } catch (Throwable ignore) {
         }
-        return inBubbleCache;
+        return 0;
     }
 
     /** #77 R14: the second colour of an incoming gradient (0 = solid). */
     public static int inBubble2() {
+        return inBubble2For(activeAccent());
+    }
+
+    private static int inBubble2For(Theme.ThemeAccent accent) {
         try {
-            return inBubble() == 0 ? 0 : prefs().getInt("in_bubble2", 0);
-        } catch (Throwable e) {
-            return 0;
+            if (inBubbleFor(accent) == 0) return 0;
+            final SharedPreferences p = prefs();
+            final String sk = inBubble2Key(accent);
+            if (sk != null && p.contains(sk)) return p.getInt(sk, 0);
+            if (matchesLegacyOwnAccent(accent)) {
+                return p.getInt("in_bubble2", 0);
+            }
+        } catch (Throwable ignore) {
         }
+        return 0;
     }
 
     /** #77 R14: incoming presets {c1, c2}: 0 = the theme's colour, then solid colours, then gradients. */
@@ -150,8 +214,16 @@ public final class IosgramAccent {
 
     public static void setInBubble(int color, int color2, boolean custom) {
         final int c2 = color == 0 || color2 == 0 ? 0 : color2 | 0xFF000000;
-        prefs().edit().putInt("in_bubble2", c2).apply();
-        if (custom && color != 0) prefs().edit().putInt("in_bubble_last_custom2", c2).apply();
+        final Theme.ThemeInfo theme = Theme.getActiveTheme();
+        final Theme.ThemeAccent accent = theme != null ? ownAccent(theme) : null;
+        final SharedPreferences.Editor e = prefs().edit();
+        if (accent != null) {
+            e.putInt(inBubble2Key(accent), c2);
+        } else {
+            e.putInt("in_bubble2", c2);
+        }
+        if (custom && color != 0) e.putInt("in_bubble_last_custom2", c2);
+        e.apply();
         setInBubble(color, custom);
     }
 
@@ -162,13 +234,29 @@ public final class IosgramAccent {
     public static void setInBubble(int color, boolean custom) {
         final int c = color == 0 ? 0 : color | 0xFF000000;
         inBubbleCache = c;
-        final SharedPreferences.Editor e = prefs().edit().putInt("in_bubble", c);
+        final Theme.ThemeInfo theme = Theme.getActiveTheme();
+        final Theme.ThemeAccent curAccent = theme != null ? theme.getAccent(false) : null;
+        final Theme.ThemeAccent accent = theme != null ? ownAccent(theme) : null;
+        final SharedPreferences.Editor e = prefs().edit();
+        if (accent != null) {
+            e.putInt(inBubbleKey(accent), c);
+        } else {
+            e.putInt("in_bubble", c);
+        }
         if (custom && c != 0) e.putInt("in_bubble_last_custom", c);
         e.apply();
         // #77 R14: refreshed on the next frame, not inside the touch / picker callback (a crash was reported there)
+        final boolean needSwitch = accent != null && (curAccent == null || curAccent.id != accent.id);
         org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
             try {
-                Theme.refreshThemeColors(false, true);
+                if (accent != null) {
+                    Theme.saveThemeAccents(theme, true, false, false, false);
+                }
+                if (needSwitch) {
+                    Theme.switchThemeWithReveal(theme, Theme.isCurrentThemeNight(), accent.id, null);
+                } else {
+                    Theme.refreshThemeColors(false, true);
+                }
             } catch (Throwable t) {
                 FileLog.e(t);
             }
@@ -187,25 +275,26 @@ public final class IosgramAccent {
      */
     public static void repairOwnBubbles(Theme.ThemeAccent accent) {
         if (!org.telegram.ui.ios.chat.IosChatMetrics.ENABLED || accent == null || accent.parentTheme == null) return;
-        if (!prefs().contains("bubble_c1")) return;
-        boolean own = prefs().getInt("accent_own_id_" + accent.parentTheme.getKey(), -1) == accent.id;
-        if (!own) {
-            final Theme.ThemeAccent cur = accent.parentTheme.getAccent(false);
-            own = cur == accent && (accent.parentTheme == Theme.getActiveTheme() || accent.parentTheme == Theme.getCurrentNightTheme()
-                || accent.parentTheme == Theme.getCurrentTheme());
-        }
-        if (own) repairBubbles(accent);
+        final String sk1 = bubbleC1Key(accent);
+        final boolean hasScoped = sk1 != null && prefs().contains(sk1);
+        final boolean hasLegacy = matchesLegacyOwnAccent(accent) && prefs().contains("bubble_c1");
+        if (!hasScoped && !hasLegacy) return;
+        repairBubbles(accent);
     }
 
     public static void repairBubbles(Theme.ThemeAccent accent) {
         if (!org.telegram.ui.ios.chat.IosChatMetrics.ENABLED || accent == null || accent.accentColor == 0) return;
-        // #77 R14: the choice is stored by us (bubble_c1 / bubble_c2) and forced onto the accent on every refresh —
-        // a stale gradient1 of an older choice made the bubbles a grey → purple screen-high gradient (the preview at the
-        // top of the list showed the grey end, the chat the purple one)
+        // Scope custom bubble colors strictly per (themeKey, accentId) so built-in themes (e.g. Day Classic)
+        // and separate generated themes never overwrite each other.
         try {
             final SharedPreferences p = prefs();
-            if (p.contains("bubble_c1")) {
-                final int c1 = p.getInt("bubble_c1", 0), c2 = p.getInt("bubble_c2", 0);
+            final String sk1 = bubbleC1Key(accent);
+            final String sk2 = bubbleC2Key(accent);
+            final boolean useScoped = sk1 != null && p.contains(sk1);
+            final boolean useLegacy = !useScoped && matchesLegacyOwnAccent(accent) && p.contains("bubble_c1");
+            if (useScoped || useLegacy) {
+                final int c1 = p.getInt(useScoped ? sk1 : "bubble_c1", 0);
+                final int c2 = p.getInt(useScoped ? sk2 : "bubble_c2", 0);
                 final int base = c1 == 0 ? accent.accentColor | 0xFF000000 : c1 | 0xFF000000;
                 accent.myMessagesAccentColor = base;
                 accent.myMessagesGradientAccentColor1 = c1 != 0 && c2 != 0 ? c2 | 0xFF000000 : base;
@@ -219,13 +308,14 @@ public final class IosgramAccent {
         if (accent.id < 100) return;
         if (accent.myMessagesAccentColor == 0 && accent.myMessagesGradientAccentColor1 == 0) {
             if (followAccent()) {
-                if (!prefs().contains("bubble_follow")) prefs().edit().putBoolean("bubble_follow", true).apply();
+                final String fk = bubbleFollowKey(accent);
+                if (fk != null && !prefs().contains(fk)) prefs().edit().putBoolean(fk, true).apply();
                 accent.myMessagesAccentColor = accent.accentColor | 0xFF000000;
                 accent.myMessagesGradientAccentColor1 = accent.myMessagesAccentColor;
             }
         } else if (accent.myMessagesAccentColor != 0 && accent.myMessagesGradientAccentColor1 == 0) {
             accent.myMessagesGradientAccentColor1 = accent.myMessagesAccentColor;
-        } else if (followAccent() && accent.myMessagesAccentColor != (accent.accentColor | 0xFF000000)
+        } else if (matchesLegacyOwnAccent(accent) && followAccent() && accent.myMessagesAccentColor != (accent.accentColor | 0xFF000000)
                 && accent.myMessagesGradientAccentColor1 == accent.myMessagesAccentColor) {
             accent.myMessagesAccentColor = accent.accentColor | 0xFF000000;
             accent.myMessagesGradientAccentColor1 = accent.myMessagesAccentColor;
@@ -235,9 +325,10 @@ public final class IosgramAccent {
     /** Called by Theme.refreshThemeColors on the table being built. */
     public static void applyIncoming(android.util.SparseIntArray colors) {
         if (!org.telegram.ui.ios.chat.IosChatMetrics.ENABLED) return;
-        final int c = inBubble();
+        final Theme.ThemeAccent accent = activeAccent();
+        final int c = inBubbleFor(accent);
         if (c == 0) return;
-        final int c2 = inBubble2();
+        final int c2 = inBubble2For(accent);
         final int avg = c2 == 0 ? c : androidx.core.graphics.ColorUtils.blendARGB(c, c2, 0.5f);
         final boolean light = org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(avg) > 0.6f;
         final int text = light ? 0xFF000000 : 0xFFFFFFFF;
@@ -273,20 +364,21 @@ public final class IosgramAccent {
     }
 
     /**
-     * #80 U8: a theme made by «Тема из картинки» becomes the user's own accent of its base theme, and our stored bubble /
-     * incoming choice is set to it — otherwise repairBubbles would force the previous bubble colours onto it.
+     * #80 U8: a theme made by «Тема из картинки» stores its own bubble / incoming colours under its own
+     * (themeKey, accentId) scope so it never overwrites the user's existing accent or built-in themes.
      */
     public static void adoptGenerated(Theme.ThemeInfo base, Theme.ThemeAccent accent, int out1, int out2, int in) {
         final int c1 = out1 | 0xFF000000;
         final int c2 = out2 == 0 || (out2 | 0xFF000000) == c1 ? 0 : out2 | 0xFF000000;
+        final int inColor = (in | 0xFF000000) == 0xFFFFFFFF ? 0 : in | 0xFF000000;
+        final String scope = base.getKey() + "_" + accent.id;
         prefs().edit()
-            .putInt("accent_own_id_" + base.getKey(), accent.id)
-            .putBoolean("bubble_follow", false)
-            .putInt("bubble_c1", c1)
-            .putInt("bubble_c2", c2)
+            .putBoolean("bubble_follow_" + scope, false)
+            .putInt("bubble_c1_" + scope, c1)
+            .putInt("bubble_c2_" + scope, c2)
+            .putInt("in_bubble_" + scope, inColor)
+            .putInt("in_bubble2_" + scope, 0)
             .apply();
-        final int inColor = (in | 0xFF000000) == 0xFFFFFFFF ? 0 : in | 0xFF000000; // white = the light theme's own colour
-        setInBubble(inColor, 0, inColor != 0);
     }
 
     public static boolean applyBubbles(int c1, int c2, boolean custom, View from) {
@@ -307,8 +399,11 @@ public final class IosgramAccent {
             accent.myMessagesGradientAccentColor3 = 0;
             accent.myMessagesAnimated = false;
             accent.info = null;
-            final SharedPreferences.Editor e = prefs().edit().putBoolean("bubble_follow", follow)
-                .putInt("bubble_c1", follow ? 0 : base).putInt("bubble_c2", !follow && c2 != 0 ? c2 | 0xFF000000 : 0);
+            final String scope = scopeFor(accent);
+            final SharedPreferences.Editor e = prefs().edit()
+                .putBoolean("bubble_follow_" + scope, follow)
+                .putInt("bubble_c1_" + scope, follow ? 0 : base)
+                .putInt("bubble_c2_" + scope, !follow && c2 != 0 ? c2 | 0xFF000000 : 0);
             if (custom && !follow) {
                 e.putInt("bubble_last_custom", base);
                 e.putInt("bubble_last_custom2", c2 == 0 ? 0 : c2 | 0xFF000000);

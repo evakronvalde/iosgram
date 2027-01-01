@@ -121,6 +121,9 @@ public final class IosgramWrappedCoordinator {
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    private final Object pendingLock = new Object();
+    private int pendingYear = -1;
+    private int pendingMode = -1;
     private volatile ProgressState lastProgress;
     private volatile int activeYear = -1;
     private volatile PreparedYear lastPrepared;
@@ -157,12 +160,19 @@ public final class IosgramWrappedCoordinator {
 
     /** Loads a fully cached year offline if available and fresh (returns null if collection is needed). */
     public PreparedYear loadCachedOffline(int year) {
+        return loadCachedOffline(year, false);
+    }
+
+    /** Loads a cached year; when {@code allowStale} is true, returns a valid saved narrative even if pipeline_rev or pending dialogs differ. */
+    public PreparedYear loadCachedOffline(int year, boolean allowStale) {
         final IosgramWrappedStore base = IosgramWrappedStore.getInstance(account);
         final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
         final IosgramWrappedV3Store.CachedRun run = v3.loadRun(year);
         if (run == null || run.narrative == null || run.narrative.cards.isEmpty()) return null;
-        if (!PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year))) return null;
-        if (base.getPendingDialogsCount(year) > 0) return null;
+        if (!allowStale) {
+            if (!PIPELINE_REV.equals(v3.getMeta("pipeline_rev_" + year))) return null;
+            if (base.getPendingDialogsCount(year) > 0) return null;
+        }
         final IosgramWrappedStore.PeriodStats stats = base.loadYear(year);
         if (stats == null || stats.sentMessages == 0) return null;
         applyFrozenMusicSnapshot(v3, year, stats);
@@ -201,9 +211,20 @@ public final class IosgramWrappedCoordinator {
             return;
         }
         if (running.get()) {
+            synchronized (pendingLock) {
+                pendingYear = year;
+                pendingMode = mode;
+            }
             cancel();
+            return;
         }
-        if (!running.compareAndSet(false, true)) return;
+        if (!running.compareAndSet(false, true)) {
+            synchronized (pendingLock) {
+                pendingYear = year;
+                pendingMode = mode;
+            }
+            return;
+        }
         activeYear = year;
         cancelled.set(false);
 
@@ -472,7 +493,9 @@ public final class IosgramWrappedCoordinator {
                 && existing.narrative != null && !existing.narrative.cards.isEmpty()
                 && (summary.summaryHash.equals(existing.summaryHash)
                     || (existing.sentCount > 0 && Math.abs(input.sentMessages - existing.sentCount) * 10 <= existing.sentCount))
-                && (!existing.provider.equals("local") || !IosgramWrappedSecrets.hasAnyLlmKey());
+                && (!"local".equals(existing.provider)
+                    || !IosgramWrappedSecrets.isAiEnabled()
+                    || !IosgramWrappedSecrets.hasAnyLlmKey());
 
             if (canReuseRun) {
                 narrative = existing.narrative;
@@ -544,6 +567,17 @@ public final class IosgramWrappedCoordinator {
             emitError(year, ru ? "Не удалось собрать итоги: " + t.getMessage() : "Failed to prepare Wrapped: " + t.getMessage());
         } finally {
             running.set(false);
+            final int nextYear;
+            final int nextMode;
+            synchronized (pendingLock) {
+                nextYear = pendingYear;
+                nextMode = pendingMode;
+                pendingYear = -1;
+                pendingMode = -1;
+            }
+            if (nextYear > 0 && nextMode >= 0) {
+                startPrepareInternal(nextYear, nextMode);
+            }
         }
     }
 
@@ -554,22 +588,25 @@ public final class IosgramWrappedCoordinator {
             return;
         }
         final boolean ru = IosgramConfig.isRussian();
-        Utilities.globalQueue.postRunnable(() -> {
+        IosgramWrappedLlm.runTldrAsync(() -> {
             try {
                 final IosgramWrappedNarrative.CardNarrative updated = IosgramWrappedLlm.regenerateSingleCard(
-                    cardId, cur.input, cur.summary, ru, new AtomicBoolean(false));
+                    cardId, cur.input, cur.summary, ru, cancelled);
                 if (updated != null) {
-                    for (int i = 0; i < cur.narrative.cards.size(); i++) {
-                        if (cur.narrative.cards.get(i).id.equals(cardId)) {
-                            cur.narrative.cards.set(i, updated);
-                            break;
+                    synchronized (cur) {
+                        for (int i = 0; i < cur.narrative.cards.size(); i++) {
+                            if (cur.narrative.cards.get(i).id.equals(cardId)) {
+                                cur.narrative.cards.set(i, updated);
+                                break;
+                            }
                         }
+                        final String sm = cur.narrative.sourceMode != null ? cur.narrative.sourceMode : "local";
+                        final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
+                        v3.saveRun(year, cur.summary.summaryHash, cur.summary.json,
+                            sm.replace("ai_", ""), cur.narrative.modelUsed,
+                            cur.input.sentMessages, cur.narrative, cur.cardImagePaths, cur.cardCandidates);
+                        lastPrepared = cur;
                     }
-                    final IosgramWrappedV3Store v3 = IosgramWrappedV3Store.getInstance(account);
-                    v3.saveRun(year, cur.summary.summaryHash, cur.summary.json,
-                        cur.narrative.sourceMode.replace("ai_", ""), cur.narrative.modelUsed,
-                        cur.input.sentMessages, cur.narrative, cur.cardImagePaths, cur.cardCandidates);
-                    lastPrepared = cur;
                 }
                 AndroidUtilities.runOnUIThread(() -> { if (onDone != null) onDone.run(cur); });
             } catch (Throwable e) {
@@ -587,14 +624,19 @@ public final class IosgramWrappedCoordinator {
             if (!TextUtils.isEmpty(path)) {
                 final PreparedYear cur = getLastPrepared(year);
                 final List<String> list;
-                if (cur != null && cur.cardImagePaths.get(cardId) != null) {
-                    list = new ArrayList<>(cur.cardImagePaths.get(cardId));
+                if (cur != null) {
+                    synchronized (cur) {
+                        final List<String> prev = cur.cardImagePaths.get(cardId);
+                        list = prev != null ? new ArrayList<>(prev) : new ArrayList<>();
+                        while (list.size() <= slotIndex) list.add("");
+                        list.set(slotIndex, path);
+                        cur.cardImagePaths.put(cardId, list);
+                    }
                 } else {
                     list = new ArrayList<>();
+                    while (list.size() <= slotIndex) list.add("");
+                    list.set(slotIndex, path);
                 }
-                while (list.size() <= slotIndex) list.add("");
-                list.set(slotIndex, path);
-                if (cur != null) cur.cardImagePaths.put(cardId, list);
                 IosgramWrappedV3Store.getInstance(account).updateCardImages(year, cardId, list);
             }
             AndroidUtilities.runOnUIThread(() -> { if (onDone != null) onDone.run(path); });

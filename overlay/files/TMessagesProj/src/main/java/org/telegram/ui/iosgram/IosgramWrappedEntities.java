@@ -1100,11 +1100,11 @@ public final class IosgramWrappedEntities {
 
     private static final Pattern RE_URL = Pattern.compile("https?://\\S+|t\\.me/\\S+|www\\.\\S+", Pattern.CASE_INSENSITIVE);
     private static final Pattern RE_EMAIL = Pattern.compile("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}");
-    private static final Pattern RE_TOKEN = Pattern.compile("\\b(?:AIza[0-9A-Za-z_\\-]{16,}|sk-[0-9A-Za-z_\\-]{16,}|tvly-[0-9A-Za-z_\\-]{12,}|ghp_[0-9A-Za-z]{20,}|gsk_[0-9A-Za-z_\\-]{16,}|Bearer\\s+\\S+|bot\\d+:[A-Za-z0-9_\\-]{20,})");
+    private static final Pattern RE_TOKEN = Pattern.compile("(?<![A-Za-z0-9_])(?:AIza[0-9A-Za-z_\\-]{16,}|sk-[0-9A-Za-z_\\-]{16,}|tvly-[0-9A-Za-z_\\-]{12,}|ghp_[0-9A-Za-z]{20,}|gho_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|gsk_[0-9A-Za-z_\\-]{16,}|xox[baprs]-[0-9A-Za-z\\-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{8,}|Bearer\\s+\\S+|bot\\d+:[A-Za-z0-9_\\-]{20,})");
     private static final Pattern RE_PHONE = Pattern.compile("(?:\\+?\\d[\\s\\-()]{0,2}){9,15}\\d");
     private static final Pattern RE_LONG_DIGITS = Pattern.compile("\\b\\d{5,}\\b");
     private static final Pattern RE_HANDLE = Pattern.compile("(?<![A-Za-z0-9_])@[A-Za-z0-9_]{3,32}");
-    private static final Pattern RE_PASS = Pattern.compile("(?i)(парол[ьяе]?|password|passwd|пин|pin|cvv|cvc|секретн\\w*\\s+слов\\w*)\\s*[:=\\-]?\\s*\\S+");
+    private static final Pattern RE_PASS = Pattern.compile("(?iu)(?<![\\p{L}\\p{N}_])(?:парол[ьяеи]|password|passwd|пин[-\\s]?код|pin\\s*code|pin|cvv|cvc|секретн\\p{L}*\\s+слов\\p{L}*)(?:\\s*[:=\\-]\\s*|\\s+)\\S+");
 
     public static boolean isSensitiveOrServiceText(String text) {
         if (text == null || text.isEmpty()) return true;
@@ -1113,8 +1113,11 @@ public final class IosgramWrappedEntities {
             if (low.contains(sub)) return true;
         }
         if (low.contains("пароль:") || low.contains("password:") || low.contains("seed phrase")
-                || low.contains("мнемоник") || low.contains("private key") || low.contains("aiza")
-                || low.contains("tvly-") || low.contains("sk-proj-") || low.contains("bearer ")) {
+                || low.contains("seed-фраз") || low.contains("сид фраз") || low.contains("мнемоник")
+                || low.contains("private key") || low.contains("aiza")
+                || low.contains("tvly-") || low.contains("sk-proj-") || low.contains("sk-ant-")
+                || low.contains("github_pat_") || low.contains("xoxb-") || low.contains("akia")
+                || low.contains("bearer ")) {
             return true;
         }
         int digits = 0;

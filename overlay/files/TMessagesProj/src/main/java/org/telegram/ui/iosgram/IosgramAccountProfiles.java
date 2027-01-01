@@ -62,9 +62,25 @@ public final class IosgramAccountProfiles {
         return false;
     }
 
+    /**
+     * The interface scale (ui_scale / ui_scale_custom_pt) describes the device screen, not the account: it must never
+     * be stored in or restored from a per-account slot, otherwise switching accounts could bring back an old
+     * "System" value (the UI suddenly gets larger than the 415 pt default).
+     */
+    private static boolean deviceOnlyKey(String file, String key) {
+        return "ios_ui".equals(file)
+                && (org.telegram.ui.ios.IosUiScale.KEY.equals(key) || org.telegram.ui.ios.IosUiScale.KEY_CUSTOM_PT.equals(key));
+    }
+
     private static Map<String, ?> snapshot(String file, boolean mixed) {
         final Map<String, ?> all = prefs(file).getAll();
-        if (!mixed) return all;
+        if (!mixed) {
+            final HashMap<String, Object> out = new HashMap<>();
+            for (Map.Entry<String, ?> e : all.entrySet()) {
+                if (!deviceOnlyKey(file, e.getKey())) out.put(e.getKey(), e.getValue());
+            }
+            return out;
+        }
         final HashMap<String, Object> out = new HashMap<>();
         for (Map.Entry<String, ?> e : all.entrySet()) {
             if (mixedKey(e.getKey())) out.put(e.getKey(), e.getValue());
@@ -122,8 +138,13 @@ public final class IosgramAccountProfiles {
                 final Map<String, Object> target = slotData(f, to);
                 if (!target.equals(new HashMap<>(snapshot(f, false)))) {
                     changed = true;
+                    final HashMap<String, Object> keep = new HashMap<>();
+                    for (Map.Entry<String, ?> e : prefs(f).getAll().entrySet()) {
+                        if (deviceOnlyKey(f, e.getKey())) keep.put(e.getKey(), e.getValue());
+                    }
                     final SharedPreferences.Editor ed = prefs(f).edit().clear();
                     for (Map.Entry<String, Object> e : target.entrySet()) put(ed, e.getKey(), e.getValue());
+                    for (Map.Entry<String, Object> e : keep.entrySet()) put(ed, e.getKey(), e.getValue());
                     ed.commit();
                 }
             }

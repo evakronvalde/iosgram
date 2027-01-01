@@ -21,7 +21,7 @@ public final class IosgramConfig {
     /** The app's own name (F0.4). */
     public static final String APP_NAME = "iOSgram";
     /** #72 M4: the build stage, compared with the «version» of an update manifest. Bump with every stage. */
-    public static final String STAGE = "34.6";
+    public static final String STAGE = "34.7";
     /** 33h5: версия оригинального Telegram для Android, на котором основан форк (строка «Telegram для Android» в настройках). */
     public static final String UPSTREAM_VERSION = "13.4.6";
     public static final int UPSTREAM_CODE = 7421;
@@ -614,6 +614,7 @@ public final class IosgramConfig {
     private static final String KEY_BYEDPI_IPV4_ONLY = "byedpi_ipv4_only";
     private static final String KEY_BYEDPI_DOH_ENABLED = "byedpi_doh_enabled";
     private static final String KEY_BYEDPI_PROXY_ALL = "byedpi_proxy_all";
+    private static final String KEY_BYEDPI_DEBUG_LOG = "byedpi_debug_log";
 
     /** Built-in DPI bypass mode (0=Auto/ByeDPI, 1=TLS Record Split, 2=SNI TCP Split, 3=Off, 4=OOB+TLS Split). */
     public static int musicDpiBypassMode() {
@@ -706,6 +707,18 @@ public final class IosgramConfig {
 
     public static void setByeDpiProxyAllHosts(boolean v) {
         prefs().edit().putBoolean(KEY_BYEDPI_PROXY_ALL, v).apply();
+    }
+
+    public static boolean byeDpiDebugLog() {
+        try {
+            return prefs().getBoolean(KEY_BYEDPI_DEBUG_LOG, false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    public static void setByeDpiDebugLog(boolean v) {
+        prefs().edit().putBoolean(KEY_BYEDPI_DEBUG_LOG, v).apply();
     }
 
     public static boolean strictNoDirectHttpUnderMtproto() {
@@ -926,6 +939,10 @@ public final class IosgramConfig {
             final java.util.HashMap<String, String> map = getI18nMap(lang);
             final String hit = map.get(en);
             resolved = hit != null ? hit : en;
+        }
+        final String custom = IosgramLangCustomizer.overrideText(en, resolved);
+        if (custom != null) {
+            return custom;
         }
         // follows the user's lowercase language file (IosStrings, #51/#54) like the rest of the UI
         return org.telegram.ui.ios.IosStrings.lowerServerText(resolved);

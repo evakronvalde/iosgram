@@ -1618,12 +1618,24 @@ public final class IosgramWrappedCore {
             }
 
             if (!out.coincidences.isEmpty()) root.put("coincidences", out.coincidences);
-            if (!in.topGroups.isEmpty()) root.put("groups", packCounts(in.topGroups, 5));
-            if (in.includeChannels && !in.favChannels.isEmpty()) root.put("fav_channels", packCounts(in.favChannels, 6));
-            if (!in.ownChannels.isEmpty()) root.put("own_channels", packCounts(in.ownChannels, 3));
+            if (!in.topGroups.isEmpty()) root.put("groups", packMaskedCounts(in.topGroups, 5, nameMask, extraNames));
+            if (in.includeChannels && !in.favChannels.isEmpty()) root.put("fav_channels", packMaskedCounts(in.favChannels, 6, nameMask, extraNames));
+            if (in.includeOwnChannel && !in.ownChannels.isEmpty()) root.put("own_channels", packMaskedCounts(in.ownChannels, 3, nameMask, extraNames));
             root.put("eligible_cards", out.eligibleCards);
             root.put("ev", out.evidence);
             return root;
+        }
+
+        private static List<Object> packMaskedCounts(List<CountItem> items, int max,
+                                                     Map<String, String> nameMask, List<String> extraNames) {
+            final List<Object> out = new ArrayList<>();
+            for (int i = 0; i < Math.min(max, items.size()); i++) {
+                final String masked = IosgramWrappedEntities.maskNamesInText(items.get(i).label, nameMask, extraNames);
+                final String lbl = masked != null ? masked : "";
+                final String clipped = lbl.length() > 44 ? lbl.substring(0, 43).trim() + "…" : lbl;
+                out.add(Arrays.asList(clipped, items.get(i).count));
+            }
+            return out;
         }
 
         private static List<Object> packCounts(List<CountItem> items, int max) {
@@ -1957,7 +1969,9 @@ public final class IosgramWrappedCore {
                 final MiniJson p = new MiniJson(stripped);
                 final Object val = p.readValue(0);
                 p.skipWs();
-                return p.pos == p.src.length() ? val : val;
+                // Allow LLMs to trail brief commentary after a complete root object/array,
+                // while still rejecting partial garbage when nothing valid was parsed.
+                return val;
             } catch (Throwable t) {
                 return null;
             }
@@ -2080,7 +2094,14 @@ public final class IosgramWrappedCore {
                 while (pos < src.length() && Character.isDigit(src.charAt(pos))) pos++;
             }
             final String num = src.substring(start, pos);
-            return isFloat ? (Number) Double.parseDouble(num) : (Number) Long.parseLong(num);
+            if (isFloat) {
+                return Double.parseDouble(num);
+            }
+            try {
+                return Long.parseLong(num);
+            } catch (NumberFormatException overflow) {
+                return Double.parseDouble(num);
+            }
         }
 
         private void skipWs() {
@@ -2200,6 +2221,11 @@ public final class IosgramWrappedCore {
         }
 
         public static List<String> strList(Map<String, Object> m, String k) {
+            return new ArrayList<>(new LinkedHashSet<>(strListOrdered(m, k)));
+        }
+
+        /** Like {@link #strList} but preserves element order and duplicates (e.g. quiz options). */
+        public static List<String> strListOrdered(Map<String, Object> m, String k) {
             final List<String> out = new ArrayList<>();
             final List<Object> raw = m == null ? null : asList(m.get(k));
             if (raw != null) {
@@ -2210,7 +2236,7 @@ public final class IosgramWrappedCore {
                     }
                 }
             }
-            return new ArrayList<>(new LinkedHashSet<>(out));
+            return out;
         }
     }
 }

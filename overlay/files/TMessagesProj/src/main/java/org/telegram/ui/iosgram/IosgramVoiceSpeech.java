@@ -22,6 +22,7 @@ import java.net.HttpURLConnection;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Locale;
@@ -45,7 +46,6 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.LaunchActivity;
-import org.telegram.ui.ios.IosColorTokens;
 import org.telegram.ui.ios.IosColors;
 import org.telegram.ui.ios.IosFonts;
 import org.telegram.ui.iv.RichTextStyle;
@@ -58,6 +58,10 @@ public final class IosgramVoiceSpeech {
     public static final String LANG_RU = "ru";
     private static final String URL_EN = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip";
     private static final String URL_RU = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip";
+    private static final String SHA256_EN = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498";
+    private static final String SHA256_RU = "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4";
+    private static final long EXPECTED_SIZE_EN = 41_205_931L;
+    private static final long EXPECTED_SIZE_RU = 46_236_750L;
     private static volatile Model cachedModel;
     private static volatile String loadedLang;
     private static int activeTranscriptions;
@@ -223,6 +227,58 @@ public final class IosgramVoiceSpeech {
         runRecognitionAsync(messageObject, strPreferredLang, callback);
     }
 
+    /** Transcribes an arbitrary local audio/video file (used by the built-in iOSgram assistant). */
+    public static void transcribeFile(final File file, final Utilities.Callback<String> callback) {
+        if (callback == null) {
+            return;
+        }
+        if (file == null || !file.exists() || file.length() <= 0) {
+            AndroidUtilities.runOnUIThread(() -> callback.run(""));
+            return;
+        }
+        String lang = preferredLang();
+        if (!isModelInstalled(lang)) {
+            final String alt = LANG_RU.equals(lang) ? LANG_EN : LANG_RU;
+            if (!isModelInstalled(alt)) {
+                final String reqLang = lang;
+                AndroidUtilities.runOnUIThread(() -> promptDownloadAndRun(reqLang, ok -> {
+                    if (Boolean.TRUE.equals(ok)) {
+                        runFileRecognitionAsync(file, reqLang, callback);
+                    } else {
+                        callback.run("");
+                    }
+                }));
+                return;
+            }
+            lang = alt;
+        }
+        runFileRecognitionAsync(file, lang, callback);
+    }
+
+    private static void runFileRecognitionAsync(final File file, final String lang, final Utilities.Callback<String> callback) {
+        QUEUE.postRunnable(() -> {
+            String result = "";
+            Model model = null;
+            try {
+                model = acquireModel(lang);
+                if (model != null) {
+                    final String decoded = decodeAndRecognize(null, file, model);
+                    if (decoded != null) {
+                        result = decoded.trim();
+                    }
+                }
+            } catch (Throwable th) {
+                FileLog.e(th);
+            } finally {
+                if (model != null) {
+                    releaseModel();
+                }
+            }
+            final String out = result;
+            AndroidUtilities.runOnUIThread(() -> callback.run(out));
+        });
+    }
+
     static void lambda_transcribeMessage_0(MessageObject messageObject, String str, Utilities.Callback callback, Boolean bool) {
         if (bool.booleanValue()) {
             runRecognitionAsync(messageObject, str, callback);
@@ -306,16 +362,50 @@ public final class IosgramVoiceSpeech {
         }
     }
 
+    private static long parseContentLength(HttpURLConnection conn, long fallback) {
+        try {
+            final String h = conn.getHeaderField("Content-Length");
+            if (h != null && !h.trim().isEmpty()) {
+                final long v = Long.parseLong(h.trim());
+                if (v > 0L) return v;
+            }
+        } catch (Throwable ignore) {
+        }
+        return fallback;
+    }
+
+    private static String toHexLower(byte[] bytes) {
+        final char[] hex = "0123456789abcdef".toCharArray();
+        final char[] out = new char[bytes.length * 2];
+        for (int i = 0; i < bytes.length; i++) {
+            final int v = bytes[i] & 0xFF;
+            out[i * 2] = hex[v >>> 4];
+            out[i * 2 + 1] = hex[v & 0x0F];
+        }
+        return new String(out);
+    }
+
     private static boolean downloadAndExtractModel(String lang, AtomicBoolean cancelled, Utilities.Callback<Integer> onPct) {
-        final String url = LANG_EN.equals(lang) ? URL_EN : URL_RU;
-        final File zipTmp = new File(modelsRoot(), lang + "_download.zip.tmp");
+        final boolean isEn = LANG_EN.equals(lang);
+        final String url = isEn ? URL_EN : URL_RU;
+        final String expectedSha = isEn ? SHA256_EN : SHA256_RU;
+        final long expectedSize = isEn ? EXPECTED_SIZE_EN : EXPECTED_SIZE_RU;
+        final File root = modelsRoot();
+        final long requiredSpace = Math.max(180L * 1024L * 1024L, expectedSize * 3L);
+        if (root.getUsableSpace() > 0L && root.getUsableSpace() < requiredSpace) {
+            FileLog.e("IosgramVoiceSpeech: insufficient free space for model " + lang
+                + " (need " + requiredSpace + ", usable " + root.getUsableSpace() + ")");
+            return false;
+        }
+        final File zipTmp = new File(root, lang + "_download.zip.tmp");
         final File targetDir = modelDir(lang);
         HttpURLConnection conn = null;
         try {
             conn = IosgramHttp.open(url, 15_000, 30_000);
             conn.setInstanceFollowRedirects(true);
             if (conn.getResponseCode() != 200) return false;
-            final long total = conn.getContentLengthLong();
+            final long total = parseContentLength(conn, expectedSize);
+            final MessageDigest sha = MessageDigest.getInstance("SHA-256");
             long readBytes = 0;
             int lastPct = -1;
             try (InputStream in = new BufferedInputStream(conn.getInputStream());
@@ -328,6 +418,7 @@ public final class IosgramVoiceSpeech {
                         return false;
                     }
                     out.write(buf, 0, n);
+                    sha.update(buf, 0, n);
                     readBytes += n;
                     if (total > 0) {
                         final int pct = (int) Math.min(99, (readBytes * 100L) / total);
@@ -338,9 +429,18 @@ public final class IosgramVoiceSpeech {
                     }
                 }
             }
+            final String actualSha = toHexLower(sha.digest());
+            if (readBytes <= 0L || !expectedSha.equalsIgnoreCase(actualSha)) {
+                FileLog.e("IosgramVoiceSpeech: SHA-256 mismatch for " + lang
+                    + " (expected " + expectedSha + ", got " + actualSha + ", bytes=" + readBytes + ")");
+                zipTmp.delete();
+                return false;
+            }
             deleteRec(targetDir);
             targetDir.mkdirs();
             final String canonicalBase = targetDir.getCanonicalPath() + File.separator;
+            final long maxExtractedBytes = 250L * 1024L * 1024L;
+            long extractedBytes = 0L;
             try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipTmp)))) {
                 ZipEntry entry;
                 final byte[] buf = new byte[16 * 1024];
@@ -361,6 +461,10 @@ public final class IosgramVoiceSpeech {
                         try (FileOutputStream fos = new FileOutputStream(outFile)) {
                             int len;
                             while ((len = zis.read(buf)) > 0) {
+                                extractedBytes += len;
+                                if (extractedBytes > maxExtractedBytes) {
+                                    throw new SecurityException("Vosk archive exceeded max extracted size");
+                                }
                                 fos.write(buf, 0, len);
                             }
                         }
@@ -648,7 +752,7 @@ public final class IosgramVoiceSpeech {
             short sRound = (short) Math.round((((double) sArr[iMin]) * (1.0d - d3)) + (((double) sArr[Math.min(i7, iMin + 1)]) * d3));
             int i8 = i6 << 1;
             bArr[i8] = (byte) (sRound & 255);
-            bArr[i8 + 1] = (byte) ((sRound >> 8) & IosColorTokens.chatList_itemBackgroundColor);
+            bArr[i8 + 1] = (byte) ((sRound >> 8) & 0xFF);
         }
         return bArr;
     }
