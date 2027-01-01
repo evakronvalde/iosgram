@@ -812,7 +812,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
             r.platform = "android";
             req = r;
         }
-        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (gen != this.loadGeneration || getContext() == null || this.bodyContainer == null) return;
             final String signed = res instanceof TLGen_WebViewResult ? ((TLGen_WebViewResult) res).url : null;
             if (TextUtils.isEmpty(signed)) {

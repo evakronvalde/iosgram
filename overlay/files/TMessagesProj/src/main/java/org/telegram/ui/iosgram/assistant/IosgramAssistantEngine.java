@@ -2810,14 +2810,14 @@ public final class IosgramAssistantEngine {
             if (chat instanceof TLGen_Chat_channel || chat instanceof TLGen_Chat_channelForbidden) {
                 final TLMethod_channels_getMessages r = new TLMethod_channels_getMessages();
                 r.channel = mc.getInputChannel(chat);
-                r.id.add(msgId);
+                r.id.add(org.telegram.messenger.MessagesController.getInputMessage(msgId));
                 req = r;
             } else {
                 final TLMethod_messages_getMessages r = new TLMethod_messages_getMessages();
-                r.id.add(msgId);
+                r.id.add(org.telegram.messenger.MessagesController.getInputMessage(msgId));
                 req = r;
             }
-            org.telegram.tgnet.ConnectionsManager.getInstance(acc).sendRequest(req, (resp, err) -> {
+            org.telegram.tgnet.ConnectionsManager.getInstance(acc).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (resp, err) -> {
                 if (err != null || !(resp instanceof TLGen_messages_Messages)) {
                     fail.run(IosgramConfig.t("Не удалось получить сообщение #" + msgId
                         + (err != null && !TextUtils.isEmpty(err.text) ? " (`" + err.text + "`)" : "") + ".",

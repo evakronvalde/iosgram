@@ -689,7 +689,7 @@ public final class IosgramAssistantPostSheet {
     private static PollSendParams buildPoll(String question, String rawOptions, boolean quiz, boolean multi, boolean pub, String solution) {
         final String[] lines = rawOptions.split("\n");
         final TLRPC.TL_messageMediaPoll media = new TLRPC.TL_messageMediaPoll();
-        final TLGen_Poll poll = new TLGen_Poll();
+        final TLGen_Poll poll = new TLGen_Poll_poll();
         poll.id = Utilities.random.nextLong();
         poll.question = new TLRPC.TL_textWithEntities();
         poll.question.text = question;

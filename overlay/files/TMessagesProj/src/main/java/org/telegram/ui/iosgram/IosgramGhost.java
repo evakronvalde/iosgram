@@ -101,7 +101,7 @@ public final class IosgramGhost {
         }
         final TLMethod_account_updateStatus req = new TLMethod_account_updateStatus();
         req.offline = true;
-        ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {});
+        ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> {});
     }
 
     public static void pushOfflineAllAccounts() {

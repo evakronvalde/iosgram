@@ -1,5 +1,7 @@
 package org.telegram.ui.iosgram;
 
+import org.telegram.tlgen.*;
+
 import javax.net.ssl.SNIHostName;
 import android.app.Activity;
 import android.app.Application;

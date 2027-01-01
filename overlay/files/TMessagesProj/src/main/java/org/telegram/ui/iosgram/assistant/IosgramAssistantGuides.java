@@ -1,5 +1,7 @@
 package org.telegram.ui.iosgram.assistant;
 
+import org.telegram.tlgen.*;
+
 import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
@@ -655,20 +657,20 @@ public final class IosgramAssistantGuides {
         if (!httpSucceeded && !res.blockedPrivate) {
             try {
                 final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
-                final org.telegram.tgnet.TLRPC.WebPage[] wpRef = new org.telegram.tgnet.TLRPC.WebPage[1];
-                final org.telegram.tgnet.TLMethod_messages_getWebPage req = new org.telegram.tgnet.TLMethod_messages_getWebPage();
+                final org.telegram.tlgen.TLGen_WebPage[] wpRef = new org.telegram.tlgen.TLGen_WebPage[1];
+                final org.telegram.tlgen.TLMethod_messages_getWebPage req = new org.telegram.tlgen.TLMethod_messages_getWebPage();
                 req.url = res.finalUrl;
                 req.hash = 0;
-                org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(req, (resp, err) -> {
-                    if (resp instanceof org.telegram.tgnet.TLRPC.TL_messages_webPage) {
-                        wpRef[0] = ((org.telegram.tgnet.TLRPC.TL_messages_webPage) resp).webpage;
-                    } else if (resp instanceof org.telegram.tgnet.TLRPC.WebPage) {
-                        wpRef[0] = (org.telegram.tgnet.TLRPC.WebPage) resp;
+                org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (resp, err) -> {
+                    if (resp instanceof org.telegram.tlgen.TLGen_messages_WebPage) {
+                        wpRef[0] = ((org.telegram.tlgen.TLGen_messages_WebPage) resp).webpage;
+                    } else if (resp instanceof org.telegram.tlgen.TLGen_WebPage) {
+                        wpRef[0] = (org.telegram.tlgen.TLGen_WebPage) resp;
                     }
                     latch.countDown();
                 });
                 if (latch.await(8, java.util.concurrent.TimeUnit.SECONDS) && wpRef[0] != null) {
-                    final org.telegram.tgnet.TLRPC.WebPage wp = wpRef[0];
+                    final org.telegram.tlgen.TLGen_WebPage wp = wpRef[0];
                     if (!TextUtils.isEmpty(wp.title) || !TextUtils.isEmpty(wp.description) || !TextUtils.isEmpty(wp.site_name)) {
                         res.viaTelegram = true;
                         res.siteName = wp.site_name == null ? "" : wp.site_name.trim();

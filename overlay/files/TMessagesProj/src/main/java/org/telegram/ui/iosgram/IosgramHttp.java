@@ -1001,7 +1001,7 @@ public final class IosgramHttp {
             final TLMethod_messages_getWebPage req = new TLMethod_messages_getWebPage();
             req.url = url;
             req.hash = 0;
-            ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
+            ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> {
                 if (res instanceof TLGen_messages_WebPage) {
                     final TLGen_WebPage wp = ((TLGen_messages_WebPage) res).webpage;
                     if (wp != null && wp.photo != null) photoRef[0] = wp.photo;

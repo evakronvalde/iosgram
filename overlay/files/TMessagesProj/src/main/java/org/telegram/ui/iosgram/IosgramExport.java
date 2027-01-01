@@ -342,7 +342,7 @@ public final class IosgramExport {
             req.limit = 100;
             final AtomicReference<Object> response = new AtomicReference<>();
             final CountDownLatch latch = new CountDownLatch(1);
-            final int reqId = ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
+            final int reqId = ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> {
                 response.set(err != null ? err : res);
                 latch.countDown();
             });

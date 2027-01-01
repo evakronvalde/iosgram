@@ -297,7 +297,7 @@ public final class IosgramGiftArchive {
             req.offset = "";
             req.limit = 100;
             left[0]++;
-            ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (res instanceof TLGen_payments_SavedStarGifts) {
                     final TLGen_payments_SavedStarGifts r = (TLGen_payments_SavedStarGifts) res;
                     MessagesController.getInstance(account).putUsers(r.users, false);

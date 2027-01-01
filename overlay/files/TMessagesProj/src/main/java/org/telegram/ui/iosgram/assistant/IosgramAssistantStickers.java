@@ -320,7 +320,7 @@ public final class IosgramAssistantStickers {
         final TLMethod_messages_getMyStickers req = new TLMethod_messages_getMyStickers();
         req.offset_id = 0;
         req.limit = 40;
-        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+        ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
             final ArrayList<TLGen_StickerSetCovered> list = new ArrayList<>();
             if (response instanceof TLGen_messages_MyStickers) {
                 final TLGen_messages_MyStickers ms = (TLGen_messages_MyStickers) response;

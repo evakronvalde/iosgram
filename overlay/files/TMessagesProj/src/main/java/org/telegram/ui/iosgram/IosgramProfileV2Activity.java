@@ -2923,7 +2923,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
     private void loadPersonalChannelMessage(final TLGen_Chat chat, int i) {
         TLMethod_channels_getMessages tL_channels_getMessages = new TLMethod_channels_getMessages();
         tL_channels_getMessages.channel = MessagesController.getInputChannel(chat);
-        tL_channels_getMessages.id.add(Integer.valueOf(i));
+        tL_channels_getMessages.id.add(org.telegram.messenger.MessagesController.getInputMessage(Integer.valueOf(i)));
         getConnectionsManager().sendRequest(tL_channels_getMessages, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramProfileV2Activity$$ExternalSyntheticLambda73
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
                 IosgramProfileV2Activity.this.lambda_loadPersonalChannelMessage_62(chat, tLObject, tLRPC$TL_error);
@@ -3693,7 +3693,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             req.offset = 0;
             req.max_id = 0;
             req.limit = 40;
-            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 this.expandedPhotosLoading = false;
                 if (isFinishing() || this.dialogId != reqDialogId) return;
                 final ArrayList<TLRPC.Photo> list = new ArrayList<>();
@@ -3741,7 +3741,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
             req.filter = new TLGen_MessagesFilter_inputMessagesFilterChatPhotos();
             req.q = "";
             req.limit = 30;
-            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 this.expandedPhotosLoading = false;
                 if (isFinishing() || this.dialogId != reqDialogId) return;
                 if (response instanceof TLGen_messages_Messages) {
@@ -4142,7 +4142,7 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
         req.offset = 0;
         req.max_id = 0;
         req.limit = 40;
-        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (getParentActivity() == null) return;
             final ArrayList<TLRPC.Photo> photos = new ArrayList<>();
             if (response instanceof TLGen_photos_Photos) {

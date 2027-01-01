@@ -201,7 +201,7 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
         final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = mc.getInputPeer(dialogId);
         req.limit = 40;
-        historyReq = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        historyReq = ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             historyReq = 0;
             if (res instanceof TLGen_messages_Messages) {
                 final TLGen_messages_Messages r = (TLGen_messages_Messages) res;
@@ -426,7 +426,7 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.msg_id = mo.getId();
             req.data = cb.data;
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (!(res instanceof TLGen_messages_BotCallbackAnswer)) return;
                 final TLGen_messages_BotCallbackAnswer a = (TLGen_messages_BotCallbackAnswer) res;
                 if (!TextUtils.isEmpty(a.url)) {

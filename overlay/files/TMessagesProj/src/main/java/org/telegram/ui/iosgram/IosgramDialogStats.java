@@ -430,7 +430,7 @@ public class IosgramDialogStats {
                     req.offset_id = baseOffsetId;
                     req.add_offset = k * 100;
                     req.limit = 100;
-                    ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
+                    ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> {
                         responses[idx] = err != null ? err : res;
                         latch.countDown();
                     });

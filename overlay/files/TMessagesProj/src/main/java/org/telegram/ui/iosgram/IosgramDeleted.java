@@ -493,12 +493,12 @@ public final class IosgramDeleted {
             final TLMethod_channels_deleteMessages req = new TLMethod_channels_deleteMessages();
             req.channel = MessagesController.getInstance(account).getInputChannel(chat.id);
             req.id.addAll(positiveIds);
-            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {});
+            ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {});
         } else {
             final TLMethod_messages_deleteMessages req = new TLMethod_messages_deleteMessages();
             req.revoke = true;
             req.id.addAll(positiveIds);
-            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+            ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
                 if (response instanceof TLGen_messages_AffectedMessages) {
                     final TLGen_messages_AffectedMessages res = (TLGen_messages_AffectedMessages) response;
                     MessagesController.getInstance(account).processNewDifferenceParams(-1, res.pts, -1, res.pts_count);

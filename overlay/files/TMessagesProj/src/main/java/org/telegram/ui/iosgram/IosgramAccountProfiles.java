@@ -1,5 +1,7 @@
 package org.telegram.ui.iosgram;
 
+import org.telegram.tlgen.*;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 

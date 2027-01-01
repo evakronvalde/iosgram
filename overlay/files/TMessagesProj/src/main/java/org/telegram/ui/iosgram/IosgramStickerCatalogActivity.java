@@ -266,7 +266,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         req.offset = popular[TAB_STICKERS].size();
         req.limit = 40;
         req.hash = 0;
-        loadMoreReq = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        loadMoreReq = getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             loadingMore = false;
             loadMoreReq = 0;
             if (res instanceof TLGen_messages_FeaturedStickers_featuredStickers) {
@@ -310,7 +310,7 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         }
         // #76 Q8: the server index misses many sets — the own and the popular sets that match go first
         addLocalMatches(q, forTab);
-        searchReq = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        searchReq = getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             searchReq = 0;
             if (!q.equals(query) || forTab != tab) return;
             if (res instanceof TLGen_messages_FoundStickerSets_foundStickerSets) {

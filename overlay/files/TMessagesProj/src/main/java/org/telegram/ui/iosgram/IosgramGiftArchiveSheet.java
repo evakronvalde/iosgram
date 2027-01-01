@@ -193,7 +193,7 @@ public final class IosgramGiftArchiveSheet {
         invoice.gift_id = gift.id;
         final TLMethod_payments_getPaymentForm req = new TLMethod_payments_getPaymentForm();
         req.invoice = invoice;
-        ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (res instanceof TLGen_payments_PaymentForm_paymentFormStarGift) {
                 done.run(true, null);
             } else {
