@@ -356,7 +356,7 @@ public final class ProfileV2OrbitVerificationTest {
         pull.stretch = 100.0;
         holder[0] = null;
         p = IosgramProfileV2Orbit.place(moment(300, 136, 0, 30, 0), holder, pull, 0.0, false, null);
-        eq(p.x, 345, 1e-6, "pull spread 0.45r"); eq(p.y, 196, 1e-6, "pull follows 0.6 stretch");
+        eq(p.x, 345, 1e-6, "pull spread 0.45r"); eq(p.y, 136, 1e-6, "pull: the stretch moves centerY (avatarCenter), not a constant offset");
 
         holder[0] = new IosgramProfileV2Orbit.Flight(0.0, 0.0);
         p = IosgramProfileV2Orbit.place(moment(300, 136, 0, 30, 0), holder, pull, 1.0 / 60.0, true, null);
