@@ -12411,6 +12411,22 @@ index 4a2ea3f6..6efcf5b9 100644
  
          imageView = new BackupImageView(context);
          imageView.setAspectFit(true);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/BaseCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/BaseCell.java
+index eb8d6f92..3c5fe75e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/BaseCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/BaseCell.java
+@@ -17,6 +17,11 @@ import android.view.ViewGroup;
+ 
+ public abstract class BaseCell extends ViewGroup {
+ 
++    /** Redraws the cell past the subclass invalidate() guards; spoiler animation ticks rely on it. */
++    public void invalidateLite() {
++        super.invalidate();
++    }
++
+     private final class CheckForTap implements Runnable {
+         public void run() {
+             if (pendingCheckForLongPress == null) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/BotButton.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/BotButton.java
 index df5def86..70388380 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/BotButton.java
@@ -12725,7 +12741,7 @@ index 2116a402..611b57e0 100644
  
      public CharSequence getText() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-index e39fe9cc..e3b5856a 100644
+index e39fe9cc..ac36f73a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 @@ -9,101 +9,237 @@
@@ -13288,7 +13304,7 @@ index e39fe9cc..e3b5856a 100644
 -
 -    protected void drawCardBackground(@NonNull Canvas canvas, @NonNull Paint background, boolean fromParent) {
 -    }
- 
+-
 -    protected void drawCardOutbounds(@NonNull Canvas canvas) {
 -    }
 -
@@ -13296,7 +13312,7 @@ index e39fe9cc..e3b5856a 100644
 -    protected boolean onCardTouchEvent(@NonNull MotionEvent event, boolean afterReactions) {
 -        return false;
 -    }
--
+ 
 -    /** The paint the text is laid out with. */
 -    @NonNull
 -    protected TextPaint getTextLayoutPaint() {
@@ -13729,15 +13745,10 @@ index e39fe9cc..e3b5856a 100644
 -        ForumUtilities.applyTopicToMessage(messageObject);
 -        requestLayout();
 -    }
--
--    public MessageObject getMessageObject() {
--        return currentMessageObject;
--    }
 +            imageReceiver.setRoundRadius((int) (stickerSize / 2f));
  
--    @Override
--    public ReactionsLayoutInBubble getReactionsLayout() {
--        return reactionsLayoutInBubble;
+-    public MessageObject getMessageObject() {
+-        return currentMessageObject;
 -    }
 +            float uploadingInfoProgress = getUploadingInfoProgress(messageObject);
 +            if (uploadingInfoProgress == 1f) {
@@ -13780,10 +13791,8 @@ index e39fe9cc..e3b5856a 100644
 +            }
  
 -    @Override
--    public void didPressReactionFromLayout(TLRPC.ReactionCount reaction, boolean longpress, float x, float y) {
--        if (delegate != null) {
--            delegate.didPressReaction(this, reaction, longpress, x, y);
--        }
+-    public ReactionsLayoutInBubble getReactionsLayout() {
+-        return reactionsLayoutInBubble;
 -    }
 +            imageReceiver.setAllowStartLottieAnimation(false);
 +            ImageUpdater imageUpdater = MessagesController.getInstance(currentAccount).photoSuggestion.get(messageObject.messageOwner.local_id);
@@ -13829,11 +13838,8 @@ index e39fe9cc..e3b5856a 100644
 +                        cardBackground.setPattern(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class));
 +                    }
  
--    /** The picture the photo viewer opens from, if the cell has one. */
--    @Nullable
--    public ImageReceiver getPhotoImage() {
--        return null;
--    }
+-    @Override
+-    public void didPressReactionFromLayout(TLRPC.ReactionCount reaction, boolean longpress, float x, float y) {
 +                    offerExpired = action.expires_at < ConnectionsManager.getInstance(currentAccount).getCurrentTime();
 +                    if (!messageObject.isOut() && !action.accepted && !action.declined && !offerExpired) {
 +                        final BotInlineKeyboard.Builder b = new BotInlineKeyboard.Builder();
@@ -13906,9 +13912,7 @@ index e39fe9cc..e3b5856a 100644
 +                            return;
 +                        }
 +                    }
- 
--    public void setVisiblePart(float visibleTop, int parentH) {
--        setVisiblePartInternal(visibleTop, 0, parentH);
++
 +                    set = MediaDataController.getInstance(currentAccount).getStickerSetByName(packName);
 +                    if (set == null) {
 +                        set = MediaDataController.getInstance(currentAccount).getStickerSetByEmojiOrName(packName);
@@ -14124,15 +14128,8 @@ index e39fe9cc..e3b5856a 100644
 +        rippleView.setVisibility(isButtonLayout(messageObject) && !hasStarGiftLayout() ? VISIBLE : GONE);
 +        ForumUtilities.applyTopicToMessage(messageObject);
 +        requestLayout();
-     }
- 
--    protected float dimAmount;
--    protected final Paint dimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
--    public void setVisiblePart(float visibleTop, float tx, int parentH, float dimAmount) {
--        setVisiblePartInternal(visibleTop, tx, parentH);
--        this.dimAmount = dimAmount;
--        dimPaint.setColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (0xFF * dimAmount)));
--        invalidate();
++    }
++
 +    private float getUploadingInfoProgress(MessageObject messageObject) {
 +        try {
 +            if (messageObject != null && messageObject.type == MessageObject.TYPE_ACTION_WALLPAPER) {
@@ -14145,10 +14142,8 @@ index e39fe9cc..e3b5856a 100644
 +            FileLog.e(e);
 +        }
 +        return 1;
-     }
- 
--    public boolean isVisiblePart(float visibleTop, float tx, int parentH) {
--        return visiblePartSet && viewTop == visibleTop && viewTranslationX == tx && backgroundHeight == parentH;
++    }
++
 +    public MessageObject getMessageObject() {
 +        return currentMessageObject;
 +    }
@@ -14160,26 +14155,40 @@ index e39fe9cc..e3b5856a 100644
 +
 +    @Override
 +    public void didPressReactionFromLayout(TLRPC.ReactionCount reaction, boolean longpress, float x, float y) {
-+        if (delegate != null) {
-+            delegate.didPressReaction(this, reaction, longpress, x, y);
-+        }
-+    }
-+
-+    public ImageReceiver getPhotoImage() {
+         if (delegate != null) {
+             delegate.didPressReaction(this, reaction, longpress, x, y);
+         }
+     }
+ 
+-    /** The picture the photo viewer opens from, if the cell has one. */
+-    @Nullable
+     public ImageReceiver getPhotoImage() {
+-        return null;
 +        return imageReceiver;
      }
  
--    private void setVisiblePartInternal(float visibleTop, float tx, int parentH) {
-+    public void setVisiblePart(float visibleTop, int parentH) {
+     public void setVisiblePart(float visibleTop, int parentH) {
+-        setVisiblePartInternal(visibleTop, 0, parentH);
 +        visiblePartSet = true;
 +        backgroundHeight = parentH;
 +        viewTop = visibleTop;
 +        viewTranslationX = 0;
-+    }
-+
-+    private float dimAmount;
-+    private final Paint dimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-+    public void setVisiblePart(float visibleTop, float tx, int parentH, float dimAmount) {
+     }
+ 
+     protected float dimAmount;
+     protected final Paint dimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+     public void setVisiblePart(float visibleTop, float tx, int parentH, float dimAmount) {
+-        setVisiblePartInternal(visibleTop, tx, parentH);
+-        this.dimAmount = dimAmount;
+-        dimPaint.setColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (0xFF * dimAmount)));
+-        invalidate();
+-    }
+-
+-    public boolean isVisiblePart(float visibleTop, float tx, int parentH) {
+-        return visiblePartSet && viewTop == visibleTop && viewTranslationX == tx && backgroundHeight == parentH;
+-    }
+-
+-    private void setVisiblePartInternal(float visibleTop, float tx, int parentH) {
          visiblePartSet = true;
          backgroundHeight = parentH;
          viewTop = visibleTop;
@@ -14835,8 +14844,7 @@ index e39fe9cc..e3b5856a 100644
 -        final StaticLayout layout = createTextLayout(text, paint, maxWidth);
 -        serviceText.set(layout, text, width, dp(7) + getTextTopOffset(), maxWidth, measure, isEmojiDrawnInParent());
 -    }
--
-+
+ 
 +        if (isMessageActionSuggestedPostApproval()) {
 +            if (text instanceof Spannable) {
 +                Spannable spannable = (Spannable) text;
@@ -14845,7 +14853,9 @@ index e39fe9cc..e3b5856a 100644
 +                    spannable.removeSpan(span);
 +                }
 +            }
-+
+ 
+-    @Override
+-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 +            text = Emoji.replaceEmoji(text, paint.getFontMetricsInt(), false, null,
 +                DynamicDrawableSpan.ALIGN_BOTTOM, 0.85f, 0);
 +        }
@@ -14917,9 +14927,9 @@ index e39fe9cc..e3b5856a 100644
 +        }
 +    }
 +
- 
-     @Override
-     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++
++    @Override
++    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 +        View diamond = walletActionLayout == null ? null : walletActionLayout.getDiamondSurface();
 +        if (diamond != null) {
 +            final int spec = MeasureSpec.makeMeasureSpec(dp(42), MeasureSpec.EXACTLY);
@@ -15263,31 +15273,21 @@ index e39fe9cc..e3b5856a 100644
                  TLRPC.TL_forumTopic topic = MessagesController.getInstance(currentAccount).getTopicsController().findTopic(-messageObject.getDialogId(), MessageObject.getTopicId(currentAccount, messageObject.messageOwner, true));
                  text = ForumUtilities.createActionTextWithTopic(topic, messageObject);
              }
-@@ -1003,99 +2390,1986 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
-                 ((SpannableStringBuilder) text).insert(0, "i ");
-                 ((SpannableStringBuilder) text).setSpan(new ColoredImageSpan(iconResId), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+@@ -1005,97 +2392,1984 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              }
--        }
--        createLayout(text, previousWidth);
+         }
+         createLayout(text, previousWidth);
 -        if (cardReplacesText()) {
 -            serviceText.clear();
--        }
--        if (messageObject != null) {
--            buildCard(text);
--        }
--        reactionsLayoutInBubble.x = dp(12);
--        reactionsLayoutInBubble.measure(previousWidth - dp(24), Gravity.CENTER_HORIZONTAL);
--    }
-+        }
-+        createLayout(text, previousWidth);
 +        if (birthdayLayout != null) {
 +            textLayout = null;
 +            textHeight = 0;
 +            titleLayout = null;
 +            titleHeight = 0;
 +            textY = 0;
-+        }
-+        if (messageObject != null) {
+         }
+         if (messageObject != null) {
+-            buildCard(text);
 +            if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval && ((TLGen_MessageAction_messageActionSuggestedPostApproval) messageObject.messageOwner.action).balance_too_low) {
 +                final TLGen_MessageAction_messageActionSuggestedPostApproval approval = (TLGen_MessageAction_messageActionSuggestedPostApproval) messageObject.messageOwner.action;
 +                final String action = (!ChatObject.canManageMonoForum(currentAccount, messageObject.getDialogId())) ?
@@ -15782,11 +15782,12 @@ index e39fe9cc..e3b5856a 100644
 +                titleHeight = 0;
 +                textY = 0;
 +            }
-+        }
-+        reactionsLayoutInBubble.x = dp(12);
-+        reactionsLayoutInBubble.measure(previousWidth - dp(24), Gravity.CENTER_HORIZONTAL);
-+    }
-+
+         }
+         reactionsLayoutInBubble.x = dp(12);
+         reactionsLayoutInBubble.measure(previousWidth - dp(24), Gravity.CENTER_HORIZONTAL);
+     }
+ 
+-    /** The card's button cancels an upload: a wallpaper or a suggested photo being sent. */
 +    private CharSequence createOption(String text, @DrawableRes int iconRes) {
 +        SpannableStringBuilder ssb = new SpannableStringBuilder(AndroidUtilities.replaceArrows(text, false, dp(6), -dp(1.3f), 0.8f, iconRes));
 +        ssb.insert(0, "*");
@@ -16079,14 +16080,17 @@ index e39fe9cc..e3b5856a 100644
 +        return maxWidth;
 +    }
 +
-+    public boolean showingCancelButton() {
+     public boolean showingCancelButton() {
+-        return false;
 +        return radialProgress != null && radialProgress.getIcon() == MediaActionDrawable.ICON_CANCEL;
 +    }
 +
 +    public int getCustomDate() {
 +        return customDate;
-+    }
-+
+     }
+ 
+-    public int getCustomDate() {
+-        return customDate;
 +    @Override
 +    protected void onDraw(Canvas canvas) {
 +        canvas.save();
@@ -17094,16 +17098,10 @@ index e39fe9cc..e3b5856a 100644
 +            if (button.hasPositionFlag(MessageObject.POSITION_FLAG_RIGHT | MessageObject.POSITION_FLAG_BOTTOM)) {
 +                botButtonRadii[4] = botButtonRadii[5] = dp(SharedConfig.bubbleRadius);
 +            }
- 
--    /** The card's button cancels an upload: a wallpaper or a suggested photo being sent. */
--    public boolean showingCancelButton() {
--        return false;
--    }
++
 +            botButtonPath.rewind();
 +            botButtonPath.addRoundRect(rect, botButtonRadii, Path.Direction.CW);
- 
--    public int getCustomDate() {
--        return customDate;
++
 +            canvas.drawPath(botButtonPath, getThemedPaint(Theme.key_paint_chatActionBackground));
 +            if (hasGradientService()) {
 +                canvas.drawPath(botButtonPath, Theme.chat_actionBackgroundGradientDarkenPaint);
@@ -17689,7 +17687,7 @@ index e39fe9cc..e3b5856a 100644
              reactionsLayoutInBubble.setScrimProgress(progress);
              reactionsLayoutInBubble.drawPreview(view, canvas, offset, scrimViewReaction);
          }
-@@ -1400,4 +4791,77 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1400,4 +4791,97 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
          currentMessageObject.markReactionsAsRead();
      }
@@ -17765,6 +17763,26 @@ index e39fe9cc..e3b5856a 100644
 +            case ACTION_POST_APPROVAL: return new ChatPostApprovalActionCell(context, canDrawInParent, resourcesProvider);
 +            default: return new ChatActionCell(context, canDrawInParent, resourcesProvider);
 +        }
++    }
++
++    /** Binds a subclass's content of a message: ownKind is false for a message of another kind, which then shows none. */
++    protected void bindCard(@NonNull MessageObject messageObject, boolean ownKind, boolean messageIdChanged) {
++    }
++
++    public ChatItemType getItemType() {
++        return ChatItemType.ACTION;
++    }
++
++    public int getCurrentAccount() {
++        return currentAccount;
++    }
++
++    protected int getPillLeft() {
++        return backgroundLeft;
++    }
++
++    protected int getPillRight() {
++        return backgroundRight;
 +    }
  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageBotButtons.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageBotButtons.java
@@ -32403,10 +32421,18 @@ index d33c7374..708d01ed 100644
          for (int a = 0; a < textViews.size(); a++) {
              textViews.get(a).setTextColor(color);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java
-index 44171c41..1c1e6864 100644
+index 44171c41..6e69e08b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java
-@@ -19,6 +19,7 @@ import android.text.TextUtils;
+@@ -4,6 +4,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
+ import static org.telegram.messenger.LocaleController.formatString;
+ import static org.telegram.messenger.LocaleController.getString;
+ 
++import android.os.Build;
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.AnimatorSet;
+@@ -19,6 +20,7 @@ import android.text.TextUtils;
  import android.util.TypedValue;
  import android.view.Gravity;
  import android.view.View;
@@ -32414,15 +32440,27 @@ index 44171c41..1c1e6864 100644
  import android.widget.FrameLayout;
  import android.widget.ImageView;
  import android.widget.LinearLayout;
-@@ -51,6 +52,7 @@ import org.telegram.ui.Stories.recorder.HintView2;
+@@ -51,6 +53,19 @@ import org.telegram.ui.Stories.recorder.HintView2;
  import java.util.Locale;
  
  public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
++    private float viewTop;
 +    private float viewTranslationX;
++    private int backgroundHeight;
++    private boolean visiblePartSet;
++
++    public void setVisiblePart(float visibleTop, int parentH) {
++        visiblePartSet = true;
++        backgroundHeight = parentH;
++        viewTop = visibleTop;
++        viewTranslationX = 0;
++    }
++
++    private boolean disableBackground;
  
      private TLRPC.Document preloadedGreetingsSticker;
      private TextView titleView;
-@@ -59,6 +61,8 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -59,6 +74,8 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
  
      private final int currentAccount;
  
@@ -32431,7 +32469,7 @@ index 44171c41..1c1e6864 100644
      public FrameLayout stickerContainer;
      public BackupImageView stickerToSendView;
      public BackupImageView nextStickerToSendView;
-@@ -84,16 +88,24 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -84,16 +101,24 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
          descriptionView.setGravity(Gravity.CENTER);
          descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
          descriptionView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -32458,7 +32496,7 @@ index 44171c41..1c1e6864 100644
          nextStickerToSendView.setVisibility(View.GONE);
          nextStickerToSendView.setAlpha(0f);
          ScaleStateListAnimator.apply(nextStickerToSendView);
-@@ -235,9 +247,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -235,9 +260,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
                  }
              }
          } else {
@@ -32475,7 +32513,7 @@ index 44171c41..1c1e6864 100644
          }
      }
  
-@@ -431,7 +450,28 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -431,7 +463,28 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
              descriptionView.setVisibility(View.VISIBLE);
          }
          stickerToSendView.setVisibility(View.VISIBLE);
@@ -32504,7 +32542,7 @@ index 44171c41..1c1e6864 100644
          if (getMeasuredHeight() > MeasureSpec.getSize(heightMeasureSpec) && !preview) {
              descriptionView.setVisibility(View.GONE);
              stickerToSendView.setVisibility(View.GONE);
-@@ -445,6 +485,21 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -445,6 +498,21 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
          super.onMeasure(widthMeasureSpec, heightMeasureSpec);
      }
  
@@ -32526,7 +32564,7 @@ index 44171c41..1c1e6864 100644
      public boolean preview;
      public void setPreview(CharSequence title, CharSequence message) {
          preview = true;
-@@ -459,6 +514,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -459,6 +527,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
  
      @Override
      protected void dispatchDraw(Canvas canvas) {
@@ -32543,7 +32581,7 @@ index 44171c41..1c1e6864 100644
          if (!wasDraw) {
              wasDraw = true;
              setSticker(preloadedGreetingsSticker);
-@@ -483,8 +548,14 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -483,8 +561,14 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
      @Override
      protected void onDetachedFromWindow() {
          super.onDetachedFromWindow();
@@ -32558,7 +32596,7 @@ index 44171c41..1c1e6864 100644
      private void fetchSticker() {
          if (preloadedGreetingsSticker == null) {
              preloadedGreetingsSticker = MediaDataController.getInstance(currentAccount).getGreetingsSticker();
-@@ -492,6 +563,20 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -492,6 +576,20 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
                  setSticker(preloadedGreetingsSticker);
              }
          }
