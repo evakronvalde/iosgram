@@ -32403,7 +32403,7 @@ index d33c7374..708d01ed 100644
          for (int a = 0; a < textViews.size(); a++) {
              textViews.get(a).setTextColor(color);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java
-index 44171c41..2ae0dbe6 100644
+index 44171c41..1c1e6864 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatGreetingsView.java
 @@ -19,6 +19,7 @@ import android.text.TextUtils;
@@ -32414,7 +32414,15 @@ index 44171c41..2ae0dbe6 100644
  import android.widget.FrameLayout;
  import android.widget.ImageView;
  import android.widget.LinearLayout;
-@@ -59,6 +60,8 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -51,6 +52,7 @@ import org.telegram.ui.Stories.recorder.HintView2;
+ import java.util.Locale;
+ 
+ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
++    private float viewTranslationX;
+ 
+     private TLRPC.Document preloadedGreetingsSticker;
+     private TextView titleView;
+@@ -59,6 +61,8 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
  
      private final int currentAccount;
  
@@ -32423,7 +32431,7 @@ index 44171c41..2ae0dbe6 100644
      public FrameLayout stickerContainer;
      public BackupImageView stickerToSendView;
      public BackupImageView nextStickerToSendView;
-@@ -84,16 +87,24 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -84,16 +88,24 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
          descriptionView.setGravity(Gravity.CENTER);
          descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
          descriptionView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -32450,7 +32458,7 @@ index 44171c41..2ae0dbe6 100644
          nextStickerToSendView.setVisibility(View.GONE);
          nextStickerToSendView.setAlpha(0f);
          ScaleStateListAnimator.apply(nextStickerToSendView);
-@@ -235,9 +246,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -235,9 +247,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
                  }
              }
          } else {
@@ -32467,7 +32475,7 @@ index 44171c41..2ae0dbe6 100644
          }
      }
  
-@@ -431,7 +449,28 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -431,7 +450,28 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
              descriptionView.setVisibility(View.VISIBLE);
          }
          stickerToSendView.setVisibility(View.VISIBLE);
@@ -32496,7 +32504,7 @@ index 44171c41..2ae0dbe6 100644
          if (getMeasuredHeight() > MeasureSpec.getSize(heightMeasureSpec) && !preview) {
              descriptionView.setVisibility(View.GONE);
              stickerToSendView.setVisibility(View.GONE);
-@@ -445,6 +484,21 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -445,6 +485,21 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
          super.onMeasure(widthMeasureSpec, heightMeasureSpec);
      }
  
@@ -32518,7 +32526,7 @@ index 44171c41..2ae0dbe6 100644
      public boolean preview;
      public void setPreview(CharSequence title, CharSequence message) {
          preview = true;
-@@ -459,6 +513,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -459,6 +514,16 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
  
      @Override
      protected void dispatchDraw(Canvas canvas) {
@@ -32535,7 +32543,7 @@ index 44171c41..2ae0dbe6 100644
          if (!wasDraw) {
              wasDraw = true;
              setSticker(preloadedGreetingsSticker);
-@@ -483,8 +547,14 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -483,8 +548,14 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
      @Override
      protected void onDetachedFromWindow() {
          super.onDetachedFromWindow();
@@ -32550,7 +32558,7 @@ index 44171c41..2ae0dbe6 100644
      private void fetchSticker() {
          if (preloadedGreetingsSticker == null) {
              preloadedGreetingsSticker = MediaDataController.getInstance(currentAccount).getGreetingsSticker();
-@@ -492,6 +562,20 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
+@@ -492,6 +563,20 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
                  setSticker(preloadedGreetingsSticker);
              }
          }
@@ -52657,18 +52665,21 @@ index c1f80c14..9c72b5b2 100644
                      return VIEW_TYPE_SHADOW;
                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-index 27edf086..f9d59ce1 100644
+index 27edf086..b9d03f36 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-@@ -267,6 +267,7 @@ import java.util.zip.ZipInputStream;
+@@ -267,6 +267,10 @@ import java.util.zip.ZipInputStream;
  import java.util.HashSet;
  
  public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
 +    private static final int REQUEST_CODE_SIM_NUMBER = 240;
++    private Dialog simBindSuggestDialog;
++    private int simBindPermissionAccount = -1;
++    private boolean simBindLimitedShown;
      public final static String EXTRA_FORCE_NOT_INTERNAL_APPS = "force_not_internal_apps";
      public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
      // only our own call notifications know it, so other apps can't answer calls via the exported activity
-@@ -471,6 +472,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -471,6 +475,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          frameLayout.setClipToPadding(false);
          frameLayout.setClipChildren(false);
          setContentView(frameLayout);
@@ -52683,7 +52694,7 @@ index 27edf086..f9d59ce1 100644
          rootAnimatedInsetsListener = new WindowAnimatedInsetsProvider(frameLayout);
          PipCoordinator.getInstance().onActivityCreate(this, createActivityVisibilityController(false));
  
-@@ -1231,6 +1240,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -1231,6 +1243,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
              return;
          }
          switchingAccount = true;
@@ -52692,7 +52703,7 @@ index 27edf086..f9d59ce1 100644
  
          ConnectionsManager.getInstance(currentAccount).setAppPaused(true, false);
          UserConfig.selectedAccount = account;
-@@ -1270,96 +1281,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -1270,96 +1284,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          updateCurrentConnectionState(currentAccount);
  
          switchingAccount = false;
@@ -52792,7 +52803,7 @@ index 27edf086..f9d59ce1 100644
          }
      }
  
-@@ -3256,7 +3180,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -3256,7 +3183,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
              } else if (showPlayer) {
                  if (!actionBarLayout.getFragmentStack().isEmpty()) {
                      BaseFragment fragment = actionBarLayout.getFragmentStack().get(0);
@@ -52802,7 +52813,7 @@ index 27edf086..f9d59ce1 100644
                  }
                  pushOpened = false;
              } else if (showLocations) {
-@@ -7038,6 +6963,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7038,6 +6966,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      @Override
      public void onUserInteraction() {
          super.onUserInteraction();
@@ -52810,7 +52821,7 @@ index 27edf086..f9d59ce1 100644
          voipLaunchedInBackground = false;
      }
  
-@@ -7045,6 +6971,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7045,6 +6974,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      protected void onPause() {
          super.onPause();
          isResumed = false;
@@ -52818,7 +52829,7 @@ index 27edf086..f9d59ce1 100644
          WidgetMedia.onAppPaused(true);
          PipCoordinator.getInstance().onActivityPause(this);
          NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
-@@ -7361,6 +7288,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7361,6 +7291,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
      @Override
      protected void onResume() {
          super.onResume();
@@ -52831,7 +52842,7 @@ index 27edf086..f9d59ce1 100644
          WidgetMedia.onAppPaused(false);
          isResumed = true;
          PipCoordinator.getInstance().onActivityResume(this);
-@@ -7612,7 +7545,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7612,7 +7548,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
  
              AlertDialog.Builder builder = new AlertDialog.Builder(this);
              builder.setTitle(LocaleController.getString(R.string.AppName));
@@ -52845,7 +52856,7 @@ index 27edf086..f9d59ce1 100644
                  Map<String, Integer> colorsReplacement = new HashMap<>();
                  colorsReplacement.put("info1", fragment.getThemedColor(Theme.key_dialogTopBackground));
                  colorsReplacement.put("info2", fragment.getThemedColor(Theme.key_dialogTopBackground));
-@@ -7709,12 +7647,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7709,12 +7650,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          } else if (id == NotificationCenter.didSetPasscode) {
              flagSecureReason.invalidate();
          } else if (id == NotificationCenter.reloadInterface) {
@@ -52865,7 +52876,7 @@ index 27edf086..f9d59ce1 100644
              }
              rebuildAllFragments(last);
          } else if (id == NotificationCenter.suggestedLangpack) {
-@@ -7835,7 +7774,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7835,7 +7777,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                              themeSwitchImageView.clearMask();
                              themeSwitchImageView.setVisibility(View.GONE);
                              themeSwitchSunView.setVisibility(View.GONE);
@@ -52874,7 +52885,7 @@ index 27edf086..f9d59ce1 100644
                                  darkThemeView.setImageDrawable(drawable);
                              }
                              NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeAccentListUpdated);
-@@ -8712,6 +8651,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -8712,6 +8654,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                          outState.putBundle("args", args);
                          outState.putString("fragment", "chat_profile");
                      }
@@ -52890,7 +52901,7 @@ index 27edf086..f9d59ce1 100644
                  } else if (lastFragment instanceof ChannelCreateActivity && args != null && args.getInt("step") == 0) {
                      outState.putBundle("args", args);
                      outState.putString("fragment", "channel");
-@@ -9685,4 +9633,88 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -9685,4 +9636,88 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
              return AndroidUtilities.fixedDispatchApplyWindowInsets(insets, this);
          }
      }
