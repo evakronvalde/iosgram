@@ -12655,57 +12655,10 @@ index 2116a402..a49e98ef 100644
  
      public CharSequence getText() {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-index e39fe9cc..177ecf56 100644
+index e39fe9cc..84ba2e3c 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatActionCell.java
-@@ -271,6 +271,46 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
-         @Nullable
-         Paint getServicePaint(@NonNull ServiceType type, float alpha);
-     }
-+    
-+    private StaticLayout giftPremiumButtonLayout;
-+    private boolean buttonClickableAsImage = true;
-+    TextPaint settingWallpaperPaint;
-+    private StaticLayout settingWallpaperLayout;
-+    private float settingWallpaperProgress;
-+    private StaticLayout settingWallpaperProgressTextLayout;
-+    private float giftPremiumButtonWidth;
-+
-+    private TextPaint giftTitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-+    private TextPaint giftTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-+    private TextPaint giftSubtitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-+
-+    private TLRPC.Document giftSticker;
-+    private TLRPC.VideoSize giftEffectAnimation;
-+    private RadialProgress2 radialProgress = new RadialProgress2(this);
-+    private int giftPremiumAdditionalHeight;
-+    private boolean forceWasUnread;
-+    private RectF backgroundRect;
-+    private ImageReceiver.ImageReceiverDelegate giftStickerDelegate = (imageReceiver1, set, thumb, memCache) -> {
-+        if (set) {
-+            RLottieDrawable drawable = imageReceiver.getLottieAnimation();
-+            if (drawable != null) {
-+                MessageObject messageObject = currentMessageObject;
-+                if (messageObject != null && !messageObject.playedGiftAnimation) {
-+                    messageObject.playedGiftAnimation = true;
-+                    drawable.setCurrentFrame(0, false);
-+                    AndroidUtilities.runOnUIThread(drawable::restart);
-+
-+                    if (messageObject != null && messageObject.wasUnread || forceWasUnread) {
-+                        forceWasUnread = messageObject.wasUnread = false;
-+
-+                        try {
-+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-+                        } catch (Exception ignored) {}
-+
-+                        if (getContext() instanceof LaunchActivity) {
-+                            final boolean starCelebration = messageObject != null && (messageObject.type == MessageObject.TYPE_GIFT_STARS || messageObject.type == MessageObject.TYPE_GIFT_OFFER);
-+                            ((LaunchActivity) getContext()).getFireworksOverlay().start(starCelebration);
-+                        }
- 
-     public void setPaintsOverride(@Nullable PaintsOverride paintsOverride) {
-         this.paintsOverride = paintsOverride;
-@@ -553,6 +593,44 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -553,6 +553,44 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
                  reactionsLayoutInBubble.setMessage(null, false, false, themeDelegate);
              }
          }
@@ -12750,7 +12703,7 @@ index e39fe9cc..177ecf56 100644
          if (messageObject.actionDeleteGroupEventId != -1) {
              ScaleStateListAnimator.apply(this, .02f, 1.2f);
              overriddenMaxWidth = Math.max(dp(250), HintView2.cutInFancyHalf(messageObject.messageText, (TextPaint) getThemedPaint(Theme.key_paint_chatActionText)));
-@@ -757,11 +835,44 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -757,11 +795,44 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          }
  
          if (event.getAction() == MotionEvent.ACTION_DOWN) {
@@ -12800,7 +12753,7 @@ index e39fe9cc..177ecf56 100644
              }
          } else {
              if (event.getAction() != MotionEvent.ACTION_MOVE) {
-@@ -795,8 +906,130 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -795,8 +866,130 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
                          bounce.setPressed(false);
                          break;
                      case MotionEvent.ACTION_MOVE:
@@ -12933,7 +12886,7 @@ index e39fe9cc..177ecf56 100644
                          break;
                  }
              }
-@@ -900,7 +1133,18 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -900,7 +1093,18 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          if (overriddenMaxWidth > 0) {
              maxWidth = Math.min(overriddenMaxWidth, maxWidth);
          }
@@ -12953,7 +12906,7 @@ index e39fe9cc..177ecf56 100644
          paint.linkColor = paint.getColor();
          final boolean measure = currentMessageObject == null || !currentMessageObject.isRepostPreview;
          // getTextTopOffset may depend on what createTextLayout laid out
-@@ -916,7 +1160,33 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -916,7 +1120,33 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), topicSeparatorTopPadding + serviceText.getHeight() + dp(14));
              return;
          }
@@ -12988,7 +12941,7 @@ index e39fe9cc..177ecf56 100644
          int width = Math.max(dp(30), MeasureSpec.getSize(widthMeasureSpec));
          if (previousWidth != width) {
              wasLayout = true;
-@@ -1005,6 +1275,1433 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1005,6 +1235,1433 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
              }
          }
          createLayout(text, previousWidth);
@@ -14422,7 +14375,7 @@ index e39fe9cc..177ecf56 100644
          if (cardReplacesText()) {
              serviceText.clear();
          }
-@@ -1054,10 +2751,54 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1054,10 +2711,54 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
                  return;
              }
          }
@@ -14481,7 +14434,7 @@ index e39fe9cc..177ecf56 100644
              }
          }
          if (!visiblePartSet) {
-@@ -1074,11 +2815,105 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1074,11 +2775,105 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          } else if (isFloating()) {
              backgroundAlpha = floatingAlpha;
          }
@@ -14592,7 +14545,7 @@ index e39fe9cc..177ecf56 100644
              }
              overrideBackgroundPaint.setColor(color);
              overrideBackgroundPaint.setAlpha(GlassSourcePaint.alpha(Color.alpha(color), backgroundAlpha));
-@@ -1152,8 +2987,48 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
+@@ -1152,8 +2947,48 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
          return sideMenuWidth / 2 + serviceText.getPillRight();
      }
  
@@ -32398,7 +32351,7 @@ index b5f11241..94a54f44 100644
          ImageLocation object = currentPhotos.get(currentImage);
          int trueWidth;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
-index edd17253..d00e6b7d 100644
+index edd17253..e9739292 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 @@ -109,8 +109,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
@@ -32425,23 +32378,10 @@ index edd17253..d00e6b7d 100644
          recordingGuid = delegate.getClassGuid();
          secretChat = delegate.isSecretChat();
          updatePlainRound();
-@@ -342,45 +350,41 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -342,6 +350,41 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          flashButton = new FlashViews.ImageViewInvertable(context);
          flashButton.setScaleType(ImageView.ScaleType.CENTER);
          flashButton.setOnClickListener(view -> toggleFlash());
--        // the flash's level: a long press stretches the island into a slider
--        flashButton.setOnLongClickListener(v -> startFlashLevel());
--        flashButton.setOnTouchListener((v, e) -> handleFlashLevelTouch(e));
--        final int island = ISLAND + 6;
--        buttonsLayout.addView(flashButton, LayoutHelper.createLinear(island, island));
--        buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(island, island, ROW_GAP - 6, 0, 0, 0));
--        ScaleStateListAnimator.apply(flashButton, .08f, 1.4f);
--        ScaleStateListAnimator.apply(switchCameraButton, .08f, 1.4f);
--        // dual: the other camera as a circle in the corner; dimmed and inert until both cameras run
--        dualIcon = new VideoMessageDualIcon();
--        dualIcon.setIslandRadius(dp(ISLAND / 2f));
--        if (resourcesProvider != null && resourcesProvider.isDark()) dualIcon.setColors(0xFFD0D0D0, 0xFF2C9BF0);
--        dualButton = new ImageView(context) {
 +        flashButton.setOnLongClickListener(view -> cycleFlashColor());
 +
 +        filterButton = new FlashViews.ImageViewInvertable(context);
@@ -32455,10 +32395,7 @@ index edd17253..d00e6b7d 100644
 +
 +        iosControls = new org.telegram.ui.iosgram.IosgramRoundCameraControls(context);
 +        iosControls.setListener(new org.telegram.ui.iosgram.IosgramRoundCameraControls.Listener() {
-             @Override
--            public boolean hasOverlappingRendering() {
--                // dimmed while disabled for the whole recording: alpha on each draw instead of an offscreen pass a frame
--                return isEnabled();
++            @Override
 +            public void onZoom(float zoomRatio) {
 +                if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
 +                if (zoomResetAnimator != null) zoomResetAnimator.cancel();
@@ -32466,43 +32403,24 @@ index edd17253..d00e6b7d 100644
 +                zoomProgress = maxZoom <= 1f ? 0f : clamp((zoomRatio - 1f) / (maxZoom - 1f), 0f, 1f);
 +                zoomHeldBySlider = zoomProgress > 0.001f;
 +                session.setZoom(zoomProgress);
-             }
--        };
--        dualButton.setScaleType(ImageView.ScaleType.CENTER);
--        dualButton.setImageDrawable(dualIcon);
--        dualButton.setContentDescription("Dual camera");
--        setDualEnabled(false, false);
--        dualButton.setOnClickListener(v -> toggleDual());
--        buttonsLayout.addView(dualButton, LayoutHelper.createLinear(island, island, ROW_GAP - 6, 0, 0, 0));
--        ScaleStateListAnimator.apply(dualButton, .08f, 1.4f);
--        // shapes: an island before the stop, opening to the left into the shapes
--        shapeIsland = new VideoMessageShapeIsland(context);
--        if (resourcesProvider != null && resourcesProvider.isDark()) shapeIsland.setColors(0xFFD0D0D0, 0xFFF2F2F2);
--        currentShape = MessagesController.getGlobalMainSettings().getInt("vm_last_shape", 0);
--        shapeIsland.setSelected(currentShape);
--        shapeIsland.setListener(new VideoMessageShapeIsland.Listener() {
++            }
 +
-             @Override
--            public void onShapeSelected(int shape) {
--                currentShape = shape;
--                if (session != null) session.setDisplayShape(shape);
--                MessagesController.getGlobalMainSettings().edit().putInt("vm_last_shape", shape).apply();
--                startShapeMorph();
++            @Override
 +            public void onExposure(float exposure) {
 +                if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
 +                exposureProgress = clamp(exposure, -1f, 1f);
 +                session.setExposure(exposureProgress);
-             }
++            }
 +        });
 +        addView(iosControls, indexOfChild(buttonsLayout), LayoutHelper.createFrame(
 +                LayoutHelper.MATCH_PARENT,
 +                LayoutHelper.MATCH_PARENT,
 +                Gravity.FILL
 +        ));
- 
-             @Override
-             public void onOpenChanged(float openWidthPx, boolean open) {
-@@ -401,9 +405,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         // the flash's level: a long press stretches the island into a slider
+         flashButton.setOnLongClickListener(v -> startFlashLevel());
+         flashButton.setOnTouchListener((v, e) -> handleFlashLevelTouch(e));
+@@ -401,9 +444,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          flashButton.setImageDrawable(flashGlyph);
          updateFlashIcon();
  
@@ -32520,7 +32438,7 @@ index edd17253..d00e6b7d 100644
          }
  
          muteImageView = new ImageView(context);
-@@ -506,6 +515,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -506,6 +554,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
              upload = null;
          }
          setScreenFlashEnabled(false);
@@ -32533,7 +32451,7 @@ index edd17253..d00e6b7d 100644
          MediaController.getInstance().requestRecordAudioFocus(false);
          startHeavyOperations();
      }
-@@ -630,15 +645,34 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -630,15 +684,34 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          showInitialPlaceholder();
          updatePlainRound();
          upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
@@ -32574,7 +32492,7 @@ index edd17253..d00e6b7d 100644
                  .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                  .setAppendOnlyOutput(secretChat)
                  .setDisplayMetadataEnabled(!plainRound)
-@@ -646,6 +680,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -646,6 +719,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                  .setOutputListener(upload)
                  .setScreenFlashController(this::setScreenFlashEnabled)
                  .build();
@@ -32589,7 +32507,7 @@ index edd17253..d00e6b7d 100644
          MediaController.getInstance().requestRecordAudioFocus(true);
          session.start();
          // the composer may have moved since the last layout; a new recording starts with the row
-@@ -1116,1026 +1158,103 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -1116,1026 +1197,103 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
              cameraContainer.getLayoutParams().height = newSize + inset * 2;
          }
          super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -33186,9 +33104,8 @@ index edd17253..d00e6b7d 100644
 -
 -    public void vmHoldZoomEnd() {
 -        zoomDial.endHoldDial();
-+        updateIosControlsCircle();
-     }
- 
+-    }
+-
 -    private final VideoMessageGenieView genieView;
 -    private final RectF genieCircle = new RectF(), genieMouth = new RectF();
 -    private boolean pendingGenieOpen, genieLayoutWaited;
@@ -33214,8 +33131,9 @@ index edd17253..d00e6b7d 100644
 -        c.clipPath(path);
 -        c.drawBitmap(source, 0, 0, null);
 -        return out;
--    }
--
++        updateIosControlsCircle();
+     }
+ 
 -    private Bitmap recentReadback;
 -    private long recentReadbackMs;
 -
@@ -33689,7 +33607,7 @@ index edd17253..d00e6b7d 100644
      private boolean isRecordingState() {
          return stateInfo != null
                  && stateInfo.getState() == RoundVideoSession.State.RECORDING;
-@@ -2245,6 +1364,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2245,6 +1403,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
              zoomDial.setMaxRatio(Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
              if (cameraCapabilities.getActiveFacing() != null) {
                  SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
@@ -33701,7 +33619,7 @@ index edd17253..d00e6b7d 100644
              }
              if (isDualRuledOut()) updateDualAvailability();
              updateButtons();
-@@ -2487,7 +1611,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2487,7 +1650,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          }
          session.armFlip();
          if (session.setCameraFacing(facing)) {
@@ -33718,7 +33636,7 @@ index edd17253..d00e6b7d 100644
          }
      }
  
-@@ -2720,7 +1852,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2720,7 +1891,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          flashButton.setEnabled(cameraControls
                  && capabilities != null
                  && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
@@ -33733,7 +33651,7 @@ index edd17253..d00e6b7d 100644
      }
  
      private void togglePreviewMuted() {
-@@ -2735,6 +1874,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2735,6 +1913,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          muteImageView.animate().alpha(muted ? 1f : 0f).setDuration(180L).start();
      }
  
@@ -33743,7 +33661,7 @@ index edd17253..d00e6b7d 100644
      private boolean handleZoomTouch(View view, MotionEvent event) {
          if (session == null || stateInfo == null) {
              return false;
-@@ -2749,13 +1891,50 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2749,13 +1930,50 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
              if (zoomResetAnimator != null) zoomResetAnimator.cancel();
              pinchZoomActive = false;
@@ -33794,7 +33712,7 @@ index edd17253..d00e6b7d 100644
          if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
                  && event.getPointerCount() == 2
                  && stateInfo.canControlCamera()) {
-@@ -2787,7 +1966,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2787,7 +2005,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                              1f
                      );
              session.setZoom(zoomProgress);
@@ -33803,7 +33721,7 @@ index edd17253..d00e6b7d 100644
              return true;
          }
          if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
-@@ -2818,17 +1997,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2818,17 +2036,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          pinchZoomActive = false;
          zoomPointerId1 = -1;
          zoomPointerId2 = -1;
@@ -33829,7 +33747,7 @@ index edd17253..d00e6b7d 100644
          });
          zoomResetAnimator.start();
      }
-@@ -2839,6 +2026,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2839,6 +2065,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          if (activity == null) return;
          WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
          if (enabled) {
@@ -33843,7 +33761,7 @@ index edd17253..d00e6b7d 100644
              if (Float.isNaN(previousWindowBrightness)) {
                  previousWindowBrightness = attributes.screenBrightness;
              }
-@@ -2853,6 +2047,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2853,6 +2086,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
  
      private void updateTranslationY() {
          cameraContainer.setTranslationY(animationTranslationY + panTranslationY);
@@ -46785,7 +46703,7 @@ index a3b1b2c9..6c471d34 100644
                  if (selectedContacts.isEmpty()) {
                      actionBar.setSubtitle(LocaleController.formatString(R.string.MembersCountZero, LocaleController.formatPluralString("Members", maxCount + (isCall ? 1 : 0))));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
-index 50c82f2c..0f698f04 100644
+index 50c82f2c..1a7ac128 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
 @@ -90,7 +90,20 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
@@ -46880,24 +46798,19 @@ index 50c82f2c..0f698f04 100644
  
          listView = new RecyclerListView(context);
          listView.setSections();
-@@ -685,12 +736,12 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
+@@ -685,6 +736,12 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
          editText.setEnabled(false);
          showEditDoneProgress(true);
  
--        if (imageUpdater.isUploadingImage()) {
--            createAfterUpload = true;
--        } else {
--            reqId = getMessagesController().createChat(editText.getText().toString(), selectedContacts, null, chatType, forImport, currentGroupCreateLocation, currentGroupCreateAddress, ttlPeriod, GroupCreateFinalActivity.this);
 +        floatingButton.setContentDescription(getString(R.string.Done));
 +        floatingButton.imageView.setImageResource(R.drawable.checkbig);
 +        if (IOS) {
 +            floatingButton.setVisibility(View.GONE);
 +            updateIosDone();
-         }
--    }
- 
-     @Override
-     protected boolean useSimpleActionBar() {
++        }
+         if (imageUpdater.isUploadingImage()) {
+             createAfterUpload = true;
+         } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
 index 4dd8e049..8bf0a410 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
@@ -61080,17 +60993,13 @@ index ae6f9488..28c04ebe 100644
      public void onThemeColorsChanged() {
          try {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
-index 7c70c461..5a2b2925 100644
+index 7c70c461..e95c084a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
-@@ -666,16 +666,38 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
-                         onReset();
-                         finishFragment();
-                     });
--                    builder.setTitle(LocaleController.getString(R.string.ResetPassword));
--                    builder.setMessage(LocaleController.getString(R.string.RestoreEmailTroubleText2));
--                    showDialog(builder.create());
--                });
+@@ -670,12 +670,38 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
+                     builder.setMessage(LocaleController.getString(R.string.RestoreEmailTroubleText2));
+                     showDialog(builder.create());
+                 });
 +                }
 +
 +                fragmentView = container;
@@ -61129,7 +61038,7 @@ index 7c70c461..5a2b2925 100644
  
          switch (currentType) {
              case TYPE_INTRO: {
-@@ -1845,6 +1867,33 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
+@@ -1845,6 +1871,33 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
          }
      }
  
