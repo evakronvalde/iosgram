@@ -184,7 +184,7 @@ public final class IosgramAccountProfiles {
             IosgramConfig.reloadCachedPrefs();
             final boolean lp = IosgramLocalPremium.enabled();
             if (org.telegram.messenger.UserConfig.getInstance(account).isClientActivated()) {
-                final org.telegram.tgnet.TLGen_User me = org.telegram.messenger.UserConfig.getInstance(account).getCurrentUser();
+                final org.telegram.tlgen.TLGen_User me = org.telegram.messenger.UserConfig.getInstance(account).getCurrentUser();
                 org.telegram.messenger.MessagesController.getInstance(account).updatePremium(lp || (me != null && me.premium));
                 org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(
                     org.telegram.messenger.NotificationCenter.currentUserPremiumStatusChanged);

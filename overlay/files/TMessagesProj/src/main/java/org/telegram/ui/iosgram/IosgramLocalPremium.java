@@ -43,7 +43,7 @@ public final class IosgramLocalPremium {
     }
 
     /** Remembers (or clears, for null / empty) the status chosen by the user; false = not handled locally. */
-    public static boolean storeLocalStatus(long userId, org.telegram.tgnet.TLRPC.EmojiStatus status, org.telegram.tgnet.TLGen_User me) {
+    public static boolean storeLocalStatus(long userId, org.telegram.tgnet.TLRPC.EmojiStatus status, org.telegram.tlgen.TLGen_User me) {
         if (!enabled() || me != null && me.premium) return false;
         final SharedPreferences.Editor e = prefs().edit();
         if (status instanceof org.telegram.tgnet.TLRPC.TL_emojiStatus) {
@@ -57,7 +57,7 @@ public final class IosgramLocalPremium {
     }
 
     /** Puts the locally chosen status onto the own user object (no-op for other users / a real subscription). */
-    public static void applyLocalStatus(org.telegram.tgnet.TLGen_User user, long selfId) {
+    public static void applyLocalStatus(org.telegram.tlgen.TLGen_User user, long selfId) {
         if (user == null || user.id != selfId || user.premium || !enabled()) return;
         final String v;
         try {
@@ -93,7 +93,7 @@ public final class IosgramLocalPremium {
     public static boolean localTags(int account) {
         if (!enabled()) return false;
         try {
-            final org.telegram.tgnet.TLGen_User me = org.telegram.messenger.UserConfig.getInstance(account).getCurrentUser();
+            final org.telegram.tlgen.TLGen_User me = org.telegram.messenger.UserConfig.getInstance(account).getCurrentUser();
             return me != null && !me.premium;
         } catch (Throwable e) {
             return false;
@@ -157,7 +157,7 @@ public final class IosgramLocalPremium {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 try {
-                    final org.telegram.tgnet.TLGen_User me = UserConfig.getInstance(a).getCurrentUser();
+                    final org.telegram.tlgen.TLGen_User me = UserConfig.getInstance(a).getCurrentUser();
                     MessagesController.getInstance(a).updatePremium(value || me != null && me.premium); // #77 R10: folders
                 } catch (Throwable e) {
                     FileLog.e(e);
@@ -173,7 +173,7 @@ public final class IosgramLocalPremium {
      * accounts). Used wherever the client read {@code user.premium} of the own user directly, so the server's periodic
      * refresh of the own user object (premium = false) no longer switches the local Premium off after a minute.
      */
-    public static boolean is(org.telegram.tgnet.TLGen_User user) {
+    public static boolean is(org.telegram.tlgen.TLGen_User user) {
         if (user == null) return false;
         if (user.premium) return true;
         if (!enabled()) return false;
@@ -473,7 +473,7 @@ public final class IosgramLocalPremium {
 
     public static boolean hasRealServerPremium(int account) {
         try {
-            final org.telegram.tgnet.TLGen_User me = UserConfig.getInstance(account).getCurrentUser();
+            final org.telegram.tlgen.TLGen_User me = UserConfig.getInstance(account).getCurrentUser();
             return me != null && me.premium;
         } catch (Throwable e) {
             return false;
