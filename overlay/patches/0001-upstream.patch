@@ -18222,7 +18222,7 @@ index e2929cfd..362ffd7f 100644
                          } else {
                              final String urlFinal = ((URLSpan) url).getURL();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChannelCreateActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChannelCreateActivity.java
-index 1fa96cbf..ba2feef9 100644
+index 1fa96cbf..23a9e77b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChannelCreateActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChannelCreateActivity.java
 @@ -218,6 +218,51 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
@@ -18385,6 +18385,80 @@ index 1fa96cbf..ba2feef9 100644
          descriptionTextView.clearFocus();
          AndroidUtilities.hideKeyboard(descriptionTextView);
      }
+@@ -1475,4 +1524,73 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
+         keys.add(Theme.key_radioBackground);
+         keys.add(Theme.key_windowBackgroundWhiteBlueHeader);
+     }
++
++    private void onDonePressed() {
++        if (currentStep == 0) {
++            if (getParentActivity() == null) {
++                return;
++            }
++            if (donePressed) {
++                showDoneCancelDialog();
++                return;
++            }
++            if (nameTextView.length() == 0) {
++                Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
++                if (v != null) {
++                    v.vibrate(200);
++                }
++                AndroidUtilities.shakeView(nameTextView);
++                return;
++            }
++            donePressed = true;
++            AndroidUtilities.runOnUIThread(enableDoneLoading, 200);
++            if (imageUpdater.isUploadingImage()) {
++                createAfterUpload = true;
++                return;
++            }
++            doneRequestId = MessagesController.getInstance(currentAccount).createChat(nameTextView.getText().toString(), new ArrayList<>(), descriptionTextView.getText().toString(), ChatObject.CHAT_TYPE_CHANNEL, false, null, null, -1, ChannelCreateActivity.this);
++        } else if (currentStep == 1) {
++            if (!isPrivate) {
++                if (descriptionTextView.length() == 0) {
++                    AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
++                    builder.setTitle(LocaleController.getString(R.string.ChannelPublicEmptyUsernameTitle));
++                    builder.setMessage(LocaleController.getString(R.string.ChannelPublicEmptyUsername));
++                    builder.setPositiveButton(LocaleController.getString(R.string.Close), null);
++                    showDialog(builder.create());
++                    return;
++                } else {
++                    if (!lastNameAvailable) {
++                        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
++                        if (v != null) {
++                            v.vibrate(200);
++                        }
++                        AndroidUtilities.shakeView(checkTextView);
++                        return;
++                    } else {
++                        AndroidUtilities.runOnUIThread(enableDoneLoading, 200);
++                        MessagesController.getInstance(currentAccount).updateChannelUserName(ChannelCreateActivity.this, chatId, lastCheckName, () -> {
++                            updateDoneProgress(false);
++                            if (onFinishListener != null) {
++                                onFinishListener.run(ChannelCreateActivity.this, chatId);
++                            }
++                        }, () -> {
++                            updateDoneProgress(false);
++                            if (onFinishListener != null) {
++                                onFinishListener.run(ChannelCreateActivity.this, chatId);
++                            }
++                        });
++                    }
++                }
++            } else if (onFinishListener != null) {
++                onFinishListener.run(ChannelCreateActivity.this, chatId);
++            }
++            if (onFinishListener == null) {
++                Bundle args = new Bundle();
++                args.putInt("step", 2);
++                args.putLong("chatId", chatId);
++                args.putInt("chatType", ChatObject.CHAT_TYPE_CHANNEL);
++                presentFragment(new GroupCreateActivity(args), true);
++            }
++        }
++    }
+ }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 index 0d708c5c..d889e37b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
@@ -26278,7 +26352,7 @@ index 569b9469..b78a809c 100644
                      } else {
                          String type = item.ext.toUpperCase().substring(0, Math.min(item.ext.length(), 4));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
-index 8a2abee3..d2320205 100644
+index 8a2abee3..ea256eac 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
 @@ -78,6 +78,7 @@ import androidx.recyclerview.widget.LinearSmoothScroller;
@@ -26810,21 +26884,20 @@ index 8a2abee3..d2320205 100644
          if (headerAnimator != null) {
              headerAnimator.cancel();
          }
-@@ -4434,10 +4671,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -4434,9 +4671,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
          checkCameraViewPosition();
      }
  
 -    public static final int PADDING = 2;
 -    public static final int GAP = 2;
 -    /** The gap's share of a cell: the most columns have thinner gaps, up to {@link #GAP} (see gapAt). */
--    private static final float GAP_SHARE = 1f / 56f;
 +    // iOS MediaPickerScreen: промежуток 1 pt, без внешних полей
 +    public static final int PADDING = org.telegram.ui.ios.chat.IosAttach.ENABLED ? org.telegram.ui.ios.chat.IosAttach.GRID_PADDING : 2;
 +    public static final int GAP = org.telegram.ui.ios.chat.IosAttach.ENABLED ? org.telegram.ui.ios.chat.IosAttach.GRID_GAP : 2;
+     private static final float GAP_SHARE = 1f / 56f;
  
      public int listAdditionalH;
- 
-@@ -4459,8 +4695,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -4459,8 +4696,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
          FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) gridView.getLayoutParams();
          lp.topMargin = -listAdditionalH;
  
@@ -26834,7 +26907,7 @@ index 8a2abee3..d2320205 100644
  
          // the cells take their size from the layout; the columns move the camera's space row (a position per column count)
          if (oldItemsPerRow != itemsPerRow) {
-@@ -4924,6 +5159,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -4924,6 +5160,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
              gridZoom.cancel();
          }
          hideCamera(true);
@@ -26842,7 +26915,7 @@ index 8a2abee3..d2320205 100644
          return false;
      }
  
-@@ -5078,7 +5314,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -5078,7 +5315,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
          private static final int VIEW_TYPE_EMPTY = 7;
  
          private final Context mContext;
@@ -26851,7 +26924,7 @@ index 8a2abee3..d2320205 100644
          private boolean hasCamera;
          private boolean hasCameraSpaceRow;
          private final ArrayList<RecyclerListView.Holder> viewsCache = new ArrayList<>(8);
-@@ -5358,7 +5594,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -5358,7 +5595,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                      }
                      break;
                  case 1:
@@ -26862,7 +26935,7 @@ index 8a2abee3..d2320205 100644
                      break;
                  case 2:
                      holder = new RecyclerListView.Holder(new View(mContext) {
-@@ -5458,7 +5696,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -5458,7 +5697,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
              }
              photosEndRow = count;
  
@@ -26872,7 +26945,7 @@ index 8a2abee3..d2320205 100644
                  hasCameraSpaceRow = true;
                  count++;
              }
-@@ -5517,7 +5756,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -5517,7 +5757,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
          public void notifyDataSetChanged() {
              super.notifyDataSetChanged();
              if (this == adapter) {
@@ -26885,7 +26958,7 @@ index 8a2abee3..d2320205 100644
              }
          }
  
-@@ -5835,7 +6078,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+@@ -5835,7 +6079,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
              // the part of the cell under a fade is never a hole (the screen shows the camera's view, cut at the fades);
              // both ways: cameraOpened is already set for the whole open animation
              final boolean standIn = cameraAnimationInProgress && c != null && position != null;
@@ -36858,7 +36931,7 @@ index 3bef6abf..ddc8c7f4 100644
              renderNodeFill.discardDisplayList();
              invalidated = true;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/drawable/color/impl/BlurredBackgroundProviderImpl.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/drawable/color/impl/BlurredBackgroundProviderImpl.java
-index e1efdf3e..c47cb067 100644
+index e1efdf3e..1f35a400 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/drawable/color/impl/BlurredBackgroundProviderImpl.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/drawable/color/impl/BlurredBackgroundProviderImpl.java
 @@ -19,6 +19,7 @@ import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider
@@ -36933,24 +37006,15 @@ index e1efdf3e..c47cb067 100644
          // compact mode's glass follows the design: no white outline, a soft shadow and a tight one as its outline
          return new BlurredBackgroundProviderBuilder(resourcesProvider) {
                  @Override
-@@ -251,15 +260,7 @@ public class BlurredBackgroundProviderImpl {
+@@ -260,6 +269,7 @@ public class BlurredBackgroundProviderImpl {
      }
  
-     public static BlurredBackgroundProvider simpleActionBar(Theme.ResourcesProvider resourcesProvider) {
--        return simpleActionBar(resourcesProvider, Theme.key_windowBackgroundGray, 0x16333333);
--    }
--
--    /** {@link #simpleActionBar} for a screen with a white background: only the shadow separates the glass from it. */
--    public static BlurredBackgroundProvider simpleActionBarOnWhite(Theme.ResourcesProvider resourcesProvider) {
--        return simpleActionBar(resourcesProvider, Theme.key_windowBackgroundWhite, 0x30333333);
--    }
--
--    private static BlurredBackgroundProvider simpleActionBar(Theme.ResourcesProvider resourcesProvider, int backgroundColorKey, int shadowColorLight) {
+     private static BlurredBackgroundProvider simpleActionBar(Theme.ResourcesProvider resourcesProvider, int backgroundColorKey, int shadowColorLight) {
 +        if (org.telegram.ui.ios.IosGlass.ENABLED) return org.telegram.ui.ios.IosGlass.panel(resourcesProvider);
          return new BlurredBackgroundProviderBuilder(resourcesProvider)
              .setBackgroundColor((r, isDark) -> {
                  final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.80f;
-@@ -288,6 +289,7 @@ public class BlurredBackgroundProviderImpl {
+@@ -288,6 +298,7 @@ public class BlurredBackgroundProviderImpl {
      }
  
      public static BlurredBackgroundProvider topPanelChatActivityTags(Theme.ResourcesProvider resourcesProvider) {
@@ -36958,7 +37022,7 @@ index e1efdf3e..c47cb067 100644
          return new BlurredBackgroundProviderBuilder(resourcesProvider)
              .setBackgroundColor((r, isDark) -> {
                  if (!checkBlurEnabled(resourcesProvider)) {
-@@ -323,16 +325,23 @@ public class BlurredBackgroundProviderImpl {
+@@ -323,16 +334,23 @@ public class BlurredBackgroundProviderImpl {
      }
  
      public static BlurredBackgroundProvider bulletin(Theme.ResourcesProvider resourcesProvider) {
@@ -36986,7 +37050,7 @@ index e1efdf3e..c47cb067 100644
              .setStrokeWidth(dpf2(0.5f), dpf2(0.5f))
              .build();
      }
-@@ -359,6 +368,7 @@ public class BlurredBackgroundProviderImpl {
+@@ -359,6 +377,7 @@ public class BlurredBackgroundProviderImpl {
      }
  
      public static BlurredBackgroundProvider inputFieldShareAlert(Theme.ResourcesProvider resourcesProvider) {
@@ -36994,7 +37058,7 @@ index e1efdf3e..c47cb067 100644
          return new BlurredBackgroundProviderBuilder(resourcesProvider)
                  .setBackgroundColor((r, isDark) -> {
                      final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-@@ -376,15 +386,10 @@ public class BlurredBackgroundProviderImpl {
+@@ -376,15 +395,10 @@ public class BlurredBackgroundProviderImpl {
  
      public static BlurredBackgroundProvider photoViewer(Theme.ResourcesProvider resourcesProvider) {
          return new BlurredBackgroundProviderBuilder(resourcesProvider)
@@ -37014,15 +37078,11 @@ index e1efdf3e..c47cb067 100644
                  .build();
      }
  
-@@ -469,4 +474,9 @@ public class BlurredBackgroundProviderImpl {
+@@ -469,4 +483,5 @@ public class BlurredBackgroundProviderImpl {
          }
          return blurEnabled;
      }
 +
-+    /** {@link #simpleActionBar} for a screen with a white background: only the shadow separates the glass from it. */
-+    public static BlurredBackgroundProvider simpleActionBarOnWhite(Theme.ResourcesProvider resourcesProvider) {
-+        return simpleActionBar(resourcesProvider, Theme.key_windowBackgroundWhite, 0x30333333);
-+    }
  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/chat/ChatInputViewsContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/chat/ChatInputViewsContainer.java
 index 195416bb..f01d9241 100644
@@ -43410,132 +43470,6 @@ index a3b1b2c9..6c471d34 100644
              } else {
                  if (selectedContacts.isEmpty()) {
                      actionBar.setSubtitle(LocaleController.formatString(R.string.MembersCountZero, LocaleController.formatPluralString("Members", maxCount + (isCall ? 1 : 0))));
-diff --git a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
-index 50c82f2c..e47264f2 100644
---- a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
-+++ b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
-@@ -21,6 +21,7 @@ import android.content.Intent;
- import android.graphics.Canvas;
- import android.graphics.Paint;
- import android.graphics.RectF;
-+import android.graphics.drawable.Drawable;
- import android.location.Location;
- import android.os.Bundle;
- import android.os.Vibrator;
-@@ -77,6 +78,8 @@ import org.telegram.ui.Components.SizeNotifierFrameLayout;
- import java.util.ArrayList;
- import java.util.HashSet;
- import java.util.concurrent.CountDownLatch;
-+import org.telegram.ui.ActionBar.ActionBarPopupWindow;
-+import org.telegram.ui.Components.FragmentFloatingButton;
- 
- public class GroupCreateFinalActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate {
- 
-@@ -90,7 +93,20 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
-     private RadialProgressView avatarProgressView;
-     private AvatarDrawable avatarDrawable;
-     private FrameLayout editTextContainer;
--    private SimpleActionBarDoneButton doneButton;
-+    private FragmentFloatingButton floatingButton;
-+    ActionBarPopupWindow popupWindow;
-+
-+    private Drawable shadowDrawable;
-+    private static final boolean IOS = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
-+    private static final int IOS_CREATE_ID = 1;
-+    private org.telegram.ui.ActionBar.ActionBarMenuItem iosDoneItem;
-+
-+    private void updateIosDone() {
-+        if (iosDoneItem == null || editText == null) return;
-+        final boolean enabled = editText.getText() != null && editText.getText().toString().trim().length() > 0;
-+        actionBar.setIosMenuProminentColor(enabled ? getThemedColor(Theme.key_featuredStickers_addButton) : 0);
-+        iosDoneItem.setIconColor(enabled ? 0xFFFFFFFF : getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-+    }
- 
-     private TLRPC.FileLocation avatar;
-     private TLRPC.FileLocation avatarBig;
-@@ -328,12 +344,16 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
-             public void onItemClick(int id) {
-                 if (id == -1) {
-                     finishFragment();
--                } else if (id == done_button) {
--                    onDonePressed();
-+                } else if (id == IOS_CREATE_ID && floatingButton != null) {
-+                    floatingButton.performClick();
-                 }
-             }
-         });
--        doneButton = simpleActionBar.createDoneButton(done_button, getString(R.string.Create));
-+        if (IOS) {
-+            // #83 X17: iOS «Новая группа» — the prominent ✓ in the nav bar (like the new topic), no Android FAB
-+            iosDoneItem = actionBar.createMenu().addItem(IOS_CREATE_ID, R.drawable.ios_navigation_done);
-+            iosDoneItem.setContentDescription(getString(R.string.Create));
-+        }
- 
-         SizeNotifierFrameLayout sizeNotifierFrameLayout = new SizeNotifierFrameLayout(context) {
- 
-@@ -460,7 +480,15 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
- 
-         // the first section of the list: the avatar and the name
-         editTextContainer = new FrameLayout(context);
--        editTextContainer.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-+        if (IOS) {
-+            // iOS CreateGroupController / ItemListAvatarAndNameItem: карточка радиуса 26 в 16 от краёв, без тени
-+            shadowDrawable = null;
-+            ThemeBind.fillBackground(editTextContainer, Theme.createRoundRectDrawable(dp(26), getThemedColor(Theme.key_windowBackgroundWhite)), ThemeBind.of(Theme.key_windowBackgroundWhite), getResourceProvider());
-+            linearLayout.addView(editTextContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 8, 16, 0));
-+        } else {
-+        ThemeBind.fillBackground(editTextContainer, Theme.createRoundRectDrawableShadowed(dp(16), getThemedColor(Theme.key_windowBackgroundWhite)), ThemeBind.of(Theme.key_windowBackgroundWhite), getResourceProvider());
-+        linearLayout.addView(editTextContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 9, 0, 9, 0));
-+        }
- 
-         avatarImage = new BackupImageView(context) {
-             @Override
-@@ -599,6 +627,32 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
-         });
-         doneButton.setActive(editText.length() > 0, false);
-         editTextContainer.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, LocaleController.isRTL ? 5 : 96, 0, LocaleController.isRTL ? 96 : 5, 0));
-+        if (IOS) {
-+            // аватар 66 в 15 от края карточки и по 15 сверху/снизу; поле названия SF Regular 19 с x 95
-+            for (int i = 0; i < editTextContainer.getChildCount(); i++) {
-+                final View child = editTextContainer.getChildAt(i);
-+                if (child == editText) continue;
-+                final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) child.getLayoutParams();
-+                if (lp.width == dp(64) && lp.height == dp(64)) {
-+                    lp.width = lp.height = dp(66);
-+                    lp.topMargin = lp.bottomMargin = dp(15);
-+                    if (LocaleController.isRTL) lp.rightMargin = dp(15); else lp.leftMargin = dp(15);
-+                }
-+            }
-+            final FrameLayout.LayoutParams elp = (FrameLayout.LayoutParams) editText.getLayoutParams();
-+            if (LocaleController.isRTL) elp.rightMargin = dp(95 - 4); else elp.leftMargin = dp(95 - 4);
-+            editText.getEditText().setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 19);
-+            editText.getEditText().setTypeface(org.telegram.ui.ios.IosFonts.regular());
-+            // #83 X17: no Android underline under the name — the card itself is the field
-+            if (editText.getEditText() instanceof org.telegram.ui.Components.EditTextBoldCursor) {
-+                ((org.telegram.ui.Components.EditTextBoldCursor) editText.getEditText()).setLineHidden(true);
-+            }
-+            editText.getEditText().addTextChangedListener(new android.text.TextWatcher() {
-+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-+                @Override public void afterTextChanged(android.text.Editable e) { updateIosDone(); }
-+            });
-+        }
- 
-         listView = new RecyclerListView(context);
-         listView.setSections();
-@@ -685,6 +739,12 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
-         editText.setEnabled(false);
-         showEditDoneProgress(true);
- 
-+        floatingButton.setContentDescription(getString(R.string.Done));
-+        floatingButton.imageView.setImageResource(R.drawable.checkbig);
-+        if (IOS) {
-+            floatingButton.setVisibility(View.GONE);
-+            updateIosDone();
-+        }
-         if (imageUpdater.isUploadingImage()) {
-             createAfterUpload = true;
-         } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
 index 4dd8e049..8bf0a410 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
@@ -52770,7 +52704,7 @@ index cc18f2c7..8195cfba 100644
                  invalidate();
          
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 9bd4995b..f5657478 100644
+index 9bd4995b..35ad35b7 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 @@ -64,10 +64,12 @@ import androidx.recyclerview.widget.RecyclerView;
@@ -53559,7 +53493,7 @@ index 9bd4995b..f5657478 100644
 +                @Override
 +                protected boolean willApplyEmoji(View view, Long documentId, TLRPC.Document document, org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique gift, Integer until) {
 +                    if (gift != null) {
-+                        final org.telegram.tgnet.tl.TL_stars.SavedStarGift saved = StarsController.getInstance(currentAccount).findUserStarGift(gift.id);
++                        final TLGen_SavedStarGift saved = StarsController.getInstance(currentAccount).findUserStarGift(gift.id);
 +                        return saved == null || MessagesController.getGlobalMainSettings().getInt("statusgiftpage", 0) >= 2;
 +                    }
 +                    return true;
