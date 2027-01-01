@@ -235,7 +235,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-logs"
           if ! bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/02-javac.log"; then
-            grep -E ": error:|symbol:|location:|FAILURE:" "$RUNNER_TEMP/build-logs/02-javac.log" | grep -v "STRING_TOO_LARGE" | head -n 45 | awk '{buf=(buf?buf" || ":"")$0; if(NR%5==0){print "::error title=Javac::"buf; buf=""}} END{if(buf) print "::error title=Javac::"buf}' || true
+            grep -E ": error:|symbol:|location:|FAILURE:" "$RUNNER_TEMP/build-logs/02-javac.log" | grep -v "STRING_TOO_LARGE" | head -n 400 | awk '{buf=(buf?buf" || ":"")$0; if(NR%5==0){print "::error title=Javac::"buf; buf=""}} END{if(buf) print "::error title=Javac::"buf}' || true
             exit 1
           fi
 
@@ -544,7 +544,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-logs"
           if ! bash tools/build_apk.sh --javac-only 2>&1 | tee "$RUNNER_TEMP/build-logs/diag-02-javac.log"; then
-            grep -E ": error:|symbol:|location:|FAILURE:" "$RUNNER_TEMP/build-logs/diag-02-javac.log" | grep -v "STRING_TOO_LARGE" | head -n 45 | awk '{buf=(buf?buf" || ":"")$0; if(NR%5==0){print "::error title=Javac::"buf; buf=""}} END{if(buf) print "::error title=Javac::"buf}' || true
+            grep -E ": error:|symbol:|location:|FAILURE:" "$RUNNER_TEMP/build-logs/diag-02-javac.log" | grep -v "STRING_TOO_LARGE" | head -n 400 | awk '{buf=(buf?buf" || ":"")$0; if(NR%5==0){print "::error title=Javac::"buf; buf=""}} END{if(buf) print "::error title=Javac::"buf}' || true
             exit 1
           fi
 
