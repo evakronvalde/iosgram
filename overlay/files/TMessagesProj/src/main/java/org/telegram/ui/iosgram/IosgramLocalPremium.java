@@ -75,11 +75,9 @@ public final class IosgramLocalPremium {
             final org.telegram.tgnet.TLRPC.TL_emojiStatus st = new org.telegram.tgnet.TLRPC.TL_emojiStatus();
             st.document_id = doc;
             if (until != 0) {
-                st.flags |= 1;
                 st.until = until;
             }
             user.emoji_status = st;
-            user.flags |= 1073741824;
         } catch (Throwable ignore) {
         }
     }

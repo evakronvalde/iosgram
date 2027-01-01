@@ -461,12 +461,12 @@ public final class IosgramAssistantReminders {
             final long selfId = UserConfig.getInstance(account).getClientUserId();
             if (selfId == 0L || TextUtils.isEmpty(countdownTitle)) return;
             final AccountInstance ai = AccountInstance.getInstance(account);
-            final org.telegram.tgnet.TLRPC.TL_messages_getScheduledHistory req = new org.telegram.tgnet.TLRPC.TL_messages_getScheduledHistory();
+            final org.telegram.tgnet.TLMethod_messages_getScheduledHistory req = new org.telegram.tgnet.TLMethod_messages_getScheduledHistory();
             req.peer = ai.getMessagesController().getInputPeer(selfId);
             req.hash = 0L;
             ai.getConnectionsManager().sendRequest(req, (resp, err) -> {
-                if (err != null || !(resp instanceof org.telegram.tgnet.TLRPC.messages_Messages)) return;
-                final org.telegram.tgnet.TLRPC.messages_Messages mm = (org.telegram.tgnet.TLRPC.messages_Messages) resp;
+                if (err != null || !(resp instanceof org.telegram.tgnet.TLGen_messages_Messages)) return;
+                final org.telegram.tgnet.TLGen_messages_Messages mm = (org.telegram.tgnet.TLGen_messages_Messages) resp;
                 if (mm.messages == null || mm.messages.isEmpty()) return;
                 final ArrayList<Integer> delIds = new ArrayList<>();
                 final String needle = countdownTitle.trim();
@@ -478,7 +478,7 @@ public final class IosgramAssistantReminders {
                     }
                 }
                 if (delIds.isEmpty()) return;
-                final org.telegram.tgnet.TLRPC.TL_messages_deleteScheduledMessages delReq = new org.telegram.tgnet.TLRPC.TL_messages_deleteScheduledMessages();
+                final org.telegram.tgnet.TLMethod_messages_deleteScheduledMessages delReq = new org.telegram.tgnet.TLMethod_messages_deleteScheduledMessages();
                 delReq.peer = ai.getMessagesController().getInputPeer(selfId);
                 delReq.id = delIds;
                 ai.getConnectionsManager().sendRequest(delReq, null);

@@ -2427,7 +2427,6 @@ public final class IosgramWrappedStore {
                 if (cancelRequested.get()) break;
                 final TLMethod_messages_getDialogs req = new TLMethod_messages_getDialogs();
                 req.folder_id = folder;
-                req.flags |= TLObject.FLAG_1;
                 req.exclude_pinned = page > 0;
                 req.offset_date = offsetDate;
                 req.offset_id = offsetId;
@@ -2629,7 +2628,7 @@ public final class IosgramWrappedStore {
                 if (!useHistoryFallback && expectedSelfCount < 0) {
                     if (res instanceof TLGen_messages_Messages_messagesSlice || res instanceof TLGen_messages_Messages_channelMessages) {
                         expectedSelfCount = res.count;
-                        searchInexact = res.inexact;
+                        searchInexact = false;
                     } else if (res.messages != null) {
                         expectedSelfCount = res.messages.size();
                     }
@@ -2989,7 +2988,6 @@ public final class IosgramWrappedStore {
         req.peer = peer;
         req.q = "";
         req.from_id = new TLGen_InputPeer_inputPeerSelf();
-        req.flags |= TLObject.FLAG_0;
         req.saved_reaction = null; // CRITICAL: default is non-null ArrayList which sets FLAG_3!
         req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         req.min_date = Math.max(0, minDate - 1); // guard against strict > min_date on some DCs
@@ -3002,7 +3000,7 @@ public final class IosgramWrappedStore {
     /**
      * Exact within-year total message count (2 lightweight limit=1 getHistory RPCs using offset_id_offset)
      * in top-12 fully-backfilled private chats for honest 50/50 compatibility reciprocity.
-     * Avoids TL_messages_search(q="", Empty) whose mm.count returns the all-time history count on Telegram DCs.
+     * Avoids TLMethod_messages_search(q="", Empty) whose mm.count returns the all-time history count on Telegram DCs.
      */
     private void refreshTopPeerBalances(int year, int minDate, int maxDate) {
         final List<long[]> topPrivate = new ArrayList<>(); // [dialogId, mySentCount]
@@ -3220,7 +3218,7 @@ public final class IosgramWrappedStore {
         final Object[] box = new Object[1];
         final CountDownLatch latch = new CountDownLatch(1);
         final ConnectionsManager cm = ConnectionsManager.getInstance(account);
-        final int reqId = cm.sendRequest(req, (res, err) -> {
+        final int reqId = cm.sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> {
             box[0] = err != null ? err : res;
             latch.countDown();
         });
@@ -4338,7 +4336,7 @@ public final class IosgramWrappedStore {
                 }
             }
             if (oldVersion < 3) {
-                // Phase 15: clear stale all-time peer_balance rows (previously inflated by TL_messages_search count)
+                // Phase 15: clear stale all-time peer_balance rows (previously inflated by TLMethod_messages_search count)
                 // and allow older backfill verification for dialogs that stopped before min_mid == 1, preserving saved stats.
                 try { db.execSQL("DELETE FROM peer_balance"); } catch (Throwable ignore) {}
                 try { db.execSQL("UPDATE dialog_watermarks SET backfill_done = 0 WHERE is_own_channel = 0 AND min_mid > 1"); } catch (Throwable ignore) {}

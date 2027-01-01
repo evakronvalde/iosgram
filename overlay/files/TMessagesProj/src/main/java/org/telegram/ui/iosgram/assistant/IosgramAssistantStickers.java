@@ -54,7 +54,7 @@ import org.telegram.tlgen.*;
  *   <li>Animated VP9 WebM stickers ({@code <=255 KB}) and emoji ({@code <=64 KB}) from video/round
  *       notes, text (kinetic bounce/wave/pulse/shake/zoom), or photos using {@link WebmEncoder#encodeFrames}.</li>
  *   <li>Direct {@code TL_stickers_createStickerSet}, {@code TL_stickers_addStickerToSet},
- *       {@code TL_messages_getMyStickers}, and {@code TL_stickers_checkShortName}.</li>
+ *       {@code TLMethod_messages_getMyStickers}, and {@code TL_stickers_checkShortName}.</li>
  *   <li>Exporting a set of sticker files to a ZIP archive.</li>
  * </ul>
  */
@@ -397,7 +397,6 @@ public final class IosgramAssistantStickers {
                     create.emojis = isEmojiPack;
                     create.stickers.add(item);
                     create.software = "android";
-                    create.flags |= org.telegram.tgnet.TLObject.FLAG_3;
                     ConnectionsManager.getInstance(account).sendRequest(create, (r2, e2) -> {
                         if (e2 != null) {
                             deliver(cb, false, "", formatStickerError(e2.text));

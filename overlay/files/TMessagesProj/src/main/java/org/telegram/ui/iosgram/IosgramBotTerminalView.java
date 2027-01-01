@@ -426,7 +426,6 @@ public class IosgramBotTerminalView extends FrameLayout implements NotificationC
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.msg_id = mo.getId();
             req.data = cb.data;
-            req.flags |= 1;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (!(res instanceof TLGen_messages_BotCallbackAnswer)) return;
                 final TLGen_messages_BotCallbackAnswer a = (TLGen_messages_BotCallbackAnswer) res;

@@ -1604,9 +1604,7 @@ public final class IosgramAssistantActivity extends BaseFragment
         final TLRPC.TL_message msg = new TLRPC.TL_message();
         msg.message = "";
         msg.attachPath = path;
-        msg.flags = TLRPC.MESSAGE_FLAG_HAS_MEDIA;
         final TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
-        media.flags = 1;
         final TLRPC.TL_document doc = new TLRPC.TL_document();
         doc.id = 0;
         doc.access_hash = 0;
@@ -1620,11 +1618,9 @@ public final class IosgramAssistantActivity extends BaseFragment
         attr.duration = dur;
         if (!TextUtils.isEmpty(title)) {
             attr.title = title;
-            attr.flags |= 1;
         }
         if (!TextUtils.isEmpty(artist)) {
             attr.performer = artist;
-            attr.flags |= 2;
         }
         doc.attributes.add(attr);
 
@@ -1639,7 +1635,6 @@ public final class IosgramAssistantActivity extends BaseFragment
                     final TLRPC.PhotoSize thumb = ImageLoader.scaleAndSaveImage(covBmp, 320f, 320f, 88, false);
                     if (thumb != null) {
                         doc.thumbs.add(thumb);
-                        doc.flags |= 1;
                     }
                 } catch (Throwable ignore) {
                 } finally {

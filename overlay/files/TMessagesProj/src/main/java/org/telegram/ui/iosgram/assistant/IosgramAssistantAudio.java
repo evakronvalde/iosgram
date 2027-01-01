@@ -888,7 +888,6 @@ public final class IosgramAssistantAudio {
                         if (basePts < 0L) basePts = pts;
                         bi.presentationTimeUs = Math.max(0L, pts - basePts);
                         bi.offset = 0;
-                        bi.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                         mux.writeSampleData(dstTrack, buf, bi);
                         ex.advance();
                     }

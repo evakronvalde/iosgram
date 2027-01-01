@@ -656,7 +656,7 @@ public final class IosgramAssistantGuides {
             try {
                 final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
                 final org.telegram.tgnet.TLRPC.WebPage[] wpRef = new org.telegram.tgnet.TLRPC.WebPage[1];
-                final org.telegram.tgnet.TLRPC.TL_messages_getWebPage req = new org.telegram.tgnet.TLRPC.TL_messages_getWebPage();
+                final org.telegram.tgnet.TLMethod_messages_getWebPage req = new org.telegram.tgnet.TLMethod_messages_getWebPage();
                 req.url = res.finalUrl;
                 req.hash = 0;
                 org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(req, (resp, err) -> {

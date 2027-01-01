@@ -397,7 +397,6 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
         // #97 (17): …and in ALL public channels, not only the ones you follow (channels.searchPosts — the public post
         // search; after the small free quota Telegram wants Premium for a text query, then the free hashtag search)
         final TLMethod_channels_searchPosts posts = new TLMethod_channels_searchPosts();
-        posts.flags |= 2;
         posts.query = prefix + " " + q;
         posts.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         posts.limit = 100;
@@ -410,7 +409,6 @@ public class IosgramStickerCatalogActivity extends BaseFragment implements Notif
             if (tag.length() < 2) return;
             for (String h : new String[]{tag, tag + (forTab == TAB_EMOJI ? "emoji" : "stickers"), (forTab == TAB_EMOJI ? "эмодзи" : "стикеры") + tag}) {
                 final TLMethod_channels_searchPosts byTag = new TLMethod_channels_searchPosts();
-                byTag.flags |= 1;
                 byTag.hashtag = h;
                 byTag.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
                 byTag.limit = 100;

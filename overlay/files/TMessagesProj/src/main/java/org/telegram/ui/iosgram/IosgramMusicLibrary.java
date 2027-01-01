@@ -874,7 +874,6 @@ public final class IosgramMusicLibrary {
     private void searchPostsPage(final String str, final int i, int i2, TLGen_InputPeer inputPeer, int i3, final int i4, final ArrayList<MessageObject> arrayList, final HashSet<Long> hashSet, final Runnable runnable) {
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(this.account);
         TLMethod_channels_searchPosts tL_channels_searchPosts = new TLMethod_channels_searchPosts();
-        tL_channels_searchPosts.flags |= 2;
         tL_channels_searchPosts.query = str;
         tL_channels_searchPosts.limit = 100;
         tL_channels_searchPosts.offset_rate = i2;
@@ -940,7 +939,6 @@ public final class IosgramMusicLibrary {
         };
         for (String str3 : arrayList2) {
             TLMethod_channels_searchPosts tL_channels_searchPosts = new TLMethod_channels_searchPosts();
-            tL_channels_searchPosts.flags |= 1;
             tL_channels_searchPosts.hashtag = str3;
             tL_channels_searchPosts.limit = 100;
             tL_channels_searchPosts.offset_peer = new TLGen_InputPeer_inputPeerEmpty();

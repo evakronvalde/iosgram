@@ -728,7 +728,7 @@ public final class IosgramAssistantPostSheet {
         if (poll.answers.size() < 2) return null;
         if (quiz && correct.isEmpty()) correct.add(0);
         media.poll = poll;
-        media.results = new TLGen_PollResults();
+        media.results = new TLGen_PollResults_pollResults();
         if (quiz && !TextUtils.isEmpty(solution)) {
             media.results.solution = solution.length() > 200 ? solution.substring(0, 200) : solution;
         }

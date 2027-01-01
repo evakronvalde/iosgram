@@ -2174,7 +2174,6 @@ public final class IosgramMusicProviders {
         if (doc != null) {
             msg.media = new org.telegram.tgnet.TLRPC.TL_messageMediaDocument();
             msg.media.document = doc;
-            msg.flags |= 512;
         }
         final org.telegram.messenger.MessageObject mo = new org.telegram.messenger.MessageObject(account, msg, false, false);
         sendNativeTrackToPeerAsync(account, mo, peer, notify, scheduleDate, replyToTopMsg, monoForumPeerId);
@@ -2209,7 +2208,6 @@ public final class IosgramMusicProviders {
         audioAttr.performer = artist;
         audioAttr.duration = Math.max(0, durationSec);
         audioAttr.voice = false;
-        audioAttr.flags = (!TextUtils.isEmpty(title) ? 1 : 0) | (!TextUtils.isEmpty(artist) ? 2 : 0);
         document.attributes.add(audioAttr);
 
         final org.telegram.tgnet.TLRPC.TL_documentAttributeFilename nameAttr =
@@ -2219,15 +2217,12 @@ public final class IosgramMusicProviders {
 
         if (coverThumb != null) {
             document.thumbs.add(coverThumb);
-            document.flags |= 1;
         }
 
         final org.telegram.tgnet.TLRPC.TL_message msg = new org.telegram.tgnet.TLRPC.TL_message();
         msg.attachPath = ready.getAbsolutePath();
         msg.media = new org.telegram.tgnet.TLRPC.TL_messageMediaDocument();
         msg.media.document = document;
-        msg.media.flags |= 1;
-        msg.flags |= 512;
         msg.message = "";
 
         final ArrayList<org.telegram.messenger.MessageObject> list = new ArrayList<>(1);

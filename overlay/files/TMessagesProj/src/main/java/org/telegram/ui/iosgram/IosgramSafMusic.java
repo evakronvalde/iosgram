@@ -432,7 +432,6 @@ public final class IosgramSafMusic {
         tL_documentAttributeAudio.duration = Math.max(1, safEntry.durationSec);
         tL_documentAttributeAudio.title = safEntry.title;
         tL_documentAttributeAudio.performer = safEntry.artist;
-        tL_documentAttributeAudio.flags |= 3;
         tL_document.attributes.add(tL_documentAttributeAudio);
         TLRPC.TL_documentAttributeFilename tL_documentAttributeFilename = new TLRPC.TL_documentAttributeFilename();
         StringBuilder sb = new StringBuilder();
@@ -441,9 +440,7 @@ public final class IosgramSafMusic {
         tL_documentAttributeFilename.file_name = sb.toString();
         tL_document.attributes.add(tL_documentAttributeFilename);
         tL_messageMediaDocument.document = tL_document;
-        tL_messageMediaDocument.flags |= 1;
         tL_message.media = tL_messageMediaDocument;
-        tL_message.flags |= StarsController.GiftsList.INCLUDE_VISIBILITY_HIDDEN_FLAG;
         return tL_message;
     }
 

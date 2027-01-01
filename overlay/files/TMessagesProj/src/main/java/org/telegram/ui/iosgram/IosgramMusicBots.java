@@ -471,7 +471,6 @@ public final class IosgramMusicBots {
                     tL_message.date = ConnectionsManager.getInstance(i).getCurrentTime();
                     tL_message.message = botInlineResult.title != null ? botInlineResult.title : "";
                     tL_message.media = new TLRPC.TL_messageMediaDocument();
-                    tL_message.media.flags |= 1;
                     tL_message.media.document = documentExtractInlineAudioDocument;
                     try {
                         MessageObject messageObject = new MessageObject(i, tL_message, false, false);
@@ -531,7 +530,6 @@ public final class IosgramMusicBots {
             }
             TLRPC.TL_documentAttributeAudio tL_documentAttributeAudio = new TLRPC.TL_documentAttributeAudio();
             tL_documentAttributeAudio.voice = false;
-            tL_documentAttributeAudio.flags |= 3;
             if (TextUtils.isEmpty(str)) {
                 String documentFileName = FileLoader.getDocumentFileName(document);
                 if (!TextUtils.isEmpty(documentFileName)) {
@@ -670,7 +668,7 @@ public final class IosgramMusicBots {
                 return;
             }
             linkedHashMap.put(str2, Long.valueOf(jCurrentTimeMillis));
-            TLRPC.TL_messages_sendMessage tL_messages_sendMessage = new TLRPC.TL_messages_sendMessage();
+            TLMethod_messages_sendMessage tL_messages_sendMessage = new TLMethod_messages_sendMessage();
             tL_messages_sendMessage.peer = inputPeer;
             tL_messages_sendMessage.message = str;
             tL_messages_sendMessage.random_id = Utilities.random.nextLong();
@@ -962,7 +960,6 @@ public final class IosgramMusicBots {
         TLMethod_messages_getBotCallbackAnswer tL_messages_getBotCallbackAnswer = new TLMethod_messages_getBotCallbackAnswer();
         tL_messages_getBotCallbackAnswer.peer = inputPeer;
         tL_messages_getBotCallbackAnswer.msg_id = track.botMenuMsgId;
-        tL_messages_getBotCallbackAnswer.flags |= 1;
         tL_messages_getBotCallbackAnswer.data = track.botCallbackData;
         connectionsManager.sendRequest(tL_messages_getBotCallbackAnswer, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda6
             public final void run(TLObject tLObject2, TLRPC.TL_error tLRPC$TL_error) {
@@ -1051,7 +1048,6 @@ public final class IosgramMusicBots {
                             TLMethod_messages_getBotCallbackAnswer tL_messages_getBotCallbackAnswer = new TLMethod_messages_getBotCallbackAnswer();
                             tL_messages_getBotCallbackAnswer.peer = inputPeer;
                             tL_messages_getBotCallbackAnswer.msg_id = message2.id;
-                            tL_messages_getBotCallbackAnswer.flags |= 1;
                             tL_messages_getBotCallbackAnswer.data = bArrPickPreferredAudioSubButtonData;
                             ConnectionsManager.getInstance(i).sendRequest(tL_messages_getBotCallbackAnswer, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMusicBots$$ExternalSyntheticLambda21
                                 public final void run(TLObject tLObject2, TLRPC.TL_error tLRPC$TL_error) {

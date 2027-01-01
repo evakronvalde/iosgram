@@ -388,10 +388,8 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
             tLRPC$TLMethod_messages_requestAppWebView.write_allowed = true;
             tLRPC$TLMethod_messages_requestAppWebView.platform = "android";
             tLRPC$TLMethod_messages_requestAppWebView.theme_params = tL_dataJSONBuildThemeParams;
-            tLRPC$TLMethod_messages_requestAppWebView.flags |= 4;
             if (!TextUtils.isEmpty(telegramTarget.startParam)) {
                 tLRPC$TLMethod_messages_requestAppWebView.start_param = telegramTarget.startParam;
-                tLRPC$TLMethod_messages_requestAppWebView.flags |= 2;
             }
             getConnectionsManager().sendRequest(tLRPC$TLMethod_messages_requestAppWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda14
                 public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -432,10 +430,8 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
         tLRPC$TLMethod_messages_requestMainWebView.bot = getMessagesController().getInputUser(user);
         tLRPC$TLMethod_messages_requestMainWebView.platform = "android";
         tLRPC$TLMethod_messages_requestMainWebView.theme_params = buildThemeParams();
-        tLRPC$TLMethod_messages_requestMainWebView.flags |= 1;
         if (!TextUtils.isEmpty(telegramTarget.startParam)) {
             tLRPC$TLMethod_messages_requestMainWebView.start_param = telegramTarget.startParam;
-            tLRPC$TLMethod_messages_requestMainWebView.flags |= 2;
         }
         getConnectionsManager().sendRequest(tLRPC$TLMethod_messages_requestMainWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda0
             public final void run(TLObject tLObject, TLRPC.TL_error tLRPC$TL_error) {
@@ -498,10 +494,8 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
             tLRPC$TLMethod_messages_requestWebView.peer = getMessagesController().getInputPeer(user.id);
             tLRPC$TLMethod_messages_requestWebView.bot = getMessagesController().getInputUser(user);
             tLRPC$TLMethod_messages_requestWebView.url = str;
-            tLRPC$TLMethod_messages_requestWebView.flags |= 2;
             tLRPC$TLMethod_messages_requestWebView.platform = "android";
             tLRPC$TLMethod_messages_requestWebView.theme_params = buildThemeParams();
-            tLRPC$TLMethod_messages_requestWebView.flags |= 4;
             final String str2 = str;
             getConnectionsManager().sendRequest(tLRPC$TLMethod_messages_requestWebView, new RequestDelegate() { // from class: org.telegram.ui.iosgram.IosgramMiniAppTabFragment$$ExternalSyntheticLambda15
                 public final void run(TLObject tLObject2, TLRPC.TL_error tLRPC$TL_error) {
@@ -806,9 +800,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
             final TLMethod_messages_requestSimpleWebView r = new TLMethod_messages_requestSimpleWebView();
             r.bot = getMessagesController().getInputUser(bot);
             r.url = url;
-            r.flags |= 8;
             r.theme_params = buildThemeParams();
-            r.flags |= 1;
             r.platform = "android";
             req = r;
         } else {
@@ -816,9 +808,7 @@ public class IosgramMiniAppTabFragment extends BaseFragment implements MainTabsA
             r.peer = getMessagesController().getInputPeer(bot.id);
             r.bot = getMessagesController().getInputUser(bot);
             r.url = url;
-            r.flags |= 2;
             r.theme_params = buildThemeParams();
-            r.flags |= 4;
             r.platform = "android";
             req = r;
         }

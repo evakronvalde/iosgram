@@ -203,7 +203,7 @@ public final class IosgramNoForwards {
             if (origPoll.poll != null) {
                 final TLRPC.TL_messageMediaPoll copyPoll = new TLRPC.TL_messageMediaPoll();
                 copyPoll.poll = TLObject.deepCopy(origPoll.poll, TLGen_Poll::TLdeserialize);
-                copyPoll.results = new TLGen_PollResults();
+                copyPoll.results = new TLGen_PollResults_pollResults();
                 if (copyPoll.poll != null && copyPoll.poll.question != null && !TextUtils.isEmpty(prefix)) {
                     copyPoll.poll.question.entities = shiftEntities(copyPoll.poll.question.entities, prefix.length());
                     copyPoll.poll.question.text = prefix + (copyPoll.poll.question.text != null ? copyPoll.poll.question.text : "");

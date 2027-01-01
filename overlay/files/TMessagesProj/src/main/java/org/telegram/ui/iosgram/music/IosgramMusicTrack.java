@@ -163,7 +163,6 @@ public final class IosgramMusicTrack {
         audioAttr.duration = Math.max(1, durationSec);
         audioAttr.title = !TextUtils.isEmpty(title) ? title : "Track";
         audioAttr.performer = !TextUtils.isEmpty(artist) ? artist : providerBadge();
-        audioAttr.flags |= 3;
         doc.attributes.add(audioAttr);
 
         final TLRPC.TL_documentAttributeFilename fileAttr = new TLRPC.TL_documentAttributeFilename();
@@ -172,7 +171,6 @@ public final class IosgramMusicTrack {
         doc.attributes.add(fileAttr);
 
         media.document = doc;
-        media.flags |= 1;
         msg.media = media;
         return msg;
     }

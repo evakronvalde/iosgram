@@ -4263,7 +4263,6 @@ public class IosgramProfileV2Activity extends BaseFragment implements Notificati
                                         user.photo.has_video = newPhoto.video_sizes != null && !newPhoto.video_sizes.isEmpty();
                                         if (smallSize != null && smallSize.location != null) user.photo.photo_small = smallSize.location;
                                         if (bigSize != null && bigSize.location != null) user.photo.photo_big = bigSize.location;
-                                        user.flags |= 32;
                                         getUserConfig().setCurrentUser(user);
                                         getUserConfig().saveConfig(true);
                                         final ArrayList<TLGen_User> users = new ArrayList<>(1);

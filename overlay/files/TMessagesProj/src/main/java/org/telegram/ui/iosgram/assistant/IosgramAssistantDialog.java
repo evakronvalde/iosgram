@@ -827,7 +827,6 @@ public final class IosgramAssistantDialog {
         if (primary) {
             final TLGen_KeyboardButtonStyle st = new TLGen_KeyboardButtonStyle();
             st.bg_primary = true;
-            st.flags |= TLObject.FLAG_0;
             btn.style = st;
         }
         return btn;
@@ -838,7 +837,6 @@ public final class IosgramAssistantDialog {
         markup.resize = true;
         markup.is_persistent = false;
         markup.single_use = false;
-        markup.flags = TLObject.FLAG_0;
 
         final boolean needAi = !IosgramAssistantConfig.hasAnyAiConfigured();
 
@@ -869,7 +867,6 @@ public final class IosgramAssistantDialog {
         tl.from_id = userPeer(BOT_USER_ID);
         tl.message = "";
         tl.reply_markup = markup;
-        tl.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID | TLRPC.MESSAGE_FLAG_HAS_MARKUP;
         return tl;
     }
 
@@ -1216,15 +1213,13 @@ public final class IosgramAssistantDialog {
                 u.first_name = IosgramAssistantConfig.botName();
                 u.username = IosgramAssistantConfig.BOT_HANDLE;
                 u.access_hash = 1L;
-                u.flags = TLObject.FLAG_0 | TLObject.FLAG_1 | TLObject.FLAG_3 | TLObject.FLAG_14 | TLObject.FLAG_15;
                 botUser = u;
                 botInfo = buildBotInfo();
 
-                final TLGen_UserFull full = new TLGen_UserFull();
+                final TLGen_UserFull full = new TLGen_UserFull_userFull();
                 full.id = BOT_USER_ID;
                 full.about = IosgramAssistantConfig.botDescription();
                 full.bot_info = botInfo;
-                full.flags = TLObject.FLAG_1 | TLObject.FLAG_14;
                 userFull = full;
             }
 
@@ -1280,7 +1275,6 @@ public final class IosgramAssistantDialog {
                 tl.date = (int) (System.currentTimeMillis() / 1000L);
                 tl.peer_id = userPeer(BOT_USER_ID);
                 tl.from_id = userPeer(BOT_USER_ID);
-                tl.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
                 tl.message = IosgramConfig.t(
                     "Темы, медиа, перевод, стикеры и ИИ — нажми, чтобы начать",
                     "Themes, media, translation, stickers, and AI — tap to start"
@@ -1306,7 +1300,7 @@ public final class IosgramAssistantDialog {
             d.read_inbox_max_id = unread ? 0 : topId;
             d.read_outbox_max_id = topId;
             if (d.notify_settings == null) {
-                d.notify_settings = new TLGen_PeerNotifySettings();
+                d.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
             }
             dialog = d;
 
@@ -1678,9 +1672,7 @@ public final class IosgramAssistantDialog {
                             tmp.message = trimmed;
                             final TLRPC.TL_messageMediaDocument mm = new TLRPC.TL_messageMediaDocument();
                             mm.document = doc;
-                            mm.flags = 1;
                             tmp.media = mm;
-                            tmp.flags = TLRPC.MESSAGE_FLAG_HAS_MEDIA;
                             final MessageObject mo = new MessageObject(account, tmp, false, false);
                             engine.handleIncomingPayload(new IncomingPayload(new ArrayList<>(Collections.singletonList(mo)), 0L, ""));
                             return;
@@ -2501,7 +2493,7 @@ public final class IosgramAssistantDialog {
     }
 
     private static TLGen_BotInfo buildBotInfo() {
-        final TLGen_BotInfo info = new TLGen_BotInfo();
+        final TLGen_BotInfo info = new TLGen_BotInfo_botInfo();
         info.user_id = BOT_USER_ID;
         info.description = IosgramAssistantConfig.botDescription();
         info.menu_button = new TLGen_BotMenuButton_botMenuButtonCommands();
@@ -2526,7 +2518,7 @@ public final class IosgramAssistantDialog {
             {"clear", IosgramConfig.t("Очистить историю чата", "Clear chat history")}
         };
         for (String[] c : cmds) {
-            final TLGen_BotCommand bc = new TLGen_BotCommand();
+            final TLGen_BotCommand bc = new TLGen_BotCommand_botCommand();
             bc.command = c[0];
             bc.description = c[1];
             info.commands.add(bc);
@@ -2542,7 +2534,6 @@ public final class IosgramAssistantDialog {
         tl.date = (int) (Math.max(1L, m.timeMs) / 1000L);
         tl.peer_id = userPeer(BOT_USER_ID);
         tl.from_id = userPeer(tl.out ? UserConfig.getInstance(account).getClientUserId() : BOT_USER_ID);
-        tl.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
         tl.unread = false;
         tl.media_unread = false;
 
@@ -2615,7 +2606,6 @@ public final class IosgramAssistantDialog {
         tl.message = fullText.toString();
         if (!entities.isEmpty()) {
             tl.entities = entities;
-            tl.flags |= TLRPC.MESSAGE_FLAG_HAS_ENTITIES;
         }
 
         // Media attachment (all local via attachPath)
@@ -2657,13 +2647,10 @@ public final class IosgramAssistantDialog {
                         final TLGen_KeyboardButtonStyle st = new TLGen_KeyboardButtonStyle();
                         if (b.style == IosgramAssistantModels.BTN_PRIMARY) {
                             st.bg_primary = true;
-                            st.flags |= TLObject.FLAG_0;
                         } else {
                             st.bg_danger = true;
-                            st.flags |= TLObject.FLAG_1;
                         }
                         btn.style = st;
-                        btn.flags |= TLObject.FLAG_10;
                     }
                     row.buttons.add(btn);
                 }
@@ -2673,7 +2660,6 @@ public final class IosgramAssistantDialog {
             }
             if (!markup.rows.isEmpty()) {
                 tl.reply_markup = markup;
-                tl.flags |= TLRPC.MESSAGE_FLAG_HAS_MARKUP;
             }
         }
 
@@ -2691,7 +2677,6 @@ public final class IosgramAssistantDialog {
         final int h = info != null && info.height > 0 ? info.height : 600;
 
         final TLRPC.TL_messageMediaPhoto media = new TLRPC.TL_messageMediaPhoto();
-        media.flags = 1;
         final TLRPC.TL_photo photo = new TLRPC.TL_photo();
         photo.id = -Math.abs((long) tl.id) - 20_000_000L;
         photo.access_hash = 0L;
@@ -2710,12 +2695,10 @@ public final class IosgramAssistantDialog {
         media.photo = photo;
         tl.media = media;
         tl.attachPath = f.getAbsolutePath();
-        tl.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
     }
 
     private static void attachDocumentMedia(TLRPC.TL_message tl, File f, int mediaType, JSONObject meta) {
         final TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
-        media.flags = 1;
         final TLRPC.TL_document doc = new TLRPC.TL_document();
         doc.id = -Math.abs((long) tl.id) - 10_000_000L;
         doc.access_hash = 0L;
@@ -2734,24 +2717,20 @@ public final class IosgramAssistantDialog {
                 final String artist = meta.optString("artist", "");
                 if (!TextUtils.isEmpty(title)) {
                     attr.title = title;
-                    attr.flags |= 1;
                 }
                 if (!TextUtils.isEmpty(artist)) {
                     attr.performer = artist;
-                    attr.flags |= 2;
                 }
                 final String cover = meta.optString("cover", "");
                 if (!TextUtils.isEmpty(cover)) {
                     final TLRPC.PhotoSize cachedThumb = AUDIO_THUMB_CACHE.get(cover);
                     if (cachedThumb != null) {
                         doc.thumbs.add(cachedThumb);
-                        doc.flags |= 1;
                     } else {
                         ASSISTANT_IO_QUEUE.postRunnable(() -> prewarmAudioThumb(cover));
                     }
                 }
             } else {
-                attr.flags |= TLObject.FLAG_10;
             }
             doc.attributes.add(attr);
         } else if (mediaType == IosgramAssistantModels.MEDIA_VIDEO || mediaType == IosgramAssistantModels.MEDIA_ROUND) {
@@ -2773,7 +2752,6 @@ public final class IosgramAssistantDialog {
             final TLRPC.PhotoSize vThumb = VIDEO_THUMB_CACHE.get(vPath);
             if (vThumb != null) {
                 doc.thumbs.add(vThumb);
-                doc.flags |= 1;
             }
         } else if (mediaType == IosgramAssistantModels.MEDIA_STICKER) {
             final TLRPC.TL_documentAttributeSticker st = new TLRPC.TL_documentAttributeSticker();
@@ -2803,7 +2781,6 @@ public final class IosgramAssistantDialog {
         media.document = doc;
         tl.media = media;
         tl.attachPath = f.getAbsolutePath();
-        tl.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
     }
 
     private static File bannerPreviewFile(long localMsgId) {
@@ -3029,9 +3006,7 @@ public final class IosgramAssistantDialog {
         final TLRPC.TL_message msg = new TLRPC.TL_message();
         msg.message = "";
         msg.attachPath = path;
-        msg.flags = TLRPC.MESSAGE_FLAG_HAS_MEDIA;
         final TLRPC.TL_messageMediaDocument media = new TLRPC.TL_messageMediaDocument();
-        media.flags = 1;
         final TLRPC.TL_document doc = new TLRPC.TL_document();
         doc.id = 0;
         doc.access_hash = 0;
@@ -3045,11 +3020,9 @@ public final class IosgramAssistantDialog {
         attr.duration = dur;
         if (!TextUtils.isEmpty(title)) {
             attr.title = title;
-            attr.flags |= 1;
         }
         if (!TextUtils.isEmpty(artist)) {
             attr.performer = artist;
-            attr.flags |= 2;
         }
         doc.attributes.add(attr);
 
@@ -3064,7 +3037,6 @@ public final class IosgramAssistantDialog {
                     final TLRPC.PhotoSize thumb = ImageLoader.scaleAndSaveImage(covBmp, 320f, 320f, 88, false);
                     if (thumb != null) {
                         doc.thumbs.add(thumb);
-                        doc.flags |= 1;
                     }
                 } catch (Throwable ignore) {
                 } finally {

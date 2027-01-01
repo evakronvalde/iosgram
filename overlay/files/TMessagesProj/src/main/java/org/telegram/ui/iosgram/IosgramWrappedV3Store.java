@@ -1264,7 +1264,7 @@ public final class IosgramWrappedV3Store {
         final int[] outCount = new int[1];
         final int[] totalScanned = new int[1];
 
-        // 1. Try MTProto TL_messages_getHistory (contiguous, complete bidirectional, capped at 10k)
+        // 1. Try MTProto TLMethod_messages_getHistory (contiguous, complete bidirectional, capped at 10k)
         final TLGen_InputPeer peer = mc.getInputPeer(dialogId);
         if (peer != null && !(peer instanceof TLGen_InputPeer_inputPeerEmpty)) {
             int offsetId = 0;

@@ -134,7 +134,6 @@ public final class IosgramAssistantMarkdown {
                     bq.length = qEnd - qStart;
                     if (collapsed) {
                         bq.collapsed = true;
-                        bq.flags |= org.telegram.tgnet.TLObject.FLAG_0;
                     }
                     entities.add(bq);
                 }
