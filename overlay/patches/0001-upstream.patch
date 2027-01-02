@@ -28168,34 +28168,6 @@ index 50f4d9af..0661eb38 100644
      private boolean exceptCall;
      private boolean onlyCall;
  
-diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java
-index ae171302..f61dec79 100644
---- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java
-+++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java
-@@ -529,6 +529,14 @@ public class EditTextBoldCursor extends EditTextEffects {
-     }
- 
-     private Rect padding = new Rect();
-+    private boolean lineHidden;
-+
-+    /** iOS: поле внутри карточки — без андроидной линии-подчёркивания (цвета линии при этом продолжают обновляться). */
-+    public void setLineHidden(boolean hidden) {
-+        lineHidden = hidden;
-+        invalidate();
-+    }
-+
-     public void setLineColors(int color, int active, int error) {
-         lineVisible = true;
-         getContext().getResources().getDrawable(R.drawable.search_dark).getPadding(padding);
-@@ -1075,7 +1083,7 @@ public class EditTextBoldCursor extends EditTextEffects {
-                 }
-             }
-         }
--        if (lineVisible && lineColor != 0) {
-+        if (lineVisible && !lineHidden && lineColor != 0) {
-             int lineWidth = dp(1);
-             boolean wasLineActive = lineActive;
-             if (!TextUtils.isEmpty(errorText)) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
 index 1225c5b2..1dc6d559 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
@@ -61313,3 +61285,499 @@ index 45d98002..1740b79e 100644
 -# constructor and members. Kept off so the existing keep rules mean what they did on AGP 8.
 +org.gradle.caching=true
  android.r8.strictFullModeForKeepRules=false
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
+index 50c82f2..12db290 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateFinalActivity.java
+@@ -54,6 +54,7 @@ import org.telegram.ui.ActionBar.ActionBar;
+ import org.telegram.ui.ActionBar.BaseFragment;
+ import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
+ import org.telegram.ui.ActionBar.Theme;
++import org.telegram.ui.ActionBar.ThemeBind;
+ import org.telegram.ui.ActionBar.ThemeDescription;
+ import org.telegram.ui.Cells.GroupCreateUserCell;
+ import org.telegram.ui.Cells.HeaderCell;
+@@ -91,6 +92,7 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
+     private AvatarDrawable avatarDrawable;
+     private FrameLayout editTextContainer;
+     private SimpleActionBarDoneButton doneButton;
++    private static final boolean IOS = org.telegram.ui.ios.chat.IosChatMetrics.ENABLED;
+ 
+     private TLRPC.FileLocation avatar;
+     private TLRPC.FileLocation avatarBig;
+@@ -461,6 +463,11 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
+         // the first section of the list: the avatar and the name
+         editTextContainer = new FrameLayout(context);
+         editTextContainer.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
++        if (IOS) {
++            // iOS CreateGroupController / ItemListAvatarAndNameItem: карточка радиуса 26 в 16 от краёв, без тени
++            ThemeBind.fillBackground(editTextContainer, Theme.createRoundRectDrawable(dp(26), getThemedColor(Theme.key_windowBackgroundWhite)), ThemeBind.of(Theme.key_windowBackgroundWhite), getResourceProvider());
++            ((RecyclerView.LayoutParams) editTextContainer.getLayoutParams()).setMargins(dp(16), dp(8), dp(16), 0);
++        }
+ 
+         avatarImage = new BackupImageView(context) {
+             @Override
+@@ -599,6 +606,25 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
+         });
+         doneButton.setActive(editText.length() > 0, false);
+         editTextContainer.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, LocaleController.isRTL ? 5 : 96, 0, LocaleController.isRTL ? 96 : 5, 0));
++        if (IOS) {
++            // аватар 66 в 15 от края карточки и по 15 сверху/снизу; поле названия SF Regular 19 с x 95
++            for (int i = 0; i < editTextContainer.getChildCount(); i++) {
++                final View child = editTextContainer.getChildAt(i);
++                if (child == editText) continue;
++                final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) child.getLayoutParams();
++                if (lp.width == dp(64) && lp.height == dp(64)) {
++                    lp.width = lp.height = dp(66);
++                    lp.topMargin = lp.bottomMargin = dp(15);
++                    if (LocaleController.isRTL) lp.rightMargin = dp(15); else lp.leftMargin = dp(15);
++                }
++            }
++            final FrameLayout.LayoutParams elp = (FrameLayout.LayoutParams) editText.getLayoutParams();
++            if (LocaleController.isRTL) elp.rightMargin = dp(95 - 4); else elp.leftMargin = dp(95 - 4);
++            editText.getEditText().setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 19);
++            editText.getEditText().setTypeface(org.telegram.ui.ios.IosFonts.regular());
++            // no Android underline under the name: the card itself is the field
++            editText.getEditText().setLineHidden(true);
++        }
+ 
+         listView = new RecyclerListView(context);
+         listView.setSections();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
+index edd1725..a6cd0a4 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
+@@ -109,8 +109,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+     private final TextureView textureView;
+     private final BackupImageView textureOverlayView;
+     private final LinearLayout buttonsLayout;
++    private final boolean isNewDesign;
+     private final FlashViews.ImageViewInvertable switchCameraButton;
+     private final FlashViews.ImageViewInvertable flashButton;
++    private final FlashViews.ImageViewInvertable filterButton;
++    private final org.telegram.ui.iosgram.IosgramRoundCameraControls iosControls;
++    private float exposureProgress;
++    private boolean zoomHeldBySlider;
++    private long lastCircleTapMs;
++    private float lastCircleTapX, lastCircleTapY;
+     private final ImageView muteImageView;
+     private final int[] screenPosition = new int[2];
+     private final Matrix previewBitmapMatrix = new Matrix();
+@@ -184,6 +191,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         super(context);
+         this.delegate = delegate;
+         this.resourcesProvider = resourcesProvider;
++        this.isNewDesign = isNewDesign;
+         recordingGuid = delegate.getClassGuid();
+         secretChat = delegate.isSecretChat();
+         updatePlainRound();
+@@ -368,6 +376,41 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         dualButton.setOnClickListener(v -> toggleDual());
+         buttonsLayout.addView(dualButton, LayoutHelper.createLinear(island, island, ROW_GAP - 6, 0, 0, 0));
+         ScaleStateListAnimator.apply(dualButton, .08f, 1.4f);
++        filterButton = new FlashViews.ImageViewInvertable(context);
++        filterButton.setScaleType(ImageView.ScaleType.CENTER);
++        filterButton.setImageResource(R.drawable.msg_colors);
++        filterButton.setContentDescription(org.telegram.ui.iosgram.IosgramConfig.t("Фильтр", "Filter"));
++        buttonsLayout.addView(filterButton, LayoutHelper.createLinear(island, island, ROW_GAP - 6, 0, 0, 0));
++        filterButton.setOnClickListener(view -> cycleFilter());
++        filterButton.setOnLongClickListener(view -> cycleFlashColor());
++        ScaleStateListAnimator.apply(filterButton, .08f, 1.4f);
++        filterButton.setVisibility(org.telegram.ui.iosgram.IosgramRoundCamera.enabled() ? VISIBLE : GONE);
++
++        iosControls = new org.telegram.ui.iosgram.IosgramRoundCameraControls(context);
++        iosControls.setListener(new org.telegram.ui.iosgram.IosgramRoundCameraControls.Listener() {
++            @Override
++            public void onZoom(float zoomRatio) {
++                if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
++                if (zoomResetAnimator != null) zoomResetAnimator.cancel();
++                final float maxZoom = capabilities == null ? 1f : capabilities.getMaximumZoomRatio();
++                zoomProgress = maxZoom <= 1f ? 0f : clamp((zoomRatio - 1f) / (maxZoom - 1f), 0f, 1f);
++                zoomHeldBySlider = zoomProgress > 0.001f;
++                session.setZoom(zoomProgress);
++            }
++
++            @Override
++            public void onExposure(float exposure) {
++                if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
++                exposureProgress = clamp(exposure, -1f, 1f);
++                session.setExposure(exposureProgress);
++            }
++        });
++        addView(iosControls, indexOfChild(buttonsLayout), LayoutHelper.createFrame(
++                LayoutHelper.MATCH_PARENT,
++                LayoutHelper.MATCH_PARENT,
++                Gravity.FILL
++        ));
++
+         // shapes: an island before the stop, opening to the left into the shapes
+         shapeIsland = new VideoMessageShapeIsland(context);
+         if (resourcesProvider != null && resourcesProvider.isDark()) shapeIsland.setColors(0xFFD0D0D0, 0xFFF2F2F2);
+@@ -404,6 +447,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         if (isNewDesign && resourcesProvider != null && !resourcesProvider.isDark()) {
+             switchCameraButton.setInvert(0.75f);
+             flashButton.setInvert(0.75f);
++            filterButton.setInvert(0.75f);
+         }
+ 
+         muteImageView = new ImageView(context);
+@@ -506,6 +550,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+             upload = null;
+         }
+         setScreenFlashEnabled(false);
++        exposureProgress = 0f;
++        zoomProgress = 0f;
++        zoomHeldBySlider = false;
++        if (iosControls != null) {
++            iosControls.setState(false, 1f, 1f, false, 0f);
++        }
+         MediaController.getInstance().requestRecordAudioFocus(false);
+         startHeavyOperations();
+     }
+@@ -630,15 +680,34 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         showInitialPlaceholder();
+         updatePlainRound();
+         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
+-        activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
++        // 33d: «Камера кружков» (IosgramRoundCamera) — quality / start camera / bitrate / 60 fps / filter / flash color / sliders
++        final boolean iosRound = org.telegram.ui.iosgram.IosgramRoundCamera.enabled();
++        final int iosSize = org.telegram.ui.iosgram.IosgramRoundCamera.videoSize(currentAccount);
++        if (iosRound && iosSize >= 640) {
++            activeOutputResolution = RoundVideoSession.OutputResolution.P640;
++        } else if (iosRound && iosSize >= 512) {
++            activeOutputResolution = RoundVideoSession.OutputResolution.P512;
++        } else if (iosRound && iosSize >= 480) {
++            activeOutputResolution = RoundVideoSession.OutputResolution.P480;
++        } else if (iosRound && iosSize >= 384) {
++            activeOutputResolution = RoundVideoSession.OutputResolution.P384;
++        } else {
++            activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
++        }
++        exposureProgress = 0f;
++        zoomProgress = 0f;
++        zoomHeldBySlider = false;
++        lastCircleTapMs = 0L;
++        if (filterButton != null) {
++            filterButton.setVisibility(iosRound ? VISIBLE : GONE);
++        }
+         session = new RoundVideoSession.Builder(getContext(), textureView)
+-                // the media cache: a sent file is moved from it to the document's place, and clearing the cache reaches what a crash left
+                 .setOutputDirectory(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE))
+-                .setInitialFacing(SharedSettings.roundVideoLastCamera.get())
++                .setInitialFacing(iosRound ? (org.telegram.ui.iosgram.IosgramRoundCamera.startFront() ? RoundVideoSession.CameraFacing.FRONT : RoundVideoSession.CameraFacing.BACK) : SharedSettings.roundVideoLastCamera.get())
+                 .setOutputResolution(activeOutputResolution)
+-                .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
++                .setVideoBitrate(iosRound ? org.telegram.ui.iosgram.IosgramRoundCamera.bitrate(currentAccount) : SharedSettings.roundVideoVideoBitrate.get())
+                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
+-                .setFrameRate(SharedSettings.roundVideoFrameRate.get())
++                .setFrameRate(iosRound ? (org.telegram.ui.iosgram.IosgramRoundCamera.fps60() ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30) : SharedSettings.roundVideoFrameRate.get())
+                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
+                 .setAppendOnlyOutput(secretChat)
+                 .setDisplayMetadataEnabled(!plainRound)
+@@ -646,6 +715,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+                 .setOutputListener(upload)
+                 .setScreenFlashController(this::setScreenFlashEnabled)
+                 .build();
++        if (iosRound) {
++            final int f = org.telegram.ui.iosgram.IosgramRoundCamera.filter();
++            session.setColorFilter(f == 0 ? null : org.telegram.ui.iosgram.IosgramRoundCamera.filterMatrix(f));
++            flashViews.setCustomColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]);
++        } else {
++            flashViews.setWarmth(0.5f);
++        }
++        updateFilterButtonTint();
+         MediaController.getInstance().requestRecordAudioFocus(true);
+         session.start();
+         // the composer may have moved since the last layout; a new recording starts with the row
+@@ -1116,6 +1193,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+             cameraContainer.getLayoutParams().height = newSize + inset * 2;
+         }
+         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
++        if (iosControls != null) {
++            iosControls.measure(MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
++        }
+     }
+ 
+     @Override
+@@ -1137,6 +1217,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+                 }
+             });
+         }
++        updateIosControlsCircle();
+     }
+ 
+     // Dual camera: the other camera as a circle on the diagonal of a corner, inside the inscribed circle, which is all
+@@ -2134,6 +2215,87 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+                 child.setLayoutParams(lp);
+             }
+         }
++
++    @Override
++    public boolean dispatchTouchEvent(MotionEvent ev) {
++        if (iosControls != null
++                && org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()
++                && stateInfo != null
++                && stateInfo.canControlCamera()
++                && iosControls.handleTouch(ev)) {
++            return true;
++        }
++        return super.dispatchTouchEvent(ev);
++    }
++
++    private void updateIosControlsCircle() {
++        if (iosControls == null || cameraContainer == null) return;
++        final float pad = dp(14);
++        final float tx = cameraContainer.getTranslationX();
++        final float ty = cameraContainer.getTranslationY();
++        iosControls.setCircle(
++                cameraContainer.getLeft() + pad + tx,
++                cameraContainer.getTop() + pad + ty,
++                cameraContainer.getRight() - pad + tx,
++                cameraContainer.getBottom() - pad + ty
++        );
++    }
++
++    private void updateIosControlsState() {
++        if (iosControls == null) return;
++        final boolean show = org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()
++                && stateInfo != null
++                && stateInfo.canControlCamera()
++                && !cameraFlipInProgress;
++        final float maxZoom = capabilities == null ? 1f : Math.max(1f, capabilities.getMaximumZoomRatio());
++        final float zoomRatio = 1f + zoomProgress * (maxZoom - 1f);
++        final boolean hasExp = capabilities != null && capabilities.isExposureSupported();
++        iosControls.setState(show, zoomRatio, maxZoom, hasExp, exposureProgress);
++    }
++
++    private void updateFilterButtonTint() {
++        if (filterButton == null) return;
++        final boolean activeFilter = org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.filter() != 0;
++        if (activeFilter) {
++            filterButton.setColorFilter(org.telegram.ui.ios.IosColors.accent(), android.graphics.PorterDuff.Mode.SRC_IN);
++        } else if (isNewDesign && resourcesProvider != null && !resourcesProvider.isDark()) {
++            filterButton.setInvert(0.6f);
++        } else {
++            filterButton.clearColorFilter();
++        }
++    }
++
++    private void cycleFilter() {
++        if (!org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) return;
++        final int next = (org.telegram.ui.iosgram.IosgramRoundCamera.filter() + 1)
++                % org.telegram.ui.iosgram.IosgramRoundCamera.FILTER_COUNT;
++        org.telegram.ui.iosgram.IosgramRoundCamera.setFilter(next);
++        if (session != null) {
++            session.setColorFilter(next == 0 ? null : org.telegram.ui.iosgram.IosgramRoundCamera.filterMatrix(next));
++        }
++        updateFilterButtonTint();
++        if (iosControls != null) {
++            updateIosControlsCircle();
++            iosControls.showLabel(org.telegram.ui.iosgram.IosgramRoundCamera.filterName(next));
++        }
++        AndroidUtilities.vibrateCursor(filterButton);
++    }
++
++    private boolean cycleFlashColor() {
++        if (!org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) return false;
++        final int len = org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS.length;
++        final int next = (org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex() + 1) % len;
++        org.telegram.ui.iosgram.IosgramRoundCamera.setFlashColorIndex(next);
++        flashViews.setCustomColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[next]);
++        if (iosControls != null) {
++            updateIosControlsCircle();
++            iosControls.showLabel(org.telegram.ui.iosgram.IosgramRoundCamera.flashColorName(next));
++        }
++        AndroidUtilities.vibrateCursor(flashButton);
++        return true;
+     }
+ 
+     private boolean isRecordingState() {
+@@ -2245,6 +2407,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+             zoomDial.setMaxRatio(Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
+             if (cameraCapabilities.getActiveFacing() != null) {
+                 SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
++                if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
++                    org.telegram.ui.iosgram.IosgramRoundCamera.rememberFacing(
++                            cameraCapabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT
++                    );
++                }
+             }
+             if (isDualRuledOut()) updateDualAvailability();
+             updateButtons();
+@@ -2488,6 +2655,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         session.armFlip();
+         if (session.setCameraFacing(facing)) {
+             flipGlyph.spin();
++            zoomProgress = 0f;
++            exposureProgress = 0f;
++            zoomHeldBySlider = false;
++            if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
++                org.telegram.ui.iosgram.IosgramRoundCamera.rememberFacing(facing == RoundVideoSession.CameraFacing.FRONT);
++            }
++            updateIosControlsState();
+         }
+     }
+ 
+@@ -2720,7 +2894,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         flashButton.setEnabled(cameraControls
+                 && capabilities != null
+                 && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
++        if (filterButton != null) {
++            final boolean iosRound = org.telegram.ui.iosgram.IosgramRoundCamera.enabled();
++            filterButton.setVisibility(iosRound ? VISIBLE : GONE);
++            filterButton.setEnabled(cameraControls && iosRound);
++            updateFilterButtonTint();
++        }
+         updateFlashIcon();
++        updateIosControlsState();
+     }
+ 
+     private void togglePreviewMuted() {
+@@ -2735,6 +2916,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         muteImageView.animate().alpha(muted ? 1f : 0f).setDuration(180L).start();
+     }
+ 
++    private float circleSwipeStartX, circleSwipeStartY;
++    private boolean circleSwipeConsumed;
++
+     private boolean handleZoomTouch(View view, MotionEvent event) {
+         if (session == null || stateInfo == null) {
+             return false;
+@@ -2749,13 +2933,50 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+             if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+             pinchZoomActive = false;
++            circleSwipeConsumed = false;
++            circleSwipeStartX = event.getX();
++            circleSwipeStartY = event.getY();
+             zoomPointerId1 = event.getPointerId(0);
+             zoomPointerId2 = -1;
+             if (stateInfo.getState() == RoundVideoSession.State.PREVIEWING) {
+                 togglePreviewMuted();
++            } else if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled() && stateInfo.canControlCamera()) {
++                final long now = SystemClock.uptimeMillis();
++                final float dx = event.getX() - lastCircleTapX;
++                final float dy = event.getY() - lastCircleTapY;
++                final float slop = dp(42);
++                if (now - lastCircleTapMs <= 300L && (dx * dx + dy * dy) <= slop * slop) {
++                    lastCircleTapMs = 0L;
++                    switchCamera();
++                } else {
++                    lastCircleTapMs = now;
++                    lastCircleTapX = event.getX();
++                    lastCircleTapY = event.getY();
++                }
+             }
+             return true;
+         }
++        if (event.getActionMasked() == MotionEvent.ACTION_MOVE
++                && !pinchZoomActive
++                && !circleSwipeConsumed
++                && event.getPointerCount() == 1
++                && org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && stateInfo.canControlCamera()) {
++            final float dx = event.getX() - circleSwipeStartX;
++            final float dy = event.getY() - circleSwipeStartY;
++            final float thresh = dp(52);
++            if (Math.abs(dx) > thresh && Math.abs(dx) > Math.abs(dy) * 1.4f) {
++                circleSwipeConsumed = true;
++                lastCircleTapMs = 0L;
++                cycleFilter();
++                return true;
++            } else if (Math.abs(dy) > thresh * 1.15f && Math.abs(dy) > Math.abs(dx) * 1.5f) {
++                circleSwipeConsumed = true;
++                lastCircleTapMs = 0L;
++                cycleFlashColor();
++                return true;
++            }
++        }
+         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
+                 && event.getPointerCount() == 2
+                 && stateInfo.canControlCamera()) {
+@@ -2788,6 +3009,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+                     );
+             session.setZoom(zoomProgress);
+             if (!dualOn) zoomDial.holdDial(1f + zoomProgress * (Math.max(1.01f, maximumZoomRatio) - 1f));
++            updateIosControlsState();
+             return true;
+         }
+         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
+@@ -2818,17 +3040,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         pinchZoomActive = false;
+         zoomPointerId1 = -1;
+         zoomPointerId2 = -1;
++        if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()) {
++            zoomHeldBySlider = zoomProgress > 0.001f;
++            updateIosControlsState();
++            return;
++        }
+         animateZoomReset();
+     }
+ 
+     private void animateZoomReset() {
+         if (session == null) return;
++        if (zoomHeldBySlider) return;
+         if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+         zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, 0f);
+         zoomResetAnimator.setDuration(350L);
+         zoomResetAnimator.addUpdateListener(animation -> {
+             zoomProgress = (float) animation.getAnimatedValue();
+             if (session != null) session.setZoom(zoomProgress);
++            updateIosControlsState();
+         });
+         zoomResetAnimator.start();
+     }
+@@ -2839,6 +3069,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         if (activity == null) return;
+         WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
+         if (enabled) {
++            if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
++                flashViews.setCustomColor(
++                        org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]
++                );
++            } else {
++                flashViews.setWarmth(0.5f);
++            }
+             if (Float.isNaN(previousWindowBrightness)) {
+                 previousWindowBrightness = attributes.screenBrightness;
+             }
+@@ -2853,6 +3090,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+ 
+     private void updateTranslationY() {
+         cameraContainer.setTranslationY(animationTranslationY + panTranslationY);
++        updateIosControlsCircle();
+     }
+ 
+     private void showInitialPlaceholder() {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java
+index ae17130..f61dec7 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EditTextBoldCursor.java
+@@ -529,6 +529,14 @@ public class EditTextBoldCursor extends EditTextEffects {
+     }
+ 
+     private Rect padding = new Rect();
++    private boolean lineHidden;
++
++    /** iOS: поле внутри карточки — без андроидной линии-подчёркивания (цвета линии при этом продолжают обновляться). */
++    public void setLineHidden(boolean hidden) {
++        lineHidden = hidden;
++        invalidate();
++    }
++
+     public void setLineColors(int color, int active, int error) {
+         lineVisible = true;
+         getContext().getResources().getDrawable(R.drawable.search_dark).getPadding(padding);
+@@ -1075,7 +1083,7 @@ public class EditTextBoldCursor extends EditTextEffects {
+                 }
+             }
+         }
+-        if (lineVisible && lineColor != 0) {
++        if (lineVisible && !lineHidden && lineColor != 0) {
+             int lineWidth = dp(1);
+             boolean wasLineActive = lineActive;
+             if (!TextUtils.isEmpty(errorText)) {
