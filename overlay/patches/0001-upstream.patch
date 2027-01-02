@@ -61344,7 +61344,7 @@ index 50c82f2..12db290 100644
          listView = new RecyclerListView(context);
          listView.setSections();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
-index edd1725..ba3d5b5 100644
+index edd1725..973cb2c 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 @@ -109,8 +109,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
@@ -61481,15 +61481,30 @@ index edd1725..ba3d5b5 100644
 +        if (iosRound) {
 +            final int f = org.telegram.ui.iosgram.IosgramRoundCamera.filter();
 +            session.setColorFilter(f == 0 ? null : org.telegram.ui.iosgram.IosgramRoundCamera.filterMatrix(f));
-+            flashViews.setCustomColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]);
++            setIosFlashColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]);
 +        } else {
-+            flashViews.setWarmth(0.5f);
++            setIosFlashColor(0xFFFFF9ED);
 +        }
 +        updateFilterButtonTint();
          MediaController.getInstance().requestRecordAudioFocus(true);
          session.start();
          // the composer may have moved since the last layout; a new recording starts with the row
-@@ -1116,6 +1193,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -961,6 +1038,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+ 
+     @Override
+     public boolean dispatchTouchEvent(MotionEvent event) {
++        if (iosControls != null
++                && org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
++                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()
++                && stateInfo != null
++                && stateInfo.canControlCamera()
++                && iosControls.handleTouch(event)) {
++            return true;
++        }
+         // the open shapes island closes on a touch anywhere else; off the controls that touch does nothing more
+         if (event.getActionMasked() == MotionEvent.ACTION_DOWN && shapeIsland.isOpen()) {
+             shapeIsland.getHitRect(shapeHit);
+@@ -1116,6 +1201,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
              cameraContainer.getLayoutParams().height = newSize + inset * 2;
          }
          super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -61499,7 +61514,7 @@ index edd1725..ba3d5b5 100644
      }
  
      @Override
-@@ -1137,6 +1217,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -1137,6 +1225,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                  }
              });
          }
@@ -61507,21 +61522,12 @@ index edd1725..ba3d5b5 100644
      }
  
      // Dual camera: the other camera as a circle on the diagonal of a corner, inside the inscribed circle, which is all
-@@ -2136,6 +2217,88 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2136,6 +2225,79 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          }
      }
  
-+    @Override
-+    public boolean dispatchTouchEvent(MotionEvent ev) {
-+        if (iosControls != null
-+                && org.telegram.ui.iosgram.IosgramRoundCamera.enabled()
-+                && org.telegram.ui.iosgram.IosgramRoundCamera.sliders()
-+                && stateInfo != null
-+                && stateInfo.canControlCamera()
-+                && iosControls.handleTouch(ev)) {
-+            return true;
-+        }
-+        return super.dispatchTouchEvent(ev);
++    private void setIosFlashColor(int color) {
++        if (frontLight != null) frontLight.setBackgroundColor(color);
 +    }
 +
 +    private void updateIosControlsCircle() {
@@ -61584,7 +61590,7 @@ index edd1725..ba3d5b5 100644
 +        final int len = org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS.length;
 +        final int next = (org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex() + 1) % len;
 +        org.telegram.ui.iosgram.IosgramRoundCamera.setFlashColorIndex(next);
-+        flashViews.setCustomColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[next]);
++        setIosFlashColor(org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[next]);
 +        if (iosControls != null) {
 +            updateIosControlsCircle();
 +            iosControls.showLabel(org.telegram.ui.iosgram.IosgramRoundCamera.flashColorName(next));
@@ -61596,7 +61602,7 @@ index edd1725..ba3d5b5 100644
      private boolean isRecordingState() {
          return stateInfo != null
                  && stateInfo.getState() == RoundVideoSession.State.RECORDING;
-@@ -2245,6 +2408,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2245,6 +2407,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
              zoomDial.setMaxRatio(Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
              if (cameraCapabilities.getActiveFacing() != null) {
                  SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
@@ -61608,7 +61614,7 @@ index edd1725..ba3d5b5 100644
              }
              if (isDualRuledOut()) updateDualAvailability();
              updateButtons();
-@@ -2488,6 +2656,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2488,6 +2655,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          session.armFlip();
          if (session.setCameraFacing(facing)) {
              flipGlyph.spin();
@@ -61622,7 +61628,7 @@ index edd1725..ba3d5b5 100644
          }
      }
  
-@@ -2720,7 +2895,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2720,7 +2894,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          flashButton.setEnabled(cameraControls
                  && capabilities != null
                  && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
@@ -61637,7 +61643,7 @@ index edd1725..ba3d5b5 100644
      }
  
      private void togglePreviewMuted() {
-@@ -2735,6 +2917,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2735,6 +2916,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          muteImageView.animate().alpha(muted ? 1f : 0f).setDuration(180L).start();
      }
  
@@ -61647,7 +61653,7 @@ index edd1725..ba3d5b5 100644
      private boolean handleZoomTouch(View view, MotionEvent event) {
          if (session == null || stateInfo == null) {
              return false;
-@@ -2749,13 +2934,50 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2749,13 +2933,50 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
              if (zoomResetAnimator != null) zoomResetAnimator.cancel();
              pinchZoomActive = false;
@@ -61698,7 +61704,7 @@ index edd1725..ba3d5b5 100644
          if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
                  && event.getPointerCount() == 2
                  && stateInfo.canControlCamera()) {
-@@ -2788,6 +3010,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2788,6 +3009,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                      );
              session.setZoom(zoomProgress);
              if (!dualOn) zoomDial.holdDial(1f + zoomProgress * (Math.max(1.01f, maximumZoomRatio) - 1f));
@@ -61706,7 +61712,7 @@ index edd1725..ba3d5b5 100644
              return true;
          }
          if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
-@@ -2818,17 +3041,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2818,17 +3040,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          pinchZoomActive = false;
          zoomPointerId1 = -1;
          zoomPointerId2 = -1;
@@ -61732,21 +61738,21 @@ index edd1725..ba3d5b5 100644
          });
          zoomResetAnimator.start();
      }
-@@ -2839,6 +3070,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2839,6 +3069,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          if (activity == null) return;
          WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
          if (enabled) {
 +            if (org.telegram.ui.iosgram.IosgramRoundCamera.enabled()) {
-+                flashViews.setCustomColor(
++                setIosFlashColor(
 +                        org.telegram.ui.iosgram.IosgramRoundCamera.FLASH_COLORS[org.telegram.ui.iosgram.IosgramRoundCamera.flashColorIndex()]
 +                );
 +            } else {
-+                flashViews.setWarmth(0.5f);
++                setIosFlashColor(0xFFFFF9ED);
 +            }
              if (Float.isNaN(previousWindowBrightness)) {
                  previousWindowBrightness = attributes.screenBrightness;
              }
-@@ -2853,6 +3091,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2853,6 +3090,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
  
      private void updateTranslationY() {
          cameraContainer.setTranslationY(animationTranslationY + panTranslationY);
