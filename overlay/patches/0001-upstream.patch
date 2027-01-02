@@ -61344,7 +61344,7 @@ index 50c82f2..12db290 100644
          listView = new RecyclerListView(context);
          listView.setSections();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
-index edd1725..a6cd0a4 100644
+index edd1725..ba3d5b5 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
 @@ -109,8 +109,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
@@ -61507,11 +61507,10 @@ index edd1725..a6cd0a4 100644
      }
  
      // Dual camera: the other camera as a circle on the diagonal of a corner, inside the inscribed circle, which is all
-@@ -2134,6 +2215,87 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
-                 child.setLayoutParams(lp);
-             }
+@@ -2136,6 +2217,88 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          }
-+
+     }
+ 
 +    @Override
 +    public boolean dispatchTouchEvent(MotionEvent ev) {
 +        if (iosControls != null
@@ -61592,10 +61591,12 @@ index edd1725..a6cd0a4 100644
 +        }
 +        AndroidUtilities.vibrateCursor(flashButton);
 +        return true;
-     }
- 
++    }
++
      private boolean isRecordingState() {
-@@ -2245,6 +2407,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         return stateInfo != null
+                 && stateInfo.getState() == RoundVideoSession.State.RECORDING;
+@@ -2245,6 +2408,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
              zoomDial.setMaxRatio(Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
              if (cameraCapabilities.getActiveFacing() != null) {
                  SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
@@ -61607,7 +61608,7 @@ index edd1725..a6cd0a4 100644
              }
              if (isDualRuledOut()) updateDualAvailability();
              updateButtons();
-@@ -2488,6 +2655,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2488,6 +2656,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          session.armFlip();
          if (session.setCameraFacing(facing)) {
              flipGlyph.spin();
@@ -61621,7 +61622,7 @@ index edd1725..a6cd0a4 100644
          }
      }
  
-@@ -2720,7 +2894,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2720,7 +2895,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          flashButton.setEnabled(cameraControls
                  && capabilities != null
                  && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
@@ -61636,7 +61637,7 @@ index edd1725..a6cd0a4 100644
      }
  
      private void togglePreviewMuted() {
-@@ -2735,6 +2916,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2735,6 +2917,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          muteImageView.animate().alpha(muted ? 1f : 0f).setDuration(180L).start();
      }
  
@@ -61646,7 +61647,7 @@ index edd1725..a6cd0a4 100644
      private boolean handleZoomTouch(View view, MotionEvent event) {
          if (session == null || stateInfo == null) {
              return false;
-@@ -2749,13 +2933,50 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2749,13 +2934,50 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
              if (zoomResetAnimator != null) zoomResetAnimator.cancel();
              pinchZoomActive = false;
@@ -61697,7 +61698,7 @@ index edd1725..a6cd0a4 100644
          if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
                  && event.getPointerCount() == 2
                  && stateInfo.canControlCamera()) {
-@@ -2788,6 +3009,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2788,6 +3010,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                      );
              session.setZoom(zoomProgress);
              if (!dualOn) zoomDial.holdDial(1f + zoomProgress * (Math.max(1.01f, maximumZoomRatio) - 1f));
@@ -61705,7 +61706,7 @@ index edd1725..a6cd0a4 100644
              return true;
          }
          if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
-@@ -2818,17 +3040,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2818,17 +3041,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          pinchZoomActive = false;
          zoomPointerId1 = -1;
          zoomPointerId2 = -1;
@@ -61731,7 +61732,7 @@ index edd1725..a6cd0a4 100644
          });
          zoomResetAnimator.start();
      }
-@@ -2839,6 +3069,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2839,6 +3070,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
          if (activity == null) return;
          WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
          if (enabled) {
@@ -61745,7 +61746,7 @@ index edd1725..a6cd0a4 100644
              if (Float.isNaN(previousWindowBrightness)) {
                  previousWindowBrightness = attributes.screenBrightness;
              }
-@@ -2853,6 +3090,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+@@ -2853,6 +3091,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
  
      private void updateTranslationY() {
          cameraContainer.setTranslationY(animationTranslationY + panTranslationY);
