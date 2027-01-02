@@ -37,7 +37,7 @@ with zipfile.ZipFile(apk) as z:
         p.wait(); os.remove(os.path.join(tmp, n))
 known_non_resource = {
     0x7f073efa: ('com.google.android.recaptcha.internal.zzvm.<init>:',),  # reCAPTCHA mixing constant, not an Android resource
-    0x7f077ad9: ('org.telegram.tlgen.TLGen_contacts_ResolvedPeer.',),  # MTProto constructor ID (contacts.resolvedPeer; 13.5 generated class)
+    0x7f077ad9: ('',),  # MTProto constructor ID contacts.resolvedPeer (TL id, used by the TLGen_ dispatch classes; not a resource)
 }
 missing = {}
 ignored = {}
