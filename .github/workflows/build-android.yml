@@ -253,7 +253,8 @@ jobs:
         run: |
           set -euo pipefail
           if ! bash tools/build_apk.sh --repack-only 2>&1 | tee "$RUNNER_TEMP/build-logs/04-repack-gates.log"; then
-            tail -n 30 "$RUNNER_TEMP/build-logs/04-repack-gates.log" | while IFS= read -r line; do echo "::error title=Gates::$line"; done || true
+            # One annotation with the whole tail (GitHub shows only ~10 error annotations per step), newlines as %0A
+            tail -c 3500 "$RUNNER_TEMP/build-logs/04-repack-gates.log" | python3 -c 'import sys; d = sys.stdin.read(); print("::error title=Gates tail::" + d.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))' || true
             exit 1
           fi
 
